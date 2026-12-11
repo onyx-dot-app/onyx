@@ -572,7 +572,9 @@ describe("browser service", () => {
       assert.equal(reply.ok ? "ok" : reply.error.code, "timeout");
       assert.ok(Date.now() - started < 4_000, `the call took ${Date.now() - started}ms`);
     } finally {
-      cleanup = await call(service.socketPath, chat, "navigate", { url: "about:blank", tab: first?.id });
+      cleanup = await call(service.socketPath, chat, "navigate", { url: "about:blank", tab: first?.id }).catch(
+        (error: unknown) => ({ ok: false as const, error: { code: "call_failed", message: String(error) } }),
+      );
     }
     assert.equal(cleanup.ok ? "ok" : cleanup.error.code, "ok", "the spinning page did not close");
   });
