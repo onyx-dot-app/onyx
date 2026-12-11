@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "Waiting for your approval",
+          "waitingForApproval": "Waiting approval",
           "waitingForAnswer": "Waiting for your answer",
           "waitingForOwnerApproval": "Waiting for the owner's approval",
           "waitingForOwnerAnswer": "Waiting for the owner's answer",
@@ -12925,7 +12925,9 @@
             "rejected": "Not run: rejected",
             "disabled": "Not run: blocked by policy",
             "cancelled": "Not run: cancelled"
-          }
+          },
+          "approved": "Approved",
+          "rejected": "Rejected"
         }
       },
       "toolConnect": {
@@ -13946,7 +13948,9 @@
         "toast": "This request was already answered elsewhere."
       },
       "announce": "New request: {name}",
-      "questionName": "A question"
+      "questionName": "A question",
+      "previous": "Previous request ({position} of {count})",
+      "next": "Next request ({position} of {count})"
     }
   },
   "common": {

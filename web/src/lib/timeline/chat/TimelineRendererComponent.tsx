@@ -11,7 +11,7 @@ import {
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import { findRenderer } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 
 /** Extended result that includes collapse state */
 export interface TimelineRendererResult extends RendererResult {
@@ -56,7 +56,7 @@ export interface TimelineRendererComponentProps {
    *  render function, the results render as the step's rows with it. */
   stepStatus?: TimelineEntryStatus;
   /** A short status on the step's first row, such as what it waits for. */
-  stepNote?: string;
+  stepNote?: StepNote;
   /** The step's title while it waits or stopped: the call's name as its
    *  request names it. */
   stepNeutralTitle?: string;

@@ -122,7 +122,7 @@ import type { DropdownAction } from "@opal/components";
 import { SvgChevronLeft, SvgDownload, SvgFileText, SvgHash } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { runStatus } from "@/lib/timeline/chat/transformers";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { StepNote, TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
@@ -226,7 +226,7 @@ export function useWaitingToolRequests(): WaitingToolRequest[] {
  *  call did not run, with the call's name as the request names it. */
 export interface StepPresentation {
   status: TimelineEntryStatus;
-  note?: string;
+  note?: StepNote;
   neutralTitle?: string;
 }
 
@@ -277,6 +277,20 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
             note: tRequest(`notRun.${request.reason}`),
             neutralTitle,
           };
+        if (request.kind === "approval") {
+          const note: StepNote = {
+            kind: "approval",
+            requestId: request.requestId,
+            state: request.state,
+            owner: !viewerDecides,
+          };
+          if (request.state === "waiting")
+            return { step, status: "waiting", note, neutralTitle };
+          if (request.state === "rejected")
+            return { step, status: "stopped", note, neutralTitle };
+          // An approved call runs on: its step keeps its run status.
+          return { step, status, note };
+        }
         // A connect request's step already says that it waits for the user.
         const connects =
           viewerDecides &&
@@ -292,13 +306,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
           note: connects
             ? undefined
             : tRequest(
-                request.awaits === "approval"
-                  ? viewerDecides
-                    ? "waitingForApproval"
-                    : "waitingForOwnerApproval"
-                  : viewerDecides
-                    ? "waitingForAnswer"
-                    : "waitingForOwnerAnswer"
+                viewerDecides ? "waitingForAnswer" : "waitingForOwnerAnswer"
               ),
           neutralTitle,
         };
@@ -335,10 +343,11 @@ export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
       useToolRequestUi.getState().forgetStatuses(resolvedIds.split(" "));
   }, [resolvedIds]);
   const waits = stepRequestState(entries, states);
-  if (waits?.kind !== "waiting") return null;
-  if (waits.awaits === "approval")
+  if (waits?.kind === "approval" && waits.state === "waiting")
     return viewerDecides ? "approval" : "ownerApproval";
-  return viewerDecides ? "answer" : "ownerAnswer";
+  if (waits?.kind === "waiting")
+    return viewerDecides ? "answer" : "ownerAnswer";
+  return null;
 }
 
 /**

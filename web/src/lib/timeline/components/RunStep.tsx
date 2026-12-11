@@ -3,11 +3,12 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Line, Presence, Text } from "@opal/components";
+import ApprovalStatus from "@/sections/approvals/ApprovalStatus";
 import { LineLoader, TextLoader } from "@opal/loaders";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 
 /** The open steps of a run card, kept while the card folds and reopens. */
 export interface RunStepOpenState {
@@ -66,7 +67,7 @@ export interface RunStepProps {
   headerAccessory?: React.ReactNode;
   /** A short status at the end of the header, such as what the step waits
    *  for. */
-  note?: string;
+  note?: StepNote;
   /** The step's body; `null` for a step with nothing to show. */
   body?: React.ReactNode;
   /** Start open. */
@@ -163,9 +164,17 @@ export function RunStep({
           status === "error" || note ? (
             <>
               {headerAccessory}
-              {/* A step that waits on the user shimmers its note, as running
-                  work shimmers its title. */}
-              {note &&
+              {/* A step's approval request shows its state. Another step
+                  that waits on the user shimmers its note, as running work
+                  shimmers its title. */}
+              {typeof note === "object" ? (
+                <ApprovalStatus
+                  requestId={note.requestId}
+                  state={note.state}
+                  owner={note.owner}
+                />
+              ) : (
+                note &&
                 (status === "waiting" ? (
                   <TextLoader font="figure-small-label" truncate>
                     {note}
@@ -174,7 +183,8 @@ export function RunStep({
                   <Text font="secondary-body" color="text-03" maxLines={1}>
                     {note}
                   </Text>
-                ))}
+                ))
+              )}
               {status === "error" && (
                 <Text
                   font="secondary-body"

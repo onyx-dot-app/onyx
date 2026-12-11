@@ -35,7 +35,7 @@ import {
 } from "@/lib/timeline/components/RunStep";
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
 import { ChatStep } from "@/lib/timeline/chat/ChatStep";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 import type { AwaitingUser } from "@/lib/chat/toolApprovals";
 import { useStepPresentations } from "@/lib/chat/hooks";
 
@@ -110,7 +110,7 @@ interface ChatRunStep {
   status: TimelineEntryStatus;
   step: TransformedStep;
   /** What the step's request waits for, or why its call did not run. */
-  note?: string;
+  note?: StepNote;
   /** The call's name while it waits or after it did not run, from its
    *  request. */
   neutralTitle?: string;

@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Presence } from "@opal/components";
+import { Button, Presence } from "@opal/components";
+import { SvgChevronLeft, SvgChevronRight } from "@opal/icons";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
@@ -72,6 +73,13 @@ function ChatRequestsDock({
   if (shown !== undefined && shown !== lastShown) setLastShown(shown);
   const nudged = useToolRequestUi((state) => state.nudge?.requestId ?? null);
 
+  // The request the user stepped to, and which way: its card swaps in from
+  // that side. A card that a decision brings in comes from the end side.
+  const [stepped, setStepped] = useState<{
+    id: string;
+    direction: "forward" | "back";
+  } | null>(null);
+
   // Keep the request on screen at its current position, so a newer request
   // waits behind it. An empty dock picks the newest next time.
   useEffect(() => {
@@ -81,6 +89,15 @@ function ChatRequestsDock({
       setSelected({ id: shownId, index });
     }
   }, [shownId, index, selected]);
+
+  // The request on screen, so its step shows that it is the one in focus.
+  useEffect(() => {
+    useToolRequestUi.getState().setShownRequestId(shownId);
+  }, [shownId]);
+  useEffect(
+    () => () => useToolRequestUi.getState().setShownRequestId(null),
+    []
+  );
 
   // A blocked send or an activity row points at a request: show it, and its
   // card handles the nudge.
@@ -138,6 +155,48 @@ function ChatRequestsDock({
     if (shownId === null) onEmptied?.();
     else focusOnMount.current = shownId;
   }, [shownId]);
+  // Steps to the newer (-1) or older (+1) request. Focus in the dock follows
+  // to the new card's title.
+  const step = (offset: -1 | 1) => {
+    const next = requests[index + offset];
+    if (next === undefined) return;
+    const focus = document.activeElement;
+    if (focus instanceof Node && dockRef.current?.contains(focus))
+      focusOnMount.current = next.id;
+    setStepped({ id: next.id, direction: offset > 0 ? "forward" : "back" });
+    setSelected({ id: next.id, index: index + offset });
+  };
+
+  // The arrow keys step through the requests while the focus is in the dock,
+  // except in a text field.
+  const stepRef = useRef(step);
+  useLayoutEffect(() => {
+    stepRef.current = step;
+  });
+  const dockShown = lastShown !== undefined;
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (dock === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest(
+            'input, textarea, select, [contenteditable="true"]'
+          ))
+      )
+        return;
+      event.preventDefault();
+      stepRef.current(event.key === "ArrowRight" ? 1 : -1);
+    };
+    dock.addEventListener("keydown", onKeyDown);
+    return () => dock.removeEventListener("keydown", onKeyDown);
+  }, [dockShown]);
+
   // The title, or the card when it marks none: never a decision that Enter
   // would submit.
   const focusCard = (id: string) => (element: HTMLDivElement | null) => {
@@ -201,24 +260,73 @@ function ChatRequestsDock({
         {/* Each request has its own card: a decided one swaps out, and the
             next one swaps in. A card animates its own height as it
             unfolds; the dock sits on the input bar, so it opens upward. */}
-        <Presence.Swap swapKey={lastShown.id} smoothResize={false}>
-          <div
-            data-dock-card=""
-            key={lastShown.id}
-            ref={focusCard(lastShown.id)}
-            tabIndex={-1}
-            className="outline-none pb-2"
+        {/* The arrows sit outside the card, so it keeps its width. */}
+        <div className="relative">
+          <Presence.Swap
+            swapKey={lastShown.id}
+            direction={
+              stepped?.id === lastShown.id ? stepped.direction : "forward"
+            }
+            smoothResize={false}
           >
-            {lastShown.kind === "approval" ? (
-              <ToolApprovalCard request={lastShown.request} model={model} />
-            ) : (
-              <ToolQuestionCard
-                request={lastShown.request}
-                requester={model?.displayName}
-              />
-            )}
-          </div>
-        </Presence.Swap>
+            <div
+              data-dock-card=""
+              key={lastShown.id}
+              ref={focusCard(lastShown.id)}
+              tabIndex={-1}
+              className="outline-none pb-2"
+            >
+              {lastShown.kind === "approval" ? (
+                <ToolApprovalCard request={lastShown.request} model={model} />
+              ) : (
+                <ToolQuestionCard
+                  request={lastShown.request}
+                  requester={model?.displayName}
+                />
+              )}
+            </div>
+          </Presence.Swap>
+          {requests.length > 1 && (
+            <>
+              <div className="absolute end-full top-1/2 me-2 -translate-y-1/2">
+                <Button
+                  icon={SvgChevronLeft}
+                  prominence="secondary"
+                  size="sm"
+                  rounding="full"
+                  disabled={index <= 0}
+                  onClick={() => step(-1)}
+                  aria-label={t("previous", {
+                    position: index,
+                    count: requests.length,
+                  })}
+                  tooltip={t("previous", {
+                    position: index,
+                    count: requests.length,
+                  })}
+                />
+              </div>
+              <div className="absolute start-full top-1/2 ms-2 -translate-y-1/2">
+                <Button
+                  icon={SvgChevronRight}
+                  prominence="secondary"
+                  size="sm"
+                  rounding="full"
+                  disabled={index >= requests.length - 1}
+                  onClick={() => step(1)}
+                  aria-label={t("next", {
+                    position: index + 2,
+                    count: requests.length,
+                  })}
+                  tooltip={t("next", {
+                    position: index + 2,
+                    count: requests.length,
+                  })}
+                />
+              </div>
+            </>
+          )}
+        </div>
       </Presence>
     </div>
   );

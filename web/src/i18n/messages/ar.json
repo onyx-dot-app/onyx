@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "بانتظار موافقتك",
+          "waitingForApproval": "بانتظار الموافقة",
           "waitingForAnswer": "بانتظار إجابتك",
           "waitingForOwnerApproval": "بانتظار موافقة المالك",
           "waitingForOwnerAnswer": "بانتظار إجابة المالك",
@@ -12925,7 +12925,9 @@
             "rejected": "لم يُنفَّذ: مرفوض",
             "disabled": "لم يُنفَّذ: محظور بموجب السياسة",
             "cancelled": "لم يُنفَّذ: أُلغي"
-          }
+          },
+          "approved": "تمت الموافقة",
+          "rejected": "مرفوض"
         }
       },
       "toolConnect": {
@@ -13946,7 +13948,9 @@
         "toast": "تمت الإجابة عن هذا الطلب في مكان آخر."
       },
       "announce": "طلب جديد: {name}",
-      "questionName": "سؤال"
+      "questionName": "سؤال",
+      "previous": "الطلب السابق ({position} من {count})",
+      "next": "الطلب التالي ({position} من {count})"
     }
   },
   "common": {

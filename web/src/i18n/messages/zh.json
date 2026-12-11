@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "等待你的批准",
+          "waitingForApproval": "等待批准",
           "waitingForAnswer": "等待你的回答",
           "waitingForOwnerApproval": "等待所有者批准",
           "waitingForOwnerAnswer": "等待所有者回答",
@@ -12925,7 +12925,9 @@
             "rejected": "未运行：已拒绝",
             "disabled": "未运行：被策略阻止",
             "cancelled": "未运行：已取消"
-          }
+          },
+          "approved": "已批准",
+          "rejected": "已拒绝"
         }
       },
       "toolConnect": {
@@ -13946,7 +13948,9 @@
         "toast": "此请求已在其他地方得到回答。"
       },
       "announce": "新请求：{name}",
-      "questionName": "一个问题"
+      "questionName": "一个问题",
+      "previous": "上一个请求（第 {position} 个，共 {count} 个）",
+      "next": "下一个请求（第 {position} 个，共 {count} 个）"
     }
   },
   "common": {

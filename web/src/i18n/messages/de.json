@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "Wartet auf deine Genehmigung",
+          "waitingForApproval": "Wartet auf Genehmigung",
           "waitingForAnswer": "Wartet auf deine Antwort",
           "waitingForOwnerApproval": "Wartet auf die Genehmigung des Eigentümers",
           "waitingForOwnerAnswer": "Wartet auf die Antwort des Eigentümers",
@@ -12925,7 +12925,9 @@
             "rejected": "Nicht ausgeführt: abgelehnt",
             "disabled": "Nicht ausgeführt: durch Richtlinie blockiert",
             "cancelled": "Nicht ausgeführt: abgebrochen"
-          }
+          },
+          "approved": "Genehmigt",
+          "rejected": "Abgelehnt"
         }
       },
       "toolConnect": {
@@ -13946,7 +13948,9 @@
         "toast": "Diese Anfrage wurde bereits an anderer Stelle beantwortet."
       },
       "announce": "Neue Anfrage: {name}",
-      "questionName": "Eine Frage"
+      "questionName": "Eine Frage",
+      "previous": "Vorherige Anfrage ({position} von {count})",
+      "next": "Nächste Anfrage ({position} von {count})"
     }
   },
   "common": {
