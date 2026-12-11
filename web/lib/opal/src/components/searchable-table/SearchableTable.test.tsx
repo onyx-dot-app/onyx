@@ -35,7 +35,7 @@ test("renders the bar slots above the rows and reports each typed search", async
   expect(onChange).toHaveBeenLastCalledWith("b");
 });
 
-test("the search starts the bar and fills it, before the summary and the filters", () => {
+test("the search starts the bar and fills it, then the filters, then the summary beside the actions", () => {
   render(
     <SearchableTable
       items={ROWS}
@@ -44,19 +44,23 @@ test("the search starts the bar and fills it, before the summary and the filters
       search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
       summary={<span>2 selected</span>}
       filters={<button type="button">Filter</button>}
+      actions={<button type="button">Bulk</button>}
     />
   );
 
   const search = screen.getByRole("searchbox", { name: "Search rows" });
+  const filter = screen.getByRole("button", { name: "Filter" });
+  const summary = screen.getByText("2 selected");
+  const actions = screen.getByRole("button", { name: "Bulk" });
   const follows = (first: Element, second: Element) =>
     Boolean(
       first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
     );
-  const summary = screen.getByText("2 selected");
-  expect(follows(search, summary)).toBe(true);
-  expect(follows(summary, screen.getByRole("button", { name: "Filter" }))).toBe(
-    true
-  );
+  expect(follows(search, filter)).toBe(true);
+  expect(follows(filter, summary)).toBe(true);
+  expect(follows(summary, actions)).toBe(true);
+  // One group holds the summary and the actions, so a wrap cannot part them.
+  expect(summary.parentElement).toBe(actions.parentElement);
   expect(search.closest('[style*="flex-grow: 1"]')).not.toBeNull();
 });
 

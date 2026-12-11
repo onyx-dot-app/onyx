@@ -19,9 +19,9 @@ export interface SearchableTableSearch {
 
 export type SearchableTableProps<TData> = DataTableProps<TData> & {
   search: SearchableTableSearch;
-  /** After the search field, such as the count of the selected rows. */
+  /** Beside the actions, such as the count of the selected rows. */
   summary?: ReactNode;
-  /** After the summary, such as a filter button or select. */
+  /** After the search field, such as a filter button or select. */
   filters?: ReactNode;
   /** At the end of the bar, such as the actions of a selection. */
   actions?: ReactNode;
@@ -29,9 +29,9 @@ export type SearchableTableProps<TData> = DataTableProps<TData> & {
 
 /**
  * A `Table` with its own header bar, set off by a divider: a quiet search
- * field that fills the bar; then a summary, the filters and the actions at the
- * end, so the search does not move when the summary shows; then the table and
- * its footer. The caller filters
+ * field that fills the bar; then the filters; then a summary beside the
+ * actions at the end, so the search does not move when the summary shows;
+ * then the table and its footer. The caller filters
  * `items` by `search.value` (or passes `query` to filter data columns).
  */
 export function SearchableTable<TData>({
@@ -68,23 +68,25 @@ export function SearchableTable<TData>({
             onChange={(event) => onChange(event.target.value)}
           />
         </Section>
-        {summary && (
-          <Section
-            flexDirection="row"
-            alignItems="center"
-            width="auto"
-            height="auto"
-            padding={1}
-          >
-            {summary}
-          </Section>
-        )}
         {filters && (
           <Section width={12} height="auto" shrink={false}>
             {filters}
           </Section>
         )}
-        {actions}
+        {/* The summary stays beside the actions that it describes. */}
+        {(summary || actions) && (
+          <Section
+            flexDirection="row"
+            alignItems="center"
+            width="auto"
+            height="auto"
+            gap={0.5}
+            shrink={false}
+          >
+            {summary}
+            {actions}
+          </Section>
+        )}
       </Section>
       <Divider paddingParallel={0} paddingPerpendicular={0} />
       <Table {...tableProps} />
