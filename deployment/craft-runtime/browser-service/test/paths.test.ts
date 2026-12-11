@@ -42,7 +42,7 @@ test("a download is not written where a link put the folder after the check", as
   assert.equal(reserved.name, "report.txt");
 });
 
-test("uploads are private copies, and a FIFO or a link out of the chat is refused", async () => {
+test("uploads are private copies, an empty batch or file reads nothing, and a FIFO or a link out of the chat is refused", async () => {
   const root = await tempDir();
   const chat = NodePath.join(root, CHAT);
   const copies = await tempDir();
@@ -58,6 +58,15 @@ test("uploads are private copies, and a FIFO or a link out of the chat is refuse
   assert.equal(await NodeFSP.readFile(copy ?? "", "utf8"), "hello");
   for (const path of ["link.txt", "pipe"])
     await assert.rejects(copyChatFiles(root, CHAT, [path], copies, options), /outside the chat/, path);
+
+  // A cancelled picker sends no files, also for a chat that has no folder yet.
+  assert.deepEqual(await copyChatFiles(root, "0f0e3c1a-8b2d-4e6f-9a1b-2c3d4e5f6a7b", [], copies, options), []);
+
+  // An empty file that grows after the size check gives an empty copy.
+  await NodeFSP.writeFile(NodePath.join(chat, "empty.txt"), "");
+  afterNextCall("mkdtemp", () => NodeFSP.appendFile(NodePath.join(chat, "empty.txt"), "grown"));
+  const [empty] = await copyChatFiles(root, CHAT, ["empty.txt"], copies, options);
+  assert.equal(await NodeFSP.readFile(empty ?? "", "utf8"), "");
 });
 
 test("a batch with a file that fails leaves no copies", async () => {

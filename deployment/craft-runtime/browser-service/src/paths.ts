@@ -98,6 +98,7 @@ const copyChatFilesNow = async (
   dir: string,
   options: { readonly maxBytes: number; readonly signal: AbortSignal },
 ): Promise<Array<string>> => {
+  if (relatives.length === 0) return [];
   const realBase = await NodeFSP.realpath(chatDir(root, chat));
   let used = 0;
   for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true, recursive: true }))
@@ -137,11 +138,13 @@ const copyChatFilesNow = async (
         folder = await NodeFSP.mkdtemp(NodePath.join(dir, "upload-"));
         const copy = NodePath.join(folder, NodePath.basename(full));
         // At most the size checked above: a file that grows meanwhile is cut, not copied on.
-        await NodeStream.pipeline(
-          source.createReadStream({ autoClose: false, start: 0, end: Math.max(0, stat.size - 1) }),
-          NodeFS.createWriteStream(copy, { flags: "wx", mode: 0o600 }),
-          { signal: options.signal },
-        );
+        if (stat.size === 0) await NodeFSP.writeFile(copy, "", { flag: "wx", mode: 0o600 });
+        else
+          await NodeStream.pipeline(
+            source.createReadStream({ autoClose: false, start: 0, end: stat.size - 1 }),
+            NodeFS.createWriteStream(copy, { flags: "wx", mode: 0o600 }),
+            { signal: options.signal },
+          );
         used += stat.size;
         copies.push(copy);
       } catch (error) {
