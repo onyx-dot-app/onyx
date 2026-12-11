@@ -75,6 +75,7 @@ spec:
               {{ printf "--loglevel=%s" . | quote }},
               {{- end }}
               "--hostname=docconversion@%n",
+              "--without-gossip",
               "-Q",
               "docconversion",
             ]
