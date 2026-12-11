@@ -3,34 +3,24 @@ import type { Page } from "@playwright/test";
 import { loginAsRandomUser } from "../utils/auth";
 import { expectElementScreenshot } from "../utils/visualRegression";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
-
-async function sendMessageAndWaitForChat(page: Page, message: string) {
-  await page.locator("#onyx-chat-input-textbox").click();
-  await page.locator("#onyx-chat-input-textbox").fill(message);
-  await page.locator("#onyx-chat-input-send-button").click();
-
-  await page.waitForFunction(
-    () => window.location.href.includes("chatId="),
-    null,
-    { timeout: 15000 }
-  );
-
-  await expect(new ChatPage(page).shareMenuButton).toBeVisible({
-    timeout: 10000,
-  });
-}
+import type { ShareChatDialog } from "@tests/e2e/pages/ShareChatDialog";
 
 test.describe("Share Chat Session Modal", () => {
   test.describe.configure({ mode: "serial" });
 
   let page: Page;
   let chatPage: ChatPage;
+  let share: ShareChatDialog;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
     await loginAsRandomUser(page);
     chatPage = new ChatPage(page);
-    await sendMessageAndWaitForChat(page, "Hello for share test");
+    share = chatPage.shareDialog;
+    await chatPage.inputBar.fill("Hello for share test");
+    await chatPage.inputBar.send();
+    await expect(page).toHaveURL(/chatId=/, { timeout: 15000 });
+    await expect(chatPage.shareMenuButton).toBeVisible();
   });
 
   test.afterAll(async () => {
@@ -40,48 +30,39 @@ test.describe("Share Chat Session Modal", () => {
   test("shows Private selected by default", async () => {
     await chatPage.openShareModal();
 
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
+    await expect(share.dialog).toBeVisible();
 
-    const privateOption = dialog.locator(
-      '[aria-label="share-modal-option-private"]'
+    await expect(share.privateOption).toHaveAttribute(
+      "data-interactive-state",
+      "filled"
     );
-    await expect(privateOption.locator("svg").last()).toBeVisible();
 
-    const submitButton = dialog.locator('[aria-label="share-modal-submit"]');
-    await expect(submitButton).toHaveText("Create Share Link");
-    await expect(submitButton).toBeDisabled();
+    await expect(share.submit).toHaveText("Create Share Link");
+    await expect(share.submit).toBeDisabled();
 
-    const cancelButton = dialog.locator('[aria-label="share-modal-cancel"]');
-    await expect(cancelButton).toBeVisible();
+    await expect(share.cancel).toBeVisible();
 
-    await expectElementScreenshot(dialog, {
+    await expectElementScreenshot(share.dialog, {
       name: "share-modal-default-private",
     });
 
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await share.dismiss();
   });
 
   test("selecting Your Organization changes submit text", async () => {
     await chatPage.openShareModal();
 
-    const dialog = page.getByRole("dialog");
+    await share.publicOption.click();
 
-    await dialog.locator('[aria-label="share-modal-option-public"]').click();
+    await expect(share.submit).toHaveText("Create Share Link");
 
-    const submitButton = dialog.locator('[aria-label="share-modal-submit"]');
-    await expect(submitButton).toHaveText("Create Share Link");
+    await expect(share.cancel).toBeVisible();
 
-    const cancelButton = dialog.locator('[aria-label="share-modal-cancel"]');
-    await expect(cancelButton).toBeVisible();
-
-    await expectElementScreenshot(dialog, {
+    await expectElementScreenshot(share.dialog, {
       name: "share-modal-public-selected",
     });
 
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await share.dismiss();
   });
 
   test("Cancel closes modal without API calls", async () => {
@@ -95,11 +76,9 @@ test.describe("Share Chat Session Modal", () => {
 
     await chatPage.openShareModal();
 
-    const dialog = page.getByRole("dialog");
-    const cancelButton = dialog.locator('[aria-label="share-modal-cancel"]');
-    await cancelButton.click();
+    await share.cancel.click();
 
-    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await expect(share.dialog).toBeHidden({ timeout: 5000 });
     expect(patchCallCount).toBe(0);
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -116,133 +95,76 @@ test.describe("Share Chat Session Modal", () => {
 
     await chatPage.openShareModal();
 
-    const dialog = page.getByRole("dialog");
-    const closeButton = dialog.locator('div[tabindex="-1"] button');
-    await closeButton.click();
+    await share.close.click();
 
-    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await expect(share.dialog).toBeHidden({ timeout: 5000 });
     expect(patchCallCount).toBe(0);
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
-  test("creating a share link calls API and shows link", async () => {
+  test("shows the created link when the browser denies clipboard access", async () => {
+    await page.context().grantPermissions([]);
     await chatPage.openShareModal();
 
-    const dialog = page.getByRole("dialog");
-
-    let patchBody: Record<string, unknown> | null = null;
-    await page.route("**/api/chat/chat-session/*", async (route) => {
-      if (route.request().method() === "PATCH") {
-        patchBody = JSON.parse(route.request().postData() ?? "{}");
-        await route.continue();
-      } else {
-        await route.continue();
-      }
+    await share.publicOption.click();
+    expect(await share.submitPrivacyChange()).toEqual({
+      sharing_status: "public",
     });
 
-    await dialog.locator('[aria-label="share-modal-option-public"]').click();
-    const submitButton = dialog.locator('[aria-label="share-modal-submit"]');
-    await submitButton.click();
-
-    await page.waitForResponse(
-      (r) =>
-        r.url().includes("/api/chat/chat-session/") &&
-        r.request().method() === "PATCH",
-      { timeout: 10000 }
+    await share.expectToast(
+      "Chat shared. Select the link and copy it manually."
     );
+    await expect(share.link).toHaveValue(/\/app\/shared\//, { timeout: 5000 });
 
-    expect(patchBody).toEqual({ sharing_status: "public" });
-
-    const linkInput = dialog.locator('[aria-label="share-modal-link-input"]');
-    await expect(linkInput).toHaveValue(/\/app\/shared\//, { timeout: 5000 });
-
-    await expect(submitButton).toHaveText("Copy Link");
-    await expect(dialog.getByText("Chat shared")).toBeVisible();
-    await expect(
-      dialog.locator('[aria-label="share-modal-cancel"]')
-    ).toBeHidden();
+    await expect(share.submit).toHaveText("Copy Link");
+    await expect(share.dialog).toHaveAccessibleName(/^Chat shared/);
+    await expect(share.cancel).toBeHidden();
 
     // The button stays disabled (isLoading) until refreshChatSessions
     // completes; wait for the settled state so the screenshot doesn't race it
-    await expect(submitButton).toBeEnabled();
+    await expect(share.submit).toBeEnabled();
 
-    await expectElementScreenshot(dialog, {
+    await expectElementScreenshot(share.dialog, {
       name: "share-modal-link-created",
       mask: ['[aria-label="share-modal-link-input"]'],
     });
 
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-
-    // Wait for the toast to confirm SWR data has been refreshed
-    // before closing, so the next test sees up-to-date shared_status
-    await expect(
-      page.getByText("Share link copied to clipboard!").first()
-    ).toBeVisible({ timeout: 5000 });
-
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await share.dismiss();
   });
 
   test("Copy Link triggers clipboard copy", async () => {
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
     await chatPage.openShareModal();
 
-    const dialog = page.getByRole("dialog");
+    await expect(share.link).toBeVisible({ timeout: 5000 });
 
-    await expect(
-      dialog.locator('[aria-label="share-modal-link-input"]')
-    ).toBeVisible({ timeout: 5000 });
+    await expect(share.submit).toHaveText("Copy Link");
 
-    const submitButton = dialog.locator('[aria-label="share-modal-submit"]');
-    await expect(submitButton).toHaveText("Copy Link");
+    await share.submit.click();
 
-    await submitButton.click();
+    await share.expectToast("Share link copied to clipboard!");
 
-    await expect(
-      page.getByText("Share link copied to clipboard!").first()
-    ).toBeVisible({ timeout: 5000 });
+    await chatPage.expectClipboardText(await share.link.inputValue());
 
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await share.dismiss();
   });
 
   test("making chat private again calls API and closes modal", async () => {
-    let patchBody: Record<string, unknown> | null = null;
-    await page.route("**/api/chat/chat-session/*", async (route) => {
-      if (route.request().method() === "PATCH") {
-        patchBody = JSON.parse(route.request().postData() ?? "{}");
-        await route.continue();
-      } else {
-        await route.continue();
-      }
-    });
-
     await chatPage.openShareModal();
 
-    const dialog = page.getByRole("dialog");
-    const submitButton = dialog.locator('[aria-label="share-modal-submit"]');
+    await share.privateOption.click();
 
-    await dialog.locator('[aria-label="share-modal-option-private"]').click();
+    await expect(share.submit).toHaveText("Make Private");
 
-    await expect(submitButton).toHaveText("Make Private");
-
-    await submitButton.click();
-
-    await page.waitForResponse(
-      (r) =>
-        r.url().includes("/api/chat/chat-session/") &&
-        r.request().method() === "PATCH",
-      { timeout: 10000 }
-    );
-
-    expect(patchBody).toEqual({ sharing_status: "private" });
-
-    await expect(dialog).toBeHidden({ timeout: 5000 });
-
-    await expect(page.getByText("Chat is now private")).toBeVisible({
-      timeout: 5000,
+    expect(await share.submitPrivacyChange()).toEqual({
+      sharing_status: "private",
     });
 
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await expect(share.dialog).toBeHidden({ timeout: 5000 });
+
+    await share.expectToast("Chat is now private");
   });
 });

@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
 import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
@@ -2232,6 +2233,58 @@ test("a research step shows each of its nested calls once", async () => {
   } finally {
     view.unmount();
   }
+});
+
+test("copy preserves paragraph boundaries across an accepted user follow-up", async () => {
+  seedSessionAwaitingAnswer();
+  const user = userEvent.setup();
+  const answer = (turn_index: number, content: string): Packet[] => [
+    {
+      placement: { turn_index, tab_index: 0 },
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: String(turn_index),
+        final_documents: null,
+        content,
+      },
+    },
+    {
+      placement: { turn_index, tab_index: 0 },
+      obj: { type: PacketType.SECTION_END },
+    },
+  ];
+  const packets: Packet[] = [
+    ...answer(0, "First answer."),
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.USER_MESSAGE,
+        id: "follow-up",
+        message: "Please elaborate.",
+        mentions: [],
+      },
+    },
+    ...answer(2, "    print(42)"),
+    {
+      placement: { turn_index: 2, tab_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      disableTTS
+    />
+  );
+  await user.click(await screen.findByTestId("AgentMessage/copy-button"));
+  expect(await navigator.clipboard.readText()).toBe(
+    "First answer.\n\n    print(42)"
+  );
 });
 
 test("a tool step after an accepted user message follows that message", async () => {

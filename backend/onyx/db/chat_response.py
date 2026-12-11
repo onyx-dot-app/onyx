@@ -1,9 +1,19 @@
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import Integer, column, delete, exists, func, inspect, select, values
+from sqlalchemy import (
+    Integer,
+    column,
+    delete,
+    exists,
+    func,
+    inspect,
+    select,
+    update,
+    values,
+)
 from sqlalchemy.orm import Session, aliased, joinedload, object_session, selectinload
 
 from onyx.agents.compaction import count_tokens, is_input_context
@@ -92,7 +102,10 @@ from onyx.llm.models import (
 )
 from onyx.llm.models import ToolCall as ModelToolCall
 from onyx.natural_language_processing.utils import get_tokenizer
-from onyx.server.query_and_chat.chat_utils import mime_type_to_chat_file_type
+from onyx.server.query_and_chat.chat_utils import (
+    mime_type_to_chat_file_type,
+    tool_output_chat_file_type,
+)
 from onyx.tools.models import ToolCallInfo
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
@@ -313,10 +326,9 @@ def save_chat_turn(
     assistant_message.citations = citation_number_to_search_doc_id or None
 
     # Preserve referenced generated files for subsequent turns; unreferenced
-    # ones remain intermediate artifacts. Published files are files of the
-    # message; the chat delete finds them through their artifacts either
-    # way. A terminal save can repeat, so a file already listed is not
-    # added again.
+    # ones remain intermediate artifacts. Published files and the files that
+    # tools returned are files of the message; the chat delete finds
+    # published files through their artifacts either way.
     attached = [
         *(
             _extract_referenced_file_descriptors(tool_calls, sanitized_message_text)
@@ -333,15 +345,53 @@ def save_chat_turn(
             for file in tool_call_info.published_files or []
         ),
     ]
-    existing_files = assistant_message.files or []
-    listed = {file["id"] for file in existing_files}
-    new_files = list(
-        {file["id"]: file for file in attached if file["id"] not in listed}.values()
+    tool_files = [
+        FileDescriptor(
+            id=file.file_id,
+            type=tool_output_chat_file_type(file.mime_type),
+            name=file.name,
+            tool_output=True,
+        )
+        for tool_call_info in tool_calls
+        for file in tool_call_info.tool_files or []
+    ]
+    _add_message_files__no_commit(
+        db_session, assistant_message.id, [*attached, *tool_files]
     )
-    if new_files:
-        assistant_message.files = existing_files + new_files
+    # A subagent's session is not on the chat's branch, so the turn's root
+    # response lists the files that its tools returned too.
+    if tool_files and assistant_message.chat_session.spawned_by_message_id is not None:
+        _add_message_files__no_commit(
+            db_session, root_response_id(db_session, assistant_message), tool_files
+        )
 
     db_session.commit()
+
+
+def _add_message_files__no_commit(
+    db_session: Session, message_id: int, files: Sequence[FileDescriptor]
+) -> None:
+    """Add the files that the message does not list yet. A terminal save can
+    repeat, and a subagent's save adds to its root response while the root
+    saves, so the row lock keeps what each save adds."""
+    if not files:
+        return
+    listed = (
+        db_session.scalar(
+            select(ChatMessage.files)
+            .where(ChatMessage.id == message_id)
+            .with_for_update()
+        )
+        or []
+    )
+    ids = {file["id"] for file in listed}
+    new = list({file["id"]: file for file in files if file["id"] not in ids}.values())
+    if new:
+        db_session.execute(
+            update(ChatMessage)
+            .where(ChatMessage.id == message_id)
+            .values(files=[*listed, *new])
+        )
 
 
 def save_chat_response_to_db(

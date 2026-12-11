@@ -139,7 +139,7 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
         <QuestionRecord questions={request.questions} status={status} />
       ) : (
         <CometEdge active tone="info" speedSeconds={3.6}>
-          <div className="rounded-08 border border-status-info-03 overflow-hidden bg-background-neutral-00 p-4">
+          <div className="rounded-08 overflow-hidden bg-background-neutral-00 p-4">
             <Section gap={4} alignItems="stretch" height="auto">
               <Section
                 flexDirection="row"
