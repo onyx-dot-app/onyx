@@ -28,7 +28,7 @@ jest.mock("next/navigation", () => ({
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ push: jest.fn() }),
-  usePathname: () => "/app/scheduled-tasks",
+  usePathname: () => "/app/automations",
 }));
 
 const INHERIT: TaskActionSettings = { default: "inherit", actions: {} };
@@ -121,7 +121,7 @@ function Form({
 type User = ReturnType<typeof setupUser>;
 
 const enableSwitch = (name: string) =>
-  screen.getByRole("switch", { name: `Enable ${name} for this task` });
+  screen.getByRole("switch", { name: `Enable ${name} for this automation` });
 const setting = (action: string) =>
   within(screen.getByRole("group", { name: `Setting for ${action}` }));
 const openSettings = (user: User) =>
@@ -136,7 +136,9 @@ async function expectSaved(user: User, ...links: TaskIntegrationLink[]) {
 
 async function renderLoaded(props: Parameters<typeof Form>[0] = {}) {
   render(<Form {...props} />, { swrConfig: { focusThrottleInterval: 0 } });
-  await screen.findByRole("switch", { name: "Enable Linear for this task" });
+  await screen.findByRole("switch", {
+    name: "Enable Linear for this automation",
+  });
 }
 
 function refetch(data: TaskIntegrationView[]) {
@@ -178,7 +180,7 @@ it("starts a new task with each integration on and turns one off", async () => {
   await expectSaved(user, link(7));
 
   await user.click(enableSwitch("Linear"));
-  expect(screen.getByText("Disabled for this task")).toBeInTheDocument();
+  expect(screen.getByText("Disabled for this automation")).toBeInTheDocument();
   await expectSaved(user);
 });
 
@@ -343,7 +345,9 @@ it("turns on an integration from the connect modal and adds it to the task", asy
     ).not.toBeInTheDocument()
   );
   await user.click(screen.getByRole("button", { name: "Done" }));
-  await screen.findByRole("switch", { name: "Enable Jira for this task" });
+  await screen.findByRole("switch", {
+    name: "Enable Jira for this automation",
+  });
   await expectSaved(user, link(7), link(9));
 });
 
@@ -373,7 +377,9 @@ it("does not add an integration whose turn-on ends after the user turned it off"
   await user.click(screen.getByRole("button", { name: "Done" }));
   refetch([integrationView(), integrationView({ id: 9, name: "Jira" })]);
   await user.click(
-    await screen.findByRole("switch", { name: "Enable Jira for this task" })
+    await screen.findByRole("switch", {
+      name: "Enable Jira for this automation",
+    })
   );
   await user.click(enableSwitch("Jira"));
   const catalogFetches = () =>
@@ -451,7 +457,7 @@ it("does not add a readied integration that the user turns off before the list r
   await release(2);
   // The modal hides the list from the accessibility tree.
   await screen.findByRole("switch", {
-    name: "Enable Jira for this task",
+    name: "Enable Jira for this automation",
     hidden: true,
   });
   // The turn-on ends and waits for the next list, which the user beats.
@@ -520,7 +526,7 @@ it("shows lost and removed integrations as rows and removes a deleted one", asyn
   ).toBeVisible();
   expect(screen.getByText("Notion was deleted.")).toBeVisible();
   await user.click(
-    screen.getByRole("button", { name: "Remove Notion from this task" })
+    screen.getByRole("button", { name: "Remove Notion from this automation" })
   );
   expect(fetchSpy).toHaveBeenCalledWith(
     "/api/scheduled-tasks/task-1/removed-integrations/5",
@@ -574,12 +580,16 @@ it("drops a link that leaves the list and brings it back without lost actions", 
   });
   mockData = [integrationView(), github];
   await renderLoaded({ taskId: "task-1" });
-  await screen.findByRole("switch", { name: "Enable GitHub for this task" });
+  await screen.findByRole("switch", {
+    name: "Enable GitHub for this automation",
+  });
 
   refetch([integrationView()]);
   await waitFor(() =>
     expect(
-      screen.queryByRole("switch", { name: "Enable GitHub for this task" })
+      screen.queryByRole("switch", {
+        name: "Enable GitHub for this automation",
+      })
     ).not.toBeInTheDocument()
   );
   await expectSaved(user, link(7));
@@ -592,7 +602,9 @@ it("drops a link that leaves the list and brings it back without lost actions", 
       actions: LINEAR_MCP.actions.slice(0, 1),
     },
   ]);
-  await screen.findByRole("switch", { name: "Enable GitHub for this task" });
+  await screen.findByRole("switch", {
+    name: "Enable GitHub for this automation",
+  });
   await expectSaved(
     user,
     link(7),

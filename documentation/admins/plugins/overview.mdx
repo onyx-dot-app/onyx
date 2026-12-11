@@ -29,9 +29,9 @@ Onyx has three plugin types. Each type connects to a different kind of external 
 
 | Type | What it connects | Where agents can use it | Use it when |
 | --- | --- | --- | --- |
-| [MCP](/admins/plugins/mcp) | A server that uses the [Model Context Protocol](https://modelcontextprotocol.io/) | Chat, custom agents and Scheduled Tasks | The vendor publishes an MCP server, or you run your own. |
-| [OpenAPI](/admins/plugins/openapi) | A REST API that you describe with an OpenAPI schema | Chat, custom agents and Scheduled Tasks | You have an internal or third-party REST API and no MCP server. |
-| [App](/admins/plugins/apps) | A catalog of API endpoints for one application, such as Slack or Gmail | Chat, custom agents and Scheduled Tasks | An agent must act as each user in a supported application, with action-level approvals. |
+| [MCP](/admins/plugins/mcp) | A server that uses the [Model Context Protocol](https://modelcontextprotocol.io/) | Chat, custom agents and Automations | The vendor publishes an MCP server, or you run your own. |
+| [OpenAPI](/admins/plugins/openapi) | A REST API that you describe with an OpenAPI schema | Chat, custom agents and Automations | You have an internal or third-party REST API and no MCP server. |
+| [App](/admins/plugins/apps) | A catalog of API endpoints for one application, such as Slack or Gmail | Chat, custom agents and Automations | An agent must act as each user in a supported application, with action-level approvals. |
 
 <Tip>
   You can add the same service more than once. For example, add the Slack App and the Slack MCP server.
@@ -109,8 +109,7 @@ the page offers it. The integration must be one that you manage and that is avai
 Click **Use GitHub** to link the URL to it instead of adding a second integration.
 Only admins with the organization-wide **Manage Actions** permission see **Requested**.
 
-Uninstalling an integration removes it from each agent and scheduled task,
-and deletes its connections and action settings.
+Uninstalling an integration removes it from each agent and automation, and deletes its connections and action settings.
 
 ## Access and install setting
 
@@ -216,17 +215,16 @@ approve for the rest of the command, or reject. A command that runs in the backg
 gets no card. Onyx refuses the request, and the agent calls the tool of the action instead.
 The tool shows the approval card. If the user approved the action for the rest of the command,
 the request runs without a card. A [URL-pattern App](/admins/plugins/apps#url-pattern-apps) has no tools in Chat,
-so a refused request of a URL-pattern App cannot run. In a [Scheduled Task](/overview/core_features/scheduled_tasks)
-run,
-an action with the **Ask** policy stops the run with the **Awaiting approval** status until the task owner approves the
-action in the run's chat.
+so a refused request of a URL-pattern App cannot run. In an [automation](/overview/core_features/automations) run,
+an action with the **Ask** policy stops the run with the **Awaiting approval** status until the automation owner
+approves the action in the run's chat.
 
 | Policy | Effect |
 | --- | --- |
 | **Allow** | The action runs without a prompt. |
 | **Auto** | The Auto Approval Model reads each call and decides if it is safe. A safe call runs without a prompt. Each other call, or a call that the model cannot decide in time, asks as **Ask** does. If no Auto Approval Model is set, **Auto** acts as **Ask**. An action that always asks ignores **Auto**. |
 | **Ask** | Onyx shows an approval card. The user can approve once, select **Approve for this chat** (for a command, **Approve for this command**), or reject. An action that always asks, such as **Any other request**, offers only approve once or reject. |
-| **Blocked** | The action never runs. Users and scheduled tasks cannot override it. |
+| **Blocked** | The action never runs. Users and automations cannot override it. |
 
 The first row, **Default for New Actions**, applies to each action with no setting of its own,
 and to actions that the integration adds later. Each action shows **Uses default** or **Set by admin**.

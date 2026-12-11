@@ -631,11 +631,11 @@ describe("A scheduled task's creation request", () => {
   const taskRequest: ToolApprovalRequest = {
     ...request,
     tool_name: "CronCreate",
-    display_name: "Create scheduled task: Escalations digest",
+    display_name: "Create automation: Escalations digest",
     arguments: { ...task },
     can_approve_for_chat: false,
   };
-  const header = /^Approval requested: Create scheduled task/;
+  const header = /^Approval requested: Create automation/;
 
   function renderTask(
     args: Record<string, unknown> = { ...task },
@@ -659,13 +659,13 @@ describe("A scheduled task's creation request", () => {
     renderTask();
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Approval requested: Create scheduled task"
+      "Approval requested: Create automation"
     );
     expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
     // The headline stays on one line; a cut one shows in a tooltip.
-    expect(
-      screen.getByText("Onyx wants to create a scheduled task")
-    ).toHaveClass("truncate");
+    expect(screen.getByText("Onyx wants to create an automation")).toHaveClass(
+      "truncate"
+    );
     expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
       "font-main-ui-muted"
     );
@@ -862,14 +862,14 @@ describe("A scheduled task's creation request", () => {
     renderTask(resumeTask, "automations_update");
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Approval requested: Resume scheduled task"
+      "Approval requested: Resume automation"
     );
     // A paused task is named before its schedule.
     expect(
       screen.getByText("Escalations digest · Every 2 hours · America/New_York")
     ).toBeVisible();
     const taskLink = screen.getByRole("link", { name: taskCopy.openTask });
-    expect(taskLink).toHaveAttribute("href", `/app/scheduled-tasks/${taskId}`);
+    expect(taskLink).toHaveAttribute("href", `/app/automations/${taskId}`);
     expect(
       screen.queryByRole("button", { name: copy.approveChat.tooltip })
     ).not.toBeInTheDocument();
@@ -926,7 +926,7 @@ describe("A scheduled task's creation request", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /^Approval requested: Create scheduled task: Escalations digest/,
+        name: /^Approval requested: Create automation: Escalations digest/,
       })
     ).toBeInTheDocument();
     expect(screen.getByText("kind")).toBeVisible();

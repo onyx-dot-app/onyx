@@ -10264,7 +10264,7 @@
           "delete": {
             "label": "Désinstaller",
             "confirmTitle": "Désinstaller {name} ?",
-            "confirmDescription": "Onyx retire l'intégration avec ses connexions et paramètres d'action, et la retire de chaque agent et tâche. Cette action est irréversible.",
+            "confirmDescription": "Onyx retire l'intégration avec ses connexions et paramètres d'action, et la retire de chaque agent et automatisation. Cette action est irréversible.",
             "confirm": "Désinstaller"
           },
           "deleted": "{name} a été désinstallée.",
@@ -12918,19 +12918,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {Création d’une tâche planifiée} failed {Impossible de créer la tâche planifiée} canceled {Annulé} other {Tâche planifiée créée}}"
+            "status": "{phase, select, running {Création d’une automatisation} failed {Impossible de créer l’automatisation} canceled {Annulé} other {Automatisation créée}}"
           },
           "update": {
-            "status": "{phase, select, running {Mise à jour de la tâche planifiée} failed {Impossible de mettre à jour la tâche planifiée} canceled {Annulé} other {Tâche planifiée mise à jour}}"
+            "status": "{phase, select, running {Mise à jour de l’automatisation} failed {Impossible de mettre à jour l’automatisation} canceled {Annulé} other {Automatisation mise à jour}}"
           },
           "delete": {
-            "status": "{phase, select, running {Suppression de la tâche planifiée} failed {Impossible de supprimer la tâche planifiée} canceled {Annulé} other {Tâche planifiée supprimée}}"
+            "status": "{phase, select, running {Suppression de l’automatisation} failed {Impossible de supprimer l’automatisation} canceled {Annulé} other {Automatisation supprimée}}"
           },
           "list": {
-            "status": "{phase, select, running {Vérification des tâches planifiées} failed {Impossible de vérifier les tâches planifiées} canceled {Annulé} other {Tâches planifiées vérifiées}}"
+            "status": "{phase, select, running {Vérification des automatisations} failed {Impossible de vérifier les automatisations} canceled {Annulé} other {Automatisations vérifiées}}"
           },
           "runNow": {
-            "status": "{phase, select, running {Lancement d’une exécution de la tâche planifiée} failed {Impossible de lancer la tâche planifiée} canceled {Annulé} other {Exécution de la tâche planifiée lancée}}"
+            "status": "{phase, select, running {Lancement d’une exécution de l’automatisation} failed {Impossible de lancer l’automatisation} canceled {Annulé} other {Exécution de l’automatisation lancée}}"
           },
           "task": {
             "nextRun": "{schedule} · Prochaine exécution {time} · {timeZone}",
@@ -15092,7 +15092,7 @@
             }
           },
           "scheduledTask": {
-            "title": "Planifier une tâche hebdomadaire",
+            "title": "Planifier une automatisation hebdomadaire",
             "hint": {
               "hr": "Un point du vendredi sur ce que l'équipe a fait",
               "engineering": "Un point du vendredi sur ce qui a été livré",
@@ -16031,7 +16031,7 @@
         "label": "Discussions"
       },
       "scheduled": {
-        "label": "Planifiées"
+        "label": "Automatisations"
       }
     },
     "appSidebar": {
@@ -17565,7 +17565,7 @@
       "weekly": "{days} à {time}"
     },
     "list": {
-      "new": "Nouvelle tâche"
+      "new": "Nouvelle automatisation"
     },
     "actions": {
       "runNow": "Exécuter une fois",
@@ -17577,16 +17577,16 @@
       "toasts": {
         "runQueued": "Une exécution de « {name} » a démarré.",
         "runFailed": "Impossible de démarrer l'exécution.",
-        "resumed": "Tâche reprise.",
-        "paused": "Tâche mise en pause.",
-        "completed": "Cette tâche n'a plus d'exécution prévue, elle est donc terminée.",
-        "statusFailed": "Impossible de modifier le statut de la tâche.",
+        "resumed": "Automatisation reprise.",
+        "paused": "Automatisation mise en pause.",
+        "completed": "Cette automatisation n'a plus d'exécution prévue, elle est donc terminée.",
+        "statusFailed": "Impossible de modifier le statut de l'automatisation.",
         "deleted": "« {name} » supprimée.",
-        "deleteFailed": "Impossible de supprimer la tâche."
+        "deleteFailed": "Impossible de supprimer l'automatisation."
       },
       "confirmDelete": {
         "title": "Supprimer « {name} » ?",
-        "description": "La tâche ne s’exécute plus. Les chats de ses exécutions passées sont conservés.",
+        "description": "L’automatisation ne s’exécute plus. Les chats de ses exécutions passées sont conservés.",
         "submit": "Supprimer"
       }
     },
@@ -17599,10 +17599,11 @@
       "markAllViewed": "Tout marquer comme vu",
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Exécuter une fois} other {Planification}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, la tâche est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, la tâche a donc été mise en pause.} other {Échouée : {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, l’automatisation est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause.} needs_integration {Échec : une intégration nécessite une connexion.} other {Échouée : {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attend une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours.} other {Ignorée.}}",
       "retiredDetail": "N’est plus disponible",
       "errorDetail": "Échec : {detail}",
+      "needsIntegration": "Échec : connectez {names} dans le chat de l'exécution pour terminer cette exécution.",
       "columns": {
         "started": "Début",
         "status": "Statut",
@@ -17613,19 +17614,19 @@
       "closed": {
         "queued": "Cette exécution n'a pas encore démarré, il n'y a donc aucun chat à ouvrir.",
         "skipped": "Cette exécution a été ignorée, il n'y a donc aucun chat à ouvrir.",
-        "noChat": "Cette exécution n’a pas de chat à ouvrir. Elle s’est terminée avant le début de son chat, ou elle date d’avant le passage des tâches planifiées dans le chat.",
+        "noChat": "Cette exécution n’a pas de chat à ouvrir. Elle s’est terminée avant le début de son chat, ou elle date d’avant le passage des automatisations dans le chat.",
         "deleted": "Le chat de cette exécution a été supprimé, il n’y a donc pas de chat à ouvrir.",
-        "retired": "Cette exécution n’est plus disponible. Les exécutions antérieures au passage des tâches planifiées dans le chat ne peuvent pas être ouvertes."
+        "retired": "Cette exécution n’est plus disponible. Les exécutions antérieures au passage des automatisations dans le chat ne peuvent pas être ouvertes."
       },
       "empty": {
         "title": "Aucune exécution pour le moment",
-        "description": "La tâche ajoute une exécution à chaque déclenchement. Utilisez Exécuter une fois pour en démarrer une maintenant."
+        "description": "L’automatisation ajoute une exécution à chaque déclenchement. Utilisez Exécuter une fois pour en démarrer une maintenant."
       }
     },
     "detail": {
-      "title": "Tâche",
-      "back": "Planifiées",
-      "loadFailed": "Impossible de charger cette tâche planifiée.",
+      "title": "Automatisation",
+      "back": "Automatisations",
+      "loadFailed": "Impossible de charger cette automatisation.",
       "tabs": {
         "runs": "Exécutions",
         "overview": "Aperçu"
@@ -17641,14 +17642,14 @@
         "never": "Jamais"
       },
       "menu": "Plus d’actions",
-      "notFound": "Cette tâche planifiée a été supprimée ou appartient à un autre utilisateur."
+      "notFound": "Cette automatisation a été supprimée ou appartient à un autre utilisateur."
     },
     "editor": {
-      "newTitle": "Nouvelle tâche",
+      "newTitle": "Nouvelle automatisation",
       "userLoadFailed": "Impossible de charger votre compte. Rechargez la page pour réessayer.",
-      "editTitle": "Modifier la tâche",
+      "editTitle": "Modifier l'automatisation",
       "description": "Chaque exécution envoie le prompt à un nouveau chat avec l'agent par défaut.",
-      "loadFailed": "Impossible de charger cette tâche planifiée.",
+      "loadFailed": "Impossible de charger cette automatisation.",
       "save": "Enregistrer",
       "saveAndRun": "Enregistrer et exécuter maintenant",
       "errors": {
@@ -17657,10 +17658,10 @@
         "tooLong": "Utilisez {max, number} caractères au maximum."
       },
       "toasts": {
-        "created": "Tâche planifiée créée.",
-        "createdAndRun": "Tâche planifiée créée. La première exécution a démarré.",
-        "updated": "Tâche planifiée mise à jour.",
-        "saveFailed": "Impossible d'enregistrer la tâche planifiée."
+        "created": "Automatisation créée.",
+        "createdAndRun": "Automatisation créée. La première exécution a démarré.",
+        "updated": "Automatisation mise à jour.",
+        "saveFailed": "Impossible d'enregistrer l'automatisation."
       },
       "fields": {
         "name": {
@@ -17675,9 +17676,9 @@
         "schedule": {
           "label": "Planification",
           "timeZone": "Fuseau horaire : {timeZone}",
-          "timeZoneChange": "Cette tâche s'exécute dans le fuseau {taskTimeZone}. L'enregistrement la passe à votre fuseau horaire, {timeZone}.",
+          "timeZoneChange": "Cette automatisation s'exécute dans le fuseau {taskTimeZone}. L'enregistrement la passe à votre fuseau horaire, {timeZone}.",
           "readOnly": "L'éditeur ne peut pas afficher cette planification. L'enregistrement la conserve.",
-          "completed": "Cette tâche est terminée. Sa planification ne prévoit plus d'exécution.",
+          "completed": "Cette automatisation est terminée. Sa planification ne prévoit plus d'exécution.",
           "nextRuns": "Prochaines exécutions ({timeZone}) : {runs}"
         }
       }
@@ -17686,24 +17687,24 @@
       "title": "Exécution planifiée de {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution vous attend ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
-      "viewTask": "Voir la tâche"
+      "viewTask": "Voir l'automatisation"
     },
     "home": {
-      "title": "Planifiées",
-      "explore": "Explorer les tâches",
-      "search": "Rechercher des tâches",
-      "empty": "tâches",
+      "title": "Automatisations",
+      "explore": "Explorer les automatisations",
+      "search": "Rechercher des automatisations",
+      "empty": "automatisations",
       "sections": {
-        "mine": "Vos tâches",
+        "mine": "Vos automatisations",
         "suggested": "Suggestions"
       },
       "row": {
         "nextRun": "{schedule} · Prochaine exécution {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "Tâches",
-      "noTasks": "Aucune tâche planifiée",
-      "loadFailed": "Impossible de charger vos tâches.",
+      "sidebarTitle": "Automatisations",
+      "noTasks": "Aucune automatisation",
+      "loadFailed": "Impossible de charger vos automatisations.",
       "retry": "Réessayer"
     },
     "templates": {
@@ -17788,8 +17789,8 @@
     },
     "approval": {
       "headline": {
-        "create": "Créer une tâche planifiée",
-        "resume": "Reprendre une tâche planifiée"
+        "create": "Créer une automatisation",
+        "resume": "Reprendre une automatisation"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17797,7 +17798,7 @@
         "count": "{count, plural, one {# intégration} other {# intégrations}}",
         "countNeedsSignIn": "{count, plural, one {# intégration, connexion requise} other {# intégrations, connexion requise pour certaines}}",
         "loadFailed": "Impossible de charger les intégrations",
-        "removeHint": "{count, plural, one {Cette tâche peut utiliser # intégration.} other {Cette tâche peut utiliser # intégrations.}} Retirez celles qui ne servent pas depuis la page de la tâche."
+        "removeHint": "{count, plural, one {Cette automatisation peut utiliser # intégration.} other {Cette automatisation peut utiliser # intégrations.}} Retirez celles qui ne servent pas depuis la page de l'automatisation."
       },
       "skills": {
         "count": "{count, plural, one {# compétence} other {# compétences}}",
@@ -17806,17 +17807,17 @@
       "approve": {
         "create": {
           "button": "Créer",
-          "ariaLabel": "Créer cette tâche planifiée"
+          "ariaLabel": "Créer cette automatisation"
         },
         "resume": {
           "button": "Reprendre",
-          "ariaLabel": "Reprendre cette tâche planifiée"
+          "ariaLabel": "Reprendre cette automatisation"
         }
       },
-      "openTask": "Ouvrir la tâche",
+      "openTask": "Ouvrir l'automatisation",
       "title": {
-        "create": "{requester} veut créer une tâche planifiée",
-        "resume": "{requester} veut reprendre une tâche planifiée"
+        "create": "{requester} veut créer une automatisation",
+        "resume": "{requester} veut reprendre une automatisation"
       }
     },
     "integrationProblems": {
@@ -17826,18 +17827,13 @@
         "no_access": "{name} n’est plus disponible pour vous.",
         "removed": "{name} a été supprimé."
       },
-      "title": {
-        "waits": "Une exécution qui utilise ces intégrations attend qu'elles fonctionnent",
-        "without": "Les exécutions continuent sans ces intégrations"
-      },
-      "fix": "Corriger dans l’éditeur",
-      "removeFromTask": "Retirer de la tâche",
-      "removeLabel": "Retirer {name} de cette tâche",
+      "removeFromTask": "Retirer de l'automatisation",
+      "removeLabel": "Retirer {name} de cette automatisation",
       "removeFailed": "Impossible de retirer. Réessayez."
     },
     "connectIntegrations": {
       "title": "Connecter une intégration",
-      "description": "Activez une intégration ou connectez-vous. Elle est ajoutée à cette tâche, et vos modifications sont conservées.",
+      "description": "Activez une intégration ou connectez-vous. Elle est ajoutée à cette automatisation, et vos modifications sont conservées.",
       "loading": "Chargement des intégrations…",
       "empty": "Aucune autre intégration à connecter.",
       "browse": "Tout parcourir dans Personnaliser",
@@ -17898,7 +17894,7 @@
   "actionPolicies": {
     "appTitle": "Paramètres d’approbation de {name}",
     "title": "Paramètres d’approbation",
-    "taskDescription": "Choisissez les intégrations que cette tâche peut utiliser et le mode d’exécution de chaque action. Les modifications s’appliquent uniquement à cette tâche.",
+    "taskDescription": "Choisissez les intégrations que cette automatisation peut utiliser et le mode d’exécution de chaque action. Les modifications s’appliquent uniquement à cette automatisation.",
     "userManagement": "Autoriser les utilisateurs à gérer les paramètres d’approbation",
     "userManagementDescription": "Les utilisateurs peuvent modifier les approbations des actions disponibles.",
     "loading": "Chargement des paramètres d’approbation…",
@@ -17907,14 +17903,14 @@
     "saving": "Enregistrement…",
     "cancel": "Annuler",
     "emptyActions": "Aucune action connue. Les actions inconnues nécessitent une approbation.",
-    "agentPermissionRequired": "Cette exécution s’est arrêtée car une action nécessitait une approbation. Vérifiez les autorisations, puis relancez la tâche.",
-    "enableAppForTask": "Activer {app} pour cette tâche",
-    "disabledForTask": "Désactivée pour cette tâche",
+    "agentPermissionRequired": "Cette exécution s’est arrêtée car une action nécessitait une approbation. Vérifiez les autorisations, puis relancez l’automatisation.",
+    "enableAppForTask": "Activer {app} pour cette automatisation",
+    "disabledForTask": "Désactivée pour cette automatisation",
     "taskAppsTitle": "Intégrations",
     "taskAccessTitle": "Accès aux Intégrations",
-    "noEnabledApps": "Aucune intégration n'est activée pour cette tâche.",
+    "noEnabledApps": "Aucune intégration n'est activée pour cette automatisation.",
     "actionPolicies": "Paramètres d’approbation",
-    "taskModalDescription": "Les modifications s’appliquent lorsque vous enregistrez la tâche. Les restrictions de l’espace de travail s’appliquent toujours.",
+    "taskModalDescription": "Les modifications s’appliquent lorsque vous enregistrez l’automatisation. Les restrictions de l’espace de travail s’appliquent toujours.",
     "searchActions": "Rechercher des actions",
     "setPermissions": "Définir les autorisations",
     "applyMatching": "{count} actions modifiables correspondantes",
@@ -17926,7 +17922,7 @@
     "actionSetting": "Paramètre pour {action}",
     "lockedAllow": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Autoriser n'a aucun effet.",
     "lockedAuto": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Automatique n'a aucun effet.",
-    "newTaskIntegrationsDescription": "Choisissez les intégrations connectées que cette tâche peut utiliser. Chaque action utilise votre paramètre d’intégration jusqu’à ce que vous le modifiiez.",
+    "newTaskIntegrationsDescription": "Choisissez les intégrations connectées que cette automatisation peut utiliser. Chaque action utilise votre paramètre d’intégration jusqu’à ce que vous le modifiiez.",
     "emptyIntegrations": "Vous n’avez aucune intégration connectée.",
     "notRunnable": "{name} ne peut pas s'exécuter pour le moment. Une exécution qui l'utilise attend qu'il fonctionne.",
     "moreIntegrations": {

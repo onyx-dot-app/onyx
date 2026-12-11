@@ -10264,7 +10264,7 @@
           "delete": {
             "label": "Desinstalar",
             "confirmTitle": "¿Desinstalar {name}?",
-            "confirmDescription": "Onyx quita la integración con sus conexiones y configuraciones de acciones, y la quita de cada agente y tarea. No puedes deshacer esto.",
+            "confirmDescription": "Onyx quita la integración con sus conexiones y configuraciones de acciones, y la quita de cada agente y automatización. No puedes deshacer esto.",
             "confirm": "Desinstalar"
           },
           "deleted": "Se desinstaló {name}.",
@@ -12918,19 +12918,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {Creando una tarea programada} failed {No se pudo crear la tarea programada} canceled {Cancelado} other {Se creó una tarea programada}}"
+            "status": "{phase, select, running {Creando una automatización} failed {No se pudo crear la automatización} canceled {Cancelado} other {Se creó una automatización}}"
           },
           "update": {
-            "status": "{phase, select, running {Actualizando la tarea programada} failed {No se pudo actualizar la tarea programada} canceled {Cancelado} other {Se actualizó la tarea programada}}"
+            "status": "{phase, select, running {Actualizando la automatización} failed {No se pudo actualizar la automatización} canceled {Cancelado} other {Se actualizó la automatización}}"
           },
           "delete": {
-            "status": "{phase, select, running {Eliminando la tarea programada} failed {No se pudo eliminar la tarea programada} canceled {Cancelado} other {Se eliminó la tarea programada}}"
+            "status": "{phase, select, running {Eliminando la automatización} failed {No se pudo eliminar la automatización} canceled {Cancelado} other {Se eliminó la automatización}}"
           },
           "list": {
-            "status": "{phase, select, running {Revisando las tareas programadas} failed {No se pudieron revisar las tareas programadas} canceled {Cancelado} other {Se revisaron las tareas programadas}}"
+            "status": "{phase, select, running {Revisando las automatizaciones} failed {No se pudieron revisar las automatizaciones} canceled {Cancelado} other {Se revisaron las automatizaciones}}"
           },
           "runNow": {
-            "status": "{phase, select, running {Iniciando una ejecución de la tarea programada} failed {No se pudo iniciar la tarea programada} canceled {Cancelado} other {Se inició una ejecución de la tarea programada}}"
+            "status": "{phase, select, running {Iniciando una ejecución de la automatización} failed {No se pudo iniciar la automatización} canceled {Cancelado} other {Se inició una ejecución de la automatización}}"
           },
           "task": {
             "nextRun": "{schedule} · Próxima ejecución {time} · {timeZone}",
@@ -15092,7 +15092,7 @@
             }
           },
           "scheduledTask": {
-            "title": "Programar una tarea semanal",
+            "title": "Programar una automatización semanal",
             "hint": {
               "hr": "Un resumen del viernes de lo que hizo el equipo",
               "engineering": "Un resumen del viernes de lo que se lanzó",
@@ -16031,7 +16031,7 @@
         "label": "Chats"
       },
       "scheduled": {
-        "label": "Programadas"
+        "label": "Automatizaciones"
       }
     },
     "appSidebar": {
@@ -17565,7 +17565,7 @@
       "weekly": "{days} a las {time}"
     },
     "list": {
-      "new": "Nueva tarea"
+      "new": "Nueva automatización"
     },
     "actions": {
       "runNow": "Ejecutar una vez",
@@ -17577,16 +17577,16 @@
       "toasts": {
         "runQueued": "Se inició una ejecución de «{name}».",
         "runFailed": "No se pudo iniciar la ejecución.",
-        "resumed": "Tarea reanudada.",
-        "paused": "Tarea en pausa.",
-        "completed": "Esta tarea no tiene más ejecuciones, así que está completada.",
-        "statusFailed": "No se pudo cambiar el estado de la tarea.",
+        "resumed": "Automatización reanudada.",
+        "paused": "Automatización en pausa.",
+        "completed": "Esta automatización no tiene más ejecuciones, así que está completada.",
+        "statusFailed": "No se pudo cambiar el estado de la automatización.",
         "deleted": "Se eliminó «{name}».",
-        "deleteFailed": "No se pudo eliminar la tarea."
+        "deleteFailed": "No se pudo eliminar la automatización."
       },
       "confirmDelete": {
         "title": "¿Eliminar «{name}»?",
-        "description": "La tarea deja de ejecutarse. Se conservan los chats de sus ejecuciones anteriores.",
+        "description": "La automatización deja de ejecutarse. Se conservan los chats de sus ejecuciones anteriores.",
         "submit": "Eliminar"
       }
     },
@@ -17599,10 +17599,11 @@
       "markAllViewed": "Marcar todo como visto",
       "markAllViewedFailed": "No se pudieron marcar las ejecuciones como vistas. Inténtalo de nuevo.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Ejecutar una vez} other {Programación}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación.} agent_exception {Error: la ejecución encontró un error.} stuck {Error: la ejecución no empezó a tiempo.} timeout {Error: la ejecución alcanzó el límite de una hora.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear, así que la tarea está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la tarea se pausó.} other {Fallida: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación.} agent_exception {Error: la ejecución encontró un error.} stuck {Error: la ejecución no empezó a tiempo.} timeout {Error: la ejecución alcanzó el límite de una hora.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear, así que la automatización está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la automatización se pausó.} needs_integration {Error: una integración requiere iniciar sesión.} other {Fallida: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {Omitida: una ejecución anterior espera una integración.} prior_in_flight {Omitida: la ejecución anterior seguía en curso.} other {Omitida.}}",
       "retiredDetail": "Ya no está disponible",
       "errorDetail": "Fallida: {detail}",
+      "needsIntegration": "Error: conecta {names} en el chat de la ejecución para terminar esta ejecución.",
       "columns": {
         "started": "Inicio",
         "status": "Estado",
@@ -17613,19 +17614,19 @@
       "closed": {
         "queued": "Esta ejecución aún no ha empezado, así que no hay ningún chat que abrir.",
         "skipped": "Esta ejecución se omitió, así que no hay ningún chat que abrir.",
-        "noChat": "Esta ejecución no tiene un chat que abrir. Terminó antes de que empezara su chat o es anterior al paso de las tareas programadas al chat.",
+        "noChat": "Esta ejecución no tiene un chat que abrir. Terminó antes de que empezara su chat o es anterior al paso de las automatizaciones al chat.",
         "deleted": "El chat de esta ejecución se eliminó, así que no hay un chat que abrir.",
-        "retired": "Esta ejecución ya no está disponible. Las ejecuciones anteriores al paso de las tareas programadas al chat no se pueden abrir."
+        "retired": "Esta ejecución ya no está disponible. Las ejecuciones anteriores al paso de las automatizaciones al chat no se pueden abrir."
       },
       "empty": {
         "title": "Aún no hay ejecuciones",
-        "description": "La tarea añade una ejecución cada vez que se dispara. Usa Ejecutar una vez para iniciar una ahora."
+        "description": "La automatización añade una ejecución cada vez que se dispara. Usa Ejecutar una vez para iniciar una ahora."
       }
     },
     "detail": {
-      "title": "Tarea",
-      "back": "Programadas",
-      "loadFailed": "No se pudo cargar esta tarea programada.",
+      "title": "Automatización",
+      "back": "Automatizaciones",
+      "loadFailed": "No se pudo cargar esta automatización.",
       "tabs": {
         "runs": "Ejecuciones",
         "overview": "Resumen"
@@ -17641,14 +17642,14 @@
         "never": "Nunca"
       },
       "menu": "Más acciones",
-      "notFound": "Esta tarea programada se eliminó o pertenece a otro usuario."
+      "notFound": "Esta automatización se eliminó o pertenece a otro usuario."
     },
     "editor": {
-      "newTitle": "Nueva tarea",
+      "newTitle": "Nueva automatización",
       "userLoadFailed": "No se pudo cargar tu cuenta. Vuelve a cargar la página para intentarlo de nuevo.",
-      "editTitle": "Editar tarea",
+      "editTitle": "Editar automatización",
       "description": "Cada ejecución envía el prompt a un nuevo chat con el agente predeterminado.",
-      "loadFailed": "No se pudo cargar esta tarea programada.",
+      "loadFailed": "No se pudo cargar esta automatización.",
       "save": "Guardar",
       "saveAndRun": "Guardar y ejecutar ahora",
       "errors": {
@@ -17657,10 +17658,10 @@
         "tooLong": "Usa {max, number} caracteres o menos."
       },
       "toasts": {
-        "created": "Tarea programada creada.",
-        "createdAndRun": "Tarea programada creada. La primera ejecución ha empezado.",
-        "updated": "Tarea programada actualizada.",
-        "saveFailed": "No se pudo guardar la tarea programada."
+        "created": "Automatización creada.",
+        "createdAndRun": "Automatización creada. La primera ejecución ha empezado.",
+        "updated": "Automatización actualizada.",
+        "saveFailed": "No se pudo guardar la automatización."
       },
       "fields": {
         "name": {
@@ -17675,9 +17676,9 @@
         "schedule": {
           "label": "Programación",
           "timeZone": "Zona horaria: {timeZone}",
-          "timeZoneChange": "Esta tarea se ejecuta en {taskTimeZone}. Al guardar, cambia a tu zona horaria, {timeZone}.",
+          "timeZoneChange": "Esta automatización se ejecuta en {taskTimeZone}. Al guardar, cambia a tu zona horaria, {timeZone}.",
           "readOnly": "El editor no puede mostrar esta programación. Al guardar, se conserva.",
-          "completed": "Esta tarea está completada. Su programación no tiene más ejecuciones.",
+          "completed": "Esta automatización está completada. Su programación no tiene más ejecuciones.",
           "nextRuns": "Próximas ejecuciones en {timeZone}: {runs}"
         }
       }
@@ -17686,24 +17687,24 @@
       "title": "Ejecución programada de {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta ejecución te espera abajo.} other {Esta ejecución está en curso.}}",
       "startedAt": "Iniciada {time}",
-      "viewTask": "Ver tarea"
+      "viewTask": "Ver automatización"
     },
     "home": {
-      "title": "Programadas",
-      "explore": "Explorar tareas",
-      "search": "Buscar tareas",
-      "empty": "tareas",
+      "title": "Automatizaciones",
+      "explore": "Explorar automatizaciones",
+      "search": "Buscar automatizaciones",
+      "empty": "automatizaciones",
       "sections": {
-        "mine": "Tus tareas",
+        "mine": "Tus automatizaciones",
         "suggested": "Sugerencias"
       },
       "row": {
         "nextRun": "{schedule} · Próxima ejecución {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "Tareas",
-      "noTasks": "No hay tareas programadas",
-      "loadFailed": "No se pudieron cargar tus tareas.",
+      "sidebarTitle": "Automatizaciones",
+      "noTasks": "No hay automatizaciones",
+      "loadFailed": "No se pudieron cargar tus automatizaciones.",
       "retry": "Intentar de nuevo"
     },
     "templates": {
@@ -17788,8 +17789,8 @@
     },
     "approval": {
       "headline": {
-        "create": "Crear tarea programada",
-        "resume": "Reanudar tarea programada"
+        "create": "Crear automatización",
+        "resume": "Reanudar automatización"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17797,7 +17798,7 @@
         "count": "{count, plural, one {# integración} other {# integraciones}}",
         "countNeedsSignIn": "{count, plural, one {# integración, requiere iniciar sesión} other {# integraciones, algunas requieren iniciar sesión}}",
         "loadFailed": "No se pudieron cargar las integraciones",
-        "removeHint": "{count, plural, one {Esta tarea puede usar # integración.} other {Esta tarea puede usar # integraciones.}} Quita las que no necesite en la página de la tarea."
+        "removeHint": "{count, plural, one {Esta automatización puede usar # integración.} other {Esta automatización puede usar # integraciones.}} Quita las que no necesite en la página de la automatización."
       },
       "skills": {
         "count": "{count, plural, one {# habilidad} other {# habilidades}}",
@@ -17806,17 +17807,17 @@
       "approve": {
         "create": {
           "button": "Crear",
-          "ariaLabel": "Crear esta tarea programada"
+          "ariaLabel": "Crear esta automatización"
         },
         "resume": {
           "button": "Reanudar",
-          "ariaLabel": "Reanudar esta tarea programada"
+          "ariaLabel": "Reanudar esta automatización"
         }
       },
-      "openTask": "Abrir tarea",
+      "openTask": "Abrir automatización",
       "title": {
-        "create": "{requester} quiere crear una tarea programada",
-        "resume": "{requester} quiere reanudar una tarea programada"
+        "create": "{requester} quiere crear una automatización",
+        "resume": "{requester} quiere reanudar una automatización"
       }
     },
     "integrationProblems": {
@@ -17826,18 +17827,13 @@
         "no_access": "{name} ya no está disponible para ti.",
         "removed": "{name} se eliminó."
       },
-      "title": {
-        "waits": "Una ejecución que usa estas integraciones espera hasta que funcionen",
-        "without": "Las ejecuciones continúan sin estas integraciones"
-      },
-      "fix": "Corregir en el editor",
-      "removeFromTask": "Quitar de la tarea",
-      "removeLabel": "Quitar {name} de esta tarea",
+      "removeFromTask": "Quitar de la automatización",
+      "removeLabel": "Quitar {name} de esta automatización",
       "removeFailed": "No se pudo quitar. Inténtalo de nuevo."
     },
     "connectIntegrations": {
       "title": "Conectar una integración",
-      "description": "Activa una integración o inicia sesión en ella. Se añade a esta tarea y tus cambios se conservan.",
+      "description": "Activa una integración o inicia sesión en ella. Se añade a esta automatización y tus cambios se conservan.",
       "loading": "Cargando integraciones…",
       "empty": "No hay otras integraciones disponibles para conectar.",
       "browse": "Ver todas en Personalizar",
@@ -17898,7 +17894,7 @@
   "actionPolicies": {
     "appTitle": "Ajustes de aprobación de {name}",
     "title": "Ajustes de aprobación",
-    "taskDescription": "Elige las integraciones que puede usar esta tarea y cómo se ejecuta cada acción. Los cambios solo se aplican a esta tarea.",
+    "taskDescription": "Elige las integraciones que puede usar esta automatización y cómo se ejecuta cada acción. Los cambios solo se aplican a esta automatización.",
     "userManagement": "Permitir que los usuarios administren los ajustes de aprobación",
     "userManagementDescription": "Los usuarios pueden cambiar la aprobación de las acciones disponibles.",
     "loading": "Cargando ajustes de aprobación…",
@@ -17907,14 +17903,14 @@
     "saving": "Guardando…",
     "cancel": "Cancelar",
     "emptyActions": "No hay acciones conocidas. Las acciones desconocidas requieren aprobación.",
-    "agentPermissionRequired": "Esta ejecución se detuvo porque una acción requería aprobación. Revisa los permisos y vuelve a ejecutar la tarea.",
-    "enableAppForTask": "Activar {app} para esta tarea",
-    "disabledForTask": "Desactivada para esta tarea",
+    "agentPermissionRequired": "Esta ejecución se detuvo porque una acción requería aprobación. Revisa los permisos y vuelve a ejecutar la automatización.",
+    "enableAppForTask": "Activar {app} para esta automatización",
+    "disabledForTask": "Desactivada para esta automatización",
     "taskAppsTitle": "Integraciones",
     "taskAccessTitle": "Acceso a Integraciones",
-    "noEnabledApps": "No hay integraciones activadas para esta tarea.",
+    "noEnabledApps": "No hay integraciones activadas para esta automatización.",
     "actionPolicies": "Ajustes de aprobación",
-    "taskModalDescription": "Los cambios se aplican al guardar la tarea. Las restricciones del espacio de trabajo siempre se aplican.",
+    "taskModalDescription": "Los cambios se aplican al guardar la automatización. Las restricciones del espacio de trabajo siempre se aplican.",
     "searchActions": "Buscar acciones",
     "setPermissions": "Establecer permisos",
     "applyMatching": "{count} acciones editables coincidentes",
@@ -17926,7 +17922,7 @@
     "actionSetting": "Configuración de {action}",
     "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
     "lockedAuto": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Automático no tiene efecto.",
-    "newTaskIntegrationsDescription": "Elige las integraciones conectadas que puede usar esta tarea. Cada acción usa tu configuración de la integración hasta que la cambies.",
+    "newTaskIntegrationsDescription": "Elige las integraciones conectadas que puede usar esta automatización. Cada acción usa tu configuración de la integración hasta que la cambies.",
     "emptyIntegrations": "No tienes integraciones conectadas.",
     "notRunnable": "{name} no puede ejecutarse ahora. Una ejecución que lo usa espera hasta que funcione.",
     "moreIntegrations": {

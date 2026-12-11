@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from celery import Task, shared_task
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
@@ -45,7 +46,7 @@ from onyx.db.models import ScheduledTask, ScheduledTaskRun
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
-    connect_wait_targets,
+    connect_wait_names,
     fail_queued_run__no_commit,
     find_stuck_runs,
     get_run_response,
@@ -58,7 +59,6 @@ from onyx.db.scheduled_task import (
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
-from onyx.integrations.craft import broken_task_integration_ids
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
@@ -74,7 +74,6 @@ STUCK_QUEUED_OLDER_THAN = timedelta(seconds=SCHEDULED_RUN_QUEUE_RESIDENCY_SECOND
 # A started run makes its chat response within seconds; counted from the start.
 NO_RESPONSE_OLDER_THAN = timedelta(minutes=15)
 APPROVAL_WAIT_LIMIT = timedelta(hours=24)
-INTEGRATION_WAIT_LIMIT = timedelta(days=7)
 _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.APPROVAL_TIMEOUT: RunFailure(
         kind=RunFailureKind.APPROVAL_EXPIRED,
@@ -83,10 +82,6 @@ _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE: RunFailure(
         kind=RunFailureKind.APPROVAL_EXPIRED,
         message="The next scheduled run replaced this one.",
-    ),
-    ScheduledTaskErrorClass.INTEGRATION_WAIT_TIMEOUT: RunFailure(
-        kind=RunFailureKind.APPROVAL_EXPIRED,
-        message="Nobody connected the integration in 7 days, so the task paused.",
     ),
 }
 
@@ -141,40 +136,23 @@ def _sync_chat_runs(db_session: Session, tenant_id: str, now: datetime) -> None:
             task_logger.exception("Error syncing scheduled run %s", run.id)
 
 
-def _integration_waits(db_session: Session, runs: list[ScheduledTaskRun]) -> set[UUID]:
-    """The chats of ``runs`` that still wait for an integration: a connect
-    card asks for one that still does not work for the task. Another wait,
-    for example one that the owner fixed from Customize, one for a deleted
-    integration, a deleted task or an owner who can no longer chat, follows
-    the approval rules instead."""
-    targets = connect_wait_targets(
-        db_session, [run.chat_session_id for run in runs if run.chat_session_id]
-    )
-    waits: set[UUID] = set()
-    for run in runs:
-        if run.chat_session_id is None or not (
-            wanted := targets.get(run.chat_session_id)
-        ):
-            continue
-        task = run.task
-        if task.deleted or not task.user.is_active:
-            continue
-        if wanted & broken_task_integration_ids(db_session, task.user, task.id):
-            waits.add(run.chat_session_id)
-    return waits
-
-
 def _cancel_parked_runs(
     db_session: Session,
     tenant_id: str,
     runs: list[ScheduledTaskRun],
     error_class: ScheduledTaskErrorClass,
 ) -> None:
-    """Cancel runs that wait for approval or for an integration. An answer
+    """Cancel runs that wait for approval. An answer
     can resume a response before its run status follows; such a run is synced
-    instead, so it counts as in flight."""
+    instead, so it counts as in flight. So is a run whose response moved on
+    to a connect card: the sync fails it and its card stays live."""
     cache = get_cache_backend()
     for run in runs:
+        if run.chat_session_id is not None and connect_wait_names(
+            db_session, run.chat_session_id
+        ):
+            sync_chat_run__no_commit(db_session, run)
+            continue
         response = (
             get_run_response(db_session, run.chat_session_id)
             if run.chat_session_id is not None
@@ -193,6 +171,10 @@ def _cancel_parked_runs(
             if response is not None:
                 db_session.refresh(response)
             sync_chat_run__no_commit(db_session, run)
+
+
+# The SQLSTATE of a deadlock.
+_DEADLOCK = "40P01"
 
 
 def _record_failed_fire(
@@ -282,27 +264,20 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                         task_id=task.id,
                         status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
                     )
-                    # A run that waits for an integration keeps waiting, and
-                    # the fires skip until it ends.
-                    waits = _integration_waits(db_session, parked)
-                    parked = [run for run in parked if run.chat_session_id not in waits]
                     _cancel_parked_runs(
                         db_session,
                         tenant_id,
                         parked,
                         ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE,
                     )
+                    # A run that the sync above failed can be the fifth
+                    # failure in a row, which pauses the task.
+                    db_session.refresh(task)
+                    if task.status != ScheduledTaskStatus.ACTIVE:
+                        continue
                     # A parked run that did not cancel (its response is still
                     # parking) stays in flight; the next fire tries again.
-                    if waits:
-                        insert_run(
-                            db_session=db_session,
-                            task_id=task.id,
-                            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
-                            status=ScheduledTaskRunStatus.SKIPPED,
-                            skip_reason=ScheduledTaskSkipReason.NEEDS_SIGN_IN,
-                        )
-                    elif has_in_flight_run_for_task(
+                    if has_in_flight_run_for_task(
                         db_session=db_session, task_id=task.id
                     ) or any(
                         run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
@@ -328,7 +303,21 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                     # Always advance next_run_at; otherwise the next tick
                     # would re-claim the same row.
                     advance_next_run_at(db_session=db_session, task=task, now=now)
-            except Exception:
+            except Exception as exc:
+                # A run sync can hold a parked run and wait to pause this task,
+                # which this fire holds. Postgres ends one of the two. The fire
+                # stays due, and the next tick takes it if the task is still
+                # active.
+                if (
+                    isinstance(exc, DBAPIError)
+                    and getattr(exc.orig, "pgcode", None)  # ods: ignore[getattr]
+                    == _DEADLOCK
+                ):
+                    task_logger.warning(
+                        "Scheduled task %s fire deadlocked; retrying next tick",
+                        task.id,
+                    )
+                    continue
                 task_logger.exception("Error dispatching scheduled task %s", task.id)
                 _record_failed_fire(db_session, task, now)
                 continue
@@ -426,48 +415,15 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
             except Exception:
                 task_logger.exception("Error marking stuck run %s as failed", run.id)
         now = datetime.now(tz=timezone.utc)
-        parked = list_chat_runs_in_flight(
-            db_session=db_session, status=ScheduledTaskRunStatus.AWAITING_APPROVAL
+        expired = list_chat_runs_in_flight(
+            db_session=db_session,
+            status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
+            parked_before=now - APPROVAL_WAIT_LIMIT,
         )
-        waits = _integration_waits(db_session, parked)
-        expired = [
-            run
-            for run in list_chat_runs_in_flight(
-                db_session=db_session,
-                status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
-                parked_before=now - APPROVAL_WAIT_LIMIT,
-            )
-            if run.chat_session_id not in waits
-        ]
         _cancel_parked_runs(
             db_session, tenant_id, expired, ScheduledTaskErrorClass.APPROVAL_TIMEOUT
         )
-        waited = [
-            run
-            for run in parked
-            if run.chat_session_id in waits
-            and run.started_at < now - INTEGRATION_WAIT_LIMIT
-        ]
-        _cancel_parked_runs(
-            db_session,
-            tenant_id,
-            waited,
-            ScheduledTaskErrorClass.INTEGRATION_WAIT_TIMEOUT,
-        )
-        for run in waited:
-            # A task that is paused, completed or deleted already does not fire.
-            if (
-                run.status == ScheduledTaskRunStatus.CANCELLED
-                and run.task.status == ScheduledTaskStatus.ACTIVE
-                and not run.task.deleted
-            ):
-                pause_scheduled_task__no_commit(db_session, run.task_id)
-                notify_run_owner__no_commit(
-                    db_session, run, NotificationType.SCHEDULED_TASK_PAUSED
-                )
-        marked += sum(
-            run.status == ScheduledTaskRunStatus.CANCELLED for run in expired + waited
-        )
+        marked += sum(run.status == ScheduledTaskRunStatus.CANCELLED for run in expired)
         db_session.commit()
 
     if marked:

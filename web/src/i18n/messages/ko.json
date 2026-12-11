@@ -10264,7 +10264,7 @@
           "delete": {
             "label": "제거",
             "confirmTitle": "{name}을(를) 제거할까요?",
-            "confirmDescription": "Onyx는 통합과 그 연결 및 작업 설정을 제거하고 각 에이전트와 작업에서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
+            "confirmDescription": "Onyx는 통합과 그 연결 및 작업 설정을 제거하고 각 에이전트와 자동화에서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
             "confirm": "제거"
           },
           "deleted": "{name}을(를) 제거했습니다.",
@@ -12918,19 +12918,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {예약된 작업 만드는 중} failed {예약된 작업을 만들 수 없음} canceled {취소됨} other {예약된 작업을 만듦}}"
+            "status": "{phase, select, running {자동화 만드는 중} failed {자동화를 만들 수 없음} canceled {취소됨} other {자동화를 만듦}}"
           },
           "update": {
-            "status": "{phase, select, running {예약된 작업 업데이트 중} failed {예약된 작업을 업데이트할 수 없음} canceled {취소됨} other {예약된 작업을 업데이트함}}"
+            "status": "{phase, select, running {자동화 업데이트 중} failed {자동화를 업데이트할 수 없음} canceled {취소됨} other {자동화를 업데이트함}}"
           },
           "delete": {
-            "status": "{phase, select, running {예약된 작업 삭제 중} failed {예약된 작업을 삭제할 수 없음} canceled {취소됨} other {예약된 작업을 삭제함}}"
+            "status": "{phase, select, running {자동화 삭제 중} failed {자동화를 삭제할 수 없음} canceled {취소됨} other {자동화를 삭제함}}"
           },
           "list": {
-            "status": "{phase, select, running {예약된 작업 확인 중} failed {예약된 작업을 확인할 수 없음} canceled {취소됨} other {예약된 작업을 확인함}}"
+            "status": "{phase, select, running {자동화 확인 중} failed {자동화를 확인할 수 없음} canceled {취소됨} other {자동화를 확인함}}"
           },
           "runNow": {
-            "status": "{phase, select, running {예약된 작업 실행 시작 중} failed {예약된 작업을 시작할 수 없음} canceled {취소됨} other {예약된 작업 실행을 시작함}}"
+            "status": "{phase, select, running {자동화 실행 시작 중} failed {자동화를 시작할 수 없음} canceled {취소됨} other {자동화 실행을 시작함}}"
           },
           "task": {
             "nextRun": "{schedule} · 다음 실행 {time} · {timeZone}",
@@ -15092,7 +15092,7 @@
             }
           },
           "scheduledTask": {
-            "title": "주간 작업 예약",
+            "title": "주간 자동화 예약",
             "hint": {
               "hr": "팀이 한 일을 정리하는 금요일 업데이트",
               "engineering": "출시된 내용을 정리하는 금요일 업데이트",
@@ -16031,7 +16031,7 @@
         "label": "채팅"
       },
       "scheduled": {
-        "label": "예약됨"
+        "label": "자동화"
       }
     },
     "appSidebar": {
@@ -17565,7 +17565,7 @@
       "weekly": "{days} {time}"
     },
     "list": {
-      "new": "새 작업"
+      "new": "새 자동화"
     },
     "actions": {
       "runNow": "한 번 실행",
@@ -17577,16 +17577,16 @@
       "toasts": {
         "runQueued": "\"{name}\" 실행을 시작했습니다.",
         "runFailed": "실행을 시작하지 못했습니다.",
-        "resumed": "작업을 재개했습니다.",
-        "paused": "작업을 일시 중지했습니다.",
-        "completed": "이 작업은 남은 실행이 없으므로 완료되었습니다.",
-        "statusFailed": "작업 상태를 변경하지 못했습니다.",
+        "resumed": "자동화를 재개했습니다.",
+        "paused": "자동화를 일시 중지했습니다.",
+        "completed": "이 자동화는 남은 실행이 없으므로 완료되었습니다.",
+        "statusFailed": "자동화 상태를 변경하지 못했습니다.",
         "deleted": "\"{name}\"을(를) 삭제했습니다.",
-        "deleteFailed": "작업을 삭제하지 못했습니다."
+        "deleteFailed": "자동화를 삭제하지 못했습니다."
       },
       "confirmDelete": {
         "title": "\"{name}\"을(를) 삭제할까요?",
-        "description": "작업 실행이 중지됩니다. 이전 실행의 채팅은 유지됩니다.",
+        "description": "자동화 실행이 중지됩니다. 이전 실행의 채팅은 유지됩니다.",
         "submit": "삭제"
       }
     },
@@ -17599,10 +17599,11 @@
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
       "trigger": "{source, select, MANUAL_RUN_NOW {한 번 실행} other {일정}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 작업이 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 작업을 일시 중지했습니다.} other {실패: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 자동화가 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다.} needs_integration {실패: 통합에 로그인해야 합니다.} other {실패: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합을 기다리고 있습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다.} other {건너뜀.}}",
       "retiredDetail": "더 이상 사용할 수 없음",
       "errorDetail": "실패: {detail}",
+      "needsIntegration": "실패: 이 실행을 완료하려면 실행 채팅에서 {names}을(를) 연결하세요.",
       "columns": {
         "started": "시작",
         "status": "상태",
@@ -17613,19 +17614,19 @@
       "closed": {
         "queued": "이 실행은 아직 시작되지 않아 열 채팅이 없습니다.",
         "skipped": "이 실행은 건너뛰어 열 채팅이 없습니다.",
-        "noChat": "이 실행에는 열 수 있는 채팅이 없습니다. 채팅이 시작되기 전에 끝났거나, 예약된 작업이 채팅으로 옮겨지기 전의 실행입니다.",
+        "noChat": "이 실행에는 열 수 있는 채팅이 없습니다. 채팅이 시작되기 전에 끝났거나, 자동화가 채팅으로 옮겨지기 전의 실행입니다.",
         "deleted": "이 실행의 채팅이 삭제되어 열 수 있는 채팅이 없습니다.",
-        "retired": "이 실행은 더 이상 사용할 수 없습니다. 예약된 작업이 채팅으로 옮겨지기 전의 실행은 열 수 없습니다."
+        "retired": "이 실행은 더 이상 사용할 수 없습니다. 자동화가 채팅으로 옮겨지기 전의 실행은 열 수 없습니다."
       },
       "empty": {
         "title": "아직 실행이 없습니다",
-        "description": "작업이 실행될 때마다 실행 기록이 추가됩니다. 지금 시작하려면 한 번 실행을 사용하세요."
+        "description": "자동화가 실행될 때마다 실행 기록이 추가됩니다. 지금 시작하려면 한 번 실행을 사용하세요."
       }
     },
     "detail": {
-      "title": "작업",
-      "back": "예약됨",
-      "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
+      "title": "자동화",
+      "back": "자동화",
+      "loadFailed": "이 자동화를 불러오지 못했습니다.",
       "tabs": {
         "runs": "실행",
         "overview": "개요"
@@ -17641,14 +17642,14 @@
         "never": "없음"
       },
       "menu": "추가 작업",
-      "notFound": "이 예약 작업은 삭제되었거나 다른 사용자의 작업입니다."
+      "notFound": "이 자동화는 삭제되었거나 다른 사용자의 자동화입니다."
     },
     "editor": {
-      "newTitle": "새 작업",
+      "newTitle": "새 자동화",
       "userLoadFailed": "계정을 불러올 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요.",
-      "editTitle": "작업 편집",
+      "editTitle": "자동화 편집",
       "description": "각 실행은 기본 에이전트와 함께 새 채팅으로 프롬프트를 보냅니다.",
-      "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
+      "loadFailed": "이 자동화를 불러오지 못했습니다.",
       "save": "저장",
       "saveAndRun": "저장하고 지금 실행",
       "errors": {
@@ -17657,10 +17658,10 @@
         "tooLong": "{max, number}자 이하로 입력하세요."
       },
       "toasts": {
-        "created": "예약된 작업을 만들었습니다.",
-        "createdAndRun": "예약된 작업을 만들었습니다. 첫 번째 실행이 시작되었습니다.",
-        "updated": "예약된 작업을 업데이트했습니다.",
-        "saveFailed": "예약된 작업을 저장하지 못했습니다."
+        "created": "자동화를 만들었습니다.",
+        "createdAndRun": "자동화를 만들었습니다. 첫 번째 실행이 시작되었습니다.",
+        "updated": "자동화를 업데이트했습니다.",
+        "saveFailed": "자동화를 저장하지 못했습니다."
       },
       "fields": {
         "name": {
@@ -17675,9 +17676,9 @@
         "schedule": {
           "label": "일정",
           "timeZone": "시간대: {timeZone}",
-          "timeZoneChange": "이 작업은 {taskTimeZone} 기준으로 실행됩니다. 저장하면 사용자 시간대인 {timeZone}(으)로 바뀝니다.",
+          "timeZoneChange": "이 자동화는 {taskTimeZone} 기준으로 실행됩니다. 저장하면 사용자 시간대인 {timeZone}(으)로 바뀝니다.",
           "readOnly": "편집기에서 이 일정을 표시할 수 없습니다. 저장해도 일정은 유지됩니다.",
-          "completed": "이 작업은 완료되었습니다. 일정에 남은 실행이 없습니다.",
+          "completed": "이 자동화는 완료되었습니다. 일정에 남은 실행이 없습니다.",
           "nextRuns": "다음 실행({timeZone}): {runs}"
         }
       }
@@ -17686,24 +17687,24 @@
       "title": "{task}의 예약 실행",
       "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
-      "viewTask": "작업 보기"
+      "viewTask": "자동화 보기"
     },
     "home": {
-      "title": "예약됨",
-      "explore": "작업 둘러보기",
-      "search": "작업 검색",
-      "empty": "작업",
+      "title": "자동화",
+      "explore": "자동화 둘러보기",
+      "search": "자동화 검색",
+      "empty": "자동화",
       "sections": {
-        "mine": "내 작업",
+        "mine": "내 자동화",
         "suggested": "추천"
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "작업",
-      "noTasks": "예약된 작업이 없습니다",
-      "loadFailed": "작업을 불러올 수 없습니다.",
+      "sidebarTitle": "자동화",
+      "noTasks": "자동화가 없습니다",
+      "loadFailed": "자동화를 불러올 수 없습니다.",
       "retry": "다시 시도"
     },
     "templates": {
@@ -17788,8 +17789,8 @@
     },
     "approval": {
       "headline": {
-        "create": "예약 작업 만들기",
-        "resume": "예약 작업 다시 시작"
+        "create": "자동화 만들기",
+        "resume": "자동화 다시 시작"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17797,7 +17798,7 @@
         "count": "{count, plural, one {통합 #개} other {통합 #개}}",
         "countNeedsSignIn": "{count, plural, =1 {통합 #개, 로그인 필요} other {통합 #개, 일부 로그인 필요}}",
         "loadFailed": "통합을 불러올 수 없습니다",
-        "removeHint": "{count, plural, other {이 작업은 통합 #개를 사용할 수 있습니다.}} 필요 없는 통합은 작업 페이지에서 제거하세요."
+        "removeHint": "{count, plural, other {이 자동화는 통합 #개를 사용할 수 있습니다.}} 필요 없는 통합은 자동화 페이지에서 제거하세요."
       },
       "skills": {
         "count": "{count, plural, one {스킬 #개} other {스킬 #개}}",
@@ -17806,17 +17807,17 @@
       "approve": {
         "create": {
           "button": "만들기",
-          "ariaLabel": "이 예약 작업 만들기"
+          "ariaLabel": "이 자동화 만들기"
         },
         "resume": {
           "button": "다시 시작",
-          "ariaLabel": "이 예약 작업 다시 시작"
+          "ariaLabel": "이 자동화 다시 시작"
         }
       },
-      "openTask": "작업 열기",
+      "openTask": "자동화 열기",
       "title": {
-        "create": "{requester}에서 예약 작업을 만들려고 합니다",
-        "resume": "{requester}에서 예약 작업을 재개하려고 합니다"
+        "create": "{requester}에서 자동화를 만들려고 합니다",
+        "resume": "{requester}에서 자동화를 재개하려고 합니다"
       }
     },
     "integrationProblems": {
@@ -17826,18 +17827,13 @@
         "no_access": "{name}을(를) 더 이상 사용할 수 없습니다.",
         "removed": "{name}이(가) 삭제되었습니다."
       },
-      "title": {
-        "waits": "이 통합을 사용하는 실행은 작동할 때까지 기다립니다",
-        "without": "이 통합 없이 실행이 계속됩니다"
-      },
-      "fix": "편집기에서 수정",
-      "removeFromTask": "작업에서 제거",
-      "removeLabel": "이 작업에서 {name} 제거",
+      "removeFromTask": "자동화에서 제거",
+      "removeLabel": "이 자동화에서 {name} 제거",
       "removeFailed": "제거할 수 없습니다. 다시 시도하세요."
     },
     "connectIntegrations": {
       "title": "통합 연결",
-      "description": "통합을 켜거나 로그인하세요. 이 작업에 추가되며 편집 내용은 유지됩니다.",
+      "description": "통합을 켜거나 로그인하세요. 이 자동화에 추가되며 편집 내용은 유지됩니다.",
       "loading": "통합을 불러오는 중…",
       "empty": "연결할 수 있는 다른 통합이 없습니다.",
       "browse": "사용자 지정에서 모두 보기",
@@ -17898,7 +17894,7 @@
   "actionPolicies": {
     "appTitle": "{name} 승인 설정",
     "title": "승인 설정",
-    "taskDescription": "이 작업에서 사용할 수 있는 통합과 각 작업의 실행 방식을 선택하세요. 변경 사항은 이 작업에만 적용됩니다.",
+    "taskDescription": "이 자동화에서 사용할 수 있는 통합과 각 작업의 실행 방식을 선택하세요. 변경 사항은 이 자동화에만 적용됩니다.",
     "userManagement": "사용자가 승인 설정을 관리하도록 허용",
     "userManagementDescription": "사용자는 사용 가능한 작업의 승인 설정을 변경할 수 있습니다.",
     "loading": "승인 설정 로드 중…",
@@ -17907,14 +17903,14 @@
     "saving": "저장 중…",
     "cancel": "취소",
     "emptyActions": "알려진 작업이 없습니다. 알 수 없는 작업은 승인이 필요합니다.",
-    "agentPermissionRequired": "작업에 승인이 필요하여 실행이 중지되었습니다. 권한을 검토한 후 다시 실행하세요.",
-    "enableAppForTask": "이 작업에서 {app} 활성화",
-    "disabledForTask": "이 작업에서 비활성화됨",
+    "agentPermissionRequired": "작업에 승인이 필요하여 실행이 중지되었습니다. 권한을 검토한 후 자동화를 다시 실행하세요.",
+    "enableAppForTask": "이 자동화에서 {app} 활성화",
+    "disabledForTask": "이 자동화에서 비활성화됨",
     "taskAppsTitle": "통합",
     "taskAccessTitle": "통합 액세스",
-    "noEnabledApps": "이 작업에 켜진 통합이 없습니다.",
+    "noEnabledApps": "이 자동화에 켜진 통합이 없습니다.",
     "actionPolicies": "승인 설정",
-    "taskModalDescription": "변경 사항은 예약 작업을 저장할 때 적용됩니다. 워크스페이스 제한은 항상 적용됩니다.",
+    "taskModalDescription": "변경 사항은 자동화를 저장할 때 적용됩니다. 워크스페이스 제한은 항상 적용됩니다.",
     "searchActions": "작업 검색",
     "setPermissions": "권한 설정",
     "applyMatching": "일치하는 편집 가능한 작업 {count}개",
@@ -17926,7 +17922,7 @@
     "actionSetting": "{action} 설정",
     "lockedAllow": "이 작업에는 워크스페이스 설정이 적용되므로 허용은 효과가 없습니다.",
     "lockedAuto": "이 작업에는 워크스페이스 설정이 적용되므로 자동은 효과가 없습니다.",
-    "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 연결된 통합을 선택하세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
+    "newTaskIntegrationsDescription": "이 자동화에서 사용할 수 있는 연결된 통합을 선택하세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
     "emptyIntegrations": "연결된 통합이 없습니다.",
     "notRunnable": "{name}은(는) 지금 실행할 수 없습니다. 이를 사용하는 실행은 작동할 때까지 기다립니다.",
     "moreIntegrations": {
