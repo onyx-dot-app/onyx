@@ -81,6 +81,9 @@ This component owns:
   an `open` or `navigate` before it sends the request, and checks the site
   again after the navigation, so a page that redirects to another site can
   load before the service refuses it. A document with an opaque origin passes.
+  A guarded `dialog` call checks the site of the frame that opened the dialog.
+  When the service cannot read that site (a blank frame), it refuses the call
+  and tells the agent to ask the user to answer the dialog in the browser panel.
   `origins` is not a network allowlist. The backend sends `origins` only to
   a service whose `status` reports `checksSites`), and
   one long stream per live view (`open_browser_stream`), which the chat's

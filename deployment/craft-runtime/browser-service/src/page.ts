@@ -1105,9 +1105,13 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
   });
   try {
     for (;;) {
-      const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
-      // Whatever the results: a result from a page that replaced the pinned one tells nothing.
-      await requirePinned(page, input.pin);
+      const round = Promise.all(checks.map((check) => check())).then(async (results) => {
+        // Whatever the results: a result from a page that replaced the pinned one tells nothing.
+        await requirePinned(page, input.pin);
+        return results;
+      });
+      void round.catch(noop);
+      const results = await Promise.race([round, expired]);
       if (results.every(Boolean)) return;
       await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
     }

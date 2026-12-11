@@ -87,7 +87,7 @@ def normalize_origin(url: str) -> str | None:
             return None
     default_port = 443 if parts.scheme == "https" else 80
     return f"{parts.scheme}://{host}" + (
-        f":{port}" if port and port != default_port else ""
+        f":{port}" if port is not None and port != default_port else ""
     )
 
 

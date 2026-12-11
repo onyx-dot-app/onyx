@@ -240,7 +240,9 @@ export function handleEvent({ tabId }, method, params) {
 
 // ---- sites and tabs ----
 
-const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?(?:[/?#]|$)/i;
+// The rule of the browser service's normalizeUrl, which the backend's
+// approval cards also follow.
+const LOOPBACK = /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)(?:[:/?#]|$)/i;
 
 function normalizeUrl(raw) {
   const trimmed = String(raw).trim();

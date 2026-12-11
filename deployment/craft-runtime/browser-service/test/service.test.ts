@@ -297,6 +297,21 @@ describe("browser service", () => {
       const status = await ok(service.socketPath, chat, "status", {});
       for (const tab of status.tabs as Array<TabJson>) assert.ok(!tab.url.includes("localhost"), tab.url);
     }
+
+    // A blank page that does not load in the call's time still gives the site refusal.
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins });
+    const browser = service.browser as unknown as { chats: Map<string, { tabs: Map<string, { page: Page }> }> };
+    const page = [...(browser.chats.get(chat)?.tabs.values() ?? [])][0]!.page;
+    const goto = page.goto.bind(page);
+    page.goto = (url, options) =>
+      url === "about:blank"
+        ? new Promise((_, reject) => setTimeout(() => reject(new Error("stalled")), options?.timeout ?? 15_000))
+        : goto(url, options);
+    const started = Date.now();
+    const reply = await call(service.socketPath, chat, "navigate", { url: `${site.url}/hop`, origins, timeoutMs: 1_000 });
+    assert.equal(reply.ok ? "ok" : reply.error.code, "site_not_allowed");
+    assert.ok(Date.now() - started < 3_000, `the call took ${Date.now() - started}ms`);
   });
 
   test("an action does not land on a site that the page moved to while it waited", async () => {
@@ -362,12 +377,12 @@ describe("browser service", () => {
 
     // The renderer of a blank frame waits while its dialog is open, so nothing can read its site.
     const chat = newChat();
-    await ok(service.socketPath, chat, "open", { url: `${site.url}/blank-frame-alert`, origins: [siteOrigin] });
-    await waitUntil(async () => {
-      const status = await ok(service.socketPath, chat, "status", {});
-      return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
-    });
     try {
+      await ok(service.socketPath, chat, "open", { url: `${site.url}/blank-frame-alert`, origins: [siteOrigin] });
+      await waitUntil(async () => {
+        const status = await ok(service.socketPath, chat, "status", {});
+        return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
+      });
       const started = Date.now();
       const blank = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin], timeoutMs: 3_000 });
       assert.equal(blank.ok ? "ok" : blank.error.code, "site_not_allowed");
@@ -539,13 +554,14 @@ describe("browser service", () => {
       first = (status.tabs as Array<TabJson>).find((tab) => tab.url !== "about:blank");
       return popup !== undefined;
     });
-    await ok(service.socketPath, chat, "evaluate", {
-      expression: "void setTimeout(() => { for (;;) {} }, 100)",
-      tab: first?.id,
-      origins: [spinOrigin],
-    });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    let cleanup: Awaited<ReturnType<typeof call>> | undefined;
     try {
+      await ok(service.socketPath, chat, "evaluate", {
+        expression: "void setTimeout(() => { for (;;) {} }, 100)",
+        tab: first?.id,
+        origins: [spinOrigin],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
       const started = Date.now();
       const reply = await call(service.socketPath, chat, "dialog", {
         accept: true,
@@ -556,8 +572,9 @@ describe("browser service", () => {
       assert.equal(reply.ok ? "ok" : reply.error.code, "timeout");
       assert.ok(Date.now() - started < 4_000, `the call took ${Date.now() - started}ms`);
     } finally {
-      await call(service.socketPath, chat, "navigate", { url: "about:blank", tab: first?.id });
+      cleanup = await call(service.socketPath, chat, "navigate", { url: "about:blank", tab: first?.id });
     }
+    assert.equal(cleanup.ok ? "ok" : cleanup.error.code, "ok", "the spinning page did not close");
   });
 
   test("an evaluation that replaces the checked document says that it ran", async () => {

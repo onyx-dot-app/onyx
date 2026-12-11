@@ -825,7 +825,7 @@ export class BrowserService {
           if (history !== undefined) await this.checkHistoryStep(tab, history as HistoryStep, origins);
           await this.navigate(tab, target, "load", remainingMs(deadlineMs));
           // Also after a history step: the page that it reaches can redirect.
-          await this.leaveOtherSite(tab, origins);
+          await this.leaveOtherSite(tab, origins, deadlineMs);
         });
         return { tab: await this.freshTabJson(tab) };
       }
@@ -996,11 +996,11 @@ export class BrowserService {
   }
 
   /** A navigation that redirects to a site outside `origins` shows the agent nothing of it. */
-  private async leaveOtherSite(tab: Tab, origins: ReadonlyArray<string> | undefined) {
+  private async leaveOtherSite(tab: Tab, origins: ReadonlyArray<string> | undefined, deadlineMs: number) {
     try {
       await this.checkTab(tab, origins, "The page went on to");
     } catch (refused) {
-      await tab.page.goto("about:blank").catch(noop);
+      await tab.page.goto("about:blank", { timeout: remainingMs(deadlineMs) }).catch(noop);
       throw refused;
     }
   }
@@ -1016,7 +1016,7 @@ export class BrowserService {
       await this.agentWrite(existing, deadlineMs, async () => {
         if (url === undefined) return;
         await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
-        await this.leaveOtherSite(existing, origins);
+        await this.leaveOtherSite(existing, origins, deadlineMs);
       });
       return { tab: await this.freshTabJson(existing) };
     }
@@ -1026,7 +1026,7 @@ export class BrowserService {
       try {
         await this.agentWrite(tab, deadlineMs, async () => {
           await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
-          await this.leaveOtherSite(tab, origins);
+          await this.leaveOtherSite(tab, origins, deadlineMs);
         });
       } catch (cause) {
         // A failed open returns no tab; the download case keeps it so the file saves.

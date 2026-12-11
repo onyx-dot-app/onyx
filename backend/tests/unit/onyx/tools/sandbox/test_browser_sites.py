@@ -8,6 +8,7 @@ def test_an_origin_drops_the_default_port() -> None:
     assert normalize_origin("https://a.example:443/x") == "https://a.example"
     assert normalize_origin("http://a.example:80") == "http://a.example"
     assert normalize_origin("http://a.example:8080") == "http://a.example:8080"
+    assert normalize_origin("https://a.example:0/") == "https://a.example:0"
     # An IPv6 host keeps its brackets, as in Chrome's origin
     assert normalize_origin("http://[::1]:3000/x") == "http://[::1]:3000"
     # A Unicode host takes its ASCII form, as Chrome reports it

@@ -57,10 +57,10 @@ def _turn(
         *,
         timeout_seconds: float,  # noqa: ARG001
     ) -> dict[str, JsonValue]:
-        if isinstance(result, Exception):
-            raise result
         if method == "status":
             return status if status is not None else {"checksSites": True}
+        if isinstance(result, Exception):
+            raise result
         return result
 
     sandbox.browser_call.side_effect = browser_call
@@ -276,12 +276,16 @@ def test_a_cut_result_keeps_its_full_text_for_the_sandbox_spill() -> None:
 
 def test_a_refused_call_and_bad_arguments_become_tool_errors() -> None:
     message = "A human controls this tab. Open a new tab."
-    turn, _ = _turn(HarnessSandboxError(message))
+    turn, sandbox = _turn(HarnessSandboxError(message))
     with pytest.raises(ToolCallException) as raised:
         BrowserActTool(SandboxBrowser(turn, response_id=1))._run(
             _invocation({"action": "click", "ref": "e1_1"}), MagicMock()
         )
     assert raised.value.llm_facing_message == message
+    assert [call.args[1] for call in sandbox.browser_call.call_args_list] == [
+        "status",
+        "act",
+    ]
 
     turn, sandbox = _turn({})
     with pytest.raises(ToolCallException):
