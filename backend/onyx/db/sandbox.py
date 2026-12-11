@@ -3,7 +3,7 @@
 import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -147,7 +147,16 @@ def schedule_archive_deletes__no_commit(
                 "delete_after": func.least(
                     SandboxArchiveCleanup.delete_after, stmt.excluded.delete_after
                 ),
-                "session_id": stmt.excluded.session_id,
+                # A delete with no session (a user or sandbox delete) wins
+                # over a row that names a session: it must not be reconciled away.
+                "session_id": case(
+                    (
+                        SandboxArchiveCleanup.session_id.is_(None)
+                        | stmt.excluded.session_id.is_(None),
+                        None,
+                    ),
+                    else_=stmt.excluded.session_id,
+                ),
             },
         )
     )
