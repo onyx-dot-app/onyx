@@ -441,6 +441,37 @@ def test_a_failed_save_keeps_the_vm_and_the_old_save(
     assert sandbox.read_file(ref, "src/a.txt", max_bytes=10) == b"two"
 
 
+def test_a_save_that_outlives_its_lock_does_not_commit(
+    tenant_cache: CacheBackend,
+    make_sandbox: MakeSandbox,
+    store: FakeArchiveStore,
+    ref: HarnessSandboxRef,
+) -> None:
+    """The cleanup task deletes an upload that no save names
+    UPLOAD_CLEANUP_DELAY_SECONDS after its presign, twice the lock TTL. A
+    save that finalizes after its lock expired could name an archive that
+    the task already deleted, so it must not commit."""
+    sandbox = make_sandbox()
+    sandbox.write_file(ref, "src/a.txt", b"one")
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
+    first = harness_state.get_session_save(tenant_cache, ref.session_id)
+
+    real_finalize = store.finalize
+
+    def finalize_after_cleanup(pending_upload_id: str) -> str:
+        file_id = real_finalize(pending_upload_id)
+        tenant_cache.delete(
+            harness_state.SESSION_SAVE_LOCK_PREFIX + str(ref.session_id)
+        )
+        store.node.agent.objects.pop(file_id)
+        return file_id
+
+    store.finalize = finalize_after_cleanup  # ty: ignore[invalid-assignment]
+    sandbox.write_file(ref, "src/a.txt", b"two")
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.KEPT_NO_CHECKPOINT
+    assert harness_state.get_session_save(tenant_cache, ref.session_id) == first
+
+
 def test_a_session_with_nothing_to_save_commits_an_empty_save(
     tenant_cache: CacheBackend,
     make_sandbox: MakeSandbox,
