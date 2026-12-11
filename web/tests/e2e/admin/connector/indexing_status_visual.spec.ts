@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { THEMES, setThemeBeforeNavigation } from "@tests/e2e/utils/theme";
 import { IndexingStatusPage } from "@tests/e2e/admin/connector/IndexingStatusPage";

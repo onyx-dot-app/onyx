@@ -1,4 +1,4 @@
-import { test, expect, Page, Locator } from "@playwright/test";
+import { test, expect, Page, Locator } from "@tests/e2e/fixtures/base";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { ChatSearchCommandMenu } from "@tests/e2e/pages/ChatSearchCommandMenu";

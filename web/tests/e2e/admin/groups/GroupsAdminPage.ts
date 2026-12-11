@@ -6,9 +6,6 @@
 
 import { type Page, type Locator, expect } from "@playwright/test";
 
-/** URL pattern that matches the groups data fetch. */
-const GROUPS_API = /\/api\/manage\/admin\/user-group/;
-
 export class GroupsAdminPage {
   readonly page: Page;
 
@@ -255,10 +252,5 @@ export class GroupsAdminPage {
   /** Assert we are on the edit page for a specific group. */
   async expectOnEditPage(groupId: number) {
     await expect(this.page).toHaveURL(`/admin/groups/${groupId}`);
-  }
-
-  /** Wait for the groups API response after a mutation. */
-  async waitForGroupsRefresh() {
-    await this.page.waitForResponse(GROUPS_API);
   }
 }

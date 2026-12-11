@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { TEST_ADMIN_CREDENTIALS } from "@tests/e2e/constants";
 import { AdminUsagePage } from "@tests/e2e/pages/AdminUsagePage";

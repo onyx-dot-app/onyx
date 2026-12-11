@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { createSkill, uniqueSkillName } from "@tests/e2e/utils/skills";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminSkillsPage } from "@tests/e2e/pages/AdminSkillsPage";

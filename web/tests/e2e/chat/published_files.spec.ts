@@ -203,10 +203,6 @@ test.describe("Published files", () => {
     resetTurnCounter();
   });
 
-  test.afterEach(async ({ page }) => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-  });
-
   test("a published file shows as a card that previews and downloads", async ({
     page,
     chatPage,
@@ -695,10 +691,6 @@ test.describe("Published file tabs on a touch screen", () => {
     resetTurnCounter();
   });
 
-  test.afterEach(async ({ page }) => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-  });
-
   test("a swipe scrolls the tab strip, and a press and hold or a mouse drag moves a tab", async ({
     page,
     chatPage,
@@ -793,10 +785,6 @@ test.describe("Artifact links", () => {
       route.fulfill({ status: 200, json: body })
     );
   }
-
-  test.afterEach(async ({ page }) => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-  });
 
   test("a link in a reply opens another chat's file in this chat's panel", async ({
     page,

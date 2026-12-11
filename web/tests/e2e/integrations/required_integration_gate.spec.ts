@@ -1,4 +1,4 @@
-import { test, type Browser } from "@playwright/test";
+import { test, type Browser } from "@tests/e2e/fixtures/base";
 import { apiLogin } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { RequiredIntegrationGate } from "@tests/e2e/pages/RequiredIntegrationGate";

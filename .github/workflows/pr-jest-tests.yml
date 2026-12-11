@@ -61,9 +61,17 @@ jobs:
     name: Web Jest tests
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
+    # 8 CPUs for 4 workers: coverage and the Jest parent process need the rest,
+    # and a full CPU makes the first test of a large suite exceed its timeout.
+    runs-on:
+      [
+        runs-on,
+        runner=8cpu-linux-x64,
+        "run-id=${{ github.run_id }}-web-jest-tests",
+      ]
     timeout-minutes: 10
     steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
@@ -89,7 +97,7 @@ jobs:
 
       - name: Run Jest tests
         working-directory: ./web
-        run: bun run test -- --ci --coverage --maxWorkers=100%
+        run: bun run test -- --ci --coverage
 
       - name: Upload coverage reports
         if: always()
