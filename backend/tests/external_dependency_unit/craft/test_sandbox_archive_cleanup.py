@@ -4,6 +4,7 @@ user, and browser profiles past their TTL."""
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import io
@@ -27,24 +28,33 @@ from onyx.db.enums import SandboxStatus
 from onyx.db.models import SandboxArchiveCleanup
 from onyx.db.users import delete_user_from_db
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
+from onyx.microvm.models import FileType
 from onyx.server.features.sandbox.firecracker import archive_cleanup
 from onyx.server.features.sandbox.firecracker import purge as purge_module
 from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     schedule_archive_deletes,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
+    PURGED_SANDBOX_PREFIX,
     SAVED_SESSIONS_PREFIX,
     SESSION_SAVE_PREFIX,
     add_id,
     get_session_save,
     set_session_save,
 )
-from onyx.server.features.sandbox.firecracker.models import SessionSave
+from onyx.server.features.sandbox.firecracker.models import (
+    CapturedArchive,
+    SessionSave,
+)
 from onyx.server.features.sandbox.firecracker.session_saves import (
     ARCHIVE_FILE_TYPE,
     SESSION_SAVE_MAX_SECONDS,
+    UPLOAD_CLEANUP_DELAY_SECONDS,
     FileStoreArchiveStore,
+    SessionPurgedError,
     delete_session_archives,
+    save_session,
+    session_save_lock,
 )
 from onyx.server.features.sandbox.models import HarnessSandboxRef
 from shared_configs.contextvars import get_current_tenant_id
@@ -283,6 +293,62 @@ def test_a_user_delete_records_every_archive_of_the_users_sandbox(
     _run_cleanup_task()
     assert not _has_file(store, chat_archive)
     assert not _has_file(store, profile_archive)
+
+
+def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
+    db_session: Session,
+    store: PresignableFileStore,
+    put_save: PutSave,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The user delete reads the save records while a save of the user's
+    sandbox runs, and the background purge after the commit is lost."""
+    monkeypatch.setattr(
+        users_module, "purge_harness_sandboxes_in_background", lambda _ids: None
+    )
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    user = make_user(db_session, standard_account=True)
+    sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.RUNNING).id
+    db_session.commit()
+    session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
+    put_save(session_id, old, sandbox_id=sandbox_id)
+    schedule_archive_deletes(
+        [new], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS, session_id=session_id
+    )
+
+    def capture_during_user_delete(**_kwargs: object) -> CapturedArchive:
+        delete_user_from_db(user, db_session)
+        return CapturedArchive(file_id=new, size_bytes=7, sha256="0" * 64, roots=[])
+
+    daemon = SimpleNamespace(
+        list_files=lambda **_kwargs: SimpleNamespace(
+            truncated=False,
+            entries=[SimpleNamespace(name="a.txt", type=FileType.REGULAR)],
+        )
+    )
+    transfer = SimpleNamespace(capture=capture_during_user_delete)
+    try:
+        with (
+            session_save_lock(tenant_cache, session_id) as held,
+            contextlib.suppress(SessionPurgedError),
+        ):
+            assert held is not None
+            save_session(
+                tenant_cache,
+                daemon,  # ty: ignore[invalid-argument-type]
+                transfer,  # ty: ignore[invalid-argument-type]
+                FileStoreArchiveStore(store),
+                sandbox_id,
+                session_id,
+                held,
+            )
+        _run_cleanup_task()
+
+        assert not _has_file(store, old)
+        assert not _has_file(store, new)
+        assert _cleanup_row(db_session, new) is None
+    finally:
+        tenant_cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
 
 
 def test_a_browser_profile_past_its_ttl_is_purged(

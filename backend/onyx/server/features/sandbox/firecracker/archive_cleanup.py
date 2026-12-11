@@ -30,6 +30,7 @@ from onyx.server.features.sandbox.firecracker.harness_state import (
     SESSION_INSTANCES_PREFIX,
     get_ids,
     get_session_save,
+    mark_purged,
 )
 from onyx.server.features.sandbox.firecracker.models import SessionInstanceTable
 from onyx.utils.logger import setup_logger
@@ -85,9 +86,12 @@ def schedule_sandbox_archive_deletes__no_commit(
 ) -> None:
     """Before a delete of the sandboxes' rows: the archive of each save that
     their records name, the browser profile included, is deleted even when
-    the purge that follows fails."""
+    the purge that follows fails. Marks each sandbox purged before it reads
+    the records, as a purge does: a save that commits after the read finds
+    the mark and deletes its archive."""
     file_ids: list[str] = []
     for sandbox_id in sandbox_ids:
+        mark_purged(cache, sandbox_id=sandbox_id)
         instances = SessionInstanceTable.model_validate_json(
             cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
         )
