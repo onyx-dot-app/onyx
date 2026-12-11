@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 

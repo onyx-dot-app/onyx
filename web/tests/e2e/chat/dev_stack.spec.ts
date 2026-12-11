@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { MOCK_LLM_DEFAULT_RESPONSE } from "@tests/e2e/utils/mockLlm";

@@ -1,4 +1,4 @@
-import { type Page, test } from "@playwright/test";
+import { type Page, test } from "@tests/e2e/fixtures/base";
 import { GettingStartedCard } from "@tests/e2e/pages/GettingStartedCard";
 import { PlaygroundLoginPage } from "@tests/e2e/pages/PlaygroundLoginPage";
 import { PlaygroundOnboardingPage } from "@tests/e2e/pages/PlaygroundOnboardingPage";

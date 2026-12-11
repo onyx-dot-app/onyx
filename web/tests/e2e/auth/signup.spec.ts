@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { expectScreenshot } from "@tests/e2e/utils/visualRegression";
 
 test.describe("Signup flow", () => {
