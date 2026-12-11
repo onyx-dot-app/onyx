@@ -9411,6 +9411,9 @@
         },
         "tavily": {
           "subtitle": "Tavily AI"
+        },
+        "tinyfish": {
+          "subtitle": "在浏览器中渲染每个页面，因此可以读取 JavaScript 页面。"
         }
       },
       "configFields": {

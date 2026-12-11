@@ -9411,6 +9411,9 @@
         },
         "tavily": {
           "subtitle": "Tavily AI"
+        },
+        "tinyfish": {
+          "subtitle": "Rendert jede Seite in einem Browser und liest so auch JavaScript-Seiten."
         }
       },
       "configFields": {
