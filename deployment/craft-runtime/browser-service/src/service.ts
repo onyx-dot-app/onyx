@@ -817,7 +817,8 @@ export class BrowserService {
         await this.agentWrite(tab, deadlineMs, async () => {
           if (history !== undefined) await this.checkHistoryStep(tab, history as HistoryStep, origins);
           await this.navigate(tab, target, "load", remainingMs(deadlineMs));
-          if (url !== undefined) await this.leaveOtherSite(tab, origins);
+          // Also after a history step: the page that it reaches can redirect.
+          await this.leaveOtherSite(tab, origins);
         });
         return { tab: await this.freshTabJson(tab) };
       }
@@ -827,7 +828,7 @@ export class BrowserService {
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
           // Pinned before the check: the capture waits on locks, and a page that left the checked
           // document and came back is not the document that the check saw.
-          const pin = origins === undefined ? undefined : await BrowserPage.pinDocument(tab.page);
+          const pin = origins === undefined ? undefined : await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
           try {
             await this.checkTab(tab, origins);
             const allowed =
@@ -843,6 +844,8 @@ export class BrowserService {
               : undefined;
             await BrowserPage.requirePinned(tab.page, pin);
             await this.checkTab(tab, origins);
+            // The text can come from a retry after the page changed.
+            checkSite(snapshot.url, origins);
             return {
               text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
                 0,
@@ -861,7 +864,7 @@ export class BrowserService {
         const message = await this.agentWrite(tab, deadlineMs, async () => {
           if (origins === undefined) return this.act(tab, params, deadlineMs);
           // Pinned before the check: a target on a page that replaces the checked one never matches.
-          const pin = await BrowserPage.pinDocument(tab.page);
+          const pin = await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
           try {
             await this.checkTab(tab, origins);
             return await this.act(tab, params, deadlineMs, pin);
@@ -884,8 +887,18 @@ export class BrowserService {
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
         const value = await this.agentWrite(tab, deadlineMs, async () => {
-          await this.checkTab(tab, origins);
-          return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+          if (origins === undefined) return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+          // The result is kept only when the evaluation ran in the checked document.
+          const pin = await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
+          try {
+            await this.checkTab(tab, origins);
+            const result = await BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+            await BrowserPage.requirePinned(tab.page, pin);
+            return result;
+          } finally {
+            const unpinned = BrowserPage.unpinDocument(tab.page, pin);
+            if (!tab.dialog) await unpinned;
+          }
         });
         return { value };
       }

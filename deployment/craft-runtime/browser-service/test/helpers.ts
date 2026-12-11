@@ -217,6 +217,8 @@ export const rawSocket = (socketPath: string): Promise<NodeNet.Socket> =>
   });
 
 const PAGES: Record<string, string> = {
+  "/spin": `<!doctype html><title>Spin</title><button id="go">Go</button>
+    <script>setTimeout(() => { for (;;) {} }, 100)</script>`,
   "/ask": `<!doctype html><title>Ask</title><button id="ask" onclick="alert('sure?')">Ask</button>`,
   "/target": `<!doctype html><title>Target</title>
     <button id="go" onclick="fetch('/hit')">Go</button>`,
@@ -282,6 +284,7 @@ export type Site = {
 export const startSite = async (): Promise<Site> => {
   let bigDownloadsStopped = 0;
   let targetHits = 0;
+  let flipped = false;
   let bigDownloadsRunning = 0;
   let bigDownloadsPeak = 0;
   const server = NodeHttp.createServer((request, response) => {
@@ -326,6 +329,14 @@ export const startSite = async (): Promise<Site> => {
         "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${"文".repeat(100)}.txt`)}`,
       });
       response.end("long");
+      return;
+    }
+    if (path === "/flip") {
+      // The first load is a page; later loads redirect to the other site.
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      if (flipped) response.writeHead(302, { location: `http://localhost:${port}/form` }).end();
+      else response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>Flip</title>");
+      flipped = true;
       return;
     }
     if (path === "/hop") {

@@ -97,9 +97,27 @@ type PinRoot = {
  * Marks the page's current document. A target with the pin resolves only in that document, so an
  * action that waits does not land on a page that replaced it, which can be on another site.
  */
-export const pinDocument = async (page: Page): Promise<string> => {
+const PIN_ANSWER_MS = 2_000;
+
+/** A page script that never yields would hold the tab's queue: the pin steps give up after `ms`. */
+const within = <A>(step: Promise<A>, ms: number, late: () => A | never): Promise<A> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<A>((resolve, reject) => {
+    timer = setTimeout(() => {
+      try {
+        resolve(late());
+      } catch (error) {
+        reject(error);
+      }
+    }, ms);
+  });
+  void step.catch(noop);
+  return Promise.race([step, expired]).finally(() => clearTimeout(timer));
+};
+
+export const pinDocument = async (page: Page, timeoutMs = PIN_ANSWER_MS): Promise<string> => {
   const pin = NodeCrypto.randomUUID();
-  await page.evaluate(
+  const set = page.evaluate(
     ([name, value]: PinArgs) => {
       const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
         .documentElement;
@@ -107,31 +125,38 @@ export const pinDocument = async (page: Page): Promise<string> => {
     },
     [PIN_ATTRIBUTE, pin] as const,
   );
+  await within(set, Math.min(timeoutMs, PIN_ANSWER_MS), () => {
+    throw new OperationError("timeout", "The page did not answer, so the action did not run. Try again.");
+  });
   return pin;
 };
 
 export const unpinDocument = (page: Page, pin: string) =>
-  page
-    .evaluate(
+  within(
+    page.evaluate(
       ([name, value]: PinArgs) => {
         const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
           .documentElement;
         if (root?.getAttribute(name) === value) root.removeAttribute(name);
       },
       [PIN_ATTRIBUTE, pin] as const,
-    )
-    .catch(noop);
+    ),
+    PIN_ANSWER_MS,
+    noop,
+  ).catch(noop);
 
 const isPinned = (page: Page, pin: string) =>
-  page
-    .evaluate(
+  within(
+    page.evaluate(
       ([name, value]: PinArgs) =>
         (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document.documentElement?.getAttribute(
           name,
         ) === value,
       [PIN_ATTRIBUTE, pin] as const,
-    )
-    .catch(() => false);
+    ),
+    PIN_ANSWER_MS,
+    () => false,
+  ).catch(() => false);
 
 export const documentChanged = () =>
   new OperationError(
