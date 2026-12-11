@@ -81,7 +81,10 @@ from onyx.sandbox_proxy.logging_utils import (
     sandbox_log_label,
     short_log_id,
 )
-from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
+from onyx.sandbox_proxy.mcp_jsonrpc import (
+    MCP_UNCLASSIFIABLE_ACTION_TYPE,
+    is_upgrade_request,
+)
 from onyx.sandbox_proxy.models import (
     DestinationPolicyConfig,
     InjectionContext,
@@ -728,6 +731,17 @@ class GateAddon:
                     "off_catalog",
                     credential_outcome_label(injection),
                 )
+            return None
+
+        if is_upgrade_request(flow.request):
+            # Each frame after an upgrade would carry the credential with no
+            # policy check.
+            logger.info(
+                "egress_block " + EGRESS_TARGET_FIELDS + " reason=%s",
+                *egress_target_args(flow, sandbox),
+                "upgrade",
+            )
+            flow.response = http_403(SandboxProxyError.POLICY_DENIED)
             return None
 
         action_label = (

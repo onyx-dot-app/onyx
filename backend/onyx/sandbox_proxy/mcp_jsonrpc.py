@@ -67,11 +67,8 @@ def classify_mcp_request(request: http.Request) -> McpRpcClassification:
       name, a message or ``params`` with two keys that differ only in case) →
       ``UNCLASSIFIABLE``.
     """
-    # Upgraded streams bypass HTTP request checks. MCP uses HTTP and SSE only.
-    if "upgrade" in request.headers or "upgrade" in {
-        token.strip().lower()
-        for token in request.headers.get("connection", "").split(",")
-    }:
+    # MCP uses HTTP and SSE only.
+    if is_upgrade_request(request):
         return _UNCLASSIFIABLE
 
     verb = (request.method or "").upper()
@@ -105,6 +102,14 @@ def classify_mcp_request(request: http.Request) -> McpRpcClassification:
             kind=McpRpcKind.TOOL_CALL, tool_names=tuple(tool_names)
         )
     return _PLUMBING
+
+
+def is_upgrade_request(request: http.Request) -> bool:
+    """An upgraded stream (WebSocket) skips every later HTTP request check."""
+    return "upgrade" in request.headers or "upgrade" in {
+        token.strip().lower()
+        for token in request.headers.get("connection", "").split(",")
+    }
 
 
 def _parse_messages(body: bytes | None) -> list[dict[str, Any]] | None:

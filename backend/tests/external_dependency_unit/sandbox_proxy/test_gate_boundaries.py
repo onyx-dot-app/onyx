@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import os
 import re
 import socket
 from collections.abc import Awaitable, Callable, Generator
@@ -196,6 +197,15 @@ def setup(
         delete_integrations(db_session, [app.id])
 
 
+def _command_tag(chat_session_id: UUID) -> str:
+    """The proxy user of a new command of the chat, as the API server sets it."""
+    return f"{chat_session_id}.{uuid4().hex}"
+
+
+def _proxy_auth(tag: str) -> str:
+    return "Basic " + base64.b64encode(f"{tag}:x".encode()).decode()
+
+
 async def _send(port: int, head: str) -> bytes:
     """The response head, and its body when the head gives its length."""
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
@@ -299,5 +309,44 @@ def test_the_sandbox_cannot_reach_the_onyx_web_domain(
             f"Host: {_PUBLIC_HOST}:{upstream.port}\r\nConnection: close\r\n\r\n",
         )
         assert other.startswith(b"HTTP/1.1 200"), other
+
+    _run_proxy(tmp_path, monkeypatch, setup.user, upstream, exercise)
+
+
+@pytest.mark.usefixtures("network")
+def test_a_websocket_upgrade_on_an_api_app_is_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    setup: _Setup,
+    upstream: _Upstream,
+) -> None:
+    """After an upgrade, frames go out with the injected key and no policy
+    check, so the gate refuses an Upgrade on a matched app request, even on
+    an Always allowed action. The same request without Upgrade goes out."""
+    target = f"{_APP_HOST}:{upstream.port}"
+    tag = _command_tag(setup.chat_b)
+
+    async def exercise(port: int) -> None:
+        upgrade = await _send(
+            port,
+            f"GET http://{target}/items/7 HTTP/1.1\r\nHost: {target}\r\n"
+            f"Proxy-Authorization: {_proxy_auth(tag)}\r\n"
+            "Connection: Upgrade\r\nUpgrade: websocket\r\n"
+            "Sec-WebSocket-Version: 13\r\n"
+            f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\n\r\n",
+        )
+        assert upgrade.startswith(b"HTTP/1.1 403"), upgrade
+        assert b"policy_denied" in upgrade
+        assert upstream.heads == []
+
+        plain = await _send(
+            port,
+            f"GET http://{target}/items/7 HTTP/1.1\r\nHost: {target}\r\n"
+            f"Proxy-Authorization: {_proxy_auth(tag)}\r\n"
+            "Connection: close\r\n\r\n",
+        )
+        assert plain.startswith(b"HTTP/1.1 200"), plain
+        assert len(upstream.heads) == 1
+        assert f"X-Api-Key: {_KEY}" in upstream.heads[0]
 
     _run_proxy(tmp_path, monkeypatch, setup.user, upstream, exercise)

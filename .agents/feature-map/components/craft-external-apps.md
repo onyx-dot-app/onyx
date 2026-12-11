@@ -293,7 +293,10 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    `IntegrationResolver` claims each host of an enabled MCP integration: with
    no gate verdict it refuses a non-protocol request, and it blocks a request
    outside every server URL that the user can use. The resolver injects for the
-   integration the gate evaluated, never a re-match.
+   integration the gate evaluated, never a re-match. The gate refuses an
+   `Upgrade` (WebSocket) on any matched request, API or MCP
+   (`backend/onyx/sandbox_proxy/mcp_jsonrpc.py:is_upgrade_request`), because each later frame would carry
+   the credential with no policy check.
 6. `body-cap-all-requests` **The body cap applies to every request, matched or
    not.** The check runs before recognition.
    `sandbox_proxy/addons/gate.py:PARSER_MAX_BODY_BYTES` is 32 MiB,
