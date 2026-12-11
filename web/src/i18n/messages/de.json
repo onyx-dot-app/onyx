@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {Keine Anmeldung} shared {{method, select, oauth2 {Organisationskonto (OAuth)} api_key {API-Schlüssel der Organisation} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Organisationskonto}}} individual {{method, select, oauth2 {Jeder Nutzer (OAuth)} api_key {Jeder Nutzer (API-Schlüssel)} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Jeder Nutzer}}} other {Unbekannt}}",
       "status": {
         "needsSetup": "Einrichtung nötig",
-        "off": "Aus",
         "needsReconnect": "Neu verbinden",
         "ready": "Bereit"
       },
@@ -10257,7 +10256,6 @@
             "title": "Diese App verwendet URL-Muster",
             "description": "Onyx fügt keine Apps mit URL-Mustern mehr hinzu. Um diese App zu ersetzen, fügen Sie für jeden Host, den ihre URL-Muster erreichen, eine eigene REST-App hinzu. Führen Sie die Einrichtungsschritte aus der Dokumentation aus, bevor Sie diese App löschen."
           },
-          "turnOn": "Einschalten",
           "linkedUrls": {
             "title": "Verknüpfte Plugin-Server",
             "remove": "{url} entfernen",
@@ -10293,7 +10291,8 @@
             "connected": "Das Organisationskonto wurde verbunden.",
             "disconnected": "Das Organisationskonto wurde getrennt.",
             "failed": "Die Organisationsverbindung konnte nicht geändert werden.",
-            "newToken": "Neues Token abrufen"
+            "newToken": "Neues Token abrufen",
+            "disconnectBlocked": "Diese Integration ist erforderlich. Setzen Sie die Installationseinstellung herab, bevor Sie das Organisationskonto trennen."
           },
           "preset": {
             "title": "Kontoeinstellungen",
@@ -10343,7 +10342,7 @@
         "description": "Wer in der Organisation diese Integration erhält.",
         "notAvailable": "Privat. Nur der Eigentümer und die Personen, mit denen sie geteilt ist, nutzen sie.",
         "required": "Mitglieder, die sich mit ihrem eigenen Konto anmelden, müssen sie verbinden, bevor sie den Chat nutzen können.",
-        "needsSetup": "Nicht verfügbar, bis die Einrichtung abgeschlossen ist."
+        "needsSetup": "Schließen Sie die Einrichtung ab, bevor Sie diese Integration weiteren Personen geben. Sie können die Einstellung herabsetzen."
       },
       "ownedBy": "Eigentümer: {owner}",
       "groupAccess": {
@@ -11171,11 +11170,15 @@
       "accessRestrictionIssue": {
         "description": "Zugriffsbeschränkungen oder Berechtigungen des Kontos"
       },
+      "cloudSignupHeading": {
+        "title": "Neue Workspaces benötigen einen Registrierungslink"
+      },
       "cloudSupportPrompt": {
         "text": "Wenn das Problem weiterhin besteht, wenden Sie sich an das Onyx-Team unter <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Ihr Identitätsanbieter hat den Zugriff verweigert.",
+        "cloudSignupCodeRequired": "Diese E-Mail-Adresse gehört zu keinem Onyx Cloud-Workspace. Um einen Workspace zu erstellen, öffnen Sie den Registrierungslink vom Onyx-Team. Um dem Workspace Ihres Teams beizutreten, bitten Sie Ihren Admin, Sie einzuladen.",
         "consentRequired": "Ihr Identitätsanbieter erfordert eine Zustimmung, bevor Sie fortfahren können.",
         "interactionRequired": "Eine zusätzliche Interaktion mit Ihrem Identitätsanbieter ist erforderlich.",
         "invalidScope": "Die angeforderten Berechtigungen sind nicht verfügbar.",
@@ -11579,6 +11582,10 @@
       },
       "referralQuestion": {
         "label": "Wie haben Sie von uns erfahren?"
+      },
+      "signupCodeNotice": {
+        "description": "Um einen Workspace zu erstellen, öffnen Sie den Registrierungslink vom Onyx-Team oder [sprechen Sie mit dem Vertrieb]({salesUrl}). Um dem Workspace Ihres Teams beizutreten, registrieren Sie sich mit der E-Mail-Adresse, die Ihr Admin eingeladen hat.",
+        "title": "Neue Workspaces benötigen einen Registrierungslink"
       },
       "subtitle": {
         "text": "Starten Sie mit {appName}"
@@ -12191,6 +12198,11 @@
           "title": "Validierungsfehler"
         }
       },
+      "navigation": {
+        "user": "Nachricht des Benutzers",
+        "assistant": "Antwort des Assistenten",
+        "actions": "Zu den Nachrichtenaktionen springen"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Bearbeiten"
@@ -12223,9 +12235,21 @@
           "withAlt": "{alt} · Bild nicht verfügbar"
         }
       },
+      "scrollableEquation": {
+        "label": "Horizontal scrollbare Gleichung"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Horizontal scrollbare Tabelle"
+        },
         "copyButton": {
           "label": "Tabelle kopieren"
+        },
+        "expandButton": {
+          "label": "Tabelle vergrößern"
+        },
+        "expandedDialog": {
+          "title": "Vergrößerte Tabelle"
         }
       },
       "memoizedLink": {
@@ -13072,6 +13096,9 @@
         },
         "makePrivateErrorToast": {
           "message": "Chat konnte nicht privat gemacht werden"
+        },
+        "manualCopyToast": {
+          "message": "Chat freigegeben. Wähle den Link aus und kopiere ihn manuell."
         },
         "nowPrivateToast": {
           "message": "Der Chat ist jetzt privat"
@@ -15400,6 +15427,7 @@
         "placeholder": "Breite auswählen"
       },
       "responseFont": {
+        "serif": "Serifenschrift (IBM Plex Serif)",
         "default": "Standard",
         "match": "Wie Oberfläche",
         "title": "Schriftart der Antworten",
@@ -16862,7 +16890,6 @@
         "turn_on": "Aus",
         "sign_in": "Nicht angemeldet",
         "no_access": "Kein Zugriff",
-        "turned_off": "Deaktiviert",
         "not_added": "Nicht hinzugefügt",
         "not_supported": "Nicht unterstützt"
       },
@@ -17200,10 +17227,6 @@
         "label": "Kein Zugriff",
         "reason": "Kein Zugriff: Diese Integration wurde nicht mit Ihnen geteilt.",
         "reasonOwner": "Kein Zugriff: {owner} hat sie nicht mit Ihnen geteilt."
-      },
-      "turned_off": {
-        "label": "Deaktiviert",
-        "reason": "Von einem Admin deaktiviert."
       }
     },
     "menu": {
@@ -17228,11 +17251,10 @@
     "requiredGate": {
       "title": "Verbinden Sie Ihre Arbeitstools",
       "description": "Ihr Administrator verlangt diese Integrationen. Verbinden Sie jede, um fortzufahren.",
-      "adminDescription": "Mitglieder müssen diese Integrationen verbinden, bevor sie Onyx nutzen können. Als Admin können Sie ohne sie fortfahren.",
+      "adminDescription": "Sie müssen diese Integrationen verbinden, bevor Sie Onyx nutzen können. Um zu ändern, welche erforderlich sind, öffnen Sie das Admin-Panel.",
+      "adminPanel": "Admin-Panel öffnen",
       "connected": "Verbunden",
       "progress": "{connected} von {total} verbunden",
-      "askAdmin": "{name} lässt sich nicht verbinden? Bitten Sie Ihren Administrator um Hilfe. Sie können diesen Schritt vorerst überspringen.",
-      "skip": "Vorerst überspringen",
       "continue": "Weiter",
       "signOut": "Abmelden",
       "signOutFailed": "Abmelden fehlgeschlagen. Versuchen Sie es erneut."
@@ -17764,7 +17786,6 @@
       "kind": {
         "needs_sign_in": "{name} erfordert eine Anmeldung.",
         "needs_admin": "{name} muss von einem Administrator neu verbunden werden.",
-        "disabled": "Ein Administrator hat {name} ausgeschaltet.",
         "no_access": "{name} ist für Sie nicht mehr verfügbar.",
         "removed": "{name} wurde gelöscht."
       },

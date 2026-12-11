@@ -195,6 +195,7 @@ class MCPOAuthClientMetadataDocument(BaseModel):
     grant_types: list[Literal["authorization_code", "refresh_token"]]
     response_types: list[Literal["code"]]
     token_endpoint_auth_method: Literal["none"]
+    application_type: Literal["web"]
 
 
 # The admin MCP server routes of the public API (the Terraform provider uses

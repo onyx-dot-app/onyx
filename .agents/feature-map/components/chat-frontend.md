@@ -492,8 +492,9 @@
   full screen, so Escape skips that step. Then it closes the active file's
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
-- **A user rates, copies or shares an answer.** Copy turns markdown tables into
-  tab-separated text so a spreadsheet keeps the columns. Each answer table
+- **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
+  so code and tables keep their structure without chat controls. Its plain text
+  uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
   also has its own copy button, which writes HTML with links and full source
   names (`lib/timeline/chat/message/tableCopyUtils.ts`). A share link opens a
   read-only copy. The page needs a session, so a visitor with none goes to

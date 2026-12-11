@@ -29,7 +29,9 @@ from onyx.llm.api_surfaces import (
     OPENAI_COMPATIBLE_SURFACES,
     LlmApiSurface,
     is_claude_name,
+    resolve_api_surface,
     resolve_serving_provider,
+    uses_anthropic_messages_route,
 )
 from onyx.llm.constants import BEDROCK_MODEL_TOKEN_LIMITS, LlmProviderNames
 from onyx.llm.model_catalog import CHAT_MODES
@@ -550,6 +552,47 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
             model_name,
         )
         return False
+
+
+# Gemini reads the images inside a function response from this version on.
+# Gemini 2.x takes the request but does not see them.
+_GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION = (3, 0)
+
+
+def tool_results_take_images(
+    model_provider: str,
+    model_name: str,
+    deployment_name: str | None,
+    custom_config: dict[str, str] | None,
+) -> bool:
+    """True when the request route and the model take images inside a tool
+    result. Follows the routing of `LitellmLLM._completion`: the responses
+    bridge serves a true OpenAI model on OpenAI, Azure or a LiteLLM proxy, and
+    a gateway set to the Responses surface. OpenAI Chat Completions takes only
+    text in a tool message. On Bedrock Converse, Claude and Nova take an image
+    in a tool result; Mistral Pixtral rejects it ("doesn't support the image
+    field for user messages"). On Vertex AI, Claude takes the Anthropic
+    Messages format, and Gemini sees images in a function response only from
+    Gemini 3."""
+    names = model_identity_names(model_name, deployment_name)
+    surface = resolve_api_surface(model_provider, custom_config)
+    if surface is LlmApiSurface.OPENAI_RESPONSES or uses_anthropic_messages_route(
+        model_provider, custom_config, deployment_name or model_name
+    ):
+        return True
+    if surface is not None:
+        return False
+    if model_provider == LlmProviderNames.ANTHROPIC:
+        return True
+    if model_provider in (LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE):
+        return is_claude_model(names) or any("nova-" in n.lower() for n in names)
+    if model_provider == LlmProviderNames.VERTEX_AI:
+        return is_claude_model(names) or any(
+            (version := parse_gemini_version(n.lower().split("/")[-1])) is not None
+            and version >= _GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION
+            for n in names
+        )
+    return any(is_true_openai_model(model_provider, name) for name in names)
 
 
 def is_openai_registry_model_name(model_name: str) -> bool:

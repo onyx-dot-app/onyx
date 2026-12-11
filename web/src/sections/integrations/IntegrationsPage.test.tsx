@@ -354,7 +354,7 @@ test("the Add menu has MCP server and Custom API", async () => {
   ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
 });
 
-test("an integration that needs setup is Not available and locked", async () => {
+test("an integration that needs setup shows its stored setting, which can change", async () => {
   mockFetch({
     "/api/admin/integrations": [{ ...reports, installation_policy: "DEFAULT" }],
   });
@@ -364,9 +364,9 @@ test("an integration that needs setup is Not available and locked", async () => 
     name: "Install setting of Reports API",
   });
   expect(select).toHaveTextContent(
-    messages.skills.installationPolicy.NOT_AVAILABLE.label
+    messages.skills.installationPolicy.DEFAULT.label
   );
-  expect(select).toBeDisabled();
+  expect(select).toBeEnabled();
 });
 
 test("lists the servers that organization plugins need", async () => {

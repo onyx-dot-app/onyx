@@ -1758,12 +1758,6 @@ describe("Use existing", () => {
     await expectNoOffer(/github/i);
   });
 
-  test("an integration that an admin turned off is not offered", async () => {
-    mockGitHub({ state: "turned_off" });
-    openPrefill("github", COPILOT_URL);
-    await expectNoOffer(/github/i);
-  });
-
   test("a server of an unknown brand offers nothing", async () => {
     mockGitHub();
     openPrefill("context7", "https://mcp.context7.com/mcp");

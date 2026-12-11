@@ -757,10 +757,9 @@ the app from the same rule
     skill.** `db/app_skill.py:built_in_app_skills` gives a user the
     built-in skill of a preset when an integration whose `external_app` row
     has an `app_type` in `skills/built_in.py:EXTERNAL_APP_BUILT_IN_SKILL_IDS`
-    is on for the user (`on` in
+    is on for the user (`turned_on` in
     `db/integration_access.py:load_user_integration_states`: the user has
-    access, the user's choice under the install setting is on, and
-    `integration.enabled` is true). No plugin takes part in the rule.
+    access, and the user's choice under the install setting is on). No plugin takes part in the rule.
     `external_app.enabled` is an old copy and is not read. The app of that integration renders the skill
     (`db/skill.py:RuntimeSkill`, `external_app_id`). The runtime list, the
     reserved chat names, `db/skill.py:skill_user_states` (on only for a user

@@ -144,6 +144,27 @@ describe("auth error page", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
+  test("tells a Cloud sign-up without a sign-up link how to get in", async () => {
+    mockError = "CLOUD_SIGNUP_CODE_REQUIRED";
+
+    render(<Page />);
+
+    expect(
+      await screen.findByText("New workspaces need a sign-up link")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/ask your admin to invite you\./)
+    ).toBeInTheDocument();
+    const sales = screen.getByRole("link", { name: "Contact sales" });
+    expect(sales).toHaveAttribute("href", "https://www.onyx.app/contact-sales");
+    expect(
+      screen.getByRole("link", { name: "Return to Login Page" })
+    ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
+    // Sales is the way in, so the support line stays off this page.
+    expect(screen.queryByText(/support@onyx\.app/)).not.toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   test("lets a playground sign-up join its team or start a new one", async () => {
     mockError = "PLAYGROUND_ACTIVE_TENANT";
 

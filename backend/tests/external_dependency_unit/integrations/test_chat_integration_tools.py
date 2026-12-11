@@ -627,17 +627,6 @@ def test_a_rest_tool_that_gets_401_marks_its_connection(
     assert stored.status is IntegrationConnectionStatus.NEEDS_RECONNECT
 
 
-def test_a_disabled_integration_offers_nothing(
-    db_session: Session, user: User, integration_ids: list[int]
-) -> None:
-    mcp = _mcp(db_session, integration_ids)
-    mcp.enabled = False
-    db_session.commit()
-    _access(db_session, [mcp])
-
-    assert _build(db_session, user, _configuration({mcp.id: {}})) == {}
-
-
 def test_an_integration_with_no_access_gives_no_actions(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:

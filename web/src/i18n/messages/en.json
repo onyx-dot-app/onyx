@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
       "status": {
         "needsSetup": "Needs setup",
-        "off": "Off",
         "needsReconnect": "Needs reconnect",
         "ready": "Ready"
       },
@@ -10257,7 +10256,6 @@
             "title": "This app uses URL patterns",
             "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
           },
-          "turnOn": "Turn on",
           "linkedUrls": {
             "title": "Linked plugin servers",
             "remove": "Remove {url}",
@@ -10293,7 +10291,8 @@
             "connected": "Connected the organization account.",
             "disconnected": "Disconnected the organization account.",
             "failed": "Could not change the organization connection.",
-            "newToken": "Get new token"
+            "newToken": "Get new token",
+            "disconnectBlocked": "This integration is Required. Lower its install setting before you disconnect the organization account."
           },
           "preset": {
             "title": "Account settings",
@@ -10343,7 +10342,7 @@
         "description": "Who in the organization gets this integration.",
         "notAvailable": "Private. Only the owner and the people it is shared with use it.",
         "required": "Members who sign in with their own account must connect it before they can use chat.",
-        "needsSetup": "Not available until its setup is finished."
+        "needsSetup": "Finish the setup before you give this integration to more people. You can lower the setting."
       },
       "ownedBy": "Owned by {owner}",
       "groupAccess": {
@@ -11171,11 +11170,15 @@
       "accessRestrictionIssue": {
         "description": "Account access restrictions or permissions"
       },
+      "cloudSignupHeading": {
+        "title": "New workspaces need a sign-up link"
+      },
       "cloudSupportPrompt": {
         "text": "If you continue to experience problems, please reach out to the Onyx team at <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Access was denied by your identity provider.",
+        "cloudSignupCodeRequired": "This email address is not in an Onyx Cloud workspace. To create a workspace, open the sign-up link from the Onyx team. To join your team's workspace, ask your admin to invite you.",
         "consentRequired": "Your identity provider requires consent before continuing.",
         "interactionRequired": "Additional interaction with your identity provider is required.",
         "invalidScope": "The requested permissions are not available.",
@@ -11579,6 +11582,10 @@
       },
       "referralQuestion": {
         "label": "How did you hear about us?"
+      },
+      "signupCodeNotice": {
+        "description": "To create a workspace, open the sign-up link from the Onyx team, or [talk to sales]({salesUrl}). To join your team's workspace, sign up with the email address that your admin invited.",
+        "title": "New workspaces need a sign-up link"
       },
       "subtitle": {
         "text": "Get started with {appName}"
@@ -12191,6 +12198,11 @@
           "title": "Validation Error"
         }
       },
+      "navigation": {
+        "user": "User message",
+        "assistant": "Assistant reply",
+        "actions": "Jump to message actions"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Edit"
@@ -12223,9 +12235,21 @@
           "withAlt": "{alt} · Image unavailable"
         }
       },
+      "scrollableEquation": {
+        "label": "Scrollable equation"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Scrollable table"
+        },
         "copyButton": {
           "label": "Copy table"
+        },
+        "expandButton": {
+          "label": "Expand table"
+        },
+        "expandedDialog": {
+          "title": "Expanded Table"
         }
       },
       "memoizedLink": {
@@ -13072,6 +13096,9 @@
         },
         "makePrivateErrorToast": {
           "message": "Failed to make chat private"
+        },
+        "manualCopyToast": {
+          "message": "Chat shared. Select the link and copy it manually."
         },
         "nowPrivateToast": {
           "message": "Chat is now private"
@@ -15400,6 +15427,7 @@
         "placeholder": "Select a width"
       },
       "responseFont": {
+        "serif": "Serif (IBM Plex Serif)",
         "default": "Default",
         "match": "Match interface",
         "title": "Response Font",
@@ -16862,7 +16890,6 @@
         "turn_on": "Off",
         "sign_in": "Not signed in",
         "no_access": "No access",
-        "turned_off": "Turned off",
         "not_added": "Not added",
         "not_supported": "Not supported"
       },
@@ -17200,10 +17227,6 @@
         "label": "No access",
         "reason": "No access: this integration is not shared with you.",
         "reasonOwner": "No access: {owner} has not shared it with you."
-      },
-      "turned_off": {
-        "label": "Turned off",
-        "reason": "Turned off by an admin."
       }
     },
     "menu": {
@@ -17228,11 +17251,10 @@
     "requiredGate": {
       "title": "Connect your work tools",
       "description": "Your admin requires these integrations. Connect each one to continue.",
-      "adminDescription": "Members must connect these integrations before they can use Onyx. You can continue without them because you are an admin.",
+      "adminDescription": "You must connect these integrations before you can use Onyx. To change which integrations are Required, open the Admin Panel.",
+      "adminPanel": "Open Admin Panel",
       "connected": "Connected",
       "progress": "{connected} of {total} connected",
-      "askAdmin": "Can't connect {name}? Ask your admin for help. You can skip it for now.",
-      "skip": "Skip for now",
       "continue": "Continue",
       "signOut": "Sign out",
       "signOutFailed": "Could not sign out. Try again."
@@ -17764,7 +17786,6 @@
       "kind": {
         "needs_sign_in": "{name} needs sign-in.",
         "needs_admin": "{name} needs an admin to reconnect it.",
-        "disabled": "An admin turned off {name}.",
         "no_access": "{name} is no longer available to you.",
         "removed": "{name} was deleted."
       },

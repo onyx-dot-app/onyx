@@ -1,20 +1,9 @@
 "use client";
 
-import {
-  memo,
-  useState,
-  useMemo,
-  useCallback,
-  useRef,
-  useLayoutEffect,
-} from "react";
+import { memo, useState, useMemo, useCallback } from "react";
 import { cn } from "@opal/utils";
-import {
-  Badge,
-  Text,
-  Tooltip as OpalTooltip,
-  type TextFont,
-} from "@opal/components";
+import { useOverflow } from "@opal/hooks";
+import { Text, Tooltip as OpalTooltip, type TextFont } from "@opal/components";
 import {
   Tooltip,
   TooltipContent,
@@ -29,52 +18,6 @@ import SourceTagDetailsCard, {
 } from "@/refresh-components/buttons/source-tag/SourceTagDetailsCard";
 
 export type { SourceInfo };
-
-/**
- * Hook to detect if text content is truncated within its container.
- *
- * Compares scrollWidth vs clientWidth to determine if CSS truncation is active.
- * Re-checks on window resize and when the text content changes.
- *
- * @param text - The text content to monitor for truncation
- * @returns Object containing:
- *   - `isTruncated`: Whether the text is currently truncated
- *   - `textRef`: Ref to attach to the text container element
- *
- * @example
- * ```tsx
- * const { isTruncated, textRef } = useIsTruncated(displayName);
- * return (
- *   <span ref={textRef} className="truncate">
- *     {displayName}
- *   </span>
- * );
- * ```
- */
-function useIsTruncated(text: string) {
-  const [isTruncated, setIsTruncated] = useState(false);
-  const textRef = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    function checkTruncation() {
-      if (textRef.current) {
-        setIsTruncated(
-          textRef.current.scrollWidth > textRef.current.clientWidth
-        );
-      }
-    }
-
-    const timeoutId = setTimeout(checkTruncation, 0);
-    window.addEventListener("resize", checkTruncation);
-
-    return () => {
-      clearTimeout(timeoutId);
-      window.removeEventListener("resize", checkTruncation);
-    };
-  }, [text]);
-
-  return { isTruncated, textRef };
-}
 
 /**
  * Generates a unique key for a source based on its icon type.
@@ -145,29 +88,40 @@ const IconStack = ({
   isQuery,
   isOpen,
   showDetailsCard,
-}: IconStackProps) => (
-  <div className="flex items-center -space-x-1.5">
-    {sources.slice(0, 3).map((source, index) => (
-      <div
-        key={source.id ?? `source-${index}`}
-        className={cn(
-          "relative flex items-center justify-center p-0.5 rounded-04",
-          !isQuery && "bg-background-tint-00",
-          "border transition-colors duration-150",
-          isOpen
-            ? "border-background-tint-inverted-03"
-            : "border-background-tint-02",
-          !showDetailsCard &&
-            !isQuery &&
-            "group-hover:border-background-tint-inverted-03"
-        )}
-        style={{ zIndex: sources.length - index }}
-      >
-        <SourceIconRenderer source={source} />
-      </div>
-    ))}
-  </div>
-);
+}: IconStackProps) => {
+  const icons: SourceInfo[] = [];
+  const seen = new Set<string>();
+  for (const source of sources) {
+    const key = getIconKey(source);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    icons.push(source);
+    if (icons.length === 3) break;
+  }
+  return (
+    <div className="flex items-center -space-x-1.5">
+      {icons.map((source, index) => (
+        <div
+          key={source.id ?? `source-${index}`}
+          className={cn(
+            "relative flex items-center justify-center p-0.5 rounded-04",
+            !isQuery && "bg-background-tint-00",
+            "border transition-colors duration-150",
+            isOpen
+              ? "border-background-tint-inverted-03"
+              : "border-background-tint-02",
+            !showDetailsCard &&
+              !isQuery &&
+              "group-hover:border-background-tint-inverted-03"
+          )}
+          style={{ zIndex: icons.length - index }}
+        >
+          <SourceIconRenderer source={source} />
+        </div>
+      ))}
+    </div>
+  );
+};
 
 /**
  * Shared text styling, computed from `isOpen`. The color
@@ -186,7 +140,7 @@ interface QueryTextProps {
   displayName: string;
   tooltipText?: string;
   isTruncated: boolean;
-  textRef: React.RefObject<HTMLSpanElement | null>;
+  textRef: React.RefCallback<HTMLSpanElement>;
   textStyle: TextStyle;
 }
 
@@ -300,7 +254,7 @@ export interface SourceTagProps {
  * - Hovering opens a details card with source navigation
  *
  * **Inline Citation** (`variant="inlineCitation"`):
- * - An Opal `Badge` that sits on the text line
+ * - A compact source title that sits on the text line
  * - Shows "+N" count for multiple sources
  *
  * **Query Mode** (`isQuery`):
@@ -352,16 +306,8 @@ const SourceTagInner = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const { isTruncated, textRef } = useIsTruncated(displayName);
-
-  const uniqueSources = useMemo(
-    () =>
-      sources.filter(
-        (source, index, arr) =>
-          arr.findIndex((s) => getIconKey(s) === getIconKey(source)) === index
-      ),
-    [sources]
-  );
+  const [queryText, setQueryText] = useState<HTMLSpanElement | null>(null);
+  const isTruncated = useOverflow(queryText);
 
   const extraCount = sources.length - 1;
 
@@ -415,19 +361,23 @@ const SourceTagInner = ({
     <button
       type="button"
       className={cn(
-        "inline-flex align-baseline gap-0.5 appearance-none border-none bg-transparent p-0 rounded-04 cursor-pointer",
+        "inline-flex max-w-full items-baseline align-baseline gap-1 rounded-full px-1.5 py-px",
+        "bg-background-tint-02 text-text-04 hover:bg-background-tint-03 hover:text-text-05",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current cursor-pointer",
         className
       )}
       onClick={handleClick}
-      // The Badge's own tooltips are suppressed, and a suppressed tooltip
-      // prevents pointer moves, so Radix never opens this card on hover.
-      // Pointer enter is not prevented; Radix still closes the card.
-      onPointerEnter={
-        showDetailsCard ? () => handleOpenChange(true) : undefined
-      }
     >
-      <Badge title={displayName} />
-      {extraCount > 0 && <Badge title={`+${extraCount}`} />}
+      <span className="inline-flex min-w-0 max-w-32">
+        <Text font="secondary-body" color="inherit" maxLines={1}>
+          {displayName}
+        </Text>
+      </span>
+      {extraCount > 0 && (
+        <Text font="secondary-body" color="inherit">
+          {`+${extraCount}`}
+        </Text>
+      )}
     </button>
   ) : (
     <button
@@ -446,7 +396,7 @@ const SourceTagInner = ({
     >
       {!isMore && (
         <IconStack
-          sources={uniqueSources}
+          sources={sources}
           isQuery={isQuery}
           isOpen={isOpen}
           showDetailsCard={showDetailsCard}
@@ -465,7 +415,7 @@ const SourceTagInner = ({
             displayName={displayName}
             tooltipText={tooltipText}
             isTruncated={isTruncated}
-            textRef={textRef}
+            textRef={setQueryText}
             textStyle={textStyle}
           />
         ) : (

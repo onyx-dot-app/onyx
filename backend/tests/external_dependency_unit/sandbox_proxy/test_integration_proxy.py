@@ -389,8 +389,8 @@ def test_the_match_targets_reload_after_the_cache_time(
     db_session: Session, created: list[int], user: User
 ) -> None:
     """The targets are cached for each tenant. A new integration matches
-    after the cache time; a disabled one stops at once, because the
-    evaluator reads the enabled integrations for each request."""
+    after the cache time; a deleted one stops at once, because the
+    evaluator reads the integrations for each request."""
     now = [0.0]
     usable = UsableIntegrations(ttl_s=30, timer=lambda: now[0])
     evaluator = IntegrationRequestEvaluator(usable)
@@ -413,8 +413,7 @@ def test_the_match_targets_reload_after_the_cache_time(
     assert matched.target.integration_id == mcp.id
     assert resolver.claims(request, ctx)
 
-    mcp.enabled = False
-    db_session.commit()
+    delete_integrations(db_session, [mcp.id])
     assert evaluator.evaluate(request, TENANT, user.id) is None
 
 
@@ -605,7 +604,7 @@ def test_the_task_catalog_ignores_the_owners_always_allow(
     assert policies[(mcp.id, "update")] is EffectivePolicy.ASK
 
 
-def test_the_task_catalog_keeps_an_integration_that_an_admin_turned_off(
+def test_the_task_catalog_leaves_out_an_action_key_that_the_integration_lost(
     db_session: Session, created: list[int], user: User
 ) -> None:
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
@@ -613,15 +612,12 @@ def test_the_task_catalog_keeps_an_integration_that_an_admin_turned_off(
     task = _task(
         db_session, user, {mcp.id: {"actions": {"update": "allow", "removed": "allow"}}}
     )
-    mcp.enabled = False
-    db_session.commit()
 
     views = {
         view.id: view for view in list_task_integration_views(db_session, user, task.id)
     }
 
     assert views[mcp.id].enabled
-    assert views[mcp.id].runnable is False
     # A key that the integration has no more is left out, so a save that
     # sends the settings back passes the action check.
     settings = views[mcp.id].action_settings

@@ -35,7 +35,6 @@ export function useIntegrationStateReason() {
   const t = useTranslations("integrations.memberState");
   return (integration: Pick<MemberIntegration, "access">): string | null => {
     const { state, owner_email } = integration.access;
-    if (state === "turned_off") return t("turned_off.reason");
     if (state !== "no_access") return null;
     return owner_email
       ? t("no_access.reasonOwner", { owner: owner_email })
@@ -103,9 +102,7 @@ function IntegrationMenu({ integration }: IntegrationMenuProps) {
   const change = useIntegrationChange();
   const { access } = integration;
   const disconnect =
-    (access.installation_policy === "REQUIRED" ||
-      access.state === "turned_off") &&
-    hasOwnConnection(integration);
+    access.installation_policy === "REQUIRED" && hasOwnConnection(integration);
   const share = access.can_manage && !access.shared_with_everyone;
   if (!disconnect && !share) return null;
 

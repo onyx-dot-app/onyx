@@ -204,15 +204,15 @@ def build_chat_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     timezone: str = "UTC",
-    tool_family: ToolFamily,
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. The date is on the clock of
-    `timezone`, the user's. Claude models (`tool_family`) get the user details
-    and memory as a user message after the system prompt, as Claude Code
-    gives CLAUDE.md and MEMORY.md; other models get a system message."""
+    `timezone`, the user's. The user details and memory are a system message
+    for every model: Anthropic joins consecutive user messages into one turn,
+    so as a user message they joined the user's first message, and Claude
+    read that message as the end of the memory."""
     values = memory.user_info.placeholder_values if memory else {}
 
     def substitute(text: str | None) -> str | None:
@@ -303,13 +303,7 @@ def build_chat_prompt(
         reminder = "\n\n".join(part for part in (reminder, preference) if part)
     return ChatPrompt(
         system_prompt=SystemMessage(content=system) if system else None,
-        user_info_prompt=(
-            None
-            if not user_info
-            else UserMessage(content=user_info)
-            if tool_family is ToolFamily.CLAUDE
-            else SystemMessage(content=user_info)
-        ),
+        user_info_prompt=SystemMessage(content=user_info) if user_info else None,
         custom_prompt=UserMessage(content=custom) if custom else None,
         reminder=UserMessage(
             content=reminder, metadata=PromptMetadata(is_reminder=True)

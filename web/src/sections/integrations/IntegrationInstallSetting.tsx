@@ -18,10 +18,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 
 interface IntegrationInstallSettingProps {
-  integration: Pick<
-    AdminIntegration,
-    "id" | "name" | "installation_policy" | "needs_setup"
-  >;
+  integration: Pick<AdminIntegration, "id" | "name" | "installation_policy">;
 }
 
 /** The install setting choices of an integration. One that is Not
@@ -73,10 +70,10 @@ export default function IntegrationInstallSetting({
     }
   }
 
-  const value = integration.needs_setup
-    ? "NOT_AVAILABLE"
-    : integration.installation_policy;
-  const disabled = !isGlobalHolder || saving || integration.needs_setup;
+  // One that needs setup keeps its setting on show. The server accepts only
+  // a lower one until the setup is finished, and says so.
+  const value = integration.installation_policy;
+  const disabled = !isGlobalHolder || saving;
   const label = t("select", { name: integration.name });
 
   return (

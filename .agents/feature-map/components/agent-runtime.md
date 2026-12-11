@@ -184,8 +184,9 @@ Agent (history, checkpoint, tools, feature, on_drained)
   parallel. `ToolExecutionMode.SEQUENTIAL` serializes calls to one tool name, or
   to the tools of one `sequence_group`, and `merge_arguments` merges compatible calls into one worker. It records
   results as they complete. Each pass of `ToolBatch.execute` then ends the
-  completed calls in call order, and model history replays them in call order. A step with more than `MAX_TOOL_CALLS_PER_STEP` (64) calls or a
-  repeated call ID fails the whole run.
+  completed calls in call order, and model history replays them in call order. A step with more than `MAX_TOOL_CALLS_PER_STEP` (64) calls runs none of them:
+  `ToolBatch._refuse_calls_over_limit` records an error result for each call, without `before_tool_call` or an approval request, and the run goes on to
+  the next step. A repeated call ID fails the whole run.
 - `backend/onyx/agents/agent_coordination.py:AgentCoordinator` runs children and
   calls the application's storage and ownership adapters. Explicit discovery
   refreshes directory metadata so later turns can find newly spawned children.

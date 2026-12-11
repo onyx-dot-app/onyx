@@ -48,9 +48,11 @@ from onyx.llm.custom_config_mapping import (
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
     litellm_exception_to_safe_error,
+    rejects_image_input,
 )
 from onyx.llm.interfaces import (
     LLM,
@@ -409,7 +411,10 @@ def _provider_scope(
         raise LLMRateLimitError(str(error)) from error
     except APIError as error:
         info = litellm_exception_to_safe_error(error, llm)
-        raise ClassifiedLLMError(
+        error_type = (
+            LLMImageInputError if rejects_image_input(error) else ClassifiedLLMError
+        )
+        raise error_type(
             client_error_msg=info.message,
             error_code=info.error_code,
             is_retryable=info.is_retryable,
@@ -577,7 +582,19 @@ def _strip_tool_content_from_messages(
 
         elif role == "tool":
             tool_call_id = msg.get("tool_call_id", "")
-            content = _normalize_content(msg.get("content"))
+            raw_content = msg.get("content")
+            parts = raw_content if isinstance(raw_content, list) else []
+            # The images of a tool result stay, after its text.
+            images: list[JsonValue] = [
+                part
+                for part in parts
+                if isinstance(part, dict) and part.get("type") == "image_url"
+            ]
+            content = _normalize_content(
+                [part for part in parts if part not in images]
+                if isinstance(raw_content, list)
+                else raw_content
+            )
             tool_result_text = f"[Tool Result] id={tool_call_id}\n{content}"
             # Merge into previous user message if it is also a converted
             # tool result to avoid consecutive user messages (Bedrock requires
@@ -590,7 +607,29 @@ def _strip_tool_content_from_messages(
                 and result[-1]["role"] == "user"
                 and "[Tool Result]" in previous_content
             ):
-                result[-1]["content"] = previous_content + "\n\n" + tool_result_text
+                previous = result[-1]["content"]
+                if isinstance(previous, str) and not images:
+                    result[-1]["content"] = previous + "\n\n" + tool_result_text
+                else:
+                    result[-1]["content"] = [
+                        *(
+                            previous
+                            if isinstance(previous, list)
+                            else [{"type": "text", "text": previous}]
+                        ),
+                        {"type": "text", "text": "\n\n" + tool_result_text},
+                        *images,
+                    ]
+            elif images:
+                result.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": tool_result_text},
+                            *images,
+                        ],
+                    }
+                )
             else:
                 result.append({"role": "user", "content": tool_result_text})
 

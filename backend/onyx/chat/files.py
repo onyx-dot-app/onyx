@@ -57,6 +57,7 @@ from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     CHAT_FILES_DIR,
     PROJECT_FILES_DIR,
+    TOOL_FILES_DIR,
     chat_file_name,
 )
 from onyx.server.query_and_chat.chat_utils import (
@@ -81,11 +82,13 @@ def collect_available_file_ids(
     loader without a try/except fallback."""
     chat_file_ids: set[UUID] = set()
     user_file_ids: set[UUID] = set()
+    chat_has_tool_files = False
 
     for msg in chat_history:
         if not msg.files:
             continue
         for fd in msg.files:
+            chat_has_tool_files = chat_has_tool_files or bool(fd.get("tool_output"))
             try:
                 chat_file_ids.add(UUID(fd["id"]))
             except (ValueError, KeyError):
@@ -103,6 +106,7 @@ def collect_available_file_ids(
     return AvailableFiles(
         user_file_ids=list(user_file_ids),
         chat_file_ids=list(chat_file_ids),
+        chat_has_tool_files=chat_has_tool_files,
     )
 
 
@@ -153,7 +157,9 @@ def list_session_files(
                     or live_names.get(descriptor["id"])
                     or context_names.get(file_id)
                     or file_id,
-                    source=SessionFileSource.CHAT,
+                    source=SessionFileSource.TOOL
+                    if descriptor.get("tool_output")
+                    else SessionFileSource.CHAT,
                 ),
             )
     for source, user_files in (
@@ -280,12 +286,16 @@ def resolve_context_user_files(
 
 
 def place_chat_files(
-    uploads: Sequence[UserFile], context_files: ContextUserFiles
+    uploads: Sequence[UserFile],
+    context_files: ContextUserFiles,
+    descriptors: Sequence[FileDescriptor],
 ) -> PlacedChatFiles:
     """The chat files in the chat's sandbox, with their paths relative to the
     chat's working directory: the chat's uploads (on every branch) in
-    attachments/, and the project's and the agent's files in
-    attachments/project/ and attachments/agent/.
+    attachments/, the project's and the agent's files in
+    attachments/project/ and attachments/agent/, and the files that tools
+    returned in earlier turns (the tool output among `descriptors`, the
+    chat's file descriptors) in attachments/tools/.
 
     Each file's name in its directory is `chat_file_name`'s."""
     vm_chat_files: list[VmChatFile] = []
@@ -301,6 +311,17 @@ def place_chat_files(
             vm_chat_files.append(VmChatFile(file_id=file_id, path=path))
             if directory == CHAT_FILES_DIR:
                 upload_paths[file_id] = path
+    tool_files = {
+        descriptor["id"]: descriptor.get("name")
+        for descriptor in descriptors
+        if descriptor.get("tool_output")
+    }
+    vm_chat_files.extend(
+        VmChatFile(
+            file_id=file_id, path=f"{TOOL_FILES_DIR}/{chat_file_name(file_id, name)}"
+        )
+        for file_id, name in tool_files.items()
+    )
     return PlacedChatFiles(files=vm_chat_files, upload_paths=upload_paths)
 
 

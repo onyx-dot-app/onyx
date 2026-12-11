@@ -3,13 +3,15 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import type { Message } from "@/app/app/types";
 import { PacketType } from "@/app/app/services/streamingModels";
-import { prepareAnswerMarkdown } from "@/lib/answerText/utils";
+import {
+  prepareAnswerMarkdown,
+  stripPartialCitations,
+} from "@/lib/answerText/utils";
 import { ANSWER_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
 import type { MarkdownAstNode } from "@/lib/answerText/remarkGithubAlerts";
-import { stripPartialCitations } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 import { getMultiModelChildren } from "@/lib/timeline/chat/message/multiModel";
 import { messageRowId } from "@/lib/chat/rowIds";
-import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
+import { userMessageParts } from "@/lib/chat/userMessageParts";
 import type { ComposedMention } from "@/lib/chat/types";
 import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
@@ -182,7 +184,7 @@ export function answerFindSegments(
     if (node.type === "code") {
       flush();
       // A code block shows one row per line.
-      for (const line of (node.value ?? "").split("\n")) {
+      for (const line of (node.value ?? "").split(/\r\n?|\n/)) {
         if (line) segments.push(line);
       }
       return;
@@ -232,17 +234,24 @@ function userSegments(
   text: string,
   mentions: readonly ComposedMention[] | undefined
 ): string[] {
-  const segments: string[] = [];
-  let start = 0;
-  for (const mention of placeMentions(text, mentions ?? [])) {
-    segments.push(text.slice(start, mention.index));
-    segments.push(mention.name);
-    start = mention.index + MENTION_TRIGGER.length + mention.name.length;
-  }
-  segments.push(text.slice(start));
-  return segments
-    .map((segment) => segment.replace(/\r?\n/g, " "))
-    .filter((segment) => segment.length > 0);
+  return userMessageParts(text, mentions).flatMap((part) => {
+    if (part.kind === "code")
+      return part.text.split(/\r\n?|\n/).filter(Boolean);
+    return part.inline.map((run) =>
+      typeof run === "string" ? run.replace(/\r\n?|\n/g, " ") : run.name
+    );
+  });
+}
+
+// A new assistant packet can rebuild the find index while all earlier prompts are unchanged.
+const userSegmentsByMessage = new WeakMap<Message, string[]>();
+
+function cachedUserSegments(message: Message): string[] {
+  const cached = userSegmentsByMessage.get(message);
+  if (cached) return cached;
+  const segments = userSegments(message.message, message.mentions);
+  userSegmentsByMessage.set(message, segments);
+  return segments;
 }
 
 /**
@@ -376,7 +385,7 @@ export function chatFindTexts(
         scopeKey: chatFindTextKey("user", message.nodeId),
         rowId,
         messageIndex,
-        segments: userSegments(message.message, message.mentions),
+        segments: cachedUserSegments(message),
       });
       const answers = messageTree
         ? getMultiModelChildren(message, messageTree)

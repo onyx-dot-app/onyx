@@ -893,7 +893,6 @@ def preview(
             preferred_tool=CapabilityEntry(tool_id=3)
             if pick("Preferred tool") == "Web search"
             else None,
-            tool_family=config.tool_family,
         )
 
     if pick("Between-step input") == "User follow-up":

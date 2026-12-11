@@ -501,40 +501,6 @@ test("closing the sign-in of an installed integration leaves it installed", asyn
   ).toBe(false);
 });
 
-test.each(["connected", "needs_reconnect"] as const)(
-  "a turned off integration keeps Disconnect in its menu for a %s connection",
-  async (state) => {
-    const fetchMock = open(
-      makeMemberIntegration({
-        status: { state, reason: null },
-        access: makeAccess({ state: "turned_off" }),
-      }),
-      { "DELETE /api/integrations/1/connection": { state: "not_connected" } }
-    );
-    expect(await screen.findByText("Turned off by an admin.")).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: "Reconnect Linear" })
-    ).not.toBeInTheDocument();
-    await user().click(
-      screen.getByRole("button", {
-        name: menuCopy.label.replace("{name}", "Linear"),
-      })
-    );
-    await user().click(
-      await screen.findByRole("menuitem", { name: menuCopy.disconnect })
-    );
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(
-          ([url, init]) =>
-            String(url).endsWith("/api/integrations/1/connection") &&
-            init?.method === "DELETE"
-        )
-      ).toBe(true)
-    );
-  }
-);
-
 test("an expired sign-in says so in the status line, with its reason on hover, and only Install", async () => {
   open(
     makeMemberIntegration({
