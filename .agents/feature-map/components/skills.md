@@ -1147,7 +1147,13 @@ the app from the same rule
     matches, the one closest to usable (on, turn on, sign in, turned off,
     no access; `integrations/plugin_needs.py:_STATE_RANK`); among matches
     with the same state, one with a connected sign-in wins over one that is
-    not connected or needs a reconnect. The save
+    not connected or needs a reconnect, then one that the user can see
+    (`MemberIntegration.listed`), then one that the user manages
+    (`plugin_needs._closest_to_usable`, also for a product that is off). A
+    match on an integration that the user cannot see (`listed` false: not
+    in the member list and not managed by the user, set in
+    `_no_access_views`) keeps the need's own name and no `integration_id`,
+    with the reason no_access. The save
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
     plugin with the same name that the user authored and that is not a skill:
     the user's uploads first, then the Organization library

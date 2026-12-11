@@ -6,12 +6,9 @@ import {
   BasicModalFooter,
   Button,
   Card,
-  Code,
   Collapsible,
-  CopyButton,
   InputCheckbox,
   InputSingleSelect,
-  InputSwitch,
   InputTypeIn,
   Text,
 } from "@opal/components";
@@ -22,7 +19,6 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgExternalLink } from "@opal/icons";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -38,7 +34,10 @@ import CustomizePanel, {
   CreatePage,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
-import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
+import McpAppClientFields, {
+  ownClientRequired,
+  productAllowed,
+} from "@/sections/integrations/McpAppClientFields";
 import {
   AVAILABILITIES,
   useIntegrationPolicyOptions,
@@ -104,9 +103,7 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const accessOptions = useIntegrationPolicyOptions();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const [ownClient, setOwnClient] = useState(
-    app.needs_oauth_client && !app.onyx_client_available
-  );
+  const [ownClient, setOwnClient] = useState(() => ownClientRequired(app));
   const [client, setClient] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
@@ -122,13 +119,10 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // The organization's own client can serve each product.
-  const allowed = (product: McpApp["products"][number]) =>
-    ownClient || product.allowed;
   const clientId = client.client_id?.trim() ?? "";
   const missingClient = ownClient && !clientId;
   const noProduct = !app.products.some(
-    (product) => enabled[product.key] && allowed(product)
+    (product) => enabled[product.key] && productAllowed(product, ownClient)
   );
 
   async function submit() {
@@ -158,7 +152,8 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
           mcp_app: app.key,
           products: app.products.map((product) => ({
             key: product.key,
-            enabled: !!enabled[product.key] && allowed(product),
+            enabled:
+              !!enabled[product.key] && productAllowed(product, ownClient),
             url: urls[product.key]?.trim() || undefined,
           })),
         },
@@ -182,65 +177,16 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
     }
   }
 
-  const steps = (
-    <Section gap={4} alignItems="stretch" height="auto">
-      {app.setup_steps.length > 0 && (
-        <ol className="list-decimal ps-5 space-y-2 font-secondary-body marker:text-text-03">
-          {app.setup_steps.map((step) => (
-            <li key={step.text}>
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                alignItems="center"
-                gap={2}
-                height="auto"
-              >
-                <Text font="secondary-body" color="text-04">
-                  {step.text}
-                </Text>
-                {step.url && (
-                  <Button
-                    size="sm"
-                    prominence="tertiary"
-                    rightIcon={SvgExternalLink}
-                    href={step.url}
-                    target="_blank"
-                  >
-                    {t("steps.open")}
-                  </Button>
-                )}
-              </Section>
-            </li>
-          ))}
-        </ol>
-      )}
-      <CopyField
-        label={t("steps.redirectUri")}
-        copyLabel={t("steps.copyRedirectUri")}
-        value={app.redirect_uri}
-      />
-      {app.enable_command && (
-        <CopyField
-          label={t("steps.enableCommand")}
-          copyLabel={t("steps.copyEnableCommand")}
-          value={app.enable_command}
-        />
-      )}
-      <CredentialFieldInputs
-        fields={[
-          { key: "client_id", label: t("client.id"), secret: false },
-          { key: "client_secret", label: t("client.secret"), secret: true },
-        ]}
-        values={client}
-        onChange={setClient}
-        disabled={busy}
-        error={(field) =>
-          showErrors && field.key === "client_id" && missingClient
-            ? t("client.required")
-            : undefined
-        }
-      />
-    </Section>
+  const clientFields = (
+    <McpAppClientFields
+      app={app}
+      ownClient={ownClient}
+      onOwnClientChange={setOwnClient}
+      values={client}
+      onChange={setClient}
+      disabled={busy}
+      missingClientId={showErrors && missingClient}
+    />
   );
 
   const body = (
@@ -260,15 +206,17 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
                 center
                 title={product.name}
                 description={
-                  allowed(product)
+                  productAllowed(product, ownClient)
                     ? undefined
                     : (stateCopy.productReason(product.reason) ?? undefined)
                 }
-                disabled={busy || !allowed(product)}
+                disabled={busy || !productAllowed(product, ownClient)}
               >
                 <InputCheckbox
                   aria-label={product.name}
-                  checked={!!enabled[product.key] && allowed(product)}
+                  checked={
+                    !!enabled[product.key] && productAllowed(product, ownClient)
+                  }
                   onCheckedChange={(checked) =>
                     setEnabled((current) => ({
                       ...current,
@@ -286,18 +234,7 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
           </Section>
         </Card>
       )}
-      {app.needs_oauth_client && !app.onyx_client_available && (
-        <Card padding={4}>
-          <Section gap={4} alignItems="stretch" height="auto">
-            <Content
-              font="main-ui-action"
-              title={t("steps.title")}
-              description={t("steps.description")}
-            />
-            {steps}
-          </Section>
-        </Card>
-      )}
+      {ownClientRequired(app) && <Card padding={4}>{clientFields}</Card>}
       {isGlobalHolder && (
         <Card padding={4}>
           <InputVertical
@@ -320,23 +257,7 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
       )}
       <Collapsible title={t("advanced")}>
         <Section gap={4} alignItems="stretch" height="auto">
-          {app.needs_oauth_client && app.onyx_client_available && (
-            <>
-              <InputHorizontal
-                withLabel
-                title={t("ownClient.title")}
-                description={t("ownClient.description")}
-                disabled={busy}
-              >
-                <InputSwitch
-                  aria-label={t("ownClient.title")}
-                  checked={ownClient}
-                  onCheckedChange={setOwnClient}
-                />
-              </InputHorizontal>
-              {ownClient && steps}
-            </>
-          )}
+          {!ownClientRequired(app) && clientFields}
           <Content
             font="main-ui-action"
             title={t("urls.title")}
@@ -391,40 +312,5 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
         ),
       }}
     />
-  );
-}
-
-interface CopyFieldProps {
-  label: string;
-  copyLabel: string;
-  value: string;
-}
-
-/** A value to paste into the vendor's console, with its copy button. */
-function CopyField({ label, copyLabel, value }: CopyFieldProps) {
-  return (
-    <Section gap={1} alignItems="stretch" height="auto">
-      <Text as="p" font="secondary-body" color="text-03">
-        {label}
-      </Text>
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        alignItems="center"
-        gap={1}
-        height="auto"
-      >
-        <Section alignItems="stretch" height="auto" grow={1}>
-          <Code showCopyButton={false} aria-label={label}>
-            {value}
-          </Code>
-        </Section>
-        <CopyButton
-          size="sm"
-          aria-label={copyLabel}
-          getCopyText={() => value}
-        />
-      </Section>
-    </Section>
   );
 }

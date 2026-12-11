@@ -18,6 +18,7 @@ import {
 import type {
   GraphQLConfig,
   IntegrationConfigView,
+  McpApp,
   OpenApiConfigView,
 } from "@/lib/integrations/types";
 
@@ -448,6 +449,81 @@ test("shows Needs setup in the header and what the setup needs in the overview",
     view.getByText("Add the OAuth client ID and secret.")
   ).toBeInTheDocument();
 });
+
+test("while setup is not done, an admin removes users and lowers access", async () => {
+  mockGlobalHolder = true;
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      state: "required",
+      setup_reason: "missing_client",
+      group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
+      user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+    }),
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [{ id: "u1", email: "bo@example.com" }],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  mockGroups = [{ id: 3, name: "Sales" }];
+  const u = user();
+  open();
+  const view = await inPanel();
+
+  expect(await view.findByText(copy.access.needsSetup)).toBeInTheDocument();
+  await u.click(
+    await view.findByRole("button", { name: "Remove bo@example.com" })
+  );
+  await u.click(view.getByRole("combobox", { name: "Access of Linear" }));
+  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByRole("option", { name: /^Off/ }));
+  await u.click(view.getByRole("button", { name: copy.access.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "available",
+        group_settings: [{ group_id: 3, state: "off" }],
+        user_ids: [],
+      }
+    )
+  );
+});
+
+test.each([
+  ["missing_client", null, true],
+  [
+    "organization_not_connected",
+    { state: "not_set_up", reason: null } as const,
+    true,
+  ],
+  [
+    "organization_not_connected",
+    { state: "needs_reconnect", reason: null } as const,
+    false,
+  ],
+  ["needs_own_client", null, false],
+] as const)(
+  "with setup reason %s and organization status %o, the access says that setup limits it: %s",
+  async (setupReason, organizationStatus, limited) => {
+    const fetchMock = mockFetch({ [USERS]: [] });
+    render(
+      <IntegrationAccessSection
+        integration={makeDetail({
+          setup_reason: setupReason,
+          organization_status: organizationStatus,
+        })}
+      />
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    if (limited)
+      expect(screen.getByText(copy.access.needsSetup)).toBeInTheDocument();
+    else
+      expect(
+        screen.queryByText(copy.access.needsSetup)
+      ).not.toBeInTheDocument();
+  }
+);
 
 test("deletes the integration after a confirmation", async () => {
   const fetchMock = mockFetch({
@@ -2130,6 +2206,266 @@ test("offers only the provider modes the backend accepts", async () => {
   expect(
     view.queryByText(copy.signIn.oauth.providerMode.title)
   ).not.toBeInTheDocument();
+});
+
+test("an MCP server shows Scopes only for a manual OAuth client", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      oauth_client: {
+        ...makeDetail().oauth_client!,
+        provider_mode: "discovery",
+        authorization_url: "",
+        token_url: "",
+        scopes: null,
+        client_id: null,
+        has_client_secret: false,
+      },
+    }),
+    [URL_ACTIONS]: NO_ACTIONS,
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const providerMode = await view.findByRole("combobox", {
+    name: copy.signIn.oauth.providerMode.title,
+  });
+  expect(
+    view.queryByRole("textbox", { name: copy.signIn.oauth.scopes.title })
+  ).not.toBeInTheDocument();
+
+  await u.click(providerMode);
+  await u.click(
+    screen.getByRole("option", { name: copy.signIn.oauth.providerMode.manual })
+  );
+  expect(
+    view.getByRole("textbox", { name: copy.signIn.oauth.scopes.title })
+  ).toBeInTheDocument();
+});
+
+const GOOGLE_APP: McpApp = {
+  key: "google_workspace",
+  name: "Google Workspace",
+  description: "Gmail, Docs and more",
+  needs_oauth_client: true,
+  onyx_client_available: true,
+  redirect_uri: "https://onyx.example.com/oauth/callback",
+  console_url: null,
+  setup_steps: [{ text: "Create an OAuth client.", url: null }],
+  apis_to_enable: [],
+  enable_command: null,
+  access: { state: "connected", reason: null },
+  can_set_up: false,
+  integration_id: 1,
+  products: [],
+};
+
+function googleDetail(clientId: string | null) {
+  return makeDetail({
+    name: "Google Workspace",
+    config: {
+      shape: "mcp_server",
+      server_url: "https://gmailmcp.googleapis.com/mcp/v1",
+      transport: "STREAMABLE_HTTP",
+      sends_chat_file_ids: false,
+      mcp_app: "google_workspace",
+      products: [
+        {
+          key: "gmail",
+          name: "Gmail",
+          url: "https://gmailmcp.googleapis.com/mcp/v1",
+          enabled: true,
+          allowed: true,
+          reason: null,
+        },
+        {
+          key: "chat",
+          name: "Chat",
+          url: "https://chatmcp.googleapis.com/mcp/v1",
+          enabled: false,
+          allowed: clientId !== null,
+          reason: clientId === null ? "needs_own_client" : null,
+        },
+      ],
+      uses_onyx_client: clientId === null,
+    },
+    oauth_client: {
+      provider_mode: "discovery",
+      authorization_url: "",
+      token_url: "",
+      scopes: null,
+      additional_params: null,
+      pkce: null,
+      client_id: clientId,
+      has_client_secret: clientId !== null,
+    },
+  });
+}
+
+test("an app on Onyx's own client switches to the organization's own client", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail(null),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/mcp-apps": [GOOGLE_APP],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const appCopy = copy.mcpApps;
+
+  const ownClient = await view.findByRole("switch", {
+    name: appCopy.ownClient.title,
+  });
+  expect(ownClient).not.toBeChecked();
+  expect(view.queryByLabelText(appCopy.client.id)).not.toBeInTheDocument();
+  expect(view.getByRole("checkbox", { name: "Chat" })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
+  expect(
+    view.queryByText(copy.signIn.oauth.providerMode.title)
+  ).not.toBeInTheDocument();
+  expect(
+    view.queryByLabelText(copy.signIn.oauth.scopes.title)
+  ).not.toBeInTheDocument();
+  await u.click(view.getByRole("combobox", { name: copy.signIn.mode.title }));
+  expect(
+    screen.queryByRole("option", { name: copy.signIn.mode.none })
+  ).not.toBeInTheDocument();
+  await u.keyboard("{Escape}");
+
+  await u.click(ownClient);
+  const save = view.getByRole("button", {
+    name: detailCopy.configuration.save,
+  });
+  await u.click(save);
+  expect(await view.findByText(appCopy.client.required)).toBeInTheDocument();
+  expect(patchBodies(fetchMock)).toHaveLength(0);
+
+  await u.type(view.getByLabelText(appCopy.client.id), "own-id");
+  await u.type(view.getByLabelText(appCopy.client.secret), "own-secret");
+  await u.click(view.getByRole("checkbox", { name: "Chat" }));
+  await u.click(save);
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    auth_method: "oauth2",
+    oauth_client: {
+      provider_mode: "discovery",
+      client_id: "own-id",
+      client_secret: "own-secret",
+    },
+    config: {
+      shape: "mcp_server",
+      mcp_app: "google_workspace",
+      products: [{ key: "chat", enabled: true }],
+    },
+  });
+});
+
+test("an app that goes back to Onyx's own client turns off the products that the client cannot use", async () => {
+  const detail = googleDetail("own-id");
+  if (detail.config.shape !== "mcp_server") throw new Error("not an MCP app");
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: {
+      ...detail,
+      config: {
+        ...detail.config,
+        products: detail.config.products.map((product) => ({
+          ...product,
+          enabled: true,
+        })),
+      },
+    },
+    [`PATCH ${URL_DETAIL}`]: googleDetail(null),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/mcp-apps": [
+      {
+        ...GOOGLE_APP,
+        products: [
+          {
+            key: "gmail",
+            name: "Gmail",
+            url: "https://gmailmcp.googleapis.com/mcp/v1",
+            default_on: true,
+            allowed: true,
+            reason: null,
+          },
+          {
+            key: "chat",
+            name: "Chat",
+            url: "https://chatmcp.googleapis.com/mcp/v1",
+            default_on: false,
+            allowed: false,
+            reason: "needs_own_client",
+          },
+        ],
+      },
+    ],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const ownClient = await view.findByRole("switch", {
+    name: copy.mcpApps.ownClient.title,
+  });
+  expect(ownClient).toBeChecked();
+  const chat = view.getByRole("checkbox", { name: "Chat" });
+  expect(chat).toBeChecked();
+
+  await u.click(ownClient);
+  expect(chat).not.toBeChecked();
+  expect(chat).toHaveAttribute("aria-disabled", "true");
+  await u.click(
+    view.getByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    config: {
+      shape: "mcp_server",
+      mcp_app: "google_workspace",
+      products: [{ key: "chat", enabled: false }],
+    },
+  });
+});
+
+test("an app on its own client replaces the secret and keeps the client ID", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail("client-1"),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("client-1"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/mcp-apps": [
+      { ...GOOGLE_APP, onyx_client_available: false },
+    ],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const appCopy = copy.mcpApps;
+
+  const clientId = await view.findByLabelText(appCopy.client.id);
+  expect(clientId).toHaveValue("client-1");
+  expect(
+    view.queryByRole("switch", { name: appCopy.ownClient.title })
+  ).not.toBeInTheDocument();
+  expect(view.getByText(appCopy.steps.redirectUri)).toBeInTheDocument();
+  await u.type(view.getByLabelText(appCopy.client.secret), "secret-2");
+  await u.click(
+    view.getByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    oauth_client: {
+      provider_mode: "discovery",
+      client_id: "client-1",
+      client_secret: "secret-2",
+    },
+  });
 });
 
 test("replaces the account settings of a preset", async () => {

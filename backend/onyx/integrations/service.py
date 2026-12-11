@@ -3038,7 +3038,8 @@ def _no_access_views(
 ) -> list[MemberIntegration]:
     """Only what a row shows: no configuration or connection, and of the
     owner only ``created_by_you``. ``listed``: the integrations that the
-    member list shows."""
+    member list shows. A row is ``MemberIntegration.listed`` also when the
+    user manages the integration."""
     shapes = _shapes(
         integrations, _external_apps(integrations, db_session), skip_unknown=True
     )
@@ -3082,7 +3083,7 @@ def _no_access_views(
             server_url=None,
             catalog_key=integration.catalog_key,
             created_by_you=integration.owner_user_id == user.id,
-            listed=integration.id in listed,
+            listed=integration.id in listed or access[integration.id].can_manage,
             extra_server_urls=list(integration.extra_server_urls),
             mcp_server_urls=match_urls[integration.id][0],
             off_server_urls=match_urls[integration.id][1],

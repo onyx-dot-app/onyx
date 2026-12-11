@@ -60,6 +60,7 @@ interface IntegrationAccessSectionProps {
     | "name"
     | "state"
     | "setup_reason"
+    | "organization_status"
     | "group_settings"
     | "user_grants"
     | "access_scope"
@@ -109,8 +110,6 @@ export default function IntegrationAccessSection({
   const grantableUserIds = new Set((allUsers ?? []).map((user) => user.id));
   const { stagedUsers, setStagedUsers, pickerProps } = useStagedPeople();
   const [busy, setBusy] = useState(false);
-  const needsSetup = integration.setup_reason !== null;
-  const locked = busy || needsSetup;
   const userIds = [
     ...new Set([
       ...users.map((user) => user.user_id),
@@ -167,7 +166,14 @@ export default function IntegrationAccessSection({
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       <Content font="main-content-emphasis" title={t("title")} />
-      {needsSetup && <MessageCard variant="default" title={t("needsSetup")} />}
+      {/* While the organization connection is not set up, the server refuses
+      a change that gives more access. A missing client or header template
+      keeps it not set up in each sign-in mode. */}
+      {(integration.setup_reason === "missing_client" ||
+        integration.setup_reason === "missing_header_template" ||
+        integration.organization_status?.state === "not_set_up") && (
+        <MessageCard variant="default" title={t("needsSetup")} />
+      )}
       {scope.can_set_company_access && (
         <ContentAction
           font="main-ui-action"
@@ -179,7 +185,7 @@ export default function IntegrationAccessSection({
               <InputSingleSelect
                 placeholder={t("select", { name: integration.name })}
                 value={policy}
-                disabled={locked}
+                disabled={busy}
                 options={policyOptions}
                 onValueChange={(picked) =>
                   setPolicyDraft(
@@ -195,7 +201,7 @@ export default function IntegrationAccessSection({
         rows={groupAccess}
         company={POLICY_OF[policy]}
         groups={groups}
-        disabled={locked}
+        disabled={busy}
         readOnlyGroupIds={readOnlyGroupIds}
         onChoice={(groupId, choice) => {
           const row = groupAccess.find((r) => r.group_id === groupId);
@@ -233,7 +239,7 @@ export default function IntegrationAccessSection({
         description={t("users.description")}
       />
       <AddPeoplePicker
-        disabled={locked}
+        disabled={busy}
         existingUserIds={new Set(users.map((user) => user.user_id))}
         existingGroupIds={new Set()}
         users={allUsers ?? []}
@@ -257,7 +263,7 @@ export default function IntegrationAccessSection({
                 size="sm"
                 prominence="tertiary"
                 icon={SvgX}
-                disabled={locked}
+                disabled={busy}
                 aria-label={t("users.remove", { name: user.email })}
                 onClick={() =>
                   setUserDraft(
@@ -270,7 +276,7 @@ export default function IntegrationAccessSection({
         />
       ))}
       <Section flexDirection="row" justifyContent="end" height="auto">
-        <Button disabled={locked || !dirty} onClick={() => void save()}>
+        <Button disabled={busy || !dirty} onClick={() => void save()}>
           {busy ? t("saving") : t("save")}
         </Button>
       </Section>

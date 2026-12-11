@@ -71,6 +71,25 @@ def _url_matches(
     return by_url.get(key, []) if key is not None else []
 
 
+def _closest_to_usable(
+    candidates: Sequence[MemberIntegration],
+) -> MemberIntegration | None:
+    """Of the integrations that serve one URL: the one that is on, else the
+    one with a ready sign-in. On a tie, one that the user can see, then one
+    that the user manages."""
+    if not candidates:
+        return None
+    return min(
+        candidates,
+        key=lambda integration: (
+            _STATE_RANK[integration.access.state],
+            integration.status.state is not ConnectionState.CONNECTED,
+            not integration.listed,
+            not integration.access.can_manage,
+        ),
+    )
+
+
 def need_integration_ids(
     needs: Iterable[PluginNeed],
     integrations: Sequence[MemberIntegration],
@@ -103,16 +122,7 @@ def need_views(
     views: list[PluginNeedView] = []
     for need in needs:
         need = _checked_need(need)
-        # Several integrations can share a server URL; the need uses the one
-        # that is closest to usable: on, else with a ready sign-in.
-        match = min(
-            _url_matches(need, by_url),
-            key=lambda integration: (
-                _STATE_RANK[integration.access.state],
-                integration.status.state is not ConnectionState.CONNECTED,
-            ),
-            default=None,
-        )
+        match = _closest_to_usable(_url_matches(need, by_url))
         if not need.supported:
             state = PluginNeedState.NOT_SUPPORTED
         elif match is None:
@@ -151,39 +161,46 @@ def app_need_views(
     yet. The view takes the name of the integration or the app. A need on a
     product that is off in its integration joins that integration's view
     with the reason product_off. Other needs keep a view each, as Not
-    available. A need on an integration that the member list does not show
-    and that the user does not manage keeps the need's own name and no
+    available. A need on an integration that the user cannot see
+    (``MemberIntegration.listed``) keeps the need's own name and no
     integration ID: it is Not available (no_access). `can_set_up`: the user
     can add integrations."""
     by_id = {integration.id: integration for integration in integrations}
-    off_server: dict[str, int] = {
-        key: integration.id
+    off_keys = {
+        integration.id: {
+            mcp_server_match_key(url) for url in integration.off_server_urls
+        }
         for integration in integrations
-        for url in integration.off_server_urls
-        if (key := mcp_server_match_key(url)) is not None
     }
     groups: dict[tuple[str, int | str], int] = {}
     views: list[PluginNeedView] = []
     for view in need_views(needs, integrations):
         server = mcp_server_match_key(view.url) if view.url is not None else None
         added = view.state is PluginNeedState.NOT_ADDED
-        product_off = added and server is not None and server in off_server
-        integration_id = (
-            off_server[server]
-            if product_off and server is not None
-            else view.integration_id
+        # A product that is on wins over a product that is off.
+        off_match = (
+            _closest_to_usable(
+                [
+                    integration
+                    for integration in integrations
+                    if server in off_keys[integration.id]
+                ]
+            )
+            if added and server is not None
+            else None
         )
+        product_off = off_match is not None
         app = (
             CATALOG.get(_CATALOG_KEY_BY_SERVER.get(server, ""))
             if added and not product_off and server is not None
             else None
         )
-        integration = by_id.get(integration_id) if integration_id else None
-        if (
-            integration is not None
-            and not integration.listed
-            and not integration.access.can_manage
-        ):
+        integration: MemberIntegration | None = None
+        if off_match is not None:
+            integration = off_match
+        elif view.integration_id is not None:
+            integration = by_id.get(view.integration_id)
+        if integration is not None and not integration.listed:
             views.append(
                 view.model_copy(
                     update={

@@ -10344,7 +10344,7 @@
         "off": "Os membros não podem conectá-la. Só a usam os grupos e usuários a quem ela foi dada.",
         "available": "Os membros podem conectá-la.",
         "required": "Cada membro deve conectá-la antes de usar o chat.",
-        "needsSetup": "Disponível quando a configuração terminar.",
+        "needsSetup": "Você pode dar mais acesso quando a configuração terminar.",
         "inherit": "Igual para todos",
         "inheritDescription": "O grupo recebe o acesso de todos.",
         "everyone": "Todos",

@@ -10344,7 +10344,7 @@
         "off": "成员无法连接它。只有获得它的组和用户才能使用。",
         "available": "成员可以连接。",
         "required": "每位成员必须先连接才能使用聊天。",
-        "needsSetup": "设置完成后可用。",
+        "needsSetup": "设置完成后，您可以授予更多访问权限。",
         "inherit": "与所有人相同",
         "inheritDescription": "该组使用所有人的访问权限。",
         "everyone": "所有人",

@@ -80,14 +80,29 @@ Group or user restriction needs EE.
   availability states; the groups that `access_scope.group_ids` allows) and
   the users that get it as Available (`AddPeoplePicker`, from
   `GET /users?manageable_for=manage:actions`: a scoped manager gets itself
-  and the members of the groups it manages). Save sends
+  and the members of the groups it manages). A scoped manager sees the
+  group rows and user grants outside its scope read-only
+  (`SkillGroupAccess` `readOnlyGroupIds`), and Save keeps them. Save sends
   `PUT /admin/integrations/{id}/availability` `{state, group_settings,
   user_ids}` in one write; a user who cannot change them reads them as
-  facts. The detail page `/admin/integrations/[id]` has Overview (name,
+  facts. While the organization connection is not set up (a missing client
+  or header template, or a shared sign-in with no organization connection),
+  the section says that more access comes after the setup, and its controls
+  stay on: the server refuses only a change that gives more access than now,
+  and its error says why. The detail page `/admin/integrations/[id]` has Overview (name,
   description, added by, access, switch),
   Configuration (the products of an app with their on/off checkboxes, which
-  `PATCH /admin/integrations/{id}` changes, sign-in settings, the preset
-  account settings and the organization connection) and Actions ("Default for new actions", then
+  `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
+  for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
+  scopes that the server publishes), the preset
+  account settings and the organization connection; an app keeps its
+  DISCOVERY sign-in and shows who signs in and, when it needs a client, the
+  vendor steps and the client ID and secret of the setup page
+  (`sections/integrations/McpAppClientFields.tsx`), behind "Use your own
+  OAuth app" when Onyx has its own client; `productAllowed` in that module
+  decides which product checkboxes can be on on both pages, from the catalog
+  product flag, so a switch back to Onyx's client turns off the products
+  that it cannot use) and Actions ("Default for new actions", then
   Read-only and Write actions, each Allow, Auto, Ask or Blocked; an app lists
   the tools of each product under the product). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
@@ -371,7 +386,9 @@ as every surface: `lib/plugins/needs.ts:liveNeedAccess` reads the state of the
 matched integration from `GET /integrations`, so a row follows a connect at
 once. The server sends each view's member state, reason and `can_set_up`; a
 need on a product that is off in its integration is the reason product_off on
-that integration's row. Such a need is unmet: `plugin_needs._need_met` drives
+that integration's row. A match on an integration that the user cannot see
+(`MemberIntegration.listed` false) keeps the need's own name and no
+`integration_id`, with the reason no_access. Such a need is unmet: `plugin_needs._need_met` drives
 `available_count` and `unavailable_need_names`; "used by" counts off products
 (`with_plugin_users` calls `need_integration_ids(off_products=True)`), but hook
 matching does not. Each row has the one member control, or for a server

@@ -474,7 +474,7 @@ def test_a_need_on_an_integration_the_user_cannot_see_hides_the_integration() ->
     )
     [manager] = app_need_views(
         needs,
-        [_no_access(integration, listed=False, can_manage=True)],
+        [_no_access(integration, listed=True, can_manage=True)],
         can_set_up=True,
     )
     [group_limited] = app_need_views(
@@ -501,3 +501,88 @@ def test_a_need_on_an_integration_the_user_cannot_see_hides_the_integration() ->
         (view.name, view.integration_id, view.reason)
         for view in (manager, group_limited)
     ] == [("integration-7", 7, IntegrationStateReason.PRODUCT_OFF)] * 2
+
+
+def test_of_two_integrations_with_a_product_off_the_visible_one_wins() -> None:
+    """An organization can set up one app of the catalog more than once."""
+    files = "https://files.example.com/mcp"
+    need = PluginNeed(name="files", url=files, transport="http")
+    visible = _integration(7, IntegrationKind.MCP, None).model_copy(
+        update={"off_server_urls": [files]}
+    )
+    hidden = _no_access(
+        _integration(8, IntegrationKind.MCP, None).model_copy(
+            update={"off_server_urls": [files]}
+        ),
+        listed=False,
+        can_manage=False,
+    )
+
+    for integrations in ([visible, hidden], [hidden, visible]):
+        [view] = app_need_views([need], integrations, can_set_up=False)
+
+        assert (view.name, view.integration_id, view.reason) == (
+            "integration-7",
+            7,
+            IntegrationStateReason.PRODUCT_OFF,
+        )
+
+
+def test_on_a_tie_a_need_uses_a_visible_integration_then_a_managed_one() -> None:
+    url = "https://tickets.test/mcp"
+    need = PluginNeed(name="tickets", url=url, transport="http")
+    hidden, visible, managed = (
+        _no_access(
+            _integration(integration_id, IntegrationKind.MCP, url),
+            listed=listed,
+            can_manage=can_manage,
+        )
+        for integration_id, listed, can_manage in (
+            (1, False, False),
+            (2, True, False),
+            (3, True, True),
+        )
+    )
+
+    [one] = need_views([need], [hidden, visible])
+    [two] = need_views([need], [hidden, visible, managed])
+    [view] = app_need_views([need], [hidden, visible], can_set_up=False)
+
+    assert (one.integration_id, two.integration_id) == (2, 3)
+    assert (view.name, view.integration_id, view.reason) == (
+        "integration-2",
+        2,
+        IntegrationStateReason.NO_ACCESS,
+    )
+
+
+def test_a_no_access_row_that_the_user_manages_is_listed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A manager sees each integration that it manages, so a plugin need on
+    it names it."""
+    integrations = [
+        Integration(
+            id=integration_id,
+            kind=IntegrationKind.MCP,
+            name=f"integration-{integration_id}",
+            installation_policy=PluginInstallationPolicy.NOT_AVAILABLE,
+            auth_mode=IntegrationAuthMode.NONE,
+            users_can_save_always_allow=True,
+            extra_server_urls=[],
+        )
+        for integration_id in (1, 2, 3)
+    ]
+    monkeypatch.setattr(service, "_external_apps", lambda *_args: {})
+    monkeypatch.setattr(service, "list_mcp_servers_by_integration", lambda *_args: {})
+    monkeypatch.setattr(service, "managed_integration_ids", lambda *_args: {2})
+
+    rows = service._no_access_views(
+        MagicMock(id=uuid4()), integrations, {3}, MagicMock()
+    )
+
+    assert [(row.id, row.listed) for row in rows] == [
+        (1, False),
+        (2, True),
+        (3, True),
+    ]

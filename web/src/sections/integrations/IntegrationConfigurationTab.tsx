@@ -37,12 +37,19 @@ import type {
   GraphQLConfig,
   IntegrationConfig,
   IntegrationUpdate,
+  McpAppProductView,
 } from "@/lib/integrations/types";
-import { useIntegrationPresets } from "@/lib/integrations/hooks";
+import { useIntegrationPresets, useMcpApps } from "@/lib/integrations/hooks";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import IntegrationSignInFields from "@/sections/integrations/IntegrationSignInFields";
+import IntegrationSignInFields, {
+  SignInModeField,
+} from "@/sections/integrations/IntegrationSignInFields";
+import McpAppClientFields, {
+  ownClientRequired,
+  productAllowed,
+} from "@/sections/integrations/McpAppClientFields";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import GraphQLFields from "@/sections/integrations/GraphQLFields";
@@ -112,14 +119,40 @@ export default function IntegrationConfigurationTab({
   const preset = presets.data?.find(
     (option) => option.id === integration.preset_id
   );
+  const appKey =
+    integration.config.shape === "mcp_server"
+      ? integration.config.mcp_app
+      : null;
+  const apps = useMcpApps("admin", appKey !== null);
+  const app = apps.data?.find((candidate) => candidate.key === appKey);
+  // An app of the catalog signs in with OAuth discovery: with Onyx's own
+  // client, a client that the sign-in registers, or the organization's own.
+  const [ownClientDraft, setOwnClientDraft] = useState(
+    () => !!integration.oauth_client?.client_id
+  );
+  const ownClient = (!!app && ownClientRequired(app)) || ownClientDraft;
+  // The saved products tell what the saved client serves; the catalog tells
+  // what the default client serves.
+  const allowed = (product: McpAppProductView) =>
+    productAllowed(
+      app?.products.find((candidate) => candidate.key === product.key) ??
+        product,
+      ownClient
+    );
+  const productOn = (product: McpAppProductView) =>
+    (products[product.key] ?? product.enabled) && allowed(product);
+  const missingClientId =
+    !!app?.needs_oauth_client && ownClient && !signIn.clientId.trim();
   const methods: readonly AuthMethod[] =
-    integration.shape === "preset"
-      ? preset
-        ? presetAuthMethods(preset)
-        : integration.auth_method
-          ? [integration.auth_method]
-          : []
-      : SIGN_IN_METHODS[integration.shape];
+    appKey !== null
+      ? ["oauth2"]
+      : integration.shape === "preset"
+        ? preset
+          ? presetAuthMethods(preset)
+          : integration.auth_method
+            ? [integration.auth_method]
+            : []
+        : SIGN_IN_METHODS[integration.shape];
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
   const signInChanged = !isEqual(signInPayload(signIn), savedSignIn);
 
@@ -127,16 +160,10 @@ export default function IntegrationConfigurationTab({
     const config = integration.config;
     if (config.shape === "mcp_server" && config.mcp_app !== null) {
       const changed = config.products.filter(
-        (product) =>
-          (products[product.key] ?? product.enabled) !== product.enabled
+        (product) => productOn(product) !== product.enabled
       );
       if (changed.length === 0) return undefined;
-      if (
-        !config.products.some(
-          (product) => products[product.key] ?? product.enabled
-        )
-      )
-        return null;
+      if (!config.products.some(productOn)) return null;
       return {
         shape: "mcp_server",
         mcp_app: config.mcp_app,
@@ -207,7 +234,11 @@ export default function IntegrationConfigurationTab({
 
   async function save() {
     const config = nextConfig();
-    if (config === null || (signInChanged && signInErrors(signIn).length > 0)) {
+    if (
+      config === null ||
+      missingClientId ||
+      (signInChanged && signInErrors(signIn).length > 0)
+    ) {
       setShowErrors(true);
       return;
     }
@@ -360,16 +391,19 @@ export default function IntegrationConfigurationTab({
                       center
                       title={product.name}
                       description={
-                        stateCopy.productReason(product.reason) ?? undefined
+                        stateCopy.productReason(
+                          !allowed(product)
+                            ? "needs_own_client"
+                            : product.reason === "needs_own_client"
+                              ? null
+                              : product.reason
+                        ) ?? undefined
                       }
-                      disabled={disabled || !product.allowed}
+                      disabled={disabled || !allowed(product)}
                     >
                       <InputCheckbox
                         aria-label={product.name}
-                        checked={
-                          (products[product.key] ?? product.enabled) &&
-                          product.allowed
-                        }
+                        checked={productOn(product)}
                         onCheckedChange={(checked) =>
                           setProducts((current) => ({
                             ...current,
@@ -443,14 +477,57 @@ export default function IntegrationConfigurationTab({
                   : t("signIn.description")
             }
           />
-          <IntegrationSignInFields
-            draft={signIn}
-            onChange={setSignIn}
-            methods={methods}
-            shape={integration.shape}
-            showErrors={showErrors}
-            disabled={disabled}
-          />
+          {appKey === null ? (
+            <IntegrationSignInFields
+              draft={signIn}
+              onChange={setSignIn}
+              methods={methods}
+              shape={integration.shape}
+              showErrors={showErrors}
+              disabled={disabled}
+            />
+          ) : (
+            <SignInModeField
+              draft={signIn}
+              onChange={setSignIn}
+              methods={methods}
+              shape={integration.shape}
+              showErrors={showErrors}
+              disabled={disabled}
+              requiresSignIn
+            />
+          )}
+          {app && (
+            <McpAppClientFields
+              app={app}
+              ownClient={ownClient}
+              onOwnClientChange={(checked) => {
+                setOwnClientDraft(checked);
+                // Off: Onyx's own client signs in.
+                setSignIn({
+                  ...signIn,
+                  clientId: checked
+                    ? (integration.oauth_client?.client_id ?? "")
+                    : "",
+                  clientSecret: "",
+                });
+              }}
+              values={{
+                client_id: signIn.clientId,
+                client_secret: signIn.clientSecret,
+              }}
+              onChange={(values) =>
+                setSignIn({
+                  ...signIn,
+                  clientId: values.client_id ?? "",
+                  clientSecret: values.client_secret ?? "",
+                })
+              }
+              disabled={disabled}
+              missingClientId={showErrors && missingClientId}
+              hasClientSecret={signIn.hasClientSecret}
+            />
+          )}
           <InputHorizontal
             withLabel
             title={t("alwaysAllow.title")}

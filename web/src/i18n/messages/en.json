@@ -10344,7 +10344,7 @@
         "off": "Members cannot connect it. Only the groups and users that it is given to use it.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
-        "needsSetup": "Available after the setup is done.",
+        "needsSetup": "You can give more access after the setup is done.",
         "inherit": "Same as everyone",
         "inheritDescription": "The group gets the access for everyone.",
         "everyone": "Everyone",

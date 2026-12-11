@@ -87,10 +87,10 @@ Under **OAuth Client**, select one of these options:
 
 | Option | Effect |
 | --- | --- |
-| **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. |
-| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Add a **Client Secret** only if the provider requires it. |
+| **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. At sign-in, Onyx asks for the scopes that the server publishes. |
+| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Add a **Client Secret** only if the provider requires it. Add **Scopes** if the provider needs them. |
 
-Add **Scopes** if the provider needs them. If you create your own OAuth client, set its redirect URI to:
+If you create your own OAuth client, set its redirect URI to:
 
 ```text
 https://<your-onyx-domain>/mcp/oauth/callback

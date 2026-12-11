@@ -18,13 +18,15 @@ export function liveNeedAccess(
     : integration.access;
 }
 
-/** The identity of a need view. Names of integrations are not unique. */
+/** The identity of a need view. Names of integrations are not unique. The
+ * server groups the needs of one integration or one app into one view;
+ * other needs keep a view each, also two needs with one URL. */
 export function needKey(
   need: Pick<PluginNeed, "integration_id" | "mcp_app" | "url" | "name">
 ): string {
   if (need.integration_id !== null) return `integration:${need.integration_id}`;
   if (need.mcp_app !== null) return `app:${need.mcp_app}`;
-  return need.url !== null ? `url:${need.url}` : `name:${need.name}`;
+  return `need:${JSON.stringify([need.name, need.url])}`;
 }
 
 /** The member still has to act on the need or the integration: it is not
