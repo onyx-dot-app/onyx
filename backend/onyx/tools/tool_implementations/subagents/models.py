@@ -10,6 +10,10 @@ class ChatConfiguration(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal["chat"]
+    # The name of a new child's agent definition, on its way to the child's
+    # `chat_session.agent_type`. Never serialized: code from before the type
+    # reads the saved configuration and refuses a field it does not know.
+    agent_type: str | None = Field(default=None, exclude=True)
 
 
 class AgentWaitDetails(BaseModel):

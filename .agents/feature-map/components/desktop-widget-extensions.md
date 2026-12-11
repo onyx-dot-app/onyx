@@ -40,10 +40,9 @@ deployments only.
 - **A chat can use the user's Chrome** once an admin turns on "Use the User's
   Chrome" (off by default). Onyx asks per site with the normal tool
   approval card in the chat. The side panel chat uses its own Chrome, in the
-  panel's window; when that Chrome is not connected, or for incognito,
-  multi-model and Deep Research turns, it gets no browser. The panel hides
-  "Read this tab" except for multi-model turns; it shows in place of the
-  Deep Research button, so a Deep Research turn does not get it. The web chat uses Chrome while its "Your Chrome"
+  panel's window; when that Chrome is not connected, or for incognito and
+  multi-model turns, it gets no browser. The panel hides
+  "Read this tab" except for multi-model turns. The web chat uses Chrome while its "Your Chrome"
   switch in Actions is on; a new chat starts from the user's default
   browser. The chat's activity card lists the agent's tab, with Show in
   Chrome and Stop. Onyx streams no picture of the tab: the agent works in

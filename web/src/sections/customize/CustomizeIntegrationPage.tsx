@@ -13,6 +13,7 @@ import { integrationHref } from "@/lib/customize/paths";
 import {
   useMemberActionPolicies,
   useMemberIntegrations,
+  useSaveIntegrationDescription,
 } from "@/lib/integrations/hooks";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
@@ -85,6 +86,8 @@ export default function CustomizeIntegrationPage({
               {
                 value: "overview" as const,
                 label: tabCopy("overview"),
+                // An open description draft stays across a tab change.
+                keepMounted: true,
                 content: <IntegrationOverview integration={integration} />,
               },
               ...(showActions
@@ -120,8 +123,10 @@ interface IntegrationPanelProps {
  * the plugins that use it. */
 function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
+  const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
+  const saveDescription = useSaveIntegrationDescription(integration.id);
   // The server hides the owner of an integration the user has no access to.
   const owner = integration.access.is_owner
     ? t("overview.you")
@@ -132,7 +137,16 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
   return (
     <>
       <DetailOverview
-        description={{ text: describe(integration) ?? null }}
+        description={{
+          text: describe(integration) ?? null,
+          edit: integration.access.can_manage
+            ? {
+                value: integration.description,
+                placeholder: overviewCopy("descriptionPlaceholder"),
+                onSave: saveDescription,
+              }
+            : undefined,
+        }}
         facts={[
           { label: t("overview.type"), value: labels.shape(integration) },
           {

@@ -40,7 +40,7 @@ covers new files that match it.
 | `backend/onyx/chat/cache_expiry.py`, `backend/onyx/background/celery/tasks/chat_compaction/` | context-assembly, background-jobs |
 | `backend/onyx/background/celery/tasks/memory_dreaming/`, `backend/onyx/secondary_llm_flows/memory_dreaming.py`, `backend/onyx/secondary_llm_flows/models.py`, `backend/onyx/prompts/memory_dreaming.py` | chat-preferences, background-jobs |
 | `backend/onyx/chat/process_message.py`, `backend/onyx/chat/chat_processing_checker.py`, `backend/onyx/chat/stop_signal_checker.py` | core-chat-loop |
-| `backend/onyx/deep_research/` | core-chat-loop, tools-framework |
+| `backend/onyx/chat/research_models.py` | chat-persistence, streaming-protocol |
 | `backend/onyx/chat/emitter.py`, `backend/onyx/chat/stream_buffer.py`, `backend/onyx/chat/agent_stream.py` | core-chat-loop, streaming-protocol |
 | `backend/onyx/chat/incognito.py`, `backend/onyx/db/incognito.py` | chat-persistence |
 | `backend/onyx/chat/incognito_context.py` | chat-persistence, context-assembly |
@@ -273,7 +273,7 @@ covers new files that match it.
 | `web/src/app/app/`, `web/src/views/AppPage.tsx` | chat-frontend |
 | `web/src/app/api/[...path]/route.ts` | chat-frontend |
 | `web/next.config.js` | chat-frontend, plugins |
-| `web/src/hooks/useChatController.ts`, `web/src/hooks/useChatSessionController.ts`, `web/src/hooks/useFeedbackController.ts`, `web/src/hooks/useMultiModelChat.ts`, `web/src/hooks/useChatSessions.ts`, `web/src/hooks/useQueuedMessageNavigation.ts`, `web/src/hooks/useDeepResearchToggle.ts`, `web/src/hooks/useContentEditable.ts` | chat-frontend |
+| `web/src/hooks/useChatController.ts`, `web/src/hooks/useChatSessionController.ts`, `web/src/hooks/useFeedbackController.ts`, `web/src/hooks/useMultiModelChat.ts`, `web/src/hooks/useChatSessions.ts`, `web/src/hooks/useQueuedMessageNavigation.ts`, `web/src/hooks/useContentEditable.ts` | chat-frontend |
 | `web/src/sections/chat/`, `web/src/sections/sidebar/`, `web/src/lib/app/components/AccountPopover.tsx`, `web/src/lib/app/components/AboutDetails.tsx`, `web/src/sections/input/`, `web/src/lib/chat/`, `web/src/lib/chatScroll/`, `web/src/lib/chatFind/`, `web/src/lib/sandbox/`, `web/src/lib/sidebar/`, `web/src/lib/shortcuts/`, `web/src/lib/searchFilters/`, `web/src/sections/modals/ShareChatSessionModal.tsx` | chat-frontend |
 | `web/src/lib/navigation/`, `web/lib/opal/src/navigation/`, `web/tools/oxlint/navigation/` | chat-frontend |
 | `web/src/lib/timeline/` | chat-frontend |
@@ -316,7 +316,7 @@ covers new files that match it.
 | `web/tools/prepare-pdf-assets.cjs` | chat-frontend |
 | `web/src/lib/docx/` | chat-frontend |
 | `web/src/lib/csv.ts` | chat-frontend |
-| `web/src/app/app/scheduled-tasks/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |
+| `web/src/app/app/automations/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |
 | `web/src/app/admin/skills/` | skills |
 | `web/src/views/SkillsPage.tsx`, `web/src/views/SkillEditorPage.tsx`, `web/src/sections/skills/`, `web/src/sections/modals/skills/`, `web/src/hooks/useUserSkills.ts`, `web/src/lib/skills/` | skills |
 

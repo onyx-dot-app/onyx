@@ -14,7 +14,7 @@ from collections.abc import Callable, Generator, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from typing import Any
-from unittest.mock import ANY, MagicMock, call, patch
+from unittest.mock import ANY, MagicMock, call
 from uuid import UUID, uuid4
 
 import pytest
@@ -106,7 +106,6 @@ from onyx.db.search_settings import get_current_search_settings
 from onyx.db.skill import delete_skill
 from onyx.db.tools import get_builtin_tool
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.agent import DeepResearchFeature
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -283,9 +282,6 @@ from tests.external_dependency_unit.code_mode_helpers import (
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import make_chat_custom_skill
-from tests.external_dependency_unit.db.test_chat_tool_options import (
-    ResearchCapableModel,
-)
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
@@ -2143,12 +2139,12 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
     enabled: bool,
 ) -> None:
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: enabled)
-    built: list[tuple[Agent, ChatFeature | DeepResearchFeature]] = []
+    built: list[tuple[Agent, ChatFeature]] = []
     create_chat_agent = execution.create_chat_agent
 
     def recorded_create_chat_agent(
         *args: Any, **kwargs: Any
-    ) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+    ) -> tuple[Agent, ChatFeature]:
         created = create_chat_agent(*args, **kwargs)
         built.append(created)
         return created
@@ -2190,41 +2186,6 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
         else:
             assert tools == []
             assert agent.on_drained is None
-
-
-@pytest.mark.usefixtures("node", "sandbox")
-def test_a_deep_research_turn_offers_no_sandbox(
-    db_session: Session, user: User
-) -> None:
-    chat_session_id = create_chat_session(
-        db_session, "research", user.id, persona_id=DEFAULT_PERSONA_ID
-    ).id
-    with (
-        patch(
-            "onyx.chat.process_message.get_llm_for_persona",
-            return_value=ResearchCapableModel(),
-        ),
-        patch("onyx.chat.process_message.check_llm_cost_limit_for_provider"),
-    ):
-        setup = process_message.prepare_chat_turn(
-            SendMessageRequest(
-                message="Research the market",
-                chat_session_id=chat_session_id,
-                deep_research=True,
-            ),
-            user,
-            llm_overrides=None,
-        )
-    try:
-        assert not setup.sandbox_tools
-        agent, feature = execution.create_chat_agent(
-            setup, user, 0, CancellationSignal(), False, with_subagents=False
-        )
-    finally:
-        setup.admission.release()
-    assert isinstance(feature, DeepResearchFeature)
-    assert not {tool.name for tool in feature.application_tools} & SANDBOX_NAMES
-    assert agent.on_drained is None
 
 
 def test_concurrent_first_calls_create_one_terminated_sandbox_row(

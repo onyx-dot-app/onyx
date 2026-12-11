@@ -1,6 +1,6 @@
 # Agent runtime
 
-`onyx/agents` runs tool-using LLM agents for chat and deep research.
+`onyx/agents` runs tool-using LLM agents for chat.
 A feature brings a system prompt, a set of tools, and an optional next-step decision. The runtime
 handles the rest: the generation loop, tool execution, subagents, context compaction,
 streaming events, cancellation, and record-keeping.
@@ -187,7 +187,7 @@ A feature's tools (`RunHooks.tools`) follow them; they are bound to the feature'
 The runtime rejects unknown permission names and contradictory required or named tool choices before generation.
 
 For deliberate schema changes, register named subsets with `Agent(tool_phases=...)` and select `PreparedStep.tool_phase`.
-Each phase preserves the configured tool order. Deep Research uses phases for clarification, planning, research, and reporting.
+Each phase preserves the configured tool order.
 Ordinary step restrictions should use permissions instead of creating a phase.
 The LLM adapter handles provider exceptions that require narrower advertised definitions.
 Saved steps retain both advertised declarations and execution permissions. Restoration validates the declarations before using those permissions.
@@ -293,7 +293,6 @@ Open requests end with the run.
 A hook that raises fails the run, as for a direct call: `decide` raises `BeforeToolCallFailed`, which the tool lets leave `execute`.
 A code mode program stops at the failure; the observation that reports its end raises it.
 When no observation reports that end, the cells' finish or suspend hook raises `ReleaseFailed`.
-For example, deep research normalizes a child report's citations before returning the parent tool result.
 
 Approval is separate from the callbacks. An `AgentTool` lists the call names that need the user's approval in `approval_required`: its own name, or the names of calls it makes for the model.
 The runtime gates those calls through the coordinator's `ToolApprovals` (`AgentCoordinator(approvals=...)`).
@@ -348,7 +347,7 @@ Application tools implement `_run(invocation, context)`. Public `run()` adds tra
 cancellation checks, and expected-error handling.
 `Tool.bind(get_context)` creates an SDK tool.
 The binding resolves context during execution and calls public `run()`.
-Chat and research retain search planning decisions in their feature state. Each search receives
+Chat retains search planning decisions in its feature state. Each search receives
 that context and returns its new decisions as result metadata. After the step, the feature folds
 those decisions in model-call order. Sibling searches can run in parallel without changing each
 other's planning context. Compatible merged calls contribute one planning update.
@@ -627,7 +626,7 @@ Validate it with the feature's model before retaining or changing the data.
 The fields survive a direct `ExecutionCheckpoint` JSON round trip without a feature-type registry in the SDK.
 
 `spawn_agent(restoration_config=...)` accepts application-owned settings for rebuilding a saved child
-for another run. Chat stores its child-kind marker or research settings; the SDK passes these settings to the application.
+for another run. Chat stores its child-kind marker; the SDK passes these settings to the application.
 Handoff releases the ownership adapter's reservation after saving suspended state.
 The SDK invokes release once; applications implement the storage operation.
 If release fails, handoff, local waiters, and pending parent dependencies report the cleanup error.
@@ -638,7 +637,7 @@ A saved call runs only when the agent still has its tool with the same `paramete
 An approved call whose tool is gone or changed gets `UNAVAILABLE_CALL_MESSAGE` instead, and later steps use the current tools.
 A call that already started, then waited for nested input or child runs or lost its owner, and whose tool is gone gets `STOPPED_CALL_MESSAGE`: it may have had effects.
 `Agent.resume(..., deadline_at=...)` replaces the saved deadline.
-Onyx tools receive application context when invoked. Chat and research derive it from feature state,
+Onyx tools receive application context when invoked. Chat derives it from feature state,
 which changes after the tool phase.
 Rebuild the feature agent and its live resources with `restored.agent_state` and the saved `agent_id`.
 Call `Agent.resume(restored.run_state)` on that new agent.
@@ -653,8 +652,6 @@ The shared Onyx factory reconstructs feature configuration from these saved valu
 | Feature | State needed beyond plain message text |
 | --- | --- |
 | Chat | Citation/artifact data, staged files, search-tool state, and current-run flags. |
-| Deep research | Selected configuration, elapsed time, and citation mappings. |
-| Research child | Selected configuration, citation mappings, and search-tool decisions. |
 
 Keep callbacks, credentials, and clients out of feature payload schemas. Application code reconstructs live resources.
 
@@ -782,7 +779,7 @@ A chat request follows this path:
 1. The API checks the request and selects streaming or complete output.
 2. `prepare_chat_turn` loads authorized history, selects models, and creates response records.
 3. `ChatTurnExecution` starts a response worker for each selected model.
-4. Each worker builds the agent of a `ChatFeature` or `DeepResearchFeature` and calls `start(background=False)`.
+4. Each worker builds the agent of a `ChatFeature` and calls `start(background=False)`.
 5. `Run` advances model and tool steps. The model step calls `LLM.stream`.
 6. The LLM adapter calls the configured provider and returns typed generation updates.
 
@@ -792,7 +789,7 @@ A suspended run can release its response worker without finishing the response.
 `Agent` supplies configuration and history. `Run` owns each execution's state and controls.
 The response worker executes the run directly; these objects do not each create a thread.
 
-`ChatFeature`, `ResearchFeature`, and `DeepResearchFeature` are features. Each `agent()` method builds the `Agent` that runs the feature with its model;
+`ChatFeature` is a feature. Its `agent()` method builds the `Agent` that runs the feature with its model;
 callers use the agent's `start()`, `resume()`, and `state`.
 `application_tools` contains a feature's application tool objects; the agent's `tools` contains the bound SDK tools of a run that starts now.
 `chat/prompt_utils.py` builds instructions and assembles history, reminders, and file context.

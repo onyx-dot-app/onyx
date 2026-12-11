@@ -109,11 +109,6 @@ SANDBOX_RESOURCE_GRACE_SECONDS = int(
 SANDBOX_NAMESPACE = os.environ.get("SANDBOX_NAMESPACE", "onyx-sandboxes")
 
 
-# Gates the built-in `browser` skill. Defaults on to match the sandbox image's
-# build-time ENABLE_BROWSER ARG (also on); a browserless sandbox build must set
-# this false too, else the skill is advertised without its runtime.
-ENABLE_BROWSER = os.environ.get("ENABLE_BROWSER", "true").lower() == "true"
-
 # Complete Onyx API base URL reachable from the sandbox, including any path
 # prefix. Must be set when SANDBOX_BACKEND=kubernetes.
 ONYX_SERVER_URL = os.environ.get("ONYX_SERVER_URL", "")

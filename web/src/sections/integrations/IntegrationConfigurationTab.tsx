@@ -37,7 +37,10 @@ import type {
   IntegrationConfig,
   IntegrationUpdate,
 } from "@/lib/integrations/types";
-import { useIntegrationPresets } from "@/lib/integrations/hooks";
+import {
+  useIntegrationPresets,
+  useRefreshIntegration,
+} from "@/lib/integrations/hooks";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
@@ -61,16 +64,15 @@ import {
 
 interface IntegrationConfigurationTabProps {
   integration: AdminIntegrationDetail;
-  onChanged: () => Promise<AdminIntegrationDetail | undefined>;
 }
 
 export default function IntegrationConfigurationTab({
   integration,
-  onChanged,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
   const stateCopy = useTranslations("integrations");
   const { mutate } = useSWRConfig();
+  const refresh = useRefreshIntegration(integration.id);
   const readOnly = !integration.can_manage;
   const [signIn, setSignIn] = useState<SignInDraft>(() =>
     signInDraftFromDetail(integration)
@@ -169,11 +171,6 @@ export default function IntegrationConfigurationTab({
     signInChanged ||
     alwaysAllow !== integration.users_can_save_always_allow;
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
-
-  async function refresh() {
-    await mutate(SWR_KEYS.adminIntegrations);
-    await onChanged();
-  }
 
   async function save() {
     const config = nextConfig();

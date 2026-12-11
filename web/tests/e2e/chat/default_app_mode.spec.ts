@@ -1,9 +1,11 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AppComposerPage } from "@tests/e2e/pages/AppComposerPage";
 
-test.describe("Default App Mode", () => {
+// @exclusive: sets the default app mode of the admin user that the other
+// specs share.
+test.describe("Default App Mode @exclusive", () => {
   test("loads persisted Search mode after refresh", async ({ page }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");

@@ -36,7 +36,7 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
 from onyx.server.features.skill.api import replace_current_user_skill_bundle
 from onyx.server.features.skill.response_helpers import skill_response_for_user
-from onyx.skills.built_in import CHAT_BUILT_IN_SKILL_IDS
+from onyx.skills.built_in import CHAT_BUILT_IN_SKILL_IDS, DEEP_RESEARCH_SKILL_ID
 from onyx.skills.content import read_chat_skills_md, read_versions_skill_md
 from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
 from onyx.skills.models import ChatSkill, ChatSkillFiles
@@ -288,7 +288,9 @@ def test_chat_skills_follow_install_settings_and_their_names(
     assert chat[own_name].folder == f"uploads--{name}"
     shared_name = f"{other.email.split('@')[0].replace('_', '-')}:{name}"
     assert chat[shared_name].source == other.email
-    assert {skill.version_id for skill in chat.values()} == runtime
+    assert {
+        skill.version_id for skill in chat.values() if skill.built_in_skill_id is None
+    } == runtime
     published_plugin = db_session.get(Plugin, published.id)
     hidden_plugin = db_session.get(Plugin, hidden.id)
     assert published_plugin is not None and hidden_plugin is not None
@@ -313,10 +315,12 @@ def test_chat_built_ins_need_the_sandbox_and_name_their_vm_folder(
     custom_pptx = make_skill(db_session, name="pptx", author_user_id=user.id)
     set_current_version_validity(db_session, custom_pptx.id, True)
     set_plugin_preferences__no_commit(user.id, [custom_pptx.id], True, db_session)
-    assert not any(
+    # Without the sandbox tools, only the built-ins that need none.
+    assert {
         skill.built_in_skill_id
         for skill in list_chat_skills(db_session, user, with_sandbox=False)
-    )
+        if skill.built_in_skill_id
+    } == {DEEP_RESEARCH_SKILL_ID}
 
     skills = {
         skill.name: skill

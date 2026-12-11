@@ -189,6 +189,12 @@ exchange when the stored client is not the client of the attempt (fingerprint
 compare), so a code never goes to an old server with a replacement client.
 Provider error text is cut to one line before it is shown or logged.
 
+The metadata of the authorization server must name the issuer that the
+protected resource metadata lists. `OnyxOAuthClientProvider._select_authorization_server`
+lets a root issuer match with or without its trailing slash: Google lists
+`https://accounts.google.com/`, and its metadata names
+`https://accounts.google.com`. Each other issuer must match exactly.
+
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
 stores, refreshes and applies the credentials of every integration (MCP server,
 OpenAPI tool, external app). Queries are in `db/integration_connection.py`.
@@ -1070,7 +1076,7 @@ default agent, is Blocked.
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
     signed-in user's single-model turn that keeps content, asks for approval
-    and is not deep research (`chat/process_message.py:prepare_chat_turn`,
+    (`chat/process_message.py:prepare_chat_turn`,
     `ChatTurnSetup.question_tool`). A question parks and resumes through the
     same flow, and its rows are `question_request`
     (`chat/tool_questions.py`). Turns the server starts (queued messages,

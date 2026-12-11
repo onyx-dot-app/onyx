@@ -125,6 +125,13 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Scheduled tasks are now automations. Notifications and saved links
+      // still use the old pages; an automation keeps its id.
+      {
+        source: "/app/scheduled-tasks/:path*",
+        destination: "/app/automations/:path*",
+        permanent: false,
+      },
       {
         source: "/chat",
         destination: "/app",
@@ -229,28 +236,28 @@ const nextConfig = {
         destination: "/app/customize/integrations",
         permanent: false,
       },
-      // Craft was removed. Its task pages go to Scheduled Tasks (a task keeps
+      // Craft was removed. Its task pages go to Automations (a task keeps
       // its id), its skill and plugin pages to Customize, its app pages to
       // Integrations, its admin pages to Chat Preferences, and the rest to
       // chat. The OAuth callback above is a rewrite and must not redirect.
       {
         source: "/craft/v1/tasks",
-        destination: "/app/scheduled-tasks",
+        destination: "/app/automations",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/new",
-        destination: "/app/scheduled-tasks/new",
+        destination: "/app/automations/new",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/:taskId",
-        destination: "/app/scheduled-tasks/:taskId",
+        destination: "/app/automations/:taskId",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/:taskId/edit",
-        destination: "/app/scheduled-tasks/:taskId/edit",
+        destination: "/app/automations/:taskId/edit",
         permanent: false,
       },
       {
