@@ -17570,6 +17570,7 @@
       "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguarda uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento.} other {Ignorada.}}",
       "retiredDetail": "Não está mais disponível",
       "errorDetail": "Falhou: {detail}",
+      "needsIntegration": "Falhou: conecte {names} no chat da execução para concluir esta execução.",
       "columns": {
         "started": "Início",
         "status": "Status",

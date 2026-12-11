@@ -154,11 +154,13 @@ def test_a_run_that_needs_an_integration_asks_the_user_to_act() -> None:
     task = _task(ScheduledTaskRunStatus.FAILED)
     assert task.last_run is not None
     task.last_run.error_class = ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    task.last_run.error_detail = "Slack"
     details = task_view(task, SCHEDULE_SHAPES[ToolFamily.CLAUDE])["run_details"]
     assert isinstance(details, dict)
     latest = details["latest_result"]
     assert isinstance(latest, dict)
     assert latest["requires_user_action"] is True
+    assert latest["content_text"] == "Connect Slack in the run chat to finish this run."
 
 
 def test_a_task_with_no_run_has_no_run_details() -> None:

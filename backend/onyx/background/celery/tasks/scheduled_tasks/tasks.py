@@ -38,12 +38,14 @@ from onyx.db.enums import (
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskSkipReason,
+    ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
 from onyx.db.models import ScheduledTask, ScheduledTaskRun
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
+    connect_wait_names,
     fail_queued_run__no_commit,
     find_stuck_runs,
     get_run_response,
@@ -141,9 +143,15 @@ def _cancel_parked_runs(
 ) -> None:
     """Cancel runs that wait for approval. An answer
     can resume a response before its run status follows; such a run is synced
-    instead, so it counts as in flight."""
+    instead, so it counts as in flight. So is a run whose response moved on
+    to a connect card: the sync fails it and its card stays live."""
     cache = get_cache_backend()
     for run in runs:
+        if run.chat_session_id is not None and connect_wait_names(
+            db_session, run.chat_session_id
+        ):
+            sync_chat_run__no_commit(db_session, run)
+            continue
         response = (
             get_run_response(db_session, run.chat_session_id)
             if run.chat_session_id is not None
@@ -257,6 +265,11 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                         parked,
                         ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE,
                     )
+                    # A run that the sync above failed can be the fifth
+                    # failure in a row, which pauses the task.
+                    db_session.refresh(task)
+                    if task.status != ScheduledTaskStatus.ACTIVE:
+                        continue
                     # A parked run that did not cancel (its response is still
                     # parking) stays in flight; the next fire tries again.
                     if has_in_flight_run_for_task(

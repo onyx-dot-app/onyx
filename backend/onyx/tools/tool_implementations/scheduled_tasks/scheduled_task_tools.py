@@ -177,7 +177,13 @@ def task_view(
             ),
             latest_result=TaskLatestResult(
                 run_id=run.id,
-                content_text=run.summary or run.error_detail or "",
+                content_text=run.summary
+                or (
+                    f"Connect {run.error_detail} in the run chat to finish this run."
+                    if run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
+                    else run.error_detail
+                )
+                or "",
                 is_failure_message=run.status == ScheduledTaskRunStatus.FAILED,
                 requires_user_action=run.status
                 == ScheduledTaskRunStatus.AWAITING_APPROVAL

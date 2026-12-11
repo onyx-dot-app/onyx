@@ -17570,6 +17570,7 @@
       "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成。} prior_in_flight {已跳过：上一次运行仍在进行中。} other {已跳过。}}",
       "retiredDetail": "已不可用",
       "errorDetail": "失败：{detail}",
+      "needsIntegration": "失败：在运行的聊天中连接 {names} 以完成此运行。",
       "columns": {
         "started": "开始时间",
         "status": "状态",

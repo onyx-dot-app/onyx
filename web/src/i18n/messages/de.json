@@ -17570,6 +17570,7 @@
       "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartet auf eine Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch.} other {Übersprungen.}}",
       "retiredDetail": "Nicht mehr verfügbar",
       "errorDetail": "Fehlgeschlagen: {detail}",
+      "needsIntegration": "Fehlgeschlagen: Verbinden Sie {names} im Chat der Ausführung, um diese Ausführung abzuschließen.",
       "columns": {
         "started": "Gestartet",
         "status": "Status",

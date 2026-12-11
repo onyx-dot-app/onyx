@@ -17570,6 +17570,7 @@
       "skipReason": "{reason, select, needs_sign_in {Omitida: una ejecución anterior espera una integración.} prior_in_flight {Omitida: la ejecución anterior seguía en curso.} other {Omitida.}}",
       "retiredDetail": "Ya no está disponible",
       "errorDetail": "Fallida: {detail}",
+      "needsIntegration": "Error: conecta {names} en el chat de la ejecución para terminar esta ejecución.",
       "columns": {
         "started": "Inicio",
         "status": "Estado",
