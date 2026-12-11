@@ -4,7 +4,7 @@ already had."""
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.db.api_key import (
@@ -14,7 +14,7 @@ from onyx.db.api_key import (
     update_api_key,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import User, UserGroup
+from onyx.db.models import User, User__UserGroup, UserGroup
 from onyx.db.permissions import (
     lock_permission_recompute,
     recompute_user_permissions__no_commit,
@@ -187,5 +187,34 @@ def test_key_rename_during_a_permission_change_finishes(db_session: Session) -> 
     recompute_user_permissions__no_commit(descriptor.user_id, db_session)
     db_session.commit()
     wait_on_background(renamer)
+
+    remove_api_key(db_session, descriptor.api_key_id)
+
+
+def test_key_edit_during_a_group_membership_removal_finishes(
+    db_session: Session,
+) -> None:
+    """A group update removes the key's user from a group and is about to
+    recompute while an admin edits the key's groups. The edit waits for the
+    membership row without holding the permission lock, so both commit."""
+    basic_group_id = _basic_group_id(db_session)
+    args = APIKeyArgs(name="edit-during-removal", group_ids=[basic_group_id])
+    descriptor = insert_api_key(db_session, args, user_id=None)
+
+    def edit() -> None:
+        with get_session_with_current_tenant() as session:
+            update_api_key(session, descriptor.api_key_id, args)
+
+    db_session.execute(
+        delete(User__UserGroup).where(
+            User__UserGroup.user_id == descriptor.user_id,
+            User__UserGroup.user_group_id == basic_group_id,
+        )
+    )
+    editor = run_in_background(edit)
+    wait_for_lock_waiter(db_session)
+    recompute_user_permissions__no_commit(descriptor.user_id, db_session)
+    db_session.commit()
+    wait_on_background(editor)
 
     remove_api_key(db_session, descriptor.api_key_id)

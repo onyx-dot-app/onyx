@@ -28,7 +28,7 @@ import threading
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -90,6 +90,7 @@ from onyx.db.swap_index import (
     _required_cc_pairs_for_switchover,
     _verification_backoff_key,
     check_and_perform_index_swap,
+    lock_index_swap,
 )
 from onyx.db.user_file import PortedUserScope, sample_ported_user_file_ids
 from onyx.document_index.opensearch import pre_swap_warmup
@@ -98,6 +99,7 @@ from onyx.document_index.opensearch.pre_swap_warmup import (
     warm_index_before_swap,
 )
 from onyx.redis.redis_pool import get_redis_client
+from onyx.server.manage.search_settings import cancel_new_embedding
 from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
 from tests.external_dependency_unit.conftest import (
     create_test_user,
@@ -656,6 +658,36 @@ def test_concurrent_swaps_promote_future_once(
                 release_first_swap.set()
             results = [wait_on_background(first), wait_on_background(second)]
         assert results == [old_present_id, None]
+    finally:
+        _restore_present(db_session, future_id, old_present_id)
+
+
+def test_cancel_during_a_swap_waits_and_finds_the_swap_done(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    """An admin cancels the new model while a swap promotes it. The cancel
+    waits for the swap's commit, then finds no FUTURE row, so the promoted
+    model stays live."""
+    _, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    old_present_id = get_current_search_settings(db_session).id
+
+    def cancel_in_own_session() -> None:
+        with get_session_with_current_tenant() as session:
+            cancel_new_embedding(MagicMock(), session)
+
+    try:
+        lock_index_swap(db_session)
+        cancel = run_in_background(cancel_in_own_session)
+        wait_for_lock_waiter(db_session)
+        with patch.object(swap_index, "get_default_document_index"):
+            assert _perform_index_swap(db_session, future_ss, all_cc_pairs=[])
+        wait_on_background(cancel)
+
+        db_session.expire_all()
+        promoted = db_session.get(SearchSettings, future_id)
+        assert promoted is not None and promoted.status == IndexModelStatus.PRESENT
     finally:
         _restore_present(db_session, future_id, old_present_id)
 

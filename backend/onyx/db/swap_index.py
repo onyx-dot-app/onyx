@@ -77,6 +77,21 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 
+def lock_index_swap(db_session: Session) -> None:
+    """Holds the tenant's index swap lock until ``db_session`` commits or rolls
+    back. A swap and a cancel of the FUTURE settings take it before they read
+    the FUTURE status. An advisory lock, not a row lock: an indexing batch takes
+    a share lock on the FUTURE row while it holds document rows that an INSTANT
+    swap deletes."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"index_swap:{get_current_tenant_id()}")
+            )
+        )
+    )
+
+
 def _perform_index_swap(
     db_session: Session,
     new_search_settings: SearchSettings,
@@ -93,18 +108,10 @@ def _perform_index_swap(
 
     Returns the old search settings if the swap was successful, otherwise None.
     """
-    # Startup and the indexing beat can both get here. The lock serializes them,
-    # so nothing below may commit before the flip: a caller that waited then
-    # reads the committed flip and does nothing. An advisory lock, not a row
-    # lock: an indexing batch takes a share lock on the FUTURE row while it
-    # holds the document rows that the INSTANT cleanup below deletes.
-    db_session.execute(
-        select(
-            func.pg_advisory_xact_lock(
-                func.hashtext(f"index_swap:{get_current_tenant_id()}")
-            )
-        )
-    )
+    # Startup and the indexing beat can both get here, and an admin can cancel
+    # the FUTURE row meanwhile. Nothing below may commit before the flip, so a
+    # caller that waited reads the committed flip and does nothing.
+    lock_index_swap(db_session)
     if (
         db_session.scalar(
             select(SearchSettings.status).where(
