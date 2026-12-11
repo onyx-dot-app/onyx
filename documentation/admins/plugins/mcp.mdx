@@ -1,0 +1,473 @@
+---
+title: "MCP"
+description: "Connect Model Context Protocol servers to Chat and custom agents"
+icon: "server"
+---
+
+An MCP plugin connects Onyx to a server that uses the [Model Context Protocol](https://modelcontextprotocol.io/).
+Onyx is the MCP client. It discovers the tools on the server, and agents call those tools during a conversation.
+
+MCP plugins work in default Chat and in custom agents. Use an MCP plugin when a vendor publishes an MCP server,
+when you run your own server, or when no built-in [App](/admins/plugins/apps) exists for the application.
+
+<Info>
+  To let other MCP clients use Onyx as a server, see [Onyx MCP Server](/overview/onyx_anywhere/mcp_server).
+</Info>
+
+## Add an MCP server
+
+<Steps>
+  <Step title="Open the add dialog">
+    Go to **Admin Panel → Integrations**, click **Add**, then select **MCP server**.
+
+    <img className="rounded-image" src="/assets/admins/plugins/integrations_add_type.webp" alt="The Add menu with MCP server and Custom API"/>
+  </Step>
+
+  <Step title="Enter the server details">
+    Enter a **Name** and the **Server URL**, then click **Continue**.
+    Onyx checks the server and tells you what it found: the number of tools of a public server, OAuth sign-in,
+    or a server that needs a sign-in.
+
+    The Onyx API server must be able to reach the URL. Enter the final URL of the server.
+    Onyx follows a redirect only to the same scheme, host, and port, or from http to https on the same host,
+    so a URL that redirects to another host fails.
+    Onyx checks the server's TLS certificate against the trusted certificates of the API server's operating system.
+    To trust a private certificate authority, add it to those certificates.
+    Setup checks follow the [SSRF Protection](/admins/advanced_configs/security_hardening#ssrf-protection) level:
+    by default Onyx blocks private, loopback, and link-local addresses.
+    Cloud metadata addresses stay blocked at every level.
+  </Step>
+
+  <Step title="Set the sign-in">
+    Onyx selects a **Sign-in Mode** from what it found. Change it if necessary.
+    Open **Advanced** to change the **Sign-in Method** and its fields. See [Sign-in](#sign-in).
+
+    <img className="rounded-image" src="/assets/admins/plugins/integrations_add_mcp.webp" alt="The second step after Onyx found OAuth sign-in on the server"/>
+
+    **Advanced** also has the **Transport**. It is **Streamable HTTP** by default,
+    or the transport that the check found. Select **Server-sent events (SSE)** only if the server supports SSE alone.
+    Onyx connects only to remote servers. It does not run local STDIO servers.
+
+    Onyx uses MCP protocol version 2026-07-28 with servers that support it. With older servers, it uses their version,
+    for example 2025-11-25.
+  </Step>
+
+  <Step title="Select the owner">
+    If you can manage actions for the whole organization,
+    select **For the organization** or **For me** under **Advanced → Owner**.
+    **For the organization** makes the server available to the organization.
+    **For me** makes a private server that only you can use until you share it. Other admins always add **For me**.
+  </Step>
+
+  <Step title="Add the server">
+    Click **Add**. Onyx opens the integration.
+    For a server with no sign-in or with [client credentials](#client-credentials), Onyx loads its tools at once.
+  </Step>
+</Steps>
+
+The server owns its access. Set its install setting in the **Install Setting** column of **Admin Panel → Integrations**:
+**Required**, **Installed**, **Available**, or **Not available**.
+**Installed** and **Required** turn the server on for each user, so default Chat uses it.
+The owner of a private server shares it from **Customize → Integrations**.
+See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
+
+## Sign-in
+
+| Sign-in Mode | Sign-in Method | Who signs in |
+| --- | --- | --- |
+| **No sign-in** | None | Nobody. Use it when the server is public, or a network control protects it. |
+| **One account for the organization** | **API key** or **OAuth** | An admin connects one account on the **Configuration** tab. All users act with that account. |
+| **One account for the organization** | **Client credentials (machine to machine)** | Nobody. Onyx gets its own token with a client ID and secret, and renews it. All users act with that client. |
+| **Each user signs in** | **API key** or **OAuth** | Each user connects their own account in [Customize → Integrations](/overview/core_features/plugins). The server returns only data that the user's account can access. |
+| **Each user signs in** | **Onyx login** | Onyx sends the user's Onyx sign-in token to the server. Only an admin who manages actions for the whole organization can select it. |
+
+### API key
+
+Enter a **Header Name** and a **Header Value**. Click **Add Header** to send more headers.
+Put each credential in braces, for example `Bearer {api_key}`.
+Each placeholder becomes a field that the admin or each user fills in. Use `{user_email}` for the user's email address.
+
+### OAuth
+
+OAuth is the best choice for most hosted vendor servers, such as Linear, Notion, Atlassian, and Sentry.
+Under **OAuth Client**, select one of these options:
+
+| Option | Effect |
+| --- | --- |
+| **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. |
+| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Add a **Client Secret** only if the provider requires it. |
+
+Add **Scopes** if the provider needs them. If you create your own OAuth client, set its redirect URI to:
+
+```text
+https://<your-onyx-domain>/mcp/oauth/callback
+```
+
+<Warning>
+  Onyx builds OAuth callback URLs from `WEB_DOMAIN`. Set `WEB_DOMAIN` to the URL that users open in their browser.
+</Warning>
+
+With **Register a client automatically**,
+Onyx checks that each sign-in response comes from the authorization server that Onyx sent the user to.
+If the response names a different server, or leaves out the server name when the server publishes that it sends it,
+the sign-in fails and Onyx does not use the response.
+
+An OAuth client works only with the authorization server that it was made for. With **Register a client automatically**,
+if the MCP server moves to a different authorization server,
+Onyx registers a new client with the new server at the next connect. Each connection then needs a reconnect.
+
+### Client credentials
+
+Use **Client credentials (machine to machine)** when the provider gives you a client ID and a client secret for a
+service account, and no user signs in. Onyx gets the access token with the OAuth 2.0 client credentials grant.
+This method is available only with **One account for the organization**.
+
+Enter these fields:
+
+| Field | Value |
+| --- | --- |
+| **Token URL** | The token endpoint of the provider. It must use HTTPS. |
+| **Client ID** | The client ID from the provider. |
+| **Client Secret** | The client secret from the provider. Onyx sends the client ID and the secret in the body of the token request. |
+| **Scopes** | The scopes that the provider requires, separated by spaces. Onyx sends them in the `scope` parameter. |
+
+When you click **Add** or **Save**, Onyx requests a token from the **Token URL**. If the provider refuses the client,
+Onyx does not save, and it shows the error from the provider. Correct the fields and try again.
+After a successful request, Onyx loads the tools of the server.
+
+Onyx keeps the token and requests a new token about two minutes before the old token expires. Nobody must reconnect,
+also when the provider gives no refresh token.
+
+- If the MCP server rejects the token, Onyx requests a new token on the next call.
+- If the token endpoint is not available, Onyx keeps the old token until it expires, and then tries again on each call.
+- If the token endpoint later refuses the client ID, the secret, or the scopes, the **Organization Connection**
+  shows **Needs reconnect** with the error. Correct the fields on the **Configuration** tab and click **Save**.
+
+## Manage tools
+
+<img className="rounded-image" src="/assets/admins/plugins/integration_actions_tab.webp" alt="The Actions tab with Default for New Actions and Allow, Ask, and Blocked for each tool"/>
+
+The **Actions** tab lists the tools of the server, in **Read-Only Actions** and **Write Actions**.
+A tool that does not tell whether it changes data is in **Other Actions**. Click **Refresh** after the server adds,
+removes, or changes tools. Save or discard pending changes first. Onyx reads all pages of the server's tool list.
+If one page fails, the refresh fails and the saved tools do not change. For a server where each user signs in,
+Onyx lists the tools with your own connection, and **Refresh** removes the tools that your account does not see.
+Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
+
+Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
+It applies only to a server with an organization account or no sign-in.
+If the server says that its tool list stays the same for everyone for longer than one hour,
+Onyx waits that long before the next refresh, but not more than one day.
+This refresh updates the descriptions and arguments of the tools, and adds new tools.
+This refresh uses no user's values. A server where each user signs in does not get it,
+and neither does a server whose headers need a user's email or saved values: one user's account can show tools,
+descriptions, and choices that are about that user's account. Click **Refresh** to update the tools of such a server.
+The automatic refresh removes no tools and changes no policy:
+a tool that the server marks read-only later keeps its old default. If this refresh fails,
+a chat can start another one after the hour ends. To try again now, click **Refresh**.
+To remove the tools that the server no longer has, or to read new read-only marks, click **Refresh**.
+A new tool uses **Default for New Actions**, or its own default if that is not set.
+To examine new tools before anyone can run them, set **Default for New Actions** to **Blocked**. With **Ask**,
+calls need a user's approval unless a saved user choice or an approval for the chat allows them.
+
+The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat and in custom agents.
+
+<Warning>
+  **Upgrade note.** Before this release, Chat ran MCP tools without approval.
+  The upgrade sets **Allow** for the tools that exist at upgrade time, so they keep running without a prompt.
+  On a deployment where users used the earlier Craft feature, servers that were available in Craft do not get **Allow**.
+  On those servers, a tool keeps a policy that an administrator set, and a tool with no setting uses its default policy.
+  The tools of all other servers get **Allow**, unless an administrator already set a policy for the tool.
+  Tools with the **Ask** policy now need approval in Chat.
+  The upgrade keeps the policies that an administrator already set. New tools, new servers,
+  and new installations use the default policy of each tool, described below.
+
+  Older clients cannot answer approval requests: mobile app builds, [Onyx CLI](/overview/onyx_anywhere/cli) versions,
+  and pinned widget versions from before this release, and API scripts that do not handle them. In these clients,
+  the answer stops at a call that needs approval. The request has no time limit. The call does not run,
+  and the chat does not accept new messages, until the user decides in a client that shows approvals,
+  such as the Onyx web app. Upgrade these clients.
+</Warning>
+
+**Default for New Actions** applies to each tool with no setting of its own, also to tools that the server adds later.
+
+| Policy | Effect in Chat and custom agents |
+| --- | --- |
+| **Allow** | The tool runs without a prompt. |
+| **Auto** | The Auto Approval Model decides each call. A safe call runs. Each other call pauses the answer as **Ask** does. See [Approvals](/admins/plugins/overview#approvals). |
+| **Ask** | The answer pauses until the user approves the call. See [Approvals in Chat](#approvals-in-chat). |
+| **Blocked** | The agent does not get the tool. |
+
+Each tool starts at **Ask**. A tool that the server marks as read-only (`readOnlyHint`) starts at **Allow**.
+Onyx cannot confirm that a tool is read-only. If you do not trust the server, set its tools to **Ask**.
+Onyx reads the marks when it loads the tools. To read them again now, click **Refresh**.
+Onyx saves a setting only when it is different from the tool's default.
+If a tool keeps its default and a refresh changes the default, the tool uses the new default. After a refresh,
+examine the tools and set **Ask** again where necessary.
+
+A tool set to **Blocked** is not available anywhere. In Chat, a policy change applies from the next message.
+An answer in progress keeps the policies it started with, with one exception:
+a tool that you set to **Blocked** does not run, even if the user approved it for the chat.
+
+### Approvals in Chat
+
+When an agent in the Onyx web app calls a tool with the **Ask** policy, the answer pauses.
+An approval card shows the tool name and the arguments of the call. The card shows below the last message of the chat.
+If more cards wait, they show in the order of the requests. In a chat that compares models, each card names its model.
+The user selects one of these options:
+
+| Option | Effect |
+| --- | --- |
+| **Approve once** | The call runs with the arguments that the card shows. |
+| **Approve for this chat** | The call runs. Later calls of the same tool in the same chat run without a card. |
+| **Reject** | The call does not run. The agent is told that the user rejected the call. |
+
+A user can also set an approval mode for one chat, from the approvals menu of the message box.
+**Auto** sends each action that asks to the Auto Approval Model.
+The same limits apply as on the user's integration page: an action that you lock at **Ask** still asks.
+
+A call of a tool with the **Auto** policy shows no card when the Auto Approval Model finds it safe.
+The answer shows the record **Auto-approved**, and Onyx saves the approval. When the model does not find the call safe,
+the card shows as for **Ask**.
+
+After the decision, the card becomes a one-line record: **Approved**, **Approved for this chat**, **Not approved**,
+**Disabled**, or **No longer waiting**. The record shows in the answer, at the tool call.
+It stays after the answer finishes and when the user opens the chat again.
+
+A request has no time limit. It waits until the user decides.
+When only approval requests remain and no other part of the answer runs, Onyx saves the answer and stops it. After that,
+no API server holds the answer, so a closed tab, a reload, or an API server restart does not end the request.
+After the user decides every request of the answer, the answer continues on any API server,
+and the web app shows it in the same message.
+
+After the answer stops to wait for approval, the user can type a message but cannot send it.
+Onyx keeps the draft and shows the card that waits. If the user reloads the page or opens the chat again,
+the card that waits shows again.
+
+The user can stop the answer only while it runs. If the user stops the answer while a card waits,
+Onyx saves the stop as a rejection. The call does not run, and the record shows **Not approved**. In the next message,
+the agent sees that the user rejected the call. After the answer stops to wait for approval, **Stop** is not available.
+To end the wait, the user rejects the call. An API client that sends a stop there does not end the wait.
+The stop pauses the chat's queued messages until the user sends a new message.
+
+If a tool becomes **Blocked** while its card waits, an approval saves a rejection. The call does not run,
+the record shows **Disabled**, and the agent is told that the action is blocked, by the name its card shows.
+If the tool is removed or its parameters change while the card waits, the call does not run after the decision.
+The agent is told that the tool is no longer available, and the answer continues.
+
+When `CODE_MODE_ENABLED` is `true`, the agent calls MCP tools from a Python program.
+A call to a tool with the **Ask** policy pauses the program. After the decision, the record shows on the program's card.
+Onyx saves the paused program with the answer. After the decision, the program continues from the call.
+Other programs of the answer keep running while the card waits, and Onyx keeps their results.
+If the user decides before they finish, the answer continues at once. The rules above apply in the same way.
+If the program holds too much data to pause, the call does not run, and the record shows **No longer waiting**.
+The agent is told to make the call from a program that keeps less data.
+
+A subagent that works in the background can also call a tool with the **Ask** policy. Its card names the subagent.
+The request waits on its own: it stays open after the answer that started the subagent finishes or stops,
+and it does not block new messages. After the decision, the subagent continues in the background,
+and the record shows in the answer that started the subagent.
+
+The mobile app, the widget, the [Onyx CLI](/overview/onyx_anywhere/cli),
+and [Chat API](/developers/guides/chat_new_guide#tool-approvals) clients also show approval requests.
+A Chat API client can send headers for MCP servers, such as an end-user token, in `mcp_headers`.
+Onyx does not save them. After the decisions,
+the answer gets these headers only if the client sends them again with the decision,
+and only when that decision call continues the answer.
+See [Send a decision](/developers/guides/chat_new_guide#send-a-decision).
+
+<Note>
+  The Slack and Discord bots cannot show approval requests, so a tool with the **Ask** policy is not available to them.
+  They can use the tools of their agent that run without approval.
+  Each tool that the agent of a bot had before integrations were added keeps running without approval.
+  They cannot use tools with the **Blocked** policy.
+</Note>
+
+In some chats, a tool call cannot wait for approval. There, a tool with the **Ask** policy does not run,
+and the agent gets an error that explains why:
+
+- incognito chats when **Incognito Chat Records** is **Usage Only**
+- users who are not signed in
+
+In these chats, a call of a tool with the **Auto** policy runs when the Auto Approval Model finds it safe.
+In a **Usage Only** incognito chat, Onyx saves no record of that approval. When the model does not find the call safe,
+the call does not run.
+
+### Tool results
+
+Chat shows the text and the structured data that a tool returns, also after a reload of the chat. Images, audio,
+and files that a tool returns become files of the chat. Users who can read the chat can open and download them.
+This includes the readers of a publicly shared chat. If Onyx cannot save a file, the chat shows a note in its place.
+For example, a temporary chat does not keep files, and Onyx does not save a file that is too large.
+
+At the end of the turn, Onyx adds each file to the files of the answer. Then the agent finds the files in later turns,
+the same as the attachments of the chat. This also applies to the files that the tools of a subagent return.
+An incognito chat keeps no files after the turn: Onyx deletes them when the incognito session ends.
+When Onyx deletes a chat permanently, it deletes the files that its tools returned.
+
+The agent reads the text, the structured data, and the name, type, and file ID of each file. With the file ID,
+the agent can give the file to another tool, also in the same turn.
+The agent reads the content of a file only when it is text:
+
+| File that a tool returns | What the agent reads |
+| --- | --- |
+| A text file, for example plain text, CSV, JSON, XML, or YAML | The text, up to 20,000 characters for all the text files of one result. Above the limit, the result tells the agent where the text stops. |
+| An image | A note, then the image, if the model takes image input. See [Images that a tool returns](#images-that-a-tool-returns). |
+| Audio, PDF, and other files | A note. The agent does not read the content. |
+
+Each turn of an agent with an MCP tool, and each turn of a chat in which a tool returned a file,
+has the `read_file` tool.
+This applies even when the agent does not list `read_file` and when the deployment has a vector database.
+The agent uses `read_file` to read the rest of a long text file that a tool returned. `read_file` cannot read audio,
+images, or other binary files.
+
+A code mode program gets each saved file's ID in the `fileId` field of its `content` block.
+For a file that Onyx did not save, the `note` field gives the reason. The program does not get the file content.
+
+When the chat has a sandbox, Onyx also copies each file that a tool returns into the sandbox, in `attachments/tools/`.
+The name of the copy starts with the first 8 characters of the file ID. The copy runs in the background,
+so a file from the current turn can take a moment to appear. In each later turn that uses the sandbox,
+Onyx copies the files of the earlier turns again when they are not there. The tool result does not give the path.
+
+### Images that a tool returns
+
+Onyx decides on each model request, from the model of that request, whether the images go to the model.
+Each image comes with a line that names the tool and the file ID and says that a tool returned the image, not the user.
+This also applies to the tools that a code mode program calls, and to the earlier turns of the chat.
+
+Where the images go depends on the provider API that the model uses:
+
+| Provider API | Where the images go |
+| --- | --- |
+| OpenAI and Azure OpenAI models on the Responses API, Anthropic, Claude and Amazon Nova on Amazon Bedrock, Gemini 3 and later and Claude on Vertex AI, and a gateway set to the Responses or Messages API | In the result of the tool call that returned them. The images of the tools that a code mode program calls go in the result of the program. |
+| Other providers and models, for example OpenRouter, Ollama, LM Studio, OpenAI-compatible servers, other models on Amazon Bedrock, and Gemini 2.5 and earlier | After all the tool results of their step, in one message. These APIs or models take only text in a tool result, or do not see an image there. |
+
+- A model that takes image input sees each image. Onyx shrinks an image to at most 1,568 pixels per side.
+- A model without image input gets a marker line in place of each image. The marker names the tool and the
+  file ID. The chat does not fail. If a user changes the model in the chat, the next request follows the new model.
+- If the provider rejects image input for a model that Onyx thinks takes images, Onyx sends the request again with
+  a marker line in place of each image, and the rest of that turn also uses marker lines.
+  The server log shows a warning.
+- An image over 10 MB, or a file that is not a valid image, gets a marker line for all models.
+- One request has at most 10 images from tools, for all model providers. Above 10, the oldest images get a marker
+  line, 5 at a time. Then a request has 6 to 10 images,
+  and the earlier part of the request changes only once in 5 new images, so the provider can use its prompt cache.
+
+## Configuration tab
+
+<img className="rounded-image" src="/assets/admins/plugins/integration_configuration_tab.webp" alt="The Configuration tab with the server URL and the sign-in settings"/>
+
+| Setting | Effect |
+| --- | --- |
+| **Server URL** | The URL of the MCP server. |
+| **Sign-in** | The sign-in mode and method. See [Sign-in](#sign-in). |
+| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, users cannot change **Ask** to **Allow** or **Auto**. Users can still set an action to **Ask** or **Blocked** for themselves. |
+| **Organization Connection** | Shows only for one account for the organization. Click **Connect** to connect the account. For [client credentials](#client-credentials), click **Get new token** to replace the token now. |
+
+If you change the server URL, the sign-in method, the client, the URLs, or the scopes,
+each connection needs a reconnect. A new placeholder in the header template has the same effect.
+Users must connect again. With client credentials, Onyx requests a new token when you save, so nobody reconnects.
+
+If the integration has no description,
+Onyx fills it with the first line of the `instructions` that the server sends when Onyx connects to it.
+Onyx does this when it loads the tools on create, on **Refresh**, and after a change to the server,
+but not in the hourly refresh from chat.
+
+Click **Uninstall** in the page header to uninstall the server.
+
+To uninstall several integrations, select them in the table on **Admin Panel → Integrations**.
+Then open the **…** menu next to the search and select **Uninstall**.
+
+## Give MCP servers the files of a chat
+
+An MCP server can work on the files of a chat: the attachments of its messages, the files of its project,
+the files of its agent, and the files that its tools returned. Onyx does not send the file content to the server.
+It gives the server the chat session ID and the file IDs. The server downloads each file from the Onyx API.
+
+### What the agent sees
+
+In each chat that has files, the agent's prompt lists the chat session ID and, for each file, its file ID, its name,
+and its source (`chat`, `tool`, `project`, or `agent`).
+The source `tool` is a file that a tool returned in an earlier turn. Onyx shortens a file name to 200 characters.
+When a chat has more than 200 files, or the list is longer than about 24,000 characters,
+the prompt gives only the chat session ID and the number of files.
+The agent then gets a `list_files` tool that finds files by name pattern (for example `*.pdf`) and by source,
+200 files or fewer at a time.
+
+Because the agent sees the IDs, any tool can get them as arguments.
+Give a tool of your server parameters such as `chat_session_id` and `file_id`, and describe them.
+The agent fills them in from the prompt. This works with every MCP server and with [OpenAPI](/admins/plugins/openapi)
+actions.
+
+### Send the IDs in `_meta`
+
+Turn on `sends_chat_file_ids` to have Onyx send the IDs with each tool call of the server,
+also when the tool has no file parameters. Onyx puts them in the `_meta` of the `tools/call` request, under `onyx`:
+
+```json
+{
+  "_meta": {
+    "onyx": {
+      "chat_session_id": "0b6f4c1e-2f39-4c56-9a43-1f1b7d2a8c90",
+      "files": [
+        { "file_id": "8d2e7c55-6a0b-4f43-9a51-3c2b8e1f0d77", "filename": "contract.pdf", "source": "chat" },
+        { "file_id": "c41f0a9e-1b7d-4a2e-8f63-5e0d9b2c7a18", "filename": "pricing.xlsx", "source": "project" }
+      ]
+    }
+  }
+}
+```
+
+`files` lists every file of the chat, with no limit of 200. It lists the files that tools returned in earlier turns,
+with the source `tool`. It does not list the files that tools return in the current turn:
+the agent gives a tool such a file ID as an argument. A call outside a chat has no `onyx` key.
+The setting is off by default. The Admin Panel does not show it yet. Set it with the integrations API,
+as a user with **Manage Actions**. Send the server URL and transport that the server has now:
+
+```bash
+curl -X PATCH "https://<your-onyx-domain>/api/admin/integrations/<integration_id>" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "config": {
+      "shape": "mcp_server",
+      "server_url": "https://mcp.example.com/mcp",
+      "transport": "STREAMABLE_HTTP",
+      "sends_chat_file_ids": true
+    }
+  }'
+```
+
+`GET /api/admin/integrations/<integration_id>` shows the setting in `config.sends_chat_file_ids`.
+
+### Download a file
+
+```bash
+curl -H "Authorization: Bearer <token>" \
+  "https://<your-onyx-domain>/api/chat/sessions/<chat_session_id>/files/<file_id>" \
+  -o contract.pdf
+```
+
+The response is the original file content. Images, PDF, plain text, and Office files keep their stored content type.
+Other files have the content type `application/octet-stream`. The token can be one of these:
+
+| Token | Files it can download |
+| --- | --- |
+| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of the user who owns the chat, with **Full access** or with **Chat → Read** | Every file of that user's chats. |
+| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of another user who can read the chat, for example a publicly shared chat | Only the attachments of the chat's messages and the files that its tools returned. |
+| The API key of a [service account](/admins/user_management/api_keys), or a **Full access** personal access token of a user, in a group with the **Read Chat Files for Actions** permission | Every file of every chat. |
+
+**Read Chat Files for Actions** counts only when a group grants it. The admin role alone does not give it.
+A **Limited access** personal access token cannot use it. Give it only to the service account that your MCP server uses,
+because that key can download the files of all users.
+
+Agent files count only while the chat's owner can still use the agent. A token that cannot read chats gets `403`.
+For other tokens, Onyx answers `404` when the chat does not exist, when the token cannot read the chat,
+or when the file is not a file of that chat.
+When the `file_download` category of the [audit log](/admins/auditing/audit_logs) is on,
+each download event includes the chat session ID.
+
+## Use MCP tools in custom agents
+
+Open the agent editor and select the MCP server under **Actions**. Then select the tools the agent can use.
+See [Agents](/admins/agents/overview).
