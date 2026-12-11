@@ -18,7 +18,7 @@ export interface ApprovalCardAction {
   description?: string;
 }
 
-export interface ApprovalCardProps {
+interface ApprovalCardContentProps {
   /** The actions the request covers; the first names a single-action card. */
   actions: ApprovalCardAction[];
   /** Omitted for a single action, the headline is the action name alone. */
@@ -30,6 +30,9 @@ export interface ApprovalCardProps {
   requester?: string;
   /** The header's title. Defaults to "{requester} wants to run {headline}". */
   title?: string | RichStr;
+  /** What screen readers hear when the card shows, and the folding header's
+   *  name. Defaults to "Approval requested: {headline}". */
+  announcement?: string;
   /** A second header line that stays visible while the card is collapsed. */
   subtitle?: string | RichStr;
   /**
@@ -50,12 +53,25 @@ export interface ApprovalCardProps {
    */
   sessionScope?: "session" | "chat" | "command";
   canApproveForSession?: boolean;
-  /**
-   * Submits a decision. A rejected promise shows an error next to the
-   * details; the caller removes a decided request.
-   */
-  onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
 }
+
+export type ApprovalCardProps = ApprovalCardContentProps &
+  (
+    | {
+        decisions?: never;
+        /**
+         * Submits a decision. A rejected promise shows an error next to the
+         * details; the caller removes a decided request.
+         */
+        onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
+      }
+    | {
+        /** Buttons in place of the approval decisions, for a request the
+         *  user answers another way: the dismissal first, the primary last. */
+        decisions: React.ReactNode;
+        onDecide?: never;
+      }
+  );
 
 /** A request that waits for a decision: its details and the decisions. */
 export default function ApprovalCard({
@@ -65,12 +81,14 @@ export default function ApprovalCard({
   subtitle: rawSubtitle,
   requester: rawRequester,
   title: rawTitle,
+  announcement,
   approveLabel,
   collapsible = true,
   footerSummary,
   expiresAt,
   sessionScope = "session",
   canApproveForSession = true,
+  decisions,
   onDecide,
 }: ApprovalCardProps) {
   const t = useTranslations("common.approvalCard");
@@ -88,6 +106,7 @@ export default function ApprovalCard({
   const [error, setError] = useState(false);
 
   async function decide(decision: ApprovalSubmitDecision) {
+    if (!onDecide) return;
     setSubmitting(true);
     setError(false);
     try {
@@ -128,7 +147,7 @@ export default function ApprovalCard({
           count: actions.length,
           app: appName ?? "",
         });
-  const required = t("header.required", { headline });
+  const required = announcement ?? t("header.required", { headline });
   // Every card names who asks the same way; requesters choose their names.
   const title =
     rawTitle ??
@@ -322,50 +341,58 @@ export default function ApprovalCard({
                 wrap
                 height="auto"
               >
-                <Button
-                  prominence="secondary"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() => void decide("reject")}
-                  aria-label={t("reject.ariaLabel")}
-                >
-                  {t("reject.button")}
-                </Button>
-                <Section
-                  flexDirection="row"
-                  justifyContent="end"
-                  gap={1}
-                  width="fit"
-                  height="auto"
-                >
-                  <Button
-                    prominence={canApproveForSession ? "secondary" : "primary"}
-                    size="sm"
-                    disabled={submitting}
-                    onClick={() => void decide("approve_once")}
-                    aria-label={
-                      approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
-                    }
-                  >
-                    {approveLabel?.button ?? t("approveOnce.button")}
-                  </Button>
-                  {canApproveForSession && (
-                    <Tooltip
-                      tooltip={t(`${sessionCopy}.tooltip`)}
-                      delayDuration={200}
+                {onDecide ? (
+                  <>
+                    <Button
+                      prominence="secondary"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() => void decide("reject")}
+                      aria-label={t("reject.ariaLabel")}
+                    >
+                      {t("reject.button")}
+                    </Button>
+                    <Section
+                      flexDirection="row"
+                      justifyContent="end"
+                      gap={1}
+                      width="fit"
+                      height="auto"
                     >
                       <Button
-                        prominence="primary"
+                        prominence={
+                          canApproveForSession ? "secondary" : "primary"
+                        }
                         size="sm"
                         disabled={submitting}
-                        onClick={() => void decide(scope.decision)}
-                        aria-label={t(`${sessionCopy}.tooltip`)}
+                        onClick={() => void decide("approve_once")}
+                        aria-label={
+                          approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
+                        }
                       >
-                        {t(`${sessionCopy}.button`)}
+                        {approveLabel?.button ?? t("approveOnce.button")}
                       </Button>
-                    </Tooltip>
-                  )}
-                </Section>
+                      {canApproveForSession && (
+                        <Tooltip
+                          tooltip={t(`${sessionCopy}.tooltip`)}
+                          delayDuration={200}
+                        >
+                          <Button
+                            prominence="primary"
+                            size="sm"
+                            disabled={submitting}
+                            onClick={() => void decide(scope.decision)}
+                            aria-label={t(`${sessionCopy}.tooltip`)}
+                          >
+                            {t(`${sessionCopy}.button`)}
+                          </Button>
+                        </Tooltip>
+                      )}
+                    </Section>
+                  </>
+                ) : (
+                  decisions
+                )}
               </Section>
             </Section>
           </div>

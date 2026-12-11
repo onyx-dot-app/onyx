@@ -12942,9 +12942,8 @@
           "label": "Continue"
         },
         "card": {
-          "title": "Connect {name} to continue",
+          "title": "{requester} wants to connect {name}",
           "description": "The response continues when you connect.",
-          "adminTitle": "{name} needs an admin",
           "adminDescription": "An admin must set it up, turn it on, or give you access. Then continue here, or select Not now."
         },
         "notNow": {

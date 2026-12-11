@@ -8,7 +8,10 @@ import messages from "@/i18n/messages/en.json";
 
 const copy = messages.common.approvalCard;
 
-function renderCard(props: Partial<ApprovalCardProps> = {}) {
+// The props of a card with the approval decisions.
+type DecisionCardProps = Extract<ApprovalCardProps, { onDecide: unknown }>;
+
+function renderCard(props: Partial<DecisionCardProps> = {}) {
   const onDecide = jest.fn(async () => {});
   const view = render(
     <ApprovalCard
@@ -300,5 +303,36 @@ describe("pending", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Approval requested: Send message in Slack"
     );
+  });
+  it("shows a request's own buttons and announcement in place of the decisions", () => {
+    render(
+      <ApprovalCard
+        actions={[{ id: "1", name: "Slack" }]}
+        title="Onyx wants to connect Slack"
+        announcement="Onyx wants to connect Slack"
+        collapsible={false}
+        body={null}
+        decisions={<button type="button">Not now</button>}
+      />
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Onyx wants to connect Slack"
+    );
+    expect(screen.getByRole("button", { name: "Not now" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: copy.reject.ariaLabel })
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no decisions when a request's own buttons are empty", () => {
+    render(
+      <ApprovalCard
+        actions={[{ id: "1", name: "Slack" }]}
+        collapsible={false}
+        body={null}
+        decisions={null}
+      />
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

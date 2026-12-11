@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import { Button, MessageCard, Text } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { SvgArrowExchange } from "@opal/icons";
-import { Section } from "@opal/layouts";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { cn } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type {
   ConnectTarget,
   ToolQuestionRequest,
@@ -24,21 +24,27 @@ import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
 interface ToolConnectCardProps {
   request: ToolQuestionRequest;
   target: ConnectTarget;
+  /** Who asks, when not the chat's own agent. Defaults to Onyx. */
+  requester?: string;
 }
 
-/** A call that waits for the user to connect an integration. The response
- * continues once the integration shows as connected, from this card or from
- * another tab, or on "Not now". The call's step says how the request ended. */
+/** A call that waits for the user to connect an integration, on the shared
+ * approval card. The response continues once the integration shows as
+ * connected, from this card or from another tab, or on "Not now". The call's
+ * step says how the request ended. */
 export default function ToolConnectCard({
   request,
   target,
+  requester,
 }: ToolConnectCardProps) {
   const t = useTranslations("chat.messages.toolConnect");
+  const tCard = useTranslations("common.approvalCard");
   const tQuestion = useTranslations("chat.messages.toolQuestion");
   const tAuth = useTranslations("chat.messages.customToolAuth");
   const navigation = useNavigation();
@@ -140,7 +146,16 @@ export default function ToolConnectCard({
     void answer(CONNECTED_LABEL);
   }, [connected, sawNotConnected]);
 
-  const name = integration?.name ?? target.name;
+  // Integrations and requesters choose these names.
+  const name = stripBidiControls(integration?.name ?? target.name);
+  const title = t("card.title", {
+    requester:
+      requester === undefined
+        ? tCard("defaultRequester")
+        : stripBidiControls(requester),
+    name,
+  });
+  const failure = refreshFailed && !error ? t("refresh.error") : error;
   return (
     <div
       ref={cardRef}
@@ -148,31 +163,48 @@ export default function ToolConnectCard({
       className={cn(shaking && "motion-safe:animate-shake")}
       onAnimationEnd={onAnimationEnd}
     >
-      <MessageCard
-        outerPadding={1}
-        innerPadding={1}
-        title={t(target.needs_admin ? "card.adminTitle" : "card.title", {
-          name,
-        })}
-        description={t(
+      <ApprovalCard
+        actions={[{ id: String(target.integration_id), name }]}
+        title={title}
+        announcement={title}
+        subtitle={t(
           target.needs_admin ? "card.adminDescription" : "card.description"
         )}
-        rightChildren={
-          <Section flexDirection="row" gap={2} width="fit" height="auto">
+        collapsible={false}
+        body={
+          failure && (
+            <Text
+              as="p"
+              role="alert"
+              font="secondary-body"
+              color="status-error-05"
+            >
+              {failure}
+            </Text>
+          )
+        }
+        decisions={
+          <>
             <Button
               prominence="secondary"
+              size="sm"
               disabled={submitting}
               onClick={() => void answer(NOT_CONNECTED_LABEL)}
             >
               {t("notNow.label")}
             </Button>
             {refreshFailed ? (
-              <Button prominence="primary" onClick={() => void recheck()}>
+              <Button
+                prominence="primary"
+                size="sm"
+                onClick={() => void recheck()}
+              >
                 {t("refresh.retry")}
               </Button>
             ) : connected ? (
               <Button
                 prominence="primary"
+                size="sm"
                 disabled={submitting}
                 onClick={() => void answer(CONNECTED_LABEL)}
               >
@@ -187,7 +219,7 @@ export default function ToolConnectCard({
                   integration={integration}
                   returnPath={locationKey(pathname, searchParams.toString())}
                   // The look of Continue and Try again, which take its place.
-                  size="lg"
+                  size="sm"
                   prominence="primary"
                 />
               ) : null
@@ -197,25 +229,16 @@ export default function ToolConnectCard({
               // connected.
               <Button
                 prominence="primary"
+                size="sm"
                 icon={SvgArrowExchange}
                 {...navigation.linkTo(integrationHref(target.integration_id))}
               >
                 {tAuth("connectButton.label")}
               </Button>
             )}
-          </Section>
+          </>
         }
       />
-      {refreshFailed && !error && (
-        <Text as="p" role="alert" font="secondary-body" color="status-error-05">
-          {t("refresh.error")}
-        </Text>
-      )}
-      {error && (
-        <Text as="p" role="alert" font="secondary-body" color="status-error-05">
-          {error}
-        </Text>
-      )}
     </div>
   );
 }

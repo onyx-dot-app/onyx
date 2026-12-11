@@ -134,13 +134,27 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+/** The card's visible title. */
+function cardTitle(text: string): HTMLElement {
+  return screen.getByText(text, { selector: "[data-request-title] *" });
+}
+
 test("a connect request shows the connect card, not the agent's options", async () => {
   render(<Harness />);
-  expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
+  expect(cardTitle("Onyx wants to connect Linear")).toBeVisible();
+  expect(
+    screen.getByText("The response continues when you connect.")
+  ).toBeInTheDocument();
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("a multi-model answer's request names its model", async () => {
+  render(<ToolQuestionCard request={request} requester="GPT-5" />);
+  expect(cardTitle("GPT-5 wants to connect Linear")).toBeVisible();
+  await screen.findByRole("button", { name: "Connect Linear" });
 });
 
 test("a request that only an admin can fix offers no sign-in", async () => {
@@ -152,7 +166,10 @@ test("a request that only an admin can fix offers no sign-in", async () => {
       connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
     />
   );
-  expect(screen.getByText("Linear needs an admin")).toBeInTheDocument();
+  expect(cardTitle("Onyx wants to connect Linear")).toBeVisible();
+  expect(
+    screen.getByText(/^An admin must set it up, turn it on, or give you access/)
+  ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
   // The status read that would show the sign-in button.
   await act(async () => {});

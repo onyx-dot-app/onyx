@@ -12942,9 +12942,8 @@
           "label": "Continuar"
         },
         "card": {
-          "title": "Conecta {name} para continuar",
+          "title": "{requester} quiere conectar {name}",
           "description": "La respuesta continúa cuando te conectas.",
-          "adminTitle": "{name} necesita un administrador",
           "adminDescription": "Un administrador debe configurarla, activarla o darte acceso. Después continúa aquí, o selecciona Ahora no."
         },
         "notNow": {

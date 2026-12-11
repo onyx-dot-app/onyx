@@ -12942,9 +12942,8 @@
           "label": "계속"
         },
         "card": {
-          "title": "계속하려면 {name}을(를) 연결하세요",
+          "title": "{requester}에서 {name}을(를) 연결하려고 합니다",
           "description": "연결하면 응답이 계속됩니다.",
-          "adminTitle": "{name}에 관리자 조치가 필요합니다",
           "adminDescription": "관리자가 설정하거나, 켜거나, 접근 권한을 부여해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
         },
         "notNow": {

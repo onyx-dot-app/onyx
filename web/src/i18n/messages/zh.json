@@ -12942,9 +12942,8 @@
           "label": "继续"
         },
         "card": {
-          "title": "连接 {name} 以继续",
+          "title": "{requester} 想要连接 {name}",
           "description": "连接后回复将继续。",
-          "adminTitle": "{name} 需要管理员处理",
           "adminDescription": "管理员必须设置它、启用它或授予您访问权限。之后在此继续，或选择“暂不”。"
         },
         "notNow": {

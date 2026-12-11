@@ -12942,9 +12942,8 @@
           "label": "Weiter"
         },
         "card": {
-          "title": "Verbinden Sie {name}, um fortzufahren",
+          "title": "{requester} möchte {name} verbinden",
           "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind.",
-          "adminTitle": "{name} benötigt einen Administrator",
           "adminDescription": "Ein Administrator muss die Integration einrichten, einschalten oder Ihnen Zugriff geben. Fahren Sie dann hier fort, oder wählen Sie Nicht jetzt."
         },
         "notNow": {
