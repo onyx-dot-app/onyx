@@ -91,18 +91,6 @@ const safeFileName = (suggested: string) => {
 /** Where an open file really is, whatever links its path went through. */
 const realPathOf = (handle: NodeFSP.FileHandle) => NodeFSP.realpath(`/proc/self/fd/${handle.fd}`);
 
-/**
- * Copies chat files into `dir` (private to the browser user) and returns the copies. The chat owns
- * its folder and can put a link where a checked path was, so each file is opened once, checked
- * where it really is, and read only through that handle. Chrome reads an upload later, from the copy.
- */
-const bytesIn = async (dir: string): Promise<number> => {
-  let total = 0;
-  for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true, recursive: true }))
-    if (entry.isFile()) total += (await NodeFSP.stat(NodePath.join(entry.parentPath, entry.name))).size;
-  return total;
-};
-
 const copyChatFilesNow = async (
   root: string,
   chat: string,
@@ -111,7 +99,9 @@ const copyChatFilesNow = async (
   options: { readonly maxBytes: number; readonly signal: AbortSignal },
 ): Promise<Array<string>> => {
   const realBase = await NodeFSP.realpath(chatDir(root, chat));
-  let used = await bytesIn(dir);
+  let used = 0;
+  for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true, recursive: true }))
+    if (entry.isFile()) used += (await NodeFSP.stat(NodePath.join(entry.parentPath, entry.name))).size;
   const copies: Array<string> = [];
   try {
     for (const relative of relatives) {
@@ -163,6 +153,11 @@ const copyChatFilesNow = async (
 // Copies into one folder run one at a time, so each counts the copies of the one before.
 const folderQueues = new Map<string, Promise<unknown>>();
 
+/**
+ * Copies chat files into `dir` (private to the browser user) and returns the copies. The chat owns
+ * its folder and can put a link where a checked path was, so each file is opened once, checked
+ * where it really is, and read only through that handle. Chrome reads an upload later, from the copy.
+ */
 export const copyChatFiles = (
   root: string,
   chat: string,
@@ -203,21 +198,16 @@ export const reserveUniqueFile = async (
   const suffix = ext.length < name.length ? ext : "";
   for (let attempt = 0; attempt < 1000; attempt++) {
     const candidate = attempt === 0 ? name : `${stem} (${attempt})${suffix}`;
-    let handle: NodeFSP.FileHandle;
-    try {
-      handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx", 0o644);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      continue;
-    }
-    let real: string;
-    try {
-      real = await realPathOf(handle);
-    } catch (error) {
-      // The chat can remove the file before this check.
+    const handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx", 0o644).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return null;
+      throw error;
+    });
+    if (handle === null) continue;
+    // The chat can remove the file before this check.
+    const real = await realPathOf(handle).catch(async (error: unknown) => {
       await handle.close().catch(() => {});
       throw error;
-    }
+    });
     if (NodePath.dirname(real) !== expectedDir) {
       await handle.close().catch(() => {});
       await NodeFSP.rm(real, { force: true }).catch(() => {});

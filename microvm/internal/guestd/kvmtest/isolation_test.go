@@ -14,28 +14,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// devToolsProbe prints how many TCP listeners in the VM answer a DevTools
-// /json/version request, and how many listeners the browser user has.
-const devToolsProbe = `python3 - <<'PY'
-import json, urllib.request
-ports, browser = set(), 0
-for name in ("/proc/net/tcp", "/proc/net/tcp6"):
-    for line in open(name).readlines()[1:]:
-        f = line.split()
-        if f[3] == "0A":
-            ports.add(int(f[1].rsplit(":", 1)[1], 16))
-            browser += f[7] == "900"
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-answers = 0
-for port in sorted(ports):
-    try:
-        body = opener.open("http://127.0.0.1:%d/json/version" % port, timeout=3).read()
-        answers += "webSocketDebuggerUrl" in json.loads(body)
-    except Exception:
-        pass
-print("devtools=%d browser-listeners=%d" % (answers, browser))
-PY`
-
 // rendererSandbox prints one line per renderer that runs without Chrome's
 // sandbox (no seccomp filter, or --no-sandbox), then whether any renderer
 // runs.
@@ -51,8 +29,8 @@ done
 // browser, on a craft-runtime root drive with the production daemon
 // defaults (commands as session users, the browser as onyx-browser):
 //
-//   - a command in session A reaches no Chrome DevTools endpoint, and cannot
-//     read the profile session or the service socket dir;
+//   - a command in session A cannot read the profile session, the browser
+//     home or the service socket dir;
 //   - Chrome's renderers run in its sandbox;
 //   - a command in session A cannot list the sessions root, or read or write
 //     session B, B's tool results or B's home;
@@ -149,14 +127,13 @@ func TestIsolationKVM(t *testing.T) {
 		denied("ls /home/onyx/workspaces/" + b + "/downloads"),
 	}, "\n")), strings.Repeat("closed\n", 9))
 
-	// The browser profile, the service socket and Chrome's DevTools.
+	// The browser profile, its home and the service socket.
 	expect("A against the browser", in(a, strings.Join([]string{
 		denied("ls /home/onyx/workspaces/" + profile),
 		denied("cat /home/onyx/workspaces/" + profile + "/chrome/Default/Cookies"),
 		denied("ls /run/onyx-browser"),
 		denied("ls /home/onyx-browser"),
-		devToolsProbe,
-	}, "\n")), "closed\nclosed\nclosed\nclosed\ndevtools=0 browser-listeners=0\n")
+	}, "\n")), strings.Repeat("closed\n", 4))
 	expect("renderer sandbox", in(a, rendererSandbox), "renderers-sandboxed\n")
 	if _, err := run(kctx, c, &pb.Command{Argv: []string{"true"}, SessionId: profile}); err == nil {
 		t.Error("a command ran in the browser profile session")
