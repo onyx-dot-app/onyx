@@ -162,6 +162,24 @@ def schedule_archive_deletes__no_commit(
     )
 
 
+def schedule_session_archive_deletes__no_commit(
+    db_session: Session, session_ids: list[UUID], delete_after: datetime.datetime
+) -> None:
+    """Turn the rows that name the sessions (their uploads and superseded
+    archives) into delete requests. Waits for a save that publishes one of
+    them under its row lock."""
+    if not session_ids:
+        return
+    db_session.execute(
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.session_id.in_(session_ids))
+        .values(
+            session_id=None,
+            delete_after=func.least(SandboxArchiveCleanup.delete_after, delete_after),
+        )
+    )
+
+
 def remove_archive_cleanup__no_commit(
     db_session: Session, file_id: str, session_id: UUID | None = None
 ) -> None:

@@ -564,8 +564,14 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   100 saved sessions whose chat session is gone. An archive whose delete
   fails, or whose background user-delete purge is lost, keeps its cleanup
   row, so the archive cleanup task deletes it later.
-  A purge mark makes a save in progress drop its archive instead of
-  committing. Saves are indexed per sandbox in the tenant cache. A session
+  A purge mark stops a save in progress before it publishes. The save
+  deletes nothing, so a user delete that rolls back keeps the user's saves,
+  and the cleanup task deletes the upload. A purge marks first, then turns
+  the cleanup rows of its sessions into delete requests under the save's
+  row lock
+  (`backend/onyx/server/features/sandbox/firecracker/archive_cleanup.py`). A sandbox mark holds one
+  owner per purge, and a rolled-back user delete removes only its own.
+  Saves are indexed per sandbox in the tenant cache. A session
   purge also takes the chat's next copy generation, so the chat's
   background file copies stop (`.../sandbox/file_copy_state.py`; the
   Generations rule in `tools/tool_implementations/sandbox/file_copies.py`).

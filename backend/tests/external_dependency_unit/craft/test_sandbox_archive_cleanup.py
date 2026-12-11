@@ -26,8 +26,9 @@ from onyx.background.celery.tasks.sandbox import tasks as sandbox_tasks
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import FileOrigin
 from onyx.db import users as users_module
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SandboxStatus
-from onyx.db.models import SandboxArchiveCleanup
+from onyx.db.models import SandboxArchiveCleanup, User
 from onyx.db.users import delete_user_from_db, delete_user_from_db__no_commit
 from onyx.file_store import file_store as file_store_module
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
@@ -43,6 +44,8 @@ from onyx.server.features.sandbox.firecracker.harness_state import (
     SESSION_SAVE_PREFIX,
     add_id,
     get_session_save,
+    is_purged,
+    mark_purged,
     set_session_save,
 )
 from onyx.server.features.sandbox.firecracker.models import (
@@ -275,6 +278,29 @@ def test_a_clear_whose_delete_fails_leaves_no_save_that_names_the_archive(
     assert _cleanup_row(db_session, file_id) is None
 
 
+def test_a_session_purge_turns_its_uploads_into_delete_requests(
+    db_session: Session, store: PresignableFileStore
+) -> None:
+    """The purge waits for a save that publishes an upload, and a save that
+    did not publish yet cannot publish after it."""
+    session_id, upload = uuid4(), _save_archive(store)
+    schedule_archive_deletes(
+        [upload], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS, session_id=session_id
+    )
+
+    delete_session_archives(
+        get_cache_backend(tenant_id=get_current_tenant_id()),
+        FileStoreArchiveStore(store),
+        uuid4(),
+        session_id,
+    )
+
+    row = _cleanup_row(db_session, upload)
+    assert row is not None and row.session_id is None
+    _run_cleanup_task()
+    assert not _has_file(store, upload)
+
+
 def test_a_user_delete_records_every_archive_of_the_users_sandbox(
     db_session: Session,
     store: PresignableFileStore,
@@ -449,7 +475,7 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
         [new], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS, session_id=session_id
     )
     try:
-        with contextlib.suppress(SessionPurgedError):
+        with pytest.raises(SessionSaveError):
             _save_with_new_archive(
                 store,
                 sandbox_id,
@@ -490,6 +516,148 @@ def test_a_user_delete_that_rolls_back_keeps_the_users_saves(
         assert save is not None and save.file_id == new
         assert _has_file(store, new)
     finally:
+        tenant_cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
+
+
+def test_a_user_delete_that_rolls_back_keeps_a_purges_mark(
+    db_session: Session,
+    store: PresignableFileStore,
+    put_save: PutSave,
+) -> None:
+    """A purge marks the sandbox while a user delete of its owner is staged,
+    and the user delete rolls back."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    user = make_user(db_session, standard_account=True)
+    sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.RUNNING).id
+    db_session.commit()
+    session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
+    put_save(session_id, old, sandbox_id=sandbox_id)
+    try:
+        delete_user_from_db__no_commit(user, db_session)
+        mark_purged(tenant_cache, sandbox_id=sandbox_id)
+        db_session.rollback()
+
+        assert is_purged(tenant_cache, sandbox_id, session_id)
+        with pytest.raises(SessionPurgedError):
+            _save_with_new_archive(store, sandbox_id, session_id, new)
+        save = get_session_save(tenant_cache, session_id)
+        assert save is not None and save.file_id == old
+    finally:
+        tenant_cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
+
+
+def _end(db_session: Session, commit: bool) -> None:
+    if commit:
+        db_session.commit()
+    else:
+        db_session.rollback()
+
+
+@pytest.mark.parametrize("commit", [False, True])
+def test_a_save_during_a_staged_user_delete_does_not_publish(
+    db_session: Session, store: PresignableFileStore, commit: bool
+) -> None:
+    """The user delete is staged while the session's first save captures,
+    and commits or rolls back after the save. The purge after a commit is
+    lost."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    user = make_user(db_session, standard_account=True)
+    sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.RUNNING).id
+    db_session.commit()
+    session_id, new = uuid4(), _save_archive(store)
+
+    def stage_user_delete() -> None:
+        delete_user_from_db__no_commit(user, db_session)
+        schedule_archive_deletes(
+            [new], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS, session_id=session_id
+        )
+
+    try:
+        with pytest.raises(SessionPurgedError):
+            _save_with_new_archive(
+                store, sandbox_id, session_id, new, stage_user_delete
+            )
+        _end(db_session, commit)
+
+        assert get_session_save(tenant_cache, session_id) is None
+        assert _has_file(store, new)
+        row = _cleanup_row(db_session, new)
+        assert row is not None and row.session_id == session_id
+        if commit:
+            row.delete_after = datetime.datetime.now(datetime.timezone.utc)
+            db_session.commit()
+            _run_cleanup_task()
+            assert not _has_file(store, new)
+    finally:
+        tenant_cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
+
+
+@pytest.mark.parametrize("commit", [False, True])
+def test_a_user_delete_that_marks_as_a_save_publishes(
+    db_session: Session,
+    store: PresignableFileStore,
+    put_save: PutSave,
+    monkeypatch: pytest.MonkeyPatch,
+    commit: bool,
+) -> None:
+    """Another process stages the user delete. It marks the sandbox right
+    after the save writes its record, and commits or rolls back after the
+    save. The save published first, so it keeps the new archive and deletes
+    the archive it replaced. The purge after a commit is lost."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    user = make_user(db_session, standard_account=True)
+    sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.RUNNING).id
+    db_session.commit()
+    session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
+    put_save(session_id, old, sandbox_id=sandbox_id)
+    schedule_archive_deletes(
+        [new], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS, session_id=session_id
+    )
+    marked, save_ended = threading.Event(), threading.Event()
+    real_mark = archive_cleanup.mark_purged
+
+    def mark(*args: Any, **kwargs: Any) -> None:
+        real_mark(*args, **kwargs)
+        marked.set()
+
+    def stage_user_delete() -> None:
+        with get_session_with_current_tenant() as other_session:
+            other_user = other_session.get(User, user.id)
+            assert other_user is not None
+            delete_user_from_db__no_commit(other_user, other_session)
+            save_ended.wait(timeout=30)
+            _end(other_session, commit)
+
+    user_delete = threading.Thread(
+        target=contextvars.copy_context().run, args=(stage_user_delete,)
+    )
+    real_set = session_saves.set_session_save
+
+    def set_then_mark(*args: Any) -> None:
+        real_set(*args)
+        user_delete.start()
+        assert marked.wait(timeout=30)
+
+    monkeypatch.setattr(archive_cleanup, "mark_purged", mark)
+    monkeypatch.setattr(session_saves, "set_session_save", set_then_mark)
+    try:
+        with contextlib.suppress(SessionPurgedError):
+            _save_with_new_archive(store, sandbox_id, session_id, new)
+        if not commit:
+            assert _has_file(store, new)
+        save_ended.set()
+        user_delete.join(timeout=30)
+        assert not user_delete.is_alive()
+        monkeypatch.undo()
+
+        if not commit:
+            save = get_session_save(tenant_cache, session_id)
+            assert save is not None and save.file_id == new
+        _run_cleanup_task()
+        assert not _has_file(store, old)
+        assert _has_file(store, new) is not commit
+    finally:
+        save_ended.set()
         tenant_cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
 
 

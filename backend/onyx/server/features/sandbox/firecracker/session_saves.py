@@ -19,7 +19,9 @@ session in the background (`BackgroundTurnSave`).
 
 One save of a session runs at a time (a lock per session). A deleted session
 or sandbox gets a purge mark: a save in progress does not commit for it, and
-its archives are deleted (`delete_session_archives`).
+its archives are deleted (`delete_session_archives`). A save that finds the
+mark deletes nothing: a user delete can still roll back, and the cleanup
+task deletes the upload that no save names.
 """
 
 import abc
@@ -66,12 +68,12 @@ from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     delete_archive,
     publish_upload,
     schedule_archive_deletes,
+    schedule_session_deletes,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
     SAVED_SESSIONS_PREFIX,
     SESSION_SAVE_LOCK_PREFIX,
     add_id,
-    delete_session_save_if,
     get_session_save,
     is_purged,
     pop_session_save,
@@ -416,7 +418,7 @@ def save_session(
     Hold `session_save_lock`. Raises on any failure; the old save stays
     committed. `cancelled` is checked while the capture and the upload run
     (SessionSaveCancelledError). A purged session raises SessionPurgedError
-    and keeps no new archive."""
+    and does not publish the new archive."""
     if is_purged(cache, sandbox_id, session_id):
         raise SessionPurgedError(f"session {session_id} was deleted")
     previous = get_session_save(cache, session_id)
@@ -479,63 +481,28 @@ def save_session(
     if superseded is not None:
         # Before the write, so a stop after it still deletes the old archive.
         schedule_archive_deletes([superseded], session_id=session_id)
+
+    def publish() -> None:
+        if is_purged(cache, sandbox_id, session_id):
+            raise SessionPurgedError(f"session {session_id} was deleted during a save")
+        set_session_save(cache, session_id, save)
+
     # A failed write can still have committed, so the upload's row goes only
     # after it; the cleanup task keeps an archive that the save names.
     if save.file_id is None:
         set_session_save(cache, session_id, save)
-    elif not publish_upload(
-        save.file_id, session_id, lambda: set_session_save(cache, session_id, save)
-    ):
+    elif not publish_upload(save.file_id, session_id, publish):
         # The finalize can write the file record after the task's delete.
         _delete_archive(store, save.file_id, session_id)
         raise SessionSaveError(f"the cleanup task deleted the upload of {session_id}")
-    try:
-        if save.file_id is not None:
-            add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
-    finally:
-        # A purge marks first and then reads the records, so either it finds
-        # this commit or this check finds its mark.
-        if is_purged(cache, sandbox_id, session_id):
-            _drop_purged_save(cache, store, sandbox_id, session_id, save, previous)
-            raise SessionPurgedError(f"session {session_id} was deleted during a save")
+    if save.file_id is not None:
+        add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
     if superseded is not None:
         _delete_archive(store, superseded, session_id)
     logger.info(
         "sandbox_fc_session_saved session=%s bytes=%d", session_id, save.size_bytes
     )
     return save
-
-
-def _drop_purged_save(
-    cache: CacheBackend,
-    store: ArchiveStorage,
-    sandbox_id: UUID,
-    session_id: UUID,
-    save: SessionSave,
-    previous: SessionSave | None,
-) -> None:
-    """Delete the archives of a save that committed after a purge began.
-    The purge may have read this commit and dropped the previous save's
-    record already, so both archives go. A failed delete keeps a record and
-    the index entry of that archive, so a later purge can try again."""
-    kept: SessionSave | None = None
-    for candidate in (previous, save):
-        if candidate is None or candidate.file_id is None:
-            continue
-        try:
-            store.delete(candidate.file_id)
-        except Exception:
-            logger.warning(
-                "sandbox_fc_archive_delete_failed session=%s",
-                session_id,
-                exc_info=True,
-            )
-            kept = candidate
-    if kept is None:
-        delete_session_save_if(cache, session_id, save)
-        remove_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
-    elif kept is not save:
-        set_session_save(cache, session_id, kept)
 
 
 def _discard_capture(agent: HostAgentClient, capture_id: str) -> None:
@@ -564,6 +531,7 @@ def delete_session_archives(
     """Delete a session's save record, then its archive. Mark the session or
     sandbox purged first. A failed delete raises; the cleanup task deletes
     the archive later, and no record names it meanwhile."""
+    schedule_session_deletes(session_id)
     save = get_session_save(cache, session_id)
     if save is not None and save.file_id is not None:
         if store is None:

@@ -6,13 +6,16 @@ delete of it. The row goes when its save commits or the delete succeeds, so
 failed save left. An upload's row names its session: while that session's
 save names the archive, the task keeps the archive and checks the row again
 later. The save and the task lock the row before they act on it, so the task
-cannot delete an archive while a save makes its session name it.
+cannot delete an archive while a save makes its session name it. A purge
+marks the session or sandbox, then turns the rows of its sessions into
+delete requests: that waits for a save that publishes, and a save that
+locks the row later finds the mark and does not publish.
 """
 
 import datetime
 import time
 from collections.abc import Callable
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session, SessionTransaction
@@ -26,6 +29,7 @@ from onyx.db.sandbox import (
     postpone_archive_cleanup__no_commit,
     remove_archive_cleanup__no_commit,
     schedule_archive_deletes__no_commit,
+    schedule_session_archive_deletes__no_commit,
 )
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.server.features.sandbox.firecracker.harness_state import (
@@ -73,10 +77,19 @@ def forget_archive(file_id: str, session_id: UUID | None = None) -> None:
         db_session.commit()
 
 
+def schedule_session_deletes(session_id: UUID) -> None:
+    """After the purge mark of the session: its uploads and superseded
+    archives become delete requests."""
+    with get_session_with_current_tenant() as db_session:
+        schedule_session_archive_deletes__no_commit(db_session, [session_id], _now())
+        db_session.commit()
+
+
 def publish_upload(file_id: str, session_id: UUID, publish: Callable[[], None]) -> bool:
     """Run `publish`, which makes the session's save name the uploaded
     archive, then drop the upload's row, under a lock on that row. False,
-    and `publish` does not run, when the cleanup task deleted the upload."""
+    and `publish` does not run, when the cleanup task or a purge took the
+    row. When `publish` raises, the row stays."""
     with get_session_with_current_tenant() as db_session:
         if not lock_archive_cleanup__no_commit(db_session, file_id, session_id):
             return False
@@ -103,7 +116,7 @@ def delete_archive(delete: Callable[[str], None], file_id: str) -> None:
 
 
 def _clear_purge_marks_on_rollback(
-    db_session: Session, cache: CacheBackend, sandbox_ids: list[UUID]
+    db_session: Session, cache: CacheBackend, sandbox_ids: list[UUID], owner: str
 ) -> None:
     ended = committed = False
 
@@ -118,7 +131,7 @@ def _clear_purge_marks_on_rollback(
         ended = True
         if not committed:
             for sandbox_id in sandbox_ids:
-                clear_sandbox_purge_mark(cache, sandbox_id)
+                clear_sandbox_purge_mark(cache, sandbox_id, owner)
 
     event.listen(db_session, "after_commit", on_commit)
     event.listen(db_session, "after_transaction_end", on_end)
@@ -129,23 +142,29 @@ def schedule_sandbox_archive_deletes__no_commit(
 ) -> None:
     """Before a delete of the sandboxes' rows: the archive of each save that
     their records name, the browser profile included, is deleted even when
-    the purge that follows fails. Marks each sandbox purged before it reads
-    the records, as a purge does: a save that commits after the read finds
-    the mark and deletes its archive. A rollback of `db_session` clears the
-    marks."""
-    _clear_purge_marks_on_rollback(db_session, cache, sandbox_ids)
+    the purge that follows fails. Marks each sandbox purged before it takes
+    the rows of its sessions and reads the records, as a purge does, so a
+    save either publishes before the read or does not publish. A rollback
+    of `db_session` clears only these marks."""
+    owner = str(uuid4())
+    _clear_purge_marks_on_rollback(db_session, cache, sandbox_ids, owner)
     file_ids: list[str] = []
     for sandbox_id in sandbox_ids:
-        mark_purged(cache, sandbox_id=sandbox_id)
+        mark_purged(cache, sandbox_id=sandbox_id, owner=owner)
         instances = SessionInstanceTable.model_validate_json(
             cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
         )
-        for session_id in {
-            *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
-            *instances.sessions,
-            str(sandbox_id),
-        }:
-            save = get_session_save(cache, UUID(session_id))
+        session_ids = [
+            UUID(s)
+            for s in {
+                *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
+                *instances.sessions,
+                str(sandbox_id),
+            }
+        ]
+        schedule_session_archive_deletes__no_commit(db_session, session_ids, _now())
+        for session_id in session_ids:
+            save = get_session_save(cache, session_id)
             if save is not None and save.file_id is not None:
                 file_ids.append(save.file_id)
     schedule_archive_deletes__no_commit(db_session, file_ids, _now())

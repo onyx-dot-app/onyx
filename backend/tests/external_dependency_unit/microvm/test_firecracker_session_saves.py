@@ -980,8 +980,12 @@ def test_a_save_that_ends_after_a_purge_keeps_no_archive(
     # The purged session needs no save, so the stop goes on.
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
     assert harness_state.get_session_save(tenant_cache, ref.session_id) is None
-    assert node.agent.objects == {}
     assert first.file_id in store.deleted
+    # The save deletes nothing; the cleanup task deletes the upload.
+    (upload,) = node.agent.objects
+    with get_session_with_current_tenant() as db_session:
+        row = db_session.get(SandboxArchiveCleanup, upload)
+        assert row is not None and row.session_id == ref.session_id
     assert (
         harness_state.get_ids(
             tenant_cache, harness_state.SAVED_SESSIONS_PREFIX, ref.sandbox_id
