@@ -264,7 +264,7 @@ repos:
     rev: 114493f9b3e7257d29e4130f2b4a4aadefbb6845 # frozen: v2.14.0
     hooks:
       - id: golangci-lint
-        language_version: "1.27.4"
+        language_version: "1.27.5"
         entry: bash -c "find . -name go.mod -not -path './.venv/*' -print0 | xargs -0 -I{} bash -c 'cd \"$(dirname {})\" && golangci-lint run ./...'"
 
   - repo: https://github.com/sirwart/ripsecrets
