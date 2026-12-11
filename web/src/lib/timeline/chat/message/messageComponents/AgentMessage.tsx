@@ -856,6 +856,7 @@ const AgentMessage = React.memo(function AgentMessage({
           {isComplete && (!hideFooter || timeSent) && (
             <ResponseInset>
               <Section
+                data-testid="AgentMessage/footer"
                 flexDirection="row"
                 id={actionsId}
                 justifyContent="start"
