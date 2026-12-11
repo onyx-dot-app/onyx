@@ -275,16 +275,17 @@ the chat. It serves only a file of that chat: an attachment of its messages on
 any branch, a project file, or a file of the chat's agent while the chat's
 owner can use the agent (`backend/onyx/db/persona.py:user_can_access_persona`, also for a
 holder of the grant) (`chat/files.py:chat_session_stored_file_ids`), or a
-tool output file stamped with exactly that chat
-(`db/access.py:is_chat_output_file_of_session`; not an unstamped file or one
-of another chat), also during the turn that made it. After that turn, the
+tool output file stamped with exactly that chat or a file that the chat
+published (`db/access.py:is_chat_output_file_of_session`; not an unstamped
+file or one of another chat), also during the turn that made it. After that turn, the
 answer lists the tool file as an attachment of its message. The
 route needs `read:chat`. The chat's owner and a holder of
 `read:mcp_chat_files` get every file. The permission counts only as an
 explicit group grant (`auth/permissions.py:has_explicit_permission`): admin
 rights do not include it. Scoped PATs cannot carry it, so it works with a
 full-access PAT or an API key. A reader of a publicly shared chat gets only
-the attachments and the stamped tool output files, as on `/chat/file/{file_id}`. After the `read:chat` check,
+the attachments, the stamped tool output files and the files that the chat
+published, as on `/chat/file/{file_id}`. After the `read:chat` check,
 every refusal is a 404. The download's audit event names the chat session.
 `POST /chat/file/{file_id}/preview` (`server/query_and_chat/chat_backend.py:make_chat_file_preview`,
 the same access check) returns the linked PDF, or converts the file and links

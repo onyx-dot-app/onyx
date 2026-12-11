@@ -118,8 +118,10 @@ def file_field_paths(schema: dict[str, Any] | None) -> set[FieldPath]:
         ref = node.get("$ref")
         if isinstance(ref, str):
             target = resolve_ref(schema, node)
-            if ref not in refs and target is not node:
-                pending.append((target, path, refs | {ref}))
+            if ref not in refs and isinstance(target, dict) and target is not node:
+                # Keywords next to a $ref, such as contentEncoding, apply too.
+                siblings = {k: v for k, v in node.items() if k != "$ref"}
+                pending.append(({**target, **siblings}, path, refs | {ref}))
             continue
         if _is_file_content(node):
             found.add(path)
@@ -136,6 +138,55 @@ def file_field_paths(schema: dict[str, Any] | None) -> set[FieldPath]:
     return found
 
 
+def _resolved(schema: dict[str, Any], node: dict[str, Any]) -> dict[str, Any] | None:
+    """The node with each `$ref` of a chain copied in, and the keywords next
+    to it kept. None for a reference that does not resolve."""
+    refs: set[str] = set()
+    while isinstance(node.get("$ref"), str) and node["$ref"] not in refs:
+        refs.add(node["$ref"])
+        target = resolve_ref(schema, node)
+        if target is node or not isinstance(target, dict):
+            return None
+        node = {
+            **copy.deepcopy(target),
+            **{k: v for k, v in node.items() if k != "$ref"},
+        }
+    return node
+
+
+def _file_reference_node(
+    schema: dict[str, Any], node: dict[str, Any], replacement: dict[str, Any]
+) -> dict[str, Any]:
+    """The node of a file field with `replacement` in place of its content.
+    In an `anyOf` or `oneOf`, each branch that takes a string becomes the
+    replacement, as `fill_file_arguments` reads every string as a file
+    reference; the other branches, such as null, stay."""
+
+    def takes_string(branch: Any) -> bool:
+        found = _resolved(schema, branch) if isinstance(branch, dict) else None
+        if found is None:
+            return False
+        node_type = found.get("type")
+        return (
+            _is_file_content(found)
+            or node_type == "string"
+            or (isinstance(node_type, list) and "string" in node_type)
+        )
+
+    node_type = node.get("type")
+    if isinstance(node_type, list) and "null" in node_type:
+        return {"anyOf": [replacement, {"type": "null"}]}
+    changed = dict(node)
+    for key in ("anyOf", "oneOf"):
+        if isinstance(node.get(key), list):
+            changed[key] = [
+                replacement if takes_string(branch) else branch for branch in node[key]
+            ]
+    if _is_file_content(node) or changed == node:
+        return replacement
+    return changed
+
+
 def replace_file_fields(
     schema: dict[str, Any], paths: Iterable[FieldPath], replacement: dict[str, Any]
 ) -> dict[str, Any]:
@@ -145,19 +196,12 @@ def replace_file_fields(
     def at(node: Any, path: FieldPath, depth: int) -> Any:
         if not isinstance(node, dict) or depth > _MAX_SCHEMA_DEPTH:
             return node
-        refs: set[str] = set()
-        while isinstance(node.get("$ref"), str) and node["$ref"] not in refs:
-            refs.add(node["$ref"])
-            target = resolve_ref(schema, node)
-            if target is node or not isinstance(target, dict):
-                return node
-            node = {
-                **copy.deepcopy(target),
-                **{k: v for k, v in node.items() if k != "$ref"},
-            }
+        found = _resolved(schema, node)
+        if found is None:
+            return node
         if not path:
-            return replacement
-        node = dict(node)
+            return _file_reference_node(schema, found, replacement)
+        node = dict(found)
         for key in _COMBINATORS:
             if isinstance(node.get(key), list):
                 node[key] = [at(branch, path, depth + 1) for branch in node[key]]
@@ -241,8 +285,8 @@ def _read_chat_file(
     reference: str, chat_session_id: UUID, max_bytes: int
 ) -> bytes | None:
     """A file of the chat: a tool output file with the chat's session stamp,
-    or a file of `chat_session_stored_file_ids`. None for any other
-    reference."""
+    a file that the chat published, or a file of
+    `chat_session_stored_file_ids`. None for any other reference."""
     if len(reference) > _MAX_FILE_ID_CHARS:
         return None
     store = get_default_file_store()
@@ -327,9 +371,10 @@ def fill_file_arguments(
 
     def fill(reference: Any, _parent: dict[str, Any] | None) -> Any:
         nonlocal left
-        if reference is None:
-            return None
-        if not isinstance(reference, str) or not reference.strip():
+        # A field can also allow null or another type than a file.
+        if not isinstance(reference, str):
+            return reference
+        if not reference.strip():
             raise FileReferenceError(
                 "A file field needs a file reference: the ID of a file of this "
                 "chat, or the path of a file in the VM."

@@ -252,9 +252,73 @@ def test_arguments_over_the_limit_fail(monkeypatch: pytest.MonkeyPatch) -> None:
     assert limits == [10, 4]
 
 
-def test_a_file_field_needs_a_string_reference() -> None:
+def test_a_file_field_needs_a_reference_and_other_types_pass() -> None:
     with pytest.raises(FileReferenceError):
-        fill_file_arguments({"blob": 12}, {("blob",)}, lambda _r, _m: b"")
+        fill_file_arguments({"blob": "  "}, {("blob",)}, lambda _r, _m: b"")
+    assert fill_file_arguments(
+        {"blob": 12, "other": None}, {("blob",), ("other",)}, lambda _r, _m: b""
+    ) == {"blob": 12, "other": None}
+
+
+def test_only_the_file_branches_of_a_union_become_references() -> None:
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "marked": {
+                "anyOf": [
+                    {"type": "string", "format": "byte"},
+                    {"type": "integer"},
+                    {"type": "null"},
+                ]
+            },
+            "named": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+            "uri_or_file": {
+                "anyOf": [
+                    {"type": "string", "contentEncoding": "base64"},
+                    {"type": "string", "format": "uri"},
+                ]
+            },
+            "listed": {"type": ["string", "null"], "format": "byte"},
+        },
+    }
+    assert file_field_paths(schema) == {("marked",), ("listed",), ("uri_or_file",)}
+
+    rewritten = replace_file_fields(
+        schema,
+        {("marked",), ("named",), ("listed",), ("uri_or_file",)},
+        FILE_REFERENCE_SCHEMA,
+    )
+
+    properties = rewritten["properties"]
+    assert properties["marked"]["anyOf"] == [
+        FILE_REFERENCE_SCHEMA,
+        {"type": "integer"},
+        {"type": "null"},
+    ]
+    assert properties["named"]["oneOf"] == [FILE_REFERENCE_SCHEMA, {"type": "null"}]
+    assert properties["listed"] == {"anyOf": [FILE_REFERENCE_SCHEMA, {"type": "null"}]}
+    # fill_file_arguments reads every string as a file reference.
+    assert properties["uri_or_file"]["anyOf"] == [FILE_REFERENCE_SCHEMA] * 2
+    output = replace_file_fields(schema, {("listed",)}, FILE_RESULT_SCHEMA)
+    assert output["properties"]["listed"]["anyOf"][0] == FILE_RESULT_SCHEMA
+
+
+def test_a_mark_next_to_a_reference_makes_a_file_field() -> None:
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "blob": {"$ref": "#/$defs/Text", "contentEncoding": "base64"},
+            "note": {"$ref": "#/$defs/Text"},
+        },
+        "$defs": {"Text": {"type": "string"}},
+    }
+
+    paths = file_field_paths(schema)
+    rewritten = replace_file_fields(schema, paths, FILE_REFERENCE_SCHEMA)
+
+    assert paths == {("blob",)}
+    assert rewritten["properties"]["blob"] == FILE_REFERENCE_SCHEMA
+    assert rewritten["properties"]["note"] == {"$ref": "#/$defs/Text"}
 
 
 def test_result_fields_become_references_in_text_and_structured_content(

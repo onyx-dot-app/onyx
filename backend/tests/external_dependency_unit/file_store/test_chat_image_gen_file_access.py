@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
 from onyx.configs.constants import CHAT_SESSION_ID_FILE_METADATA_KEY, FileOrigin
+from onyx.db.access import is_chat_output_file_of_session
 from onyx.db.chat import create_chat_session
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.models import (
@@ -178,6 +179,7 @@ def test_a_published_file_follows_its_artifacts_chat(
     # Unlike an unstamped generated image, a published file without an
     # artifact is denied.
     assert not user_can_access_chat_file(file_id, users.owner, db_session)
+    assert not is_chat_output_file_of_session(db_session, file_id, session.id)
     artifact = ChatArtifact(
         chat_session_id=session.id, user_id=users.owner.id, path="/w/a.md"
     )
@@ -190,6 +192,11 @@ def test_a_published_file_follows_its_artifacts_chat(
 
     assert user_can_access_chat_file(file_id, users.owner, db_session)
     assert not user_can_access_chat_file(file_id, users.intruder, db_session)
+    # A file reference of an MCP tool, read_file and the chat file route
+    # accept it before the turn's message lists it.
+    assert is_chat_output_file_of_session(db_session, file_id, session.id)
+    other = _new_session(db_session, users.owner.id)
+    assert not is_chat_output_file_of_session(db_session, file_id, other.id)
     session.shared_status = ChatSessionSharedStatus.PUBLIC
     db_session.commit()
     assert user_can_access_chat_file(file_id, users.intruder, db_session)

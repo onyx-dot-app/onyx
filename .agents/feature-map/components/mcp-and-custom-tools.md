@@ -1139,9 +1139,10 @@ default agent, is Blocked.
     (`tool_output_chat_file_type`), so no reader decodes audio as text. A
     code mode program gets each saved file's ID in its block's `fileId`
     (`program_call_result`). A tool file is the chat's at once, by its stamp
-    (`db/access.py:is_chat_output_file_of_session`): the session file
-    endpoint and `read_file` accept it in the same turn and after an approval
-    resume. `tools/tool_constructor.py` adds `read_file` to every turn whose
+    (`db/access.py:is_chat_output_file_of_session`), and so is a file that
+    the chat published, by its artifact: the session file endpoint,
+    `read_file` and MCP file references accept it in the same turn and after
+    an approval resume. `tools/tool_constructor.py` adds `read_file` to every turn whose
     agent has an MCP tool or whose branch has a tool file descriptor
     (`chat/files.py:collect_available_file_ids`), also with a vector DB and
     when the agent does not list it. The terminal save
@@ -1517,8 +1518,8 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
     drops the `$defs` that only those fields used. Outside a chat (no chat
     session) the tool keeps the server's schema and base64 passes through.
     A call reads each reference (`read_file_reference`): first a file of the
-    chat (a tool output file stamped with the chat,
-    `db/access.py:is_chat_output_file_of_session`, or a file of
+    chat (a tool output file stamped with the chat or a file that the chat
+    published, `db/access.py:is_chat_output_file_of_session`, or a file of
     `chat/files.py:chat_session_stored_file_ids`), else a path in the VM
     (`ToolContext.sandbox_read_file`). A missing,
     foreign or oversized file, or a deleted chat, is an error result, and the
