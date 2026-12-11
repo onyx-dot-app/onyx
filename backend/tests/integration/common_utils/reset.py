@@ -98,20 +98,35 @@ def background_work_stopped() -> Iterator[None]:
         inspector = control.inspect(
             destination=list(consumers), timeout=_CELERY_CONTROL_TIMEOUT_S
         )
-        held = [task["id"] for task in tasks_of_every_worker(inspector.reserved())]
-        held += [
+        # A countdown task waits in the worker until its time. Revoke it, so it
+        # does not run after the block. The other held tasks are already given
+        # to the thread pool, which runs them, so wait for them.
+        scheduled = [
             entry["request"]["id"]
             for entry in tasks_of_every_worker(inspector.scheduled())
         ]
-        if held:
-            control.revoke(held)
+        if scheduled and len(
+            control.revoke(
+                scheduled,
+                destination=list(consumers),
+                reply=True,
+                timeout=_CELERY_CONTROL_TIMEOUT_S,
+            )
+            or []
+        ) < len(consumers):
+            raise RuntimeError("Not every Celery worker confirmed the revoke")
 
         try:
             Retrying(
                 retry=retry_if_result(bool),
                 stop=stop_before_delay(_CELERY_DRAIN_TIMEOUT_S),
                 wait=wait_fixed(0.2),
-            )(lambda: tasks_of_every_worker(inspector.active()))
+            )(
+                lambda: (
+                    tasks_of_every_worker(inspector.active())
+                    + tasks_of_every_worker(inspector.reserved())
+                )
+            )
         except RetryError as error:
             running = error.last_attempt.result()
             raise TimeoutError(
@@ -127,17 +142,21 @@ def background_work_stopped() -> Iterator[None]:
                     for queue in queues:
                         Queue(queue, channel=connection.default_channel).purge()
         finally:
-            unconfirmed = [
-                f"{worker} {queue}"
-                for worker, queues in consumers.items()
-                for queue in queues
-                if not control.add_consumer(
-                    queue,
-                    destination=[worker],
-                    reply=True,
-                    timeout=_CELERY_CONTROL_TIMEOUT_S,
-                )
-            ]
+            unconfirmed: list[str] = []
+            for worker, queues in consumers.items():
+                for queue in queues:
+                    try:
+                        confirmed = control.add_consumer(
+                            queue,
+                            destination=[worker],
+                            reply=True,
+                            timeout=_CELERY_CONTROL_TIMEOUT_S,
+                        )
+                    except Exception as error:
+                        unconfirmed.append(f"{worker} {queue}: {error!r}")
+                        continue
+                    if not confirmed:
+                        unconfirmed.append(f"{worker} {queue}")
             if unconfirmed:
                 message = f"Workers did not take these queues again: {unconfirmed}"
                 # An error of the block or of the purge stays the error raised.
@@ -525,6 +544,8 @@ def reset_all() -> None:
         logger.info("Skipping reset.")
         return
 
+    # Refuse an unset target before the reset changes the broker.
+    _target_database()
     with background_work_stopped():
         logger.info("Resetting Postgres...")
         reset_postgres()

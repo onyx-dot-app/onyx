@@ -17,13 +17,17 @@ from onyx.configs.constants import OnyxCeleryQueues, OnyxCeleryTask, OnyxCeleryW
 from shared_configs.contextvars import get_current_tenant_id
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
     MockLLMManager,
     MockLLMScript,
 )
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.reset import celery_worker_name, reset_all
-from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.common_utils.test_models import (
+    DATestLLMProvider,
+    DATestUser,
+)
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
     RequestConditions,
@@ -115,8 +119,10 @@ def test_a_reset_ends_after_the_running_tasks_end(
 
     resetter = threading.Thread(target=reset)
     released_at = 0.0
+    previous_default = LLMProviderManager.get_default_model(admin_user)
+    provider: DATestLLMProvider | None = None
     try:
-        MockLLMManager.create(script.api_base, admin_user)
+        provider = MockLLMManager.create(script.api_base, admin_user)
         script.conversation(
             nonce,
             Reply(text="Held.", pause_after_first_chunk=gate),
@@ -157,6 +163,9 @@ def test_a_reset_ends_after_the_running_tasks_end(
         script.release_gate(gate)
         if resetter.is_alive():
             resetter.join(timeout=300)
+        # The reset removes the provider. Without a reset, the test removes it.
+        if provider is not None and resetter.ident is None:
+            MockLLMManager.delete(provider, previous_default, admin_user)
         script.close()
 
     assert not resetter.is_alive()
