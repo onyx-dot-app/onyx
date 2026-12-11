@@ -125,7 +125,7 @@ export class AdminIntegrationsPage {
         name: `Method for endpoint ${n}`,
         exact: true,
       });
-      if ((await methodSelect.textContent())?.trim() !== method) {
+      if ((await methodSelect.inputValue()).trim() !== method) {
         await methodSelect.click();
         await this.page
           .getByRole("option", { name: method, exact: true })

@@ -191,7 +191,7 @@ export class AdminIntegrationDetailPage {
         name: `Method for endpoint ${n}`,
         exact: true,
       });
-      if ((await methodSelect.textContent())?.trim() !== method) {
+      if ((await methodSelect.inputValue()).trim() !== method) {
         await methodSelect.click();
         await this.page
           .getByRole("option", { name: method, exact: true })
@@ -240,7 +240,7 @@ export class AdminIntegrationDetailPage {
           name: `Method for endpoint ${n}`,
           exact: true,
         })
-      ).toHaveText(method);
+      ).toHaveValue(method);
       await expect(
         this.activePanel.getByRole("textbox", {
           name: `Path for endpoint ${n}`,
