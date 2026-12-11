@@ -7,7 +7,7 @@ import {
 } from "@/lib/skills/sharing";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import useSWR, { useSWRConfig } from "swr";
+import useSWR from "swr";
 import {
   Button,
   LineItemButton,
@@ -273,17 +273,13 @@ export default function MemberPluginDetailPage({
     ? (detail.data?.plugin ?? entry?.skill.plugin ?? null)
     : null;
   const refreshLists = useRefreshPluginLists();
-  const { mutate } = useSWRConfig();
   const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
   const [sharing, setSharing] = useState(false);
   const deletion = usePluginDelete({ noun: "plugin" });
   const removeModal = useCreateModal();
   const removeCopy = useTranslations("plugins.member.detail.remove");
   const enablement = usePluginEnablement(skills.refresh, (updated) => {
-    if (isPlugin) {
-      void detail.refresh();
-      void mutate(SWR_KEYS.integrations);
-    }
+    if (isPlugin) void detail.refresh();
     if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
   });
   // An in-flight install or uninstall shows at once.

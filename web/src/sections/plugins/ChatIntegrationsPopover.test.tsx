@@ -53,6 +53,13 @@ const linear = makeMemberIntegration({
   access: makeAccess({ state: "connected", reason: null }),
 });
 const reports = makeMemberIntegration({ id: 2, name: "Reports API" });
+// Off in the default chat: the server still gives it to a custom agent.
+const github = makeMemberIntegration({
+  id: 3,
+  name: "GitHub",
+  status: { state: "connected", reason: null },
+  access: makeAccess({ reason: "turned_off", user_enabled: false }),
+});
 
 const catalog: AgentChatIntegrations = {
   integrationIds: [1, 2],
@@ -81,6 +88,21 @@ test("lists the connected integrations, with no switch", async () => {
   expect(await screen.findByText("Linear")).toBeVisible();
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+});
+
+test("lists an agent's integration with working credentials that is off in the default chat", async () => {
+  const u = user();
+  render(
+    <ChatIntegrationsPopover
+      agentId={8}
+      toolConfiguration={handle()}
+      catalog={{ ...catalog, integrationIds: [3], integrations: [github] }}
+      onBrowse={jest.fn()}
+      onPick={jest.fn()}
+    />
+  );
+  await u.click(screen.getByRole("button", { name: copy.trigger.label }));
+  expect(await screen.findByText("GitHub")).toBeVisible();
 });
 
 test("a click on a row picks the integration and closes the menu", async () => {

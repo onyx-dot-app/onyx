@@ -46,9 +46,8 @@ export function useRefreshIntegrationLists(
     await Promise.all([
       mutate(SWR_KEYS.adminIntegrations),
       mutate(SWR_KEYS.adminRequestedIntegrations),
-      mutate(SWR_KEYS.integrations),
       mutate(SWR_KEYS.playgroundCaps),
-      withSkills && refreshSkillLists(mutate),
+      withSkills ? refreshSkillLists(mutate) : mutate(SWR_KEYS.integrations),
     ]);
   }, [mutate, withSkills]);
 }
