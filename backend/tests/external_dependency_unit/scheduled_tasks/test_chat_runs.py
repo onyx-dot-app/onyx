@@ -825,7 +825,7 @@ def test_a_run_over_budget_fails_before_its_chat(
     assert run.error_detail == "Budget used up"
     assert run.error_class == ScheduledTaskErrorClass.RATE_LIMITED
     assert _notification_links(db_session, owner) == [
-        (NotificationType.SCHEDULED_TASK_FAILED, f"/app/scheduled-tasks/{task.id}")
+        (NotificationType.SCHEDULED_TASK_FAILED, f"/app/automations/{task.id}")
     ]
 
 
@@ -955,7 +955,7 @@ def test_a_last_run_whose_owner_cannot_chat_keeps_the_task_completed(
 
     db_session.expire_all()
     assert run.error_class == ScheduledTaskErrorClass.OWNER_CANNOT_CHAT
-    assert run.error_detail == "The task owner can no longer chat."
+    assert run.error_detail == "The automation owner can no longer chat."
     assert task.status == ScheduledTaskStatus.COMPLETED
 
 

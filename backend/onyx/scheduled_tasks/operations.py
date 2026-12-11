@@ -312,7 +312,7 @@ def run_task_now(db_session: Session, user: User, task_id: UUID) -> RunNowRespon
     )
     if has_in_flight_run_for_task(db_session=db_session, task_id=task.id):
         raise OnyxError(
-            OnyxErrorCode.CONFLICT, "A run of this task is already in progress"
+            OnyxErrorCode.CONFLICT, "A run of this automation is already in progress"
         )
     run = insert_run(
         db_session=db_session,

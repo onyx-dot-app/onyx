@@ -40,7 +40,7 @@ Admins set an approval policy for each action. See [Set action policies](#set-ac
 
 | | App | MCP server |
 | --- | --- | --- |
-| Surfaces | Chat, custom agents, and Scheduled Tasks | Chat, custom agents, and Scheduled Tasks |
+| Surfaces | Chat, custom agents, and Automations | Chat, custom agents, and Automations |
 | How the agent calls it | Each cataloged action is one tool. Onyx sends the request. | Onyx calls MCP tools for the agent. |
 | Approvals | A policy for each cataloged action | A policy for each MCP tool |
 | Credentials | Onyx holds them and adds them to each request. | Onyx holds them. |
@@ -222,13 +222,13 @@ They cannot turn on an action that you set to **Blocked**.
 The **Any other request** action of a built-in App is an exception. If it is not **Blocked**, it asks each time.
 Users cannot approve it for the chat or save **Always allow** for it.
 
-### Scheduled Tasks
+### Automations
 
-A [Scheduled Task](/overview/core_features/scheduled_tasks) runs in chat and can use built-in Apps, MCP servers,
+An [automation](/overview/core_features/automations) runs in chat and can use built-in Apps, MCP servers,
 and OpenAPI and GraphQL integrations. When a run reaches an action that uses **Ask**,
-the run stops with the **Awaiting approval** status until the task owner approves the action in the run chat.
-A URL-pattern App has no tools in chat, and users cannot turn it on for a new task. If a task already has one turned on,
-the task form still shows it, but runs cannot use it as a tool.
+the run stops with the **Awaiting approval** status until the automation owner approves the action in the run chat.
+A URL-pattern App has no tools in chat, and users cannot turn it on for a new automation.
+If an automation already has one turned on, the automation form still shows it, but runs cannot use it as a tool.
 A command in a run can still send a request to the App's URLs. If the request's action is not **Blocked**,
 it would need approval, but a run has no client that shows an approval card for a command. Onyx refuses the request.
 
@@ -249,7 +249,7 @@ You cannot change the URL patterns. To reach other URLs, replace the App.
 
 The upgrade to this release turns a URL-pattern App with one URL pattern of the form `https://host/path/*` into a custom
 REST API with the base URL `https://host/path`. The App keeps its agents, sign-ins and approval settings,
-but starts with no endpoints. Add endpoints on the **Configuration** tab before Chat or Scheduled Tasks can use the App.
+but starts with no endpoints. Add endpoints on the **Configuration** tab before Chat or Automations can use the App.
 A URL-pattern App with other URL patterns stays as it is.
 
 To connect an API that no built-in App covers, add a custom REST API with one action for each endpoint.
@@ -261,7 +261,7 @@ shares or approval settings of the old App. To replace the App:
    If the sign-in mode is **Each user signs in**, tell each user to connect again.
 3. Share it with the same users and groups, and set the same install setting.
    See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
-4. Add it to the same agents and scheduled tasks.
+4. Add it to the same agents and automations.
 5. Review its action policies. See [Approvals](/admins/plugins/overview#approvals).
 6. Uninstall the URL-pattern App. While both exist, the App with the lower ID handles a request that both match,
    so a test before the uninstall can pass on the old App. Uninstalling it also deletes its saved credentials.

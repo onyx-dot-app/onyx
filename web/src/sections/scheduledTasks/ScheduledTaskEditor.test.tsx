@@ -122,7 +122,7 @@ beforeEach(() => {
   mockTask = undefined;
   jest.mocked(createScheduledTask).mockReset();
   jest.mocked(updateScheduledTask).mockReset();
-  window.history.replaceState(null, "", "/app/scheduled-tasks/new");
+  window.history.replaceState(null, "", "/app/automations/new");
 });
 
 it("creates a task in the browser time zone and runs it", async () => {
@@ -152,7 +152,7 @@ it("creates a task in the browser time zone and runs it", async () => {
   expect(screen.queryByTestId("schedule-time-zone")).not.toBeInTheDocument();
   expect(mockPolicyUrls).toContain("/api/scheduled-tasks/action-policies");
   await waitFor(() =>
-    expect(window.location.pathname).toBe("/app/scheduled-tasks/task")
+    expect(window.location.pathname).toBe("/app/automations/task")
   );
 });
 
@@ -242,7 +242,7 @@ it("moves a task to the browser time zone when the user changes its schedule", a
 
   await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
   expect(screen.getByTestId("schedule-time-zone")).toHaveTextContent(
-    `This task runs in ${OTHER_ZONE}. A save changes it to your time zone, ${mockBrowserZone}.`
+    `This automation runs in ${OTHER_ZONE}. A save changes it to your time zone, ${mockBrowserZone}.`
   );
   await user.click(screen.getByTestId("save-scheduled-task"));
 
@@ -329,7 +329,9 @@ it("shows the schedule of a completed task without an editor", async () => {
 
   expect(screen.queryByTestId("schedule-payload")).not.toBeInTheDocument();
   expect(
-    screen.getByText("This task is completed. Its schedule has no more runs.")
+    screen.getByText(
+      "This automation is completed. Its schedule has no more runs."
+    )
   ).toBeInTheDocument();
   await user.clear(screen.getByTestId("scheduled-task-name"));
   await user.type(screen.getByTestId("scheduled-task-name"), "Reminder");

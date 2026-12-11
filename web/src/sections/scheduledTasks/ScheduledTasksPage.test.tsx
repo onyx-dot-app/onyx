@@ -48,16 +48,16 @@ beforeEach(() => {
 it("lists the user's tasks, then the suggestions", () => {
   render(<ScheduledTasksPage />);
 
-  const mine = screen.getByRole("region", { name: "Your Tasks" });
+  const mine = screen.getByRole("region", { name: "Your Automations" });
   expect(mine).toHaveTextContent("Digest");
   expect(mine).toHaveTextContent("Recap");
   expect(mine).toHaveTextContent("Paused");
   expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent(
     "Industry news"
   );
-  expect(screen.getByRole("link", { name: "New Task" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "New Automation" })).toHaveAttribute(
     "href",
-    "/app/scheduled-tasks/new"
+    "/app/automations/new"
   );
 });
 
@@ -68,7 +68,7 @@ it("filters the tasks and the suggestions by the search", async () => {
   await user.type(screen.getByRole("searchbox"), "news");
 
   expect(
-    screen.queryByRole("region", { name: "Your Tasks" })
+    screen.queryByRole("region", { name: "Your Automations" })
   ).not.toBeInTheDocument();
   const suggested = screen.getByRole("region", { name: "Suggested" });
   expect(suggested).toHaveTextContent("Industry news");
