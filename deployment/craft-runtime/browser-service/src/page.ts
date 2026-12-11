@@ -183,6 +183,11 @@ const frameRefused = (url: string) => {
   );
 };
 
+// A frame whose script never yields would hold the tab's queue.
+const frameUnresponsive = (): never => {
+  throw new OperationError("timeout", "A frame on the page did not answer, so the input was not sent. Try again.");
+};
+
 const requireFrames = (frame: Frame | null, allowed: (url: string) => boolean) => {
   for (let each = frame; each !== null; each = each.parentFrame())
     if (!allowed(each.url())) throw frameRefused(each.url());
@@ -215,22 +220,26 @@ export const requireInputFrames = async (
   let frame = page.mainFrame();
   let local = point;
   for (let depth = 0; depth < MAX_FRAME_DEPTH; depth++) {
-    const handle = await frame.evaluateHandle(
-      // Serialized into the page, so it must not reference module scope.
-      (at) => {
-        const doc = (globalThis as unknown as { document: DomRoot }).document;
-        return (at === null ? doc.activeElement : doc.elementFromPoint(at.x, at.y)) ?? null;
-      },
-      local,
+    const handle = await within(
+      frame.evaluateHandle(
+        // Serialized into the page, so it must not reference module scope.
+        (at) => {
+          const doc = (globalThis as unknown as { document: DomRoot }).document;
+          return (at === null ? doc.activeElement : doc.elementFromPoint(at.x, at.y)) ?? null;
+        },
+        local,
+      ),
+      PIN_ANSWER_MS,
+      frameUnresponsive,
     );
     const element = handle.asElement();
-    const child = element === null ? null : await element.contentFrame();
+    const child = element === null ? null : await within(element.contentFrame(), PIN_ANSWER_MS, frameUnresponsive);
     if (element === null || child === null) {
       void handle.dispose().catch(noop);
       return;
     }
     if (!allowed(child.url())) throw frameRefused(child.url());
-    const box = point === null ? null : await element.boundingBox();
+    const box = point === null ? null : await within(element.boundingBox(), PIN_ANSWER_MS, frameUnresponsive);
     void handle.dispose().catch(noop);
     if (point !== null) {
       if (box === null) return;
