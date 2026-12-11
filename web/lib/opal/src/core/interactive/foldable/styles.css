@@ -27,7 +27,7 @@
 
 .interactive-foldable-inner {
   @apply flex items-center gap-1;
-  overflow: hidden;
+  overflow: clip;
   min-width: 0;
 }
 

@@ -22,7 +22,7 @@
 }
 
 .opal-fold-inner {
-  @apply overflow-hidden;
+  @apply overflow-clip;
   min-height: 0;
 }
 
