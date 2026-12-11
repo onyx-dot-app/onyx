@@ -200,7 +200,9 @@ A hook is a command that a plugin runs at a fixed point of a chat, as in Claude 
 a hook can block a risky command, add a reminder to each message, or ask the agent to keep working.
 When a plugin is on for you, all of its hooks run in your chats. You cannot turn off one hook. To stop a hook,
 uninstall its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches,
-and **Runs** or **Skipped** with the reason.
+and **Runs** or **Skipped** with the reason. When the owner uploads a new version,
+its hooks run for each person who has the plugin on, also for the people the owner shares it with.
+Onyx does not ask you to review the new hooks.
 
 An Admin chooses which plugins' hooks run with the **Plugin Hooks** setting in **Admin Panel → Skills**:
 **All plugins** (the default), **Only organization plugins**, or **Off**. With **Only organization plugins**,

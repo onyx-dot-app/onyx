@@ -1113,7 +1113,9 @@ the app from the same rule
     all its hooks, as in Claude Code), narrowed by the admin
     `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
     Installed by default, OFF; set on the admin skills page's
-    `SkillPublishingCard`). Under OPEN publishing,
+    `SkillPublishingCard`). A share recipient runs the hooks of the version
+    they run now, with no per-user pin or review of a new upload, as in
+    claude.ai and Devin; the policy is the control. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each
