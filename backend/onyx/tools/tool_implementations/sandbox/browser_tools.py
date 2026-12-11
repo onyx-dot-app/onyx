@@ -125,6 +125,8 @@ class SandboxBrowser(BrowserBackend):
             screenshot_path = params.get("screenshotPath")
             params = _with_session_paths(ref, params)
             if isinstance(screenshot_path, str):
+                # Checked before the snapshot, which replaces the tab's refs.
+                screenshot_path = _session_path(ref, screenshot_path)
                 # The browser user may not write in the chat's folder.
                 del params["screenshotPath"]
                 params["screenshot"] = True
@@ -135,10 +137,11 @@ class SandboxBrowser(BrowserBackend):
                 return result
             png = result.pop("screenshot", None)
             if not isinstance(png, str):
-                raise HarnessSandboxError("The browser returned no screenshot.")
-            self._turn.sandbox.write_file(
-                ref, _session_path(ref, screenshot_path), base64.b64decode(png)
-            )
+                raise HarnessSandboxError(
+                    "The browser returned no screenshot: this sandbox runs an "
+                    "older image. The snapshot text is still valid."
+                )
+            self._turn.sandbox.write_file(ref, screenshot_path, base64.b64decode(png))
             return result
 
 

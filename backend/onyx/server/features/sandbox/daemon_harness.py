@@ -1140,11 +1140,14 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         try:
             if isinstance(source, RenderSessionFile):
                 daemon, session_id, target = self._file_target(source.ref, source.path)
+                if not session_id and target.startswith(
+                    session_tool_results(source.ref.session_id) + "/"
+                ):
+                    # Only the chat's own user can read its tool results.
+                    session_id = str(source.ref.session_id)
                 until = time.monotonic() + budget_seconds
-                rendered = (
-                    posixpath.join(session_workspace(source.ref.session_id), target)
-                    if session_id
-                    else target
+                rendered = posixpath.join(
+                    session_workspace(source.ref.session_id), target
                 )
                 if not _run_render_step(
                     daemon,
