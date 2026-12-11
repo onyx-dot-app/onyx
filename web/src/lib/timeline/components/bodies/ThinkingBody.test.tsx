@@ -117,6 +117,16 @@ describe("ThinkingBody", () => {
     expect(link).toHaveAttribute("href", "https://onyx.app");
   });
 
+  it("preserves numbered headings without turning them into ordered lists", () => {
+    const text = "**2. Verify results**\n\nEverything matches.";
+    const { container } = render(
+      <ThinkingBody content={text} displayContent={text} isStreaming={false} />
+    );
+
+    expect(container.querySelector("ol")).toBeNull();
+    expect(screen.getByText("2. Verify results")).toBeInTheDocument();
+  });
+
   it("preserves loose ordered lists and reference links within a section", () => {
     const text = [
       "**Reviewing steps**",

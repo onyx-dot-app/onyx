@@ -19,6 +19,17 @@ function cleanHeading(raw: string): string {
 }
 
 /**
+ * Prevents CommonMark block-level syntax (e.g. `2. Verify results` or
+ * `- Summary`) at the start of a single-line heading from being parsed as a
+ * list or blockquote inside `InlineMarkdown`.
+ */
+function escapeHeadingBlockSyntax(heading: string): string {
+  return heading
+    .replace(/^(\d+)([.)])(?=[ \t]|$)/, "$1\\$2")
+    .replace(/^([-*+>])(?=[ \t]|$)/, "\\$1");
+}
+
+/**
  * Splits reasoning into sections (each optionally opening with a standalone
  * bold line or markdown heading), keeping fenced code blocks intact so
  * `# comment` lines inside code are not treated as headings. Each section's
@@ -129,7 +140,7 @@ export function ThinkingBody({
           <Section key={sectionIndex} alignItems="stretch" gap={1} height="fit">
             {section.heading && (
               <Text as="p" font="secondary-action" color="text-04">
-                {markdown(section.heading)}
+                {markdown(escapeHeadingBlockSyntax(section.heading))}
               </Text>
             )}
             {section.body && (
