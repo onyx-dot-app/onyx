@@ -897,7 +897,11 @@ export class BrowserService {
               const origin = originOf(url);
               return origin === null || origins.includes(origin);
             };
-            const input = { ...targetOf(params), pin, x: optNumber(params, "x"), y: optNumber(params, "y") };
+            // A key press goes to the focused element, whatever target the call names.
+            const input =
+              optString(params, "action") === "press"
+                ? { pin }
+                : { ...targetOf(params), pin, x: optNumber(params, "x"), y: optNumber(params, "y") };
             await BrowserPage.requireInputFrames(tab.page, input, allowed, remainingMs(deadlineMs));
             const dropRef = optString(params, "targetRef");
             if (dropRef !== undefined)
