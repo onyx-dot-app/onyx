@@ -1,9 +1,7 @@
 import threading
+import time
 from datetime import datetime, timezone
 from uuid import uuid4
-
-from sqlalchemy import func, select
-from tenacity import Retrying, retry_if_result, stop_before_delay, wait_fixed
 
 from onyx.background.celery.apps.client import celery_app
 from onyx.background.celery.celery_redis import (
@@ -11,8 +9,6 @@ from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
 )
 from onyx.configs.constants import OnyxCeleryQueues, OnyxCeleryTask, OnyxCeleryWorker
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import ScheduledTaskRun
 from shared_configs.contextvars import get_current_tenant_id
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -71,22 +67,30 @@ def test_a_reset_deletes_the_tasks_queued_before_it() -> None:
     assert _consumes(worker, queue)
 
 
-def test_a_reset_starts_when_the_running_tasks_end(
+# A reset without the wait for running tasks ends in a few seconds.
+_HELD_RUN_S = 30.0
+
+
+def test_a_reset_ends_after_the_running_tasks_end(
     admin_user: DATestUser, mock_llm_server: str
 ) -> None:
-    """A task that runs when a reset starts ends in the old database. The reset
-    replaces the database after it, so nothing of the task is in the new one."""
+    """A reset does not replace the database while a task of the old one
+    runs: the reset ends only after the held task can end."""
     nonce, gate = uuid4().hex, uuid4().hex
     script = MockLLMScript(mock_llm_server, uuid4().hex)
     reset_errors: list[BaseException] = []
+    reset_ends: list[float] = []
 
     def reset() -> None:
         try:
             reset_all()
         except BaseException as error:
             reset_errors.append(error)
+        finally:
+            reset_ends.append(time.monotonic())
 
     resetter = threading.Thread(target=reset)
+    released_at = 0.0
     try:
         MockLLMManager.create(script.api_base, admin_user)
         script.conversation(
@@ -117,17 +121,12 @@ def test_a_reset_starts_when_the_running_tasks_end(
             nonce, 1, timeout=90, failure_message="The run never reached the model"
         )
 
-        worker = celery_worker_name(OnyxCeleryWorker.SCHEDULED_TASKS)
-        queue = OnyxCeleryQueues.SCHEDULED_TASKS
         resetter.start()
-        Retrying(
-            retry=retry_if_result(bool),
-            stop=stop_before_delay(60),
-            wait=wait_fixed(0.2),
-        )(_consumes, worker, queue)
-        # The held run keeps the old database in place.
-        assert UserManager.is_admin(admin_user)
+        resetter.join(timeout=_HELD_RUN_S)
+        assert resetter.is_alive(), "The reset ended while a task still ran"
+        assert UserManager.is_admin(admin_user), "The reset replaced the database"
     finally:
+        released_at = time.monotonic()
         script.release_gate(gate)
         if resetter.is_alive():
             resetter.join(timeout=300)
@@ -135,8 +134,8 @@ def test_a_reset_starts_when_the_running_tasks_end(
 
     assert not resetter.is_alive()
     assert not reset_errors, reset_errors
-    assert _consumes(worker, queue)
-    with get_session_with_current_tenant() as db_session:
-        assert (
-            db_session.scalar(select(func.count()).select_from(ScheduledTaskRun)) == 0
-        )
+    assert reset_ends[0] > released_at
+    assert _consumes(
+        celery_worker_name(OnyxCeleryWorker.SCHEDULED_TASKS),
+        OnyxCeleryQueues.SCHEDULED_TASKS,
+    )

@@ -44,6 +44,15 @@ def mark_cc_pair_ids_backfill_complete() -> None:
             lock.release()
 
 
+_OPENSEARCH = OpenSearch(
+    hosts=[{"host": OPENSEARCH_HOST, "port": OPENSEARCH_REST_API_PORT}],
+    http_auth=(OPENSEARCH_ADMIN_USERNAME, OPENSEARCH_ADMIN_PASSWORD),
+    use_ssl=OPENSEARCH_USE_SSL,
+    verify_certs=False,
+    ssl_show_warn=False,
+)
+
+
 class DocumentIndexClient:
     """Test client for inspecting the chunks stored in the document index.
 
@@ -55,13 +64,7 @@ class DocumentIndexClient:
     """
 
     def __init__(self) -> None:
-        self.opensearch = OpenSearch(
-            hosts=[{"host": OPENSEARCH_HOST, "port": OPENSEARCH_REST_API_PORT}],
-            http_auth=(OPENSEARCH_ADMIN_USERNAME, OPENSEARCH_ADMIN_PASSWORD),
-            use_ssl=OPENSEARCH_USE_SSL,
-            verify_certs=False,
-            ssl_show_warn=False,
-        )
+        self.opensearch = _OPENSEARCH
 
     @property
     def index_name(self) -> str:

@@ -55,6 +55,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 # onyx.main.get_application (defined at line 429, before line 706) resolves cleanly.
 import onyx.main  # noqa: E402, F401
 from onyx.background.celery.apps.client import celery_app  # noqa: E402
+from onyx.configs.app_configs import DISABLE_VECTOR_DB  # noqa: E402
 from onyx.configs.constants import CELERY_WORKER_QUEUES, DocumentSource  # noqa: E402
 from onyx.db.engine.sql_engine import (  # noqa: E402
     SqlEngine,
@@ -186,7 +187,7 @@ def _start_celery_workers(
     # every wait_for_indexing_completion / pruning / export test times out.
     # Onyx-lite has no vector DB / indexing pipeline, so spawning the fleet
     # there is pure overhead.
-    if os.getenv("DISABLE_VECTOR_DB", "false").lower() == "true":
+    if DISABLE_VECTOR_DB:
         yield 0
         return
 

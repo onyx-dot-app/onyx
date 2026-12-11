@@ -45,6 +45,16 @@ uv run --env-file .vscode/.env pytest backend/tests/integration
 The migrations suite (`tests/integration/tests/migrations/`) checks the migrations as a whole. It
 does not test the data changes of one migration.
 
+Shared state rules:
+
+- A reset (`reset_all`) waits until no Celery task runs, and deletes the tasks that are in the
+  queues. A task from before the reset cannot write into the new database.
+- The seed and wait helpers return only after their writes are searchable. A new helper that
+  waits for a write to the document index must refresh the index before it returns
+  (`DocumentIndexClient().refresh()`).
+- The reset does not clear OpenSearch, and CI runs a failed test group again on the same stack.
+  Make the content of each test unique for each run, for example with `uuid4()`.
+
 ### Playwright / E2E Tests (`web/tests/e2e/`)
 
 Full stack including web server. Use for frontend-backend coordination.

@@ -367,7 +367,6 @@ def test_search_returns_results(
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     phrase = f"cli-search-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(cli_binary, ["search", phrase], pat=pat_token, timeout=120)
 
@@ -387,7 +386,6 @@ def test_search_raw(
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     phrase = f"cli-search-raw-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(
         cli_binary, ["search", "--raw", phrase], pat=pat_token, timeout=120
@@ -412,7 +410,6 @@ def test_search_truncation(
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     phrase = f"cli-search-truncation-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(
         cli_binary,
@@ -475,7 +472,6 @@ def test_search_source_filter(
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     phrase = f"cli-search-source-filter-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(
         cli_binary,
@@ -508,9 +504,6 @@ def test_search_agent_id(
     excluded_content = f"{shared_phrase} out of scope"
     DocumentManager.seed_doc_with_content(cc_pair_in, included_content, api_key)
     DocumentManager.seed_doc_with_content(cc_pair_out, excluded_content, api_key)
-    DocumentManager.wait_until_searchable(
-        [included_content, excluded_content], admin_user
-    )
 
     doc_set = DocumentSetManager.create(
         cc_pair_ids=[cc_pair_in.id],

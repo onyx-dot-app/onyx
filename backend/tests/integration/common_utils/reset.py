@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -61,14 +62,9 @@ def celery_worker_name(app_name: str) -> str:
 
 @contextmanager
 def background_work_stopped() -> Iterator[None]:
-    """Runs the block while no Celery task of this test process runs.
-
-    A task from before a reset must not write into the reset database or file
-    store. So the workers stop taking tasks, the tasks that they hold but did
-    not start are revoked, and the block starts when the running tasks end.
-    Beat keeps sending tasks to the queues. At the end, every queued task is
-    deleted and the workers take tasks again, so only tasks sent after the
-    block run."""
+    """Runs the block while no Celery task of this test process runs, and
+    deletes every task queued before the block ends. A task from before a reset
+    must not write into the reset database or file store."""
     if DISABLE_VECTOR_DB:
         yield
         return
@@ -125,18 +121,30 @@ def background_work_stopped() -> Iterator[None]:
 
         yield
     finally:
-        with celery_app.connection_for_write() as connection:
-            for queues in consumers.values():
-                for queue in queues:
-                    Queue(queue, channel=connection.default_channel).purge()
-        for worker, queues in consumers.items():
-            for queue in queues:
-                control.add_consumer(
+        try:
+            with celery_app.connection_for_write() as connection:
+                for queues in consumers.values():
+                    for queue in queues:
+                        Queue(queue, channel=connection.default_channel).purge()
+        finally:
+            unconfirmed = [
+                f"{worker} {queue}"
+                for worker, queues in consumers.items()
+                for queue in queues
+                if not control.add_consumer(
                     queue,
                     destination=[worker],
                     reply=True,
                     timeout=_CELERY_CONTROL_TIMEOUT_S,
                 )
+            ]
+            if unconfirmed:
+                message = f"Workers did not take these queues again: {unconfirmed}"
+                # An error of the block or of the purge stays the error raised.
+                if sys.exc_info()[1] is not None:
+                    logger.error(message)
+                else:
+                    raise RuntimeError(message)
 
 
 def alembic_config(config_name: str = "alembic") -> Config:

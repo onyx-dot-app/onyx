@@ -1,4 +1,3 @@
-import time
 from uuid import uuid4
 
 from sqlalchemy import and_, select
@@ -162,32 +161,6 @@ class DocumentManager:
             id=document["document"]["id"],
             content=document["document"]["sections"][0]["text"],
         )
-
-    @staticmethod
-    def wait_until_searchable(
-        contents: list[str],
-        user_performing_action: DATestUser,
-        timeout: float = 30,
-    ) -> None:
-        """Block until a search for each content string returns it. The index
-        makes new writes searchable only after its next refresh. Raw search
-        calls no LLM, so the wait works when the default LLM cannot answer."""
-        deadline = time.monotonic() + timeout
-        pending = list(contents)
-        while pending:
-            content = pending[0]
-            response = client.post(
-                f"{API_SERVER_URL}/search/raw",
-                json={"query": content},
-                headers=user_performing_action.headers,
-            )
-            response.raise_for_status()
-            if any(content in r["content"] for r in response.json()["results"]):
-                pending.pop(0)
-                continue
-            if time.monotonic() > deadline:
-                raise TimeoutError(f"Documents not searchable: {pending}")
-            time.sleep(0.5)
 
     @staticmethod
     def verify(
