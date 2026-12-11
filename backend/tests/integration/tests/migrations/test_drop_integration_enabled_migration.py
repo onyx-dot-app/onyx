@@ -18,7 +18,7 @@ from onyx.configs.app_configs import (
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
-PREVIOUS_REVISION = "7ed1733e53b3"
+PREVIOUS_REVISION = "091ae50c8c04"
 POLICIES = ("NOT_AVAILABLE", "AVAILABLE", "DEFAULT", "REQUIRED")
 API_APP_URL = "https://drop-enabled.example.com"
 
