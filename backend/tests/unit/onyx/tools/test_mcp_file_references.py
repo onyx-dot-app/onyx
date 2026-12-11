@@ -781,3 +781,16 @@ def test_a_union_above_a_file_field_keeps_a_branch_that_holds_no_string() -> Non
     assert kept == {("body", "data")}
     assert first["properties"]["data"] == FILE_REFERENCE_SCHEMA
     assert second == schema["properties"]["body"]["oneOf"][1]
+
+
+def test_a_text_that_is_the_file_itself_becomes_a_reference(saved: Saved) -> None:
+    result = MCPCallResult(
+        content=[TextContent(type="text", text=_b64(PDF))],
+        structured_content=None,
+    )
+
+    view = _view(result, ())
+
+    assert len(saved) == 1
+    assert _b64(PDF) not in json.dumps(view.payload)
+    assert _b64(PDF) not in json.dumps(view.call_result)

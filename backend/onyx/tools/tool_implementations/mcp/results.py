@@ -314,13 +314,8 @@ def _save_file_fields(
     for block in result.content:
         if isinstance(block, TextContent):
             value = text_value(block.text)
-            changed = (
-                fields({"result": value})["result"]
-                if wrapped
-                else fields(value)
-                if isinstance(value, dict | list)
-                else value
-            )
+            # A text that is the file itself matches the root path.
+            changed = fields({"result": value})["result"] if wrapped else fields(value)
             if changed != value:
                 block = block.model_copy(update={"text": json.dumps(changed)})
         content.append(block)
