@@ -274,6 +274,10 @@ jobs:
           # indexing starts the mock services, cli needs the CLI binary, and
           # gateway_clients runs its own api_server.
           solo_dirs="indexing cli gateway_clients reindex_port"
+          # Only the gateway client suite calls real LLM providers; the others
+          # use the mock LLM server. Its job gets the provider keys and runs
+          # with its own api_server.
+          real_llm_dirs="gateway_clients"
           declare -A splits=([indexing]=5 [reindex_port]=6)
           # The other suites run as one pool, and the code mode suites as a
           # second pool. pytest-split cuts each pool into jobs of equal
@@ -282,21 +286,27 @@ jobs:
           code_mode_pool_jobs=6
 
           all_dirs=""
-          # Args: job name, pytest paths, job count, code mode.
+          # Args: job name, pytest paths, job count, code mode, real LLM
+          # (default false).
           add_jobs() {
+            local real_llm="${5:-false}"
             if [ "$3" -eq 1 ]; then
-              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4},"
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4,\"real_llm\":$real_llm},"
               return
             fi
             for group in $(seq 1 "$3"); do
-              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"code_mode\":$4},"
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"code_mode\":$4,\"real_llm\":$real_llm},"
             done
           }
 
           pool=""
           for dir in $tests_dirs; do
             if [[ " $solo_dirs " == *" $dir "* ]]; then
-              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false
+              real_llm=false
+              if [[ " $real_llm_dirs " == *" $dir "* ]]; then
+                real_llm=true
+              fi
+              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false "$real_llm"
             else
               pool="$pool tests/integration/tests/$dir"
             fi
@@ -636,10 +646,8 @@ jobs:
         id: integration-tests
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # ratchet:nick-fields/retry@v4.0.0
         env:
-          # Only the gateway client tests call real LLM providers. The other
-          # suites use the mock LLM server.
-          OPENAI_API_KEY: ${{ matrix.test-dir.path == 'tests/integration/tests/gateway_clients' && secrets.OPENAI_API_KEY || '' }}
-          ANTHROPIC_API_KEY: ${{ matrix.test-dir.path == 'tests/integration/tests/gateway_clients' && secrets.ANTHROPIC_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ matrix.test-dir.real_llm && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.test-dir.real_llm && secrets.ANTHROPIC_API_KEY || '' }}
         with:
           timeout_minutes: 20
           max_attempts: 3
@@ -660,7 +668,7 @@ jobs:
               DURATIONS="$DURATIONS --store-durations --clean-durations"
             fi
             RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1}', matrix.test-dir.splits, matrix.test-dir.group) || '' }} $DURATIONS"
-            if [ "${{ matrix.test-dir.path }}" = "tests/integration/tests/gateway_clients" ]; then
+            if [ "${{ matrix.test-dir.real_llm }}" = "true" ]; then
               GATEWAY_CLIENTS_STRICT="true"
               RUN_CMD="bash tests/integration/tests/gateway_clients/run_with_server.sh"
             fi

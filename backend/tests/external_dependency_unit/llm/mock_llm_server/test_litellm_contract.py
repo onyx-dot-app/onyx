@@ -38,7 +38,11 @@ from onyx.llm.models import (
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.tracing.flows import LLMFlow
 from tests.external_dependency_unit.llm.mock_llm_server.conftest import make_llm
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MOCK_IMAGE_MODEL_NAME,
+    MOCK_LLM_API_KEY,
+    MockLLMScript,
+)
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
     RequestConditions,
@@ -525,14 +529,14 @@ def test_image_generation_returns_one_image_for_each_request(
     script: MockLLMScript,
 ) -> None:
     credentials = ImageGenerationProviderCredentials(
-        api_key="sk-mock-llm-server", api_base=script.api_base
+        api_key=MOCK_LLM_API_KEY, api_base=script.api_base
     )
     provider = get_image_generation_provider(
         LlmProviderNames.OPENAI_COMPATIBLE, credentials
     )
 
     images = generate_images_with_provider(
-        provider, "mock-image-model", credentials, "A boat", ImageShape.SQUARE
+        provider, MOCK_IMAGE_MODEL_NAME, credentials, "A boat", ImageShape.SQUARE
     )
 
     assert len(images) == 1

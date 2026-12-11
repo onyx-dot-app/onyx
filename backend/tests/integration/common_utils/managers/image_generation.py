@@ -5,7 +5,8 @@ from uuid import uuid4
 from onyx.llm.constants import LlmProviderNames
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
-from tests.integration.common_utils.managers.llm_provider import (
+from tests.integration.common_utils.managers.mock_llm import (
+    MOCK_IMAGE_MODEL_NAME,
     MOCK_LLM_API_KEY,
     mock_llm_api_base,
 )
@@ -31,7 +32,7 @@ class ImageModelManager:
     @staticmethod
     def create(
         user_performing_action: DATestUser,
-        model_name: str = "mock-image-model",
+        model_name: str = MOCK_IMAGE_MODEL_NAME,
         provider: str = LlmProviderNames.OPENAI_COMPATIBLE,
         api_key: str | None = None,
         api_base: str | None = None,

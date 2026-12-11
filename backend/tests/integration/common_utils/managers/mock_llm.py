@@ -25,7 +25,31 @@ from tests.integration.mock_services.mock_llm_server.models import (
     ToolCall,
 )
 
+MOCK_LLM_MODEL_NAME = "mock-model"
 CLAUDE_MOCK_LLM_MODEL_NAME = "claude-sonnet-4-5-mock"
+MOCK_IMAGE_MODEL_NAME = "mock-image-model"
+MOCK_LLM_API_KEY = "sk-mock-llm-server"
+# Deep Research needs at least 50000.
+MOCK_LLM_MAX_INPUT_TOKENS = 200000
+
+_mock_llm_api_base: str | None = None
+
+
+def set_mock_llm_api_base(api_base: str | None) -> None:
+    """Register the script that an OpenAI-compatible provider with no
+    `api_base` uses. The integration conftest registers one that answers every
+    turn."""
+    global _mock_llm_api_base
+    _mock_llm_api_base = api_base
+
+
+def mock_llm_api_base() -> str:
+    if _mock_llm_api_base is None:
+        raise RuntimeError(
+            "The mock LLM server is not running. The integration conftest "
+            "starts it for each session."
+        )
+    return _mock_llm_api_base
 
 
 def requires_code_mode(enabled: bool) -> pytest.MarkDecorator:

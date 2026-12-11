@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
@@ -32,9 +32,11 @@ _MAX_TURNS = 4
 
 
 @pytest.fixture
-def search_then_answer(mock_llm_server: str) -> Generator[MockLLMScript, None, None]:
+def search_then_answer(
+    new_mock_llm_script: Callable[[], MockLLMScript],
+) -> MockLLMScript:
     """A script whose every chat turn runs one internal search, then answers."""
-    script = MockLLMScript(mock_llm_server, uuid4().hex)
+    script = new_mock_llm_script()
     search = ToolCall(
         id="call_search",
         name="internal_search",
@@ -49,11 +51,7 @@ def search_then_answer(mock_llm_server: str) -> Generator[MockLLMScript, None, N
         "chat",
         *[tool_call_reply(search, required=False), answer] * _MAX_TURNS,
     )
-    try:
-        yield script
-        script.verify()
-    finally:
-        script.close()
+    return script
 
 
 def setup_test_tenants(

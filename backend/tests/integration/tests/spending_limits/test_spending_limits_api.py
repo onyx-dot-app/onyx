@@ -16,10 +16,8 @@ from onyx.llm.override_models import LLMOverride
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.llm_provider import (
-    MOCK_LLM_MODEL_NAME,
-    LLMProviderManager,
-)
+from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import MOCK_LLM_MODEL_NAME
 from tests.integration.common_utils.managers.spending_limits import (
     SpendingLimitsManager,
 )

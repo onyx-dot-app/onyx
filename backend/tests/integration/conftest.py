@@ -83,11 +83,11 @@ from tests.integration.common_utils.managers.image_generation import (  # noqa: 
 )
 from tests.integration.common_utils.managers.llm_provider import (  # noqa: E402
     LLMProviderManager,
-    set_mock_llm_api_base,
 )
 from tests.integration.common_utils.managers.mock_llm import (  # noqa: E402
     CLAUDE_MOCK_LLM_MODEL_NAME,
     MockLLMScript,
+    set_mock_llm_api_base,
 )
 from tests.integration.common_utils.managers.user import (  # noqa: E402
     DEFAULT_PASSWORD,
@@ -546,33 +546,46 @@ def mock_llm_server() -> Generator[str, None, None]:
 
 
 @pytest.fixture
+def new_mock_llm_script(
+    mock_llm_server: str,
+) -> Generator[Callable[[], MockLLMScript], None, None]:
+    """Make scripts on the mock LLM server for one test. Teardown fails on
+    unmatched requests or unused required replies, and deletes the scripts."""
+    scripts: list[MockLLMScript] = []
+
+    def make() -> MockLLMScript:
+        script = MockLLMScript(mock_llm_server, uuid4().hex)
+        scripts.append(script)
+        return script
+
+    yield make
+    try:
+        for script in scripts:
+            script.verify()
+    finally:
+        for script in scripts:
+            script.close()
+
+
+@pytest.fixture
 def mock_llm(
-    mock_llm_server: str, admin_user: DATestUser
+    new_mock_llm_script: Callable[[], MockLLMScript], admin_user: DATestUser
 ) -> Generator[MockLLMScript, None, None]:
     """Make a new script on the mock LLM server the default LLM for one test.
-    Teardown restores the previous default provider and fails on unmatched
-    requests or unused required replies."""
-    handle = MockLLMScript(mock_llm_server, uuid4().hex)
-    try:
-        previous_default = LLMProviderManager.get_default_model(admin_user)
-        provider = LLMProviderManager.create(admin_user, api_base=handle.api_base)
-    except Exception:
-        handle.close()
-        raise
+    Teardown restores the previous default provider."""
+    script = new_mock_llm_script()
+    previous_default = LLMProviderManager.get_default_model(admin_user)
+    provider = LLMProviderManager.create(admin_user, api_base=script.api_base)
 
-    yield handle
+    yield script
 
-    try:
-        # With no previous default, the mock provider stays the default, so
-        # the delete is forced.
-        if previous_default is not None:
-            LLMProviderManager.set_default(previous_default, admin_user)
-        LLMProviderManager.delete(
-            provider, user_performing_action=admin_user, force=previous_default is None
-        )
-        handle.verify()
-    finally:
-        handle.close()
+    # With no previous default, the mock provider stays the default, so the
+    # delete is forced.
+    if previous_default is not None:
+        LLMProviderManager.set_default(previous_default, admin_user)
+    LLMProviderManager.delete(
+        provider, user_performing_action=admin_user, force=previous_default is None
+    )
 
 
 @pytest.fixture

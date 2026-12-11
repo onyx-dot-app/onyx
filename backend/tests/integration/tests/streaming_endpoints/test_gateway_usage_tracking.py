@@ -3,10 +3,8 @@ import time
 from onyx.db.enums import Permission
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
-from tests.integration.common_utils.managers.llm_provider import (
-    MOCK_LLM_MODEL_NAME,
-    LLMProviderManager,
-)
+from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import MOCK_LLM_MODEL_NAME
 from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.test_models import DATestUser
 
