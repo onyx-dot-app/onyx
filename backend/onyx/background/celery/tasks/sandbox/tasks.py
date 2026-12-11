@@ -50,6 +50,9 @@ HARNESS_RETENTION_PURGE_BATCH_SIZE = 100
 HARNESS_IDLE_STOP_EXPIRES_SECONDS = 5 * 60
 # Under the 15 minute beat interval of the archive cleanup.
 ARCHIVE_CLEANUP_DEADLINE_SECONDS = 10 * 60
+# The archive deletes stop at this point, so the browser profile expiry
+# always gets the rest of the run.
+ARCHIVE_DELETE_DEADLINE_SECONDS = ARCHIVE_CLEANUP_DEADLINE_SECONDS // 2
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -87,9 +90,11 @@ def clean_up_sandbox_archives_task(
     """Delete the session archives whose cleanup rows are due, then clear
     the browser profiles past their TTL. On the `sandbox` queue: a profile
     clear on a running VM needs the host agent client certificates."""
-    deadline = time.monotonic() + ARCHIVE_CLEANUP_DEADLINE_SECONDS
-    delete_due_archives(deadline)
-    purge_expired_browser_profiles(SANDBOX_BROWSER_PROFILE_TTL_DAYS, deadline)
+    start = time.monotonic()
+    delete_due_archives(start + ARCHIVE_DELETE_DEADLINE_SECONDS)
+    purge_expired_browser_profiles(
+        SANDBOX_BROWSER_PROFILE_TTL_DAYS, start + ARCHIVE_CLEANUP_DEADLINE_SECONDS
+    )
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]

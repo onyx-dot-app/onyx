@@ -9,6 +9,7 @@ import hashlib
 import io
 import time
 from collections.abc import Generator
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -406,3 +407,27 @@ def test_a_delete_that_keeps_failing_does_not_block_later_rows(
         )
         db_session.commit()
         store.delete_file(stuck, error_on_missing=False)
+
+
+def test_archive_deletes_leave_time_for_the_profile_expiry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [0.0]
+    purge_budgets: list[float] = []
+
+    def delete_until(deadline: float) -> None:
+        # Many due rows: the deletes use their whole budget.
+        clock[0] = deadline
+
+    def purge(_ttl_days: int, deadline: float) -> None:
+        purge_budgets.append(deadline - clock[0])
+
+    monkeypatch.setattr(
+        sandbox_tasks, "time", SimpleNamespace(monotonic=lambda: clock[0])
+    )
+    monkeypatch.setattr(sandbox_tasks, "delete_due_archives", delete_until)
+    monkeypatch.setattr(sandbox_tasks, "purge_expired_browser_profiles", purge)
+
+    _run_cleanup_task()
+
+    assert purge_budgets and purge_budgets[0] > 0
