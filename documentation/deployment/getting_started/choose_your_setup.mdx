@@ -31,9 +31,9 @@ on every platform.
 
 All three runtimes send sandbox egress through the sandbox proxy,
 which applies the same policies and credential injection.
-Sandbox commands run as UID 1000 with no capabilities and the `RuntimeDefault` seccomp profile.
-Onyx Lite has no chat sandbox pods (the chart renders them only with `vectorDB.enabled: true`). On Kubernetes,
-put sandbox pods on a dedicated node pool (`harnessSandbox.nodeSelector`) for more separation.
+Each chat's commands run as their own user with no capabilities and the `RuntimeDefault` seccomp profile.
+Sandbox saves are encrypted. Onyx Lite has no chat sandbox pods (the chart renders them only with `vectorDB.enabled:
+true`). On Kubernetes, put sandbox pods on a dedicated node pool (`harnessSandbox.nodeSelector`) for more separation.
 
 ## Check for KVM
 
@@ -107,10 +107,11 @@ New sandboxes then start on Firecracker. Running sandbox pods keep running until
 ## Docker Compose
 
 Onyx does not run Firecracker on Docker Compose, also on a host with KVM.
-Chat sandboxes on Docker Compose are Docker containers, and they are off by default. To turn them on,
-run `onyx-cli deploy install --include-sandbox`, or add the `docker-compose.sandbox.yml` overlay.
-This mounts the Docker socket on the API server, the background worker, and the sandbox proxy.
-Use it only on a host that you control. See [Chat sandboxes](/deployment/local/docker#chat-sandboxes).
+Chat sandboxes on Docker Compose are Docker containers, and they are off by default.
+They need Docker Engine 26 or later. To turn them on, run `onyx-cli deploy install --include-sandbox`,
+or add the `docker-compose.sandbox.yml` overlay. This mounts the Docker socket on the API server, the background worker,
+and the sandbox proxy. Use it only on a host that you control.
+See [Chat sandboxes](/deployment/local/docker#chat-sandboxes).
 
 To use Firecracker on one Linux host with KVM, install single-node Kubernetes (for example k3s)
 and follow [Firecracker on bare-metal Kubernetes](/deployment/kubernetes/craft-firecracker-bare-metal).

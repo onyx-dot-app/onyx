@@ -149,7 +149,7 @@ def overlay_harness_pod(
             name=_DAEMON_FILES_VOLUME,
             secret=client.V1SecretVolumeSource(
                 secret_name=daemon_secret_name(pod_name),
-                default_mode=0o440,
+                default_mode=0o400,
                 items=[
                     client.V1KeyToPath(key=name, path=name)
                     for name in (

@@ -158,7 +158,6 @@ def namespace(core_api: client.CoreV1Api) -> Generator[str, None, None]:
                         security_context=client.V1PodSecurityContext(
                             run_as_non_root=True,
                             run_as_user=1000,
-                            fs_group=1000,
                             seccomp_profile=client.V1SeccompProfile(
                                 type="RuntimeDefault"
                             ),
@@ -168,9 +167,16 @@ def namespace(core_api: client.CoreV1Api) -> Generator[str, None, None]:
                                 name="sandbox",
                                 image=_IMAGE,
                                 image_pull_policy="Never",
+                                # As the chart's harness PodTemplate.
                                 security_context=client.V1SecurityContext(
+                                    run_as_non_root=False,
+                                    run_as_user=0,
+                                    run_as_group=0,
                                     allow_privilege_escalation=False,
-                                    capabilities=client.V1Capabilities(drop=["ALL"]),
+                                    capabilities=client.V1Capabilities(
+                                        drop=["ALL"],
+                                        add="SETUID SETGID CHOWN DAC_OVERRIDE FOWNER FSETID KILL".split(),
+                                    ),
                                 ),
                             )
                         ],
@@ -222,8 +228,17 @@ def test_a_pod_sandbox_runs_saves_stops_and_restores(
     try:
         ran = collect_exec_result(sandbox.exec_command(ref, "id -u; echo pod"))
         assert ran.exit_code == 0
-        assert ran.head.split() == ["1000", "pod"]
+        assert ran.head.split() == ["20000", "pod"]
         sandbox.write_file(ref, "kept.txt", b"from the pod")
+        other = ref.model_copy(update={"session_id": uuid4()})
+        probe = collect_exec_result(
+            sandbox.exec_command(
+                other,
+                f"id -u; cat /home/onyx/workspaces/{ref.session_id}/kept.txt 2>/dev/null;"
+                " stat -L -c %a:%U:%G /run/craft-fc/daemon/key",
+            )
+        )
+        assert probe.head.split() == ["20001", "400:root:root"]
         record = get_container_record(tenant_cache, ref.sandbox_id)
         assert record is not None
 

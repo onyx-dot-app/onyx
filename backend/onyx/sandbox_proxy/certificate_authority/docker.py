@@ -1,11 +1,8 @@
 """Docker-compose implementation of the CA persistence layer.
 
 A shared compose-named volume is the source of truth: the proxy mounts it
-read-write so it can persist on cold start; every sandbox container mounts it
-read-only so ``firewall-init.sh`` can install ``ca.crt`` into the trust store.
-That mount also makes ``ca.key`` present in Docker sandbox filesystems; the
-key is protected by ``0600`` root ownership, and the sandbox agent runs as
-UID 1000 after ``firewall-init.sh`` finishes.
+read-write so it can persist on cold start; every sandbox container mounts
+only ``ca.crt`` from it, read-only, so ``firewall-init.sh`` can install it.
 
 Concurrent-persist arbitration: the shipped compose deployment runs exactly one
 ``sandbox-proxy`` replica, so the cold-start race is not a routine concern in

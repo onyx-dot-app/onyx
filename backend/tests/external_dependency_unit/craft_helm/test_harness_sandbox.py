@@ -179,7 +179,22 @@ def test_pod_shape_shares_the_proxy_ca() -> None:
     assert env["HTTPS_PROXY"] == "http://sandbox-proxy:8080"
     assert spec["securityContext"]["runAsNonRoot"] is True
     assert spec["automountServiceAccountToken"] is False
-    assert sandbox["securityContext"]["capabilities"] == {"drop": ["ALL"]}
+    assert "fsGroup" not in spec["securityContext"]
+    # A root daemon that runs each chat as its own user.
+    assert sandbox["securityContext"]["runAsUser"] == 0
+    assert sandbox["securityContext"]["allowPrivilegeEscalation"] is False
+    assert sandbox["securityContext"]["capabilities"] == {
+        "drop": ["ALL"],
+        "add": [
+            "SETUID",
+            "SETGID",
+            "CHOWN",
+            "DAC_OVERRIDE",
+            "FOWNER",
+            "FSETID",
+            "KILL",
+        ],
+    }
 
 
 def test_lockdown_off_drops_net_admin() -> None:

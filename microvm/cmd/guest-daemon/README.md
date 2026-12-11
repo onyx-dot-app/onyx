@@ -77,11 +77,11 @@ and the reverse.
 | Start | `sandbox-entrypoint --listen tcp:0.0.0.0:<port> --key-file <f> --tls-cert <f> --tls-key <f>` (the image entrypoint adds `--container`) |
 | Listener | `tcp:` only with `--tls-cert`, `--tls-key` (PEM) and `--key-file`, else the daemon does not start. TLS 1.3, server certificate only. The client pins that certificate. `--tls-*` with any other listener is an error |
 | Key | `--key-file` sets the key at start (white space around it is dropped). `SetKey` with another key fails with `KEY_ALREADY_SET`, so no caller on the network can set a key first. A `--state-file` that holds another key is an error |
-| User | The daemon runs as root with only `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID` and `CAP_KILL`, and with no new privileges. As in a VM, each session runs as its own user and the browser runs as `onyx-browser` (see Session users). Commands with no session run as UID 1000. The key and TLS files belong to root, so no command can read them |
+| User | Root with 7 capabilities (`SETUID`, `SETGID`, `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`) and no new privileges. As in a VM, each session runs as its own user (see Session users). The key and TLS files are root's |
 | Supervisor | The container runtime (`restartPolicy`). `tini` is PID 1 and reaps the children that commands leave; the daemon waits only for its own. A daemon restart is a container restart: the records go, and calls on old executions get `EXECUTION_NOT_FOUND` |
 | Init | Skips the clock and entropy (the container shares the host's), so it needs no `CAP_SYS_TIME`. It still checks `host_time` and `entropy`, so one client serves VMs and containers. `clock_step` is 0 and `entropy_credited` false |
-| Egress | `firewall-init` installs the proxy CA and the iptables lockdown first: a Kubernetes init container, or the Docker entrypoint, which then removes every other capability from the bounding set with `setpriv` |
-| Files | Sessions in `/home/onyx/workspaces` and homes in `/home/onyx/homes` (root, mode 0711), skills in `/var/lib/onyx/skills`. Put the key and TLS files in `/run/craft-fc/daemon/` (read-only, root's): file calls with no session refuse `/run/craft-fc` |
+| Egress | `firewall-init` installs the proxy CA and the iptables lockdown first: a Kubernetes init container, or the Docker entrypoint, which then drops `NET_ADMIN` and `SETPCAP` with `setpriv` |
+| Files | Sessions in `/home/onyx/workspaces`, skills in `/var/lib/onyx/skills`. Put the key and TLS files in `/run/craft-fc/daemon/` (read-only): file calls with no session refuse `/run/craft-fc` |
 
 `--container` changes these defaults (a flag on the command line still wins): `--attach-cmd`,
 `--relay-pidfile`, `--grow-fs`, `--managed-mounts`, `--ca-bundle` (the CA install), `--cgroup-root`,
@@ -94,7 +94,7 @@ Gaps against a VM:
   contain it. Under gVisor a writable cgroupfs can exist: set `--cgroup-root` there.
 - The daemon does not install the proxy CA (`--ca-bundle` is empty). `firewall-init` adds it to the
   system bundle, and the image entrypoint adds `SANDBOX_PROXY_CA_BUNDLE_SRC` (default
-  `/sandbox-ca/ca.crt`) to the NSS database of the browser user when that file is readable.
+  `/sandbox-ca/ca.crt`) to the browser user's NSS database when that file is readable.
 
 Check: `deployment/craft-runtime/check-container.sh <image>` (Go tests in `internal/guestd/containertest`, build tag `container`).
 

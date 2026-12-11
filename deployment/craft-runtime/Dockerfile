@@ -138,11 +138,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
 
 # One sandbox per container (no KVM): the runtime plus the guest daemon,
 # firewall-init.sh (proxy CA + iptables egress lockdown), iptables and
-# setpriv (util-linux). The daemon and commands run as the sandbox user.
-# The programs and /workspace are root's: a Docker restart runs
-# firewall-init as root again, and it changes the owner of
-# /workspace/sessions, so the sandbox user must not be able to replace
-# either. tini is PID 1 and reaps the children that commands leave.
+# setpriv (util-linux). As in a VM, the root daemon runs each chat as its own
+# user and the browser as onyx-browser (900). tini is PID 1 and reaps the
+# children that commands leave.
 FROM runtime AS container
 LABEL org.opencontainers.image.title="Craft Runtime (container)"
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -155,9 +153,15 @@ RUN chown root:root /usr/local/bin/guest-daemon /usr/local/bin/firewall-init /us
     chmod 0755 /usr/local/bin/guest-daemon /usr/local/bin/firewall-init /usr/local/bin/sandbox-entrypoint && \
     chown root:root /workspace && chmod 0755 /workspace && \
     install -d -m 0755 -o root -g root /var/lib/onyx && \
-    install -d -m 0755 -o sandbox -g sandbox /var/lib/onyx/skills /home/onyx /home/onyx/workspaces && \
+    install -d -m 0755 -o root -g root /var/lib/onyx/skills && \
+    install -d -m 0711 -o root -g root /home/onyx /home/onyx/workspaces /home/onyx/homes && \
     install -d -m 0755 -o root -g root /etc/ssl/sandbox && \
+    groupadd --system --gid 900 onyx-browser && \
+    useradd --system --uid 900 --gid 900 --no-log-init --create-home --home-dir /home/onyx-browser \
+        --shell /usr/sbin/nologin onyx-browser && \
+    chmod 0700 /home/onyx-browser && \
+    install -d -m 0700 -o onyx-browser -g onyx-browser /home/onyx-browser/.pki /home/onyx-browser/.pki/nssdb && \
     command -v iptables ip6tables setpriv getent update-ca-certificates tini >/dev/null
-USER 1000:1000
+USER 0:0
 ENTRYPOINT ["/usr/local/bin/sandbox-entrypoint"]
 CMD []

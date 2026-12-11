@@ -60,8 +60,6 @@ template:
       runAsNonRoot: true
       runAsUser: 1000
       runAsGroup: 1000
-      # The daemon Secret files are root's, readable by this group.
-      fsGroup: 1000
       seccompProfile:
         type: RuntimeDefault
     initContainers:
@@ -109,12 +107,17 @@ template:
           - { name: skills, mountPath: /var/lib/onyx/skills }
           # Chrome needs more shared memory than the runtime default.
           - { name: dshm, mountPath: /dev/shm }
+        # A root daemon that runs each chat as its own user.
         securityContext:
+          runAsNonRoot: false
+          runAsUser: 0
+          runAsGroup: 0
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: false
           privileged: false
           capabilities:
             drop: ["ALL"]
+            add: ["SETUID", "SETGID", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL"]
     volumes:
       - name: tmp
         emptyDir: { sizeLimit: {{ $volumes.tmpSizeLimit | default "5Gi" }} }

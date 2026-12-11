@@ -45,8 +45,7 @@ The Python environment is `/opt/onyx/python`, on `PATH`.
 Lucide and Tabler SVGs and license files are under `/opt/onyx/assets/icons/`.
 Their npm packages do not ship in the final image.
 New harness skill scripts must read these asset paths directly.
-In the container image, the `sandbox` user, UID 1000, supplies the browser home and Chromium NSS database.
-In a VM, the rootfs converter adds the `onyx-browser` user (UID and GID 900, home `/home/onyx-browser`, mode 0700): the browser service and Chrome run as that user, apart from the commands.
+In the container image and in a VM, the `onyx-browser` user (UID and GID 900, home `/home/onyx-browser`, mode 0700): the browser service and Chrome run as that user, apart from the commands.
 Agent commands run as root. The default container command is Bash.
 
 ## Container image (no KVM)
@@ -58,15 +57,14 @@ It is the runtime image plus these parts, all owned by root:
 | Path | Part |
 |---|---|
 | `/usr/local/bin/guest-daemon` | The guest daemon, built from `microvm/cmd/guest-daemon` |
-| `/usr/local/bin/sandbox-entrypoint` | The image entrypoint: makes `/tmp/onyx`, adds the proxy CA (`SANDBOX_PROXY_CA_BUNDLE_SRC`, default `/sandbox-ca/ca.crt`, when readable) to the sandbox user's NSS database for Chrome, then runs `guest-daemon --container` with its arguments under `tini` (PID 1, reaps orphaned command children). It refuses to run as root |
+| `/usr/local/bin/sandbox-entrypoint` | The image entrypoint (root only): fixes the owner and mode of the session, skills and `/tmp` directories, adds the proxy CA (`SANDBOX_PROXY_CA_BUNDLE_SRC`, default `/sandbox-ca/ca.crt`, when readable) to the `onyx-browser` NSS database for Chrome, then runs `guest-daemon --container` with its arguments under `tini` (PID 1, reaps orphaned command children) |
 | `/usr/local/bin/firewall-init` | The sandbox image's `firewall-init.sh`: installs the proxy CA and the iptables egress lockdown |
 | `iptables`, `setpriv` | For `firewall-init` (`util-linux` gives `setpriv`) |
 | `tini` | PID 1 |
 
-The image user is the `sandbox` user, UID 1000. The daemon and commands run as that user.
-The image makes `/home/onyx/workspaces` (sessions) and `/var/lib/onyx/skills` (`InstallSkill`), owned by the sandbox user.
-`/workspace` is root's in this target: a Docker restart runs `firewall-init` as root again, and it changes
-the owner of `/workspace/sessions`. So the sandbox user must not be able to replace that entry.
+The daemon runs as root with 7 capabilities and runs each chat session as its own user, as in a VM.
+Chrome runs with `--no-sandbox` here (no user namespaces), so a renderer exploit runs as `onyx-browser`.
+The session, homes and skills directories and the programs are root's.
 The daemon contract for containers is in `microvm/cmd/guest-daemon/README.md`.
 
 Build and check it from the repository root. The check needs Docker, OpenSSL and Go:
@@ -77,9 +75,10 @@ bash deployment/craft-runtime/check-container.sh onyxdotapp/craft-runtime:dev-co
 ```
 
 The check starts the daemon two times and calls it over TLS (`microvm/internal/guestd/containertest`):
-as UID 1000 with no capabilities (the pod shape), and through `firewall-init` in entrypoint mode
+as root with the daemon capabilities (the pod shape), and through `firewall-init` in entrypoint-root mode
 (the Docker shape). Each case checks Init, a command, a file write, a skill install, the root-owned
-programs, and that PID 1 reaps orphaned children. A server next to the sandboxes checks egress: the pod
+programs, that PID 1 reaps orphaned children, and that one chat cannot reach another chat's files.
+A server next to the sandboxes checks egress: the pod
 case reaches it, and the lockdown in the Docker case rejects it. The image workflows run this check before they publish.
 Set `CHECK_CONTAINER_RUNTIME` (for example `runsc`) to run the sandbox containers on another OCI runtime.
 
@@ -218,7 +217,7 @@ The rootfs converter makes the mount points and the skills folder owned by root,
 This image does not install skill bundles.
 
 The rootfs converter owns scratch overlays for `/etc`, `/home`, `/root`, `/opt`, `/srv`, `/usr`, `/var`, and `/workspace`.
-The template boot makes `/tmp/onyx` and `/tmp/onyx/tool-results` (root, mode 0711) and `/tmp/onyx/renders` (root, mode 1733) on the `/tmp` tmpfs; the template snapshot keeps them. The guest daemon gives `tool-results/<session_id>` to the user of that session. The container image keeps the old layout: one user owns all of `/tmp/onyx`.
+The template boot makes `/tmp/onyx` and `/tmp/onyx/tool-results` (root, mode 0711) and `/tmp/onyx/renders` (root, mode 1733) on the `/tmp` tmpfs; the template snapshot keeps them. The guest daemon gives `tool-results/<session_id>` to the user of that session. The container entrypoint makes the same layout.
 It makes the `onyx-browser` user's empty NSS database. The guest daemon adds the proxy CA to it at `Init`.
 Browser management and file/session APIs are separate guest-daemon features; this image does not implement them.
 The browser service (`/opt/onyx/browser-service`) launches Chrome with Playwright over a pipe, so Chrome opens no DevTools port. In a VM, Chrome runs with its sandbox. In a container, the daemon adds `--no-sandbox`, because a container has no user namespaces.

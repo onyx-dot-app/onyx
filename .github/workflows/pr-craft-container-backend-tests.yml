@@ -322,7 +322,7 @@ jobs:
           set -o pipefail
           printf '%s\n' "FROM ${SANDBOX_HARNESS_TEST_IMAGE}" "USER 0" \
             "RUN update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy" \
-            "USER 1000:1000" | docker buildx build --builder default -t "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" -
+            | docker buildx build --builder default -t "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" -
           bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" 2>&1 | tee "${RUNNER_TEMP}/check-legacy.log"
       - name: iptables probe under runsc
         continue-on-error: true

@@ -1,10 +1,10 @@
 """Harness sandboxes as Docker containers (Compose, `SANDBOX_BACKEND=docker`).
 
 The container joins the sandbox bridge (`onyx_craft_sandbox`). Its
-entrypoint is `firewall-init` (entrypoint mode): it installs the proxy CA
-and the iptables lockdown as root, then drops to UID 1000 with no
-capabilities and starts `sandbox-entrypoint` (the guest daemon). The
-daemon's key and TLS files go into the created container before it starts.
+entrypoint is `firewall-init` (entrypoint-root mode): it installs the proxy
+CA and the iptables lockdown, then starts `sandbox-entrypoint` as root with
+only the daemon capabilities. The daemon's key and TLS files go into the
+created container before it starts.
 The api_server dials `<name>:<port>` on the bridge, or, with
 `publish_daemon_port` (host-run dev and tests), a port on 127.0.0.1.
 """
@@ -70,14 +70,15 @@ logger = setup_logger()
 
 _ENTRYPOINT = "/usr/local/bin/firewall-init"
 _DAEMON_ENTRYPOINT = "/usr/local/bin/sandbox-entrypoint"
-# firewall-init: NET_ADMIN for iptables, SETPCAP for the bounding-set drop,
-# SETUID/SETGID for setpriv, CHOWN for its mount-point repair. All leave the
-# bounding set before the daemon starts.
-_INIT_CAPABILITIES = ["NET_ADMIN", "SETPCAP", "SETUID", "SETGID", "CHOWN"]
+# Volume subpaths (Docker Engine 26): an older engine refuses this version
+# instead of mounting the whole CA volume, key included.
+DOCKER_API_VERSION = "1.45"
+# firewall-init drops NET_ADMIN and SETPCAP; the daemon, which runs each chat
+# as its own user, keeps the rest.
+_CAPABILITIES = "NET_ADMIN SETPCAP SETUID SETGID CHOWN DAC_OVERRIDE FOWNER FSETID KILL"
 _TMPFS_OPTIONS = "rw,nosuid,nodev,size=5g,mode=1777"
 # Chrome needs more shared memory than Docker's 64 MiB.
 _SHM_SIZE = "1g"
-_SANDBOX_UID = 1000
 # Docker states that never serve again (a restarting container may).
 _FAILED_STATES = frozenset({"exited", "dead", "removing"})
 _POLL_SECONDS = 0.25
@@ -94,8 +95,8 @@ def _started_at(state: dict[str, Any]) -> datetime | None:
 
 
 def _daemon_files_tar(credentials: DaemonCredentials) -> bytes:
-    """The daemon's files under DAEMON_FILES_DIR: the directory is root's,
-    the key and the TLS key are readable by the sandbox user only."""
+    """The daemon's files under DAEMON_FILES_DIR, all root's: the key and
+    the TLS key are readable by root only."""
     buffer = io.BytesIO()
     root = DAEMON_FILES_DIR.lstrip("/")
     with tarfile.open(fileobj=buffer, mode="w") as tar:
@@ -118,7 +119,6 @@ def _daemon_files_tar(credentials: DaemonCredentials) -> bytes:
             info = tarfile.TarInfo(f"{root}/{name}")
             info.size = len(raw)
             info.mode = mode
-            info.uid = info.gid = _SANDBOX_UID
             tar.addfile(info, io.BytesIO(raw))
     return buffer.getvalue()
 
@@ -157,16 +157,27 @@ def build_harness_container_kwargs(
         "entrypoint": [_ENTRYPOINT],
         "command": [_DAEMON_ENTRYPOINT, *daemon_args(daemon_port)],
         "labels": labels,
-        # firewall-init starts as root and drops to UID 1000 itself.
         "user": "0:0",
         "cap_drop": ["ALL"],
-        "cap_add": list(_INIT_CAPABILITIES),
+        "cap_add": _CAPABILITIES.split(),
         "security_opt": ["no-new-privileges:true"],
         "privileged": False,
         "read_only": False,
         "network": network,
-        "environment": proxy_env_vars(sandbox_proxy_host=proxy_host),
-        "volumes": {proxy_ca_volume: {"bind": PROXY_CA_SOURCE_DIR, "mode": "ro"}},
+        "environment": {
+            **proxy_env_vars(sandbox_proxy_host=proxy_host),
+            "SANDBOX_PROXY_BOOTSTRAP_MODE": "entrypoint-root",
+        },
+        # Only the certificate: the root daemon must not read the CA key.
+        "mounts": [
+            {
+                "Type": "volume",
+                "Source": proxy_ca_volume,
+                "Target": f"{PROXY_CA_SOURCE_DIR}/ca.crt",
+                "ReadOnly": True,
+                "VolumeOptions": {"Subpath": "ca.crt"},
+            }
+        ],
         "tmpfs": {"/tmp": _TMPFS_OPTIONS},  # noqa: S108 - the sandbox's /tmp.
         "shm_size": _SHM_SIZE,
         "mem_limit": memory_limit,
@@ -203,7 +214,7 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
                 "the egress proxy is their only way out."
             )
         self._docker = docker_client or DockerClient(
-            base_url=f"unix://{SANDBOX_DOCKER_SOCKET}"
+            base_url=f"unix://{SANDBOX_DOCKER_SOCKET}", version=DOCKER_API_VERSION
         )
         self._cleanup_docker = self._docker
         self._image = image
