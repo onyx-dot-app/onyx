@@ -35,6 +35,7 @@ def _seed_tenant(admin: DATestUser, contents: set[str]) -> None:
         )
         for content in sorted(contents)
     ]
+    DocumentManager.wait_until_searchable(sorted(contents), admin)
 
 
 def setup_test_tenants(reset_multitenant: None) -> dict[str, Any]:  # noqa: ARG001
