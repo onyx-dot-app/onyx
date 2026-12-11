@@ -363,6 +363,22 @@ describe("stepRequestState", () => {
     ).toBeNull();
   });
 
+  it("keeps a command running when one of its app requests does not pass", () => {
+    const appRequest = (approvalId: string): Packet => {
+      const packet = request(approvalId);
+      return {
+        ...packet,
+        obj: { ...packet.obj, expires_at: "2026-12-11T00:00:00Z" },
+      } as Packet;
+    };
+    expect(stepState([appRequest("a")])).toEqual({
+      kind: "waiting",
+      awaits: "approval",
+    });
+    expect(stepState([appRequest("a"), resolved("a", "rejected")])).toBeNull();
+    expect(stepState([appRequest("a"), resolved("a", "disabled")])).toBeNull();
+  });
+
   it("leaves a background agent's request off the call that started the agent", () => {
     expect(stepState([request("a", "Researcher")])).toBeNull();
     expect(

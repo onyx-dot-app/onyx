@@ -29,7 +29,7 @@ export interface ApprovalCardProps {
    *  Defaults to Onyx. */
   requester?: string;
   /** The header's title. Defaults to "{requester} wants to run {headline}". */
-  title?: string;
+  title?: string | RichStr;
   /** A second header line that stays visible while the card is collapsed. */
   subtitle?: string | RichStr;
   /**

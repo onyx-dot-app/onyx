@@ -350,10 +350,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     // The calls ask at the same time, so either can arrive first, and the
     // card on screen stays when the other arrives.
     const second = `second-${nonce}`;
-    const shown =
-      (await card.card.getByText(second, { exact: true }).count()) > 0
-        ? second
-        : nonce;
+    const shown = (await card.shownArgument([second, nonce])) ?? nonce;
     const other = shown === nonce ? second : nonce;
     await card.expectArgument(shown);
 

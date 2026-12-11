@@ -234,6 +234,7 @@ export function toolRequestState(
  * What a step shows of the requests that its call made: what the call waits
  * for, or why it did not run. A background agent's request belongs to the
  * agent, not to the call that started it, so it does not show on the step.
+ * A command's app request only answers that request: the command runs on.
  */
 export type StepRequestState =
   | { kind: "waiting"; awaits: "approval" | "answer" }
@@ -253,7 +254,10 @@ export function stepRequestState(
         kind: "waiting",
         awaits: entry.kind === "approval" ? "approval" : "answer",
       };
-    if (state?.kind === "ended" && state.notRun !== null)
+    // Only a command's app request has a deadline.
+    const commandRequest =
+      entry.kind === "approval" && entry.request.expires_at != null;
+    if (state?.kind === "ended" && state.notRun !== null && !commandRequest)
       notRun ??= state.notRun;
   }
   return notRun === null ? null : { kind: "notRun", reason: notRun };

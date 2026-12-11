@@ -53,6 +53,14 @@ export class ToolApprovalCard {
     });
   }
 
+  /** Which of the given arguments the card on screen shows. */
+  async shownArgument(values: readonly string[]): Promise<string | undefined> {
+    for (const value of values)
+      if ((await this.card.getByText(value, { exact: true }).count()) > 0)
+        return value;
+    return undefined;
+  }
+
   /** The waiting card names the agent that asks. */
   async expectAgentRequest(agent: string, toolName: string): Promise<void> {
     const escape = (value: string) =>
