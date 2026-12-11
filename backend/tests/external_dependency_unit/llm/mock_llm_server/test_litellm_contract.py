@@ -1,6 +1,7 @@
 """Drives the mock LLM server with a real openai_compatible LitellmLLM, the way
 the api_server calls it in integration tests."""
 
+import base64
 import json
 from typing import Any
 from unittest.mock import patch
@@ -12,6 +13,10 @@ import pytest
 from onyx.agents.models import PreparedStep, RunHooks
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import AgentTool, ToolInvocation
+from onyx.image_gen.factory import get_image_generation_provider
+from onyx.image_gen.generation import generate_images_with_provider
+from onyx.image_gen.interfaces import ImageGenerationProviderCredentials, ImageShape
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_request import ChatCompletionMessage, SystemMessage, UserMessage
 from onyx.llm.model_response import ModelResponseStream
@@ -514,3 +519,22 @@ def test_recovered_forbidden_call_returns_error_without_execution(
     finally:
         run.cancel()
         assert run.wait_for_idle(10)
+
+
+def test_image_generation_returns_one_image_for_each_request(
+    script: MockLLMScript,
+) -> None:
+    credentials = ImageGenerationProviderCredentials(
+        api_key="sk-mock-llm-server", api_base=script.api_base
+    )
+    provider = get_image_generation_provider(
+        LlmProviderNames.OPENAI_COMPATIBLE, credentials
+    )
+
+    images = generate_images_with_provider(
+        provider, "mock-image-model", credentials, "A boat", ImageShape.SQUARE
+    )
+
+    assert len(images) == 1
+    assert base64.b64decode(images[0].b64_data).startswith(b"\x89PNG")
+    assert images[0].revised_prompt == "A boat"
