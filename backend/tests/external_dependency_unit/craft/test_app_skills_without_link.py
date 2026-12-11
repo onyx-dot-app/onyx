@@ -9,6 +9,7 @@ give it."""
 from __future__ import annotations
 
 from collections.abc import Generator
+from uuid import UUID
 
 import pytest
 from sqlalchemy import select, update
@@ -16,7 +17,10 @@ from sqlalchemy.orm import Session
 
 from onyx.db.app_skill import built_in_app_skills
 from onyx.db.enums import ExternalAppType
-from onyx.db.external_app import delete_external_app__no_commit
+from onyx.db.external_app import (
+    delete_external_app__no_commit,
+    require_only_built_in_app_of_its_type,
+)
 from onyx.db.models import (
     ExternalApp,
     Plugin,
@@ -36,14 +40,13 @@ from onyx.db.skill import (
 )
 from onyx.db.skill_limit import skill_usage_by_user
 from onyx.server.features.skill.response_helpers import skills_list_response_for_user
-from onyx.skills.built_in import EXTERNAL_APP_BUILT_IN_SKILL_IDS
+from onyx.skills.built_in import BUILT_IN_SKILLS, EXTERNAL_APP_BUILT_IN_SKILL_IDS
 from onyx.skills.models import SkillUsage
 from tests.external_dependency_unit.craft.db_helpers import (
     give_app_to_user,
     make_external_app,
     make_skill,
     make_user,
-    reset_built_in_skill_row,
 )
 
 _AUTH_TEMPLATE = {"Authorization": "Bearer {token}"}
@@ -112,7 +115,7 @@ def test_built_in_app_skill_follows_the_integration_the_user_has_on(
     no_plugin = make_user(session)
     admin = make_user(session, is_admin=True)
     slack_id = EXTERNAL_APP_BUILT_IN_SKILL_IDS[ExternalAppType.SLACK]
-    built_in = reset_built_in_skill_row(session, built_in_skill_id=slack_id)
+    built_in = BUILT_IN_SKILLS[slack_id]
     app = make_external_app(
         session, app_type=ExternalAppType.SLACK, auth_template=_AUTH_TEMPLATE
     )
@@ -160,7 +163,6 @@ def test_a_skill_plugin_that_holds_the_app_gives_no_built_in_skill(
     integration of the app, gets the custom skill and not the built-in one."""
     user = make_user(session)
     slack_id = EXTERNAL_APP_BUILT_IN_SKILL_IDS[ExternalAppType.SLACK]
-    reset_built_in_skill_row(session, built_in_skill_id=slack_id)
     custom = make_skill(session, is_public=True)
     make_external_app(
         session,
@@ -212,17 +214,23 @@ def test_app_delete_keeps_custom_skill_plugins(session: Session) -> None:
     }
 
 
-def test_app_delete_removes_the_built_in_row(session: Session) -> None:
+def test_a_built_in_app_writes_no_skill_row(session: Session) -> None:
+    """A release before this one made a row for the app's skill and deleted it
+    with the app. The rows of that release stay as they are."""
     app_type = _free_built_in_app_type(session)
     built_in_skill_id = EXTERNAL_APP_BUILT_IN_SKILL_IDS[app_type]
-    reset_built_in_skill_row(session, built_in_skill_id=built_in_skill_id)
+
+    def rows() -> set[UUID]:
+        return set(
+            session.scalars(
+                select(Skill.id).where(Skill.built_in_skill_id == built_in_skill_id)
+            )
+        )
+
+    before = rows()
     app = make_external_app(session, app_type=app_type, auth_template={})
+    require_only_built_in_app_of_its_type(session, app)
+    assert rows() == before
 
     delete_external_app__no_commit(session, app.id)
-
-    assert (
-        session.scalar(
-            select(Skill.id).where(Skill.built_in_skill_id == built_in_skill_id)
-        )
-        is None
-    )
+    assert rows() == before

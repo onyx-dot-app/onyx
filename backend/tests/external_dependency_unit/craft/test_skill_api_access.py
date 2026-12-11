@@ -21,7 +21,7 @@ from onyx.db.enums import (
     SkillAccessLevel,
     SkillSharePermission,
 )
-from onyx.db.models import PluginVersion, Skill, User, UserPluginPreference
+from onyx.db.models import PluginVersion, User, UserPluginPreference
 from onyx.db.skill import (
     set_skill_enabled_for_user,
     set_skill_installation_policy,
@@ -568,15 +568,13 @@ def test_sharing_policy_is_unchanged_when_missing_and_default_when_null() -> Non
     )
 
 
-def test_built_in_skill_response_reports_available_policy() -> None:
-    built_in_skill_id = next(iter(BUILT_IN_SKILLS))
-    skill = Skill(
-        id=uuid4(),
-        name=built_in_skill_id,
-        description="A built-in skill",
-        built_in_skill_id=built_in_skill_id,
+def test_built_in_skill_response_reports_available_policy(
+    db_session: Session,
+) -> None:
+    definition = next(iter(BUILT_IN_SKILLS.values()))
+    response = SkillResponse.from_builtin(
+        definition, db_session, enabled=True, can_toggle=True
     )
-    response = SkillResponse.from_builtin(skill, enabled=True, can_toggle=True)
     assert response.installation_policy == PluginInstallationPolicy.AVAILABLE
 
 

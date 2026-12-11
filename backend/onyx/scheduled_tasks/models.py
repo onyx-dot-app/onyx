@@ -176,8 +176,8 @@ class ApprovalIntegration(BaseModel):
 
 
 class ApprovalSkill(BaseModel):
-    """A skill as the Customize page names it: a built-in by its Skill row
-    id, a custom skill by its plugin id."""
+    """A skill as the Customize page names it: a built-in by its id, a custom
+    skill by its plugin id."""
 
     id: UUID
     source: Literal["builtin", "custom"]

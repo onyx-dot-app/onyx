@@ -12,7 +12,7 @@ from onyx.auth.permissions import (
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.models import Plugin, Skill, User
+from onyx.db.models import Plugin, User
 from onyx.db.plugin import (
     ORGANIZATION_LIBRARY_ID,
     check_sharing_allowed,
@@ -120,6 +120,7 @@ from onyx.server.features.skill.response_helpers import (
     skills_list_response_for_user,
 )
 from onyx.server.settings.store import load_settings
+from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -1402,7 +1403,7 @@ def transfer_current_user_skill_ownership(
     visible = fetch_skill(plugin_id, user=user, db_session=db_session)
     if visible is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-    if isinstance(visible, Skill):
+    if isinstance(visible, BuiltInSkillDefinition):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Skill '{visible.name}' is a built-in and cannot change ownership.",

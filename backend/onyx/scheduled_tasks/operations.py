@@ -359,8 +359,7 @@ def _approval_lists(
         ]
         skills = [
             ApprovalSkill(
-                # A built-in's version is its Skill row; a custom skill is its
-                # plugin.
+                # A built-in's version is its id. A custom skill's is its plugin.
                 id=skill.version_id if skill.plugin_id is None else skill.plugin_id,
                 source="builtin" if skill.plugin_id is None else "custom",
                 name=skill.name,

@@ -5,6 +5,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
     MarketplaceKind,
@@ -12,13 +13,14 @@ from onyx.db.enums import (
     SkillAccessLevel,
     SkillSharePermission,
 )
-from onyx.db.models import Plugin, Skill
+from onyx.db.models import Plugin
 from onyx.db.plugin import PublishAction, VersionReviewStatus
 from onyx.db.plugin_access import PluginAccess
 from onyx.db.skill import SkillSharingChange
 from onyx.db.utils import UNSET
 from onyx.integrations.models import NeedCounts, PluginNeedView
 from onyx.server.models import MinimalUserSnapshot
+from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     PluginHook,
@@ -89,6 +91,8 @@ class SkillResponse(BaseModel):
     integration_ids: list[int] = []
     plugin: PluginDetail | None = None
 
+    is_available: bool | None = None
+    unavailable_reason: str | None = None
     is_valid: bool | None = None
 
     enabled: bool
@@ -140,15 +144,18 @@ class SkillResponse(BaseModel):
     @classmethod
     def from_builtin(
         cls,
-        skill: Skill,
+        definition: BuiltInSkillDefinition,
+        db_session: Session,
         enabled: bool,
         can_toggle: bool,
     ) -> "SkillResponse":
         return cls(
             source="builtin",
-            id=skill.id,
-            name=skill.name,
-            description=skill.description,
+            id=definition.id,
+            name=definition.name,
+            description=definition.description,
+            is_available=definition.is_available(db_session),
+            unavailable_reason=definition.unavailable_reason,
             enabled=enabled,
             can_toggle=can_toggle,
             installation_policy=PluginInstallationPolicy.AVAILABLE,
@@ -267,15 +274,15 @@ class SkillPreviewResponse(BaseModel):
     @classmethod
     def from_builtin(
         cls,
-        skill: Skill,
+        definition: BuiltInSkillDefinition,
         *,
         instructions_markdown: str,
     ) -> "SkillPreviewResponse":
         return cls(
             source="builtin",
-            id=skill.id,
-            name=skill.name,
-            description=skill.description,
+            id=definition.id,
+            name=definition.name,
+            description=definition.description,
             author_email=None,
             instructions_markdown=instructions_markdown,
         )
