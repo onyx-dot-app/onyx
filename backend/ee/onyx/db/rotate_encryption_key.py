@@ -10,8 +10,8 @@ string, so a JSON value keeps its bytes, and `onupdate` timestamps are pinned to
 their current value.
 
 Coverage is physical: every schema present on every shard, which includes the
-template and both copies of a tenant mid-move. Sandbox daemon keys in the tenant
-cache are rewritten the same way. After the template of a shard changes, its
+template and both copies of a tenant mid-move. Sandbox daemon keys and the data
+keys of saved sandbox sessions in the tenant cache are rewritten the same way. After the template of a shard changes, its
 stored snapshot is re-dumped so a tenant cloned later carries the new format.
 
 The run is idempotent and commits per batch, so an interrupted run resumes by
@@ -19,10 +19,12 @@ running again. Two overlapping runs are safe: the swap lets only one rewrite a
 row, and the other counts a conflict.
 """
 
+import base64
 import json
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from enum import Enum
+from functools import partial
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -49,11 +51,16 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import get_session_for_schema_on_shard
 from onyx.db.engine.tenant_utils import get_tenant_ids_by_shard
-from onyx.db.models import Base, EncryptedJson, EncryptedString, Sandbox
+from onyx.db.models import Base, ChatSession, EncryptedJson, EncryptedString, Sandbox
 from onyx.microvm.registry import (
     read_sandbox_daemon_key_ciphertext,
     replace_sandbox_daemon_key_ciphertext,
 )
+from onyx.server.features.sandbox.firecracker.harness_state import (
+    read_session_save_raw,
+    replace_session_save_if,
+)
+from onyx.server.features.sandbox.firecracker.models import SessionSave
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT, TENANT_TEMPLATE_SCHEMA
 
@@ -62,6 +69,7 @@ logger = setup_logger()
 _BATCH_SIZE = 200
 _CONFLICT_PASSES = 3
 SANDBOX_DAEMON_KEY_COLUMN = "cache.sandbox_daemon_key"
+SESSION_SAVE_KEY_COLUMN = "cache.sandbox_session_save_data_key"
 
 
 class RotationMode(str, Enum):
@@ -332,6 +340,41 @@ def rotate_column(
     return ColumnReport(name=encrypted.name, counts=dict(counts))
 
 
+def _rotate_cache_value(
+    keyring: Keyring,
+    ciphertext: bytes,
+    mode: RotationMode,
+    replace: Callable[[bytes], bool],
+) -> ValueOutcome:
+    """One encrypted value in the cache. `replace` swaps in the new ciphertext
+    while the stored record is unchanged and returns False when it changed."""
+    classified = classify_value(
+        keyring, ciphertext, is_json=False, decrypt_current=mode != RotationMode.EXECUTE
+    )
+    if classified.outcome != ValueOutcome.STALE or mode != RotationMode.EXECUTE:
+        return classified.outcome
+    if classified.plaintext is None:
+        raise AssertionError("a stale value carries its plaintext")
+    if replace(encrypt_with_keyring(keyring, classified.plaintext)):
+        return ValueOutcome.CONVERTED
+    return ValueOutcome.CONFLICTED
+
+
+def _ids_in_batches(
+    db_session: Session, column: Any, *where: Any
+) -> Iterator[list[Any]]:
+    last: Any = None
+    while True:
+        stmt = select(column).where(*where).order_by(column).limit(_BATCH_SIZE)
+        if last is not None:
+            stmt = stmt.where(column > last)
+        ids = list(db_session.scalars(stmt))
+        if not ids:
+            return
+        yield ids
+        last = ids[-1]
+
+
 def rotate_sandbox_daemon_keys(
     db_session: Session,
     tenant_cache: CacheBackend,
@@ -341,38 +384,78 @@ def rotate_sandbox_daemon_keys(
     """The guest daemon keys of this tenant's sandboxes, held in the cache with no
     TTL. Sandbox ids come from the table, since the cache cannot be listed."""
     counts: Counter[ValueOutcome] = Counter()
-    last: Any = None
-    while True:
-        stmt = select(Sandbox.id).order_by(Sandbox.id).limit(_BATCH_SIZE)
-        if last is not None:
-            stmt = stmt.where(Sandbox.id > last)
-        sandbox_ids = list(db_session.scalars(stmt))
-        if not sandbox_ids:
-            break
+    for sandbox_ids in _ids_in_batches(db_session, Sandbox.id):
         for sandbox_id in sandbox_ids:
             stored = read_sandbox_daemon_key_ciphertext(tenant_cache, sandbox_id)
             if stored is None:
                 continue
-            classified = classify_value(
-                keyring,
-                stored.ciphertext,
-                is_json=False,
-                decrypt_current=mode != RotationMode.EXECUTE,
-            )
-            if classified.outcome != ValueOutcome.STALE or mode != RotationMode.EXECUTE:
-                counts[classified.outcome] += 1
-                continue
-            if classified.plaintext is None:
-                raise AssertionError("a stale value carries its plaintext")
-            replacement = encrypt_with_keyring(keyring, classified.plaintext)
-            if replace_sandbox_daemon_key_ciphertext(
-                tenant_cache, sandbox_id, stored, replacement
-            ):
-                counts[ValueOutcome.CONVERTED] += 1
-            else:
-                counts[ValueOutcome.CONFLICTED] += 1
-        last = sandbox_ids[-1]
+            counts[
+                _rotate_cache_value(
+                    keyring,
+                    stored.ciphertext,
+                    mode,
+                    partial(
+                        replace_sandbox_daemon_key_ciphertext,
+                        tenant_cache,
+                        sandbox_id,
+                        stored,
+                    ),
+                )
+            ] += 1
     return ColumnReport(name=SANDBOX_DAEMON_KEY_COLUMN, counts=dict(counts))
+
+
+def _rewrap_save(
+    tenant_cache: CacheBackend,
+    session_id: Any,
+    raw: bytes,
+    save: SessionSave,
+    wrapped: bytes,
+) -> bool:
+    rewrapped = save.model_copy(
+        update={"wrapped_data_key": base64.b64encode(wrapped).decode()}
+    )
+    return replace_session_save_if(tenant_cache, session_id, raw, rewrapped)
+
+
+def rotate_session_save_keys(
+    db_session: Session,
+    tenant_cache: CacheBackend,
+    keyring: Keyring,
+    mode: RotationMode,
+    *,
+    with_chats: bool,
+) -> ColumnReport:
+    """The wrapped data keys of saved sandbox sessions, held in the cache with
+    no TTL. A session is a sandbox's browser profile (its ID is the sandbox's)
+    or a chat of a user who has a sandbox."""
+    counts: Counter[ValueOutcome] = Counter()
+    batches = [_ids_in_batches(db_session, Sandbox.id)]
+    if with_chats:
+        batches.append(
+            _ids_in_batches(
+                db_session,
+                ChatSession.id,
+                ChatSession.user_id.in_(select(Sandbox.user_id)),
+            )
+        )
+    for session_ids in (ids for batch in batches for ids in batch):
+        for session_id in session_ids:
+            raw = read_session_save_raw(tenant_cache, session_id)
+            if raw is None:
+                continue
+            save = SessionSave.model_validate_json(raw)
+            if not save.wrapped_data_key:
+                continue
+            counts[
+                _rotate_cache_value(
+                    keyring,
+                    base64.b64decode(save.wrapped_data_key),
+                    mode,
+                    partial(_rewrap_save, tenant_cache, session_id, raw, save),
+                )
+            ] += 1
+    return ColumnReport(name=SESSION_SAVE_KEY_COLUMN, counts=dict(counts))
 
 
 def _present_columns(db_session: Session, schema_name: str) -> set[tuple[str, str]]:
@@ -413,6 +496,16 @@ def rotate_schema(
     if tenant_cache is not None and sandbox_id in present:
         reports.append(
             rotate_sandbox_daemon_keys(db_session, tenant_cache, keyring, mode)
+        )
+        chat_id = (cast(Table, ChatSession.__table__).name, ChatSession.id.key)
+        reports.append(
+            rotate_session_save_keys(
+                db_session,
+                tenant_cache,
+                keyring,
+                mode,
+                with_chats=chat_id in present,
+            )
         )
     return reports, absent
 
