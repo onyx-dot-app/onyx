@@ -1031,7 +1031,7 @@ export class BrowserService {
         if (paths === undefined) throw invalid("upload needs paths.");
         const copies = await this.copyUploads(tab, paths, AbortSignal.timeout(remainingMs(deadlineMs)));
         try {
-          await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs });
+          await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs: remainingMs(deadlineMs) });
         } catch (error) {
           await removeCopies(copies);
           throw error;

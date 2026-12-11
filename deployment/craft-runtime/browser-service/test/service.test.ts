@@ -8,6 +8,7 @@ import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
 import { normalizeUrl } from "../src/paths.ts";
 import {
+  afterNextCall,
   call,
   launchTestContext,
   ok,
@@ -528,6 +529,17 @@ describe("browser service", () => {
     });
     assert.equal(result.message, "Uploaded 1 file.");
     await ok(service.socketPath, chat, "waitFor", { text: "picked data.csv" });
+
+    // The time that the copy takes comes out of the upload's budget.
+    afterNextCall("mkdtemp", () => new Promise((resolve) => setTimeout(resolve, 2_000)));
+    const late = await call(service.socketPath, chat, "act", {
+      action: "upload",
+      selector: "#missing",
+      paths: ["data.csv"],
+      timeoutMs: 4_000,
+    });
+    assert.equal(late.ok ? "ok" : late.error.code, "timeout");
+    assert.ok(!late.ok && Number(/Timeout (\d+)ms/.exec(late.error.message)?.[1]) <= 2_000, JSON.stringify(late));
   });
 
   test("a download lands in the chat's downloads folder", async () => {
