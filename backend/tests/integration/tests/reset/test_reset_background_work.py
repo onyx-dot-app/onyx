@@ -1,7 +1,11 @@
 import threading
 import time
 from datetime import datetime, timezone
+from typing import Any
 from uuid import uuid4
+
+import pytest
+from celery.app.control import Inspect
 
 from onyx.background.celery.apps.client import celery_app
 from onyx.background.celery.celery_redis import (
@@ -67,12 +71,8 @@ def test_a_reset_deletes_the_tasks_queued_before_it() -> None:
     assert _consumes(worker, queue)
 
 
-# A reset without the wait for running tasks ends in a few seconds.
-_HELD_RUN_S = 30.0
-
-
 def test_a_reset_ends_after_the_running_tasks_end(
-    admin_user: DATestUser, mock_llm_server: str
+    admin_user: DATestUser, mock_llm_server: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A reset does not replace the database while a task of the old one
     runs: the reset ends only after the held task can end."""
@@ -80,6 +80,23 @@ def test_a_reset_ends_after_the_running_tasks_end(
     script = MockLLMScript(mock_llm_server, uuid4().hex)
     reset_errors: list[BaseException] = []
     reset_ends: list[float] = []
+
+    # The reset reads the running tasks through Inspect.active. Two reads that
+    # show the held run prove that the reset waits for it.
+    held_run_seen = threading.Semaphore(0)
+    read_active = Inspect.active
+
+    def spy_active(self: Inspect, safe: bool | None = None) -> Any:
+        replies = read_active(self, safe)
+        if any(
+            task["name"] == OnyxCeleryTask.SCHEDULED_TASKS_RUN
+            for tasks in (replies or {}).values()
+            for task in tasks
+        ):
+            held_run_seen.release()
+        return replies
+
+    monkeypatch.setattr(Inspect, "active", spy_active)
 
     def reset() -> None:
         try:
@@ -122,7 +139,10 @@ def test_a_reset_ends_after_the_running_tasks_end(
         )
 
         resetter.start()
-        resetter.join(timeout=_HELD_RUN_S)
+        for _ in range(2):
+            assert held_run_seen.acquire(timeout=120), (
+                "The reset did not wait for the running task"
+            )
         assert resetter.is_alive(), "The reset ended while a task still ran"
         assert UserManager.is_admin(admin_user), "The reset replaced the database"
     finally:
