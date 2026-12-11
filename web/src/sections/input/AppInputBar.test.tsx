@@ -1161,6 +1161,51 @@ describe("`/` skill mentions", () => {
     }
   });
 
+  test("opens on a `/` query typed before the chat skills load", async () => {
+    mockChatSkills = null;
+    const skills = deferred<Response>();
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (url) =>
+        url === "/api/plugins/chat-skills"
+          ? skills.promise
+          : new Response(JSON.stringify([]))
+      );
+    try {
+      render(<Composer />);
+      await waitFor(() =>
+        expect(fetchSpy).toHaveBeenCalledWith("/api/plugins/chat-skills")
+      );
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "use /co");
+      expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+
+      await act(async () => {
+        skills.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                name: "code-review",
+                source: null,
+                description: "Review code",
+                short_description: null,
+                version_id: "v1",
+                path: "",
+                built_in_skill_id: null,
+                plugin_id: null,
+              } satisfies ChatSkill,
+            ])
+          )
+        );
+      });
+      expect(
+        await screen.findByTestId("skill-picker-row-code-review")
+      ).toBeVisible();
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   test("keeps the input focus handler while the chat skills fetch", async () => {
     mockChatSkills = null;
     const response = deferred<Response>();
