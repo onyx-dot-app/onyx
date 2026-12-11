@@ -33,8 +33,7 @@ export function filterMentionEntries(
       return (
         segments.some((_, index) =>
           segments.slice(index).join(":").startsWith(prefix)
-        ) ||
-        (segments.at(-1) ?? "").replace(/^command-/, "").startsWith(prefix)
+        ) || (segments.at(-1) ?? "").replace(/^command-/, "").startsWith(prefix)
       );
     }),
     integrations: entries.integrations.filter(({ integration }) =>

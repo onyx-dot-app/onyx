@@ -1040,7 +1040,6 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
-
   const chatControls = (
     <div
       {...(isSearchMode ? { inert: true } : {})}
