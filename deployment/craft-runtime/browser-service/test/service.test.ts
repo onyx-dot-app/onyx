@@ -350,6 +350,14 @@ describe("browser service", () => {
     const entered = await call(service.socketPath, chat, "act", { ...selector, origins: [siteOrigin] });
     assert.equal(entered.ok ? "ok" : entered.error.code, "site_not_allowed", entered.ok ? "" : entered.error.message);
     await ok(service.socketPath, chat, "act", { ...selector, origins: both });
+    // The click above left the focus in the other site's frame.
+    const press = await call(service.socketPath, chat, "act", {
+      action: "press",
+      key: "Enter",
+      selector: "body",
+      origins: [siteOrigin],
+    });
+    assert.equal(press.ok ? "ok" : press.error.code, "site_not_allowed", press.ok ? "" : press.error.message);
   });
 
   test("a download from a site that the chat may not use is not saved", async () => {
