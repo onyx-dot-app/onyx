@@ -111,7 +111,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "--command-user=%s needs a root daemon; run as root or set --command-user=\n", *cmdUser)
 		os.Exit(2)
 	}
-	bident, err := parseBrowserUser(*browserUser, lookupAccount)
+	bident, err := parseUser(*browserUser, lookupAccount, fallbackBrowserHome, fallbackBrowserName)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bad --browser-user: %v\n", err)
 		os.Exit(2)
@@ -198,8 +198,8 @@ func main() {
 	}
 	var bcfg *browser.Config
 	if *browserBin != "" {
-		bcfg = &browser.Config{Binary: *browserBin, SessionsRoot: fstore.Config().SessionsRoot,
-			NoSandbox: *browserNoSandbox, Log: log}
+		bcfg = &browser.Config{Binary: *browserBin, ServiceScript: browser.DefaultServiceScript,
+			SessionsRoot: fstore.Config().SessionsRoot, NoSandbox: *browserNoSandbox, Log: log}
 		if bident != nil {
 			bcfg.Credential = bident.cred
 			for _, k := range []string{"HOME", "USER", "LOGNAME"} {

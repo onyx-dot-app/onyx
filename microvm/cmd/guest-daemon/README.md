@@ -182,7 +182,7 @@ Browser (`internal/guestd/browser`):
   stays up.
 - The service and Chrome run as `--browser-user` (default `900:900`, the `onyx-browser` user of the
   root drive, home `/home/onyx-browser`, mode 0700), not as a command user. They run in their own cgroup
-  `/sys/fs/cgroup/guestd-browser/browser-<n>` (one per launch), outside the command cgroups. The
+  `/sys/fs/cgroup/guestd-browser/chrome-<n>` (one per launch), outside the command cgroups. The
   browser is not an execution: `List` does not show it and `running_executions` does not count it.
 - Its env is the command env with no command env of its own, then the `HOME`, `USER` and `LOGNAME` of
   the browser user, then `ONYX_BROWSER_BINARY`, `ONYX_BROWSER_PROFILE`, `ONYX_BROWSER_ARGS` (a JSON

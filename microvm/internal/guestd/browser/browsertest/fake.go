@@ -17,35 +17,27 @@ import (
 	"testing"
 )
 
+// EnvMode selects the fake service: ModeServe or ModeFail.
+const EnvMode = "GUESTD_FAKE_SERVICE"
+
+const (
+	// ModeServe writes LaunchedFile in ONYX_BROWSER_PROFILE and answers
+	// every call on ONYX_BROWSER_SOCKET with its settings. On SIGTERM it
+	// writes FlushedFile there and exits 0, like Chrome flushing its profile.
+	ModeServe = "serve"
+	// ModeFail writes "boom" to stderr and exits with status 1.
+	ModeFail = "fail"
+)
+
+// LaunchedFile is the file that ModeServe writes in the profile at start.
+const LaunchedFile = "launched"
+
+// FlushedFile is the file that ModeServe writes in the profile on a clean exit.
+const FlushedFile = "flushed"
+
 // ServiceScript is the browser.Config.ServiceScript that makes the test
 // binary (as browser.Config.Node) a fake browser service.
 const ServiceScript = "fake-browser-service"
-
-// EnvServiceMode selects the fake service: empty serves, ServiceFail fails.
-const EnvServiceMode = "GUESTD_FAKE_SERVICE"
-
-// ServiceFail writes "service boom" to stderr and exits with status 1.
-const ServiceFail = "fail"
-
-// LaunchedFile is the file that the fake writes in ONYX_BROWSER_PROFILE
-// when it starts, like Chrome making its profile.
-const LaunchedFile = "launched"
-
-// FlushedFile is the file that the fake writes in ONYX_BROWSER_PROFILE on
-// SIGTERM before it exits 0, like Chrome flushing its profile.
-const FlushedFile = "flushed"
-
-// Status is the result of every call to the fake service.
-type Status struct {
-	Method       string   `json:"method"`
-	Profile      string   `json:"profile"`
-	Binary       string   `json:"binary"`
-	Args         []string `json:"args"`
-	SessionsRoot string   `json:"sessionsRoot"`
-	Home         string   `json:"home"`
-	PID          int      `json:"pid"`
-	UID          int      `json:"uid"`
-}
 
 // Main makes the process a fake service when its first argument is
 // ServiceScript; it then never returns. Call it first in TestMain.
@@ -65,39 +57,34 @@ func Binary(t testing.TB) string {
 	return p
 }
 
-func fail(err error) {
-	fmt.Fprintln(os.Stderr, "fake service:", err)
-	os.Exit(1)
-}
-
 func serviceMain() {
-	if os.Getenv(EnvServiceMode) == ServiceFail {
-		fmt.Fprintln(os.Stderr, "service boom")
+	if os.Getenv(EnvMode) == ModeFail {
+		fmt.Fprintln(os.Stderr, "boom")
 		os.Exit(1)
 	}
-	st := Status{
-		Profile: os.Getenv("ONYX_BROWSER_PROFILE"), Binary: os.Getenv("ONYX_BROWSER_BINARY"),
-		SessionsRoot: os.Getenv("ONYX_SESSIONS_ROOT"), Home: os.Getenv("HOME"), PID: os.Getpid(), UID: os.Getuid(),
+	profile := os.Getenv("ONYX_BROWSER_PROFILE")
+	var args []string
+	err := json.Unmarshal([]byte(os.Getenv("ONYX_BROWSER_ARGS")), &args)
+	if err == nil {
+		err = os.MkdirAll(profile, 0o700)
 	}
-	if err := json.Unmarshal([]byte(os.Getenv("ONYX_BROWSER_ARGS")), &st.Args); err != nil {
-		fail(err)
-	}
-	if err := os.MkdirAll(st.Profile, 0o700); err != nil {
-		fail(err)
-	}
-	if err := os.WriteFile(filepath.Join(st.Profile, LaunchedFile), nil, 0o600); err != nil {
-		fail(err)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(profile, LaunchedFile), nil, 0o600)
 	}
 	term := make(chan os.Signal, 1)
 	signal.Notify(term, syscall.SIGTERM)
 	go func() {
 		<-term
-		_ = os.WriteFile(filepath.Join(st.Profile, FlushedFile), nil, 0o600)
+		_ = os.WriteFile(filepath.Join(profile, FlushedFile), nil, 0o600)
 		os.Exit(0)
 	}()
-	ln, err := net.Listen("unix", os.Getenv("ONYX_BROWSER_SOCKET"))
+	var ln net.Listener
+	if err == nil {
+		ln, err = net.Listen("unix", os.Getenv("ONYX_BROWSER_SOCKET"))
+	}
 	if err != nil {
-		fail(err)
+		fmt.Fprintln(os.Stderr, "fake service:", err)
+		os.Exit(1)
 	}
 	for {
 		conn, err := ln.Accept()
@@ -112,9 +99,10 @@ func serviceMain() {
 			if err := ReadJSON(conn, &call); err != nil {
 				return
 			}
-			res := st
-			res.Method = call.Method
-			_ = WriteJSON(conn, map[string]any{"ok": true, "result": res})
+			_ = WriteJSON(conn, map[string]any{"ok": true, "result": map[string]any{
+				"method": call.Method, "profile": profile, "binary": os.Getenv("ONYX_BROWSER_BINARY"), "args": args,
+				"sessionsRoot": os.Getenv("ONYX_SESSIONS_ROOT"), "home": os.Getenv("HOME"), "pid": os.Getpid(),
+			}})
 		}()
 	}
 }

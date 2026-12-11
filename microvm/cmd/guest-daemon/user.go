@@ -46,12 +46,6 @@ func parseCommandUser(spec string, lookup func(uid int) account) (*commandIdenti
 	return parseUser(spec, lookup, fallbackHome, fallbackName)
 }
 
-// parseBrowserUser reads --browser-user ("uid:gid"). Empty: nil, the
-// browser runs as the daemon user.
-func parseBrowserUser(spec string, lookup func(uid int) account) (*commandIdentity, error) {
-	return parseUser(spec, lookup, fallbackBrowserHome, fallbackBrowserName)
-}
-
 func parseUser(spec string, lookup func(uid int) account, fallbackHome, fallbackName string) (*commandIdentity, error) {
 	owner, err := files.ParseOwner(spec)
 	if err != nil || owner == nil {

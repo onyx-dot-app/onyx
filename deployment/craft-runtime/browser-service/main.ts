@@ -30,11 +30,7 @@ const main = async () => {
   const profile = required("ONYX_BROWSER_PROFILE");
   const socketPath = required("ONYX_BROWSER_SOCKET");
   const sessionsRoot = required("ONYX_SESSIONS_ROOT");
-  const args: unknown = JSON.parse(process.env.ONYX_BROWSER_ARGS ?? "[]");
-  if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) {
-    log("bad_env", { name: "ONYX_BROWSER_ARGS" });
-    process.exit(2);
-  }
+  const args = JSON.parse(process.env.ONYX_BROWSER_ARGS ?? "[]") as Array<string>;
 
   // One page must never take the process down; log and keep serving.
   process.on("unhandledRejection", (reason) => log("unhandled_rejection", { error: String(reason) }));

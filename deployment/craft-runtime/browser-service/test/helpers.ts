@@ -9,7 +9,7 @@ import { encodeJson, FrameDecoder, KIND_JPEG } from "../src/framing.ts";
 import { launchContext } from "../src/launch.ts";
 import { BrowserService } from "../src/service.ts";
 
-const findChrome = (): string => {
+export const findChrome = (): string => {
   const fromEnv = process.env.ONYX_TEST_CHROME;
   if (fromEnv) return fromEnv;
   const root = NodePath.join(NodeOS.homedir(), ".cache", "ms-playwright");
@@ -76,8 +76,6 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
     },
   };
 };
-
-export { findChrome };
 
 type CallReply =
   | { readonly ok: true; readonly result: Record<string, unknown> }

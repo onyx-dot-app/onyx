@@ -3,7 +3,6 @@ package browser
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -18,27 +17,17 @@ func (b *Browser) accepts(ctx context.Context) bool {
 	return true
 }
 
-// prepareSocketDir makes the socket dir, owned by the browser user and
-// closed to all other users, and removes a stale socket.
+// prepareSocketDir makes the socket dir, owned by the browser user, and
+// removes a stale socket.
 func (b *Browser) prepareSocketDir() error {
 	dir := b.cfg.SocketDir
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	fi, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("%s is not a directory", dir)
-	}
 	if c := b.cfg.Credential; c != nil {
 		if err := os.Lchown(dir, int(c.Uid), int(c.Gid)); err != nil {
 			return err
 		}
-	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return err
 	}
 	if err := os.Remove(b.SocketPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

@@ -343,46 +343,37 @@ func (s *Store) SessionDir(id string) (string, error) {
 	return filepath.Join(s.cfg.SessionsRoot, id), nil
 }
 
-// OwnSession gives the session directory and everything in it to uid:gid
-// and closes the directory to all other users (mode 0700). It changes each
-// entry itself, never a link's target, and makes a missing directory.
+// OwnSession gives the session directory and all in it to uid:gid and
+// closes it to all other users, also to a command whose working directory
+// is inside: directories get mode 0700, files lose their group and other
+// bits. It makes a missing directory. It never follows a link.
 func (s *Store) OwnSession(id string, uid, gid int) error {
 	root, err := s.openSession(id, true)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	return fsErr(fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil {
-			err = s.ownEntry(root, p, d, uid, gid)
+			err = ownEntry(root, p, d, uid, gid)
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return err
-	})
-	if err != nil {
-		return fsErr(err)
-	}
-	return fsErr(root.Chmod(".", 0o700))
+	}))
 }
 
-// ownEntry gives one entry to uid:gid and closes it to every other user, also
-// to a command whose working directory is inside the session. A regular file
-// of another owner is copied to a new file that takes its place: a descriptor
-// that its owner opened before must not read what the new owner writes to it
-// later. Any other entry (links included) is removed.
-func (s *Store) ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
-	switch {
-	case d.IsDir():
+func ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
+	if d.IsDir() {
 		if err := root.Lchown(p, uid, gid); err != nil {
 			return err
 		}
 		return root.Chmod(p, 0o700)
-	case !d.Type().IsRegular():
+	}
+	if !d.Type().IsRegular() {
 		// A link could send the browser's writes to a file that a command
-		// owns; Chrome makes its singleton links again at start. A FIFO,
-		// socket or device that a command put there goes too.
+		// reads. Chrome makes its own links again at start.
 		return root.Remove(p)
 	}
 	src, err := root.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -398,12 +389,14 @@ func (s *Store) ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) e
 		return root.Remove(p)
 	}
 	mode := fi.Mode().Perm() & 0o700
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) == uid {
+	if int(fi.Sys().(*syscall.Stat_t).Uid) == uid {
 		if err := src.Chown(uid, gid); err != nil {
 			return err
 		}
 		return src.Chmod(mode)
 	}
+	// A copy takes the place of a file of another owner: a descriptor that
+	// its owner opened before must not read what the browser writes later.
 	tmp := path.Join(path.Dir(p), ".onyx-own-"+rand.Text())
 	dst, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, mode)
 	if err != nil {
@@ -411,9 +404,6 @@ func (s *Store) ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) e
 	}
 	if _, err = io.Copy(dst, src); err == nil {
 		err = dst.Chown(uid, gid)
-	}
-	if err == nil {
-		err = dst.Chmod(mode)
 	}
 	if cerr := dst.Close(); err == nil {
 		err = cerr

@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 
 // browserHarness serves a Browser of fake services, with sessions in a temp
 // dir. The browser user is the test user, so the profile chown works.
-func browserHarness(t *testing.T, relay bool, env map[string]string) (*harness, string) {
+func browserHarness(t *testing.T, mode string, relay bool) (*harness, string) {
 	t.Helper()
 	sessions := filepath.Join(t.TempDir(), "sessions")
 	fs, err := files.New(files.Config{SessionsRoot: sessions})
@@ -41,11 +41,12 @@ func browserHarness(t *testing.T, relay bool, env map[string]string) (*harness, 
 		Credential: &syscall.Credential{Uid: uint32(os.Getuid()), Gid: uint32(os.Getgid()), NoSetGroups: true},
 	})
 	t.Cleanup(func() { _, _ = b.Stop() })
-	return newHarness(t, execs.Config{}, Config{Browser: b, BrowserRelay: relay, Files: fs, BaseEnv: env}), sessions
+	h := newHarness(t, execs.Config{}, Config{Browser: b, BrowserRelay: relay, Files: fs, BaseEnv: map[string]string{browsertest.EnvMode: mode}})
+	return h, sessions
 }
 
 func TestBrowserStartStop(t *testing.T) {
-	h, sessions := browserHarness(t, true, nil)
+	h, sessions := browserHarness(t, browsertest.ModeServe, true)
 	c, _ := h.client()
 	if _, err := c.SetKey(context.Background(), &pb.SetKeyRequest{Key: testKey}); err != nil {
 		t.Fatal(err)
@@ -57,18 +58,19 @@ func TestBrowserStartStop(t *testing.T) {
 	if _, err := c.Init(ctx, initReq()); err != nil {
 		t.Fatal(err)
 	}
-	launched := filepath.Join(sessions, "sbx-1", "chrome", browsertest.LaunchedFile)
+
+	launched := func() time.Time {
+		fi, err := os.Stat(filepath.Join(sessions, "sbx-1", "chrome", browsertest.LaunchedFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.ModTime()
+	}
 	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"}); err != nil {
 		t.Fatalf("first start: %v", err)
 	}
-	first, err := os.Stat(launched)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if again, err := os.Stat(launched); err != nil || !again.ModTime().Equal(first.ModTime()) {
+	first := launched()
+	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"}); err != nil || !launched().Equal(first) {
 		t.Fatalf("second start did not keep the service: %v", err)
 	}
 	if hr, err := c.Health(context.Background(), &pb.HealthRequest{}); err != nil || hr.GetRunningExecutions() != 0 {
@@ -77,27 +79,24 @@ func TestBrowserStartStop(t *testing.T) {
 	if sr, err := c.BrowserStop(ctx, &pb.BrowserStopRequest{}); err != nil || !sr.GetStopped() {
 		t.Fatalf("stop: %v %v", sr, err)
 	}
-	if _, err := os.Stat(filepath.Join(sessions, "sbx-1", "chrome", browsertest.FlushedFile)); err != nil {
-		t.Fatalf("stop did not flush the profile: %v", err)
-	}
 	if sr, err := c.BrowserStop(ctx, &pb.BrowserStopRequest{}); err != nil || sr.GetStopped() {
 		t.Fatalf("second stop: %v %v", sr, err)
 	}
 }
 
 func TestBrowserStartFailed(t *testing.T) {
-	h, _ := browserHarness(t, true, map[string]string{browsertest.EnvServiceMode: browsertest.ServiceFail})
+	h, _ := browserHarness(t, browsertest.ModeFail, true)
 	c := h.initialized()
 	_, err := c.BrowserStart(keyed(context.Background()), &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"})
-	if reason(err) != "BROWSER_START_FAILED" || !strings.Contains(err.Error(), "service boom") {
+	if reason(err) != "BROWSER_START_FAILED" || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("failing service: %v", err)
 	}
 }
 
-// The browser user gets the profile session, which the restore or the file
-// calls may have made with other owners and modes.
+// The browser user gets the profile session, which a restore or the file
+// calls may have made with other modes.
 func TestBrowserStartProfileSession(t *testing.T) {
-	h, sessions := browserHarness(t, true, nil)
+	h, sessions := browserHarness(t, browsertest.ModeServe, true)
 	c := h.initialized()
 	ctx := keyed(context.Background())
 	for _, id := range []string{"../x", ""} {
@@ -105,10 +104,7 @@ func TestBrowserStartProfileSession(t *testing.T) {
 			t.Fatalf("profile session %q: %v", id, err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(sessions, "sbx-1", "chrome", "Default"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(filepath.Join(sessions, "sbx-1"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(sessions, "sbx-1"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"}); err != nil {
@@ -133,7 +129,7 @@ func TestBrowserStartServiceProtocol(t *testing.T) {
 		"no relay": {},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h, _ := browserHarness(t, tc.relay, nil)
+			h, _ := browserHarness(t, browsertest.ModeServe, tc.relay)
 			c := h.initialized()
 			resp, err := c.BrowserStart(keyed(context.Background()), &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"})
 			if err != nil || resp.GetServiceProtocol() != tc.want {

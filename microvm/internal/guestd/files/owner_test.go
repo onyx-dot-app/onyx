@@ -1,12 +1,11 @@
 package files
 
 import (
-	"io/fs"
-	"time"
-	"io"
 	"archive/tar"
 	"context"
 	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -261,17 +260,16 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 	}
 }
 
-// OwnSession removes the links in the session and never changes what one
-// points to. It needs root to give files to another user.
-func TestOwnSessionDoesNotFollowLinks(t *testing.T) {
+// When the browser takes the profile session, a command that prepared it
+// must not reach what Chrome writes later: links and FIFOs go, a file of
+// another owner is replaced (a held descriptor keeps the old one), and all
+// is closed to other users. It needs root to give files to another user.
+func TestOwnSession(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")
 	}
 	dir := t.TempDir()
 	outside := filepath.Join(dir, "outside")
-	if err := os.WriteFile(outside, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
 	if err != nil {
 		t.Fatal(err)
@@ -280,55 +278,12 @@ func TestOwnSessionDoesNotFollowLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(sd, "chrome"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(outside, filepath.Join(sd, "chrome", "link")); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.OwnSession("sbx", 4242, 4343); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(filepath.Join(sd, "chrome", "link")); !os.IsNotExist(err) {
-		t.Fatalf("a link in the profile stayed: %v", err)
-	}
-	for _, p := range []string{sd, filepath.Join(sd, "chrome")} {
-		fi, err := os.Lstat(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 {
-			t.Fatalf("%s owner %d:%d", p, st.Uid, st.Gid)
-		}
-	}
-	if fi, _ := os.Stat(outside); fi.Sys().(*syscall.Stat_t).Uid != 0 {
-		t.Fatal("OwnSession followed a link out of the session")
-	}
-	if fi, _ := os.Stat(sd); fi.Mode().Perm() != 0o700 {
-		t.Fatalf("session dir mode %v", fi.Mode().Perm())
-	}
-}
-
-// A command that opened a profile file before the browser took the profile
-// must not read what the browser writes to it later.
-func TestOwnSessionReplacesFilesOfAnotherOwner(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("needs root")
-	}
-	dir := t.TempDir()
-	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
+	chrome := filepath.Join(sd, "chrome")
+	cookies := filepath.Join(chrome, "Cookies")
+	err = errors.Join(os.WriteFile(outside, nil, 0o644), os.Mkdir(chrome, 0o755),
+		os.Symlink(outside, filepath.Join(chrome, "link")), syscall.Mkfifo(filepath.Join(chrome, "fifo"), 0o644),
+		os.WriteFile(cookies, []byte("old"), 0o644), os.Chown(cookies, 1000, 1000))
 	if err != nil {
-		t.Fatal(err)
-	}
-	sd, err := s.SessionDir("sbx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cookies := filepath.Join(sd, "Cookies")
-	if err := os.WriteFile(cookies, []byte("old"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chown(cookies, 1000, 1000); err != nil {
 		t.Fatal(err)
 	}
 	held, err := os.Open(cookies)
@@ -342,67 +297,24 @@ func TestOwnSessionReplacesFilesOfAnotherOwner(t *testing.T) {
 	if err := os.WriteFile(cookies, []byte("secret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := io.ReadAll(held)
-	if err != nil {
-		t.Fatal(err)
+	if got, err := io.ReadAll(held); err != nil || string(got) != "old" {
+		t.Fatalf("the held descriptor reads %q %v", got, err)
 	}
-	if string(got) != "old" {
-		t.Fatalf("the held descriptor reads %q", got)
-	}
-	fi, err := os.Lstat(cookies)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 || fi.Mode().Perm() != 0o600 {
-		t.Fatalf("Cookies: %d:%d %v", st.Uid, st.Gid, fi.Mode())
-	}
-}
-
-// A command that keeps its working directory in a profile folder, or puts a
-// FIFO in a file's place, gets nothing once the browser takes the profile.
-func TestOwnSessionClosesTheProfileAndRemovesFIFOs(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("needs root")
-	}
-	dir := t.TempDir()
-	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sd, err := s.SessionDir("sbx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	chrome := filepath.Join(sd, "chrome")
-	if err := os.Mkdir(chrome, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(chrome, "Cookies"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mkfifo(filepath.Join(chrome, "Preferences"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- s.OwnSession("sbx", 4242, 4343) }()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("OwnSession blocked on a FIFO")
-	}
-	for p, want := range map[string]fs.FileMode{chrome: 0o700, filepath.Join(chrome, "Cookies"): 0o600} {
+	for p, want := range map[string]fs.FileMode{sd: 0o700, chrome: 0o700, cookies: 0o600} {
 		fi, err := os.Lstat(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fi.Mode().Perm() != want {
-			t.Fatalf("%s: %v, want %v", p, fi.Mode().Perm(), want)
+		if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 || fi.Mode().Perm() != want {
+			t.Fatalf("%s: %d:%d %v, want 4242:4343 %v", p, st.Uid, st.Gid, fi.Mode(), want)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(chrome, "Preferences")); !os.IsNotExist(err) {
-		t.Fatalf("the FIFO stayed: %v", err)
+	for _, name := range []string{"link", "fifo"} {
+		if _, err := os.Lstat(filepath.Join(chrome, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s stayed: %v", name, err)
+		}
+	}
+	if fi, _ := os.Stat(outside); fi.Sys().(*syscall.Stat_t).Uid != 0 {
+		t.Fatal("OwnSession followed a link out of the session")
 	}
 }

@@ -1,8 +1,8 @@
-// Package browser runs the browser service of a guest VM. The service
-// launches the one long-lived headless Chrome itself and talks to it over a
-// pipe, so Chrome opens no DevTools port. The daemon owns the service and
-// Chrome, outside the per-execution cgroups, so they outlive the command
-// that asked for them. Clients reach the service over its socket.
+// Package browser runs the browser service of a guest VM, which launches the
+// one long-lived headless Chrome and drives it over a pipe, so Chrome opens
+// no DevTools port. The daemon owns both, outside the per-execution cgroups,
+// so they outlive the command that asked for them. Clients reach the service
+// over its socket.
 package browser
 
 import (
@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,14 +24,16 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/execs"
 )
 
-// Defaults for the zero Config fields.
+// Defaults for the zero Config fields, except ServiceScript.
 const (
-	DefaultBinary        = "/opt/chrome/chrome"
-	DefaultNode          = "/usr/local/bin/node"
-	DefaultServiceScript = "/opt/onyx/browser-service/main.ts"
-	DefaultStartTimeout  = 20 * time.Second
-	defaultSocketDir     = "/run/onyx-browser"
+	DefaultBinary       = "/opt/chrome/chrome"
+	DefaultNode         = "/usr/local/bin/node"
+	DefaultStartTimeout = 20 * time.Second
+	defaultSocketDir    = "/run/onyx-browser"
 )
+
+// DefaultServiceScript is the browser service in the runtime image.
+const DefaultServiceScript = "/opt/onyx/browser-service/main.ts"
 
 // RelayPort is the guest vsock port that the daemon relays to the service
 // socket.
@@ -52,9 +55,11 @@ const (
 // Config configures a Browser.
 type Config struct {
 	// Binary is the Chrome that the service launches.
-	Binary        string
+	Binary string
+	// ServiceScript is the browser service that Node runs.
 	ServiceScript string
-	Node          string
+	// Node runs ServiceScript. Empty: DefaultNode.
+	Node string
 	// SocketDir holds the service socket. The daemon makes it (mode 0700,
 	// owned by Credential).
 	SocketDir string
@@ -63,11 +68,10 @@ type Config struct {
 	// Isolator must not be the executions' isolator: a cgroup root of its
 	// own keeps the browser out of the execution records and kills.
 	Isolator execs.Isolator
-	// Credential runs the service and Chrome as this user. Nil: the daemon
-	// user.
+	// Credential runs the service and Chrome as this user. Nil: the daemon user.
 	Credential *syscall.Credential
-	// Env goes over the env that Start gets, for example the HOME, USER and
-	// LOGNAME of the Credential user.
+	// Env goes over the env that Start gets: the HOME, USER and LOGNAME of
+	// the Credential user.
 	Env []string
 	// NoSandbox turns off Chrome's sandbox, for a container that has no
 	// user namespaces.
@@ -87,21 +91,26 @@ type Browser struct {
 	run      *running // nil: no browser
 }
 
-type running struct {
-	pid     int
-	done    chan struct{} // closed when the service exits
-	stderr  *tail
-	group   execs.Group
-	profile string
+// proc is a started browser service.
+type proc struct {
+	pid    int
+	done   chan struct{} // closed when the process exits
+	stderr *tail
 }
 
-func (r *running) exited() bool {
+func (p *proc) exited() bool {
 	select {
-	case <-r.done:
+	case <-p.done:
 		return true
 	default:
 		return false
 	}
+}
+
+type running struct {
+	proc
+	group   execs.Group
+	profile string
 }
 
 // New returns a Browser with the defaults for zero fields.
@@ -111,9 +120,6 @@ func New(cfg Config) *Browser {
 	}
 	if cfg.Node == "" {
 		cfg.Node = DefaultNode
-	}
-	if cfg.ServiceScript == "" {
-		cfg.ServiceScript = DefaultServiceScript
 	}
 	if cfg.StartTimeout <= 0 {
 		cfg.StartTimeout = DefaultStartTimeout
@@ -127,31 +133,32 @@ func New(cfg Config) *Browser {
 	return &Browser{cfg: cfg}
 }
 
-// SocketPath is the service socket.
-func (b *Browser) SocketPath() string {
-	return filepath.Join(b.cfg.SocketDir, socketName)
-}
-
 // Credential is the user of the service and Chrome; nil is the daemon user.
 func (b *Browser) Credential() *syscall.Credential {
 	return b.cfg.Credential
 }
 
+// SocketPath is the service socket.
+func (b *Browser) SocketPath() string {
+	return filepath.Join(b.cfg.SocketDir, socketName)
+}
+
 // Start makes sure that the service runs Chrome with profileDir and accepts
-// connections. A service with another profile dir is stopped first.
-// prepare runs before a launch. started is true when this call launched the
-// service. env is the environment of the service and Chrome.
+// connections. A service with another profile dir is stopped first. prepare
+// (if not nil) runs before a launch. started is true when this call launched
+// the service. env is the environment of the service and Chrome.
 func (b *Browser) Start(ctx context.Context, profileDir string, env []string, prepare func() error) (started bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if r := b.run; r != nil && !r.exited() && r.profile == profileDir && b.accepts(ctx) {
+	r := b.run
+	if r != nil && !r.exited() && r.profile == profileDir && b.accepts(ctx) {
 		return false, nil
 	}
 	// A canceled call says nothing about the browser: keep it.
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if r := b.run; r != nil {
+	if r != nil {
 		if r.exited() {
 			b.cfg.Log.Warn("browser service exited", "pid", r.pid, "stderr", strings.TrimSpace(r.stderr.String()))
 		}
@@ -164,20 +171,19 @@ func (b *Browser) Start(ctx context.Context, profileDir string, env []string, pr
 			return false, fmt.Errorf("prepare the profile: %w", err)
 		}
 	}
-	r, err := b.launch(profileDir, env)
-	if err != nil {
-		return false, fmt.Errorf("start the browser service: %w", err)
+	if r, err = b.launch(profileDir, env); err != nil {
+		return false, err
 	}
 	b.run = r
-	if err := b.waitUntil(ctx, r.done, b.accepts); err != nil {
-		return false, withStderr(errors.Join(err, b.stopLocked()), r.stderr)
+	if err := b.waitUntil(ctx, r.done, "the browser service", b.accepts); err != nil {
+		return false, withStderr(errors.Join(err, b.stopLocked()), "browser service", r.stderr)
 	}
-	b.cfg.Log.Info("browser started", "pid", r.pid, "socket", b.SocketPath(), "profile", profileDir)
+	b.cfg.Log.Info("browser started", "pid", r.pid, "profile", profileDir)
 	return true, nil
 }
 
-// Stop ends the service, which closes Chrome cleanly, and kills what is
-// left. stopped is false when no browser ran.
+// Stop ends the service, which closes Chrome cleanly, and every process in
+// its group. stopped is false when no browser ran.
 func (b *Browser) Stop() (stopped bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -191,8 +197,9 @@ func (b *Browser) stopLocked() error {
 	r := b.run
 	b.run = nil
 	var err error
-	// SIGTERM makes the service close Chrome, which then writes its cookies
-	// to the profile. A kill loses the cookies that are not written yet.
+	// SIGTERM makes the service close Chrome, which writes its cookies to the
+	// profile. A kill loses the cookies that it has not written yet. An exited
+	// service's PID may belong to another process now.
 	if !r.exited() {
 		if kerr := syscall.Kill(r.pid, syscall.SIGTERM); kerr != nil && !errors.Is(kerr, syscall.ESRCH) {
 			err = kerr
@@ -215,27 +222,47 @@ func (b *Browser) launch(profile string, env []string) (*running, error) {
 	if err := b.prepareSocketDir(); err != nil {
 		return nil, err
 	}
-	args, err := json.Marshal(chromeArgs(env, b.cfg.NoSandbox))
-	if err != nil {
-		return nil, err
-	}
+	args, _ := json.Marshal(chromeArgs(env, b.cfg.NoSandbox))
 	b.launches++
-	g, err := b.cfg.Isolator.NewGroup("browser-" + strconv.Itoa(b.launches))
+	g, err := b.cfg.Isolator.NewGroup("chrome-" + strconv.Itoa(b.launches))
 	if err != nil {
 		return nil, fmt.Errorf("kill group: %w", err)
 	}
-	env = append(append(append([]string{}, env...), b.cfg.Env...),
+	env = append(append(slices.Clone(env), b.cfg.Env...),
 		"ONYX_BROWSER_BINARY="+b.cfg.Binary,
 		"ONYX_BROWSER_PROFILE="+profile,
 		"ONYX_BROWSER_ARGS="+string(args),
 		"ONYX_BROWSER_SOCKET="+b.SocketPath(),
 		"ONYX_SESSIONS_ROOT="+b.cfg.SessionsRoot,
 	)
-	stderr := &tail{max: stderrTailBytes}
-	cmd := &exec.Cmd{
-		Path: b.cfg.Node, Args: []string{b.cfg.Node, b.cfg.ServiceScript}, Env: env,
-		Dir: "/", Stdout: io.Discard, Stderr: stderr,
+	cmd := &exec.Cmd{Path: b.cfg.Node, Args: []string{b.cfg.Node, b.cfg.ServiceScript}, Env: env}
+	p, err := b.startProc(g, cmd)
+	if err != nil {
+		_ = g.Close()
+		return nil, fmt.Errorf("start the browser service: %w", err)
 	}
+	g.Started(p.pid)
+	return &running{proc: *p, group: g, profile: profile}, nil
+}
+
+// startProc starts cmd in group g, as the browser user, in "/" with stdout
+// discarded and the stderr tail kept.
+func (b *Browser) startProc(g execs.Group, cmd *exec.Cmd) (*proc, error) {
+	stderr := &tail{max: stderrTailBytes}
+	cmd.Dir, cmd.Stdout, cmd.Stderr = "/", io.Discard, stderr
+	b.prepare(g, cmd)
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	p := &proc{pid: cmd.Process.Pid, done: make(chan struct{}), stderr: stderr}
+	go func() {
+		_ = cmd.Wait()
+		close(p.done)
+	}()
+	return p, nil
+}
+
+func (b *Browser) prepare(g execs.Group, cmd *exec.Cmd) {
 	g.Prepare(cmd)
 	if b.cfg.Credential != nil {
 		if cmd.SysProcAttr == nil {
@@ -243,22 +270,11 @@ func (b *Browser) launch(profile string, env []string) (*running, error) {
 		}
 		cmd.SysProcAttr.Credential = b.cfg.Credential
 	}
-	if err := cmd.Start(); err != nil {
-		_ = g.Close()
-		return nil, err
-	}
-	g.Started(cmd.Process.Pid)
-	r := &running{pid: cmd.Process.Pid, done: make(chan struct{}), stderr: stderr, group: g, profile: profile}
-	go func() {
-		_ = cmd.Wait()
-		close(r.done)
-	}()
-	return r, nil
 }
 
 // waitUntil polls ready until it reports true. It fails when done closes
-// first or the start timeout ends.
-func (b *Browser) waitUntil(ctx context.Context, done <-chan struct{}, ready func(context.Context) bool) error {
+// first or the start timeout ends. what names the process that done tracks.
+func (b *Browser) waitUntil(ctx context.Context, done <-chan struct{}, what string, ready func(context.Context) bool) error {
 	ctx, cancel := context.WithTimeout(ctx, b.cfg.StartTimeout)
 	defer cancel()
 	tick := time.NewTicker(pollInterval)
@@ -266,18 +282,18 @@ func (b *Browser) waitUntil(ctx context.Context, done <-chan struct{}, ready fun
 	for !ready(ctx) {
 		select {
 		case <-done:
-			return errors.New("the browser service exited before it was ready")
+			return fmt.Errorf("%s exited before it was ready", what)
 		case <-ctx.Done():
-			return fmt.Errorf("the browser service was not ready: %w", ctx.Err())
+			return fmt.Errorf("%s was not ready: %w", what, ctx.Err())
 		case <-tick.C:
 		}
 	}
 	return nil
 }
 
-func withStderr(err error, t *tail) error {
+func withStderr(err error, name string, t *tail) error {
 	if s := strings.TrimSpace(t.String()); s != "" {
-		return fmt.Errorf("%w; browser service stderr: %s", err, s)
+		return fmt.Errorf("%w; %s stderr: %s", err, name, s)
 	}
 	return err
 }
