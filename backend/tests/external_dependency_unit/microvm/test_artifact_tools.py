@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 
 import openpyxl
 import pytest
+from botocore.exceptions import ClientError
 from fastapi import Request
 from openpyxl.worksheet.worksheet import Worksheet
 from pydantic import BaseModel, JsonValue
@@ -35,11 +36,17 @@ from onyx.agents.tools import ToolInvocation
 from onyx.background.celery.tasks.chat_artifact_indexing.tasks import (
     process_single_chat_artifact,
 )
+from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat import process_message
 from onyx.chat.execution import chat_turn_work
 from onyx.chat.process_message import handle_stream_message_objects
-from onyx.configs.constants import DEFAULT_PERSONA_ID, FileOrigin, MessageType
+from onyx.configs.constants import (
+    DEFAULT_PERSONA_ID,
+    FileOrigin,
+    MessageType,
+    OnyxRedisLocks,
+)
 from onyx.db import library as library_db
 from onyx.db.chat import (
     create_chat_session,
@@ -50,6 +57,7 @@ from onyx.db.chat import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ApprovalDecision, LibraryItemKind
 from onyx.db.library import (
+    INDEX_PENDING,
     LibraryItemRef,
     delete_owned_library_items,
 )
@@ -67,9 +75,15 @@ from onyx.db.models import (
 from onyx.db.sandbox import get_or_create_sandbox
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing import extract_file_text
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
-from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.file_store.file_store import (
+    FileStore,
+    S3BackedFileStore,
+    get_default_file_store,
+)
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.models import ApprovalMode
 from onyx.library import commit
@@ -94,6 +108,7 @@ from onyx.llm.models import (
 from onyx.microvm.models import FileListing
 from onyx.natural_language_processing.utils import HuggingFaceTokenizer, get_tokenizer
 from onyx.server.features.action_policies.models import ApprovalChoice
+from onyx.server.features.library import api as library_api
 from onyx.server.features.sandbox import harness_factory
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
@@ -3480,6 +3495,7 @@ def test_a_rename_names_the_file_everywhere_and_later_publishes_keep_it(
         last_tool_text(llm, "publish")
     ).files
     artifact_id = published.library_file_id
+    assert artifact_id is not None
     published_at = db_session.get_one(ChatArtifact, artifact_id).updated_at
     sandbox.write_file(ref, "notes.md", b"v2")
     llm = family.llm(
@@ -3794,7 +3810,7 @@ def test_a_stale_or_foreign_update_writes_nothing(
     try:
         chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
         before = _versions(db_session, artifact_id)
-        records = db_session.scalars(select(func.count(FileRecord.file_id))).one()
+        uploaded = _spy_on_stored_files(monkeypatch)
         llm = family.llm(
             [
                 family.update("stale", artifact_id, first, 1),
@@ -3824,9 +3840,8 @@ def test_a_stale_or_foreign_update_writes_nothing(
         )
         assert _versions(db_session, artifact_id) == before
         # The stale copy left no file record or thumbnail behind.
-        assert (
-            db_session.scalars(select(func.count(FileRecord.file_id))).one() == records
-        )
+        assert uploaded != []
+        assert _kept_files(db_session, uploaded) == []
     finally:
         get_default_file_store().delete_file(upload)
 
@@ -4188,7 +4203,17 @@ def index() -> Generator[Index, None, None]:
     def run(file_ids: Sequence[str]) -> list[UUID]:
         artifact_ids = [_artifact_id(file_id) for file_id in file_ids]
         indexed.extend(artifact_ids)
+        cache = get_cache_backend(tenant_id=TENANT_ID)
         for artifact_id in artifact_ids:
+            # A stack worker that indexes the file now holds this lock; the
+            # run below skips while it is held, so wait for it to end.
+            lock = cache.lock(
+                f"{OnyxRedisLocks.CHAT_ARTIFACT_INDEXING_LOCK_PREFIX}:{artifact_id}",
+                timeout=60,
+            )
+            if not lock.acquire(blocking=True, blocking_timeout=60):
+                raise TimeoutError(f"A worker kept indexing {artifact_id}")
+            lock.release()
             process_single_chat_artifact.run(
                 artifact_id=str(artifact_id),  # ty: ignore[invalid-argument-type]
                 tenant_id=TENANT_ID,  # ty: ignore[invalid-argument-type]
@@ -4225,7 +4250,8 @@ def _published_at(file_id: str, created_at: datetime, updated_at: datetime) -> N
         db_session.execute(
             update(ChatArtifact)
             .where(ChatArtifact.id == _artifact_id(file_id))
-            .values(created_at=created_at, updated_at=updated_at)
+            # PENDING again: a stack worker may have indexed the old dates.
+            .values(created_at=created_at, updated_at=updated_at, **INDEX_PENDING)
         )
         db_session.commit()
 
@@ -5429,3 +5455,413 @@ def test_a_copy_whose_checkout_is_not_recorded_is_an_item_error(
     )
     assert copied["status"] == "written"
     assert _checkout(db_session, calling, "work/b.md") == (second, 1)
+
+
+# Permission and delete checks at the save (plans/library-build.md,
+# "Permissions and agent tools (v3)", decision 3 and fix 2)
+
+
+@pytest.fixture
+def stranger(
+    db_session: Session,
+    tenant_cache: CacheBackend,
+    make_test_user: MakeTestUser,
+    idle: Idle,
+) -> Generator[User, None, None]:
+    """A second real user, with a drive and a sandbox of their own."""
+    stranger = make_test_user("artifact_tools_stranger")
+    yield stranger
+    assert chat_turn_work.wait_idle(timeout=30)
+    _wait_until(idle)
+    _forget_sandboxes(db_session, tenant_cache, stranger.id)
+
+
+def _give_to(db_session: Session, artifact_id: UUID, owner: User) -> None:
+    """Move the file into the root of `owner`'s drive: after this, only
+    `owner` has a role on it."""
+    root = library_db.get_or_create_library_root(db_session, owner.id)
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == artifact_id)
+        .values(root_id=root.id, folder_id=root.id)
+    )
+    db_session.commit()
+
+
+_SAVED_ORIGINS = (
+    FileOrigin.CHAT_ARTIFACT,
+    FileOrigin.CHAT_ARTIFACT_THUMBNAIL,
+    FileOrigin.CHAT_FILE_PREVIEW,
+)
+
+
+def _spy_on_stored_files(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The ids of the published files, thumbnails and previews that saves
+    upload from now on, whether their save keeps them or not. It patches the
+    store's class, so other tests' class patches still apply after it."""
+    store_class = type(get_default_file_store())
+    real_save = store_class.save_file
+    uploaded: list[str] = []
+
+    def save_file(self: FileStore, *args: Any, **kwargs: Any) -> str:
+        if kwargs.get("file_origin") in _SAVED_ORIGINS:
+            # Named first: a refused save raises from save_file.
+            kwargs["file_id"] = kwargs.get("file_id") or str(uuid4())
+            uploaded.append(kwargs["file_id"])
+        return real_save(self, *args, **kwargs)
+
+    monkeypatch.setattr(store_class, "save_file", save_file)
+    return uploaded
+
+
+def _kept_files(db_session: Session, file_ids: Sequence[str]) -> list[str]:
+    """The files of `file_ids` that still have a record or an object."""
+    db_session.expire_all()
+    store = get_default_file_store()
+    if not isinstance(store, S3BackedFileStore):
+        raise RuntimeError("Bug: the tests need the S3 file store")
+    client = store._get_s3_client()
+    kept: list[str] = []
+    for file_id in file_ids:
+        try:
+            client.head_object(
+                Bucket=store._get_bucket_name(), Key=store._get_s3_key(file_id)
+            )
+            has_object = True
+        except ClientError:
+            has_object = False
+        if has_object or db_session.get(FileRecord, file_id) is not None:
+            kept.append(file_id)
+    return kept
+
+
+_REFUSED = {
+    "forbidden": "Not saved: you can no longer edit {}. Publish your copy under "
+    "another name to save it as a new file.",
+    "deleted": "Not saved: {} was deleted. Publish again to save your copy as a "
+    "new file.",
+}
+
+
+def _assert_refused(
+    item: dict[str, JsonValue], status: str, file_id: UUID | None, name: str
+) -> None:
+    assert (item["status"], item["message"], item.get("library_file_id")) == (
+        status,
+        _REFUSED[status].format(name),
+        None if file_id is None else str(file_id),
+    )
+    assert not {"version_number", "file_id", "url"} & item.keys()
+
+
+def _publish_during(
+    monkeypatch: pytest.MonkeyPatch,
+    tool: SandboxTool,
+    arguments: dict[str, JsonValue],
+    patch: tuple[object, str, Callable[..., object]],
+) -> tuple[list[dict[str, JsonValue]], list[str]]:
+    """The files of a publish that runs with the attribute `patch` replaced,
+    and the ids of the files that its saves stored."""
+    with monkeypatch.context() as patched:
+        uploaded = _spy_on_stored_files(patched)
+        patched.setattr(*patch)
+        return _published(_call(tool, arguments)), uploaded
+
+
+def _assert_new_file(tool: SandboxTool, path: str, old_id: UUID) -> None:
+    [again] = _published(_call(tool, {"file": path}))
+    assert (again["status"], again["version_number"]) == ("saved", 1)
+    assert again["library_file_id"] != str(old_id)
+
+
+@pytest.mark.usefixtures("node")
+def test_a_publish_onto_a_file_that_the_user_cannot_edit_is_forbidden_per_file(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    stranger: User,
+) -> None:
+    """User B's chat publishes onto user A's files: through a checkout of
+    the path, through B's own file that A got after the lookup (the save's
+    check), and at a path whose placed file A got after the lookup. Each is
+    a per-file forbidden result with no version and no stored file; the
+    other files of the call save. A url of A's file is the uniform not
+    found, which tells B nothing (test_a_replace_of_a_file_that_is_not_yours_never_starts_the_vm)."""
+    theirs = _artifact_id(_publish(_chat(db_session, user, "Plans"), "plan.md", b"a"))
+    calling = _chat(db_session, stranger, "Today")
+    ref = _ref(db_session, stranger, calling)
+    publish_tool = LibraryCreateLibraryFileTool(_turn(stranger, calling))
+
+    # A checkout of the path names A's file.
+    checkout_key = (calling, f"{session_workspace(calling)}/work/plan.md")
+    library_db.upsert_library_checkout(*checkout_key, theirs, 1)
+    sandbox.write_file(ref, "work/plan.md", b"b's change")
+    sandbox.write_file(ref, "work/notes.md", b"notes")
+    forbidden, saved = _published(
+        _call(publish_tool, {"files": ["work/plan.md", "work/notes.md"]})
+    )
+    _assert_refused(forbidden, "forbidden", theirs, "plan.md")
+    assert (saved["status"], saved["file_name"]) == ("saved", "notes.md")
+    assert _version_texts(db_session, theirs) == ["a"]
+    # The refused checkout is gone, so the path publishes as a new file.
+    assert db_session.get(LibraryCheckout, checkout_key) is None
+    _assert_new_file(publish_tool, "work/plan.md", theirs)
+
+    # B's own file goes to A's drive between the lookup and the save.
+    draft = _artifact_id(_publish(calling, "draft.md", b"draft\n"))
+    sandbox.write_file(ref, "draft.md", b"draft, edited\n")
+    sandbox.write_file(ref, "extra.md", b"extra")
+    real_commit = artifact_operations.commit_version
+
+    def commit_after_a_transfer(file_id: UUID, *args: Any, **kwargs: Any) -> object:
+        _give_to(db_session, file_id, user)
+        return real_commit(file_id, *args, **kwargs)
+
+    (forbidden, saved), uploaded = _publish_during(
+        monkeypatch,
+        publish_tool,
+        {"files": ["draft.md", "extra.md"]},
+        (artifact_operations, "commit_version", commit_after_a_transfer),
+    )
+    _assert_refused(forbidden, "forbidden", draft, "draft.md")
+    assert (saved["status"], saved["file_name"]) == ("saved", "extra.md")
+    assert _version_texts(db_session, draft) == ["draft\n"]
+    assert _kept_files(db_session, uploaded) == [saved["file_id"]]
+
+    # The placed file at the path goes to A's drive after the lookup, so the
+    # save at the path finds it.
+    late = _artifact_id(_publish(calling, "late.md", b"late"))
+    _give_to(db_session, late, user)
+    sandbox.write_file(ref, "late.md", b"late, edited")
+    sandbox.write_file(ref, "extra2.md", b"extra2")
+    (forbidden, saved), uploaded = _publish_during(
+        monkeypatch,
+        publish_tool,
+        {"files": ["late.md", "extra2.md"]},
+        (artifact_operations, "get_chat_file_at_path", lambda *_args: None),
+    )
+    _assert_refused(forbidden, "forbidden", late, "late.md")
+    assert saved["status"] == "saved"
+    assert _version_texts(db_session, late) == ["late"]
+    assert _kept_files(db_session, uploaded) == [saved["file_id"]]
+
+    # The chat's own path of a file that A has is forbidden at the lookup;
+    # a call whose every file is refused is a tool error with the texts.
+    refused = _call(publish_tool, {"file": "late.md"})
+    assert refused.is_error
+    assert refused.content == _REFUSED["forbidden"].format("late.md")
+    assert _version_texts(db_session, late) == ["late"]
+
+    # A refused save of a file with a thumbnail and a preview keeps none of
+    # its three stored files.
+    deck = _artifact_id(_publish(calling, "deck.pdf", b"%PDF-1"))
+    _give_to(db_session, deck, user)
+    uploaded = _spy_on_stored_files(monkeypatch)
+    with pytest.raises(library_db.LibraryForbidden):
+        save_chat_artifact(
+            b"%PDF-2",
+            name="deck.pdf",
+            mime_type="application/pdf",
+            title=None,
+            thumbnail=b"thumb",
+            preview_pdf=BytesIO(b"%PDF-preview"),
+            target=ArtifactById(artifact_id=deck),
+            writer_user_id=stranger.id,
+            writer_chat_session_id=calling,
+        )
+    assert len(uploaded) == 3
+    assert _kept_files(db_session, uploaded) == []
+    assert _version_texts(db_session, deck) == ["%PDF-1"]
+
+
+@pytest.mark.usefixtures("node")
+def test_an_update_or_a_publish_into_a_folder_that_the_user_cannot_edit_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    stranger: User,
+) -> None:
+    """An update of a file that A got after the lookup is refused at the
+    save. A publish into A's folder is the uniform not found before any
+    save, so a version of another file of the call is not saved unseen.
+    When B's own folder is deleted after that check, only the new file is
+    forbidden: the version saved onto another file stays and is reported."""
+    calling = _chat(db_session, stranger, "Today")
+    target = _artifact_id(_publish(calling, "target.md", b"target"))
+    source = _publish(calling, "source.md", b"source")
+    real_copy = artifact_operations.append_copied_artifact_version
+
+    def copy_after_a_transfer(*args: Any, artifact_id: UUID, **kwargs: Any) -> object:
+        _give_to(db_session, artifact_id, user)
+        return real_copy(*args, artifact_id=artifact_id, **kwargs)
+
+    uploaded = _spy_on_stored_files(monkeypatch)
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            artifact_operations, "append_copied_artifact_version", copy_after_a_transfer
+        )
+        with pytest.raises(ToolCallException) as refused:
+            artifact_operations.manage(
+                stranger.id,
+                CancellationSignal(),
+                ManageLibraryArguments(
+                    operations=[
+                        UpdateOperation(
+                            operation="update",
+                            library_file_id=target,
+                            file_uri=FileUri(file_id=source),
+                        )
+                    ]
+                ),
+                conflict_message=lambda error: f"now v{error.current_version}",
+                chat_session_id=calling,
+            )
+    assert refused.value.llm_facing_message == (
+        "No operation succeeded:\n- Not saved: you can no longer edit target.md."
+    )
+    assert _version_texts(db_session, target) == ["target"]
+    assert len(uploaded) == 1
+    assert _kept_files(db_session, uploaded) == []
+
+    theirs = library_db.create_library_folder__no_commit(
+        db_session, user.id, None, "Shared"
+    )
+    mine = library_db.create_library_folder__no_commit(
+        db_session, stranger.id, None, "Mine"
+    )
+    db_session.commit()
+    draft = _artifact_id(_publish(calling, "draft.md", b"draft\n"))
+    ref = _ref(db_session, stranger, calling)
+    publish_tool = LibraryCreateLibraryFileTool(_turn(stranger, calling))
+    sandbox.write_file(ref, "draft.md", b"draft, edited\n")
+    sandbox.write_file(ref, "new.md", b"new")
+    uploaded.clear()
+    result = _call(
+        publish_tool, {"files": ["draft.md", "new.md"], "folder_id": str(theirs.id)}
+    )
+    assert result.is_error
+    assert result.content == "Folder not found"
+    assert _version_texts(db_session, draft) == ["draft\n"]
+    assert uploaded == []
+
+    real_check = artifact_operations.require_library_folder
+
+    def check_then_delete(*args: Any, **kwargs: Any) -> LibraryFolder:
+        checked = real_check(*args, **kwargs)
+        items = [LibraryItemRef(kind=LibraryItemKind.FOLDER, id=mine.id)]
+        assert delete_owned_library_items(stranger.id, items).failed_ids == []
+        return checked
+
+    (saved, forbidden), uploaded = _publish_during(
+        monkeypatch,
+        publish_tool,
+        {"files": ["draft.md", "new.md"], "folder_id": str(mine.id)},
+        (artifact_operations, "require_library_folder", check_then_delete),
+    )
+    assert (saved["status"], saved["library_file_id"], saved["version_number"]) == (
+        "saved",
+        str(draft),
+        2,
+    )
+    _assert_refused(forbidden, "forbidden", None, "new.md")
+    assert _version_texts(db_session, draft) == ["draft\n", "draft, edited\n"]
+    assert _kept_files(db_session, uploaded) == [saved["file_id"]]
+
+
+def test_a_restore_that_loses_edit_during_the_save_is_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    user: User,
+    stranger: User,
+) -> None:
+    """The restore route checks EDIT, then the file goes to another drive
+    before the save: the save refuses it, and the route gives the same 404
+    as for a file that the user never had."""
+    chat = _chat(db_session, user, "Reports")
+    _publish(chat, "report.md", b"v1")
+    artifact_id = _artifact_id(_publish(chat, "report.md", b"v2"))
+    real_copy = library_api.append_copied_artifact_version
+
+    def copy_after_a_transfer(*args: Any, artifact_id: UUID, **kwargs: Any) -> object:
+        _give_to(db_session, artifact_id, stranger)
+        return real_copy(*args, artifact_id=artifact_id, **kwargs)
+
+    monkeypatch.setattr(
+        library_api, "append_copied_artifact_version", copy_after_a_transfer
+    )
+    with pytest.raises(OnyxError) as refused:
+        library_api.restore_library_file_version(
+            artifact_id, 1, None, user=user, db_session=db_session
+        )
+    assert refused.value.error_code == OnyxErrorCode.NOT_FOUND
+    assert _version_texts(db_session, artifact_id) == ["v1", "v2"]
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_file_deleted_during_a_publish_is_deleted_per_file(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """A delete between the commit's head read and its save, or just before
+    the publish records a base from the arguments in the path's checkout,
+    gives the file the deleted result, not a failed call; the call's new
+    file stays. A publish of the path afterwards makes a new file."""
+    other = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(other, "report.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    _materialize(turn, artifact_id, "work")
+    _put_vm_file(node, ref, "work/report.md", _edited(_REPORT, 2, "mine").encode())
+    _put_vm_file(node, ref, "work/new.md", b"# New\n")
+    real_save = commit.save_chat_artifact
+
+    def save_after_a_delete(content: bytes, **kwargs: Any) -> PublishedFile:
+        _delete(db_session, user, artifact_id)
+        return real_save(content, **kwargs)
+
+    publish_tool = LibraryCreateLibraryFileTool(turn)
+    (saved, deleted), uploaded = _publish_during(
+        monkeypatch,
+        publish_tool,
+        {"files": ["work/new.md", "work/report.md"]},
+        (commit, "save_chat_artifact", save_after_a_delete),
+    )
+    assert (saved["status"], saved["file_name"]) == ("saved", "new.md")
+    _assert_refused(deleted, "deleted", artifact_id, "report.md")
+    assert _deleted(db_session, artifact_id)
+    # The refused save left no stored file.
+    assert len(uploaded) == 2
+    assert _kept_files(db_session, uploaded) == [saved["file_id"]]
+    _assert_new_file(publish_tool, "work/report.md", artifact_id)
+
+    plan = _artifact_id(_publish(other, "plan.md", b"v1"))
+    _put_vm_file(node, ref, "mine.md", b"mine")
+    real_upsert = artifact_operations.upsert_library_checkout
+
+    def upsert_after_a_delete(
+        chat_session_id: UUID, vm_path: str, file_id: UUID, base_version: int
+    ) -> None:
+        _delete(db_session, user, file_id)
+        real_upsert(chat_session_id, vm_path, file_id, base_version)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            artifact_operations, "upsert_library_checkout", upsert_after_a_delete
+        )
+        result = _call(
+            LibraryReplaceLibraryFileTool(turn),
+            {
+                "library_file_id": str(plan),
+                "file": "mine.md",
+                "expected_current_version": 1,
+            },
+        )
+    assert result.is_error
+    assert result.content == _REFUSED["deleted"].format("plan.md")
+    assert _deleted(db_session, plan)
+    _assert_new_file(publish_tool, "mine.md", plan)

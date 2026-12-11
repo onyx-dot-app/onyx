@@ -524,7 +524,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         library/commit.commit_version (saved, merged,
                                         unchanged or conflict; a file that does not
                                         merge and has a newer version is stale, a per-
-                                        file result). Phase 3, after the last Stop
+                                        file result). A file that the user can no
+                                        longer edit (EDIT checked under the row lock)
+                                        is forbidden, one deleted during the call is
+                                        deleted: per-file results (Refused). A
+                                        folder_id that the user cannot edit is the
+                                        uniform not found before any save. Phase 3, after the last Stop
                                         check: merged, conflict or matched-head text is
                                         written back to the VM copy only while the copy
                                         still has the bytes the publish read (sha256 re-
@@ -535,7 +540,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         created; a version saved onto an existing file
                                         stays (versions are never deleted). The model gets ArtifactPublished with a
                                         status and message per file (publish_result; a
-                                        call whose files are all stale is a tool error);
+                                        call whose files are all stale or refused
+                                        is a tool error);
                                         the card (PublishedFiles) lists only the saved
                                         and merged versions.
                                         save_chat_turn adds the files to the response's

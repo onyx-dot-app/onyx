@@ -20,6 +20,7 @@ from uuid import UUID
 import regex
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 from sqlalchemy import Row
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
@@ -38,11 +39,13 @@ from onyx.db.chat import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LibraryItemKind
 from onyx.db.library import (
+    LibraryForbidden,
     LibraryIndexChanges,
     LibraryItemRef,
     LibraryItemRole,
     LibraryNotFound,
     create_library_folder__no_commit,
+    delete_library_checkout__no_commit,
     delete_owned_library_items,
     get_chat_file_at_path,
     get_library_checkouts,
@@ -56,9 +59,11 @@ from onyx.db.library import (
     rename_library_file__no_commit,
     require_library_folder,
     upsert_library_checkout,
+    why_library_file_missed,
 )
 from onyx.db.models import LibraryCheckout
 from onyx.db.search_settings import get_current_search_settings
+from onyx.db.utils import is_fk_violation
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
@@ -79,11 +84,13 @@ from onyx.library.commit import (
 )
 from onyx.library.models import (
     ArtifactAtPath,
+    ArtifactNotFound,
     ArtifactVersionConflict,
     Conflict,
     KeptTitle,
     Merged,
     PublishedFile,
+    Refused,
     Saved,
     Stale,
     Unchanged,
@@ -263,7 +270,17 @@ def _deleted_file(
     """The file that a delete of `target` removes (`_published_file`). A
     tool error when the target's version_number names a version older than
     the newest: a delete removes every version."""
-    file = _published_file(db_session, user_id, target, LibraryItemRole.OWNER)
+    file = _published_file(db_session, user_id, target)
+    if (
+        get_user_published_file(
+            db_session,
+            user_id,
+            artifact_id=file.library_file_id,
+            role=LibraryItemRole.OWNER,
+        )
+        is None
+    ):
+        raise tool_error(f"Only the owner can delete {file.file_name}.")
     if (
         target.version_number is not None
         and file.version_number != file.latest_version_number
@@ -319,7 +336,7 @@ class _Outcome(BaseModel):
     the result's write_back text."""
 
     submission: _Submission
-    result: Saved | Merged | Unchanged | Conflict | Stale
+    result: Saved | Merged | Unchanged | Conflict | Stale | Refused
     written_back: bool = False
 
 
@@ -342,9 +359,14 @@ def _resolve_submission(
     explicit: ListedArtifact | None,
     expected_version: int | None,
     force: bool,
-) -> _Submission:
+) -> "_Submission | _Outcome":
     """The submission with its target and base (the write path's steps 3 and
     4). A tool error when an existing file has no base to merge against.
+
+    A checkout or own-path file that the lookup misses is Refused when it
+    is gone or unreadable (an unreadable checkout row is deleted, so the
+    path publishes again as a new file), and a new file when it has no
+    versions.
 
     The checkout of the path wins. Else the chat's one checkout of the file
     and `expected_version` both name a base, and the lower one wins: an
@@ -366,10 +388,23 @@ def _resolve_submission(
     target = (
         explicit
         if explicit is not None
-        else _published_file(
+        else get_user_published_file(db_session, user_id, artifact_id=target_id)
+    )
+    if target is None:
+        missed = why_library_file_missed(db_session, user_id, target_id)
+        if missed == "versionless":
+            return submission
+        if missed is not None:
+            if missed == "forbidden" and at_path is not None:
+                delete_library_checkout__no_commit(
+                    db_session, chat_session_id, submission.path
+                )
+            return _Outcome(
+                submission=submission, result=Refused(kind=missed, file_id=target_id)
+            )
+        target = _published_file(
             db_session, user_id, ArtifactFileReference(library_file_id=target_id)
         )
-    )
     check_same_type(target, submission.path)
     if target.uploaded:
         raise tool_error(
@@ -467,8 +502,9 @@ def publish(
        is refused (`marked_regions`).
     2. Commit each file (`library/commit.py:commit_version`). A base that
        the path's checkout does not hold is recorded there first, so a
-       copy whose publish stops later still merges from it. A conflict or
-       a stale file does not stop the others.
+       copy whose publish stops later still merges from it. A conflict, a
+       stale file, a file that the user can no longer edit (forbidden) and
+       a file deleted during the call (deleted) do not stop the others.
     3. After the last Stop check, write merged or conflict text back into
        the VM copy, only while the copy still holds the bytes that the
        publish read, and move each checkout. A checkout moves to a merged
@@ -511,8 +547,12 @@ def publish(
                     )
                 )
             with get_session_with_current_tenant() as db_session:
+                if folder_id is not None:
+                    require_library_folder(
+                        db_session, turn.user_id, folder_id, LibraryItemRole.EDIT
+                    )
                 checkouts = get_library_checkouts(db_session, chat_session_id)
-                submissions = [
+                resolved = [
                     _resolve_submission(
                         db_session,
                         turn.user_id,
@@ -525,7 +565,10 @@ def publish(
                     )
                     for submission in submissions
                 ]
-            for submission in submissions:
+                db_session.commit()
+            for submission in resolved:
+                if isinstance(submission, _Outcome):
+                    continue
                 text = file_text(posixpath.basename(submission.path), submission.data)
                 regions = (
                     0
@@ -541,8 +584,11 @@ def publish(
             # The budget starts once the first read has woken the VM.
             render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
             reason = _short_text(version_reason, VERSION_REASON_MAX_CHARS)
-            for submission in submissions:
+            for submission in resolved:
                 cancellation.check()
+                if isinstance(submission, _Outcome):
+                    outcomes.append(submission)
+                    continue
                 if (
                     posixpath.splitext(submission.path)[1].lower()
                     in RENDER_PREVIEW_SUFFIXES
@@ -572,22 +618,35 @@ def publish(
                 )
                 if submission.target is None:
                     name = posixpath.basename(submission.path)
-                    file = save_chat_artifact(
-                        submission.data,
-                        name=name,
-                        mime_type=chat_output_file_type(name),
-                        title=title,
-                        thumbnail=None if rendered is None else rendered.first_page,
-                        preview_pdf=None
-                        if rendered is None or rendered.pdf is None
-                        else BytesIO(rendered.pdf),
-                        target=ArtifactAtPath(
-                            chat_session_id=chat_session_id, path=submission.path
-                        ),
-                        version_reason=reason,
-                        folder_id=folder_id,
-                        content_sha256=submission.data_sha256,
-                    )
+                    try:
+                        file = save_chat_artifact(
+                            submission.data,
+                            name=name,
+                            mime_type=chat_output_file_type(name),
+                            title=title,
+                            thumbnail=None if rendered is None else rendered.first_page,
+                            preview_pdf=None
+                            if rendered is None or rendered.pdf is None
+                            else BytesIO(rendered.pdf),
+                            target=ArtifactAtPath(
+                                chat_session_id=chat_session_id, path=submission.path
+                            ),
+                            version_reason=reason,
+                            folder_id=folder_id,
+                            writer_user_id=turn.user_id,
+                            content_sha256=submission.data_sha256,
+                        )
+                    except (LibraryForbidden, LibraryNotFound) as error:
+                        # LibraryNotFound: the folder was deleted, or its
+                        # EDIT lost, after the check above.
+                        refused = Refused(
+                            kind="forbidden",
+                            file_id=error.file_id
+                            if isinstance(error, LibraryForbidden)
+                            else None,
+                        )
+                        outcomes.append(_Outcome(submission=submission, result=refused))
+                        continue
                     saved.append(file)
                     # A version 1 is a file that this save created; a later
                     # one went onto a file at the path that already was.
@@ -597,29 +656,13 @@ def publish(
                         _Outcome(submission=submission, result=Saved(file=file))
                     )
                     continue
-                target = submission.target
-                if (
-                    submission.base_version is not None
-                    and not submission.base_in_checkout
-                ):
-                    upsert_library_checkout(
-                        chat_session_id,
-                        submission.path,
-                        target.library_file_id,
-                        submission.base_version,
-                    )
-                result = commit_version(
-                    target.library_file_id,
-                    submission.base_version,
-                    submission.data,
-                    name=target.file_name,
-                    mime_type=chat_output_file_type(target.file_name),
-                    title=title,
+                result = _commit_submission(
+                    submission,
+                    submission.target,
                     chat_session_id=chat_session_id,
                     user_id=turn.user_id,
+                    title=title,
                     reason=reason,
-                    thumbnail=None if rendered is None else rendered.first_page,
-                    preview_pdf=None if rendered is None else rendered.pdf,
                 )
                 if isinstance(result, Saved | Merged):
                     saved.append(result.file)
@@ -658,6 +701,51 @@ def publish(
     return outcomes
 
 
+def _commit_submission(
+    submission: _Submission,
+    target: ListedArtifact,
+    *,
+    chat_session_id: UUID,
+    user_id: UUID,
+    title: str | None | KeptTitle,
+    reason: str | None,
+) -> Saved | Merged | Unchanged | Conflict | Stale | Refused:
+    """Commit onto the existing target, first recording a base that the
+    path's checkout lacks. A file deleted or no longer editable is Refused."""
+    rendered = submission.rendered
+    try:
+        if submission.base_version is not None and not submission.base_in_checkout:
+            upsert_library_checkout(
+                chat_session_id,
+                submission.path,
+                target.library_file_id,
+                submission.base_version,
+            )
+        return commit_version(
+            target.library_file_id,
+            submission.base_version,
+            submission.data,
+            name=target.file_name,
+            mime_type=chat_output_file_type(target.file_name),
+            title=title,
+            chat_session_id=chat_session_id,
+            user_id=user_id,
+            reason=reason,
+            thumbnail=None if rendered is None else rendered.first_page,
+            preview_pdf=None if rendered is None else rendered.pdf,
+        )
+    except (ArtifactNotFound, IntegrityError, LibraryForbidden) as error:
+        # The checkout's foreign key fails for a deleted file.
+        if isinstance(error, IntegrityError) and not is_fk_violation(
+            error, "library_checkout_file_id_fkey"
+        ):
+            raise
+        return Refused(
+            kind="forbidden" if isinstance(error, LibraryForbidden) else "deleted",
+            file_id=target.library_file_id,
+        )
+
+
 def _checkout_after(outcome: _Outcome) -> tuple[UUID, int] | None:
     """The file and base version that the VM copy has after the publish:
     the new version when it is the copy or the copy got it, else the base
@@ -668,7 +756,7 @@ def _checkout_after(outcome: _Outcome) -> tuple[UUID, int] | None:
         if result.file.artifact_id is None or result.file.version is None:
             return None
         return result.file.artifact_id, result.file.version
-    if submission.target is None:
+    if submission.target is None or isinstance(result, Refused):
         return None
     file_id = submission.target.library_file_id
     if isinstance(result, Merged):
@@ -717,12 +805,29 @@ def _capped_lines(text: str, most: int) -> str:
     return "\n".join(lines[:most]) + f"\n[{len(lines) - most} more lines]"
 
 
+def _refused_name(submission: _Submission) -> str:
+    """The target's name when the user could read it, else the copy's."""
+    if submission.target is not None:
+        return submission.target.file_name
+    return posixpath.basename(submission.path)
+
+
 def outcome_message(outcome: _Outcome) -> str:
     """The result text of one file (plans/library-build.md, "Result
     texts")."""
     submission = outcome.submission
     result = outcome.result
     path = submission.shown_path
+    if isinstance(result, Refused) and result.kind == "forbidden":
+        return (
+            f"Not saved: you can no longer edit {_refused_name(submission)}. "
+            "Publish your copy under another name to save it as a new file."
+        )
+    if isinstance(result, Refused):
+        return (
+            f"Not saved: {_refused_name(submission)} was deleted. Publish again "
+            "to save your copy as a new file."
+        )
     if isinstance(result, Stale):
         if submission.target is None:
             raise RuntimeError("Bug: a stale file without its target")
@@ -828,6 +933,18 @@ def published_artifact(outcome: _Outcome) -> PublishedArtifact:
             url=artifact_url(file.artifact_id, file.version),
         )
     target = submission.target
+    if isinstance(result, Refused):
+        return PublishedArtifact(
+            status=result.kind,
+            message=message,
+            library_file_id=result.file_id,
+            file_id=None,
+            version_number=None,
+            file_name=_refused_name(submission),
+            title=None if target is None else target.title,
+            path=submission.shown_path,
+            url=None,
+        )
     if target is None:
         raise RuntimeError("Bug: an unsaved file without its target")
     version = result.head_version
@@ -846,9 +963,11 @@ def published_artifact(outcome: _Outcome) -> PublishedArtifact:
 
 def publish_result(outcomes: Sequence[_Outcome]) -> ToolResult:
     """The tool result of a publish: each file's entry, and the publish card
-    of the versions it saved. A call whose files are all stale is a tool
-    error."""
-    if outcomes and all(isinstance(outcome.result, Stale) for outcome in outcomes):
+    of the versions it saved. A call whose files are all stale or refused
+    is a tool error."""
+    if outcomes and all(
+        isinstance(outcome.result, Stale | Refused) for outcome in outcomes
+    ):
         raise tool_error("\n".join(outcome_message(outcome) for outcome in outcomes))
     return ToolResult(
         content=ArtifactPublished(
@@ -1581,7 +1700,7 @@ def _manage_one(
             ).files
         except ArtifactVersionConflict as error:
             raise tool_error(conflict_message(error)) from error
-        send_chat_artifact_index_tasks([added.library_file_id])
+        send_chat_artifact_index_tasks([artifact.library_file_id])
         return ManageResult(
             operation=operation.operation,
             ok=True,

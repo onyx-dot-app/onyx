@@ -97,8 +97,8 @@
   files that it created (`db/chat.py:delete_created_chat_artifacts`).
 - **Commit models** (`backend/onyx/library/models.py`): the save target,
   `PublishedFile`, the save errors and the commit results (`Saved`,
-  `Merged`, `Unchanged`, `Conflict`, `Stale`, each with the `write_back`
-  text that the VM copy gets). The database and tool layers import them.
+  `Merged`, `Unchanged`, `Conflict`, `Stale`, `Refused`, each with the
+  `write_back` text that the VM copy gets). The database and tool layers import them.
 - **Delete** (`db/library.py:collect_library_delete_targets__no_commit`,
   then `delete_library_targets`) locks the root and collects the file ids
   (for a folder, every file below it), commits, then deletes each file
@@ -107,7 +107,12 @@
   them (the parent FK cascades). The caller removes the search documents.
   A file whose blob delete fails stays for a retry (503 on the route, a tool
   error for the agent). A save that races a delete finds no row and raises
-  `ArtifactNotFound`; a republish at the VM path makes a new file.
+  `ArtifactNotFound` (the publish's per-file `deleted` result); a republish
+  at the VM path makes a new file.
+- **Permission at save.** `save_chat_artifact` checks EDIT for the acting
+  user (`writer_user_id`, else the writing chat's owner) under the file's
+  row lock and raises `LibraryForbidden` (the publish's per-file
+  `forbidden` result). A refused save deletes the blobs that it stored.
 - **Search.** A file may have a document only when it is placed and
   searchable along with every folder above it
   (`db/library.py:file_is_searchable`). The document ACL is the drive owner's

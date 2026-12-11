@@ -20,6 +20,7 @@ import posixpath
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from enum import IntEnum
+from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -85,6 +86,14 @@ class LibraryError(Exception):
 
 class LibraryNotFound(LibraryError):
     """The item does not exist or the user does not own it."""
+
+
+class LibraryForbidden(LibraryError):
+    """A save onto a file on which the acting user has no EDIT role."""
+
+    def __init__(self, file_id: UUID, name: str) -> None:
+        super().__init__(f"Not saved: you can no longer edit {name}.")
+        self.file_id = file_id
 
 
 class LibraryNameTaken(LibraryError):
@@ -186,6 +195,37 @@ def has_library_role(
     if item.root_id is not None:
         return item.root_id == library_root_id(user_id)
     return isinstance(item, ChatArtifact) and item.user_id == user_id
+
+
+def why_library_file_missed(
+    db_session: Session, user_id: UUID, file_id: UUID
+) -> Literal["deleted", "forbidden", "versionless"] | None:
+    """Why a READ lookup of the file found nothing: it is gone, the user
+    cannot read it, or an interrupted delete left it without versions."""
+    file = db_session.get(ChatArtifact, file_id)
+    if file is None:
+        return "deleted"
+    if not has_library_role(user_id, file, LibraryItemRole.READ):
+        return "forbidden"
+    has_versions = db_session.scalar(
+        select(
+            select(ChatArtifactVersion.artifact_id)
+            .where(ChatArtifactVersion.artifact_id == file_id)
+            .exists()
+        )
+    )
+    return None if has_versions else "versionless"
+
+
+def delete_library_checkout__no_commit(
+    db_session: Session, chat_session_id: UUID, vm_path: str
+) -> None:
+    db_session.execute(
+        delete(LibraryCheckout).where(
+            LibraryCheckout.chat_session_id == chat_session_id,
+            LibraryCheckout.vm_path == vm_path,
+        )
+    )
 
 
 def file_has_library_role(user_id: UUID, role: LibraryItemRole) -> ColumnElement[bool]:

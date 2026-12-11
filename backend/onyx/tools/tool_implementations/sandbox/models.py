@@ -1225,24 +1225,30 @@ LibraryRequest = (
 # - unchanged: nothing to save.
 # - conflict: not saved; the file holds conflict markers.
 # - stale: not saved; a file that does not merge has a newer version.
-PublishStatus = Literal["saved", "merged", "unchanged", "conflict", "stale"]
+# - forbidden: not saved; the user can no longer edit the file or folder.
+# - deleted: not saved; the file was deleted during the publish.
+PublishStatus = Literal[
+    "saved", "merged", "unchanged", "conflict", "stale", "forbidden", "deleted"
+]
 
 
 class PublishedArtifact(BaseModel):
     """What a publish did with one file. `version_number` is the new
-    version, or the newest one when nothing was saved."""
+    version, or the newest one when nothing was saved. A forbidden or
+    deleted file has no version, file_id or url (nor library_file_id when
+    it is a new file)."""
 
     status: PublishStatus = "saved"
     message: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    library_file_id: UUID
-    file_id: str
-    version_number: int
+    library_file_id: Annotated[UUID | None, OMITTED_WHEN_NONE]
+    file_id: Annotated[str | None, OMITTED_WHEN_NONE]
+    version_number: Annotated[int | None, OMITTED_WHEN_NONE]
     file_name: str
     title: str | None
     # Your copy, relative to the working directory; for a version that an
     # operation copied, published_display_path of the file's path.
     path: str
-    url: str
+    url: Annotated[str | None, OMITTED_WHEN_NONE]
 
 
 class ArtifactPublished(BaseModel):

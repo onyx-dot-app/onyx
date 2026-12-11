@@ -172,6 +172,18 @@ class Stale(BaseModel):
     write_back: None = None
 
 
+class Refused(BaseModel):
+    """Not saved: the user can no longer edit the file or its folder
+    (forbidden), or it was deleted during the publish (deleted). `file_id`
+    is None for a new file."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["forbidden", "deleted"]
+    file_id: UUID | None
+    write_back: None = None
+
+
 CommitResult = Annotated[
     Saved | Merged | Unchanged | Conflict | Stale, Field(discriminator="kind")
 ]

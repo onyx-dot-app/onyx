@@ -56,6 +56,7 @@ from onyx.library.models import (
     ArtifactById,
     ArtifactVersionConflict,
     PublishedFile,
+    Refused,
 )
 from onyx.llm.cancellation import CancellationSignal
 from onyx.server.features.library.api import delete_library_items
@@ -813,6 +814,7 @@ def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(
                     thumbnail=None,
                     preview_pdf=None,
                     target=ArtifactById(artifact_id=artifact_id),
+                    writer_user_id=owner.id,
                     expected_version=expected,
                 )
                 outcomes.append(saved.version or 0)
@@ -871,6 +873,7 @@ def test_the_expected_version_is_the_newest_available_one(
             thumbnail=None,
             preview_pdf=None,
             target=ArtifactById(artifact_id=artifact_id),
+            writer_user_id=owner.id,
             expected_version=expected,
         )
 
@@ -901,6 +904,7 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
             thumbnail=None,
             preview_pdf=None,
             target=ArtifactById(artifact_id=artifact_id),
+            writer_user_id=owner.id,
         )
         return b"replaced"
 
@@ -948,8 +952,8 @@ def _delete_file(owner: User, artifact_id: UUID | None) -> None:
 def test_a_replace_of_a_file_deleted_during_it_writes_no_version(
     db_session: Session, owner: User
 ) -> None:
-    """A file deleted while the replace reads its content gets a not found
-    error and no version."""
+    """A file deleted while the replace reads its content gets the
+    per-file deleted result and no version."""
     owning_chat = _chat(db_session, owner)
     first = _publish(db_session, owning_chat, "/w/a.md")
     artifact_id = first.artifact_id
@@ -968,14 +972,14 @@ def test_a_replace_of_a_file_deleted_during_it_writes_no_version(
     )
     turn.sandbox.read_file.side_effect = read_during_a_delete
 
-    with pytest.raises(ToolCallException, match="No published file"):
-        replace_file(
-            turn,
-            CancellationSignal(),
-            LibraryReplaceLibraryFileArguments(
-                library_file_id=artifact_id, file="a.md", force=True
-            ),
-        )
+    [outcome] = replace_file(
+        turn,
+        CancellationSignal(),
+        LibraryReplaceLibraryFileArguments(
+            library_file_id=artifact_id, file="a.md", force=True
+        ),
+    )
+    assert outcome.result == Refused(kind="deleted", file_id=artifact_id)
 
     assert (
         db_session.scalars(
@@ -1008,6 +1012,7 @@ def test_an_update_after_a_newer_version_than_its_lookup_writes_nothing(
             thumbnail=None,
             preview_pdf=None,
             target=ArtifactById(artifact_id=artifact_id),
+            writer_user_id=owner.id,
         )
         check(artifact, file)
 

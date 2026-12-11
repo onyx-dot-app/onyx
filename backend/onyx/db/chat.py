@@ -74,6 +74,7 @@ from onyx.db.enums import (
 )
 from onyx.db.library import (
     INDEX_PENDING,
+    LibraryForbidden,
     LibraryInvalidOperation,
     LibraryItemRole,
     LibraryNameTaken,
@@ -1118,6 +1119,26 @@ def get_chat_message_page_ids(
 _ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
 
 
+def _require_writer_can_edit(
+    db_session: Session,
+    artifact_id: UUID,
+    name: str,
+    writer_user_id: UUID | None,
+    writer_chat_session_id: UUID | None,
+) -> None:
+    acting_user_id = writer_user_id or db_session.scalar(
+        select(ChatSession.user_id).where(ChatSession.id == writer_chat_session_id)
+    )
+    if acting_user_id is None:
+        raise RuntimeError("Bug: a save without its acting user")
+    if not db_session.scalar(
+        select(file_has_library_role(acting_user_id, LibraryItemRole.EDIT)).where(
+            ChatArtifact.id == artifact_id
+        )
+    ):
+        raise LibraryForbidden(artifact_id, name)
+
+
 def save_chat_artifact(
     content: bytes,
     *,
@@ -1150,7 +1171,9 @@ def save_chat_artifact(
     is the file's newest available version (`newest_available_version`) when
     the save holds the file's row lock; the new version is still the highest
     number plus one. A file that is gone raises ArtifactNotFound, and a
-    deleted or foreign `folder_id` raises a LibraryError. Only a new or
+    deleted or foreign `folder_id` raises a LibraryError. The acting user
+    needs EDIT on the file under its row lock, else the save raises
+    LibraryForbidden and keeps nothing. Only a new or
     unplaced file takes the folder lock; a placed file at the path only
     locks its row. A `rename` to a name that another file of its folder has
     raises LibraryNameTaken. KeptTitle.NEWEST takes the title of that newest
@@ -1358,6 +1381,15 @@ def save_chat_artifact(
                 raise ArtifactNotFound(target.artifact_id)
         if locked is None:
             raise RuntimeError("Bug: the save locked no file row")
+        _require_writer_can_edit(
+            db_session,
+            locked.id,
+            name,
+            target.owner_id
+            if writer_user_id is None and isinstance(target, ArtifactUpload)
+            else writer_user_id,
+            writer_chat_session_id,
+        )
         newest = newest_available_version()
         if expected_version is not None:
             current = db_session.scalar(

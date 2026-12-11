@@ -25,6 +25,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import LibraryFileSource, LibraryItemKind, Permission
 from onyx.db.library import (
     LibraryError,
+    LibraryForbidden,
     LibraryIndexChanges,
     LibraryItemRef,
     LibraryItemRole,
@@ -93,8 +94,8 @@ def _library_errors() -> Iterator[None]:
         yield
     except LibraryNotFound as error:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(error)) from error
-    except ArtifactNotFound as error:
-        # The file was deleted while the request ran.
+    except (ArtifactNotFound, LibraryForbidden) as error:
+        # The file was deleted, or its EDIT lost, while the request ran.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found") from error
     except LibraryNameTaken as error:
         raise OnyxError(OnyxErrorCode.DUPLICATE_RESOURCE, str(error)) from error

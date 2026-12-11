@@ -254,7 +254,9 @@ def commit_version(
     head that this reads. A file that does not merge and has a newer version
     is Stale.
 
-    Raises ArtifactNotFound for a file that is gone, and CommitBusy when
+    Raises ArtifactNotFound for a file that is gone, LibraryForbidden
+    (db/chat.py:save_chat_artifact) for a file that `user_id` can no longer
+    edit when the save locks it, and CommitBusy when
     other saves win the compare COMMIT_MAX_ATTEMPTS times. The version records `chat_session_id` and `user_id` as its
     writer. The thumbnail and preview go with a version that is exactly
     `yours`."""

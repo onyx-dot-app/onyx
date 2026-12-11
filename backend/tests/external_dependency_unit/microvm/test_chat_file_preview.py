@@ -641,6 +641,7 @@ def test_a_copied_version_gets_its_own_pdf_which_outlives_the_source(
         title=KeptTitle.NEWEST,
         expected_version=None,
         version_reason="copy",
+        writer_user_id=user.id,
     )
 
     db_session.expire_all()
