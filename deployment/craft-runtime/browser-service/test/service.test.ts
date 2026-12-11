@@ -191,6 +191,43 @@ describe("browser service", () => {
     await ok(service.socketPath, chat, "snapshot", { origins: [] });
   });
 
+  test("a redirect to a site that the call may not use leaves no page", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    const reply = await call(service.socketPath, chat, "open", { url: `${site.url}/hop`, origins: [siteOrigin] });
+    assert.equal(reply.ok ? "ok" : reply.error.code, "site_not_allowed");
+    const status = await ok(service.socketPath, chat, "status", {});
+    for (const tab of status.tabs as Array<TabJson>) assert.ok(!tab.url.includes("localhost"), tab.url);
+  });
+
+  test("an action does not land on a site that the page moved to while it waited", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/leave`, origins: [siteOrigin] });
+    const reply = await call(service.socketPath, chat, "act", {
+      action: "click",
+      selector: "#go",
+      timeoutMs: 5_000,
+      origins: [siteOrigin],
+    });
+    assert.equal(reply.ok, false);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(site.targetHits, 0);
+  });
+
+  test("a dialog of a frame on another site needs that site", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=alert`, origins: [siteOrigin] });
+    await waitUntil(async () => {
+      const status = await ok(service.socketPath, chat, "status", {});
+      return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
+    });
+    const refused = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin] });
+    assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed");
+    await ok(service.socketPath, chat, "dialog", { accept: true, origins: [new URL(site.crossUrl).origin] });
+  });
+
   test("a ref from an older snapshot is stale", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });

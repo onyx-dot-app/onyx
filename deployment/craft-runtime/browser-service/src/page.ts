@@ -18,7 +18,12 @@ const SNAPSHOT_TIMEOUT_MS = 10_000;
 const SNAPSHOT_MARGIN_MS = 2_000;
 const FRAME_ANSWER_MS = 1_000;
 
-export type Target = { readonly ref?: string | undefined; readonly selector?: string | undefined };
+export type Target = {
+  readonly ref?: string | undefined;
+  readonly selector?: string | undefined;
+  // From pinDocument: the target resolves only in that document.
+  readonly pin?: string | undefined;
+};
 export type Point = { readonly x: number; readonly y: number };
 type Timed = { readonly timeoutMs: number };
 
@@ -80,6 +85,65 @@ const refLocator = (page: Page, raw: string) => {
   return page.locator(`aria-ref=${nativeRef}`);
 };
 
+const PIN_ATTRIBUTE = "data-onyx-pin";
+
+type PinArgs = readonly [string, string];
+type PinRoot = {
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+};
+/**
+ * Marks the page's current document. A target with the pin resolves only in that document, so an
+ * action that waits does not land on a page that replaced it, which can be on another site.
+ */
+export const pinDocument = async (page: Page): Promise<string> => {
+  const pin = NodeCrypto.randomUUID();
+  await page.evaluate(
+    ([name, value]: PinArgs) => {
+      const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
+        .documentElement;
+      root?.setAttribute(name, value);
+    },
+    [PIN_ATTRIBUTE, pin] as const,
+  );
+  return pin;
+};
+
+export const unpinDocument = (page: Page, pin: string) =>
+  page
+    .evaluate(
+      ([name, value]: PinArgs) => {
+        const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
+          .documentElement;
+        if (root?.getAttribute(name) === value) root.removeAttribute(name);
+      },
+      [PIN_ATTRIBUTE, pin] as const,
+    )
+    .catch(noop);
+
+const isPinned = (page: Page, pin: string) =>
+  page
+    .evaluate(
+      ([name, value]: PinArgs) =>
+        (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document.documentElement?.getAttribute(
+          name,
+        ) === value,
+      [PIN_ATTRIBUTE, pin] as const,
+    )
+    .catch(() => false);
+
+export const documentChanged = () =>
+  new OperationError(
+    "page_changed",
+    "The page changed while the action waited, so the action did not run. Check the page and call again.",
+  );
+
+/** For an input at a point, which has no target to pin. */
+const requirePinned = async (page: Page, pin: string | undefined) => {
+  if (pin !== undefined && !(await isPinned(page, pin))) throw documentChanged();
+};
+
 const targetLocator = (page: Page, input: Target): Locator | null => {
   if (input.ref !== undefined) return refLocator(page, input.ref);
   const selector = input.selector;
@@ -93,7 +157,8 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
     if (ref === undefined) throw staleRef();
     return refLocator(page, ref);
   }
-  return page.locator(selector);
+  if (input.pin === undefined) return page.locator(selector);
+  return page.locator(`html[${PIN_ATTRIBUTE}="${input.pin}"]`).locator(selector);
 };
 
 const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.selector);
@@ -546,6 +611,7 @@ const clickTarget = async (
   const point = await targetPoint(page, locator, input, timeout);
   await pointer(point, "click");
   const options = { button: input.button ?? "left", clickCount: input.clickCount ?? 1 } as const;
+  if (locator === null) await requirePinned(page, input.pin);
   const clicked =
     locator === null
       ? page.mouse.click(point.x, point.y, options)
@@ -713,6 +779,7 @@ export const hover = async (page: Page, input: HoverInput, pointer: PointerRepor
   const locator = targetLocator(page, input);
   await pointer(await targetPoint(page, locator, input, remaining), "move");
   if (locator === null) {
+    await requirePinned(page, input.pin);
     await page.mouse.move(input.x ?? 0, input.y ?? 0);
     return;
   }

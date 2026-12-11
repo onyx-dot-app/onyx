@@ -172,9 +172,12 @@ class SandboxBrowser(BrowserBackend):
         cache.set_add(self._once_key(), origin)
         cache.expire(self._once_key(), browser_sites.ONCE_SECONDS)
 
-    def _tab_origin(self, ref: HarnessSandboxRef, tab_id: str | None) -> str | None:
+    def _tab_origin(
+        self, ref: HarnessSandboxRef, tab_id: str | None, *, dialog: bool = False
+    ) -> str | None:
         """The site of a chat's tab (None: the current tab), from the
-        service. A stopped browser has no tabs."""
+        service, or with `dialog` the site of the frame that opened its
+        dialog. A stopped browser has no tabs."""
         sandbox = self._turn.sandbox
         if not sandbox.browser_running(ref):
             return None
@@ -187,6 +190,10 @@ class SandboxBrowser(BrowserBackend):
         tabs = status.get("tabs")
         for tab in tabs if isinstance(tabs, list) else []:
             if isinstance(tab, dict) and tab.get("id") == tab_id:
+                pending = tab.get("dialog")
+                if dialog and isinstance(pending, dict):
+                    origin = pending.get("origin")
+                    return origin if isinstance(origin, str) else None
                 url = tab.get("url")
                 return (
                     browser_sites.normalize_origin(url)
@@ -199,7 +206,9 @@ class SandboxBrowser(BrowserBackend):
         self, ref: HarnessSandboxRef, method: str, params: dict[str, JsonValue]
     ) -> str | None:
         return browser_sites.target_origin(
-            method, params, lambda tab_id: self._tab_origin(ref, tab_id)
+            method,
+            params,
+            lambda tab_id: self._tab_origin(ref, tab_id, dialog=method == "dialog"),
         )
 
     def site_approval(
@@ -217,10 +226,13 @@ class SandboxBrowser(BrowserBackend):
             # The call refuses to run, since no card showed its site.
             self._cache().set(asked, "", ex=browser_sites.ONCE_SECONDS)
             return None
+        # The call checks that it still acts on the site that this check saw,
+        # also when that site needs no card.
+        self._cache().set(
+            asked, origin or browser_sites.NO_SITE, ex=browser_sites.ONCE_SECONDS
+        )
         if allowed or origin is None:
             return None
-        # The call checks that it still acts on the site that the user saw.
-        self._cache().set(asked, origin, ex=browser_sites.ONCE_SECONDS)
         return ToolApprovalDetails(
             display_name=f"Use {urlsplit(origin).netloc} in the sandbox browser",
             payload={"site": origin},

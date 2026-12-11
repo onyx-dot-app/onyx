@@ -16,6 +16,8 @@ from onyx.db.integration_policy import get_session_granted_actions
 # How long a site that "Approve once" allowed stays allowed for its
 # response, and how long a call remembers the site that its card showed.
 ONCE_SECONDS = 8 * 3600
+# The site that an approval check saw for a call that acts on no site.
+NO_SITE = "-"
 
 
 def session_origins(tenant_id: str, chat_session_id: UUID, prefix: str) -> set[str]:
@@ -73,6 +75,8 @@ def target_origin(
     # Back and Forward leave the current page: the browser checks the page
     # that they reach, so the one that they leave needs no approval.
     if method == "navigate" and params.get("history") in ("back", "forward"):
+        return None
+    if method == "open" and params.get("newTab") is True:
         return None
     tab = params.get("tab")
     return tab_origin(tab if isinstance(tab, str) else None)

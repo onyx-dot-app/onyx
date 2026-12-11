@@ -532,12 +532,15 @@ class ChromeBrowser(BrowserBackend):
         if grant is None:
             return None
         origin = _target_origin(method, params, grant)
+        # The call checks that it still acts on the site that this check saw,
+        # also when that site needs no card.
+        _cache(self._tenant_id).set(
+            self._asked_key(method, params),
+            origin or browser_sites.NO_SITE,
+            ex=MAX_GRANT_SECONDS,
+        )
         if origin is None or origin in self._allowed_origins(grant):
             return None
-        # The call checks that it still acts on the site that the user saw.
-        _cache(self._tenant_id).set(
-            self._asked_key(method, params), origin, ex=MAX_GRANT_SECONDS
-        )
         return ToolApprovalDetails(
             display_name=f"Use {urlsplit(origin).netloc} in your Chrome",
             payload={"site": origin},

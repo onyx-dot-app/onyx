@@ -539,6 +539,22 @@ def test_a_tab_that_moved_during_the_approval_asks_again() -> None:
     assert "moved to other.example" in _call_error(browser)
 
 
+def test_a_tab_that_left_an_allowed_site_before_its_call_asks_again() -> None:
+    user_id, chat_id, presence = _shared_chat()
+    browser = _browser(user_id, chat_id)
+    browser._record_once("https://wiki.example")
+    assert browser.site_approval("act", {"action": "click"}) is None
+    tab = GrantTab(
+        id="1",
+        title="Other",
+        url="https://other.example/",
+        origin="https://other.example",
+    )
+    report = GrantReport(chat_session_id=chat_id, tabs=[tab], current="1")
+    assert relay.save_grant(_TENANT, user_id, presence.installation_id, report)
+    assert "moved to other.example" in _call_error(browser, timeout_seconds=1)
+
+
 def test_a_bind_keeps_the_grant_in_its_tab_limit() -> None:
     user_id, chat_id = uuid4(), uuid4()
     presence = _connect(user_id)

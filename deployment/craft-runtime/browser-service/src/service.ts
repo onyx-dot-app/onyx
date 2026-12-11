@@ -301,6 +301,14 @@ const dialogPending = () =>
     "A browser dialog is pending. Read browser_status and use browser_dialog first.",
   );
 
+const leftDuringAction = (host: string) =>
+  `The page moved to ${host} while the action waited, so the action did not run. ` +
+  "This chat may not use that site yet: open its URL with browser_open, so Onyx asks the user.";
+
+const reachedOtherSite = (host: string) =>
+  `The page went on to ${host}, a site that this chat may not use yet, so the tab left it. ` +
+  "Open that URL with browser_open, so Onyx asks the user about that site.";
+
 const tabMoved = (host: string) =>
   `The tab moved to ${host} while the user's approval waited. Call again, so Onyx asks the user about that site.`;
 
@@ -762,7 +770,7 @@ export class BrowserService {
         return { tabs, current };
       }
       case "open":
-        return this.open(chat, params, deadlineMs);
+        return this.open(chat, params, deadlineMs, origins);
       case "navigate": {
         const tab = this.resolveTab(chat, params);
         const url = optString(params, "url");
@@ -776,6 +784,7 @@ export class BrowserService {
         await this.agentWrite(tab, deadlineMs, async () => {
           if (history !== undefined) await this.checkHistoryStep(tab, history as HistoryStep, origins);
           await this.navigate(tab, target, "load", remainingMs(deadlineMs));
+          if (url !== undefined) await this.leaveOtherSite(tab, origins);
         });
         return { tab: await this.freshTabJson(tab) };
       }
@@ -801,9 +810,19 @@ export class BrowserService {
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, deadlineMs, () => {
-          checkSite(tab.page.url(), origins);
-          return this.act(tab, params, deadlineMs);
+        const message = await this.agentWrite(tab, deadlineMs, async () => {
+          if (origins === undefined) return this.act(tab, params, deadlineMs);
+          // Pinned before the check: a target on a page that replaces the checked one never matches.
+          const pin = await BrowserPage.pinDocument(tab.page);
+          try {
+            checkSite(tab.page.url(), origins);
+            return await this.act(tab, params, deadlineMs, pin);
+          } catch (cause) {
+            checkSite(tab.page.url(), origins, leftDuringAction);
+            throw cause;
+          } finally {
+            await BrowserPage.unpinDocument(tab.page, pin);
+          }
         });
         return {
           tab: await this.freshTabJson(tab),
@@ -842,7 +861,11 @@ export class BrowserService {
         // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
-        checkSite(tab.page.url(), origins);
+        if (tab.dialog && origins !== undefined) {
+          await tab.dialogOpened.promise;
+          // The dialog's frame, which can be on another site than the tab.
+          checkSite(tab.dialogOrigin ?? tab.page.url(), origins);
+        } else checkSite(tab.page.url(), origins);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
         return { tab: await this.freshTabJson(tab) };
@@ -852,15 +875,26 @@ export class BrowserService {
     }
   }
 
-  private async open(chat: ChatState, params: Record<string, unknown>, deadlineMs: number) {
+  /** A navigation that redirects to a site outside `origins` shows the agent nothing of it. */
+  private async leaveOtherSite(tab: Tab, origins: ReadonlyArray<string> | undefined) {
+    try {
+      checkSite(tab.page.url(), origins, reachedOtherSite);
+    } catch (refused) {
+      await tab.page.goto("about:blank").catch(noop);
+      throw refused;
+    }
+  }
+
+  private async open(chat: ChatState, params: Record<string, unknown>, deadlineMs: number, origins?: ReadonlyArray<string>) {
     const rawUrl = optString(params, "url");
     const url = rawUrl === undefined ? undefined : normalizeUrl(rawUrl);
     const newTab = optBoolean(params, "newTab") ?? false;
     const existing = newTab || chat.current === null ? undefined : chat.tabs.get(chat.current);
     if (existing) {
       await this.agentWrite(existing, deadlineMs, async () => {
-        if (url !== undefined)
-          await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+        if (url === undefined) return;
+        await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+        await this.leaveOtherSite(existing, origins);
       });
       return { tab: await this.freshTabJson(existing) };
     }
@@ -868,9 +902,10 @@ export class BrowserService {
     this.setCurrent(chat, tab);
     if (url !== undefined && url !== "about:blank") {
       try {
-        await this.agentWrite(tab, deadlineMs, () =>
-          this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs)),
-        );
+        await this.agentWrite(tab, deadlineMs, async () => {
+          await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
+          await this.leaveOtherSite(tab, origins);
+        });
       } catch (cause) {
         // A failed open returns no tab; the download case keeps it so the file saves.
         if (!(cause instanceof DownloadStarted))
@@ -988,9 +1023,10 @@ export class BrowserService {
     tab: Tab,
     params: Record<string, unknown>,
     deadlineMs: number,
+    pin?: string,
   ): Promise<string | undefined> {
     const action = optString(params, "action");
-    const target = targetOf(params);
+    const target = { ...targetOf(params), pin };
     const timeoutMs = remainingMs(deadlineMs);
     const pointer = this.pointerFor(tab);
     switch (action) {
@@ -1043,7 +1079,7 @@ export class BrowserService {
         return `Selected: ${selected.join(", ")}`;
       }
       case "drag": {
-        const dropTarget: Target = { ref: optString(params, "targetRef") };
+        const dropTarget: Target = { ref: optString(params, "targetRef"), pin };
         if (!hasTarget(target) || !hasTarget(dropTarget))
           throw invalid("drag needs ref or selector, and targetRef.");
         await BrowserPage.drag(tab.page, { source: target, target: dropTarget, timeoutMs }, pointer);
