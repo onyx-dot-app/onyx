@@ -305,7 +305,7 @@ export class ChatPage {
   /** Opens an answer's sources in the right panel from its toolbar. */
   async openSources(index = 0): Promise<void> {
     await this.aiMessage(index)
-      .getByTestId("AgentMessage/toolbar")
+      .getByTestId("AgentMessage/footer")
       .getByRole("button", { name: "Sources" })
       .click();
   }

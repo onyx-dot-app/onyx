@@ -21,6 +21,7 @@ import en from "@/i18n/messages/en.json";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { ValidSources } from "@/lib/connectors/types/source";
 
 const mockStreamTTS = jest.fn();
 const mockStopTTS = jest.fn();
@@ -2578,3 +2579,52 @@ test.each([
     expect(time.closest(".opacity-0") !== null).toBe(hidden);
   }
 );
+
+test("Sources is the last item of an answer's footer, after the time", async () => {
+  seedSessionAwaitingAnswer();
+  const document = {
+    document_id: "doc-1",
+    semantic_identifier: "Pricing decision",
+    link: "",
+    source_type: ValidSources.File,
+    blurb: "",
+    boost: 0,
+    hidden: false,
+    score: 1,
+    chunk_ind: 0,
+    match_highlights: [],
+    metadata: {},
+    updated_at: null,
+    is_internet: false,
+  };
+  const packets: Packet[] = [
+    {
+      placement,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        content: "",
+        final_documents: [document],
+      },
+    },
+    ...answerPackets.slice(1),
+  ];
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      timeSent="2026-01-01T12:00:00Z"
+      disableTTS
+    />
+  );
+
+  const sources = await screen.findByRole("button", { name: "Sources" });
+  const footer = sources.parentElement!;
+  expect(footer.lastElementChild).toBe(sources);
+  expect(sources.previousElementSibling).toHaveTextContent(/\d/);
+  expect(sources.previousElementSibling).not.toContainElement(
+    screen.getByTestId("AgentMessage/toolbar")
+  );
+});

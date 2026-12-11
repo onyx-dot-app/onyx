@@ -979,12 +979,13 @@ the panel's opener. On the chat page (`presentInPanel` in
 files, chat file links in an answer and a subagent's conversation. The project panel,
 the input bar's attachments, the Search page and NRF's Sources panel open
 `PreviewModal`.
-The toolbar's Sources button
-(`lib/timeline/chat/message/messageComponents/MessageToolbar.tsx:SourcesButton`) is an Opal `SelectButton` with the first
+An answer's Sources button
+(`lib/timeline/chat/message/messageComponents/SourcesButton.tsx`) is an Opal `SelectButton` with the first
 cited document's icon, else the first found one's; a click opens Sources on
 that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
-panel shows and keeps that answer's footer shown. The toolbar order is copy, feedback, read aloud, Sources, then
-the read-only model label or the regenerate button. Regenerate resends the question with the model selected in the
+panel shows and keeps that answer's footer shown. The answer footer
+(`lib/timeline/chat/message/messageComponents/AgentMessage.tsx`) shows the toolbar, then the answer time, then the Sources button. The toolbar order is copy,
+feedback, read aloud, then the read-only model label or the regenerate button. Regenerate resends the question with the model selected in the
 input bar (`llmManager.currentLlm`). Multi-model panels offer no regenerate.
 `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records

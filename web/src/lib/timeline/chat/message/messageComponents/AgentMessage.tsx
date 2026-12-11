@@ -63,6 +63,7 @@ import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor
 import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
+import SourcesButton from "@/lib/timeline/chat/message/messageComponents/SourcesButton";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
 import { Text } from "@opal/components";
@@ -855,6 +856,7 @@ const AgentMessage = React.memo(function AgentMessage({
           {isComplete && (!hideFooter || timeSent) && (
             <ResponseInset>
               <Section
+                data-testid="AgentMessage/footer"
                 flexDirection="row"
                 id={actionsId}
                 justifyContent="start"
@@ -892,14 +894,19 @@ const AgentMessage = React.memo(function AgentMessage({
                     llmManager={llmManager}
                     currentModelName={chatState.overriddenModel}
                     currentModelProvider={chatState.overriddenModelProvider}
-                    citations={citations}
-                    documentMap={documentMap}
                   />
                 )}
                 {timeSent && (
                   <div className="shrink-0 px-1">
                     <MessageTime timeSent={timeSent} size="sm" />
                   </div>
+                )}
+                {!hideFooter && (
+                  <SourcesButton
+                    nodeId={nodeId}
+                    citations={citations}
+                    documentMap={documentMap}
+                  />
                 )}
               </Section>
             </ResponseInset>
