@@ -320,6 +320,8 @@ class _IssuerIdentifier(str):
     `https://accounts.google.com`. The SDK compares the two as plain strings,
     and only a root issuer has the two forms (`issuers_match`)."""
 
+    # The SDK passes this value to `urlsplit`, which caches by hash. A hash by
+    # exact spelling keeps one cache entry for each spelling.
     __hash__ = str.__hash__
 
     def __eq__(self, other: object) -> bool:
