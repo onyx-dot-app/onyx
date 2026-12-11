@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Section } from "@opal/layouts";
+import { ResponseInset } from "@/lib/timeline/components/ResponseInset";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { useCurrentMessageTree } from "@/app/app/stores/useChatSessionStore";
 import {
@@ -31,14 +32,16 @@ export default function ToolQuestionsRegion({
   if (waiting.length === 0) return null;
   return (
     <div data-testid="tool-questions-region" className={className}>
-      <Section gap={0.75} alignItems="stretch" height="auto">
-        {waiting.map((question) => (
-          <ToolQuestionCard
-            key={question.request.question_request_id}
-            question={question}
-          />
-        ))}
-      </Section>
+      <ResponseInset flush>
+        <Section gap={0.75} alignItems="stretch" height="auto">
+          {waiting.map((question) => (
+            <ToolQuestionCard
+              key={question.request.question_request_id}
+              question={question}
+            />
+          ))}
+        </Section>
+      </ResponseInset>
     </div>
   );
 }

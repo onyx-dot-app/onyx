@@ -81,7 +81,9 @@ function hasToken(text: string, name: string, index: number): boolean {
  * none. Text never mentions anything; this only places picked mentions. */
 export function placeMentions(
   text: string,
-  mentions: readonly ComposedMention[]
+  mentions: readonly ComposedMention[],
+  // A recovered mention belongs in prose. Explicit positions still refer to the whole message.
+  prose: readonly { start: number; text: string }[] = [{ start: 0, text }]
 ): PlacedMention[] {
   const placed: PlacedMention[] = [];
   const isFree = (index: number, length: number) =>
@@ -112,27 +114,31 @@ export function placeMentions(
     while (start > 0 && WORD_OPENERS.includes(text.charAt(start - 1))) start--;
     return start === 0 || /\s/.test(text.charAt(start - 1));
   };
-  const slash = (at: number) => text.charAt(at) === MENTION_TRIGGER;
-  for (const mention of unplaced) {
-    const length = MENTION_TRIGGER.length + mention.name.length;
-    const free: number[] = [];
+  const recover = (name: string) => {
+    let firstWord: number | undefined;
+    let firstToken: number | undefined;
     for (const trigger of PLACEABLE_TRIGGERS) {
-      const token = trigger + mention.name;
-      for (
-        let at = text.indexOf(token);
-        at !== -1;
-        at = text.indexOf(token, at + 1)
-      )
-        if (isFree(at, length)) free.push(at);
+      const token = trigger + name;
+      for (const run of prose) {
+        for (
+          let offset = run.text.indexOf(token);
+          offset !== -1;
+          offset = run.text.indexOf(token, offset + 1)
+        ) {
+          const at = run.start + offset;
+          if (!isFree(at, token.length)) continue;
+          if (startsWord(at)) {
+            if (trigger === MENTION_TRIGGER) return at;
+            firstWord ??= at;
+          }
+          firstToken ??= at;
+        }
+      }
     }
-    free.sort((a, b) => a - b);
-    // A word start before the inside of a word, and `/name` before an old
-    // message's `@name`.
-    const index =
-      free.find((at) => slash(at) && startsWord(at)) ??
-      free.find(startsWord) ??
-      free.find(slash) ??
-      free[0];
+    return firstWord ?? firstToken;
+  };
+  for (const mention of unplaced) {
+    const index = recover(mention.name);
     if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);

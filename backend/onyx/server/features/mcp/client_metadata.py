@@ -52,6 +52,7 @@ def build_mcp_oauth_client_metadata() -> MCPOAuthClientMetadataDocument:
         grant_types=[AUTHORIZATION_CODE_GRANT, REFRESH_TOKEN_GRANT],
         response_types=[CODE_RESPONSE_TYPE],
         token_endpoint_auth_method=PUBLIC_CLIENT_AUTH_METHOD,
+        application_type="web",
     )
 
 

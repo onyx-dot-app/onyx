@@ -59,6 +59,9 @@ def oauth_callback(
         request.state,
         user,
         db_session,
+        iss=request.iss,
+        error=request.error,
+        error_description=request.error_description,
         token_may_manage=token_allows(http_request, Permission.MANAGE_ACTIONS),
     )
     load_unloaded_mcp_actions(result.integration_id, user, db_session)

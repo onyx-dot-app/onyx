@@ -21,6 +21,7 @@ from onyx.tools.tool_implementations.sandbox.file_copies import (
     CopyTarget,
     TurnFileCopies,
     TurnSearchFiles,
+    TurnToolFiles,
 )
 from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from onyx.tools.tool_implementations.sandbox.shapes import ShellShape
@@ -48,7 +49,8 @@ class SandboxTurn:
     them (`copy_vm_chat_files`), the first call starts `file_copies`, their
     background copy; the root chat agent adds its status line to sandbox and
     code mode results (`chat/agent.py`). `search_files` copies the files of
-    the turn's search results (`file_copies.py`). Creating the turn takes the
+    the turn's search results, and `tool_files` the files that the turn's
+    tools returned (`file_copies.py`). Creating the turn takes the
     chat's next copy generation, which both copies use, unless it only
     declares its tools (`takes_copy_generation`).
     """
@@ -91,6 +93,7 @@ class SandboxTurn:
                 )
         self.file_copies: TurnFileCopies | None = None
         self.search_files = TurnSearchFiles(self.copy_target, user_id)
+        self.tool_files = TurnToolFiles(self.copy_target)
 
     @property
     def workdir(self) -> str:

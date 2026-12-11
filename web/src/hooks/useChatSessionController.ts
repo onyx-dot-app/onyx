@@ -354,14 +354,16 @@ export default function useChatSessionController({
         currentStream
       );
       const newMessageHistory = getLatestMessageChain(newMessageMap);
+      const localTip = localMessages
+        ? getLatestMessageChain(localMessages).at(-1)
+        : undefined;
 
-      // Update message history except for edge where where
-      // last message is an error and we're on a new chat.
-      // This corresponds to a "renaming" of chat, which occurs after first message
-      // stream
+      // A new chat whose first turn failed keeps the error this tab shows.
+      // Check the local tip, not the saved one: a saved chat that ends in an
+      // error must still load, or the next send has no parent and branches
+      // from the root, hiding the conversation.
       if (
-        (newMessageHistory[newMessageHistory.length - 1]?.type !== "error" ||
-          loadedSessionId != null) &&
+        (localTip?.type !== "error" || loadedSessionId != null) &&
         !(
           currentChatState == "toolBuilding" ||
           currentChatState == "streaming" ||

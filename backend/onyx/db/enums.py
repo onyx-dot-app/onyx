@@ -434,10 +434,11 @@ class InterfaceFont(str, PyEnum):
 
 
 class ResponseFont(str, PyEnum):
-    """Font for chat response text: the interface font, or the default font."""
+    """Font for chat response text."""
 
     MATCH = "match"
     DEFAULT = "default"
+    SERIF = "serif"
 
 
 class MotionPreference(str, PyEnum):

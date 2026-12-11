@@ -26,9 +26,12 @@ import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/Tool
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { FeedbackType } from "@/app/app/types";
 import { Section } from "@opal/layouts";
-import MessageTime, {
+import MessageNavigation from "@/lib/timeline/chat/message/MessageNavigation";
+import MessageTime from "@/lib/timeline/chat/message/MessageTime";
+import {
+  MESSAGE_ACTION_SIZING,
   MESSAGE_FOOTER_REVEAL,
-} from "@/lib/timeline/chat/message/MessageTime";
+} from "@/lib/chat/layout";
 import { HumanMessageBubble } from "@/lib/timeline/chat/message/HumanMessage";
 import { chatFindInlineKey } from "@/lib/chatFind/match";
 import {
@@ -41,7 +44,11 @@ import type {
   PlacedImage,
   PlacedPublishedFile,
 } from "@/lib/timeline/chat/hooks/packetProcessor";
-import { handleCopy } from "@/lib/timeline/chat/message/copyingUtils";
+import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
+import {
+  answerToClipboard,
+  handleCopy,
+} from "@/lib/timeline/chat/message/copyingUtils";
 import {
   type AuthError,
   useAuthErrors,
@@ -184,7 +191,7 @@ const AgentMessage = React.memo(function AgentMessage({
   if (mounted !== mountedPrefix) setMountedPrefix(mounted);
   const restoredPacketCount = Math.max(replayPacketCount, mounted.count);
   const t = useTranslations("chat.messages");
-  const answerRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const actionsId = React.useId();
 
   const {
     citations,
@@ -426,7 +433,21 @@ const AgentMessage = React.memo(function AgentMessage({
     onMessageSelection,
   });
 
-  const { streamTTS, resetTTS, stopTTS, activeMessageNodeId } = useVoiceMode();
+  const {
+    streamTTS,
+    resetTTS,
+    stopTTS,
+    activeMessageNodeId,
+    isTTSPlaying,
+    isAwaitingAutoPlaybackStart,
+  } = useVoiceMode();
+  const hasActions =
+    isComplete &&
+    !hideFooter &&
+    !(
+      (isTTSPlaying || isAwaitingAutoPlaybackStart) &&
+      activeMessageNodeId === nodeId
+    );
   const activeTTSNodeIdRef = useRef(activeMessageNodeId);
   useEffect(() => {
     activeTTSNodeIdRef.current = activeMessageNodeId;
@@ -470,8 +491,8 @@ const AgentMessage = React.memo(function AgentMessage({
       return;
     }
 
-    const textContent = removeThinkingTokens(getTextContent(rawPackets));
-    if (!(typeof textContent === "string" && textContent.length > 0)) return;
+    const textContent = removeThinkingTokens(getTextContent(rawPackets)).trim();
+    if (!textContent) return;
 
     // Only autoplay messages that were observed streaming in this lifecycle.
     // Prevents historical, already-complete chats from re-triggering read-aloud on mount.
@@ -564,8 +585,27 @@ const AgentMessage = React.memo(function AgentMessage({
     return lines;
   };
 
-  // Copy joins the text blocks of every section, in order.
-  let nextAnswerRef = 0;
+  const renderedSections = useMemo(
+    () =>
+      sections.map((section, index) => ({
+        section,
+        segments: buildSectionSegments(
+          section,
+          toolTurnGroups,
+          index < sections.length - 1 || isComplete
+        ),
+      })),
+    [sections, toolTurnGroups, isComplete]
+  );
+  function getAnswerBlocks() {
+    return renderedSections.flatMap(({ segments }) =>
+      segments.flatMap((segment) =>
+        segment.kind === "text"
+          ? [removeThinkingTokens(getTextContent(segment.group.packets))]
+          : []
+      )
+    );
+  }
 
   // A step runs while its row still streams. Answer text that streams takes
   // the cursor back, also over a step that never got its end packet.
@@ -586,7 +626,14 @@ const AgentMessage = React.memo(function AgentMessage({
     );
 
   return (
-    <div className="group/message w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
+    <div
+      className="group/message relative w-full"
+      {...{ [GALLERY_ROOT_ATTR]: "" }}
+    >
+      <MessageNavigation
+        speaker="assistant"
+        actionsId={hasActions ? actionsId : undefined}
+      />
       {/* One cursor for the whole turn, across its sections. It stays until
           the answer has finished. It hides while a step runs, whose own row
           shows the work, and while the turn waits for the user. */}
@@ -598,18 +645,15 @@ const AgentMessage = React.memo(function AgentMessage({
           className="flex flex-col gap-3"
           data-testid={isComplete ? "onyx-ai-message" : undefined}
         >
-          {sections.map((section, sectionIndex) => {
+          {renderedSections.map((entry, sectionIndex) => {
+            const { section, segments: sectionSegments } = entry;
             const isLastSection = sectionIndex === sections.length - 1;
             const ended = !isLastSection || isComplete;
-            const sectionSegments = buildSectionSegments(
-              section,
-              toolTurnGroups,
-              ended
-            );
             return (
               <React.Fragment key={section.userMessage?.id ?? "initial"}>
                 {section.userMessage && (
                   <Section height="fit" alignItems="end" gap={0}>
+                    <MessageNavigation speaker="user" />
                     <HumanMessageBubble
                       content={section.userMessage.message}
                       mentions={section.userMessage.mentions}
@@ -620,6 +664,9 @@ const AgentMessage = React.memo(function AgentMessage({
                     />
                   </Section>
                 )}
+                {section.userMessage && (
+                  <MessageNavigation speaker="assistant" />
+                )}
 
                 <Response
                   items={[
@@ -627,20 +674,14 @@ const AgentMessage = React.memo(function AgentMessage({
                       .map((segment, index, segments): ResponseItem | null => {
                         switch (segment.kind) {
                           case "text": {
-                            const textIndex = nextAnswerRef++;
                             const { group } = segment;
                             return {
                               kind: "text",
                               key: `text-${segment.key}`,
                               node: (
                                 <div
-                                  ref={(element) => {
-                                    answerRefs.current[textIndex] = element;
-                                  }}
                                   className="overflow-x-visible focus:outline-hidden select-text cursor-text"
-                                  onCopy={(e) => {
-                                    handleCopy(e, { current: e.currentTarget });
-                                  }}
+                                  onCopy={handleCopy}
                                 >
                                   <RendererComponent
                                     packets={group.packets}
@@ -845,10 +886,9 @@ const AgentMessage = React.memo(function AgentMessage({
 
           {isComplete && (!hideFooter || timeSent) && (
             <ResponseInset>
-              {/* Icons sit 4px inside their buttons and answer text 2px inside
-                  its paragraph, so the row moves back 2px to line them up. */}
               <Section
                 flexDirection="row"
+                id={actionsId}
                 justifyContent="start"
                 alignItems="center"
                 height="fit"
@@ -856,11 +896,12 @@ const AgentMessage = React.memo(function AgentMessage({
                 gap={0.5}
                 wrap
                 className={cn(
-                  "-ms-0.5",
+                  "-ms-1",
+                  MESSAGE_ACTION_SIZING,
                   !alwaysShowFooter && MESSAGE_FOOTER_REVEAL
                 )}
               >
-                {!hideFooter && (
+                {hasActions && (
                   <MessageToolbar
                     nodeId={nodeId}
                     messageId={messageId}
@@ -870,8 +911,13 @@ const AgentMessage = React.memo(function AgentMessage({
                     getPreviousMessage={getPreviousMessage}
                     getNextMessage={getNextMessage}
                     onMessageSelection={onMessageSelection}
-                    rawPackets={rawPackets}
-                    answerRefs={answerRefs}
+                    getCopyContent={() =>
+                      answerToClipboard(
+                        getAnswerBlocks(),
+                        createCitationResolver(mergedDocs, mergedCitations)
+                      )
+                    }
+                    getSpokenText={() => getAnswerBlocks().join("\n\n")}
                     currentFeedback={currentFeedback}
                     onRegenerate={onRegenerate}
                     parentMessage={parentMessage}
@@ -999,14 +1045,11 @@ function buildSectionSegments(
   // by its turn and tab, a code mode program's call by the program's key and
   // the call's sub-turn. An image whose step is not shown yet follows its
   // turn instead.
-  const stepKeys = new Set(
-    section.toolGroups.flatMap((group) => group.steps.map((step) => step.key))
-  );
   const imagesByStep = new Map<string, GeneratedImage[]>();
   const imagesByTurn = new Map<number, GeneratedImage[]>();
   for (const image of section.images) {
     const stepKey = callStepKey(image);
-    if (stepKeys.has(stepKey)) {
+    if (revealed.has(stepKey)) {
       imagesByStep.set(stepKey, [...(imagesByStep.get(stepKey) ?? []), image]);
     } else {
       imagesByTurn.set(image.turnIndex, [
@@ -1022,7 +1065,7 @@ function buildSectionSegments(
   const recordsByTurn: ToolRequestRecord[] = [];
   for (const record of section.toolRequests) {
     const stepKey = record.kind === "approval" ? callStepKey(record) : null;
-    if (stepKey !== null && stepKeys.has(stepKey)) {
+    if (stepKey !== null && revealed.has(stepKey)) {
       recordsByStep.set(stepKey, [
         ...(recordsByStep.get(stepKey) ?? []),
         record,

@@ -8,7 +8,11 @@ import { getExtensionContext } from "@/lib/extension/utils";
 import { Modal } from "@opal/components";
 import { Button, Text } from "@opal/components";
 import { SvgLogOut, SvgCheckCircle, SvgXCircle } from "@opal/icons";
-import { SessionEndReason, type FastApiUsersErrorBody } from "@/lib/auth/types";
+import {
+  CLOUD_SIGNUP_CODE_REQUIRED,
+  SessionEndReason,
+  type FastApiUsersErrorBody,
+} from "@/lib/auth/types";
 import { SvgGoogle } from "@opal/logos";
 import { useCaptcha } from "@/lib/hooks/useCaptcha";
 import { verifyCaptchaForOAuth } from "@/lib/auth/svc";
@@ -17,7 +21,7 @@ import { Formik } from "formik";
 import * as Yup from "yup";
 import { requestEmailVerification } from "@/lib/auth/svc";
 import { useUser } from "@/providers/UserProvider";
-import { LOGIN_PATH, loginPath } from "@/lib/auth/paths";
+import { authErrorPath, LOGIN_PATH, loginPath } from "@/lib/auth/paths";
 import {
   validateInternalRedirect,
   passwordHasUppercase,
@@ -361,6 +365,11 @@ export function EmailPasswordForm({
           .json()
           .catch(() => ({}));
         const errorDetail = errorBody.detail;
+        if (errorDetail === CLOUD_SIGNUP_CODE_REQUIRED) {
+          // A page, not a toast: it says how to get a workspace.
+          navigation.go(authErrorPath(errorDetail));
+          return;
+        }
         let errorMsg = tCommon("errors.unknown.message");
         if (response.status === 429) {
           errorMsg = t("emailPasswordForm.tooManyRequests.error");

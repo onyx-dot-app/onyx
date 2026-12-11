@@ -1,12 +1,8 @@
+import type { Message } from "@/app/app/types";
 import { cn } from "@opal/utils";
 
-// The chat column's width comes from the page (`--app-chat-column-width`, set
-// by AppPage for its reading and wide widths). A page that does not set it
-// gets the reading width. The cap only applies at md and up —
-// below that the window is too narrow for it to matter, so chat is always full
-// width (and the Transcript Width setting is hidden).
 const CHAT_COLUMN_MAX_WIDTH =
-  "md:max-w-[var(--app-chat-column-width,var(--width-chat-message-max))]";
+  "max-w-[var(--app-chat-column-width,var(--chat-reading-width))]";
 
 /** Animates a transcript width change; every surface it widens uses this. */
 export const CHAT_WIDTH_TRANSITION =
@@ -23,3 +19,37 @@ export const CHAT_COLUMN_ROW = cn("w-full self-center", CHAT_COLUMN_WIDTH);
 
 /** The side gutter around a conversation; it matches the input bar's. */
 export const CHAT_GUTTER = "px-2 sm:px-4";
+
+interface ChatTurn {
+  first: Message;
+  startIndex: number;
+  rows: Message[];
+}
+
+/** A page of older history may start with a reply to a question on the preceding page. */
+export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
+  const turns: ChatTurn[] = [];
+  for (const [index, message] of messages.entries()) {
+    const turn = turns.at(-1);
+    if (!turn || message.type === "user") {
+      turns.push({ first: message, startIndex: index, rows: [message] });
+    } else {
+      turn.rows.push(message);
+    }
+  }
+  return turns;
+}
+
+/** Hides a message's footer row until the message (a `group/message`) is
+ * hovered for 100ms. After the pointer leaves, the row stays for 300ms and
+ * then fades out, so a short exit does not hide it. Open menus, keyboard
+ * focus anywhere in the message (with no delay) and touch screens keep it
+ * shown. The focus rule is written out: `group-has-[:focus-visible]` makes
+ * a selector for which each focus change computes the style of the whole
+ * page again. */
+export const MESSAGE_FOOTER_REVEAL =
+  "opacity-0 transition-opacity delay-300 duration-200 ease-out group-hover/message:opacity-100 group-hover/message:delay-100 group-hover/message:duration-150 [[class~='group/message']:has(:focus-visible)_&]:opacity-100 [[class~='group/message']:has(:focus-visible)_&]:delay-0 has-[[aria-expanded=true]]:opacity-100 no-hover:opacity-100";
+
+/** Both message rows use a 22px control and a 14px glyph between Opal's xs and sm presets. */
+export const MESSAGE_ACTION_SIZING =
+  "chat-message-actions [&_button]:h-[1.375rem] [&_button]:min-w-[1.375rem] [&_button_svg]:max-h-3.5 [&_button_svg]:max-w-3.5";

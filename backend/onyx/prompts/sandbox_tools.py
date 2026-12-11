@@ -7,6 +7,7 @@ from onyx.server.features.sandbox.harness_base import (
     ONYX_VM_FILES_ROOT,
     PROJECT_FILES_DIR,
     SEARCH_FILES_DIR,
+    TOOL_FILES_DIR,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_TEXT_MAX_ITEMS,
@@ -25,7 +26,9 @@ CHAT_FILES_LAYOUT = (
     f"the project's files in {PROJECT_FILES_DIR}/ and the agent's files in "
     f"{AGENT_FILES_DIR}/. Each name starts with a short file ID. Onyx can "
     f"put back the original files at any turn, so changes in {CHAT_FILES_DIR}/ "
-    f"can be lost. Files from search results are in {SEARCH_FILES_DIR}/."
+    f"can be lost. Files from search results are in {SEARCH_FILES_DIR}/. "
+    f"Files that tools returned are in {TOOL_FILES_DIR}/; a file from the "
+    "current turn can take a moment to appear."
 )
 
 # The system prompt's last section when the turn offers sandbox tools: facts

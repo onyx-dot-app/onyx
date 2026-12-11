@@ -96,6 +96,7 @@ from onyx.db.chat import (
     create_new_chat_message,
     find_summary_for_branch,
     get_chat_session_by_id,
+    get_chat_session_file_descriptors,
     get_chat_session_user_files,
     load_message_branch,
     reserve_chat_response_ids,
@@ -1029,6 +1030,7 @@ def prepare_chat_turn(
                 place_chat_files(
                     get_chat_session_user_files(chat_session.id, db_session),
                     context_files,
+                    get_chat_session_file_descriptors(chat_session.id, db_session),
                 )
                 if sandbox_tools
                 else None

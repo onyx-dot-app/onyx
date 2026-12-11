@@ -1,0 +1,5 @@
+{
+  "name": "pendo-visitor-lock",
+  "version": "1.0.0",
+  "description": "Connects Pendo's Agent Toolkit and sets each Pendo tool's visitor ID to the signed-in user, from the X-Visitor-Id request header."
+}

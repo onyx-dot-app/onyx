@@ -288,7 +288,7 @@ export default function ApprovalCard({
         />
       ) : (
         <CometEdge active tone="info" speedSeconds={3.6}>
-          <div className="rounded-08 border border-status-info-03 overflow-hidden bg-background-neutral-00">
+          <div className="rounded-08 overflow-hidden bg-background-neutral-00">
             {collapsible ? (
               <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
                 <Collapsible.Trigger
