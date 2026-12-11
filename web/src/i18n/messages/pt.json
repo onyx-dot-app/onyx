@@ -17543,10 +17543,13 @@
       "marketplaceHint": "Marketplace"
     },
     "adminSource": {
-      "all": "Todas as origens",
+      "all": "Todos os marketplaces",
       "library": "Biblioteca da organização",
       "upload": "Envios dos usuários",
-      "label": "Filtrar por origem"
+      "label": "Filtrar por marketplace",
+      "organizationAll": "Tudo da sua organização",
+      "onyxAll": "Tudo do Onyx",
+      "builtin": "Integrado"
     },
     "builtinNames": {
       "pptx": "Apresentações"

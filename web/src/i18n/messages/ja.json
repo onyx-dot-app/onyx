@@ -17543,10 +17543,13 @@
       "marketplaceHint": "マーケットプレイス"
     },
     "adminSource": {
-      "all": "すべての提供元",
+      "all": "すべてのマーケットプレイス",
       "library": "組織ライブラリ",
       "upload": "ユーザーのアップロード",
-      "label": "提供元で絞り込む"
+      "label": "マーケットプレイスで絞り込む",
+      "organizationAll": "組織からのすべて",
+      "onyxAll": "Onyx からのすべて",
+      "builtin": "組み込み"
     },
     "builtinNames": {
       "pptx": "プレゼンテーション"

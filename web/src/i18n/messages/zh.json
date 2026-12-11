@@ -17543,10 +17543,13 @@
       "marketplaceHint": "市场"
     },
     "adminSource": {
-      "all": "所有来源",
+      "all": "所有市场",
       "library": "组织库",
       "upload": "用户上传",
-      "label": "按来源筛选"
+      "label": "按市场筛选",
+      "organizationAll": "来自你的组织的全部",
+      "onyxAll": "来自 Onyx 的全部",
+      "builtin": "内置"
     },
     "builtinNames": {
       "pptx": "演示文稿"

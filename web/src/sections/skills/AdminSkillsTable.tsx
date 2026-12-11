@@ -13,7 +13,12 @@ import AdminTable, {
 } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { pluginSearchText } from "@/lib/customize/plugins";
-import { skillOrigin } from "@/lib/customize/sources";
+import {
+  marketplaceFilterGroups,
+  matchesMarketplaceFilter,
+  skillOrigin,
+  type MarketplaceFilterOption,
+} from "@/lib/customize/sources";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
 import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
@@ -91,38 +96,61 @@ export default function AdminSkillsTable({
 
   const marketplaceTitle = useMarketplaceTitle();
   const audience = useSkillAudience();
-  // The source filter: the library, the uploads, each marketplace by its
-  // shown title, then Onyx.
+  // The marketplace filter: the organization's library, uploads and GitHub
+  // marketplaces by their shown title, then Onyx's built-ins.
   const sourced = skills.map((skill) => {
     const origin = skillOrigin(skill);
-    const option =
+    const option: MarketplaceFilterOption & { rank: number } =
       origin.kind === "marketplace"
         ? {
             value: `marketplace:${origin.marketplace.id}`,
             title: marketplaceTitle(origin.marketplace),
+            owner: "organization",
             rank: 2,
           }
         : origin.kind === "library"
-          ? { value: "library", title: filterCopy("library"), rank: 0 }
+          ? {
+              value: "library",
+              title: filterCopy("library"),
+              owner: "organization",
+              rank: 0,
+            }
           : origin.kind === "builtin"
-            ? { value: "builtin", title: sectionCopy("builtin"), rank: 3 }
-            : { value: "upload", title: filterCopy("upload"), rank: 1 };
+            ? {
+                value: "builtin",
+                title: filterCopy("builtin"),
+                owner: "onyx",
+                rank: 3,
+              }
+            : {
+                value: "upload",
+                title: filterCopy("upload"),
+                owner: "organization",
+                rank: 1,
+              };
     return { skill, option };
   });
   const sourceOptions = [
     ...new Map(sourced.map(({ option }) => [option.value, option])).values(),
-  ]
-    .sort(
-      (a, b) =>
-        a.rank - b.rank ||
-        a.title.localeCompare(b.title, locale, { sensitivity: "base" })
-    )
-    .map(({ value, title }) => ({ value, title }));
-  const source = sourceOptions.some((option) => option.value === filters.source)
+  ].sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.title.localeCompare(b.title, locale, { sensitivity: "base" })
+  );
+  const sourceGroups = marketplaceFilterGroups(sourceOptions, {
+    organization: {
+      title: sectionCopy("organization"),
+      all: filterCopy("organizationAll"),
+    },
+    onyx: { title: sectionCopy("builtin"), all: filterCopy("onyxAll") },
+  });
+  const source = sourceGroups.some((group) =>
+    group.options.some((option) => option.value === filters.source)
+  )
     ? filters.source
     : null;
   const fromSource = sourced.flatMap(({ skill, option }) =>
-    source === null || option.value === source ? [skill] : []
+    matchesMarketplaceFilter(option, source) ? [skill] : []
   );
   const groupFilter = useGroupFilter(fromSource, filters.group);
   // A source or group whose last item is gone is dropped, so it does not
@@ -337,7 +365,7 @@ export default function AdminSkillsTable({
                 label={filterCopy("label")}
                 allLabel={filterCopy("all")}
                 value={source}
-                options={sourceOptions}
+                options={sourceGroups}
                 disabled={bulk.busy}
                 onChange={(next) => {
                   onFiltersChange({ source: next, group });

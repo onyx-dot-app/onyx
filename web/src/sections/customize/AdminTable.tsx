@@ -7,6 +7,7 @@ import {
   Text,
   type BadgeProps,
   type SearchableTableProps,
+  type SelectOptions,
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
@@ -80,8 +81,8 @@ interface AdminSourceFilterProps {
   allLabel: string;
   /** The chosen value, or null for all. */
   value: string | null;
-  /** The values the rows can have, in order. */
-  options: { value: string; title: string }[];
+  /** The values the rows can have, in order, loose or under titled groups. */
+  options: SelectOptions;
   onChange: (value: string | null) => void;
   disabled?: boolean;
 }

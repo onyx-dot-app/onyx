@@ -17543,10 +17543,13 @@
       "marketplaceHint": "سوق"
     },
     "adminSource": {
-      "all": "كل المصادر",
+      "all": "كل الأسواق",
       "library": "مكتبة المؤسسة",
       "upload": "ما رفعه المستخدمون",
-      "label": "التصفية حسب المصدر"
+      "label": "التصفية حسب السوق",
+      "organizationAll": "الكل من مؤسستك",
+      "onyxAll": "الكل من Onyx",
+      "builtin": "مضمّن"
     },
     "builtinNames": {
       "pptx": "العروض التقديمية"

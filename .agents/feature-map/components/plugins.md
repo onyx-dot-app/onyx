@@ -121,7 +121,7 @@ Group or user restriction needs EE.
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
   filter their table in the table bar
   (`sections/customize/AdminTable.tsx:AdminSourceFilter`): Skills and Plugins
-  by source, Integrations by type. The Plugins
+  by marketplace, Integrations by type. The Plugins
   catalog takes each plugin of `lib/plugins/directory.ts:memberPluginEntries`
   that `lib/customize/skills.ts:catalogShows` keeps (the user can act on it,
   or owns it), by `lib/customize/skills.ts:skillSection`; its
@@ -165,8 +165,13 @@ Group or user restriction needs EE.
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
   marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
-  source filter picks Organization library, Users' uploads, a marketplace or
-  Onyx. A built-in row only opens, and shows no version.
+  marketplace filter groups its options by owner
+  (`lib/customize/sources.ts:marketplaceFilterGroups`): From your
+  organization (Organization library, Users' uploads, each GitHub
+  marketplace) and From Onyx (Built-in). Every built-in is in the Onyx
+  marketplace, which is code with no row
+  (`skills/built_in.py:ONYX_MARKETPLACE_ID`, `MarketplaceKind.ONYX`, on
+  `SkillResponse.marketplace`). A built-in row only opens, and shows no version.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin

@@ -17543,10 +17543,13 @@
       "marketplaceHint": "마켓플레이스"
     },
     "adminSource": {
-      "all": "모든 출처",
+      "all": "모든 마켓플레이스",
       "library": "조직 라이브러리",
       "upload": "사용자 업로드",
-      "label": "출처로 필터링"
+      "label": "마켓플레이스로 필터링",
+      "organizationAll": "조직에서 제공하는 모든 항목",
+      "onyxAll": "Onyx에서 제공하는 모든 항목",
+      "builtin": "기본 제공"
     },
     "builtinNames": {
       "pptx": "프레젠테이션"

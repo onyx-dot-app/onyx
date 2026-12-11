@@ -204,7 +204,9 @@ test("the group filter offers the groups of the chosen source", async () => {
   });
   renderTable([library, upload]);
 
-  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  await user.click(
+    screen.getByRole("combobox", { name: "Filter by marketplace" })
+  );
   await user.click(screen.getByRole("option", { name: "Users' uploads" }));
   expect(
     screen.queryByRole("row", { name: "Open library-skill" })
@@ -215,7 +217,7 @@ test("the group filter offers the groups of the chosen source", async () => {
   ).toEqual(["All groups", "Ops"]);
 });
 
-test("the source filter lists the library, the uploads, then each marketplace by its shown title", async () => {
+test("the marketplace filter lists the library, the uploads, then each marketplace by its shown title", async () => {
   const user = setupUser();
   const personal = customFixture({
     id: "personal",
@@ -235,11 +237,13 @@ test("the source filter lists the library, the uploads, then each marketplace by
   const upload = customFixture({ id: "upload", name: "upload-skill" });
   renderTable([personal, upload, company, library]);
 
-  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  await user.click(
+    screen.getByRole("combobox", { name: "Filter by marketplace" })
+  );
   expect(
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
-    "All sources",
+    "All marketplaces",
     "Organization library",
     "Users' uploads",
     "acme/plugins",
@@ -253,6 +257,55 @@ test("the source filter lists the library, the uploads, then each marketplace by
   ).toBeInTheDocument();
   expect(
     screen.queryByRole("row", { name: "Open company-skill" })
+  ).not.toBeInTheDocument();
+});
+
+test("the marketplace filter groups the organization's marketplaces and Onyx's built-ins", async () => {
+  const user = setupUser();
+  const library = customFixture({
+    id: "library",
+    name: "library-skill",
+    marketplace: ORGANIZATION_LIBRARY,
+  });
+  const upload = customFixture({ id: "upload", name: "upload-skill" });
+  const builtIn = builtinFixture({ name: "deep-research", kind: "plugin" });
+  renderTable([builtIn, upload, library]);
+
+  const filter = () =>
+    screen.getByRole("combobox", { name: "Filter by marketplace" });
+  await user.click(filter());
+  expect(screen.getByText("From your organization")).toBeVisible();
+  expect(screen.getByText("From Onyx")).toBeVisible();
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual([
+    "All marketplaces",
+    "All from your organization",
+    "Organization library",
+    "Users' uploads",
+    "Built-in",
+  ]);
+
+  await user.click(
+    screen.getByRole("option", { name: "All from your organization" })
+  );
+  expect(
+    screen.getByRole("row", { name: "Open library-skill" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("row", { name: "Open upload-skill" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open deep-research" })
+  ).not.toBeInTheDocument();
+
+  await user.click(filter());
+  await user.click(screen.getByRole("option", { name: "Built-in" }));
+  expect(
+    screen.getByRole("row", { name: "Open deep-research" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open library-skill" })
   ).not.toBeInTheDocument();
 });
 
@@ -278,7 +331,9 @@ test("a picked source that empties is dropped, and does not come back with its i
     );
   }
   const { rerender } = render(<Table skills={[company, upload]} />);
-  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  await user.click(
+    screen.getByRole("combobox", { name: "Filter by marketplace" })
+  );
   await user.click(screen.getByRole("option", { name: "acme/plugins" }));
   expect(
     screen.queryByRole("row", { name: "Open upload-skill" })

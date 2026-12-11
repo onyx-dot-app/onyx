@@ -68,6 +68,10 @@ DEEP_RESEARCH_SKILL_ID: Final = "deep-research"
 # tenant and deploy. Never change the namespace: saved chats hold the ids.
 _BUILT_IN_ID_NAMESPACE: Final = UUID("b7e46d04-7541-4c60-b638-49b09c59e70c")
 
+# The marketplace that every built-in is in. Like a built-in, it has no row.
+ONYX_MARKETPLACE_ID: Final = uuid5(_BUILT_IN_ID_NAMESPACE, "marketplace")
+ONYX_MARKETPLACE_NAME: Final = "Onyx"
+
 
 def _is_deep_research_enabled(_: Session) -> bool:
     # An unset setting means on, as the admin page shows it. A failed read

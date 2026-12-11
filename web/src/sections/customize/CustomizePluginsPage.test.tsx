@@ -524,7 +524,7 @@ describe("admin page", () => {
       );
     await screen.findByRole("row", { name: "Open my-kit" });
     await user.click(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     );
     await user.click(
       screen.getByRole("option", { name: "Organization library" })
@@ -541,7 +541,7 @@ describe("admin page", () => {
 
     expect(shown()).toEqual(["sales-kit"]);
     expect(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     ).toHaveValue("Organization library");
     expect(
       screen.getByRole("combobox", { name: "Filter by group" })
