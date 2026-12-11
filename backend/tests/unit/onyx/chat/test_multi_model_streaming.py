@@ -702,10 +702,6 @@ class TestRunModels:
             patch("onyx.chat.execution.ResponsePresenter", side_effect=presenter),
             patch("onyx.chat.execution.construct_tools", return_value=[]),
             patch(
-                "onyx.chat.execution.get_llm_token_counter",
-                return_value=lambda _: 0,
-            ),
-            patch(
                 "onyx.chat.execution.read_suspended_response_replay",
                 return_value=(MagicMock(), MagicMock()),
             ),
