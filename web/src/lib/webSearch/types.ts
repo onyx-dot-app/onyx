@@ -12,6 +12,7 @@ export type WebSearchProviderType =
   | "exa"
   | "searxng"
   | "brave"
+  | "ollama"
   | "tavily"
   | "firecrawl"
   | "parallel";
