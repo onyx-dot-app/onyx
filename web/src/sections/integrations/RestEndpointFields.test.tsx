@@ -108,6 +108,9 @@ describe("parseEndpointLine / serializeEndpointRow", () => {
     expect(
       serializeEndpointRow({ method: "GET", path: "", name: "List tickets" })
     ).toBe("GET");
+    expect(
+      serializeEndpointRow({ method: null, path: "", name: "Broken" })
+    ).toBe("?");
   });
 
   test("serializes empty rows to an empty string", () => {
@@ -257,5 +260,35 @@ describe("EndpointLinesField", () => {
     render(<ControlledField initial="GTE" />);
     await user.click(screen.getByRole("button", { name: "Remove endpoint 1" }));
     expect(screen.getByTestId("serialized")).toBeEmptyDOMElement();
+  });
+
+  test("a text edit of one line keeps the row of a second line with the same text", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    render(<ControlledField />);
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "A"
+    );
+    await user.click(screen.getByRole("button", { name: epCopy.add }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 2" }),
+      "B"
+    );
+    await user.click(screen.getByRole("button", { name: epCopy.editAsText }));
+    const text = screen.getByRole("textbox", { name: epCopy.title });
+    expect(text).toHaveValue("GET\nGET");
+    await user.type(text, "POST", {
+      initialSelectionStart: 0,
+      initialSelectionEnd: 3,
+    });
+    expect(text).toHaveValue("POST\nGET");
+    await user.click(
+      screen.getByRole("button", { name: epCopy.structuredView })
+    );
+    expect(
+      screen.getByRole("textbox", { name: "Name for endpoint 2" })
+    ).toHaveValue("B");
   });
 });

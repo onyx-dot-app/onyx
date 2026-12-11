@@ -313,8 +313,9 @@ export function serializeEndpointRow(row: EndpointRow): string {
   if (!path && !name) return "";
   // The line format has no place for a name with no path: the name would be
   // read as the path. The line keeps only the method, and the server asks
-  // for the path on that row.
-  const words = path ? [row.method, path, name] : [row.method];
+  // for the path on that row. With no method also, "?" keeps the line from
+  // being empty, because the server skips an empty line.
+  const words = path ? [row.method, path, name] : [row.method ?? "?"];
   return words.filter(Boolean).join(" ");
 }
 
@@ -358,14 +359,22 @@ export function EndpointLinesField({
     setSyncedValue(value);
     // A line that did not change keeps its row. The row can hold a name
     // with no path, which the line cannot hold.
-    const unused = [...rows];
+    // The row at the same place comes first: two rows can have the same line.
+    const lines = value.split("\n");
+    const samePlace = lines.map((line, index) => {
+      const row = rows[index];
+      return row && serializeEndpointRow(row) === line ? row : undefined;
+    });
+    const unused = rows.filter((row) => !samePlace.includes(row));
     setRows(
-      value.split("\n").map((line) => {
+      lines.map((line, index) => {
+        const same = samePlace[index];
+        if (same) return same;
         const at = unused.findIndex(
           (row) => serializeEndpointRow(row) === line
         );
-        const [kept] = at === -1 ? [] : unused.splice(at, 1);
-        return kept ?? makeKeyedRow(parseEndpointLine(line));
+        const [moved] = at === -1 ? [] : unused.splice(at, 1);
+        return moved ?? makeKeyedRow(parseEndpointLine(line));
       })
     );
   }
