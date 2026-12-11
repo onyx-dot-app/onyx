@@ -61,17 +61,11 @@ export default function LibraryPage({ view }: LibraryPageProps) {
   const hasItems =
     !!root.data && root.data.file_count + root.data.folder_count > 0;
 
-  const toolbar = (
-    <Section
-      flexDirection="row"
-      justifyContent="end"
-      alignItems="center"
-      height="auto"
-      gap={0.5}
-    >
-      {hasItems && (
-        <>
+  const headerActions = [
+    ...(hasItems
+      ? [
           <Button
+            key="search"
             icon={SvgSearch}
             prominence="tertiary"
             aria-label={t("toolbar.search.label")}
@@ -81,8 +75,8 @@ export default function LibraryPage({ view }: LibraryPageProps) {
               setSearchOpen((open) => !open);
               setQuery("");
             }}
-          />
-          <Dropdown align="end" width={40}>
+          />,
+          <Dropdown key="sort" align="end" width={40}>
             <Dropdown.Trigger asChild>
               <Button
                 icon={SvgSort}
@@ -110,27 +104,28 @@ export default function LibraryPage({ view }: LibraryPageProps) {
                 },
               ]}
             />
-          </Dropdown>
-        </>
-      )}
-      <Button
-        icon={SvgUploadCloud}
-        prominence="tertiary"
-        aria-label={t("toolbar.upload")}
-        tooltip={t("toolbar.upload")}
-        disabled={!folderId}
-        onClick={upload.open}
-      />
-      <Button
-        icon={SvgFolderPlus}
-        prominence="tertiary"
-        aria-label={t("toolbar.new.folder")}
-        tooltip={t("toolbar.new.folder")}
-        disabled={!folderId}
-        onClick={() => folderId && actions.newFolder(folderId)}
-      />
-    </Section>
-  );
+          </Dropdown>,
+        ]
+      : []),
+    <Button
+      key="upload"
+      icon={SvgUploadCloud}
+      prominence="tertiary"
+      aria-label={t("toolbar.upload")}
+      tooltip={t("toolbar.upload")}
+      disabled={!folderId}
+      onClick={upload.open}
+    />,
+    <Button
+      key="new-folder"
+      icon={SvgFolderPlus}
+      prominence="tertiary"
+      aria-label={t("toolbar.new.folder")}
+      tooltip={t("toolbar.new.folder")}
+      disabled={!folderId}
+      onClick={() => folderId && actions.newFolder(folderId)}
+    />,
+  ];
 
   return (
     <SettingsLayouts.Root
@@ -139,31 +134,29 @@ export default function LibraryPage({ view }: LibraryPageProps) {
       data-testid="LibraryPage"
     >
       {actions.dialogs}
-      <SettingsLayouts.Header title={t("page.title")} />
+      <SettingsLayouts.Header title={t("page.title")} actions={headerActions}>
+        {searchOpen && (
+          <InputTypeIn
+            icon="search"
+            clearButton
+            value={query}
+            placeholder={t("toolbar.search.placeholder")}
+            aria-label={t("toolbar.search.label")}
+            ref={focusOnMount}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setSearchOpen(false);
+                setQuery("");
+              }
+            }}
+          />
+        )}
+      </SettingsLayouts.Header>
       {/* Files dropped anywhere on the page upload to the folder shown */}
       <div {...upload.rootProps} className="contents">
         {upload.input}
         <SettingsLayouts.Body gap={6}>
-          <Section gap={3} alignItems="stretch" height="auto">
-            {toolbar}
-            {searchOpen && (
-              <InputTypeIn
-                icon="search"
-                clearButton
-                value={query}
-                placeholder={t("toolbar.search.placeholder")}
-                aria-label={t("toolbar.search.label")}
-                ref={focusOnMount}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    setSearchOpen(false);
-                    setQuery("");
-                  }
-                }}
-              />
-            )}
-          </Section>
           {query.trim() ? (
             <LibrarySearchResults
               query={query.trim()}

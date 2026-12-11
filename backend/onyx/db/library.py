@@ -1190,6 +1190,18 @@ def _files_in_subtree(folder: LibraryFolder) -> ColumnElement[bool]:
     )
 
 
+def count_library_folder_files(db_session: Session, folder: LibraryFolder) -> int:
+    """The number of files in the folder and in every folder below it."""
+    return (
+        db_session.scalar(
+            select(func.count())
+            .select_from(ChatArtifact)
+            .where(_files_in_subtree(folder))
+        )
+        or 0
+    )
+
+
 # --- Folders ---------------------------------------------------------------
 
 
@@ -1524,6 +1536,9 @@ def collect_library_delete_targets__no_commit(
     folder_ids: list[UUID] = []
     for item in items:
         if item.kind == LibraryItemKind.FOLDER:
+            # A root that no write has made yet is still My Library.
+            if item.id == library_root_id(user_id):
+                raise LibraryInvalidOperation("My Library cannot be deleted")
             folder = _lock_folder(db_session, user_id, item.id, LibraryItemRole.OWNER)
             if folder.parent_id is None:
                 raise LibraryInvalidOperation("My Library cannot be deleted")

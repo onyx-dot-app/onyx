@@ -8,7 +8,11 @@ import { Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
+import { SvgCodeFile, SvgFileText, SvgImage } from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
 import { getFileIcon } from "@/lib/utils";
+import { STARTER_STYLES } from "@/lib/library/starters";
+import { libraryFileKind, type LibraryFileKind } from "@/lib/library/fileKind";
 import { parseCsv } from "@/lib/csv";
 import { OutputImageThumbnail } from "@/sections/output-panel/OutputTile";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
@@ -235,17 +239,72 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
   );
 }
 
+interface PlaceholderStyle {
+  icon: IconFunctionComponent;
+  fill: string;
+  stroke: string;
+}
+
+const NEUTRAL = { fill: "bg-background-neutral-02", stroke: "stroke-text-03" };
+
+// Keyed as the card's kind label is, so the two agree
+const PLACEHOLDER_STYLES = {
+  ...STARTER_STYLES,
+  pdf: {
+    icon: SvgFileText,
+    fill: "bg-theme-red-01",
+    stroke: "stroke-theme-red-05",
+  },
+  image: {
+    icon: SvgImage,
+    fill: "bg-theme-purple-01",
+    stroke: "stroke-theme-purple-05",
+  },
+  code: { icon: SvgCodeFile, ...NEUTRAL },
+  file: { icon: SvgFileText, ...NEUTRAL },
+} satisfies Record<LibraryFileKind, PlaceholderStyle>;
+
+interface PlaceholderPageProps {
+  name: string;
+}
+
+function PlaceholderPage({ name }: PlaceholderPageProps) {
+  const kind = libraryFileKind(name);
+  const style = PLACEHOLDER_STYLES[kind];
+  // An unknown kind still shows an audio or video file's own icon
+  const Icon = kind === "file" ? getFileIcon(name) : style.icon;
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot + 1).toUpperCase() : null;
+  return (
+    <div
+      data-testid="FileThumbnail/placeholder"
+      className={cn("h-full w-full", style.fill)}
+    >
+      <Section gap={0.5}>
+        <Icon
+          size={32}
+          className={cn("size-8 @[40rem]:size-10 [&_*]:stroke-1", style.stroke)}
+        />
+        {extension && (
+          <Text font="secondary-action" color="text-03" maxLines={1}>
+            {extension}
+          </Text>
+        )}
+      </Section>
+    </div>
+  );
+}
+
 interface FileThumbnailProps {
   file: ThumbnailFile;
 }
 
 /**
  * A file's preview for its tile: the image, the first page drawn when it was
- * published, the start of a text file, or else its type's icon. The chat's
+ * published, the start of a text file, or else a placeholder page. The chat's
  * Files list and the Library both show it.
  */
 export function FileThumbnail({ file }: FileThumbnailProps) {
-  const FileIcon = getFileIcon(file.name);
   const format = resolveFilePreviewFormat(file.name, file.mime_type);
   const tileFormat: TileFormat | null =
     format.kind === "markdown"
@@ -257,12 +316,7 @@ export function FileThumbnail({ file }: FileThumbnailProps) {
           : format.kind === "code"
             ? "text"
             : null;
-  const icon = (
-    <FileIcon
-      size={32}
-      className="size-8 stroke-text-03 @[40rem]:size-10 [&_*]:stroke-1"
-    />
-  );
+  const icon = <PlaceholderPage name={file.name} />;
   if (format.kind === "image")
     return (
       <OutputImageThumbnail

@@ -18157,7 +18157,7 @@
     },
     "file": {
       "askOnyx": "Onyx에게 묻기",
-      "askPrompt": "내 라이브러리 파일 “{name}”(library_file_id: {id})에 대해: ",
+      "askPrompt": "내 라이브러리 파일 “{name}”(url: /app/artifacts/{id}, library_file_id: {id})에 대해: ",
       "download": "다운로드",
       "details": {
         "location": "위치",

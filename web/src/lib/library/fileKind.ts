@@ -13,10 +13,10 @@ export type LibraryFileKind =
 
 const KIND_PATTERNS: [LibraryFileKind, RegExp][] = [
   ["slides", /\.(pptx?|key|odp)$/i],
-  ["sheet", /\.(xlsx?|xlsm|ods|csv|tsv)$/i],
+  ["sheet", /\.(xlsx?|xlsm|xlsb|ods|csv|tsv|numbers)$/i],
   ["pdf", /\.pdf$/i],
   ["image", /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i],
-  ["doc", /\.(md|markdown|txt|docx?|odt|rtf)$/i],
+  ["doc", /\.(md|markdown|txt|docx?|odt|rtf|pages)$/i],
   [
     "code",
     /\.(py|ts|tsx|js|jsx|json|ya?ml|toml|html?|sh|sql|go|rs|java|c|cpp|h|rb|css)$/i,

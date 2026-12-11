@@ -18157,7 +18157,7 @@
     },
     "file": {
       "askOnyx": "اسأل Onyx",
-      "askPrompt": "بخصوص ملف مكتبتي ”{name}“ (library_file_id: {id}): ",
+      "askPrompt": "بخصوص ملف مكتبتي ”{name}“ (url: /app/artifacts/{id}, library_file_id: {id}): ",
       "download": "تنزيل",
       "details": {
         "location": "الموقع",

@@ -327,8 +327,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         with the first model's tool_family) names
                                         the same set and shell. LibraryManageLibraryTool and ArtifactTool
                                         carry ARTIFACTS_DELETE_APPROVAL (no integration,
-                                        `onyx:artifacts.delete`, one key for both families, so
-                                        a chat grant survives a model switch), and
+                                        `onyx:artifacts.delete`, one key for both families;
+                                        it always asks, as a delete cannot be undone), and
                                         LibraryCreateLibraryFileTool and
                                         LibraryReplaceLibraryFileTool carry
                                         LIBRARY_PUBLISH_APPROVAL; each card names its action
@@ -805,7 +805,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         move runs move_library_file__no_commit, or
                                         for target {kind: "folder", folder_id}
                                         move_library_folder__no_commit (the artifact
-                                        tool's move_folder_id). A row
+                                        tool's target_folder_id). rename and delete
+                                        also take a folder target: rename runs
+                                        rename_library_folder__no_commit (EDIT) and
+                                        delete runs delete_owned_library_items
+                                        (OWNER); the card counts the folder's files
+                                        (_manage_folder). A row
                                         without a version (a delete that stopped after
                                         its last file): a publish at its path replaces
                                         the row with a new artifact and removes the

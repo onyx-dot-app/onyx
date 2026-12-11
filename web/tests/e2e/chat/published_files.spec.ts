@@ -229,6 +229,31 @@ test.describe("Published files", () => {
     await chatPage.expectPublishedFilePreview("Q3 report", REPORT_TEXT);
   });
 
+  test("a file without a preview shows a placeholder page in the Files list", async ({
+    page,
+    chatPage,
+  }) => {
+    const notes: MockPublishedFile = {
+      ...report("published-file-docx", "Budget notes"),
+      name: "budget.docx",
+      path: "/home/onyx/workspaces/chat/budget.docx",
+      displayPath: "budget.docx",
+      artifactId: "artifact-budget",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
+    await chatPage.goto();
+    await mockFile(page, notes);
+    await mockChatEndpoint(page, buildMockPublishFilesStream([notes], MESSAGE));
+
+    await sendMessage(page, "Write the budget notes");
+    await expect(chatPage.answerText(MESSAGE)).toBeVisible();
+    await chatPage.rightPanelToggle.click();
+    await expect(
+      chatPage.publishedFilesPanel.getByTestId("FileThumbnail/placeholder")
+    ).toHaveText("DOCX");
+  });
+
   test("a reply shows five cards, and a button shows all its files in the panel", async ({
     page,
     chatPage,

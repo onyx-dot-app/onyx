@@ -18157,7 +18157,7 @@
     },
     "file": {
       "askOnyx": "询问 Onyx",
-      "askPrompt": "关于我的资料库文件“{name}”(library_file_id: {id})：",
+      "askPrompt": "关于我的资料库文件“{name}”(url: /app/artifacts/{id}, library_file_id: {id})：",
       "download": "下载",
       "details": {
         "location": "位置",

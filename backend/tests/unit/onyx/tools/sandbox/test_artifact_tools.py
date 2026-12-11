@@ -597,7 +597,7 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
                 "action": "rename",
                 "url": "/app/artifacts/5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b",
             },
-            "Invalid tool arguments: rename takes url and name",
+            "Invalid tool arguments: rename takes name",
         ),
         (
             {"action": "list", "url": "x"},
@@ -663,7 +663,10 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
             {"action": "read", "url": "report.pdf", "out_dir": "x"},
             "Invalid tool arguments: 'report.pdf' is not an artifact url",
         ),
-        ({"action": "delete"}, "Invalid tool arguments: delete takes url"),
+        (
+            {"action": "delete"},
+            "Invalid tool arguments: delete takes exactly one of url or target_folder_id",
+        ),
         ({"action": "restore"}, "Invalid tool arguments: restore takes url"),
         ({"action": "open"}, None),
         ({"icon": "x"}, None),

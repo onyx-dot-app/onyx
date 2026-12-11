@@ -46,9 +46,47 @@ test("the Library rail tab shows the user's folders and files", async ({
   // Ask Onyx brings the empty chat beside the file, with its question started
   await library.askOnyx();
   await expect(new ChatPage(page).inputBar.textbox).toContainText(
-    `About my Library file “plan.md” (library_file_id: ${PLAN.id})`
+    `About my Library file “plan.md” (url: /app/artifacts/${PLAN.id}, library_file_id: ${PLAN.id})`
   );
   await library.expectFilePage("plan.md", PLAN_TEXT);
+});
+
+test("a card without a preview shows a placeholder page with the extension", async ({
+  page,
+}) => {
+  const docx = mockLibraryFile(
+    "6f1c1b8e-1d2a-4c3b-9e4f-5a6b7c8d9e03",
+    "Budget notes.docx",
+    {
+      mime_type:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      size: 2048,
+      uploaded: true,
+    }
+  );
+  await mockLibrary(page, { folders: [DECKS], files: [PLAN, docx] });
+  const library = new LibraryPage(page);
+  await library.goto();
+  for (const scheme of ["light", "dark"] as const) {
+    // next-themes reads the theme from localStorage
+    await page.evaluate(
+      (theme) => localStorage.setItem("theme", theme),
+      scheme
+    );
+    await page.reload();
+    await library.expectShown();
+    await expect(page.locator("html")).toHaveClass(
+      scheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/
+    );
+    const placeholder = library
+      .card("file", "Budget notes.docx")
+      .getByTestId("FileThumbnail/placeholder");
+    await expect(placeholder).toBeVisible();
+    await expect(placeholder).toHaveText("DOCX");
+  }
+  // The header holds the toolbar and, once opened, the search field
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByPlaceholder("Search files by name")).toBeFocused();
 });
 
 test("an empty Library starts a new chat from a tile without sending it", async ({

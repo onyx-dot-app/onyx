@@ -41,6 +41,7 @@ from onyx.db.chat import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LibraryItemKind
 from onyx.db.library import (
+    LIBRARY_ROOT_NAME,
     ORG_PRINCIPAL,
     LibraryForbidden,
     LibraryIndexChanges,
@@ -48,6 +49,7 @@ from onyx.db.library import (
     LibraryItemRole,
     LibraryNotFound,
     LibraryWidened,
+    count_library_folder_files,
     create_library_folder__no_commit,
     delete_library_checkout__no_commit,
     delete_owned_library_items,
@@ -56,6 +58,7 @@ from onyx.db.library import (
     get_library_folder_name,
     get_library_folder_path,
     get_library_root,
+    has_library_role,
     library_audience,
     library_readers,
     library_root_id,
@@ -64,6 +67,7 @@ from onyx.db.library import (
     move_library_folder__no_commit,
     newest_version_written_by_chat,
     rename_library_file__no_commit,
+    rename_library_folder__no_commit,
     require_library_file,
     require_library_folder,
     upsert_library_checkout,
@@ -208,6 +212,7 @@ from onyx.tools.tool_implementations.search.search_utils import (
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
+from onyx.utils.uuids import parse_uuid
 from shared_configs.configs import MODEL_SERVER_HOST, MODEL_SERVER_PORT
 
 logger = setup_logger()
@@ -244,9 +249,10 @@ def _published_file(
     role: LibraryItemRole = LibraryItemRole.READ,
 ) -> ListedArtifact:
     """The published file version that `reference` names, a file on which
-    the user has `role` (`get_user_published_file`). A tool error when there
-    is none; it names the artifact's newest version when only the version
-    is missing."""
+    the user has `role` (`get_user_published_file`); a file ID that no
+    version has can be a Library file id, for its newest version. A tool
+    error when there is none; it names the artifact's newest version when
+    only the version is missing."""
     file = get_user_published_file(
         db_session,
         user_id,
@@ -257,6 +263,15 @@ def _published_file(
     )
     if file is not None:
         return file
+    library_file_id = (
+        None if reference.file_id is None else parse_uuid(reference.file_id)
+    )
+    if library_file_id is not None:
+        file = get_user_published_file(
+            db_session, user_id, artifact_id=library_file_id, role=role
+        )
+        if file is not None:
+            return file
     newest = (
         None
         if reference.version_number is None
@@ -349,6 +364,7 @@ class _Outcome(BaseModel):
     submission: _Submission
     result: Saved | Merged | Unchanged | Conflict | Stale | Refused
     written_back: bool = False
+    moved_hint: str | None = None
 
 
 def _relative_path(session_id: UUID, path: str) -> str:
@@ -700,6 +716,7 @@ def publish(
     send_chat_artifact_index_tasks(
         [file.artifact_id for file in saved if file.artifact_id is not None]
     )
+    _add_moved_hints(sandbox, ref, turn.user_id, checkouts, outcomes)
     for outcome in outcomes:
         outcome.written_back = _write_back(sandbox, ref, outcome)
         checkout = _checkout_after(outcome)
@@ -714,6 +731,93 @@ def publish(
                 exc_info=True,
             )
     return outcomes
+
+
+# The most moved copies that one publish result names.
+_MOVED_HINT_MAX_LINES = 3
+
+
+def _suffix(path: str) -> str:
+    return posixpath.splitext(path)[1].lower()
+
+
+def _add_moved_hints(
+    sandbox: HarnessSandbox,
+    ref: HarnessSandboxRef,
+    user_id: UUID,
+    checkouts: Sequence[LibraryCheckout],
+    outcomes: Sequence[_Outcome],
+) -> None:
+    """Give each new file a hint when a checkout of this chat, of a file of
+    the same type, points to a VM path that is gone: the agent may have
+    moved that copy (`mv`). The old checkout rows stay."""
+    new = [
+        outcome
+        for outcome in outcomes
+        if isinstance(outcome.result, Saved)
+        and outcome.submission.target is None
+        and outcome.result.file.version == 1
+    ]
+    workspace = session_workspace(ref.session_id)
+    published = {outcome.submission.path for outcome in outcomes}
+    suffixes = {_suffix(outcome.submission.path) for outcome in new}
+    candidates = [
+        checkout
+        for checkout in checkouts
+        if checkout.vm_path not in published
+        and checkout.vm_path.startswith(workspace + "/")
+        and _suffix(checkout.vm_path) in suffixes
+    ]
+    if not candidates:
+        return
+    try:
+        stats = sandbox.stat_files(ref, [checkout.vm_path for checkout in candidates])
+        gone = [
+            checkout
+            for checkout, stat in zip(candidates, stats, strict=True)
+            if not stat.exists
+        ]
+        if not gone:
+            return
+        with get_session_with_current_tenant() as db_session:
+            files = get_user_published_files_by_id(
+                db_session,
+                user_id,
+                {checkout.file_id for checkout in gone},
+                chat_session_id=None,
+                filters=LibraryListFilters(),
+            )
+    except Exception:
+        logger.warning("artifact_publish_moved_check_failed", exc_info=True)
+        return
+    moved = sorted(
+        (
+            (checkout, files[checkout.file_id][0])
+            for checkout in gone
+            if checkout.file_id in files
+        ),
+        key=lambda pair: pair[1].modified_at,
+        reverse=True,
+    )
+    for outcome in new:
+        lines = [
+            f"If you moved {file.file_name} from "
+            f"{_relative_path(ref.session_id, checkout.vm_path)}, publish to its "
+            f"url ({artifact_url(file.library_file_id, checkout.base_version)}) "
+            "to add a version."
+            for checkout, file in moved
+            if _suffix(checkout.vm_path) == _suffix(outcome.submission.path)
+        ]
+        if not lines:
+            continue
+        more = len(lines) - _MOVED_HINT_MAX_LINES
+        outcome.moved_hint = " ".join(
+            [
+                "Published as a new file.",
+                *lines[:_MOVED_HINT_MAX_LINES],
+                *([f"And {more} more."] if more > 0 else []),
+            ]
+        )
 
 
 def _commit_submission(
@@ -858,7 +962,8 @@ def outcome_message(outcome: _Outcome) -> str:
             "change, publish again."
         )
     if isinstance(result, Saved):
-        return f"Saved {result.file.name} v{result.file.version}."
+        saved = f"Saved {result.file.name} v{result.file.version}."
+        return saved if outcome.moved_hint is None else f"{saved} {outcome.moved_hint}"
     if isinstance(result, Merged):
         start = (
             f"Merged with {_versions_text(result.merged_with)}"
@@ -1422,19 +1527,25 @@ def _changed_file(operation: _OtherOperation) -> ArtifactFileReference | None:
     return ArtifactFileReference(library_file_id=operation.library_file_id)
 
 
-def _other_operation_line(operation: _OtherOperation, name: str) -> str:
+def _folder_id_text(folder_id: UUID) -> str:
+    return f"the folder {folder_id}"
+
+
+def _other_operation_line(
+    operation: _OtherOperation,
+    name: str,
+    folder_text: Callable[[UUID], str] = _folder_id_text,
+) -> str:
     """The card line of an operation that a delete's approval covers too,
-    for the file named `name`."""
+    for the file named `name`; `folder_text` names a folder."""
     if isinstance(operation, CreateFolderOperation):
         return f"create the folder {operation.name}"
-    if isinstance(operation, MoveOperation):
-        if isinstance(operation.target, LibraryFolderTarget):
-            return (
-                f"move the folder {operation.target.folder_id} to folder "
-                f"{operation.folder_id}"
-            )
-        return f"move {name} to folder {operation.folder_id}"
-    if isinstance(operation, RenameOperation):
+    if isinstance(operation, MoveOperation | RenameOperation):
+        target = operation.target
+        if isinstance(target, LibraryFolderTarget):
+            name = folder_text(target.folder_id)
+        if isinstance(operation, MoveOperation):
+            return f"move {name} to {folder_text(operation.folder_id)}"
         return f"rename {name} to {operation.new_name}"
     line = (
         f"restore version {operation.version_number} of {name}"
@@ -1448,8 +1559,10 @@ def _other_operation_line(operation: _OtherOperation, name: str) -> str:
     )
 
 
-def _reference_text(reference: ArtifactFileReference) -> str:
-    """A file reference as the call gives it, for a card line."""
+def _reference_text(reference: ArtifactFileReference | LibraryFolderTarget) -> str:
+    """A file or folder reference as the call gives it, for a card line."""
+    if isinstance(reference, LibraryFolderTarget):
+        return _folder_id_text(reference.folder_id)
     if reference.file_id is not None:
         return reference.file_id
     return f"{reference.library_file_id}" + (
@@ -1496,11 +1609,41 @@ def delete_approval_details(
     ]
     if not deletes:
         return None
+    # (name, line) of each delete; a folder's name is its line, which says
+    # how many files go with it.
     entries: dict[UUID | str, tuple[str, str]] = {}
     also: list[JsonValue] = []
+    missing_folders = 0
     try:
         with get_session_with_current_tenant() as db_session:
+
+            def folder_text(folder_id: UUID) -> str:
+                folder = _readable_folder(db_session, user_id, folder_id)
+                if folder is None:
+                    return _folder_id_text(folder_id)
+                if folder.parent_id is None:
+                    return LIBRARY_ROOT_NAME
+                return f"the folder {folder.name}"
+
             for target in deletes:
+                if isinstance(target, LibraryFolderTarget):
+                    folder = _readable_folder(db_session, user_id, target.folder_id)
+                    name = folder_text(target.folder_id)
+                    if folder is None:
+                        missing_folders += 1
+                        line = "a folder that does not exist"
+                    elif folder.parent_id is None:
+                        line = f"{name} (cannot be deleted)"
+                    else:
+                        count = count_library_folder_files(db_session, folder)
+                        line = (
+                            f"{name} (empty)"
+                            if count == 0
+                            else f"{name} and the {count} "
+                            f"file{'' if count == 1 else 's'} in it"
+                        )
+                    entries[target.folder_id] = (line, line)
+                    continue
                 try:
                     file = shown_artifact(_deleted_file(db_session, user_id, target))
                 except ToolCallException:
@@ -1537,7 +1680,7 @@ def delete_approval_details(
             for operation in others:
                 changed = _changed_file(operation)
                 if changed is None:
-                    also.append(_other_operation_line(operation, ""))
+                    also.append(_other_operation_line(operation, "", folder_text))
                     continue
                 try:
                     shown = shown_artifact(
@@ -1546,7 +1689,7 @@ def delete_approval_details(
                     name = f"{_card_path(shown)} from {_card_chat(shown)}"
                 except ToolCallException:
                     name = _reference_text(changed)
-                also.append(_other_operation_line(operation, name))
+                also.append(_other_operation_line(operation, name, folder_text))
     except Exception:
         logger.exception("artifacts_delete_approval_lookup_failed")
         also = [
@@ -1564,12 +1707,17 @@ def delete_approval_details(
                 **({"Also in this call": also} if also else {}),
             },
         )
+    if missing_folders == len(deletes):
+        return None  # Every delete fails: nothing to approve.
     names = [name for name, _line in entries.values()]
     lines: list[JsonValue] = [line for _name, line in entries.values()]
+    has_folder = any(isinstance(target, LibraryFolderTarget) for target in deletes)
     return ToolApprovalDetails(
         display_name=f"Delete {names[0]}. This cannot be undone."
         if len(names) == 1
-        else f"Delete {len(names)} published files. This cannot be undone.",
+        else f"Delete {len(names)} "
+        f"{'Library items' if has_folder else 'published files'}. "
+        "This cannot be undone.",
         payload={
             "Delete": lines,
             **({"Also in this call": also} if also else {}),
@@ -1932,7 +2080,9 @@ def _manage_one(
         )
     target = operation.target
     if isinstance(target, LibraryFolderTarget):
-        raise RuntimeError("Bug: a folder move reached the file operations")
+        if isinstance(operation, MoveOperation):
+            raise RuntimeError("Bug: a folder move reached the file operations")
+        return _manage_folder(user_id, operation, target.folder_id)
     with get_session_with_current_tenant() as db_session:
         file = (
             _deleted_file(db_session, user_id, target)
@@ -1997,6 +2147,45 @@ def _manage_one(
         url=newest.url,
         folder_id=operation.folder_id if isinstance(operation, MoveOperation) else None,
         folder_name=folder_name,
+    )
+
+
+def _manage_folder(
+    user_id: UUID, operation: DeleteOperation | RenameOperation, folder_id: UUID
+) -> ManageResult:
+    """A rename (EDIT) or a delete (OWNER) of a folder, through the Library
+    page's functions, which refuse an unreachable folder and My Library."""
+    if isinstance(operation, RenameOperation):
+        with get_session_with_current_tenant() as db_session:
+            rename_library_folder__no_commit(
+                db_session, user_id, folder_id, operation.new_name
+            )
+            db_session.commit()
+            return ManageResult(
+                operation=operation.operation,
+                ok=True,
+                folder_id=folder_id,
+                folder_name=get_library_folder_name(db_session, folder_id),
+            )
+    with get_session_with_current_tenant() as db_session:
+        folder = _readable_folder(db_session, user_id, folder_id)
+        name = None if folder is None else folder.name
+        if folder is not None and not has_library_role(
+            user_id, folder, LibraryItemRole.OWNER
+        ):
+            raise tool_error(f"Only the owner can delete {name}.")
+    if delete_owned_library_items(
+        user_id, [LibraryItemRef(kind=LibraryItemKind.FOLDER, id=folder_id)]
+    ).failed_ids:
+        raise tool_error(
+            f"{name} was not deleted completely. Delete it again to finish."
+        )
+    return ManageResult(
+        operation=operation.operation,
+        ok=True,
+        folder_id=folder_id,
+        folder_name=name,
+        deleted=True,
     )
 
 

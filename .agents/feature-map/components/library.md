@@ -13,7 +13,7 @@
   at the root. Files keep their versions. A file stays when its chat is
   deleted, by any delete path, the retention task included.
 - **Uploads.** The owner uploads files (`POST /library/files`, the Upload
-  tile, the toolbar or a drop on the page). An upload is always a new file
+  tile, the header's Upload button or a drop on the page). An upload is always a new file
   (`source` UPLOAD, no chat, no path), named " (n)" on a clash. Nothing adds
   a version to it: `save_chat_artifact` refuses an `ArtifactById` save, and
   the publish tool tells the agent to save a new file.
@@ -24,7 +24,16 @@
   the file panel's menu ask in a dialog that says the delete cannot be
   undone, then `POST /library/delete` deletes the file, or the folder with
   every folder and file below it, at once. The agent's delete asks for
-  approval, and its card says that it cannot be undone.
+  approval every time (`onyx:artifacts.delete` always asks, with no Approve
+  for this chat, and is refused in a scheduled run or a run without
+  asking), and its card says that it cannot be undone (for a folder, how
+  many files go with it, or that it is empty). The agent renames (EDIT) and deletes (OWNER)
+  folders through the same functions (`artifact_operations._manage_folder`).
+- **Agent references.** A bare Library file id given where the tools take a
+  version file ID reads the newest version (`_published_file`). A publish
+  that makes a new file while a checkout of the chat points at a VM path
+  that is gone adds a hint to publish to the old file's url
+  (`_add_moved_hints`); the old checkout row stays.
 - **Agent writes that others can read ask first**
   (`artifact_operations.library_approval_details`, from the
   `library_grant` rows; none exist until sharing ships, so nothing asks
@@ -40,8 +49,8 @@
   `restore_version` of a file that others can read asks with
   `onyx:library.publish`, which a chat grant can cover and a scheduled run
   parks on. One card lists every write of a call and names the strictest
-  action (widen, then publish, then delete), so a chat grant for deletes
-  covers no shared write. `create_folder` never asks.
+  action (widen, then publish, then delete), so an approved delete covers
+  no shared write. `create_folder` never asks.
 - **Shared chats.** A reader of a shared chat opens only the versions that
   chat wrote, only in files of the chat owner's drive, and nothing once the
   chat or the file is deleted. Library sharing is separate from chat

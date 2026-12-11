@@ -18157,7 +18157,7 @@
     },
     "file": {
       "askOnyx": "Demander à Onyx",
-      "askPrompt": "À propos de mon fichier de bibliothèque « {name} » (library_file_id: {id}) : ",
+      "askPrompt": "À propos de mon fichier de bibliothèque « {name} » (url: /app/artifacts/{id}, library_file_id: {id}) : ",
       "download": "Télécharger",
       "details": {
         "location": "Emplacement",

@@ -655,7 +655,9 @@ class ArtifactFileReference(BaseModel):
 
 def parse_file_reference(text: str) -> ArtifactFileReference:
     """The published file version that `text` names: the url of an artifact
-    or of one of its versions, or else a version's file ID."""
+    or of one of its versions, or else a version's file ID. The lookup
+    (artifact_operations._published_file) reads a file ID that no version
+    has as a Library file id."""
     try:
         artifact_id, version = parse_artifact_url(text)
     except ValueError:
@@ -751,7 +753,8 @@ class LibraryFileTarget(ArtifactFileReference):
 
 
 class LibraryFolderTarget(BaseModel):
-    """The folder that a move moves, with everything in it."""
+    """The folder that a move, a rename or a delete acts on, with everything
+    in it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -770,16 +773,21 @@ class DeleteOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     operation: Literal["delete"]
-    target: LibraryFileTarget
+    target: LibraryFileTarget | LibraryFolderTarget = Field(
+        description='A file, or `{"kind": "folder", "folder_id": ...}` to delete '
+        "a folder with everything in it."
+    )
 
 
 class RenameOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     operation: Literal["rename"]
-    target: LibraryFileTarget
+    target: LibraryFileTarget | LibraryFolderTarget = Field(
+        description='A file, or `{"kind": "folder", "folder_id": ...}`.'
+    )
     new_name: EchoedText = Field(
-        description="The new file name, not a path, with the current extension."
+        description="The new name, not a path; a file keeps its extension."
     )
 
 
@@ -892,7 +900,8 @@ class ManageResult(BaseModel):
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
     # A delete's: the file and all its versions are deleted.
     deleted: Annotated[bool | None, OMITTED_WHEN_NONE] = None
-    # A create_folder's folder, or the folder that a move moved into.
+    # A create_folder's folder, the folder that a move moved into, or the
+    # folder that a rename or a delete acted on.
     folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
     folder_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     # A move of a folder: the folder it moved.

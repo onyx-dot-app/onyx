@@ -18157,7 +18157,7 @@
     },
     "file": {
       "askOnyx": "Onyx に聞く",
-      "askPrompt": "ライブラリのファイル「{name}」(library_file_id: {id}) について：",
+      "askPrompt": "ライブラリのファイル「{name}」(url: /app/artifacts/{id}, library_file_id: {id}) について：",
       "download": "ダウンロード",
       "details": {
         "location": "場所",

@@ -241,11 +241,11 @@ ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
     ),
     "list": frozenset({"scope", "type", "query", "limit", "after", "folder_id"}),
     "read": frozenset({"url", "path", "paths", "out_dir", "query", "offset", "limit"}),
-    "delete": frozenset({"url"}),
-    "rename": frozenset({"url", "name"}),
+    "delete": frozenset({"url", "target_folder_id"}),
+    "rename": frozenset({"url", "target_folder_id", "name"}),
     "restore": frozenset({"url", "label"}),
     "create_folder": frozenset({"name", "folder_id"}),
-    "move": frozenset({"url", "move_folder_id", "folder_id"}),
+    "move": frozenset({"url", "target_folder_id", "folder_id"}),
 }
 
 
@@ -262,9 +262,10 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         description="publish (the default) gives files from the VM to the user; "
         "list finds published files, by content with query; read shows their "
         "text, finds text in them with query, or copies them into the VM with "
-        "out_dir; delete deletes a file, after the user approves, and it "
-        "cannot be undone; "
-        "rename renames a file; restore makes an older version the newest; "
+        "out_dir; delete deletes a file or a folder, after the user approves, "
+        "and it cannot be undone; "
+        "rename renames a file or a folder; restore makes an older version the "
+        "newest; "
         "create_folder makes a Library folder; move puts a file or a folder in "
         "a folder.",
     )
@@ -297,7 +298,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     )
     name: EchoedText | None = Field(
         default=None,
-        description="rename: the new file name, not a path, with the current "
+        description="rename: the new name, not a path; a file keeps its "
         "extension. create_folder: the folder name.",
     )
     force: bool | None = Field(
@@ -312,7 +313,8 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     )
     path: EchoedText | None = Field(
         default=None,
-        description="read: a file ID, or the url of a published file. publish "
+        description="read: a file ID, a library_file_id, or the url of a "
+        "published file. publish "
         "with url: a file ID of any published file, whose copy becomes the "
         "url's newest version.",
     )
@@ -360,10 +362,10 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         "child folders. A folder_id comes from a list result, a create_folder "
         "result or the user.",
     )
-    move_folder_id: UUID | None = Field(
+    target_folder_id: UUID | None = Field(
         default=None,
-        description="move: the folder to move, with everything in it, instead "
-        "of the file at url.",
+        description="move, rename, delete: the folder to act on, with "
+        "everything in it, instead of the file at url.",
     )
 
     @model_validator(mode="after")
@@ -384,18 +386,18 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     "takes": ", ".join(sorted(takes)),
                 },
             )
-        if self.action in ("delete", "rename", "restore") and self.url is None:
-            raise PydanticCustomError(
-                "action_arguments", "{action} takes url", {"action": self.action}
-            )
-        if self.action == "move" and (self.url is None) == (
-            self.move_folder_id is None
+        if self.action == "restore" and self.url is None:
+            raise PydanticCustomError("action_arguments", "restore takes url")
+        if self.action in ("move", "rename", "delete") and (self.url is None) == (
+            self.target_folder_id is None
         ):
             raise PydanticCustomError(
-                "action_arguments", "move takes url or move_folder_id, not both"
+                "action_arguments",
+                "{action} takes exactly one of url or target_folder_id",
+                {"action": self.action},
             )
         if self.action == "rename" and self.name is None:
-            raise PydanticCustomError("action_arguments", "rename takes url and name")
+            raise PydanticCustomError("action_arguments", "rename takes name")
         if self.action == "create_folder" and self.name is None:
             raise PydanticCustomError("action_arguments", "create_folder takes name")
         if self.action == "move" and self.folder_id is None:
@@ -576,48 +578,31 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     ]
                 }
             )
-        if self.action == "move":
-            return ManageLibraryArguments.model_validate(
-                {
-                    "operations": [
-                        {
-                            "operation": "move",
-                            "target": {"library_file_id": reference[0]}
-                            if reference is not None
-                            else {"kind": "folder", "folder_id": self.move_folder_id},
-                            "folder_id": self.folder_id,
-                        }
-                    ]
-                }
+        if self.action in ("move", "rename", "delete", "restore"):
+            artifact_id, version = reference or (None, None)
+            target = (
+                {"library_file_id": artifact_id}
+                if self.target_folder_id is None
+                else {"kind": "folder", "folder_id": self.target_folder_id}
             )
-        if reference is not None and self.action in ("delete", "rename", "restore"):
-            artifact_id, version = reference
+            operation = {
+                "move": {"target": target, "folder_id": self.folder_id},
+                "rename": {"target": target, "new_name": self.name},
+                # A delete's version must be the newest, which it checks.
+                "delete": {
+                    "target": target
+                    if version is None
+                    else {**target, "version_number": version}
+                },
+                "restore": {
+                    "operation": "restore_version",
+                    "library_file_id": artifact_id,
+                    "version_number": version,
+                    "version_reason": self.label,
+                },
+            }[self.action]
             return ManageLibraryArguments.model_validate(
-                {
-                    "operations": [
-                        # A delete's version must be the newest, which it checks.
-                        {
-                            "operation": "delete",
-                            "target": {
-                                "library_file_id": artifact_id,
-                                "version_number": version,
-                            },
-                        }
-                        if self.action == "delete"
-                        else {
-                            "operation": "rename",
-                            "target": {"library_file_id": artifact_id},
-                            "new_name": self.name,
-                        }
-                        if self.action == "rename"
-                        else {
-                            "operation": "restore_version",
-                            "library_file_id": artifact_id,
-                            "version_number": version,
-                            "version_reason": self.label,
-                        }
-                    ]
-                }
+                {"operations": [{"operation": self.action, **operation}]}
             )
         if self.action == "list":
             page = {"cursor": self.after, "filters": {"category": self.type}}

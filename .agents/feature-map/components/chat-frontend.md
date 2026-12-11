@@ -1440,7 +1440,13 @@ and a traffic-light row wherever its style tag is present; the row scales by `--
 My Library's folders and files as cards, and "Make something new"
 tiles that open a new chat with a starter prompt in the input, not sent. The
 card preview is `sections/file-preview/FileThumbnail.tsx:FileThumbnail`, which
-the chat's Files list uses too. A file opens as Claude opens an artifact: in
+the chat's Files list uses too. A file with no image, drawn page or text tile
+shows a placeholder page: its type's icon and extension on its type family's
+theme colour (`PlaceholderPage`, keyed by `lib/library/fileKind.ts:libraryFileKind`
+as the card's kind label is; doc, sheet and slides reuse the starter tiles'
+colours). The page header holds the Search, Sort, Upload and New folder
+buttons, and the search field below the title (`views/LibraryPage/page.tsx`). Ask Onyx starts its prompt with the file's url
+(`/app/artifacts/<id>`) and its `library_file_id` (`library.file.askPrompt`). A file opens as Claude opens an artifact: in
 a new chat's right panel, at full size (`/app?libraryFile=<id>[&libraryVersion=<n>]`,
 `lib/library/paths.ts:libraryFileHref`; `/app/library/files/<id>` redirects
 there). Before its first message a new chat keeps a draft panel in the

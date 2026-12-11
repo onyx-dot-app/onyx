@@ -57,6 +57,7 @@ from onyx.skills.models import (
     SkillFile,
 )
 from onyx.skills.naming import name_error
+from onyx.utils.uuids import parse_uuid
 
 EDITABLE_SKILLS_PER_PAGE: Final = 50
 # The current bundles that one tool call holds while it changes several
@@ -86,7 +87,7 @@ def list_editable_skills(
                 id=row.id,
                 name=row.name,
                 folder=row.name
-                if row.same_name_count == 1 and _as_uuid(row.name) is None
+                if row.same_name_count == 1 and parse_uuid(row.name) is None
                 else str(row.id),
                 description=row.description,
                 version_id=row.version_id,
@@ -100,20 +101,13 @@ def list_editable_skills(
     )
 
 
-def _as_uuid(text: str) -> UUID | None:
-    try:
-        return UUID(text)
-    except ValueError:
-        return None
-
-
 def find_editable_skill(folder: str, user: User, db_session: Session) -> Plugin | None:
     """The skill that `folder` names: the editable skill with that id, else
     the one editable skill of that name. A skill's name can look like an id,
     so the id comes first, and the list gives such a skill its id as its
     folder. Raises SkillAuthoringError when several editable skills have the
     name."""
-    skill_id = _as_uuid(folder)
+    skill_id = parse_uuid(folder)
     if skill_id is not None:
         plugin = fetch_chat_editable_skill(skill_id, user, db_session)
         if plugin is not None:

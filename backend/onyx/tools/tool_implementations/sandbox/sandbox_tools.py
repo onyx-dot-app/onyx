@@ -23,7 +23,7 @@ from onyx.agents.tools import (
     ToolInvocation,
     ToolProgress,
 )
-from onyx.integrations.models import LIBRARY_PUBLISH_ACTION
+from onyx.integrations.models import ARTIFACTS_DELETE_ACTION, LIBRARY_PUBLISH_ACTION
 from onyx.library.models import (
     ArtifactVersionConflict,
 )
@@ -160,10 +160,10 @@ _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
 }
 
 # The built-in actions whose calls wait for the user's approval: a delete of a
-# published file, by either artifact tool family, so one chat grant covers
-# both, and a publish (library_approval_details names each card's action). A
+# Library file or folder, by either artifact tool family, which asks every
+# time, and a publish (library_approval_details names each card's action). A
 # turn that runs without asking keeps them (chat/execution.py).
-ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(builtin_action="onyx:artifacts.delete")
+ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(builtin_action=ARTIFACTS_DELETE_ACTION)
 LIBRARY_PUBLISH_APPROVAL = ToolApprovalScope(builtin_action=LIBRARY_PUBLISH_ACTION)
 LIBRARY_APPROVALS = frozenset({ARTIFACTS_DELETE_APPROVAL, LIBRARY_PUBLISH_APPROVAL})
 

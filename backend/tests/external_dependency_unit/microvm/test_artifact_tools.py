@@ -56,7 +56,6 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ApprovalDecision,
     LibraryGrantPrincipal,
     LibraryItemKind,
     LibraryRole,
@@ -131,6 +130,7 @@ from onyx.server.features.sandbox.firecracker.harness_sandbox import (
 )
 from onyx.server.features.sandbox.harness_base import (
     ARTIFACT_FILES_DIR,
+    HarnessSandboxError,
     SessionFiles,
 )
 from onyx.server.features.sandbox.models import (
@@ -1667,6 +1667,12 @@ class _Family:
     def rename(self, call_id: str, artifact_id: UUID, name: str) -> Delta:
         raise NotImplementedError
 
+    def rename_folder(self, call_id: str, folder_id: UUID, name: str) -> Delta:
+        raise NotImplementedError
+
+    def delete_folder(self, call_id: str, folder_id: UUID) -> Delta:
+        raise NotImplementedError
+
     def restore(
         self, call_id: str, artifact_id: UUID, version: int, reason: str | None
     ) -> Delta:
@@ -1823,6 +1829,26 @@ class _Library(_Family):
                     }
                 ]
             },
+        )
+
+    def rename_folder(self, call_id: str, folder_id: UUID, name: str) -> Delta:
+        target = {"kind": "folder", "folder_id": str(folder_id)}
+        return tool_step(
+            LibraryManageLibraryTool.NAME,
+            call_id,
+            {
+                "operations": [
+                    {"operation": "rename", "target": target, "new_name": name}
+                ]
+            },
+        )
+
+    def delete_folder(self, call_id: str, folder_id: UUID) -> Delta:
+        target = {"kind": "folder", "folder_id": str(folder_id)}
+        return tool_step(
+            LibraryManageLibraryTool.NAME,
+            call_id,
+            {"operations": [{"operation": "delete", "target": target}]},
         )
 
     def restore(
@@ -1996,6 +2022,20 @@ class _Artifact(_Family):
             ArtifactTool.NAME,
             call_id,
             {"action": "rename", "url": artifact_url(artifact_id, 1), "name": name},
+        )
+
+    def rename_folder(self, call_id: str, folder_id: UUID, name: str) -> Delta:
+        return tool_step(
+            ArtifactTool.NAME,
+            call_id,
+            {"action": "rename", "target_folder_id": str(folder_id), "name": name},
+        )
+
+    def delete_folder(self, call_id: str, folder_id: UUID) -> Delta:
+        return tool_step(
+            ArtifactTool.NAME,
+            call_id,
+            {"action": "delete", "target_folder_id": str(folder_id)},
         )
 
     def restore(
@@ -2763,13 +2803,14 @@ def test_a_delete_of_a_file_that_is_not_yours_asks_with_only_its_id(
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_a_chat_grant_from_one_family_covers_a_delete_of_the_other(
+def test_a_delete_asks_every_time_in_both_families(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     user: User,
 ) -> None:
-    """Both families ask under one action key, so "Approve for this chat"
-    survives a switch of model."""
+    """A delete cannot be undone, so its card offers no "Approve for this
+    chat"; a chat approval counts once, and the next delete, by the other
+    family, asks again."""
     source = _chat(db_session, user, "Reports")
     first = _artifact_id(_publish(source, "a.md", b"a"))
     second = _artifact_id(_publish(source, "b.md", b"b"))
@@ -2780,24 +2821,32 @@ def test_a_chat_grant_from_one_family_covers_a_delete_of_the_other(
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: library_llm
     )
-    assert _stops(chat.send(library_llm)) == [packets.AWAITING_USER]
+    parts = list(chat.send(library_llm))
+    assert _stops(parts) == [packets.AWAITING_USER]
+    [card] = [
+        obj
+        for part in parts
+        for obj in [part.obj if isinstance(part, packets.Packet) else part]
+        if isinstance(obj, packets.ToolApprovalRequest)
+    ]
+    assert not card.can_approve_for_chat
     _decide(db_session, chat, ApprovalChoice.APPROVE_SESSION)
+    assert _deleted(db_session, first)
 
     artifact_llm = _Artifact().llm(
         [_Artifact().delete("two", second), Delta(content="Done.")]
     )
-    assert _stops(chat.send(artifact_llm)) != [packets.AWAITING_USER]
-
-    assert '"ok":true' in last_tool_text(artifact_llm, "two")
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: artifact_llm
+    )
+    assert _stops(chat.send(artifact_llm)) == [packets.AWAITING_USER]
     db_session.expire_all()
-    assert _deleted(db_session, first)
-    assert _deleted(db_session, second)
-    [request] = _requests(db_session, chat.chat_session_id)
-    assert request.decision is ApprovalDecision.APPROVED
+    assert not _deleted(db_session, second)
+    assert len(_requests(db_session, chat.chat_session_id)) == 2
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_a_turn_that_runs_without_asking_deletes_without_a_card(
+def test_a_turn_that_runs_without_asking_refuses_a_delete(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     user: User,
@@ -2821,10 +2870,11 @@ def test_a_turn_that_runs_without_asking_deletes_without_a_card(
     )
 
     assert _stops(parts) != [packets.AWAITING_USER]
-    assert '"ok":true' in last_tool_text(llm, "delete")
+    assert "this run cannot ask for it, so it did not run" in last_tool_text(
+        llm, "delete"
+    )
     assert _requests(db_session, chat_session_id) == []
-    db_session.expire_all()
-    assert _deleted(db_session, artifact_id)
+    assert not _deleted(db_session, artifact_id)
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -5096,7 +5146,7 @@ def test_an_agent_lists_folders_and_moves_one_with_everything_in_it(
     assert refused.is_error
 
     moved = _listed(
-        _call(tool, {"action": "move", "move_folder_id": q3, "folder_id": root})
+        _call(tool, {"action": "move", "target_folder_id": q3, "folder_id": root})
     )["results"][0]
     assert (moved["ok"], moved["moved_folder_id"], moved["folder_name"]) == (
         True,
@@ -5132,10 +5182,301 @@ def test_an_agent_lists_folders_and_moves_one_with_everything_in_it(
     ]
     # A folder cannot move into itself.
     into_itself = _call(
-        tool, {"action": "move", "move_folder_id": reports, "folder_id": q3}
+        tool, {"action": "move", "target_folder_id": reports, "folder_id": q3}
     )
     assert into_itself.is_error
     assert "cannot move into itself" in str(into_itself.content)
+
+
+def _folder_with_files(db_session: Session, owner: User, chat: UUID) -> UUID:
+    """A folder "Q3" with two files, and a child folder with one more."""
+    q3 = library_db.create_library_folder__no_commit(db_session, owner.id, None, "Q3")
+    drafts = library_db.create_library_folder__no_commit(
+        db_session, owner.id, q3.id, "Drafts"
+    )
+    db_session.commit()
+    for name, folder in (("a.md", q3), ("b.md", q3), ("c.md", drafts)):
+        save_chat_artifact(
+            name.encode(),
+            name=name,
+            mime_type="text/markdown",
+            title=None,
+            thumbnail=None,
+            preview_pdf=None,
+            target=ArtifactAtPath(
+                chat_session_id=chat, path=f"{session_workspace(chat)}/{name}"
+            ),
+            folder_id=folder.id,
+            writer_user_id=owner.id,
+        )
+    return q3.id
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_an_agent_renames_then_deletes_a_folder_after_approval_in_both_families(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    user: User,
+    family: _Family,
+) -> None:
+    """A folder rename runs at once. A folder delete asks with a card that
+    counts the files below it, then deletes the folder, its child folder
+    and their files."""
+    owner_chat = _chat(db_session, user, "Q3 planning")
+    folder_id = _folder_with_files(db_session, user, owner_chat)
+    file_ids = list(
+        db_session.scalars(
+            select(ChatArtifact.id).where(ChatArtifact.chat_session_id == owner_chat)
+        )
+    )
+    assert len(file_ids) == 3
+    chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
+    llm = family.llm(
+        [
+            family.rename_folder("rename", folder_id, "Q4"),
+            family.delete_folder("delete", folder_id),
+            Delta(content="Done."),
+        ]
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
+    )
+    assert _stops(chat.send(llm)) == [packets.AWAITING_USER]
+
+    [request] = _requests(db_session, chat.chat_session_id)
+    assert (request.display_name, request.arguments) == (
+        "Delete the folder Q4 and the 3 files in it. This cannot be undone.",
+        {"Delete": ["the folder Q4 and the 3 files in it"]},
+    )
+    assert request.action_id == "onyx:artifacts.delete"
+    db_session.expire_all()
+    assert db_session.get_one(LibraryFolder, folder_id).name == "Q4"
+
+    _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
+    [renamed] = ManageResults.model_validate_json(last_tool_text(llm, "rename")).results
+    assert (renamed.ok, renamed.folder_id, renamed.folder_name) == (
+        True,
+        folder_id,
+        "Q4",
+    )
+    [deleted] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
+    assert (deleted.ok, deleted.folder_name, deleted.deleted) == (True, "Q4", True)
+    db_session.expire_all()
+    assert db_session.get(LibraryFolder, folder_id) is None
+    assert all(_deleted(db_session, file_id) for file_id in file_ids)
+
+
+@pytest.mark.parametrize("whose", ["stranger", "root"])
+@pytest.mark.usefixtures("node", "sandbox")
+def test_a_strangers_folder_and_my_library_refuse_rename_and_delete_in_both_families(
+    db_session: Session, user: User, make_test_user: MakeTestUser, whose: str
+) -> None:
+    """A stranger's folder is not found, and My Library gets the Library's
+    own refusal. A delete card shows nothing for a missing folder and names
+    My Library apart."""
+    if whose == "stranger":
+        stranger = make_test_user("artifact_tools_folder_stranger")
+        folder_id = _folder_with_files(
+            db_session, stranger, _chat(db_session, stranger)
+        )
+        rename_error = delete_error = "Folder not found"
+    else:
+        folder_id = library_db.library_root_id(user.id)
+        rename_error = "My Library cannot be renamed"
+        delete_error = "My Library cannot be deleted"
+    chat = _chat(db_session, user, "Today")
+    manage = LibraryManageLibraryTool(_turn(user, chat))
+    artifact = ArtifactTool(_turn(user, chat, ToolFamily.CLAUDE))
+    target: dict[str, JsonValue] = {"kind": "folder", "folder_id": str(folder_id)}
+    delete: dict[str, JsonValue] = {
+        "operations": [{"operation": "delete", "target": target}]
+    }
+    rename = {
+        "operations": [{"operation": "rename", "target": target, "new_name": "X"}]
+    }
+    calls: list[tuple[SandboxTool, dict[str, JsonValue], str]] = [
+        (manage, rename, rename_error),
+        (manage, delete, delete_error),
+        (
+            artifact,
+            {"action": "rename", "target_folder_id": str(folder_id), "name": "X"},
+            rename_error,
+        ),
+        (
+            artifact,
+            {"action": "delete", "target_folder_id": str(folder_id)},
+            delete_error,
+        ),
+    ]
+    for tool, arguments, error in calls:
+        result = _call(tool, arguments)
+        assert (result.is_error, result.content) == (
+            True,
+            f"No operation succeeded:\n- {error}",
+        )
+    card = manage.approval_details(delete)
+    if whose == "stranger":
+        assert card is None
+        db_session.expire_all()
+        assert db_session.get_one(LibraryFolder, folder_id).name == "Q3"
+    else:
+        assert card is not None
+        assert card.payload == {"Delete": ["My Library (cannot be deleted)"]}
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_an_artifact_read_of_a_bare_library_file_id_reads_its_newest_version(
+    db_session: Session, user: User
+) -> None:
+    """Ask Onyx and list results give a library_file_id; the artifact tool
+    reads it as the file's newest version."""
+    chat = _chat(db_session, user, "Reports")
+    artifact_id = _artifact_id(_publish(chat, "notes.md", b"first\n"))
+    _publish(chat, "notes.md", b"second\n")
+    result = _call(
+        ArtifactTool(_turn(user, _chat(db_session, user), ToolFamily.CLAUDE)),
+        {"action": "read", "path": str(artifact_id)},
+    )
+    assert not result.is_error, result.content
+    [item] = json.loads(result.content)["items"]
+    assert (item["file"]["library_file_id"], item["file"]["version_number"]) == (
+        str(artifact_id),
+        2,
+    )
+    assert "second" in item["text"]
+
+
+def _move_vm_file(
+    node: RunningFakeAgent, ref: HarnessSandboxRef, source: str, target: str
+) -> None:
+    """`mv source target` in the VM."""
+    data = node.agent.files.pop((str(ref.sandbox_id), str(ref.session_id), source))
+    _put_vm_file(node, ref, target, data)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_moved_copy_publishes_as_a_new_file_with_a_hint(
+    db_session: Session, node: RunningFakeAgent, user: User
+) -> None:
+    """After `mv` of checked-out copies, a publish of a new path makes a new
+    file, and the result names at most three old paths, most recently
+    changed file first, with the url to publish to. The old checkouts
+    stay."""
+    other = _chat(db_session, user, "Q3 notes")
+    names = ["a.md", "b.md", "c.md", "d.md"]
+    ids = [_artifact_id(_publish(other, name, _REPORT.encode())) for name in names]
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    for artifact_id in ids:
+        _materialize(turn, artifact_id, "work")
+    for name in names:
+        _move_vm_file(node, ref, f"work/{name}", f"old/{name}")
+    _put_vm_file(node, ref, "work/final.md", _REPORT.encode())
+
+    [saved] = _published(
+        _call(LibraryCreateLibraryFileTool(turn), {"file": "work/final.md"})
+    )
+    assert saved["status"] == "saved"
+    assert saved["library_file_id"] not in [str(i) for i in ids]
+    assert (
+        saved["message"]
+        == "Saved final.md v1. Published as a new file. "
+        + " ".join(
+            f"If you moved {name} from work/{name}, publish to its url "
+            f"({artifact_url(artifact_id, 1)}) to add a version."
+            for name, artifact_id in reversed(list(zip(names, ids, strict=True)))
+            if name != "a.md"
+        )
+        + " And 1 more."
+    )
+    assert _checkout(db_session, calling, "work/a.md") == (ids[0], 1)
+
+
+def test_the_moved_hint_needs_a_new_file_of_the_same_type_and_a_stat(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """A new file of another type, a new version of a checked-out file, and
+    a new file when the stat fails get no hint, though a checked-out copy
+    is gone."""
+    other = _chat(db_session, user, "Q3 notes")
+    moved_id = _artifact_id(_publish(other, "report.md", _REPORT.encode()))
+    kept_id = _artifact_id(_publish(other, "kept.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    _materialize(turn, moved_id, "work")
+    _materialize(turn, kept_id, "work")
+    _move_vm_file(node, ref, "work/report.md", "old/report.md")
+    _put_vm_file(node, ref, "work/notes.txt", b"notes\n")
+    _put_vm_file(node, ref, "work/kept.md", _edited(_REPORT, 1, "mine").encode())
+    publish = LibraryCreateLibraryFileTool(turn)
+
+    [text] = _published(_call(publish, {"file": "work/notes.txt"}))
+    assert text["message"] == "Saved notes.txt v1."
+    [version] = _published(_call(publish, {"file": "work/kept.md"}))
+    assert (version["library_file_id"], version["message"]) == (
+        str(kept_id),
+        "Saved kept.md v2.",
+    )
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise HarnessSandboxError("The VM did not answer")
+
+    monkeypatch.setattr(sandbox, "stat_files", fail)
+    _put_vm_file(node, ref, "work/final.md", _REPORT.encode())
+    [saved] = _published(_call(publish, {"file": "work/final.md"}))
+    assert (saved["status"], saved["message"]) == ("saved", "Saved final.md v1.")
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_the_delete_card_names_folders_and_says_when_one_is_empty(
+    db_session: Session, user: User
+) -> None:
+    empty = library_db.create_library_folder__no_commit(
+        db_session, user.id, None, "Empty"
+    )
+    q3 = library_db.create_library_folder__no_commit(
+        db_session, user.id, empty.id, "Q3"
+    )
+    db_session.commit()
+    root = library_db.library_root_id(user.id)
+    manage = LibraryManageLibraryTool(_turn(user, _chat(db_session, user)))
+    card = manage.approval_details(
+        {
+            "operations": [
+                {
+                    "operation": "move",
+                    "target": {"kind": "folder", "folder_id": str(q3.id)},
+                    "folder_id": str(root),
+                },
+                {
+                    "operation": "rename",
+                    "target": {"kind": "folder", "folder_id": str(q3.id)},
+                    "new_name": "Q4",
+                },
+                {
+                    "operation": "delete",
+                    "target": {"kind": "folder", "folder_id": str(empty.id)},
+                },
+            ]
+        }
+    )
+    assert card is not None
+    assert (card.display_name, card.payload) == (
+        "Delete the folder Empty (empty). This cannot be undone.",
+        {
+            "Delete": ["the folder Empty (empty)"],
+            "Also in this call": [
+                "move the folder Q3 to My Library",
+                "rename the folder Q3 to Q4",
+            ],
+        },
+    )
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -6211,13 +6552,13 @@ def test_a_program_runs_an_approved_widening_move(
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_a_chat_grant_for_deletes_covers_no_shared_write_in_the_same_call(
+def test_an_approved_delete_covers_no_shared_write_in_a_later_call(
     monkeypatch: pytest.MonkeyPatch, db_session: Session, shared: _Shared
 ) -> None:
-    """After "Approve for this chat" of a delete, a delete with a widening
-    move asks with the widening action, and a delete with an update of a
-    shared file asks with the publish action; each card lists every write.
-    "Approve for this chat" of a widening card is a single approval."""
+    """After an approved delete, a delete with a widening move asks with the
+    widening action, and a delete with an update of a shared file asks with
+    the publish action; each card lists every write. "Approve for this chat"
+    of a widening card is a single approval."""
     notes = _chat(db_session, shared.owner)
     doomed, spare, last = (
         _artifact_id(_publish(notes, name, b"x")) for name in ("o.md", "b.md", "c.md")
@@ -6229,7 +6570,8 @@ def test_a_chat_grant_for_deletes_covers_no_shared_write_in_the_same_call(
         return {"operation": "delete", "target": {"library_file_id": str(file_id)}}
 
     _send(monkeypatch, chat, _Library().delete("one", doomed))
-    _decide(db_session, chat, ApprovalChoice.APPROVE_SESSION)
+    _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
+    assert _deleted(db_session, doomed)
 
     llm, stops = _send(
         monkeypatch,
@@ -6269,7 +6611,7 @@ def test_a_chat_grant_for_deletes_covers_no_shared_write_in_the_same_call(
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_an_unattended_run_refuses_a_widening_move_and_parks_on_a_shared_publish(
+def test_an_unattended_run_refuses_a_widening_move_and_a_delete_and_parks_on_a_shared_publish(
     monkeypatch: pytest.MonkeyPatch, db_session: Session, shared: _Shared
 ) -> None:
     chat = _sandbox_chat(db_session, shared.owner, monkeypatch, "Daily digest")
@@ -6306,6 +6648,16 @@ def test_an_unattended_run_refuses_a_widening_move_and_parks_on_a_shared_publish
         )
         assert _requests(db_session, chat.chat_session_id) == []
         assert _folder_of(db_session, shared.private_file) != shared.team
+
+        llm, stops = _send(
+            monkeypatch, chat, _Library().delete("delete", shared.private_file)
+        )
+        assert stops != [packets.AWAITING_USER]
+        assert "this run cannot ask for it, so it did not run" in last_tool_text(
+            llm, "delete"
+        )
+        assert _requests(db_session, chat.chat_session_id) == []
+        assert not _deleted(db_session, shared.private_file)
 
         in_team, _first = _in_team(db_session, shared, "s.md")
         _llm, stops = _send(

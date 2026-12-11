@@ -220,17 +220,17 @@ Usage:
 - The user sees a download card for the new version. `title` defaults to the current version's title. `version_reason` is a short note on why the version exists.
 """
 
-LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames, moves and deletes the user's Library files, makes folders, restores older versions, and adds stored files as new versions.
+LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames, moves and deletes the user's Library files and folders, makes folders, restores older versions, and adds stored files as new versions.
 
 Usage:
 - `operations` runs up to {MANAGE_LIBRARY_MAX_OPERATIONS} operations in order. Each gives one result; a failed operation does not stop the others.
-- rename: `{{{{"operation": "rename", "target": {{{{"library_file_id": ...}}}}, "new_name": "summary.md"}}}}`. `target` takes a `library_file_id` or the `file_id` of any version. The new name is a file name, not a path, with the current extension. Every version and later publishes of the same path keep it.
+- rename: `{{{{"operation": "rename", "target": {{{{"library_file_id": ...}}}}, "new_name": "summary.md"}}}}`. `target` takes a `library_file_id` or the `file_id` of any version. The new name is a file name, not a path, with the current extension. Every version and later publishes of the same path keep it. `"target": {{{{"kind": "folder", "folder_id": ...}}}}` renames a folder.
 - restore_version: `{{{{"operation": "restore_version", "library_file_id": ..., "version_number": 2}}}}` adds a copy of that version as the newest version, with its title. Earlier versions stay.
 - update: `{{{{"operation": "update", "library_file_id": ..., "file_uri": {{{{"file_id": ...}}}}}}}}` adds a copy of a version of any published file of the user, of the same type, as the file's newest version. `file_id` takes a file ID or a url. `file_name` renames the file, with the same extension.
 - create_folder: `{{{{"operation": "create_folder", "name": "Reports"}}}}` makes a folder in My Library, or in `parent_folder_id`. The result has its `folder_id`.
 - move: `{{{{"operation": "move", "target": {{{{"library_file_id": ...}}}}, "folder_id": ...}}}}` puts the file in that folder. `"target": {{{{"kind": "folder", "folder_id": ...}}}}` moves a folder with everything in it. {{list}} gives the folder_ids.
-- delete: `{{{{"operation": "delete", "target": {{{{"library_file_id": ...}}}}}}}}` deletes the file with all its versions. The delete cannot be undone. `target` takes a `library_file_id` or the `file_id` of any version; a `version_number` must be the newest.
-- A delete asks the user, and the whole call waits for the answer. Put deletes in their own call.
+- delete: `{{{{"operation": "delete", "target": {{{{"library_file_id": ...}}}}}}}}` deletes the file with all its versions. The delete cannot be undone. `target` takes a `library_file_id` or the `file_id` of any version; a `version_number` must be the newest. `"target": {{{{"kind": "folder", "folder_id": ...}}}}` deletes a folder with everything in it. Only the owner can delete.
+- A delete asks the user every time, and the whole call waits for the answer. Put deletes in their own call. A run that cannot ask, such as a scheduled task, cannot delete.
 """
 
 _TEXT_SCOPE = f"""- The text is extracted on the server, without starting the VM: PDF pages, slides and spreadsheet sheets (one page per sheet), Word, HTML, text and other document formats. Images have no text. A file larger than {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB is not read here; copy it into the VM instead.
@@ -269,11 +269,11 @@ Actions:
 - read: shows the text of published files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result; one that ends in /v<N> names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
 - read with `query`: finds the lines that contain the text, in any case, with their line and page numbers; `limit` caps the matches and `offset` skips matches (`next_match_offset`).
 - read with `out_dir`: copies up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} published files into `out_dir`, in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/, to work with them in the VM. To change a file, read it straight into your work directory with `out_dir` and edit that copy. Do not copy it elsewhere. Then publish that path.
-- rename: gives the file at `url` the file name `name`, not a path, with the current extension. Every version and later publishes keep it.
+- rename: gives the file at `url` the file name `name`, not a path, with the current extension. Every version and later publishes keep it. With `target_folder_id` instead of `url`, renames that folder.
 - restore: adds a copy of the version at `url`, which ends in /v<N>, as the newest version. Earlier versions stay.
 - create_folder: makes a Library folder named `name`, in `folder_id` or My Library. The result has its folder_id.
-- move: puts the file at `url`, or the folder `move_folder_id` with everything in it, in the folder `folder_id`.
-- delete: deletes the file at `url` (the url of its newest version, or one without /v<N>) with all its versions, after the user approves. The delete cannot be undone.
+- move: puts the file at `url`, or the folder `target_folder_id` with everything in it, in the folder `folder_id`.
+- delete: deletes the file at `url` (the url of its newest version, or one without /v<N>) with all its versions, or the folder `target_folder_id` with everything in it, after the user approves. The delete cannot be undone. Only the owner can delete.
 - A url is a link the user can open; give it to the user to point at a file.
 """
 ARTIFACT_RESULTS = (
@@ -293,7 +293,8 @@ ARTIFACT_RESULTS = (
     "path, file_size_bytes, mime_type, url, status, error}]}. rename, restore "
     "and publish with path: {results: [{operation, ok, library_file_id, "
     "file_id, version_number, file_name, url, version_reason}]}. delete: "
-    "{results: [{operation, ok, library_file_id, file_name, deleted}]}. "
+    "{results: [{operation, ok, library_file_id, file_name, folder_id, "
+    "folder_name, deleted}]}. "
     "create_folder and move: {results: [{operation, ok, folder_id, "
     "folder_name, moved_folder_id, ...}]}."
 )
