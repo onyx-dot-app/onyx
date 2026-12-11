@@ -119,6 +119,13 @@ def test_send_message__basic_searches(
             )
         ),
     )
+    # Query expansion and the other search steps without tools get the query
+    # back, so the ranking is the ranking for "test" alone.
+    mock_llm.conversation(
+        "search steps",
+        *[Reply(text="test", required=False)] * 20,
+        conditions=RequestConditions(has_tools=False),
+    )
 
     short_doc = document_builder([SHORT_DOC_CONTENT])[0]
 

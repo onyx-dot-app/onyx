@@ -22,6 +22,8 @@ from tests.integration.mock_services.mock_llm_server.models import (
     ToolCall,
 )
 
+_PREFERENCE = "The user selected these operations for this request: "
+
 
 def test_preferred_image_action(
     basic_user: DATestUser,
@@ -35,7 +37,7 @@ def test_preferred_image_action(
         assert image_generation_tool is not None, "ImageGenerationTool must exist"
         image_generation_tool_id = image_generation_tool.id
 
-    # The image call answers only a request that names the preferred action.
+    # The image call answers only a request that carries the preference.
     generate = ToolCall(
         id="call_image",
         name=ToolName.IMAGE_GENERATION.value,
@@ -45,12 +47,7 @@ def test_preferred_image_action(
         "chat",
         tool_call_reply(
             generate,
-            conditions=RequestConditions(
-                prompt_contains=[
-                    "The user selected these operations for this request: "
-                    f"{ToolName.IMAGE_GENERATION.value}"
-                ]
-            ),
+            conditions=RequestConditions(prompt_contains=[_PREFERENCE]),
         ),
         Reply(
             text="Here is your image.",
@@ -69,6 +66,11 @@ def test_preferred_image_action(
     )
 
     assert analyzed_response.error is None, "Chat response should not have an error"
+    # Code mode names the operation as a program function, so the preference
+    # contains the tool name in both modes.
+    first_request = mock_llm.requests_in("chat")[0]
+    preferred = first_request.prompt_text.split(_PREFERENCE, 1)[1].split(". ", 1)[0]
+    assert ToolName.IMAGE_GENERATION.value in preferred
     assert any(
         tool.tool_name == ToolName.IMAGE_GENERATION and tool.images
         for tool in analyzed_response.used_tools
