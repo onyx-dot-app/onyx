@@ -36,7 +36,7 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
   A scheduled task that used a deleted App keeps it as a deleted integration: runs go on without it,
   and the task form shows **Remove from task** (see [Scheduled Tasks](/overview/core_features/scheduled_tasks)).
   On Onyx Cloud too, admins set up each app again in **Admin Panel → Integrations** (see [Onyx Cloud](#onyx-cloud)).
-  A URL-pattern custom App with one pattern, such as `https://api.example.com/v1/*`,
+  A URL-pattern custom App with one pattern that ends in `/*`, such as `https://api.example.com/v1/*`,
   became a custom API in an earlier release. The upgrade keeps it with its sign-ins and action policies.
   The catalog has no Zendesk app. To call an API that has no app in the catalog,
   add a custom API (see [OpenAPI](/admins/plugins/openapi)).
