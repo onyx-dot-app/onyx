@@ -325,8 +325,8 @@ own id, so `/chat/file/{preview id}` is a 404.
    `ChatMessage.files` lists it; readers of the session of a chat output file
    (`configs/constants.py:CHAT_OUTPUT_FILE_ORIGINS`: the session stamped on a
    generated image, the artifact's session of a published file and of its
-   thumbnail, which `db/access.py:get_chat_output_file_row` matches on
-   either version column);
+   thumbnail, which `db/access.py:get_chat_output_file_owner` decides for
+   every caller, matching either version column);
    and the document ACL for connector files. A new kind of file must fit
    one of these branches, or nobody can read it.
    `FileStore.presign_download` checks no user: a caller that hands a URL to

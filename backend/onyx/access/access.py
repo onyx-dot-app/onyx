@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from typing import cast
-from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -12,15 +11,12 @@ from onyx.access.utils import (
     prefix_user_email,
 )
 from onyx.configs.constants import (
-    CHAT_ARTIFACT_FILE_ORIGINS,
-    CHAT_SESSION_ID_FILE_METADATA_KEY,
     PUBLIC_DOC_PAT,
     DocumentSource,
-    FileOrigin,
 )
 from onyx.context.search.models import CCPairAccessMode, InferenceChunk
 from onyx.db.access import (
-    get_chat_output_file_row,
+    get_chat_output_file_owner,
     get_document_ids_for_file,
     get_document_ids_from_file_connector_config,
     user_can_access_chat_message_file,
@@ -302,25 +298,11 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     # when its response is saved, so the stamp and the artifact are the real
     # access paths for them. Kept above the connector branch so
     # previews hit a PK lookup.
-    record = get_chat_output_file_row(db_session, file_id)
-    if record is not None:
-        origin, file_metadata, artifact_session_id = record
-        if origin in CHAT_ARTIFACT_FILE_ORIGINS:
-            return artifact_session_id is not None and user_can_read_chat_session(
-                db_session, artifact_session_id, user.id
-            )
-        raw_session_id = (
-            file_metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
-            if isinstance(file_metadata, dict)
-            else None
-        )
-        if raw_session_id is None:
-            return origin == FileOrigin.CHAT_IMAGE_GEN
-        try:
-            chat_session_id = UUID(str(raw_session_id))
-        except ValueError:
-            return False
-        return user_can_read_chat_session(db_session, chat_session_id, user.id)
+    owner = get_chat_output_file_owner(db_session, file_id)
+    if owner is not None:
+        if owner.chat_session_id is None:
+            return owner.open
+        return user_can_read_chat_session(db_session, owner.chat_session_id, user.id)
 
     return _user_can_access_connector_file(file_id, user, db_session)
 

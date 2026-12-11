@@ -1,7 +1,8 @@
 """Files that MCP tools return, through chat against a real server: the model
 reads the name, type and ID of each file and the text of text files, read_file
 reads a tool file in the same turn, after an approval wait and in a later
-turn, and only a file stamped with the chat's session counts as the chat's.
+turn, and only a file stamped with the chat's session, or published by the
+chat, counts as the chat's.
 Each request gives a model that takes images the images that tools returned,
 and gives any other model a marker in their place. At the end of the turn the
 files become files of the answer, also the files of subagent calls, so later
@@ -43,6 +44,8 @@ from onyx.db.enums import IncognitoRecordMode, IntegrationActionPolicyValue
 from onyx.db.file_record import get_incognito_file_ids
 from onyx.db.models import (
     ApprovalRequest,
+    ChatArtifact,
+    ChatArtifactVersion,
     ChatMessage,
     ChatSession,
     FileRecord,
@@ -507,7 +510,27 @@ def test_read_file_reads_a_tool_file_after_an_approval_wait(
     assert "north,7" in tool_text(llm.requests[-1]["prompt"], "c3")
 
 
-def test_only_a_file_stamped_with_the_chat_counts_as_the_chats(
+def _published_file(db_session: Session, chat_session_id: UUID, user: User) -> str:
+    """A file that the chat published, before the turn's message lists it."""
+    file_id = get_default_file_store().save_file(
+        content=BytesIO(b"published"),
+        display_name="report.md",
+        file_origin=FileOrigin.CHAT_ARTIFACT,
+        file_type="text/markdown",
+    )
+    artifact = ChatArtifact(
+        chat_session_id=chat_session_id, user_id=user.id, path=f"/w/{file_id}.md"
+    )
+    db_session.add(artifact)
+    db_session.flush()
+    db_session.add(
+        ChatArtifactVersion(artifact_id=artifact.id, version=1, file_id=file_id)
+    )
+    db_session.commit()
+    return file_id
+
+
+def test_only_a_file_stamped_with_or_published_by_the_chat_counts_as_the_chats(
     db_session: Session,
     make_test_user: MakeTestUser,
     make_chat: Callable[..., ToolChat],
@@ -533,13 +556,16 @@ def test_only_a_file_stamped_with_the_chat_counts_as_the_chats(
         file_origin=FileOrigin.CHAT_IMAGE_GEN,
         file_type="text/plain",
     )
+    published = _published_file(db_session, chat.chat_session_id, owner)
+    published_by_other = _published_file(db_session, other.chat_session_id, owner)
     request = MagicMock(headers={})
 
-    record = _chat_session_file_record(
-        chat.chat_session_id, own, owner, request, db_session
-    )
-    assert record.file_id == own
-    for file_id in (of_other_chat, unstamped):
+    for file_id in (own, published):
+        record = _chat_session_file_record(
+            chat.chat_session_id, file_id, owner, request, db_session
+        )
+        assert record.file_id == file_id
+    for file_id in (of_other_chat, unstamped, published_by_other):
         with pytest.raises(OnyxError):
             _chat_session_file_record(
                 chat.chat_session_id, file_id, owner, request, db_session
@@ -551,8 +577,9 @@ def test_only_a_file_stamped_with_the_chat_counts_as_the_chats(
         chat_file_ids=[],
         chat_session_id=chat.chat_session_id,
     )
-    assert str(reader._validate_file_id(own)) == own
-    for file_id in (of_other_chat, unstamped):
+    for file_id in (own, published):
+        assert str(reader._validate_file_id(file_id)) == file_id
+    for file_id in (of_other_chat, unstamped, published_by_other):
         with pytest.raises(ToolCallException):
             reader._validate_file_id(file_id)
 

@@ -1,5 +1,6 @@
 """Queries behind the access decisions in `onyx.access.access`."""
 
+from typing import NamedTuple
 from uuid import UUID
 
 from sqlalchemy import cast as sa_cast
@@ -28,7 +29,6 @@ from onyx.db.models import (
     Persona__UserFile,
     UserFile,
 )
-from onyx.utils.special_types import JSON_ro
 
 
 def user_owns_user_file(db_session: Session, file_id: str, user_id: UUID) -> bool:
@@ -95,14 +95,23 @@ def user_can_access_chat_message_file(
     return db_session.execute(chat_file_stmt).first() is not None
 
 
-def get_chat_output_file_row(
+class ChatOutputFileOwner(NamedTuple):
+    """The chat that owns a chat output file (`CHAT_OUTPUT_FILE_ORIGINS`).
+    `chat_session_id` is None for a file without one: a generated image from
+    before the session stamp (`open`: any user can read it), a published
+    file without an artifact, or a stamp that is not a UUID."""
+
+    chat_session_id: UUID | None
+    open: bool = False
+
+
+def get_chat_output_file_owner(
     db_session: Session, file_id: str
-) -> tuple[FileOrigin, JSON_ro, UUID | None] | None:
-    """The origin, metadata and artifact's chat of a chat output file
-    (`CHAT_OUTPUT_FILE_ORIGINS`); None for any other file. A published file
-    and its thumbnail reach the chat through their version's artifact. The
-    metadata itself can be NULL."""
-    return (
+) -> ChatOutputFileOwner | None:
+    """The owner of a chat output file; None for any other file. A published
+    file and its thumbnail belong to their version's artifact's chat; any
+    other output file belongs to the chat of its session stamp."""
+    row = (
         db_session.execute(
             select(
                 FileRecord.file_origin,
@@ -127,24 +136,32 @@ def get_chat_output_file_row(
         .tuples()
         .first()
     )
+    if row is None:
+        return None
+    origin, metadata, artifact_session_id = row
+    if origin in CHAT_ARTIFACT_FILE_ORIGINS:
+        return ChatOutputFileOwner(artifact_session_id)
+    stamp = (
+        metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
+        if isinstance(metadata, dict)
+        else None
+    )
+    if stamp is None:
+        return ChatOutputFileOwner(None, open=origin == FileOrigin.CHAT_IMAGE_GEN)
+    try:
+        return ChatOutputFileOwner(UUID(str(stamp)))
+    except ValueError:
+        return ChatOutputFileOwner(None)
 
 
 def is_chat_output_file_of_session(
     db_session: Session, file_id: str, chat_session_id: UUID
 ) -> bool:
-    """Whether `file_id` is an output file of exactly this chat session: a
-    tool output file stamped with it, or a file that the chat published (its
-    artifact's version or thumbnail), also before the turn's message is
-    saved. An unstamped file and a file of another session are not."""
-    record = get_chat_output_file_row(db_session, file_id)
-    if record is None:
-        return False
-    origin, metadata, artifact_session_id = record
-    if origin in CHAT_ARTIFACT_FILE_ORIGINS:
-        return artifact_session_id == chat_session_id
-    return isinstance(metadata, dict) and metadata.get(
-        CHAT_SESSION_ID_FILE_METADATA_KEY
-    ) == str(chat_session_id)
+    """Whether `file_id` is an output file of exactly this chat session (a
+    stamped tool output file or a published file), also before the turn's
+    message is saved."""
+    owner = get_chat_output_file_owner(db_session, file_id)
+    return owner is not None and owner.chat_session_id == chat_session_id
 
 
 def user_can_read_chat_session(
