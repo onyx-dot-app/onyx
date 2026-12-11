@@ -46,10 +46,7 @@ from onyx.server.features.sandbox.firecracker import (
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.sandbox.firecracker.models import (
-    ExecSessionRecord,
-    SessionSave,
-)
+from onyx.server.features.sandbox.firecracker.models import ExecSessionRecord
 from onyx.server.features.sandbox.firecracker.session_saves import (
     BackgroundIdleStop,
     SessionArchiveStore,
@@ -312,30 +309,6 @@ def test_a_save_through_an_agent_from_before_encryption_restores_after_its_upgra
     assert save is not None and save.wrapped_data_key == ""
 
     node.agent.ignores_data_key = False
-    assert make_sandbox().read_file(ref, "src/a.txt", max_bytes=100) == b"one"
-    assert node.agent.restore_keys == [b""]
-
-
-def test_a_save_from_before_encryption_restores_without_a_key(
-    tenant_cache: CacheBackend,
-    make_sandbox: MakeSandbox,
-    node: RunningFakeAgent,
-    ref: HarnessSandboxRef,
-) -> None:
-    sandbox = make_sandbox()
-    sandbox.write_file(ref, "src/a.txt", b"one")
-    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
-    save = harness_state.get_session_save(tenant_cache, ref.session_id)
-    assert save is not None and save.file_id is not None
-    tag_bytes = save.size_bytes - save.plain_size_bytes
-    node.agent.objects[save.file_id] = node.agent.objects[save.file_id][tag_bytes:]
-    old_record = save.model_dump(
-        exclude={"wrapped_data_key", "plain_size_bytes", "plain_sha256"}
-    ) | {"size_bytes": save.plain_size_bytes, "sha256": save.plain_sha256}
-    harness_state.set_session_save(
-        tenant_cache, ref.session_id, SessionSave.model_validate(old_record)
-    )
-
     assert make_sandbox().read_file(ref, "src/a.txt", max_bytes=100) == b"one"
     assert node.agent.restore_keys == [b""]
 

@@ -117,23 +117,20 @@ class FileStoreSessionTransfer(SessionTransfer):
         try:
             if save.wrapped_data_key:
                 # A Firecracker save: the host agent encrypted it.
-                plain = tempfile.SpooledTemporaryFile(max_size=_SPOOL_MEMORY_BYTES)
+                encrypted = data
+                data = tempfile.SpooledTemporaryFile(max_size=_SPOOL_MEMORY_BYTES)
                 try:
                     decrypt_archive(
+                        encrypted,
                         data,
-                        plain,
                         unwrap_data_key(save.wrapped_data_key).get_secret_value(),
                     )
                 except ArchiveCryptError as e:
-                    plain.close()
                     raise SessionSaveError(
                         f"the archive of session {session_id} does not open: {e}"
                     ) from e
-                except BaseException:
-                    plain.close()
-                    raise
-                data.close()
-                data = plain
+                finally:
+                    encrypted.close()
                 data.seek(0)
                 size_bytes, sha256 = save.plain_size_bytes, save.plain_sha256
             self._daemon.restore_session(
