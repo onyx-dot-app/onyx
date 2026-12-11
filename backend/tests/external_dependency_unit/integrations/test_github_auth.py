@@ -1,6 +1,6 @@
 """The GitHub connection that reads a private marketplace: the first GitHub
-app of the catalog that the user has access to and a working connection
-for."""
+integration from the catalog that the user has access to and a working
+connection for."""
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,7 @@ def _github_app(db_session: Session, auth_mode: IntegrationAuthMode) -> Integrat
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"Authorization": "Bearer {api_key}"},
     )
-    integration.mcp_app = "github"
+    integration.catalog_key = "github"
     db_session.commit()
     return integration
 

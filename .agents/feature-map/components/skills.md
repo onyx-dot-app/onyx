@@ -1444,7 +1444,7 @@ publishes.
 - [[sandbox-egress-proxy]]: the connectable-apps list and action policy
   views.
 - [[mcp-and-custom-tools]]: a GitHub marketplace preview uses the caller's
-  connection to the GitHub MCP app of the catalog (`mcp_app` `github`), and
+  connection to a GitHub integration from the catalog (`catalog_key` `github`), and
   a sync uses the login user's: the first GitHub app that the user has
   access to and a working connection for
   (`integrations/github_auth.py:github_authorization_for`, through

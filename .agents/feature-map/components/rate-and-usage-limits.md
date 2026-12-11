@@ -311,7 +311,7 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND` (5) custom APIs: `UsageType.MCP_SERVERS`
   and `CUSTOM_APIS`, `DERIVED` tenant allowances counted by
   `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP that
-  are not catalog apps: the catalog apps that admins set up do not count) and
+  are not from the catalog: integrations that admins set up from the catalog do not count) and
   `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app). Every add goes
   through `backend/onyx/integrations/service.py:create_integration__no_commit`,
   which calls `backend/onyx/server/usage_limits.py:check_integration_cap` for

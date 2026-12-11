@@ -1529,7 +1529,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
    (OpenAPI or GraphQL) past the tenant's playground cap through
    `check_integration_cap`, last, after every remote call and a flush. It
    locks and counts in the caller's transaction, the new row included, so the
-   caller must commit in that transaction. A catalog app (`mcp_app` set)
+   caller must commit in that transaction. An integration from the catalog (`catalog_key` set)
    does not count (`db/usage.py:count_mcp_servers`), also when it is the new
    row.
    ([[rate-and-usage-limits]]).

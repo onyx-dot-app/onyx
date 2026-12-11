@@ -1,6 +1,6 @@
 """delete the preset and URL-pattern apps
 
-Apps are MCP integrations of the catalog (``onyx/integrations/mcp_app_catalog.json``).
+Apps are integrations from the Onyx catalog (``onyx/integrations/integration_catalog.json``).
 This deletes each integration that has an ``external_app`` row: the preset
 apps (built-in apps with hand-written action catalogs) and the URL-pattern
 custom apps. Their connections, OAuth clients, actions, policies, grants,

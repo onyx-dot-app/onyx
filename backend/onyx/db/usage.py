@@ -300,12 +300,12 @@ def count_stored_upload_bytes(db_session: Session) -> int:
 
 def count_mcp_servers(db_session: Session) -> int:
     """How many MCP servers the tenant has added: its MCP integrations that
-    are not catalog apps. The catalog apps that admins set up do not
-    count."""
+    are not from the catalog. Integrations that admins set up from the
+    catalog do not count."""
     total = db_session.scalar(
         select(func.count(Integration.id)).where(
             Integration.kind == IntegrationKind.MCP,
-            Integration.mcp_app.is_(None),
+            Integration.catalog_key.is_(None),
         )
     )
     return int(total or 0)

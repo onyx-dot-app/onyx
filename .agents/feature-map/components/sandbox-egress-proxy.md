@@ -13,7 +13,7 @@
 ## User experience
 
 A user connects an API app (OpenAPI or GraphQL) or an MCP server, such as
-an MCP app of the catalog, through OAuth or a credential form. The agent can then act as
+an integration from the Onyx catalog, through OAuth or a credential form. The agent can then act as
 that user on the service: read a channel, create an issue, send a draft. The
 agent can also reach the public internet to install packages or read docs.
 

@@ -517,14 +517,14 @@ def test_remote_entries_and_private_repository(
     assert reload(db_session, marketplace).last_error is None
 
 
-def test_a_private_repository_syncs_with_the_github_app_connection_of_the_login(
+def test_a_private_repository_syncs_with_the_github_connection_of_the_login(
     db_session: Session,
     users: tuple[User, User, User],
     fake_github: FakeGitHub,
     marketplace_ids: list[Any],
 ) -> None:
-    """The sync reads a private repository with the login's connection to the
-    GitHub app of the catalog. A login with no connection gets the error that
+    """The sync reads a private repository with the login's connection to a
+    GitHub integration from the catalog. A login with no connection gets the error that
     names the connection."""
     owner = users[0]
     fake_github.push(OWNER, REPO, plugin_files("deploy"), private=True)
@@ -537,7 +537,7 @@ def test_a_private_repository_syncs_with_the_github_app_connection_of_the_login(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
     )
-    github_app.mcp_app = "github"
+    github_app.catalog_key = "github"
     db_session.commit()
     try:
         give_access(db_session, [github_app], turned_on_for=[owner.id])

@@ -213,7 +213,7 @@ def test_the_cap_is_checked_after_the_server_is_reached(
 def test_catalog_apps_leave_the_cap_to_the_tenants_own_servers(
     db_session: Session, admin: User, at_cap: MagicMock
 ) -> None:
-    """Catalog apps (mcp_app set) do not count, so the tenant still adds as
+    """Integrations from the catalog (catalog_key set) do not count, so the tenant still adds as
     many MCP servers of its own as the cap allows."""
     at_cap.return_value = count_mcp_servers(db_session) + 5
     apps: list[int] = []
@@ -221,7 +221,7 @@ def test_catalog_apps_leave_the_cap_to_the_tenants_own_servers(
     try:
         for key in ("google_workspace", "linear", "notion"):
             integration, _ = make_mcp_integration(db_session, name=f"app-{key}")
-            integration.mcp_app = key
+            integration.catalog_key = key
             apps.append(integration.id)
         db_session.commit()
 
