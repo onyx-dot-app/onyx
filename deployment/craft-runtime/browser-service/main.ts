@@ -46,7 +46,15 @@ const main = async () => {
     process.exit(1);
   });
   // A new directory, so no other user can make it first in the shared /tmp.
-  const downloadDir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-downloads-"));
+  const downloadPrefix = "onyx-browser-downloads-";
+  // A killed service leaves its directory, so remove the ones that this user owns.
+  for (const name of await NodeFSP.readdir(NodeOS.tmpdir())) {
+    if (!name.startsWith(downloadPrefix)) continue;
+    const path = NodePath.join(NodeOS.tmpdir(), name);
+    const stat = await NodeFSP.lstat(path).catch(() => null);
+    if (stat?.isDirectory() && stat.uid === process.getuid?.()) await NodeFSP.rm(path, { recursive: true, force: true });
+  }
+  const downloadDir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), downloadPrefix));
   const service = new BrowserService({ context, sessionsRoot, downloadDir, log });
   await service.start();
 

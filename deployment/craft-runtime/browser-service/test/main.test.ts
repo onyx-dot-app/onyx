@@ -20,7 +20,7 @@ const chromeProcesses = (profile: string) =>
     .split("\n")
     .filter((line) => line.includes(`--user-data-dir=${profile}`));
 
-test("main.ts launches Chrome with no DevTools port, serves calls and closes Chrome on SIGTERM", async () => {
+test("main.ts launches Chrome with no DevTools port, removes old download folders, serves calls and closes Chrome on SIGTERM", async () => {
   const cleanups: Array<() => Promise<unknown>> = [];
   try {
     const site = await startSite();
@@ -29,6 +29,9 @@ test("main.ts launches Chrome with no DevTools port, serves calls and closes Chr
     cleanups.unshift(() => NodeFSP.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
     const socketPath = NodePath.join(dir, "service.sock");
     const profile = NodePath.join(dir, "profile");
+    const killedDownloads = NodePath.join(dir, "onyx-browser-downloads-killed");
+    await NodeFSP.mkdir(killedDownloads);
+    await NodeFSP.writeFile(NodePath.join(killedDownloads, "partial"), "x");
     const child = NodeChild.spawn(process.execPath, [MAIN], {
       env: {
         ...process.env,
@@ -72,6 +75,7 @@ test("main.ts launches Chrome with no DevTools port, serves calls and closes Chr
     }
     assert.ok(chrome.some((line) => line.includes("--remote-debugging-pipe")), chrome.join("\n"));
     await assert.rejects(NodeFSP.stat(NodePath.join(profile, "DevToolsActivePort")));
+    await assert.rejects(NodeFSP.stat(killedDownloads));
 
     const chat = NodeCrypto.randomUUID();
     const opened = await ok(socketPath, chat, "open", { url: `${site.url}/form` });
