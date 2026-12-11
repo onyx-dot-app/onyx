@@ -403,6 +403,9 @@
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
+        "jiraServiceManagement": {
+          "description": "ITSM service desks, customer requests, & support tickets"
+        },
         "productboard": {
           "description": "제품 관리"
         },
@@ -3215,6 +3218,35 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Jira Service Management URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_keys": {
+              "label": "Project Keys",
+              "description": "Service desk project keys (e.g. IT, HR) to index. Leave empty to index all accessible service desks."
+            },
+            "service_desk_ids": {
+              "label": "Service Desk IDs",
+              "description": "Optional numeric Service Desk IDs to index. Leave empty to index all accessible service desks."
+            },
+            "request_type_names": {
+              "label": "Request Type Names",
+              "description": "Optional request type names (e.g. Get IT help, VPN Access) to filter indexed requests."
+            },
+            "include_internal_comments": {
+              "label": "Include Internal Notes",
+              "description": "Index internal agent-only notes in addition to public customer-visible comments. Disabled by default for safety."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Email addresses of users or bots whose comments should be excluded from indexing."
             }
           }
         },

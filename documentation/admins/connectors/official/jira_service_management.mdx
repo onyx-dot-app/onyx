@@ -1,0 +1,133 @@
+---
+title: "Jira Service Management"
+description: "Index customer requests, service desks, and support tickets from Jira Service Management"
+---
+
+## How it works
+
+The Jira Service Management connector indexes customer requests from the Service Desks that you select.
+Onyx checks Jira Service Management for new and updated requests on the connector's refresh schedule. The default is every **30** minutes.
+
+For each customer request, the connector indexes:
+
+- Request summary and description
+- Portal intake form fields
+- [Indexed metadata](#indexed-metadata)
+- Public customer-visible comments (and optional internal agent notes)
+
+The connector indexes only the Service Desks and requests that its Atlassian account can access.
+An API token does not grant permissions beyond its owner's account access.
+
+<Warning>
+  Internal agent notes are excluded by default (`Include Internal Notes` is off). Enable **Include Internal Notes** only when every user who can search this connector is allowed to read private agent comments.
+</Warning>
+
+## Jira Service Management Cloud setup
+
+Jira Service Management Cloud is hosted by Atlassian. Its site URL usually ends in `atlassian.net`.
+If your organization runs a self-hosted instance, use the [Jira Service Management Data Center setup](#jira-service-management-data-center-setup).
+
+### 1. Choose a connector account
+
+Create or select a dedicated Atlassian account for the connector.
+A dedicated account makes access reviews simple and prevents employee role changes from stopping indexing.
+
+### 2. Grant Service Desk access
+
+The connector account needs:
+
+- Product access to Jira Service Management.
+- Access to each Service Desk project that you want to index (for example, the **Service Desk Team** or **Administrator** project role to index all requests in the Service Desk).
+- Agent access to view internal notes if you plan to enable **Include Internal Notes**.
+
+### 3. Create an API token
+
+Create an API token from the connector account.
+Follow Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+
+If you create an API token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
+Grant the token read access to the Jira Service Management Service Desk REST API (`read:servicedesk-request`).
+Token scopes limit the token and do not replace the account access from the previous step.
+
+<Note>
+  Jira Cloud API tokens expire after 1 to 365 days. Rotate the token in Onyx before it expires.
+</Note>
+
+## Jira Service Management Data Center setup
+
+These steps apply to self-hosted Jira Service Management Data Center instances.
+
+<Steps>
+  <Step title="Choose a connector account">
+    Create or select a dedicated Jira Service Management account with access to each target Service Desk project.
+  </Step>
+
+  <Step title="Create a personal access token">
+    Generate a personal access token from the connector account.
+    Follow Atlassian's [Jira Data Center personal access token instructions](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
+    Data Center personal access tokens do not use Cloud API scopes, so leave **Scoped API Token** disabled in Onyx.
+  </Step>
+</Steps>
+
+## Configure the connector
+
+<Steps>
+  <Step title="Provide credentials">
+    Go to **Admin Panel → Connectors** and select **Jira Service Management**.
+    Select **New Jira Service Management Account**.
+
+    - For **Jira Service Management Cloud**: enter the connector account email in **Account Email** and paste the token in **API Token**.
+    - For **Jira Service Management Data Center**: leave **Account Email** empty and paste the personal access token in **API Token**.
+
+    Select **Create**.
+  </Step>
+
+  <Step title="Set the site URL and token mode">
+    Enter your site URL in **Jira Service Management URL** (for example, `https://your-domain.atlassian.net`).
+    Enable **Scoped API Token** only if you created a scoped Jira Cloud API token.
+  </Step>
+
+  <Step title="Filter Service Desks and Request Types">
+    Configure optional scope filters. Leave a list empty to index everything accessible to the connector account.
+
+    | Field | Default | Purpose |
+    | --- | --- | --- |
+    | **Project Keys** | Empty (all) | Limit indexing to specific Service Desk project keys (for example, `IT`, `HR`). |
+    | **Service Desk IDs** | Empty (all) | Limit indexing to specific numeric Service Desk IDs. |
+    | **Request Type Names** | Empty (all) | Index only requests matching the named Request Types (for example, `Get IT help`, `VPN Access`). |
+  </Step>
+
+  <Step title="Configure comment filtering">
+    - **Include Internal Notes**: Off by default. When off, Onyx indexes only public customer-visible comments. Turn on only if all connector readers may view internal agent notes.
+    - **Comment Email Blacklist**: Add email addresses of automation accounts or bots whose comments you want to omit from indexed documents.
+  </Step>
+
+  <Step title="Choose Document Access and create">
+    Under **Document Access**, choose **Everyone in Your Organization**, **Specific Groups**, or **Only Me**.
+    Select **Create Connector** to validate settings and start indexing.
+  </Step>
+</Steps>
+
+## Indexed metadata
+
+```
+- Issue Key (key)
+- Service Desk ID (service_desk_id)
+- Project Key (project)
+- Project Name (project_name)
+- Request Type (request_type)
+- Request Type ID (request_type_id)
+- Status (status)
+- Status Category (status_category)
+- Customer Portal URL (portal_url)
+- Reporter (reporter)
+- Reporter Email (reporter_email)
+- Created (created)
+- Updated (updated)
+```
+
+## Limitations and troubleshooting
+
+- **Permission sync**: The Jira Service Management connector does not currently mirror per-organization or per-participant portal permissions. Use **Specific Groups** under **Document Access** to restrict access to sensitive Service Desks.
+- **HTTP 401 or 403 during validation**: Confirm that the API token is active, the account has Jira Service Management product access, and **Scoped API Token** matches the token type.
+- **Service Desk or project not found**: Verify the exact **Project Keys** or numeric **Service Desk IDs**, and confirm the connector account can view those Service Desks in the agent portal.

@@ -403,6 +403,9 @@
         "jira": {
           "description": "Atlassian 问题跟踪"
         },
+        "jiraServiceManagement": {
+          "description": "ITSM service desks, customer requests, & support tickets"
+        },
         "productboard": {
           "description": "产品管理"
         },
@@ -3215,6 +3218,35 @@
             "comment_email_blacklist": {
               "label": "评论邮箱黑名单",
               "description": "通常用于忽略某些机器人。添加不应索引其评论的用户邮箱。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Jira Service Management URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_keys": {
+              "label": "Project Keys",
+              "description": "Service desk project keys (e.g. IT, HR) to index. Leave empty to index all accessible service desks."
+            },
+            "service_desk_ids": {
+              "label": "Service Desk IDs",
+              "description": "Optional numeric Service Desk IDs to index. Leave empty to index all accessible service desks."
+            },
+            "request_type_names": {
+              "label": "Request Type Names",
+              "description": "Optional request type names (e.g. Get IT help, VPN Access) to filter indexed requests."
+            },
+            "include_internal_comments": {
+              "label": "Include Internal Notes",
+              "description": "Index internal agent-only notes in addition to public customer-visible comments. Disabled by default for safety."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Email addresses of users or bots whose comments should be excluded from indexing."
             }
           }
         },

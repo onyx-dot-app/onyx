@@ -16,6 +16,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.atlassian_credential import (
     ConfluenceCredentialCodec,
     JiraCredentialCodec,
+    JiraServiceManagementCredentialCodec,
 )
 from onyx.connectors.credential_family_base import (
     CREDENTIAL_FAMILY_KEY,
@@ -38,6 +39,7 @@ from onyx.connectors.microsoft_credential import (
 FAMILY_CREDENTIAL_CODECS: dict[DocumentSource, FamilyCredentialCodec[Any]] = {
     DocumentSource.CONFLUENCE: ConfluenceCredentialCodec(),
     DocumentSource.JIRA: JiraCredentialCodec(),
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: JiraServiceManagementCredentialCodec(),
     DocumentSource.GMAIL: GoogleCredentialCodec(),
     DocumentSource.GOOGLE_DRIVE: GoogleCredentialCodec(),
     DocumentSource.SHAREPOINT: MicrosoftCredentialCodec(SHAREPOINT_KEY_PREFIX),
