@@ -177,6 +177,7 @@ export {
 /* Fold */
 export {
   Fold,
+  FOLD_CLOSE_MS,
   FOLD_OPEN_MS,
   type FoldProps,
 } from "@opal/components/fold/components";

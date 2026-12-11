@@ -9,10 +9,17 @@ import React, {
   useState,
 } from "react";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { Line, Presence, Text, ShadowDiv } from "@opal/components";
+import {
+  FOLD_OPEN_MS,
+  FOLD_CLOSE_MS,
+  Line,
+  Presence,
+  Text,
+  ShadowDiv,
+} from "@opal/components";
 import { SvgSparkle } from "@opal/icons";
 import { formatDurationSeconds } from "@opal/time";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import { Section } from "@opal/layouts";
@@ -20,7 +27,9 @@ import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot"
 import { MemoryTagWithTooltip } from "@/lib/timeline/components/headers/MemoryTagWithTooltip";
 import type { MemoryChange } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
+import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import {
+  findRunStepRow,
   RunStepOpenContext,
   type RunStepOpenState,
   useRunStepOpenState,
@@ -87,10 +96,13 @@ function distanceFromEnd(element: HTMLElement): number {
 }
 
 /**
- * Keeps the step list at its end while the run works and the user is at the
- * end. Opening a step or a scroll up stops that; closing a step at the end
- * follows again. Opening or closing a step scrolls nothing: its fold moves
- * and the list's height follows.
+ * Scrolls the step list as a step closes, and keeps it at its end while the run works and the user is at the end (opening a step or
+ * a scroll up stops that).
+ *
+ * A step that opens scrolls nothing. A step that closes scrolls the list up
+ * by what it lost each frame (`followClose`), so its header moves down at the
+ * fold's own speed while the content above fills in and the list keeps its
+ * height, until none is left.
  */
 function useStepListScroll(
   listRef: React.RefObject<HTMLDivElement | null>,
@@ -107,6 +119,13 @@ function useStepListScroll(
   }, [isRunning]);
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
+  // The frame of a step's closing follow.
+  const frameRef = useRef<number | null>(null);
+  const cancelPending = useCallback(() => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+  }, []);
+  useEffect(() => cancelPending, [cancelPending]);
 
   useEffect(() => {
     if (!list) return;
@@ -139,14 +158,39 @@ function useStepListScroll(
     lastTopRef.current = list.scrollTop;
   }, [list]);
 
+  // While a step closes, the list scrolls up by exactly what the step lost
+  // since the last frame, so the closing and the scroll share one speed and
+  // the list keeps its height while there is content above to fill in.
+  const followClose = useCallback((list: HTMLElement, id: string) => {
+    const row = findRunStepRow(list, id);
+    if (!row) return;
+    let height = row.offsetHeight;
+    const start = performance.now();
+    const follow = (now: number) => {
+      frameRef.current = null;
+      if (!row.isConnected || now - start > FOLD_CLOSE_MS + 100) return;
+      const next = row.offsetHeight;
+      const lost = height - next;
+      height = next;
+      if (lost > 0 && list.scrollTop > 0) {
+        list.scrollTop = Math.max(0, list.scrollTop - lost);
+        lastTopRef.current = list.scrollTop;
+      }
+      frameRef.current = requestAnimationFrame(follow);
+    };
+    frameRef.current = requestAnimationFrame(follow);
+  }, []);
+
   // Opening a step stops the follow until the user scrolls back to the end.
   // Closing one at the end follows again: no scroll happens to say so.
   const onStepToggle = useCallback(
-    (open: boolean) => {
+    (id: string, open: boolean) => {
+      cancelPending();
       if (open) atEndRef.current = false;
       else if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
+      if (list && !open && !prefersReducedMotion()) followClose(list, id);
     },
-    [list]
+    [list, cancelPending, followClose]
   );
 
   return { onScroll, onStepToggle };
@@ -191,6 +235,7 @@ export function RunCard<S extends RunCardStep>({
   const listRef = useRef<HTMLDivElement>(null);
   const { onScroll, onStepToggle } = useStepListScroll(listRef, isRunning);
   const { rowRef, onToggle } = useRevealOnOpen();
+  const scrollContainer = useOptionalScrollContainer();
   // Kept here, so each step's open state survives a fold of the card.
   const ownOpenState = useRunStepOpenState();
   const { openIds, setOpen } = sharedOpenState ?? ownOpenState;
@@ -199,13 +244,15 @@ export function RunCard<S extends RunCardStep>({
       openIds,
       contained: true,
       setOpen: (id, open) => {
-        // Nothing scrolls for a step; the chat reveals the card when the
-        // card itself opens.
-        onStepToggle(open);
+        // The list scrolls for a step; the chat does not. A chat that follows
+        // its end stops following, so the card's change of height does not
+        // snap it to the end.
+        scrollContainer?.releaseFollowing();
+        onStepToggle(id, open);
         setOpen(id, open);
       },
     }),
-    [openIds, setOpen, onStepToggle]
+    [openIds, setOpen, onStepToggle, scrollContainer]
   );
   // A card the user folded or opened keeps their choice.
   const userToggled = useRef(startOpen);
