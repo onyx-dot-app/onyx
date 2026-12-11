@@ -1445,7 +1445,8 @@ succeeds, the command dispatches the configured deploy workflow with
 
 The command never moves the `edge` tag. `deployment.yml` moves the `edge` git
 tag and the `:edge` images to a build when its commit is the newest commit of
-`main` that built, and refuses a push of the `edge` tag.
+`main` that built. The "Edge Protection" tag ruleset blocks each other push of
+the `edge` tag.
 
 A `dev-build-` tag never moves. If the tag already points at the commit, the
 command waits for its build and does not push again. If the tag points at

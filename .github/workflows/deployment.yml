@@ -2,8 +2,11 @@ name: Build and Push Docker Images on Tag
 
 on:
   push:
+    # promote-edge moves the edge tag with the deploy key, which starts
+    # workflows, so the edge tag starts no build.
     tags:
       - "*"
+      - "!edge"
   workflow_dispatch:
     inputs:
       desktop:
@@ -55,19 +58,14 @@ jobs:
         run: echo "commit-date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
 
       # The edge git tag and the :edge images point at the newest commit of
-      # main that built. Only promote-edge moves them, so a person cannot push
-      # the edge tag. A build is a candidate when its commit is on main and is
-      # not older than the edge tag. promote-edge checks this again at the end.
+      # main that built. Only promote-edge moves them: the "Edge Protection"
+      # tag ruleset lets only deploy keys write the edge tag. A build is a
+      # candidate when its commit is on main and is not older than the edge
+      # tag. promote-edge checks this again at the end.
       - name: Check the edge rules
         id: edge
-        env:
-          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "${REF_NAME,,}" = "edge" ]; then
-            echo "::error::Only CI moves the edge tag. Run 'ods deploy edge', or push a dev-build- tag on a commit of main."
-            exit 1
-          fi
           candidate=false
           if git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
             edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
@@ -2217,7 +2215,8 @@ jobs:
   # Each run therefore promotes the newest tagged commit of main, not older
   # than edge, whose images all published. The images move before the git
   # tag, so the git tag never points past the images, and a failed step puts
-  # the images back. The GITHUB_TOKEN update does not start another run.
+  # the images back. The tag moves with the deploy key, the only writer that
+  # the "Edge Protection" tag ruleset allows.
   promote-edge:
     needs:
       - determine-builds
@@ -2245,7 +2244,7 @@ jobs:
     timeout-minutes: 30
     environment: release
     permissions:
-      contents: write # move the edge tag
+      contents: read # checkout
       id-token: write # OIDC for the registry credentials
     env:
       EDGE_REPOS: onyxdotapp/onyx-web-server onyxdotapp/onyx-backend onyxdotapp/onyx-model-server onyxdotapp/sandbox
@@ -2324,7 +2323,7 @@ jobs:
       - name: Point the edge images and the edge tag at the build
         if: steps.pick.outputs.commit != ''
         env:
-          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           COMMIT: ${{ steps.pick.outputs.commit }}
           TAG: ${{ steps.pick.outputs.tag }}
         run: |
@@ -2360,14 +2359,12 @@ jobs:
             retry docker buildx imagetools create -t "${repo}:${edge_tag}" "${repo}@${digest}" || restore
           done 3< edge-sources.txt
 
+          key="$(mktemp)"
+          trap 'rm -f "${key}"' EXIT
+          printf '%s\n' "${DEPLOY_KEY}" > "${key}"
           move_tag() {
-            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/edge" --silent 2>/dev/null; then
-              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/edge" \
-                -f sha="${COMMIT}" -F force=true --silent
-            else
-              gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
-                -f ref=refs/tags/edge -f sha="${COMMIT}" --silent
-            fi
+            GIT_SSH_COMMAND="ssh -i ${key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+              git push --force "git@github.com:${GITHUB_REPOSITORY}.git" "${COMMIT}:refs/tags/edge"
           }
           retry move_tag || restore
           echo "edge is now ${COMMIT} (${TAG})."
