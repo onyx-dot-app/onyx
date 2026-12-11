@@ -342,20 +342,15 @@ export const startSite = async (): Promise<Site> => {
       flipped = true;
       return;
     }
-    if (path === "/hop-download") {
-      const port = (server.address() as NodeNet.AddressInfo).port;
-      response.writeHead(302, { location: `http://localhost:${port}/file.txt` }).end();
-      return;
-    }
     if (path === "/hop") {
       const port = (server.address() as NodeNet.AddressInfo).port;
-      response.writeHead(302, { location: `http://localhost:${port}/form` }).end();
+      response.writeHead(302, { location: `http://localhost:${port}${url.searchParams.get("to") ?? "/form"}` }).end();
       return;
     }
     if (path === "/leave") {
       const port = (server.address() as NodeNet.AddressInfo).port;
       response.writeHead(200, { "content-type": "text/html" }).end(
-        `<!doctype html><title>Leaving</title>
+        `<!doctype html><title>Leaving</title><button id="go" disabled>Go</button>
         <script>setTimeout(() => { location.href = "http://localhost:${port}/target"; }, 500)</script>`,
       );
       return;

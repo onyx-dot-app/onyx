@@ -358,39 +358,27 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         its result list (bounded polls; a lost extension or a
                                         deadline is an "outcome unknown" error). Each call
                                         on a site without approval waits first: each
-                                        backend's site_scope (CHROME_SITE_APPROVAL,
-                                        SANDBOX_SITE_APPROVAL) is the tools' approval, and
+                                        backend's site_scope is the tools' approval, and
                                         its site_approval gives the per-site action
                                         `onyx:chrome.site:<origin>` or
-                                        `onyx:browser.site:<origin>` (separate sign-ins,
-                                        separate grants; once: the grant's once_origins,
-                                        or for the sandbox one expiring cache key per
-                                        chat and response that keeps a deadline for each
-                                        site; chat: a session grant). Origin rules (a bare
-                                        loopback host is http, as the service's
-                                        normalizeUrl) and
-                                        the grant lookup are shared
-                                        (sandbox/browser_sites.py). The sandbox reads a
-                                        tab's site with one status call and sends the
-                                        allowed sites as `origins` on each call; the
-                                        browser service refuses (site_not_allowed) a tab
-                                        that is on another site when the call acts, or a
-                                        back/forward entry on one, a redirect to one (the
-                                        tab goes to about:blank) and a dialog of a frame on
-                                        one. A page whose URL names no site (about:blank,
-                                        srcdoc) is checked by its document origin, read in
-                                        an isolated world, so a blank popup holds the site
-                                        that opened it. An act and a snapshot pin the
-                                        checked document (pinDocument), so a target never
-                                        resolves on, and an image never shows, a page that
-                                        replaced it. A snapshot hides the content of an
-                                        iframe on a site outside `origins`. The approval check records the
-                                        site that it saw, so a tab that moves to a site that
-                                        is not approved before the call runs is refused in both
-                                        browsers (a move to another approved site runs). A
-                                        turn that runs without asking sends no site list.
-                                        Evaluate and a snapshot keep a result only from the
-                                        checked document. Chrome offers
+                                        `onyx:browser.site:<origin>` (separate grants; once:
+                                        the grant's once_origins, or for the sandbox one
+                                        expiring cache key per response; chat: a session
+                                        grant). sandbox/browser_sites.py holds the shared
+                                        origin rules. The approval check records the site
+                                        that it saw, so a tab that moved to a site that is
+                                        not approved is refused in both browsers. The
+                                        sandbox sends the allowed sites as `origins` (none
+                                        in a turn that runs without asking). The service
+                                        (BrowserService.guarded) pins the checked document,
+                                        so a target, an evaluate and a snapshot never use a
+                                        page that replaced it, and refuses (site_not_allowed)
+                                        another site: the tab, a blank page by its document
+                                        origin, a back/forward entry, a redirect (the tab
+                                        goes to about:blank), a dialog's frame, a frame that
+                                        gets input, a screenshot that shows such a frame,
+                                        and a download. A snapshot hides such a frame's
+                                        content. Chrome offers
                                         no browser_evaluate and refuses upload and
                                         screenshot_path. A refusal (for example human_control:
                                         a human uses the tab) is a tool error with the

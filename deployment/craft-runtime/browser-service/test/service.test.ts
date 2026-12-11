@@ -169,11 +169,8 @@ describe("browser service", () => {
       ["navigate", { history: "reload" }],
     ] as const) {
       const refused = await call(service.socketPath, chat, method, { ...params, origins: [otherOrigin] });
-      assert.equal(refused.ok, false, method);
-      if (!refused.ok) {
-        assert.equal(refused.error.code, "site_not_allowed");
-        assert.ok(refused.error.message.includes(`moved to ${new URL(siteOrigin).host} `), refused.error.message);
-      }
+      assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", method);
+      if (!refused.ok) assert.ok(refused.error.message.includes(`on ${new URL(siteOrigin).host},`), refused.error.message);
     }
     await ok(service.socketPath, chat, "evaluate", { expression: "1" });
 
@@ -241,12 +238,16 @@ describe("browser service", () => {
   });
 
   test("a redirect to a site that the call may not use leaves no page", async () => {
-    const chat = newChat();
-    const siteOrigin = new URL(site.url).origin;
-    const reply = await call(service.socketPath, chat, "open", { url: `${site.url}/hop`, origins: [siteOrigin] });
-    assert.equal(reply.ok ? "ok" : reply.error.code, "site_not_allowed");
-    const status = await ok(service.socketPath, chat, "status", {});
-    for (const tab of status.tabs as Array<TabJson>) assert.ok(!tab.url.includes("localhost"), tab.url);
+    const origins = [new URL(site.url).origin];
+    // A later load of /flip redirects, so a reload of it does.
+    for (const path of ["/hop", "/flip"]) {
+      const chat = newChat();
+      const opened = await call(service.socketPath, chat, "open", { url: `${site.url}${path}`, origins });
+      const reply = path === "/hop" ? opened : await call(service.socketPath, chat, "navigate", { history: "reload", origins });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "site_not_allowed", path);
+      const status = await ok(service.socketPath, chat, "status", {});
+      for (const tab of status.tabs as Array<TabJson>) assert.ok(!tab.url.includes("localhost"), tab.url);
+    }
   });
 
   test("an action does not land on a site that the page moved to while it waited", async () => {
@@ -290,7 +291,7 @@ describe("browser service", () => {
     await ok(service.socketPath, chat, "open", { url: `${site.url}/ask`, origins });
     const started = Date.now();
     await ok(service.socketPath, chat, "act", { action: "click", selector: "#ask", origins });
-    assert.ok(Date.now() - started < 3_000, "the click waited for the dialog");
+    assert.ok(Date.now() - started < 1_500, `the click waited ${Date.now() - started}ms for the dialog`);
     await ok(service.socketPath, chat, "dialog", { accept: true, origins });
   });
 
@@ -313,27 +314,21 @@ describe("browser service", () => {
     assert.ok(String(both.text).includes("Press me"), String(both.text));
   });
 
-  test("a reload that redirects to a site that the call may not use leaves no page", async () => {
-    const chat = newChat();
-    const origins = [new URL(site.url).origin];
-    await ok(service.socketPath, chat, "open", { url: `${site.url}/flip`, origins });
-    const reload = await call(service.socketPath, chat, "navigate", { history: "reload", origins });
-    assert.equal(reload.ok ? "ok" : reload.error.code, "site_not_allowed");
-    const status = await ok(service.socketPath, chat, "status", {});
-    for (const tab of status.tabs as Array<TabJson>) assert.ok(!tab.url.includes("localhost"), tab.url);
-  });
-
-  test("an act on a page whose script never yields fails instead of holding the tab", async () => {
-    const chat = newChat();
-    const origins = [new URL(site.url).origin];
-    await ok(service.socketPath, chat, "open", { url: `${site.url}/spin`, origins });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const started = Date.now();
-    const reply = await call(service.socketPath, chat, "act", { action: "click", selector: "#go", origins, timeoutMs: 20_000 });
-    assert.equal(reply.ok, false);
-    assert.ok(Date.now() - started < 10_000, `the act took ${Date.now() - started}ms`);
-    // The loop holds the site's renderer, which later tests share; a navigation stops it.
-    await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
+  test("an act on a page or frame whose script never yields fails instead of holding the tab", async () => {
+    const origins = [new URL(site.url).origin, `http://spin.localhost:${new URL(site.url).port}`];
+    // /spin holds the pin step; in /spin-frame the frame check meets the busy frame.
+    for (const [path, limitMs] of [["/spin", 10_000], ["/spin-frame", 4_000]] as const) {
+      const chat = newChat();
+      await ok(service.socketPath, chat, "open", { url: `${site.url}${path}`, origins });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const target = path === "/spin" ? { selector: "#go" } : await boxOf(service.socketPath, chat, "iframe");
+      const started = Date.now();
+      const reply = await call(service.socketPath, chat, "act", { action: "click", ...target, origins, timeoutMs: 20_000 });
+      assert.equal(reply.ok, false, path);
+      assert.ok(Date.now() - started < limitMs, `${path}: the act took ${Date.now() - started}ms`);
+      // The loop holds the site's renderer, which later tests share; a navigation stops it.
+      await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
+    }
   });
 
   test("an act does not send input into a frame on a site that the call may not use", async () => {
@@ -366,25 +361,11 @@ describe("browser service", () => {
     const chat = newChat();
     const siteOrigin = new URL(site.url).origin;
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins: [siteOrigin] });
-    await call(service.socketPath, chat, "navigate", { url: `${site.url}/hop-download`, origins: [siteOrigin] });
+    await call(service.socketPath, chat, "navigate", { url: `${site.url}/hop?to=/file.txt`, origins: [siteOrigin] });
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     const downloads = NodePath.join(service.sessionsRoot, chat, "downloads");
     const saved = await NodeFSP.readdir(downloads).catch(() => []);
     assert.deepEqual(saved, []);
-  });
-
-  test("an act whose frame check meets a frame that does not answer fails instead of holding the tab", async () => {
-    const chat = newChat();
-    const port = new URL(site.url).port;
-    const origins = [new URL(site.url).origin, `http://spin.localhost:${port}`];
-    await ok(service.socketPath, chat, "open", { url: `${site.url}/spin-frame`, origins });
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    const box = await boxOf(service.socketPath, chat, "iframe");
-    const started = Date.now();
-    const reply = await call(service.socketPath, chat, "act", { action: "click", ...box, origins, timeoutMs: 20_000 });
-    assert.equal(reply.ok, false);
-    assert.ok(Date.now() - started < 4_000, `the act took ${Date.now() - started}ms`);
-    await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
   });
 
   test("an act does not send input into a frame in a shadow root on another site", async () => {

@@ -95,7 +95,6 @@ SANDBOX_SITE_APPROVAL = ToolApprovalScope(
 )
 SANDBOX_SITE_ACTION_PREFIX = f"{SANDBOX_SITE_APPROVAL.action_id}:"
 _STATUS_SECONDS = 15.0
-_ONCE_WRITE_ATTEMPTS = 5
 
 _INTERRUPTED_BROWSER_MESSAGE = (
     "The call was interrupted before it returned and was not run again. "
@@ -154,9 +153,6 @@ class SandboxBrowser(BrowserBackend):
             map(str, ("sandbox_browser", self._turn.chat_session_id, *parts))
         )
 
-    def _once_key(self) -> str:
-        return self._key("once", self._response_id)
-
     def _asked_key(self, method: str, params: dict[str, JsonValue]) -> str:
         digest = browser_sites.call_digest(method, params)
         return self._key("asked", self._response_id, digest)
@@ -169,29 +165,19 @@ class SandboxBrowser(BrowserBackend):
             self._turn.chat_session_id,
             SANDBOX_SITE_ACTION_PREFIX,
         )
-        allowed.update(_unexpired(self._cache().get(self._once_key())))
+        allowed.update(
+            _unexpired(self._cache().get(self._key("once", self._response_id)))
+        )
         return allowed
 
     def _record_once(self, origin: str) -> None:
         """Allow `origin` for ONCE_SECONDS. Each site keeps its own deadline
-        in one key, which expires on every cache backend; a write that
-        another call changed first tries again."""
-        cache = self._cache()
-        key = self._once_key()
-        for _ in range(_ONCE_WRITE_ATTEMPTS):
-            current = cache.get(key)
-            sites = _unexpired(current)
-            sites[origin] = time.time() + browser_sites.ONCE_SECONDS
-            value = json.dumps(sites, sort_keys=True)
-            if current is None:
-                written = cache.set_if_absent(key, value, ex=browser_sites.ONCE_SECONDS)
-            else:
-                written = cache.replace_if_value(
-                    key, current, value, ex=browser_sites.ONCE_SECONDS
-                )
-            if written:
-                return
-        raise HarnessSandboxError("Onyx could not record the approved site.")
+        in one key, which expires on every cache backend. A concurrent write
+        can drop a site, and then a later call asks again."""
+        key = self._key("once", self._response_id)
+        sites = _unexpired(self._cache().get(key))
+        sites[origin] = time.time() + browser_sites.ONCE_SECONDS
+        self._cache().set(key, json.dumps(sites), ex=browser_sites.ONCE_SECONDS)
 
     def _tab_origin(
         self, ref: HarnessSandboxRef, tab_id: str | None, *, dialog: bool = False
@@ -205,17 +191,16 @@ class SandboxBrowser(BrowserBackend):
         status = sandbox.browser_call(
             ref, "status", {}, timeout_seconds=_STATUS_SECONDS
         )
-        if tab_id is None:
-            current = status.get("current")
-            tab_id = current if isinstance(current, str) else None
+        wanted = status.get("current") if tab_id is None else tab_id
         tabs = status.get("tabs")
         for tab in tabs if isinstance(tabs, list) else []:
-            if isinstance(tab, dict) and tab.get("id") == tab_id:
+            if isinstance(tab, dict) and tab.get("id") == wanted:
                 pending = tab.get("dialog")
-                if dialog and isinstance(pending, dict):
-                    origin = pending.get("origin")
-                    return origin if isinstance(origin, str) else None
-                url = tab.get("url")
+                url = (
+                    pending.get("origin")
+                    if dialog and isinstance(pending, dict)
+                    else tab.get("url")
+                )
                 return (
                     browser_sites.normalize_origin(url)
                     if isinstance(url, str)
@@ -266,18 +251,21 @@ class SandboxBrowser(BrowserBackend):
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             screenshot_path = params.get("screenshotPath")
-            service_params = _with_session_paths(ref, params)
+            guarded = method != "status" and self._guard_sites
+            origins = (
+                self._allowed_call_origins(ref, method, params) if guarded else None
+            )
+            params = _with_session_paths(ref, params)
             if isinstance(screenshot_path, str):
                 # Checked before the snapshot, which replaces the tab's refs.
                 screenshot_path = _session_path(ref, screenshot_path)
                 # The browser user may not write in the chat's folder.
-                del service_params["screenshotPath"]
-                service_params["screenshot"] = True
-            if method != "status" and self._guard_sites:
-                allowed = self._allowed_call_origins(ref, method, params)
-                service_params["origins"] = sorted(allowed)
+                del params["screenshotPath"]
+                params["screenshot"] = True
+            if origins is not None:
+                params["origins"] = sorted(origins)
             result = self._turn.sandbox.browser_call(
-                ref, method, service_params, timeout_seconds=timeout_seconds
+                ref, method, params, timeout_seconds=timeout_seconds
             )
             if not isinstance(screenshot_path, str):
                 return result
@@ -302,15 +290,10 @@ class SandboxBrowser(BrowserBackend):
             return allowed
         asked = self._cache().get(self._asked_key(method, params))
         if asked is not None and asked.decode() != origin:
-            if not asked:
-                raise tool_error(
-                    "Onyx could not check the tab's site before the call. Call "
-                    "again, so Onyx asks the user about that site."
-                )
             raise tool_error(
-                f"The tab moved to {urlsplit(origin).netloc} while the user's "
-                "approval waited. Call again, so Onyx asks the user about that "
-                "site."
+                f"The tab is on {urlsplit(origin).netloc}, a site that Onyx did "
+                "not check before the call. Call again, so Onyx asks the user "
+                "about that site."
             )
         self._record_once(origin)
         return allowed | {origin}
