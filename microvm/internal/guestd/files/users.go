@@ -293,8 +293,7 @@ func (s *Store) onyxPlace() placer {
 		if s.cfg.SessionUsers == nil || parts[0] != toolResultsDir {
 			return s.cfg.Owner, 0o755, nil
 		}
-		switch {
-		case len(parts) == 1 || len(parts) == 2 && !dir:
+		if len(parts) == 1 || len(parts) == 2 && !dir {
 			return nil, 0o711, nil
 		}
 		// From the session, which is complete once open: tool-results/<id>
