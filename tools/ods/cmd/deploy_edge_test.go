@@ -125,12 +125,16 @@ func TestDeployEdge(t *testing.T) {
 		wantPush         bool
 		wantTag          string
 		main             bool
+		// promoted puts the edge tag on origin at the main commit, as the
+		// build's promote-edge job does.
+		promoted bool
 	}{
 		{name: "builds and deploys a branch", wantCalls: 8, wantPush: true},
-		{name: "no ref builds main and deploys edge", main: true, wantCalls: 8, wantPush: true},
-		{name: "ref main builds main and deploys edge", opts: DeployEdgeOptions{Ref: "main"}, main: true, wantCalls: 8, wantPush: true},
-		{name: "ref origin/main builds main and deploys edge", opts: DeployEdgeOptions{Ref: "origin/main"}, main: true, wantCalls: 8, wantPush: true},
-		{name: "tag override on main still deploys edge", opts: DeployEdgeOptions{Ref: "main", Tag: "dev-build-custom"}, main: true, wantCalls: 8, wantPush: true, wantTag: "dev-build-custom"},
+		{name: "no ref builds main and deploys edge", main: true, promoted: true, wantCalls: 8, wantPush: true},
+		{name: "ref main builds main and deploys edge", opts: DeployEdgeOptions{Ref: "main"}, main: true, promoted: true, wantCalls: 8, wantPush: true},
+		{name: "ref origin/main builds main and deploys edge", opts: DeployEdgeOptions{Ref: "origin/main"}, main: true, promoted: true, wantCalls: 8, wantPush: true},
+		{name: "tag override on main still deploys edge", opts: DeployEdgeOptions{Ref: "main", Tag: "dev-build-custom"}, main: true, promoted: true, wantCalls: 8, wantPush: true, wantTag: "dev-build-custom"},
+		{name: "main is not deployed when the build did not move edge", main: true, wantErr: "The build did not move edge", wantCalls: 4, wantPush: true},
 		{name: "tag override", opts: DeployEdgeOptions{Tag: "dev-build-custom"}, wantCalls: 8, wantPush: true, wantTag: "dev-build-custom"},
 		{name: "no-wait-deploy skips the deploy watch", opts: DeployEdgeOptions{NoWaitDeploy: true}, wantCalls: 7, wantPush: true},
 		{name: "dry run pushes and dispatches nothing", opts: DeployEdgeOptions{DryRun: true}, wantCalls: 1},
@@ -190,6 +194,9 @@ func TestDeployEdge(t *testing.T) {
 				DeployEdge: config.DeployCommandConfig{TargetWorkflow: "edge.yml"},
 			})
 			repo := setupEdgeBranchRepo(t)
+			if c.promoted {
+				gittest.Git(t, repo.origin, "tag", edgeTagName, repo.mainSHA)
+			}
 			if c.rejectPushes {
 				gittest.RejectPushes(t, repo.origin)
 			}
@@ -258,7 +265,11 @@ func TestDeployEdge(t *testing.T) {
 					t.Fatalf("expected %s at %s, got %s", tag, sha, got)
 				}
 			}
-			if gittest.TagExists(repo.origin, edgeTagName) {
+			if c.promoted {
+				if got := gittest.Git(t, repo.origin, "rev-parse", "refs/tags/"+edgeTagName+"^{commit}"); got != repo.mainSHA {
+					t.Fatalf("only the build moves the edge tag; it moved to %s", got)
+				}
+			} else if gittest.TagExists(repo.origin, edgeTagName) {
 				t.Fatal("only the build moves the edge tag")
 			}
 			if local := gittest.Git(t, repo.work, "tag", "--list", tag); local != "" {

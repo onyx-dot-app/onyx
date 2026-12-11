@@ -2294,54 +2294,9 @@ jobs:
         working-directory: tools/ods
         run: go build -o "${RUNNER_TEMP}/ods" .
 
-      # Writes edge-sources.txt: "<repo> <edge tag> <digest>" for each image,
-      # so the writes use digests that cannot move under them.
-      - name: Find the newest build to promote
-        id: pick
-        run: |
-          set -euo pipefail
-          edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
-          if [ -n "${edge}" ]; then
-            commits="$(git rev-list --max-count=200 "${edge}..origin/main"; echo "${edge}")"
-          else
-            commits="$(git rev-list --max-count=200 origin/main)"
-          fi
-          for commit in ${commits}; do
-            for tag in $(git tag --points-at "${commit}"); do
-              case "${tag}" in edge | */*) continue ;; esac
-              # Only a tag that builds the standalone web image can be edge.
-              routing="$("${RUNNER_TEMP}/ods" release classify --ref "${tag}" --sha "${commit}" --event push)" || continue
-              grep -qx 'build-web=true' <<< "${routing}" || continue
-              : > edge-sources.txt
-              complete=true
-              for repo in ${EDGE_REPOS}; do
-                for suffix in "" "-dev"; do
-                  if ! digest="$(docker buildx imagetools inspect "${repo}:${tag}${suffix}" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
-                    complete=false
-                    break 2
-                  fi
-                  echo "${repo} edge${suffix} ${digest}" >> edge-sources.txt
-                done
-              done
-              if [ "${complete}" = true ]; then
-                if [ "${commit}" = "${edge}" ]; then
-                  echo "edge is already at the newest build, ${tag} (${commit}). Writing the images again."
-                fi
-                echo "Promoting ${tag} (${commit})."
-                echo "commit=${commit}" >> "$GITHUB_OUTPUT"
-                echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-            done
-          done
-          echo "No standalone build of main, not older than edge, has all its images. Not promoting."
-
-      - name: Point the edge images and the edge tag at the build
-        if: steps.pick.outputs.commit != ''
+      - name: Point the edge images and the edge tag at the newest build
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-          COMMIT: ${{ steps.pick.outputs.commit }}
-          TAG: ${{ steps.pick.outputs.tag }}
         run: |
           set -euo pipefail
           retry() {
@@ -2354,10 +2309,83 @@ jobs:
             return 1
           }
 
+          # The digest of an image, or nothing when the tag does not exist. A
+          # registry error fails, so a lost read never looks like a missing
+          # image.
+          current_digest() {
+            local attempt out
+            for attempt in 1 2 3; do
+              if out="$(docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>&1)"; then
+                echo "${out}"
+                return 0
+              fi
+              if grep -qi 'not found' <<< "${out}"; then
+                return 0
+              fi
+              sleep $((attempt * 10))
+            done
+            echo "${out}" >&2
+            return 1
+          }
+
+          # Find the newest build. Writes edge-sources.txt: "<repo> <edge tag>
+          # <digest>" for each image, so the writes use digests that cannot
+          # move under them.
+          edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
+          if [ -n "${edge}" ]; then
+            commits="$(git rev-list --max-count=200 "${edge}..origin/main"; echo "${edge}")"
+          else
+            commits="$(git rev-list --max-count=200 origin/main)"
+          fi
+          COMMIT=""
+          TAG=""
+          for commit in ${commits}; do
+            # The range also lists commits of merged side branches, which do
+            # not contain edge. Only a commit that contains edge is newer.
+            if [ -n "${edge}" ] && ! git merge-base --is-ancestor "${edge}" "${commit}"; then
+              continue
+            fi
+            for tag in $(git tag --points-at "${commit}"); do
+              case "${tag}" in edge | */*) continue ;; esac
+              # Only a tag that builds the standalone web image can be edge.
+              routing="$("${RUNNER_TEMP}/ods" release classify --ref "${tag}" --sha "${commit}" --event push)" || continue
+              grep -qx 'build-web=true' <<< "${routing}" || continue
+              : > edge-sources.txt
+              complete=true
+              for repo in ${EDGE_REPOS}; do
+                for suffix in "" "-dev"; do
+                  if ! digest="$(current_digest "${repo}:${tag}${suffix}")"; then
+                    echo "::error::Could not read ${repo}:${tag}${suffix}. Not promoting."
+                    exit 1
+                  fi
+                  if [ -z "${digest}" ]; then
+                    complete=false
+                    break 2
+                  fi
+                  echo "${repo} edge${suffix} ${digest}" >> edge-sources.txt
+                done
+              done
+              if [ "${complete}" = true ]; then
+                COMMIT="${commit}"
+                TAG="${tag}"
+                break 2
+              fi
+            done
+          done
+          if [ -z "${COMMIT}" ]; then
+            echo "No standalone build of main, not older than edge, has all its images. Not promoting."
+            exit 0
+          fi
+          echo "Promoting ${TAG} (${COMMIT})."
+
           # Save where each edge tag points now, so a failure can put it back.
+          # Stop before the first write when one of them cannot be read.
           : > edge-previous.txt
           while read -r -u 3 repo edge_tag _; do
-            previous="$(docker buildx imagetools inspect "${repo}:${edge_tag}" --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+            if ! previous="$(current_digest "${repo}:${edge_tag}")"; then
+              echo "::error::Could not read ${repo}:${edge_tag}. Not promoting."
+              exit 1
+            fi
             echo "${repo} ${edge_tag} ${previous}" >> edge-previous.txt
           done 3< edge-sources.txt
 

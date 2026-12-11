@@ -244,7 +244,40 @@ func buildAndDeployToEdge(opts *DeployEdgeOptions, polling runPolling, deployRep
 	}
 	log.Info("Build completed successfully.")
 
+	if deployTag == edgeTagName {
+		if err := checkEdgeContains(sha); err != nil {
+			return fatalErrorf("The build did not move edge to %s: %w", shortSHA(sha), err)
+		}
+	}
+
 	return dispatchEdgeDeploy(opts, polling, deployRepo, deployWorkflow, deployTag)
+}
+
+// checkEdgeContains checks that the edge tag on origin is at sha or at a newer
+// commit that contains it. A build can succeed and not promote, for example
+// when a registry read fails, and edge then still points at an older build.
+func checkEdgeContains(sha string) error {
+	edgeSHA, err := remoteTagCommit(edgeTagName)
+	if err != nil {
+		return fmt.Errorf("failed to look up tag %s on origin: %w", edgeTagName, err)
+	}
+	if edgeSHA == "" {
+		return fmt.Errorf("tag %s does not exist on origin", edgeTagName)
+	}
+	if edgeSHA == sha {
+		return nil
+	}
+	if err := git.RunCommand("fetch", "--quiet", "origin", "refs/tags/"+edgeTagName); err != nil {
+		return fmt.Errorf("failed to fetch tag %s: %w", edgeTagName, err)
+	}
+	contains, err := git.IsAncestor(sha, edgeSHA)
+	if err != nil {
+		return err
+	}
+	if !contains {
+		return fmt.Errorf("tag %s is at %s, which does not contain it", edgeTagName, shortSHA(edgeSHA))
+	}
+	return nil
 }
 
 // isMainRef reports whether ref names main, which deploys under the edge tag.
