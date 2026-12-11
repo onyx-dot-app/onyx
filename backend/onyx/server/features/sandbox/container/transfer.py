@@ -6,6 +6,7 @@ backend."""
 
 import hashlib
 import tempfile
+import uuid
 from collections.abc import Callable
 from typing import IO
 from uuid import UUID
@@ -15,6 +16,10 @@ from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.microvm.archive_crypt import ArchiveCryptError, decrypt_archive
 from onyx.microvm.daemon_client import SandboxDaemonClient
 from onyx.microvm.models import DaemonCaptureSummary
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    delete_archive,
+    schedule_archive_deletes,
+)
 from onyx.server.features.sandbox.firecracker.models import (
     CapturedArchive,
     SessionSave,
@@ -22,6 +27,7 @@ from onyx.server.features.sandbox.firecracker.models import (
 from onyx.server.features.sandbox.firecracker.session_saves import (
     ARCHIVE_DISPLAY_NAME,
     ARCHIVE_FILE_TYPE,
+    UPLOAD_CLEANUP_DELAY_SECONDS,
     ArchiveStorage,
     SessionSaveCancelledError,
     SessionSaveError,
@@ -40,19 +46,28 @@ class FileStoreArchives(ArchiveStorage):
     def __init__(self, store: FileStore) -> None:
         self._store = store
 
-    def save(self, data: IO[bytes]) -> str:
+    def save(self, data: IO[bytes], session_id: UUID) -> str:
+        file_id = str(uuid.uuid4())
+        schedule_archive_deletes(
+            [file_id],
+            delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
+        )
         return self._store.save_file(
             content=data,
             display_name=ARCHIVE_DISPLAY_NAME,
             file_origin=FileOrigin.SANDBOX_SNAPSHOT,
             file_type=ARCHIVE_FILE_TYPE,
+            file_id=file_id,
         )
 
     def open(self, file_id: str) -> IO[bytes]:
         return self._store.read_file(file_id, use_tempfile=True)
 
     def delete(self, file_id: str) -> None:
-        self._store.delete_file(file_id, error_on_missing=False)
+        delete_archive(
+            lambda f: self._store.delete_file(f, error_on_missing=False), file_id
+        )
 
 
 def default_file_store_archives() -> FileStoreArchives:
@@ -101,7 +116,7 @@ class FileStoreSessionTransfer(SessionTransfer):
                     f"the archive of session {session_id} does not match its summary"
                 )
             spool.seek(0)
-            file_id = self._archives.save(spool)
+            file_id = self._archives.save(spool, session_id)
         return CapturedArchive(
             file_id=file_id,
             size_bytes=size,

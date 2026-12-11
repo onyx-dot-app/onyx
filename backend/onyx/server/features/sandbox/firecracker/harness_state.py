@@ -15,7 +15,8 @@
 - Wanted (expires): when a call last asked for the sandbox. A stop that
   saves gives way to it (cancel on resume).
 - Purge marks (expire): a deleted session or sandbox. A save in progress
-  does not commit for it.
+  does not commit for it. A sandbox mark holds one owner per purge, so a
+  user delete that rolls back removes only its own.
 
 Writes are compare-and-set on the stored value (parallel tool calls write
 the same map). Keys without a TTL need a Redis eviction policy that never
@@ -48,11 +49,17 @@ LAST_ATTEMPT_PREFIX = "sandbox_fc:last_attempt:"
 SAVED_SESSIONS_PREFIX = "sandbox_fc:saved_sessions:"
 WANTED_PREFIX = "sandbox_fc:wanted:"
 PURGED_SESSION_PREFIX = "sandbox_fc:purged_session:"
-PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
+PURGED_SANDBOX_PREFIX = "sandbox_fc:sandbox_purge_owners:"
+# The sandbox mark of releases before the owner set. A purge also writes it,
+# so older workers see the mark during an upgrade; a user delete does not,
+# because a rollback cannot clear it. Drop it PURGE_MARK_SECONDS after the
+# upgrade.
+LEGACY_PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
 SESSION_SAVE_LOCK_PREFIX = "sandbox_fc:session_save_lock:"
 BROWSER_INSTANCE_PREFIX = "sandbox_fc:browser_instance:"
 PURGE_MARK_SECONDS = 24 * 3600
 _RETENTION_MARK = "retention"
+_PURGE_OWNER = "purge"
 WANTED_SECONDS = 600
 # Per-sandbox records that a sandbox purge deletes at its end (the
 # saved-session index empties as its files go).
@@ -83,8 +90,11 @@ def _update(
     key: str,
     model: type[_M],
     change: Callable[[_M], _M | None],
+    ex: int | None = None,
 ) -> None:
-    """Read, change and compare-and-set one JSON record (None: delete it)."""
+    """Read, change and compare-and-set one JSON record (None: delete it).
+    `ex`: the TTL of the record, set again also when the record does not
+    change."""
     for _ in range(_CAS_TRIES):
         raw = cache.get(key)
         new = change(model() if raw is None else model.model_validate_json(raw))
@@ -94,9 +104,11 @@ def _update(
             continue
         payload = new.model_dump_json()
         if raw is None:
-            if cache.set_if_absent(key, payload):
+            if cache.set_if_absent(key, payload, ex=ex):
                 return
-        elif payload.encode() == raw or cache.replace_if_value(key, raw, payload):
+        elif (payload.encode() == raw and ex is None) or cache.replace_if_value(
+            key, raw, payload, ex
+        ):
             return
     raise StateContentionError(key)
 
@@ -253,32 +265,35 @@ def pop_session_save(cache: CacheBackend, session_id: UUID) -> SessionSave | Non
     raise StateContentionError(key)
 
 
-def delete_session_save_if(
-    cache: CacheBackend, session_id: UUID, save: SessionSave
-) -> bool:
-    """Delete the save record only while it is still `save`."""
-    return cache.delete_if_value(
-        SESSION_SAVE_PREFIX + str(session_id), save.model_dump_json().encode()
-    )
-
-
 def get_ids(cache: CacheBackend, prefix: str, sandbox_id: UUID) -> list[str]:
     return _read(cache, prefix + str(sandbox_id), IdSet).ids
 
 
-def add_id(cache: CacheBackend, prefix: str, sandbox_id: UUID, item: str) -> None:
+def add_id(
+    cache: CacheBackend,
+    prefix: str,
+    sandbox_id: UUID,
+    item: str,
+    ex: int | None = None,
+) -> None:
     def change(record: IdSet) -> IdSet:
         return IdSet(ids=sorted({*record.ids, item}))
 
-    _update(cache, prefix + str(sandbox_id), IdSet, change)
+    _update(cache, prefix + str(sandbox_id), IdSet, change, ex)
 
 
-def remove_id(cache: CacheBackend, prefix: str, sandbox_id: UUID, item: str) -> None:
+def remove_id(
+    cache: CacheBackend,
+    prefix: str,
+    sandbox_id: UUID,
+    item: str,
+    ex: int | None = None,
+) -> None:
     def change(record: IdSet) -> IdSet | None:
         ids = [i for i in record.ids if i != item]
         return IdSet(ids=ids) if ids else None
 
-    _update(cache, prefix + str(sandbox_id), IdSet, change)
+    _update(cache, prefix + str(sandbox_id), IdSet, change, ex)
 
 
 def note_browser_started(
@@ -316,18 +331,32 @@ def mark_purged(
     sandbox_id: UUID | None = None,
     session_id: UUID | None = None,
     retention: bool = False,
+    owner: str = _PURGE_OWNER,
 ) -> None:
     """`retention`: a retention purge, whose session mark goes again after
     the purge (`clear_retention_mark`). It never replaces a delete's mark;
-    a delete replaces it."""
+    a delete replaces it. `owner`: the purge that keeps the sandbox mark
+    (`clear_sandbox_purge_mark`)."""
     if sandbox_id is not None:
-        cache.set(PURGED_SANDBOX_PREFIX + str(sandbox_id), "1", ex=PURGE_MARK_SECONDS)
+        add_id(cache, PURGED_SANDBOX_PREFIX, sandbox_id, owner, PURGE_MARK_SECONDS)
+        if owner == _PURGE_OWNER:
+            cache.set(
+                LEGACY_PURGED_SANDBOX_PREFIX + str(sandbox_id),
+                "1",
+                ex=PURGE_MARK_SECONDS,
+            )
     if session_id is not None:
         key = PURGED_SESSION_PREFIX + str(session_id)
         if retention:
             cache.set_if_absent(key, _RETENTION_MARK, ex=PURGE_MARK_SECONDS)
         else:
             cache.set(key, "1", ex=PURGE_MARK_SECONDS)
+
+
+def clear_sandbox_purge_mark(cache: CacheBackend, sandbox_id: UUID, owner: str) -> None:
+    """Remove the mark of `owner` only. The sandbox stays purged while
+    another owner keeps its mark."""
+    remove_id(cache, PURGED_SANDBOX_PREFIX, sandbox_id, owner, PURGE_MARK_SECONDS)
 
 
 def clear_retention_mark(cache: CacheBackend, session_id: UUID) -> None:
@@ -339,6 +368,7 @@ def clear_retention_mark(cache: CacheBackend, session_id: UUID) -> None:
 def is_purged(cache: CacheBackend, sandbox_id: UUID, session_id: UUID) -> bool:
     return (
         cache.get(PURGED_SANDBOX_PREFIX + str(sandbox_id)) is not None
+        or cache.get(LEGACY_PURGED_SANDBOX_PREFIX + str(sandbox_id)) is not None
         or cache.get(PURGED_SESSION_PREFIX + str(session_id)) is not None
     )
 

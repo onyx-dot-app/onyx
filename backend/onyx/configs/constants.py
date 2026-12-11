@@ -968,6 +968,7 @@ class OnyxCeleryTask:
 
     # Sandbox cleanup
     PURGE_EXPIRED_HARNESS_SESSIONS = "purge_expired_harness_sessions"
+    CLEAN_UP_SANDBOX_ARCHIVES = "clean_up_sandbox_archives"
     SWEEP_HARNESS_CONTAINERS = "sweep_harness_containers"
     STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
     SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"

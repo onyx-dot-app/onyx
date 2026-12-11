@@ -3,13 +3,15 @@
 import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import case, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import SandboxStatus
 from onyx.db.models import (
     ChatSession,
     Sandbox,
+    SandboxArchiveCleanup,
     User,
 )
 from onyx.server.features.sandbox.snapshot_manager import sandbox_blob_prefix
@@ -120,3 +122,119 @@ def get_retained_session_ids(db_session: Session, session_ids: list[UUID]) -> se
         select(ChatSession.id).where(ChatSession.id.in_(session_ids))
     ).all()
     return {*chats, *profiles}
+
+
+def schedule_archive_deletes__no_commit(
+    db_session: Session,
+    file_ids: list[str],
+    delete_after: datetime.datetime,
+    session_id: UUID | None = None,
+) -> None:
+    """Record archives for the cleanup task. A file ID that has a row keeps
+    the earlier time and takes the new `session_id`."""
+    if not file_ids:
+        return
+    stmt = pg_insert(SandboxArchiveCleanup).values(
+        [
+            {"file_id": f, "delete_after": delete_after, "session_id": session_id}
+            for f in set(file_ids)
+        ]
+    )
+    db_session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[SandboxArchiveCleanup.file_id],
+            set_={
+                "delete_after": func.least(
+                    SandboxArchiveCleanup.delete_after, stmt.excluded.delete_after
+                ),
+                # A delete with no session (a user or sandbox delete) wins
+                # over a row that names a session: it must not be reconciled away.
+                "session_id": case(
+                    (
+                        SandboxArchiveCleanup.session_id.is_(None)
+                        | stmt.excluded.session_id.is_(None),
+                        None,
+                    ),
+                    else_=stmt.excluded.session_id,
+                ),
+            },
+        )
+    )
+
+
+def schedule_session_archive_deletes__no_commit(
+    db_session: Session, session_ids: list[UUID]
+) -> None:
+    """Turn the rows that name the sessions (their uploads and superseded
+    archives) into delete requests. Waits for a save that publishes one of
+    them under its row lock. Each row keeps its time: an upload's row is due
+    only after its URL can no longer write."""
+    if not session_ids:
+        return
+    db_session.execute(
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.session_id.in_(session_ids))
+        .values(session_id=None)
+    )
+
+
+def remove_archive_cleanup__no_commit(
+    db_session: Session, file_id: str, session_id: UUID | None = None
+) -> None:
+    """With `session_id`, only an upload row of that session goes: a delete
+    request written since (session_id NULL) stays."""
+    stmt = delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
+    if session_id is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.session_id == session_id)
+    db_session.execute(stmt)
+
+
+def postpone_archive_cleanup__no_commit(
+    db_session: Session,
+    file_id: str,
+    delete_after: datetime.datetime,
+    session_id: UUID | None = None,
+) -> None:
+    """With `session_id`, only a row of that session moves, as in
+    `remove_archive_cleanup__no_commit`."""
+    stmt = (
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.file_id == file_id)
+        .values(delete_after=delete_after)
+    )
+    if session_id is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.session_id == session_id)
+    db_session.execute(stmt)
+
+
+def lock_archive_cleanup__no_commit(
+    db_session: Session,
+    file_id: str,
+    session_id: UUID | None,
+    skip_locked: bool = False,
+    due_at: datetime.datetime | None = None,
+) -> bool:
+    """Lock the archive's row of `session_id` (None: a delete request).
+    False when there is no such row, with `due_at` when the row is not due
+    then, or with `skip_locked` when another transaction holds it."""
+    stmt = select(SandboxArchiveCleanup.file_id).where(
+        SandboxArchiveCleanup.file_id == file_id,
+        SandboxArchiveCleanup.session_id.is_(None)
+        if session_id is None
+        else SandboxArchiveCleanup.session_id == session_id,
+    )
+    if due_at is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.delete_after <= due_at)
+    return db_session.scalar(stmt.with_for_update(skip_locked=skip_locked)) is not None
+
+
+def get_due_archive_cleanups(
+    db_session: Session, now: datetime.datetime, limit: int
+) -> list[tuple[str, UUID | None]]:
+    rows = db_session.execute(
+        select(SandboxArchiveCleanup.file_id, SandboxArchiveCleanup.session_id)
+        .where(SandboxArchiveCleanup.delete_after <= now)
+        .order_by(SandboxArchiveCleanup.delete_after)
+        .limit(limit)
+    ).all()
+    return [(row.file_id, row.session_id) for row in rows]

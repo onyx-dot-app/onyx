@@ -77,6 +77,7 @@ task CHECK_FOR_STAGED_CONNECTOR_FILE_CLEANUP: Beat cleanup of files uploaded for
 task CHECK_TTL_MANAGEMENT_TASK: Beat check that starts a chat retention cleanup chain.
 task PERFORM_TTL_MANAGEMENT_TASK: Deletes one batch of expired chat sessions and chains the next batch.
 task PURGE_EXPIRED_HARNESS_SESSIONS: Deletes sandbox session saves that chat retention no longer keeps.
+task CLEAN_UP_SANDBOX_ARCHIVES: Deletes sandbox session archives whose cleanup time passed and browser profiles past their TTL.
 task EXPORT_QUERY_HISTORY_TASK: User-started CSV export of chat history, too heavy for the API server.
 task EXPORT_QUERY_HISTORY_CLEANUP_TASK: Beat cleanup of finished and failed query history export rows.
 task GENERATE_USAGE_REPORT_TASK: Builds the usage report files, from a user request or the monthly beat entry.
@@ -161,6 +162,7 @@ beat scale-sandbox-fc-node-demand: Sets the KVM node demand replicas every 30 se
 beat {ONYX_CLOUD_CELERY_TASK_PREFIX}_scale-sandbox-fc-node-demand: Sets the KVM node demand replicas every 30 seconds across the cloud.
 beat dispatch-due-scheduled-tasks: Dispatches due scheduled tasks every 30 seconds.
 beat sync-due-marketplaces: Finds GitHub marketplaces whose last sync is a day old, every hour.
+beat clean-up-sandbox-archives: Deletes sandbox session archives whose cleanup time passed and expired browser profiles every 15 minutes.
 beat cleanup-stuck-scheduled-runs: Fails stuck scheduled runs every hour.
 beat scheduled-eval-pipeline: Runs the configured eval datasets weekly.
 beat check-for-memory-dreaming: Consolidates each active user's memory once a day.

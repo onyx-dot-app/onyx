@@ -601,9 +601,13 @@ class HarnessSandbox(abc.ABC):
         view of the chat is open. Never starts the sandbox."""
 
     @abc.abstractmethod
-    def clear_browser_data(self, ref: HarnessSandboxRef) -> None:
+    def clear_browser_data(
+        self, ref: HarnessSandboxRef, older_than: float | None = None
+    ) -> bool:
         """Stop the browser and delete its profile (sign-ins, cookies,
-        storage) and the profile's save. Never starts the sandbox."""
+        storage) and the profile's save. Never starts the sandbox. With
+        `older_than` (epoch seconds), only a profile whose last save is
+        older than it is cleared. Returns whether the profile was cleared."""
 
     # Purge (delete hooks). Each step runs even when an earlier one failed;
     # the call raises at the end if any step failed.

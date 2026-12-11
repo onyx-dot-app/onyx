@@ -583,6 +583,13 @@ class PresignableFileStore(FileStore):
     def _on_presigned_upload_finalized(self, bucket_name: str, object_key: str) -> None:
         """Runs after the file_record row of a presigned upload is committed."""
 
+    def delete_presigned_upload_object(self, file_id: str) -> None:
+        """Delete the object of a presigned upload of `file_id` that has no
+        file record (it was never finalized). Delete the record first."""
+        self._delete_object(
+            self._presign_bucket_name(), self._presign_object_key(file_id)
+        )
+
     def presign_download(
         self,
         file_id: str,

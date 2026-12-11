@@ -639,6 +639,24 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
     assert store.downloads == 1
 
 
+def test_profile_expiry_keeps_a_profile_saved_after_its_age_check(
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    store: FakeArchiveStore,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    # The expiry saw an old save, and a new save committed before the clear.
+    file_id = _saved_profile(tenant_cache, sandbox, node, ref)
+
+    assert not sandbox.clear_browser_data(ref, older_than=time.time() - 60)
+
+    assert store.deleted == []
+    kept = harness_state.get_session_save(tenant_cache, ref.sandbox_id)
+    assert kept is not None and kept.file_id == file_id
+
+
 def test_clear_browser_data_on_an_unregistered_node_drops_its_placement(
     tenant_cache: CacheBackend,
     shared_cache: CacheBackend,

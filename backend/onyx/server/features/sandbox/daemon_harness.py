@@ -517,10 +517,12 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         )
         self.touch(ref)
 
-    def clear_browser_data(self, ref: HarnessSandboxRef) -> None:
+    def clear_browser_data(
+        self, ref: HarnessSandboxRef, older_than: float | None = None
+    ) -> bool:
         """Under the profile's save lock, so no save brings the old profile
-        back, and its setup lock, so no restore or browser start runs on
-        it meanwhile."""
+        back or commits between the age check and the clear, and its setup
+        lock, so no restore or browser start runs on it meanwhile."""
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
         profile_id = ref.sandbox_id
         setup_lock = _session_setup_lock(tenant_cache, ref.sandbox_id, profile_id)
@@ -529,6 +531,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 raise HarnessSandboxError(
                     "The browser profile is being saved. Try again in a minute."
                 )
+            if older_than is not None:
+                save = get_session_save(tenant_cache, profile_id)
+                if save is None or save.file_id is None or save.saved_at >= older_than:
+                    return False
             if not setup_lock.acquire(blocking_timeout=_CLEAR_SETUP_WAIT_SECONDS):
                 raise HarnessSandboxError(
                     "The browser is starting. Try again in a minute."
@@ -539,6 +545,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 if setup_lock.owned():
                     setup_lock.release()
         logger.info("sandbox_fc_browser_data_cleared sandbox=%s", ref.sandbox_id)
+        return True
 
     def _clear_profile(
         self, tenant_cache: CacheBackend, ref: HarnessSandboxRef

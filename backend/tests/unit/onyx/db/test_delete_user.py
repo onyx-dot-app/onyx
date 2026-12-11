@@ -1,6 +1,9 @@
+from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
+
+import pytest
 
 from onyx.db.models import (
     DocumentSet,
@@ -11,6 +14,13 @@ from onyx.db.models import (
     User__UserGroup,
 )
 from onyx.db.users import delete_user_from_db
+
+
+@pytest.fixture(autouse=True)
+def _no_sandbox_archive_cleanup() -> Iterator[None]:
+    """Sandbox archive cleanup has its own tests and needs a real session."""
+    with patch("onyx.db.users.schedule_sandbox_archive_deletes__no_commit"):
+        yield
 
 
 def _mock_user(

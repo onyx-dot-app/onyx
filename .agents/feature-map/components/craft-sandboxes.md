@@ -504,7 +504,10 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   The browser profile (the user's sign-ins) is the session named by the
   sandbox ID (`chrome/` in it): the browser calls restore it like a chat
   session before Chrome starts (and set up the chat's own session, where its
-  downloads go), chat retention keeps it (`get_retained_session_ids`), a stop closes Chrome (`BrowserStop`) before
+  downloads go), chat retention keeps it (`get_retained_session_ids`), the
+  archive cleanup task clears it ("clear browser data") when its last save is
+  older than `SANDBOX_BROWSER_PROFILE_TTL_DAYS` (default 30, 0 = keep;
+  `purge_expired_browser_profiles`), a stop closes Chrome (`BrowserStop`) before
   it saves the sessions so the cookies are written, its save leaves out
   Chrome's caches and locks (`BROWSER_PROFILE_EXCLUDED_NAMES`), a turn end
   never saves it, and a sandbox purge and "clear browser data" delete it.
@@ -520,6 +523,24 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS`, default 300, 0 = off). One
   save per session runs at a time (non-blocking session lock; a stop that
   finds it held keeps the VM).
+- Archive cleanup (`.../firecracker/archive_cleanup.py`, tenant table
+  `sandbox_archive_cleanup`): an upload start adds a row that names its
+  session, due after twice `SESSION_SAVE_MAX_SECONDS`; `save_session` removes
+  it after it writes the save record, and records the superseded archive
+  before that write. Every archive delete (both archive stores) adds a row due
+  now and removes it when the delete succeeds. Clear browser data removes the
+  save record before it deletes the archive. A user delete adds rows for every
+  archive of the sandbox in the transaction that deletes the Sandbox row.
+  `clean_up_sandbox_archives_task` (beat `clean-up-sandbox-archives`, every
+  15 min, `sandbox` queue, not gated; in Lite
+  `backend/onyx/background/periodic_poller.py` runs it on its own thread)
+  deletes the due archives (`delete_presigned_upload_object` for a
+  never-finalized upload) for half of its 600 s budget, and moves a failed
+  row, or the row of an archive that its session's save names, one hour
+  forward. Then it
+  clears browser profiles whose last save is older than the TTL;
+  `clear_browser_data(older_than=...)` checks the age again under the save
+  lock.
 - Purge (`.../firecracker/purge.py`, delete hooks, all after the DB
   commit): a user's chat delete, hard or soft
   (`backend/onyx/server/query_and_chat/chat_backend.py:delete_chat_session_by_id`;
@@ -540,9 +561,18 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`backend/ee/onyx/background/celery/tasks/ttl_management/tasks.py`),
   `purge_expired_harness_sessions_task` runs on the `sandbox` queue (the
   heavy worker has the host agent client certificates). It purges up to
-  100 saved sessions whose chat session is gone.
-  A purge mark makes a save in progress drop its archive instead of
-  committing. Saves are indexed per sandbox in the tenant cache. A session
+  100 saved sessions whose chat session is gone. An archive whose delete
+  fails, or whose background user-delete purge is lost, keeps its cleanup
+  row, so the archive cleanup task deletes it later.
+  A purge mark stops a save in progress before it publishes. The save
+  deletes nothing, so a user delete that rolls back keeps the user's saves,
+  and the cleanup task deletes the upload. A purge marks first, then turns
+  the cleanup rows of its sessions into delete requests under the save's
+  row lock. Each row keeps its time, so an upload is not deleted while its
+  URL can still write. The task locks a row only while it is still due
+  (`backend/onyx/server/features/sandbox/firecracker/archive_cleanup.py`). A sandbox mark holds one
+  owner per purge, and a rolled-back user delete removes only its own.
+  Saves are indexed per sandbox in the tenant cache. A session
   purge also takes the chat's next copy generation, so the chat's
   background file copies stop (`.../sandbox/file_copy_state.py`; the
   Generations rule in `tools/tool_implementations/sandbox/file_copies.py`).
@@ -629,7 +659,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.
-- [[background-jobs]]: the harness session purge task on the `sandbox` queue.
+- [[background-jobs]]: the harness session purge task and the archive cleanup
+  task on the `sandbox` queue.
 - [[multi-tenancy]]: tenant labels on resources and tenant keys in paths and
   locks.
 - [[skills]]: the skill files that `load_skill` installs into a chat VM.
@@ -672,4 +703,6 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `backend/tests/unit/onyx/server/features/craft/sandbox/` (the image's
   firewall, guest-side sidecar daemon and Compose overlay).
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.
+- Archive cleanup and profile TTL:
+  `backend/tests/external_dependency_unit/craft/test_sandbox_archive_cleanup.py`.
 - No test catches [[#pods-watch-rbac]] against a real cluster.

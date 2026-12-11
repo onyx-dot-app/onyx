@@ -14,9 +14,13 @@ from uuid import UUID, uuid4
 import grpc
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import SandboxArchiveCleanup
 from onyx.microvm import placement, registry
 from onyx.microvm.configs import SANDBOX_FC_IDLE_TIMEOUT_SECONDS
 from onyx.microvm.daemon_client import (
@@ -40,8 +44,12 @@ from onyx.microvm.registry import (
 )
 from onyx.server.features.sandbox import daemon_harness, harness_factory
 from onyx.server.features.sandbox.firecracker import (
+    archive_cleanup,
     harness_state,
     session_saves,
+)
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    schedule_archive_deletes,
 )
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
@@ -70,6 +78,8 @@ from tests.external_dependency_unit.microvm.fake_agent import (
     RunningFakeAgent,
 )
 
+FAKE_STORE_URL = "https://store.test/"
+
 
 class FakeArchiveStore(SessionArchiveStore):
     """Object storage in the fake agent's presigned "objects"."""
@@ -85,7 +95,13 @@ class FakeArchiveStore(SessionArchiveStore):
         self.download_tenants: list[str | None] = []
         self.on_presign: Callable[[], None] | None = None
 
-    def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
+    def presign_upload(
+        self,
+        *,
+        size: int,
+        sha256: str,
+        session_id: UUID,
+    ) -> tuple[str, PresignedRequest]:
         self.presign_tenants.append(CURRENT_TENANT_ID_CONTEXTVAR.get())
         time.sleep(self.presign_delay_seconds)
         if self.on_presign is not None:
@@ -94,7 +110,12 @@ class FakeArchiveStore(SessionArchiveStore):
             self.fail_next_presign = False
             raise RuntimeError("presign failed")
         pending_id = uuid4().hex
-        url = f"https://store.test/{uuid4().hex}"
+        url = f"{FAKE_STORE_URL}{uuid4().hex}"
+        schedule_archive_deletes(
+            [url],
+            delay_seconds=session_saves.UPLOAD_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
+        )
         self.pending[pending_id] = (url, size, sha256)
         return pending_id, PresignedRequest(
             url=SecretStr(url), method="PUT", headers={"Content-Length": str(size)}
@@ -131,8 +152,16 @@ def node(add_node: AddNode) -> RunningFakeAgent:
 
 
 @pytest.fixture
-def store(node: RunningFakeAgent) -> FakeArchiveStore:
-    return FakeArchiveStore(node)
+def store(node: RunningFakeAgent) -> Generator[FakeArchiveStore, None, None]:
+    yield FakeArchiveStore(node)
+    # The fake's deletes leave the cleanup rows that name its objects.
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            delete(SandboxArchiveCleanup).where(
+                SandboxArchiveCleanup.file_id.startswith(FAKE_STORE_URL)
+            )
+        )
+        db_session.commit()
 
 
 @pytest.fixture
@@ -259,6 +288,40 @@ def test_sleep_saves_the_session_and_the_next_use_restores_it(
     sandbox.read_file(ref, "out/report.md", max_bytes=100)
     collect_exec_result(sandbox.exec_command(ref, "echo hi"))
     assert store.downloads == 1
+
+
+def test_a_failed_upload_row_removal_still_finishes_the_save(
+    tenant_cache: CacheBackend,
+    make_sandbox: MakeSandbox,
+    store: FakeArchiveStore,
+    ref: HarnessSandboxRef,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The superseded archive is recorded for the cleanup task before the
+    new save replaces the record that names it, and a failure to drop the
+    upload's row does not skip its delete."""
+    sandbox = make_sandbox()
+    sandbox.write_file(ref, "src/a.txt", b"one")
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
+    first = harness_state.get_session_save(tenant_cache, ref.session_id)
+    assert first is not None and first.file_id is not None
+
+    def fail(
+        _db_session: Session, _file_id: str, _session_id: UUID | None = None
+    ) -> None:
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(archive_cleanup, "remove_archive_cleanup__no_commit", fail)
+    sandbox = make_sandbox()
+    sandbox.write_file(ref, "src/a.txt", b"two")
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
+
+    second = harness_state.get_session_save(tenant_cache, ref.session_id)
+    assert second is not None and second.file_id != first.file_id
+    assert first.file_id in store.deleted
+    with get_session_with_current_tenant() as db_session:
+        row = db_session.get(SandboxArchiveCleanup, second.file_id)
+        assert row is not None and row.session_id == ref.session_id
 
 
 def test_a_save_stores_its_data_key_wrapped_and_restores_with_it(
@@ -931,8 +994,12 @@ def test_a_save_that_ends_after_a_purge_keeps_no_archive(
     # The purged session needs no save, so the stop goes on.
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
     assert harness_state.get_session_save(tenant_cache, ref.session_id) is None
-    assert node.agent.objects == {}
     assert first.file_id in store.deleted
+    # The save deletes nothing; the cleanup task deletes the upload.
+    (upload,) = node.agent.objects
+    with get_session_with_current_tenant() as db_session:
+        row = db_session.get(SandboxArchiveCleanup, upload)
+        assert row is not None and row.session_id == ref.session_id
     assert (
         harness_state.get_ids(
             tenant_cache, harness_state.SAVED_SESSIONS_PREFIX, ref.sandbox_id

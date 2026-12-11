@@ -326,6 +326,15 @@ SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT = os.environ.get(
 # pools ignore time limits.
 SANDBOX_CLEANUP_DEADLINE_SECONDS = 6000
 
+# Days a saved browser profile (the user's sign-ins) is kept after its last
+# save. 0 keeps it until the user or the sandbox is deleted.
+SANDBOX_BROWSER_PROFILE_TTL_DAYS = _env_number(
+    "SANDBOX_BROWSER_PROFILE_TTL_DAYS",
+    os.environ.get("SANDBOX_BROWSER_PROFILE_TTL_DAYS"),
+    30,
+    int,
+)
+
 # How long a queued scheduled-task run may wait. Celery expires the message
 # and the stuck-QUEUED sweepers use the same value. A burst of fires at one
 # time drains through the worker pool instead of failing.
