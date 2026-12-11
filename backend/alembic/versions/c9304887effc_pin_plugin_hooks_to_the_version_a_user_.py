@@ -55,6 +55,12 @@ def upgrade() -> None:
     )
 
 
-def downgrade() -> None:
+def _drop_column() -> None:
     op.drop_constraint(FK_NAME, "user_plugin_preference", type_="foreignkey")
     op.drop_column("user_plugin_preference", "enabled_version_id")
+
+
+def downgrade() -> None:
+    with_bounded_lock_wait(
+        op.get_bind(), _drop_column, "drop user_plugin_preference.enabled_version_id"
+    )
