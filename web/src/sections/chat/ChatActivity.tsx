@@ -30,7 +30,11 @@ import {
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { useKeptPageShown } from "@opal/navigation";
 import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
-import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  useChatGoal,
+  useChatSubagents,
+  usePublishedFiles,
+} from "@/lib/chat/hooks";
 import {
   SubagentLinksContext,
   useSubagentNavigation,
@@ -40,7 +44,9 @@ import {
   useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
-import type { PublishedFile } from "@/app/app/services/streamingModels";
+import ChecklistSteps from "@/sections/chat/ChecklistSteps";
+import { latestChecklist } from "@onyx-ai/shared/utils";
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import {
   artifactKey,
   filesSharingALabel,
@@ -195,9 +201,8 @@ interface ChatActivityProps {
   // Lists the published files, each of which opens in the chat's output
   // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
+  incognito?: boolean;
 }
-
-const NO_FILES: PublishedFile[] = [];
 
 /**
  * The chat's activity card, toggled from its header: what waits for the user,
@@ -213,29 +218,44 @@ const NO_FILES: PublishedFile[] = [];
 export default function ChatActivity({
   sessionId,
   showFiles = true,
+  incognito: privateMode = false,
 }: ChatActivityProps) {
   const t = useTranslations("chat.activity");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
   const tree = useCurrentMessageTree();
+  const privateSession = useChatSessionStore(
+    (store) => store.sessions.get(sessionId)?.incognito ?? false
+  );
+  const incognito = privateMode || privateSession;
+  const ownerSession = incognito ? null : sessionId;
+  const { goal, controlGoal, saving } = useChatGoal(ownerSession);
+  const branch = useMemo(
+    () => (tree ? getLatestMessageChain(tree) : []),
+    [tree]
+  );
+  const checklist = useMemo(
+    () => latestChecklist(branch.at(-1), goal),
+    [branch, goal]
+  );
   // Requests that this client already decided or answered leave at once, as
   // their cards do, before the server's resolution arrives
   const localStatuses = useToolRequestUi((state) => state.localStatuses);
   const localAnswers = useToolRequestUi((state) => state.localAnswers);
   const waiting = useMemo(
     () =>
-      (tree ? readWaitingToolRequests(tree) : []).filter((item) =>
-        item.kind === "approval"
-          ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
-            "pending"
-          : (localAnswers.get(item.request.question_request_id)?.kind ??
-              "pending") === "pending"
+      (tree && !incognito ? readWaitingToolRequests(tree, branch) : []).filter(
+        (item) =>
+          item.kind === "approval"
+            ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
+              "pending"
+            : (localAnswers.get(item.request.question_request_id)?.kind ??
+                "pending") === "pending"
       ),
-    [tree, localStatuses, localAnswers]
+    [tree, branch, incognito, localStatuses, localAnswers]
   );
-  const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
-  const publishedFiles = usePublishedFiles("current");
-  const files = showFiles ? publishedFiles : NO_FILES;
+  const { agents, loaded, stopAgent } = useChatSubagents(ownerSession);
+  const files = usePublishedFiles(showFiles && !incognito ? "current" : null);
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
@@ -267,9 +287,6 @@ export default function ChatActivity({
   // The chat's use of the user's Chrome; a turn binds Chrome as it starts,
   // so the card reads it again while a reply runs
   // An incognito chat cannot use Chrome
-  const incognito = useChatSessionStore(
-    (store) => store.sessions.get(sessionId)?.incognito ?? false
-  );
   const chromeAvailable =
     (useSettings().chrome_browser_available ?? false) && !incognito;
   const replying = useCurrentChatState() !== "input";
@@ -322,6 +339,8 @@ export default function ChatActivity({
 
   if (
     waiting.length === 0 &&
+    !goal &&
+    checklist.length === 0 &&
     agents.length === 0 &&
     files.length === 0 &&
     !chromeShown
@@ -333,8 +352,23 @@ export default function ChatActivity({
   return (
     <>
       <Button
-        icon={SvgActivity}
-        prominence="tertiary"
+        icon={
+          waiting.length > 0 || goal?.status === "blocked"
+            ? SvgAlertCircle
+            : SvgActivity
+        }
+        aria-description={
+          waiting.length > 0
+            ? t("needsYou.title")
+            : goal
+              ? t("goal.title", { status: t(`goal.${goal.status}`) })
+              : undefined
+        }
+        prominence={
+          goal?.status === "active" || waiting.length > 0
+            ? "secondary"
+            : "tertiary"
+        }
         tooltip={t("trigger.label")}
         aria-label={t("trigger.label")}
         aria-expanded={open}
@@ -401,6 +435,80 @@ export default function ChatActivity({
                     )
                   )}
                 </Section>
+              )}
+              {goal && (
+                <Section gap={0.5} alignItems="stretch" height="auto">
+                  <Text as="p" font="secondary-action" color="text-03">
+                    {t("goal.title", { status: t(`goal.${goal.status}`) })}
+                  </Text>
+                  <Text as="p">{goal.objective}</Text>
+                  <details>
+                    <summary className="cursor-pointer">
+                      {t("goal.details")}
+                    </summary>
+                    {goal.reason && <Text as="p">{goal.reason}</Text>}
+                    {goal.evidence.map((entry, index) => (
+                      <Text as="p" key={index}>
+                        {entry}
+                      </Text>
+                    ))}
+                    <Text as="p" color="text-03" font="secondary-body">
+                      {t("goal.usage", {
+                        used: goal.tokens_used,
+                        budget: goal.token_budget,
+                      })}
+                    </Text>
+                  </details>
+                  <Section
+                    flexDirection="row"
+                    height="auto"
+                    justifyContent="start"
+                    gap={0.25}
+                  >
+                    {goal.status === "active" && (
+                      <Button
+                        size="sm"
+                        prominence="secondary"
+                        disabled={saving}
+                        onClick={() => void controlGoal("pause")}
+                      >
+                        {t("goal.pause")}
+                      </Button>
+                    )}
+                    {(goal.status === "paused" || goal.status === "blocked") &&
+                      goal.tokens_used < goal.token_budget && (
+                        <Button
+                          size="sm"
+                          prominence="secondary"
+                          disabled={saving}
+                          onClick={() => void controlGoal("resume")}
+                        >
+                          {t("goal.resume")}
+                        </Button>
+                      )}
+                    <Button
+                      size="sm"
+                      prominence="tertiary"
+                      disabled={saving}
+                      onClick={() => void controlGoal("clear")}
+                    >
+                      {t("goal.clear")}
+                    </Button>
+                  </Section>
+                </Section>
+              )}
+              {checklist.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer">
+                    {t("checklist.progress", {
+                      completed: checklist.filter(
+                        (step) => step.status === "completed"
+                      ).length,
+                      total: checklist.length,
+                    })}
+                  </summary>
+                  <ChecklistSteps steps={checklist} />
+                </details>
               )}
               {agents.length > 0 && (
                 <Section gap={0.5} alignItems="stretch" height="auto">

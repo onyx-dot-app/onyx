@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable, Generator, Sequence
 from io import BytesIO
 from pathlib import Path
+from typing import Literal
 from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
@@ -51,6 +52,8 @@ from onyx.cache.factory import get_cache_backend
 from onyx.chat import run_store
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES
+from onyx.chat.goal_control import commit_goal_control
+from onyx.chat.goal_models import GoalRunSettings
 from onyx.chat.history_store import get_chat_history_store
 from onyx.chat.models import (
     ChatBranch,
@@ -77,6 +80,7 @@ from onyx.db.chat_checkpoint import (
     claim_checkpoint__no_commit,
     release_checkpoint_claim__no_commit,
 )
+from onyx.db.chat_goal import control_goal, create_goal
 from onyx.db.chat_inputs import (
     agent_result_states,
     lock_agent,
@@ -124,11 +128,12 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.session_loading import (
     translate_assistant_message_to_packets,
 )
 from onyx.tools.interface import Tool
-from onyx.tools.models import ChatFile, FileReadResult, ToolContext
+from onyx.tools.models import ChatFile, FileReadResult, ToolContext, ToolOptions
 from onyx.tools.tool_implementations.subagents.models import (
     ChatConfiguration,
 )
@@ -3348,6 +3353,94 @@ def test_a_stopped_sender_cannot_queue_agent_work(
     finally:
         owner.cache.delete(f"chat_response_stop:{branch[1]}")
         assert coordinator.close(timeout=30)
+
+
+@pytest.mark.parametrize("action", ["pause", "clear"])
+def test_stopped_goal_keeps_the_user_root_and_rejects_further_delegation(
+    action: Literal["pause", "clear"],
+    make_test_user: MakeTestUser,
+    branch: tuple[UUID, int],
+    db_session: Session,
+    user_message: UserMessage,
+) -> None:
+    chat_id, root_id = branch
+    db_session.get_one(ChatSession, chat_id).user_id = make_test_user(
+        "goal-delegation"
+    ).id
+    goal = create_goal(
+        db_session,
+        chat_id,
+        root_id,
+        "Collect evidence",
+        settings=GoalRunSettings(model=LLMOverride(), tool_options=ToolOptions()),
+    )
+    db_session.commit()
+    ready = threading.Event()
+    proceed = threading.Event()
+
+    def root_reply(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        results = [m for m in request.messages if isinstance(m, ToolResultMessage)]
+        if not results:
+            return calls(spawn_call("initial", "worker", "Gather evidence"))
+        if results[-1].tool_call_id == "initial":
+            ready.set()
+            assert proceed.wait(10)
+            return calls(
+                spawn_call("late", "late", "Do more"),
+                *(
+                    ToolCall(
+                        id=delivery,
+                        name="send_message",
+                        arguments={
+                            "target": "/root/worker",
+                            "delivery": delivery,
+                            "message": "More evidence",
+                        },
+                    )
+                    for delivery in ("send", "queue")
+                ),
+            )
+        return text("Root finished")
+
+    shape = AGENT_SHAPES[ToolFamily.OPENAI]
+    root = fake_agent(
+        root_reply,
+        agent_id=str(chat_id),
+        tools=[
+            SpawnAgentTool(
+                lambda: fake_agent(lambda *_: text("Done")), shape, max_steps=1
+            ).bind(ToolContext),
+            SendMessageTool(shape, max_steps=1).bind(ToolContext),
+        ],
+    )
+    store = unpolled_store(branch)
+    coordinator = AgentCoordinator()
+    view = store.bind(coordinator, build_agent=never_restore("No restore expected"))
+    try:
+        run = root.start(messages=[user_message], max_steps=3, coordinator=view)
+        assert ready.wait(10)
+        worker = next(
+            agent for agent in store.list_agents() if agent.path == "/root/worker"
+        )
+        assert worker.latest_run_id is not None
+        coordinator.completion(worker.latest_run_id).result(timeout=10)
+        stopped = control_goal(
+            db_session, chat_id, root_id, goal.id, goal.revision, action
+        )
+        commit_goal_control(db_session, stopped)
+        proceed.set()
+        assert run.result(timeout=10).output.text == "Root finished"
+        for tool_id in ("late", "send", "queue"):
+            result = run.snapshot().steps[1].tools[tool_id].result
+            assert result is not None and result.is_error
+            assert "goal" in result.text
+        assert pending_agent_messages(db_session, worker.id) == 0
+        assert all(agent.path != "/root/late" for agent in store.list_agents())
+    finally:
+        proceed.set()
+        assert coordinator.close(timeout=10)
 
 
 def test_inbox_work_waits_while_the_branch_runs_the_agent_cap(

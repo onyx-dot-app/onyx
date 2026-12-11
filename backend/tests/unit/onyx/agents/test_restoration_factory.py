@@ -427,7 +427,7 @@ _AGENT_TOOLS = [
             _CODE_MODE_ECHO,
         ),
         # The echo tool ranks as an integration, after the agent tools.
-        (False, [*_AGENT_TOOLS, EchoTool().name], EchoTool().name),
+        (False, [*_AGENT_TOOLS, "update_plan", EchoTool().name], EchoTool().name),
     ],
 )
 def test_restored_chat_keeps_the_saved_code_mode(
@@ -625,7 +625,7 @@ def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
     run_agent(rebuilt, max_steps=3, messages=[UserMessage(content="Go")])
 
     names, _, _ = _offered(llm)
-    assert names == ["skills_list", "skills_read", EchoTool().name]
+    assert names == ["skills_list", "skills_read", "update_plan", EchoTool().name]
 
 
 def test_code_mode_offers_the_skill_tools_as_program_functions(

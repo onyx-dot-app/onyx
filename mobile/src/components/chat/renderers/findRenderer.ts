@@ -6,6 +6,8 @@
 // sits last and matches section_end/error, which in web are already claimed by whichever tool group
 // they close — delete the intervening predicates and reasoning inherits every closed tool group,
 // painting a search or image step as a bogus "Thinking" body. Adding a renderer swaps one `null`.
+import { isFailedCustomToolDelta } from "@onyx-ai/shared/utils";
+import { FailedToolRenderer } from "./FailedToolRenderer";
 import {
   CODE_INTERPRETER_TOOL_TYPES,
   Packet,
@@ -101,6 +103,9 @@ export function findRenderer(packets: Packet[]): DispatchRenderer | null {
   }
   if (packets.some(isFileReaderToolPacket)) {
     return null; // PR 9x: file reader
+  }
+  if (packets.some(({ obj }) => isFailedCustomToolDelta(obj))) {
+    return FailedToolRenderer;
   }
   if (packets.some(isCustomToolPacket)) {
     return null; // PR 9x: custom tool

@@ -11843,6 +11843,10 @@
         "attachFilesButton": {
           "tooltip": "파일 첨부"
         },
+        "goalButton": {
+          "label": "목표 시작",
+          "prefix": "이 목표를 달성할 때까지 계속 작업하세요:"
+        },
         "deepResearchButton": {
           "disabledTooltip": "다중 모델 모드에서는 Deep Research를 사용할 수 없습니다",
           "incognitoTooltip": "시크릿 모드에서는 Deep Research를 사용할 수 없습니다",
@@ -13709,6 +13713,29 @@
     "activity": {
       "trigger": {
         "label": "활동"
+      },
+      "goal": {
+        "details": "목표 세부 정보",
+        "title": "목표 · {status}",
+        "active": "진행 중",
+        "paused": "일시 중지됨",
+        "blocked": "차단됨",
+        "budget_limited": "작업 한도 도달",
+        "complete": "완료",
+        "cleared": "해제됨",
+        "usage": "토큰 {budget, number}개 중 {used, number}개 사용",
+        "pause": "일시 중지",
+        "resume": "재개",
+        "clear": "목표 해제",
+        "failed": "목표를 업데이트할 수 없습니다."
+      },
+      "checklist": {
+        "progress": "체크리스트 · {total}개 중 {completed}개 완료",
+        "title": "체크리스트",
+        "pending": "대기 중",
+        "in_progress": "진행 중",
+        "completed": "완료",
+        "step": "{step} · {status}"
       },
       "needsYou": {
         "title": "확인 필요",

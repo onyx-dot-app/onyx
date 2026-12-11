@@ -23,6 +23,7 @@ from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.presentation import project_response
 from onyx.chat.prompt_utils import build_system_prompt, calculate_reserved_tokens
 from onyx.chat.renderer import tool_renderer
+from onyx.chat.tool_results import latest_checklist
 from onyx.configs.chat_configs import MAX_LLM_CYCLES
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.models import StoredToolResult
@@ -996,6 +997,80 @@ def test_code_mode_names_preferred_tools_without_changing_definitions(
     assert f"selected these operations for this request: {operation}." in str(request)
 
 
+@pytest.mark.parametrize("family", [ToolFamily.OPENAI, ToolFamily.CLAUDE])
+def test_root_finds_and_updates_checklist_inside_code_mode(
+    family: ToolFamily, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A busy cell has only the minimum text preview left for each additional call.
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.code_mode.cells.MAX_SAVED_EXECUTION_CHARS", 0
+    )
+    steps = [{"step": f"{i} " + "確認" * 110, "status": "pending"} for i in range(10)]
+    shape = CODE_MODE_SHAPES[family]
+    code = (
+        f'print(await {shape.search_name}(query="update_plan"))\n'
+        f"await tools.update_plan(plan={steps!r})"
+    )
+    llm = ScriptedLLM(
+        [
+            Delta(
+                tool_calls=[
+                    ChatCompletionDeltaToolCall(
+                        index=0,
+                        id="progress",
+                        function=ResponseFunctionCall(
+                            name=shape.run_name, arguments=json.dumps({"code": code})
+                        ),
+                    )
+                ]
+            ),
+            Delta(content="Done."),
+        ],
+        family=family,
+    )
+    feature = ChatFeature(
+        messages=[],
+        tools=[],
+        code_mode=True,
+        custom_agent_prompt=None,
+        base_system_prompt="",
+        context_files=_context_files(),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+    )
+    agent = feature.agent(AgentState())
+    run_agent(agent, messages=[UserMessage(content="Track the review")], max_steps=2)
+    assert "update_plan" not in _offered(llm.requests[0])
+    [result] = [m for m in agent.state.messages if isinstance(m, ToolResultMessage)]
+    assert isinstance(result.details, CodeModeExecutionResult)
+    assert "update_plan" in result.details.stdout
+    assert feature.checklist is not None
+    assert feature.checklist.model_dump()["plan"] == steps
+    [call] = [c for c in result.details.all_calls() if c.tool_name == "update_plan"]
+    assert len(call.content) < len(feature.checklist.model_dump_json())
+    restored = CodeModeExecutionResult.model_validate_json(
+        result.details.model_dump_json()
+    )
+    [saved] = [c for c in restored.all_calls() if c.tool_name == "update_plan"]
+    assert latest_checklist([saved.as_result()]) == feature.checklist
+
+    # A new turn receives the saved branch history even when compaction hides
+    # its older tool exchanges from the next model request.
+    fresh_root = ChatFeature(
+        messages=[result.model_copy(update={"details": restored})],
+        tools=[],
+        code_mode=True,
+        custom_agent_prompt=None,
+        base_system_prompt="",
+        context_files=_context_files(),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+    )
+    assert fresh_root.checklist == feature.checklist
+
+
 def test_code_mode_keeps_identical_tool_definitions_on_the_final_step() -> None:
     program = Delta(
         tool_calls=[
@@ -1271,13 +1346,16 @@ def _not_offered(name: str, use: str) -> str:
             "poll",
             _not_offered("poll", "Wait on a running cell with `wait`."),
         ),
-        # The search exists only with deferred functions.
+        # Root chats always have the deferred checklist.
         (
             ToolFamily.OPENAI,
             True,
             [EchoTool()],
             "search_tools",
-            "Tool search_tools is unavailable for this step.",
+            _not_offered(
+                "search_tools",
+                "Call `await tool_search(...)` in `execute_code` programs.",
+            ),
         ),
         (
             ToolFamily.OPENAI,

@@ -44,6 +44,8 @@ class ToolRank(IntEnum):
     INTERRUPT_AGENT = auto()
     SEND_MESSAGE = auto()
     WAIT_AGENT = auto()
+    GOALS = auto()
+    CHECKLIST = auto()
     QUESTION = auto()
     SCHEDULED_TASKS = auto()
     INTEGRATION = auto()

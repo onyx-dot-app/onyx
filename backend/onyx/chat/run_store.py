@@ -167,7 +167,10 @@ from onyx.tools.tool_implementations.subagents.shapes import (
 )
 from onyx.tools.tool_name import can_ask_to_connect
 from onyx.utils.logger import setup_logger
-from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+from shared_configs.contextvars import (
+    CURRENT_TENANT_ID_CONTEXTVAR,
+    get_current_tenant_id,
+)
 
 logger = setup_logger()
 LEASE_CACHE_TIMEOUT_S = 1.0
@@ -351,6 +354,27 @@ def stop_response(
         cancelled=True,
         failure=cancellation_failure(reason),
     )
+
+
+def commit_stopping_responses(
+    db_session: Session, stopped: list[int], *, reason: CancelReason = "user"
+) -> None:
+    if not stopped:
+        db_session.commit()
+        return
+    cache = get_cache_backend()
+    close_pending_approval_requests__no_commit(
+        db_session,
+        ApprovalDecision.REJECTED if reason == "user" else ApprovalDecision.EXPIRED,
+        ApprovalDecidedVia.USER if reason == "user" else None,
+        chat_message_ids=stopped,
+    )
+    # Spawns check Stop after taking the chat lock.
+    for response_id in stopped:
+        request_response_stop(cache, response_id, reason)
+    db_session.commit()
+    for response_id in stopped:
+        stop_response(cache, get_current_tenant_id(), response_id, reason)
 
 
 def agent_result_message(
@@ -1171,13 +1195,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 logger.exception("Could not undo a reserved response")
             raise
 
-    def _lock_background_capacity(self, session: Session) -> bool:
-        """Lock the chat; return whether its branch can run another background agent.
-
-        The chat lock comes before response locks, as on the input paths, and
-        orders concurrent starts around the count.
-        """
-        lock_agent(session, str(self.chat_session_id))
+    def _has_background_capacity(self, session: Session) -> bool:
+        """Check the branch's background capacity while the caller holds the chat lock."""
         # A later turn can extend the branch and start agents before this store
         # polls, so the count reads the branch under the lock.
         self._follow_selected_branch(
@@ -1211,7 +1230,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             ):
                 raise ValueError("Child run has no parent invocation")
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                if not self._lock_background_capacity(session):
+                lock_agent(session, str(self.chat_session_id))
+                if not self._has_background_capacity(session):
                     # The work stays in the inbox; a later scan starts it.
                     raise _MessageChanged("The chat runs its maximum of agents")
                 # Runs that agents start count against the chat owner's limits.
@@ -1270,7 +1290,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         with _ownership_lock(self.cache, parent_response_id):
             self._require_owner(parent)
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                if delivers_result and not self._lock_background_capacity(session):
+                lock_agent(session, str(self.chat_session_id))
+                if delivers_result and not self._has_background_capacity(session):
                     raise ValueError(
                         f"{MAX_RUNNING_AGENTS} agents are already running in "
                         "this chat. Wait for one to finish, or interrupt one, "

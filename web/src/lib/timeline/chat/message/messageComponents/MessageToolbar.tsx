@@ -21,8 +21,15 @@ import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import { documentIcon } from "@/refresh-components/WebResultIcon";
 import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
-import { Button, CopyButton, SelectButton } from "@opal/components";
-import { SvgRefreshCw, SvgThumbsDown, SvgThumbsUp } from "@opal/icons";
+import type { ChecklistStep } from "@onyx-ai/shared/contracts";
+import ChecklistSteps from "@/sections/chat/ChecklistSteps";
+import { Button, CopyButton, Popover, SelectButton } from "@opal/components";
+import {
+  SvgListCheck,
+  SvgRefreshCw,
+  SvgThumbsDown,
+  SvgThumbsUp,
+} from "@opal/icons";
 import { LlmManager } from "@/lib/hooks";
 import { RegenerationFactory } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import useFeedbackController from "@/hooks/useFeedbackController";
@@ -100,6 +107,7 @@ const SourcesButton = React.memo(function SourcesButton({
 });
 
 export interface MessageToolbarProps {
+  checklist: ChecklistStep[] | null;
   nodeId: number;
   messageId?: number;
 
@@ -128,6 +136,7 @@ export interface MessageToolbarProps {
 }
 
 export default function MessageToolbar({
+  checklist,
   nodeId,
   messageId,
   includeMessageSwitcher,
@@ -148,6 +157,7 @@ export default function MessageToolbar({
   documentMap,
 }: MessageToolbarProps) {
   const t = useTranslations("chat.messages");
+  const checklistTitle = useTranslations("chat.activity.checklist")("title");
   // The message's own model. chatState carries the globally selected model,
   // so per-response attribution must come from the message node itself.
   const messageTree = useCurrentMessageTree();
@@ -267,6 +277,29 @@ export default function MessageToolbar({
             </div>
           )}
 
+          {checklist && checklist.length > 0 && (
+            <Popover>
+              <Popover.Trigger asChild>
+                <Button
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgListCheck}
+                  aria-label={checklistTitle}
+                  tooltip={checklistTitle}
+                />
+              </Popover.Trigger>
+              <Popover.Content
+                align="start"
+                width={70}
+                padding={1}
+                aria-label={checklistTitle}
+              >
+                <div className="min-h-0 overflow-y-auto">
+                  <ChecklistSteps steps={checklist} />
+                </div>
+              </Popover.Content>
+            </Popover>
+          )}
           <CopyButton
             getCopyContent={getCopyContent}
             size="sm"

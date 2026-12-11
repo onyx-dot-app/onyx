@@ -334,6 +334,7 @@ def _summarize_from_step_request(
     generation_context: GenerationContext,
     token_counter: Callable[[str], int],
     deadline: float,
+    on_usage: Callable[[int], None] | None = None,
 ) -> str:
     """Ask for the summary with the cacheable prefix of the step's request
     and one instruction message, so the provider reads the cached prefix.
@@ -430,6 +431,8 @@ def _summarize_from_step_request(
             "Cached-prefix summary failed; summarizing in batches", exc_info=True
         )
         return ""
+    if on_usage and response.usage is not None:
+        on_usage(response.usage.total_tokens)
     if response.usage is not None and response.usage.prompt_tokens:
         logger.info(
             "Cached-prefix summary read %d of %d prompt tokens from the cache (ratio %.2f)",
@@ -461,6 +464,7 @@ def _summarize_in_batches(
     generation_context: GenerationContext,
     token_counter: Callable[[str], int],
     deadline: float,
+    on_usage: Callable[[int], None] | None = None,
 ) -> str:
     """Fold transcript batches of `messages` into `summary` with requests that
     share no prefix with the agent's requests."""
@@ -511,6 +515,8 @@ def _summarize_in_batches(
                 }
             ),
         )
+        if on_usage and response.usage is not None:
+            on_usage(response.usage.total_tokens)
         summary = _summary_text(response)
         if not summary:
             raise ContextLimitError("The model did not produce a usable summary")
@@ -620,6 +626,7 @@ def compact_history(
     input_start: int | None = None,
     step_request: GenerationRequest | None = None,
     batch_fallback: bool = True,
+    on_usage: Callable[[int], None] | None = None,
 ) -> CompactionCheckpoint:
     """Summarize history through the selected cutoff.
 
@@ -659,6 +666,7 @@ def compact_history(
             generation_context,
             token_counter,
             deadline,
+            on_usage,
         )
         if step_request is not None
         else "",
@@ -681,6 +689,7 @@ def compact_history(
             generation_context,
             token_counter,
             deadline,
+            on_usage,
         ),
         covered_through_message_id=cutoff_message_id,
     )

@@ -10,6 +10,7 @@ import { useAgents } from "@/api/chat/agents";
 import { useProjectDetails } from "@/api/chat/projects";
 import { useChatSessions } from "@/api/chat/sessions";
 import { ChatEmptyState } from "@/components/chat/ChatEmptyState";
+import { ChatActivity } from "@/components/chat/ChatActivity";
 import { ChatScreen } from "@/components/chat/ChatScreen";
 import { UNNAMED_CHAT } from "@/components/chat/ChatSessionList";
 import { InputBar } from "@/components/chat/InputBar";
@@ -195,7 +196,21 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
 
   return (
     <ComposerToolsProvider value={composerTools}>
-      <ChatScreen title={title} input={composer} below={below}>
+      <ChatScreen
+        title={title}
+        input={composer}
+        below={below}
+        activity={
+          sessionId && (
+            <ChatActivity
+              key={sessionId}
+              sessionId={sessionId}
+              messages={messages}
+              replying={chatState !== "input"}
+            />
+          )
+        }
+      >
         {isProject ? (
           <Animated.View
             key="project-context"

@@ -74,7 +74,7 @@ from onyx.chat.stream_buffer import (
     read_stream_chunks,
 )
 from onyx.configs.constants import MessageType
-from onyx.db.chat import set_preferred_response
+from onyx.db.chat import set_preferred_response__no_commit
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.models import ChatMessage, ChatSession, User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -246,7 +246,7 @@ class TestSetPreferredResponseValidation:
         db.get.return_value = None
 
         with pytest.raises(ValueError, match="not found"):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=999, preferred_assistant_message_id=1
             )
 
@@ -259,7 +259,7 @@ class TestSetPreferredResponseValidation:
         db.get.return_value = user_msg
 
         with pytest.raises(ValueError, match="not a user message"):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=1, preferred_assistant_message_id=2
             )
 
@@ -275,7 +275,7 @@ class TestSetPreferredResponseValidation:
         db.get.side_effect = [user_msg, None]
 
         with pytest.raises(ValueError, match="not found"):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=1, preferred_assistant_message_id=2
             )
 
@@ -314,7 +314,7 @@ class TestSetPreferredResponseValidation:
         db.get.side_effect = [user_msg, candidate]
 
         with pytest.raises(ValueError, match=error):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=1, preferred_assistant_message_id=2
             )
 
@@ -342,11 +342,13 @@ class TestSetPreferredResponseValidation:
         )
         db.get.side_effect = [user_msg, assistant_msg]
 
-        set_preferred_response(db, user_message_id=1, preferred_assistant_message_id=2)
+        set_preferred_response__no_commit(
+            db, user_message_id=1, preferred_assistant_message_id=2
+        )
 
         assert user_msg.preferred_response_id == 2
         assert user_msg.latest_child_message_id == 2
-        db.commit.assert_called_once_with()
+        db.commit.assert_not_called()
 
 
 class TestLLMOverrideDisplayName:
@@ -375,6 +377,9 @@ class TestLLMOverrideDisplayName:
 def _make_setup(n_models: int = 1) -> MagicMock:
     """Chat setup with concrete values required by response preparation."""
     setup = MagicMock()
+    setup.goal_run_settings = None
+    setup.goal_checklist = None
+    setup.automatic_goal_id = None
     setup.responses = []
     for index in range(n_models):
         llm = MagicMock(spec=LLM)

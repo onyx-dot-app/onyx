@@ -50,6 +50,8 @@ from onyx.chat.file_preview import (
     read_stored_chat_file_preview,
 )
 from onyx.chat.files import chat_session_stored_file_ids
+from onyx.chat.goal_control import commit_goal_control
+from onyx.chat.goal_models import GoalView
 from onyx.chat.incognito import (
     delete_incognito_generated_files,
     incognito_allowed_for_user,
@@ -73,8 +75,8 @@ from onyx.chat.process_message import (
 )
 from onyx.chat.prompt_utils import get_default_base_system_prompt
 from onyx.chat.run_store import (
+    commit_stopping_responses,
     ownerless_response_ids,
-    request_response_stop,
     stop_response,
 )
 from onyx.chat.session_naming import name_chat_session
@@ -102,7 +104,6 @@ from onyx.db.access import (
 from onyx.db.action_approval import get_chat_action_approval_for_user
 from onyx.db.approval_request import (
     approvals_version,
-    close_pending_approval_requests__no_commit,
     get_approval_request_for_user,
     record_approval_decision__no_commit,
 )
@@ -123,13 +124,17 @@ from onyx.db.chat import (
     get_incognito_session_ids_for_user,
     get_owned_chat_session,
     get_selected_branch,
-    set_as_latest_chat_message,
+    set_as_latest_chat_message__no_commit,
     set_chat_session_tool_options__no_commit,
-    set_preferred_response,
+    set_preferred_response__no_commit,
     translate_db_message_to_chat_message_detail,
     update_chat_session,
 )
 from onyx.db.chat_checkpoint import parked_response_ids, parked_tree_approval_ids
+from onyx.db.chat_goal import (
+    control_goal,
+    get_branch_goal,
+)
 from onyx.db.chat_inputs import (
     active_agent_response_ids,
     chat_message_content,
@@ -157,8 +162,6 @@ from onyx.db.chat_subagents import (
 )
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import (
-    ApprovalDecidedVia,
-    ApprovalDecision,
     Permission,
     QuestionAnsweredVia,
     QuestionOutcome,
@@ -252,6 +255,7 @@ from onyx.server.query_and_chat.models import (
     ChatSessionUpdateRequest,
     ChatSubagent,
     ChatSubagentHistory,
+    ControlChatGoalRequest,
     CurrentStreamInfo,
     MessageOrigin,
     PendingChatMessageRequest,
@@ -1226,11 +1230,13 @@ def set_message_as_latest(
         db_session=db_session,
     )
 
-    set_as_latest_chat_message(
+    lock_agent(db_session, str(chat_message.chat_session_id))
+    goal = set_as_latest_chat_message__no_commit(
         chat_message=chat_message,
         user_id=user_id,
         db_session=db_session,
     )
+    commit_goal_control(db_session, goal)
 
 
 @router.put("/set-preferred-response")
@@ -1243,16 +1249,18 @@ def set_preferred_response_endpoint(
     try:
         # Ownership check: get_chat_message raises ValueError if the message
         # doesn't belong to this user, preventing cross-user mutation.
-        get_chat_message(
+        message = get_chat_message(
             chat_message_id=request_body.user_message_id,
             user_id=user.id,
             db_session=db_session,
         )
-        set_preferred_response(
+        lock_agent(db_session, str(message.chat_session_id))
+        goal = set_preferred_response__no_commit(
             db_session=db_session,
             user_message_id=request_body.user_message_id,
             preferred_assistant_message_id=request_body.preferred_response_id,
         )
+        commit_goal_control(db_session, goal)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
 
@@ -1761,11 +1769,20 @@ def get_chat_session_processing_status(
         # Read the version after admission: a turn opens its requests before it
         # releases admission, so an idle result carries their version.
         version = approvals_version(db_session, session_id)
+        goal = (
+            get_branch_goal(db_session, inbox.branch)
+            if user.id is not None
+            and chat_session.user_id == user.id
+            and not chat_session.incognito_record_mode
+            and inbox.selected_response_id is not None
+            else None
+        )
     resumes_root = any(run.is_root for run in inbox.resumable_runs)
     # Decided agents wait to resume; a parked agent that still waits for the
     # user does not count.
     resumes_agents = any(not run.is_root for run in inbox.resumable_runs)
     status = ChatSessionProcessingStatus(
+        goal=goal,
         latest_response_id=inbox.selected_response_id,
         has_active_subagents=any(result.is_running for result in inbox.results)
         or bool(inbox.child_work)
@@ -2208,6 +2225,37 @@ def _tail_stream_buffer(
     )
 
 
+@router.patch("/chat-session/{session_id}/goal")
+def control_chat_goal(
+    session_id: UUID,
+    body: ControlChatGoalRequest,
+    request: Request,
+    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> GoalView:
+    get_human_input_session(db_session, session_id, user)
+    try:
+        goal = control_goal(
+            db_session,
+            session_id,
+            body.message_id,
+            body.goal_id,
+            body.revision,
+            body.action,
+        )
+    except ValueError as error:
+        raise OnyxError(OnyxErrorCode.CONFLICT, str(error)) from error
+    commit_goal_control(db_session, goal)
+    if body.action == "resume":
+        dispatch_pending_chat_messages(
+            session_id,
+            user.id,
+            get_relevant_headers(request.headers, LITELLM_PASS_THROUGH_HEADERS),
+            get_relevant_headers(request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS),
+        )
+    return goal
+
+
 @router.post("/chat-session/{session_id}/pending-messages")
 def submit_pending_chat_message(
     session_id: UUID,
@@ -2355,7 +2403,6 @@ def stop_chat_subagents(
     parent reads it as a notice at its next step.
     """
     get_human_input_session(db_session, session_id, user)
-    cache = get_cache_backend()
     lock_agent(db_session, str(session_id))
     agent_ids: set[UUID] | None = None
     if body is not None and body.agent_id is not None:
@@ -2365,18 +2412,7 @@ def stop_chat_subagents(
     _, branch = get_selected_branch(db_session, session_id)
     stopped = active_agent_response_ids(db_session, branch.message_ids, agent_ids)
     drop_agent_work__no_commit(db_session, branch, agent_ids)
-    close_pending_approval_requests__no_commit(
-        db_session,
-        ApprovalDecision.REJECTED,
-        ApprovalDecidedVia.USER,
-        chat_message_ids=stopped,
-    )
-    # Spawns check their parent's Stop after the chat lock, so the keys go first.
-    for response_id in stopped:
-        request_response_stop(cache, response_id, "user")
-    db_session.commit()
-    for response_id in stopped:
-        stop_response(cache, get_current_tenant_id(), response_id, "user")
+    commit_stopping_responses(db_session, stopped)
     return StopSubagentsResponse(stopped_count=len(stopped))
 
 

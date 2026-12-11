@@ -6,7 +6,17 @@ A row is pending until a step or a new run consumes it; consuming deletes it.
 from collections.abc import Callable, Collection, Iterable
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, delete, exists, func, or_, select, type_coerce
+from sqlalchemy import (
+    Select,
+    and_,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    type_coerce,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -49,7 +59,11 @@ from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     resumable_parked_runs,
 )
-from onyx.db.chat_response import reserve_child_response__no_commit
+from onyx.db.chat_response import (
+    require_goal_allows_delegation,
+    reserve_child_response__no_commit,
+    stopped_goal_owns_response,
+)
 from onyx.db.chat_subagents import (
     agent_metadata,
     latest_agent_response,
@@ -57,6 +71,7 @@ from onyx.db.chat_subagents import (
     visible_agent,
 )
 from onyx.db.models import (
+    ChatGoal,
     ChatInput,
     ChatMessage,
     ChatResponseCheckpoint,
@@ -120,6 +135,20 @@ def can_start_input(
 def pause_chat_queue__no_commit(session: Session, chat_session_id: UUID) -> None:
     """Record a Stop: queued turns wait until the next turn starts."""
     lock_agent(session, str(chat_session_id)).queue_paused_at = func.now()
+    _, branch = get_selected_branch(session, chat_session_id)
+    session.execute(
+        update(ChatGoal)
+        .where(
+            ChatGoal.chat_session_id == chat_session_id,
+            ChatGoal.tip_message_id.in_(branch.message_ids),
+            ChatGoal.status == "active",
+        )
+        .values(
+            status="paused",
+            reason="The user stopped chat work.",
+            revision=ChatGoal.revision + 1,
+        )
+    )
 
 
 def agent_queue_paused(latest_status: RunStatus | None) -> bool:
@@ -635,6 +664,9 @@ def agent_result_states(
             ChatInput.root_response_id.label("root_response_id"),
             ChatMessage.response_status.label("status"),
             ChatMessage.response_failure.label("failure"),
+            stopped_goal_owns_response(ChatInput.root_response_id).label(
+                "goal_stopped"
+            ),
             and_(
                 ChatMessage.response_status == RunStatus.SUSPENDED,
                 ChatResponseCheckpoint.chat_message_id.is_not(None),
@@ -829,6 +861,7 @@ def enqueue_message(
     request: AgentMessageRequest,
     root_message_id: int,
 ) -> AgentMessageReceipt:
+    require_goal_allows_delegation(session, root_message_id)
     if not isinstance(request.message.content, str):
         raise ValueError("Agent messages must contain text only")
     if request.agent_id == request.parent_id:
@@ -1132,7 +1165,7 @@ def fail_response_start__no_commit(
     session: Session,
     response_id: int,
     failure_message: str = START_FAILED_MESSAGE,
-) -> None:
+) -> bool:
     """Record that reserved work could not start, so it does not retry forever.
     An answer that never started is no deep research run, so its mark goes."""
     response = session.get(ChatMessage, response_id)
@@ -1141,12 +1174,13 @@ def fail_response_start__no_commit(
         or response.response_items
         or response.response_status not in (None, RunStatus.RUNNING)
     ):
-        return
+        return False
     response.response_status = RunStatus.ERROR
     response.response_failure = RunFailure(
         kind=RunFailureKind.EXECUTION, message=failure_message
     )
     response.is_deep_research = False
+    return True
 
 
 def fail_inbox_start__no_commit(
@@ -1161,6 +1195,7 @@ def fail_inbox_start__no_commit(
     The work becomes a failed run. When even that reservation fails, the work is
     dropped: the message, or the agent's finished results on the branch.
     """
+    lock_agent(session, str(branch.chat_session_id))
     agent = lock_agent(session, agent_id)
     try:
         with session.begin_nested():

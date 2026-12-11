@@ -2231,6 +2231,11 @@ def _compact_context(
     if not force and original_size <= budget.trigger:
         return _limit_output(output, request, original_size)
 
+    def record_usage(tokens: int) -> None:
+        # Paid attempts belong to the run even when compaction discards the summary.
+        with run.execution_lock:
+            run._state.compaction_tokens += tokens
+
     selected_checkpoint = None
     try:
         selected_checkpoint = compact_history(
@@ -2240,6 +2245,7 @@ def _compact_context(
             generation_context,
             partial(count_tokens, cached_counts=run._token_counts),
             input_start=input_start,
+            on_usage=record_usage,
             # The provider rejected the forced request, so it cannot hold the
             # summary instruction either.
             step_request=None

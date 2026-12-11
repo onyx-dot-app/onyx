@@ -1,4 +1,6 @@
 // Memoized on packet count, not array identity: a row re-renders only when its own packets grow.
+import { responseChecklist } from "@onyx-ai/shared/utils";
+import { Button } from "@/components/ui/button";
 import { Fragment, memo, useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -141,6 +143,8 @@ function AssistantMessage({
       : null;
   const lastDisplayGroup = pacedDisplayGroups[pacedDisplayGroups.length - 1];
 
+  const checklist = responseChecklist(node.packets);
+  const [checklistOpen, setChecklistOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // Which step's text the full-text reader is showing. Owned here, not in the step: the timeline
   // auto-collapses when the answer starts, which would unmount the step mid-read.
@@ -160,19 +164,13 @@ function AssistantMessage({
     [processed],
   );
 
-  // Keyed on the maps, not on web's `citations.length` proxy: web gets away with a count because it
-  // mutates one map in place, but mobile rebuilds state each flush, so a count would pin a stale map
-  // and a re-cited document would resolve against old metadata.
-  const chatState = useMemo<FullChatState>(
-    () => ({
-      agent,
-      citations: processed.citationMap,
-      documentMap: processed.documentMap,
-      openSource,
-      openFullText: setFullTextKey,
-    }),
-    [agent, processed.citationMap, processed.documentMap],
-  );
+  const chatState: FullChatState = {
+    agent,
+    citations: processed.citationMap,
+    documentMap: processed.documentMap,
+    openSource,
+    openFullText: setFullTextKey,
+  };
 
   // The timeline owns the loading state, so there's no separate spinner here.
   return (
@@ -265,6 +263,31 @@ function AssistantMessage({
           </Text>
         </View>
       ) : null}
+      {checklist && checklist.length > 0 && (
+        <View className="items-start px-12">
+          <Button
+            size="sm"
+            prominence="tertiary"
+            accessibilityLabel={
+              checklistOpen ? "Hide checklist" : "Show checklist"
+            }
+            onPress={() => setChecklistOpen(!checklistOpen)}
+          >
+            Checklist
+          </Button>
+          {checklistOpen &&
+            checklist.map(({ step, status }, index) => (
+              <Text key={index}>
+                {step} ·{" "}
+                {status === "in_progress"
+                  ? "In progress"
+                  : status === "completed"
+                    ? "Completed"
+                    : "Pending"}
+              </Text>
+            ))}
+        </View>
+      )}
       {sources && sources.hasSources ? (
         <View className="px-12">
           <CitedSourcesBar

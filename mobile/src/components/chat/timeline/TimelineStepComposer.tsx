@@ -46,7 +46,8 @@ export function TimelineStepComposer({
             hideHeader={
               results.length === 1 &&
               isSingleStep &&
-              !result.supportsCollapsible
+              !result.supportsCollapsible &&
+              result.surfaceBackground !== "error"
             }
             collapsedIcon={getCollapsedIcon?.(result)}
             noPaddingRight={result.noPaddingRight ?? false}

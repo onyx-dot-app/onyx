@@ -119,6 +119,7 @@ def restore_chat_agent(
     on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
+    goal_tool_factory: Callable[[int, str], list[Tool]] | None = None,
     use_memories: bool = True,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> Agent:
@@ -158,6 +159,7 @@ def restore_chat_agent(
             messages=context.messages,
             tools=tools,
             code_mode=state.code_mode,
+            checklist=state.checklist,
             custom_agent_prompt=state.custom_prompt,
             session_files_prompt=state.session_files_prompt,
             additional_context=state.request_context,
@@ -184,6 +186,9 @@ def restore_chat_agent(
             and any(
                 tool.name in QUESTION_TOOL_NAMES for tool in snapshot.progress.tools
             )
+            else None,
+            goal_tools=goal_tool_factory(int(snapshot.run_id), state.timezone)
+            if is_root and goal_tool_factory is not None and state.goal_tools
             else None,
             schedule_tools=partial(schedule_tools, int(snapshot.run_id))
             if schedule_tools is not None

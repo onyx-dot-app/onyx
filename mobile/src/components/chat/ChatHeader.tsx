@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { Button } from "@/components/ui/button";
@@ -7,9 +8,10 @@ import SvgSidebar from "@/icons/sidebar";
 
 interface ChatHeaderProps {
   title?: string;
+  activity?: ReactNode;
 }
 
-export function ChatHeader({ title }: ChatHeaderProps) {
+export function ChatHeader({ title, activity }: ChatHeaderProps) {
   const { setFolded } = useSidebar();
 
   return (
@@ -25,6 +27,7 @@ export function ChatHeader({ title }: ChatHeaderProps) {
           {title}
         </Text>
       ) : null}
+      {activity}
     </View>
   );
 }

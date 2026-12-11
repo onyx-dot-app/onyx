@@ -73,6 +73,7 @@ from onyx.db.enums import (
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
+    ChatGoal,
     ChatInput,
     ChatMessage,
     ChatMessage__SearchDoc,
@@ -2367,12 +2368,19 @@ def configure_response_transaction__no_commit(session: Session) -> None:
     )
 
 
+RESERVED_RESPONSE_TEXT = (
+    "Response was terminated prior to completion, try regenerating."
+)
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
     deep_research: bool = False,
+    *,
+    commit: bool = True,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
@@ -2402,7 +2410,7 @@ def reserve_chat_response_ids(
             chat_session_id=chat_session_id,
             parent_message_id=parent_message_id,
             latest_child_message_id=None,
-            message="Response was terminated prior to completion, try regenerating.",
+            message=RESERVED_RESPONSE_TEXT,
             token_count=15,
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
@@ -2434,7 +2442,8 @@ def reserve_chat_response_ids(
         .values(target_response_id=reserved[-1].id)
     )
 
-    db_session.commit()
+    if commit:
+        db_session.commit()
     return [message.id for message in reserved]
 
 
@@ -2527,11 +2536,11 @@ def set_chat_session_tool_options__no_commit(
     return chat_session.tool_options
 
 
-def set_preferred_response(
+def set_preferred_response__no_commit(
     db_session: Session,
     user_message_id: int,
     preferred_assistant_message_id: int,
-) -> None:
+) -> ChatGoal | None:
     """Mark one assistant response as the user's preferred choice in a multi-model turn.
 
     Also advances ``latest_child_message_id`` so the preferred response becomes
@@ -2579,7 +2588,8 @@ def set_preferred_response(
 
     user_msg.preferred_response_id = preferred_assistant_message_id
     user_msg.latest_child_message_id = preferred_assistant_message_id
-    db_session.commit()
+    db_session.flush()
+    return reconcile_selected_goal__no_commit(db_session, user_msg.chat_session_id)
 
 
 def create_new_chat_message(
@@ -2700,11 +2710,11 @@ def get_chat_session_user_files(
     )
 
 
-def set_as_latest_chat_message(
+def set_as_latest_chat_message__no_commit(
     chat_message: ChatMessage,
     user_id: UUID | None,
     db_session: Session,
-) -> None:
+) -> ChatGoal | None:
     parent_message_id = chat_message.parent_message_id
 
     if parent_message_id is None:
@@ -2717,8 +2727,8 @@ def set_as_latest_chat_message(
     )
 
     parent_message.latest_child_message_id = chat_message.id
-
-    db_session.commit()
+    db_session.flush()
+    return reconcile_selected_goal__no_commit(db_session, chat_message.chat_session_id)
 
 
 def create_db_search_doc(
@@ -3365,6 +3375,31 @@ def get_selected_branch(
     )
 
 
+def reconcile_selected_goal__no_commit(
+    session: Session, chat_session_id: UUID
+) -> ChatGoal | None:
+    """Return the active goal, pausing it if its branch changed.
+
+    A newly paused row identifies the work the caller must stop.
+    """
+    goal = session.scalar(
+        select(ChatGoal)
+        .where(ChatGoal.chat_session_id == chat_session_id, ChatGoal.status == "active")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if goal is None:
+        return None
+    _, branch = get_selected_branch(session, chat_session_id)
+    if branch.message_ids and branch.message_ids[0] == goal.tip_message_id:
+        return goal
+    goal.status = "paused"
+    goal.reason = "The selected conversation branch changed."
+    goal.revision += 1
+    session.flush()
+    return goal
+
+
 def visible_message_ids(db_session: Session, message: ChatMessage) -> list[int]:
     """Return the selected ancestry, including the current response."""
     ancestry = (
@@ -3566,14 +3601,7 @@ def response_invocation_chain(
     return rows
 
 
-def ownership_root_id(db_session: Session, response_id: int) -> int | None:
-    """The newest turn root that the response's run depends on.
-
-    A child run depends on the turn whose tool call started it and on the turns
-    of its previous runs. Another turn can continue an agent, so a previous run
-    can belong to a later turn than the invocation. All of these roots are on
-    one branch, so the newest is the latest. None when the response is missing.
-    """
+def _response_ownership_walk(starts: ColumnElement[bool]) -> CTE:
     question = aliased(ChatMessage)
     nodes = (
         select(
@@ -3586,25 +3614,65 @@ def ownership_root_id(db_session: Session, response_id: int) -> int | None:
         .outerjoin(question, question.id == ChatMessage.parent_message_id)
         .outerjoin(ToolCall, ToolCall.id == question.invoking_tool_call_id)
     )
-    walk = nodes.where(ChatMessage.id == response_id).cte(
-        "ownership_root_walk", recursive=True
+    walk = (
+        nodes.add_columns(ChatMessage.id.label("response_id"))
+        .where(starts)
+        .cte("ownership_root_walk", recursive=True)
     )
     # Each step goes to an older response, so the walk ends.
     walk = walk.union(
-        nodes.join(
+        nodes.add_columns(walk.c.response_id)
+        .join(
             walk,
             or_(
                 ChatMessage.id == walk.c.invoker_id,
                 ChatMessage.id == walk.c.previous_id,
             ),
-        ).where(
+        )
+        .where(
             walk.c.spawned_by_message_id.is_not(None),
             ChatMessage.id < walk.c.message_id,
         )
     )
+    return walk
+
+
+def ownership_root_id(db_session: Session, response_id: int) -> int | None:
+    """The newest turn root that the response's run depends on.
+
+    A child run depends on the turn whose tool call started it and on the turns
+    of its previous runs. Another turn can continue an agent, so a previous run
+    can belong to a later turn than the invocation. All of these roots are on
+    one branch, so the newest is the latest. None when the response is missing.
+    """
+    walk = _response_ownership_walk(ChatMessage.id == response_id)
     return db_session.scalar(
         select(func.max(walk.c.message_id)).where(
             walk.c.spawned_by_message_id.is_(None)
+        )
+    )
+
+
+def owned_child_response_ids(
+    db_session: Session, chat_session_id: UUID, root_id: int
+) -> list[int]:
+    """Child runs of this turn, including continuations of previously spawned agents."""
+    descendants = session_descendants(chat_session_id)
+    walk = _response_ownership_walk(
+        and_(
+            ChatMessage.id > root_id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+            ChatMessage.chat_session_id.in_(
+                select(descendants.c.id).where(descendants.c.id != chat_session_id)
+            ),
+        )
+    )
+    return list(
+        db_session.scalars(
+            select(walk.c.response_id)
+            .where(walk.c.spawned_by_message_id.is_(None))
+            .group_by(walk.c.response_id)
+            .having(func.max(walk.c.message_id) == root_id)
         )
     )
 

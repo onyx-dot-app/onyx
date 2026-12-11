@@ -62,6 +62,7 @@ from onyx.agents.models import (
     RunStatus,
 )
 from onyx.auth.schemas import UserRole
+from onyx.chat.goal_models import GoalRunSettings
 from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
 from onyx.configs.constants import (
     ANONYMOUS_USER_UUID,
@@ -189,6 +190,7 @@ from onyx.tools.models import (
     MemoryResult,
     ToolExecutionError,
     ToolOptions,
+    WorkChecklist,
 )
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
@@ -3600,6 +3602,62 @@ Messages Tables
 """
 
 
+class ChatGoal(Base):
+    __tablename__ = "chat_goal"
+    __table_args__ = (
+        Index("ix_chat_goal_session", "chat_session_id", "created_at"),
+        Index(
+            "uq_chat_goal_active",
+            "chat_session_id",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    chat_session_id: Mapped[UUID] = mapped_column(
+        ForeignKey("chat_session.id", ondelete="CASCADE")
+    )
+    origin_message_id: Mapped[int] = mapped_column(
+        ForeignKey("chat_message.id", ondelete="CASCADE"), index=True
+    )
+    tip_message_id: Mapped[int] = mapped_column(
+        ForeignKey("chat_message.id", ondelete="CASCADE"), index=True
+    )
+    settings: Mapped[GoalRunSettings] = mapped_column(PydanticType(GoalRunSettings))
+    objective: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String)
+    revision: Mapped[int] = mapped_column(Integer)
+    token_budget: Mapped[int] = mapped_column(Integer)
+    tokens_used: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[list[str]] = mapped_column(PGJSONB)
+    checklist: Mapped[WorkChecklist | None] = mapped_column(
+        PydanticType(WorkChecklist, none_as_null=True)
+    )
+    resume_failed_tip: Mapped[bool] = mapped_column(Boolean, default=False)
+    timezone: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ChatGoalTurn(Base):
+    """The response charged to this goal, including its delegated work."""
+
+    __tablename__ = "chat_goal_turn"
+
+    response_id: Mapped[int] = mapped_column(
+        ForeignKey("chat_message.id", ondelete="CASCADE"), primary_key=True
+    )
+    goal_id: Mapped[UUID] = mapped_column(
+        ForeignKey("chat_goal.id", ondelete="CASCADE"), index=True
+    )
+    automatic: Mapped[bool] = mapped_column(Boolean)
+
+
 class ChatSession(Base):
     __tablename__ = "chat_session"
     __table_args__ = (
@@ -3907,6 +3965,7 @@ class ChatMessage(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
+    compaction_tokens: Mapped[int] = mapped_column(BigInteger, server_default="0")
     response_status: Mapped[RunStatus | None] = mapped_column(
         Enum(
             RunStatus,

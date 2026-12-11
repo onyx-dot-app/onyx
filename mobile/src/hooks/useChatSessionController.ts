@@ -1,3 +1,4 @@
+import { appendResponsePackets } from "@onyx-ai/shared/utils";
 import { useEffect } from "react";
 import {
   QueryClient,
@@ -147,7 +148,10 @@ export async function recoverChatSession(
             }
             const updated = replacing
               ? { ...latest, message: "", packets: pending }
-              : { ...latest, packets: [...latest.packets, ...pending] };
+              : {
+                  ...latest,
+                  packets: appendResponsePackets(latest.packets, pending),
+                };
             replacing = false;
             pending = [];
             store
@@ -256,6 +260,11 @@ export async function recoverChatSession(
         // After a confirmed Stop only idle ends the wait.
         (next) =>
           !controller.signal.aborted && (end === "lost" || next !== followed),
+        (status) =>
+          queryClient.setQueryData(
+            QUERY_KEYS.chatStatus(serverUrl, sessionId),
+            status,
+          ),
       );
       if (wait.kind === "released") return;
       if (wait.kind === "idle") {
@@ -417,6 +426,10 @@ export async function watchBackgroundAgents(
       let status;
       try {
         status = await getChatSessionStatus(sessionId);
+        queryClient.setQueryData(
+          QUERY_KEYS.chatStatus(serverUrl, sessionId),
+          status,
+        );
       } catch (error) {
         if (isAuthError(error) || (isApiError(error) && error.status === 404))
           return;
@@ -438,7 +451,8 @@ export async function watchBackgroundAgents(
       const busy =
         status.is_processing === true ||
         status.has_active_subagents === true ||
-        status.has_startable_input === true;
+        status.has_startable_input === true ||
+        status.goal?.status === "active";
       watch.sawWork ||= busy;
       const settled = !busy && !watch.again;
       reload =

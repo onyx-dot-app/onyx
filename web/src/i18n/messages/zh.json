@@ -11843,6 +11843,10 @@
         "attachFilesButton": {
           "tooltip": "附加文件"
         },
+        "goalButton": {
+          "label": "开始目标",
+          "prefix": "请持续工作，直到实现这个目标："
+        },
         "deepResearchButton": {
           "disabledTooltip": "多模型模式下无法使用深度研究",
           "incognitoTooltip": "无痕模式下无法使用深度研究",
@@ -13709,6 +13713,29 @@
     "activity": {
       "trigger": {
         "label": "活动"
+      },
+      "goal": {
+        "details": "目标详情",
+        "title": "目标 · {status}",
+        "active": "进行中",
+        "paused": "已暂停",
+        "blocked": "受阻",
+        "budget_limited": "已达到工作上限",
+        "complete": "已完成",
+        "cleared": "已清除",
+        "usage": "已使用 {used, number} 个词元，共 {budget, number} 个",
+        "pause": "暂停",
+        "resume": "继续",
+        "clear": "清除目标",
+        "failed": "无法更新此目标。"
+      },
+      "checklist": {
+        "progress": "清单 · 已完成 {completed}/{total} 项",
+        "title": "任务清单",
+        "pending": "待处理",
+        "in_progress": "进行中",
+        "completed": "已完成",
+        "step": "{step} · {status}"
       },
       "needsYou": {
         "title": "需要你处理",

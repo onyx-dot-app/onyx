@@ -11843,6 +11843,10 @@
         "attachFilesButton": {
           "tooltip": "إرفاق ملفات"
         },
+        "goalButton": {
+          "label": "بدء هدف",
+          "prefix": "تابع العمل حتى تحقق هذا الهدف:"
+        },
         "deepResearchButton": {
           "disabledTooltip": "البحث المعمق معطّل في وضع النماذج المتعددة",
           "incognitoTooltip": "البحث المعمق غير متاح في وضع التخفي",
@@ -13709,6 +13713,29 @@
     "activity": {
       "trigger": {
         "label": "النشاط"
+      },
+      "goal": {
+        "details": "تفاصيل الهدف",
+        "title": "الهدف · {status}",
+        "active": "نشط",
+        "paused": "متوقف مؤقتًا",
+        "blocked": "متعذر",
+        "budget_limited": "تم بلوغ حد العمل",
+        "complete": "مكتمل",
+        "cleared": "تم مسحه",
+        "usage": "تم استخدام {used, number} من أصل {budget, number} رمز",
+        "pause": "إيقاف مؤقت",
+        "resume": "استئناف",
+        "clear": "مسح الهدف",
+        "failed": "تعذّر تحديث هذا الهدف."
+      },
+      "checklist": {
+        "progress": "قائمة المهام · اكتمل {completed} من {total}",
+        "title": "قائمة التحقق",
+        "pending": "قيد الانتظار",
+        "in_progress": "قيد التنفيذ",
+        "completed": "مكتمل",
+        "step": "{step} · {status}"
       },
       "needsYou": {
         "title": "يحتاج إليك",

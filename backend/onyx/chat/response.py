@@ -62,6 +62,7 @@ def response_record(
             raise ValueError("Unsupported saved child configuration")
         return ResponseRecord(
             run_id=node.run_id,
+            compaction_tokens=node.compaction_tokens,
             agent_id=node.agent_id,
             agent_path=info.path if info else "/root",
             agent_description=info.description if info else "",
@@ -90,6 +91,7 @@ def response_snapshot(record: ResponseRecord) -> RunState:
     """Restore detached execution state from accepted response content."""
     return RunState(
         run_id=record.run_id,
+        compaction_tokens=record.compaction_tokens,
         agent_id=record.agent_id,
         previous_run_id=record.previous_run_id,
         parent_run_id=record.parent_run_id,

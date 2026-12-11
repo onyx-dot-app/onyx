@@ -18,7 +18,7 @@ from onyx.db.chat import (
     get_chat_sessions_by_user,
     get_chat_sessions_older_than,
     get_owned_chat_session,
-    set_preferred_response,
+    set_preferred_response__no_commit,
 )
 from onyx.db.incognito import is_incognito_teardown_target
 from onyx.db.models import ChatMessage, ChatSession
@@ -212,9 +212,9 @@ def test_preferred_response_selection_requires_root_conversation(
         db_session.expire_all()
         if child_session:
             with pytest.raises(ValueError, match="not a user message"):
-                set_preferred_response(db_session, question_id, answer_id)
+                set_preferred_response__no_commit(db_session, question_id, answer_id)
         else:
-            set_preferred_response(db_session, question_id, answer_id)
+            set_preferred_response__no_commit(db_session, question_id, answer_id)
         saved = db_session.get(ChatMessage, question_id)
         assert saved is not None
         assert saved.preferred_response_id == (None if child_session else answer_id)

@@ -1,3 +1,4 @@
+import { isFailedCustomToolDelta } from "@onyx-ai/shared/utils";
 import {
   CustomToolStart,
   Packet,
@@ -7,7 +8,9 @@ import {
 import { isGroupEndPacket } from "@/chat/timeline/packetHelpers";
 
 export function hasToolError(packets: Packet[]): boolean {
-  return packets.some((p) => p.obj.type === PacketType.ERROR);
+  return packets.some(
+    (p) => p.obj.type === PacketType.ERROR || isFailedCustomToolDelta(p.obj),
+  );
 }
 
 // A group is complete once a parent-level SECTION_END or ERROR arrives. Nested calls end with
@@ -53,6 +56,8 @@ export function getToolName(packets: Packet[]): string {
       return "Code Interpreter";
     case PacketType.FETCH_TOOL_START:
       return "Open URLs";
+    case PacketType.CUSTOM_TOOL_DELTA:
+      return firstPacket.obj.tool_name;
     case PacketType.CUSTOM_TOOL_START:
       return (
         customToolLabel(firstPacket.obj as CustomToolStart) || "Custom Tool"

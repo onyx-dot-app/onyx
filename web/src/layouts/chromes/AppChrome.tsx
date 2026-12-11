@@ -396,11 +396,11 @@ function Header() {
                   )}
                 {appPosition.isChat() &&
                   storeSessionId !== null &&
-                  storeSessionId === appPosition.chat() &&
-                  !incognitoEnabled && (
+                  storeSessionId === appPosition.chat() && (
                     <FrostedDiv className="flex shrink flex-row items-center">
                       <ChatActivity
                         key={storeSessionId}
+                        incognito={incognitoEnabled}
                         sessionId={storeSessionId}
                       />
                     </FrostedDiv>

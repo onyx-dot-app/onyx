@@ -1,3 +1,4 @@
+import { isFailedCustomToolDelta } from "@onyx-ai/shared/utils";
 import React, { JSX, memo } from "react";
 import {
   ChatPacket,
@@ -99,7 +100,10 @@ function isPythonToolPacket(packet: Packet) {
 }
 
 function isCustomToolPacket(packet: Packet) {
-  return packet.obj.type === PacketType.CUSTOM_TOOL_START;
+  return (
+    packet.obj.type === PacketType.CUSTOM_TOOL_START ||
+    isFailedCustomToolDelta(packet.obj)
+  );
 }
 
 function isFileReaderToolPacket(packet: Packet) {

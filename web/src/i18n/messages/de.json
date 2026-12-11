@@ -11843,6 +11843,10 @@
         "attachFilesButton": {
           "tooltip": "Dateien anhängen"
         },
+        "goalButton": {
+          "label": "Ziel starten",
+          "prefix": "Arbeite weiter, bis dieses Ziel erreicht ist:"
+        },
         "deepResearchButton": {
           "disabledTooltip": "Deep Research ist im Multi-Modell-Modus deaktiviert",
           "incognitoTooltip": "Deep Research ist im Inkognito-Modus nicht verfügbar",
@@ -13709,6 +13713,29 @@
     "activity": {
       "trigger": {
         "label": "Aktivität"
+      },
+      "goal": {
+        "details": "Zieldetails",
+        "title": "Ziel · {status}",
+        "active": "Aktiv",
+        "paused": "Pausiert",
+        "blocked": "Blockiert",
+        "budget_limited": "Arbeitslimit erreicht",
+        "complete": "Abgeschlossen",
+        "cleared": "Gelöscht",
+        "usage": "{used, number} von {budget, number} Token verbraucht",
+        "pause": "Pausieren",
+        "resume": "Fortsetzen",
+        "clear": "Ziel löschen",
+        "failed": "Dieses Ziel konnte nicht aktualisiert werden."
+      },
+      "checklist": {
+        "progress": "Checkliste · {completed} von {total} erledigt",
+        "title": "Checkliste",
+        "pending": "Ausstehend",
+        "in_progress": "In Bearbeitung",
+        "completed": "Abgeschlossen",
+        "step": "{step} · {status}"
       },
       "needsYou": {
         "title": "Braucht Sie",

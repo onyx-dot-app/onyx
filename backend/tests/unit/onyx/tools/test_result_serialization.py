@@ -1,6 +1,11 @@
 import pytest
+from pydantic import ValidationError
 
-from onyx.tools.models import CustomToolCallSummary, CustomToolUserFileSnapshot
+from onyx.tools.models import (
+    CustomToolCallSummary,
+    CustomToolUserFileSnapshot,
+    WorkChecklist,
+)
 
 
 @pytest.mark.parametrize("response_type", ["image", "csv", "json"])
@@ -19,3 +24,18 @@ def test_custom_result_json_distinguishes_files_from_ordinary_data(
     else:
         assert isinstance(restored.tool_result, CustomToolUserFileSnapshot)
         assert restored.tool_result.file_ids == ["file"]
+
+
+def test_checklist_validates_steps_after_cleaning_database_text() -> None:
+    checklist = WorkChecklist.model_validate(
+        {
+            "plan": [{"step": "A\x00B", "status": "pending"}],
+            "explanation": "C\ud800D",
+        }
+    )
+    assert checklist.plan[0].step == "AB"
+    assert checklist.explanation == "CD"
+    with pytest.raises(ValidationError):
+        WorkChecklist.model_validate(
+            {"plan": [{"step": " \x00 ", "status": "pending"}]}
+        )

@@ -66,6 +66,7 @@ import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor";
 import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
+import { responseChecklist } from "@onyx-ai/shared/utils";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
@@ -903,6 +904,7 @@ const AgentMessage = React.memo(function AgentMessage({
               >
                 {hasActions && (
                   <MessageToolbar
+                    checklist={responseChecklist(rawPackets)}
                     nodeId={nodeId}
                     messageId={messageId}
                     includeMessageSwitcher={includeMessageSwitcher}

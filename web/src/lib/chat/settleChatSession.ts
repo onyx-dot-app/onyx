@@ -1,3 +1,4 @@
+import { appendResponsePackets } from "@onyx-ai/shared/utils";
 import type { BackendChatSession, ChatStream, Message } from "@/app/app/types";
 import { processRawChatHistory, resumeStream } from "@/app/app/services/lib";
 import {
@@ -795,7 +796,7 @@ export async function followChatSession({
         const replay = { streamId, cursor: rawPacket.next_cursor };
         const nodes: Message[] = responses.map((response, index) => ({
           ...response,
-          packets: [...accumulated[index]!],
+          packets: appendResponsePackets(accumulated[index]!, []),
           packetCount: accumulated[index]!.length,
           replay,
         }));

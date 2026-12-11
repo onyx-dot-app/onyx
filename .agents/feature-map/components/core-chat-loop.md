@@ -238,7 +238,14 @@ clears the pause (`db/chat.py:reserve_chat_response_ids`).
 After release, every turn, `run_chat_turn` included, calls
 `chat/process_message.py:dispatch_pending_chat_messages`. It continues a
 parked root response whose waits ended first, on any branch, then gives
-queued user text priority over unread child results.
+queued user text priority over unread child results. An idle chat can then start
+a follow-up for its active goal. The dispatcher checks the selected branch tip,
+goal revision, budget and user controls while it holds admission. It reuses the
+hidden results-message path. If the process stops between a turn's final save
+and dispatch, the goal stays saved until another chat event triggers dispatch.
+Pausing or clearing a goal leaves a human-requested root running. Child
+reservations and sends check the goal of their owning root under the chat lock
+before they add work.
 `db/chat_inputs.py:read_chat_inbox` reads the parked runs that can continue on
 every branch (`ChatInbox.resumable_runs`) and the selected branch; it reads the
 queued turn and child work only when the conversation has an inbox row. With
@@ -247,8 +254,10 @@ is `RUNNING`, or `SUSPENDED` without a checkpoint, and has no owner as
 interrupted (`chat/run_store.py:interrupt_ownerless_responses`). It starts a response with
 current session settings and fresh authorization checks. A queued turn whose
 owner lost `WRITE_CHAT`, or access to a saved document set, saves an error
-response, which pauses the queue. A turn the server starts uses the chat's
-saved tool options (NULL means the agent's tools). A saved
+response, which pauses the queue. Automatic goal turns, including turns that
+deliver child results to an active goal, use the model and tool options saved
+with that goal. Other new server-started turns use the chat's saved tool
+options (NULL means the agent's tools). A saved
 preferred tool that this turn cannot build is dropped, and the turn runs
 without it. Deep Research and the model are choices of each message: a queued
 or interrupting message stores `chat_input.deep_research` and

@@ -42,6 +42,8 @@ from onyx.chat.prompt_utils import (
 )
 from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
+    branch_checklist,
+    latest_checklist,
     merged_chat_files,
     tool_result_parts,
     tool_result_sources,
@@ -81,9 +83,11 @@ from onyx.tools.models import (
     MemorySeen,
     ToolContext,
     ToolPreference,
+    WorkChecklist,
 )
 from onyx.tools.ordering import tool_order
 from onyx.tools.plugin_hooks import STOP, TurnPluginHooks, stop_hook_reason
+from onyx.tools.tool_implementations.checklist import UpdatePlanTool
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
@@ -191,6 +195,8 @@ class ChatFeature(AgentFeature):
         create_subagent: Callable[[], Agent] | None = None,
         can_spawn: bool = True,
         question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
+        goal_tools: list[Tool] | None = None,
+        checklist: WorkChecklist | None = None,
         schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
         timezone: str = "UTC",
@@ -226,19 +232,27 @@ class ChatFeature(AgentFeature):
         self.session_files_message = (
             UserMessage(content=session_files_prompt) if session_files_prompt else None
         )
+        self.checklist = (
+            None if is_subagent else checklist or branch_checklist(messages)
+        )
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
         # The tools the chat is configured with; restored and child agents receive
         # them, and code mode applies per agent.
+        self.has_goal_tools = not is_subagent and bool(goal_tools)
         self.configured_tools = list(tools)
+        turn_tools = list(tools)
+        if not is_subagent:
+            turn_tools.append(UpdatePlanTool())
+            turn_tools.extend(goal_tools or [])
         self.code_mode = code_mode
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
-            with_code_mode(self.configured_tools, CODE_MODE_SHAPES[tool_family])
+            with_code_mode(turn_tools, CODE_MODE_SHAPES[tool_family])
             if code_mode
-            else (list(self.configured_tools), None)
+            else (turn_tools, None)
         )
         code_tool = next(
             (t for t in self.application_tools if isinstance(t, CodeModeTool)), None
@@ -541,6 +555,8 @@ class ChatFeature(AgentFeature):
             custom_prompt=self.custom_agent_prompt,
             session_files_prompt=self.session_files_prompt,
             request_context=self.additional_context,
+            checklist=self.checklist,
+            goal_tools=self.has_goal_tools,
             reminders_enabled=self.reminders_enabled,
             timezone=self.timezone,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
@@ -555,6 +571,7 @@ class ChatFeature(AgentFeature):
 
     def restore_state(self, state: Mapping[str, JsonValue]) -> None:
         saved = ChatFeatureState.model_validate(state)
+        self.checklist = saved.checklist
         self.search_context = saved.search_context
         self.started = time.monotonic() - saved.elapsed_seconds
         self.citation_processor.citation_to_doc = saved.citation_sources
@@ -679,6 +696,9 @@ class ChatFeature(AgentFeature):
             code_mode_run_name=self.code_mode_run_name,
             timezone=self.timezone,
         )
+        request_context = self.additional_context or ""
+        if self.checklist:
+            request_context += f"\nCurrent work checklist:\n{self.checklist.model_dump_json(exclude_none=True)}"
         input_messages = list(received.messages)
         if self._stop_hook_reason is not None:
             input_messages.append(
@@ -716,11 +736,11 @@ class ChatFeature(AgentFeature):
                 reminder_message=prompt.reminder,
                 request_context_message=UserMessage(
                     content=ADDITIONAL_CONTEXT_PROMPT.format(
-                        additional_context=self.additional_context
+                        additional_context=request_context
                     ),
                     metadata=PromptMetadata(is_reminder=True),
                 )
-                if self.additional_context
+                if request_context
                 else None,
                 context_files=self.context_files,
                 context_file_citations={
@@ -737,15 +757,20 @@ class ChatFeature(AgentFeature):
         )
 
     def _after_step(self, result: StepResult) -> bool:
+        parts = [
+            part for item in result.tool_results for part in tool_result_parts(item)
+        ]
+        checklist = latest_checklist(parts)
+        if checklist is not None:
+            self.checklist = checklist
         self.search_context = update_search_context(
             self.search_context,
-            [part for item in result.tool_results for part in tool_result_parts(item)],
+            parts,
         )
         self._update_tool_context(result.tool_results)
         tool_files = [
             file
-            for response in result.tool_results
-            for part in tool_result_parts(response)
+            for part in parts
             if isinstance(part.details, CustomToolCallSummary)
             for file in part.details.files or []
         ]
@@ -816,6 +841,7 @@ def build_chat_agent(
     depth: int = 0,
     on_drained: Callable[[], None] | None = None,
     question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
+    goal_tools: list[Tool] | None = None,
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> tuple[Agent, ChatFeature]:
@@ -856,6 +882,8 @@ def build_chat_agent(
         all_injected_file_metadata=setup.all_injected_file_metadata,
         inject_memories_in_prompt=inject_memories,
         question_tool=question_tool,
+        goal_tools=goal_tools,
+        checklist=setup.goal_checklist,
         schedule_tools=schedule_tools,
         timezone=setup.new_msg_req.timezone,
         attach_tool_hooks=attach_tool_hooks,

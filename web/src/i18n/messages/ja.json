@@ -11843,6 +11843,10 @@
         "attachFilesButton": {
           "tooltip": "ファイルを添付"
         },
+        "goalButton": {
+          "label": "目標を開始",
+          "prefix": "この目標を達成するまで作業を続けてください："
+        },
         "deepResearchButton": {
           "disabledTooltip": "マルチモデルモードでは Deep Research を使用できません",
           "incognitoTooltip": "シークレットモードでは Deep Research を使用できません",
@@ -13709,6 +13713,29 @@
     "activity": {
       "trigger": {
         "label": "アクティビティ"
+      },
+      "goal": {
+        "details": "目標の詳細",
+        "title": "目標 · {status}",
+        "active": "進行中",
+        "paused": "一時停止中",
+        "blocked": "進行不可",
+        "budget_limited": "作業上限に到達",
+        "complete": "完了",
+        "cleared": "解除済み",
+        "usage": "{budget, number} トークン中 {used, number} トークンを使用",
+        "pause": "一時停止",
+        "resume": "再開",
+        "clear": "目標を解除",
+        "failed": "目標を更新できませんでした。"
+      },
+      "checklist": {
+        "progress": "チェックリスト · {total} 件中 {completed} 件完了",
+        "title": "チェックリスト",
+        "pending": "未着手",
+        "in_progress": "進行中",
+        "completed": "完了",
+        "step": "{step} · {status}"
       },
       "needsYou": {
         "title": "対応が必要",

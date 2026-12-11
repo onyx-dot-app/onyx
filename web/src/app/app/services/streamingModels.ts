@@ -1,3 +1,8 @@
+import { isFailedCustomToolDelta } from "@onyx-ai/shared/utils";
+export {
+  CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+  isFailedCustomToolDelta,
+} from "@onyx-ai/shared/utils";
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
 
@@ -288,18 +293,6 @@ export interface ToolResultFile {
   file_id: string;
   name: string;
   mime_type: string;
-}
-
-// A call that failed without public error details (backend
-// CUSTOM_TOOL_ERROR_RESPONSE_TYPE): the model got the reason, the user does not.
-export const CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error";
-
-/** Whether a custom tool result says that the call failed. */
-export function isFailedCustomToolDelta(delta: CustomToolDelta): boolean {
-  return (
-    Boolean(delta.error) ||
-    delta.response_type === CUSTOM_TOOL_ERROR_RESPONSE_TYPE
-  );
 }
 
 /** One custom tool call, read from its packets. */

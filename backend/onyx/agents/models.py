@@ -455,6 +455,7 @@ class RunState(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    compaction_tokens: int = 0
     revision: int = 0
     progress: RunProgress | None = None
     input_messages: list[Message] = Field(default_factory=list)

@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { makePacket } from "@/chat/__tests__/fixtures";
 import type { Message } from "@/chat/interfaces";
@@ -39,6 +39,29 @@ describe("MessageRow", () => {
     const view = render(<MessageRow node={node} agent={null} />);
 
     expect(view.toJSON()).toBeNull();
+  });
+
+  it("reopens a saved response checklist", () => {
+    const node: Message = {
+      nodeId: 2,
+      messageId: 2,
+      message: "Answer",
+      type: "assistant",
+      files: [],
+      parentNodeId: 1,
+      packets: [
+        makePacket({
+          type: "custom_tool_delta",
+          tool_name: "update_plan",
+          response_type: "checklist",
+          data: { plan: [{ step: "Verify sources", status: "completed" }] },
+        }),
+        makePacket({ type: "stop" }),
+      ],
+    };
+    render(<MessageRow node={node} agent={null} />);
+    fireEvent.press(screen.getByLabelText("Show checklist"));
+    expect(screen.getByText("Verify sources · Completed")).toBeTruthy();
   });
 
   it("renders a replaced packet list of the same length", () => {

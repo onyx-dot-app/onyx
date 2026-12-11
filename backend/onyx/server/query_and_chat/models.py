@@ -12,6 +12,7 @@ from onyx.browser_extension.models import (
     GrantTab,
     Installation,
 )
+from onyx.chat.goal_models import GoalAction, GoalView
 from onyx.chat.mention_models import Mentions, RecordedMention
 from onyx.configs.constants import DocumentSource, MessageType, SessionType
 from onyx.context.search.models import BaseFilters, SavedSearchDoc, SearchDoc, Tag
@@ -534,7 +535,15 @@ class SetPreferredResponseRequest(BaseModel):
     preferred_response_id: int
 
 
+class ControlChatGoalRequest(BaseModel):
+    message_id: int
+    goal_id: UUID
+    revision: int
+    action: GoalAction
+
+
 class ChatSessionProcessingStatus(BaseModel):
+    goal: GoalView | None = None
     is_processing: bool
     has_active_subagents: bool = False
     # Queued input or unread root results can start a turn now; a paused queue cannot.

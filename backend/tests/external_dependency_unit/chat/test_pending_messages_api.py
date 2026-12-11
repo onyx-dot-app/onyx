@@ -30,6 +30,7 @@ from onyx.chat import execution
 from onyx.chat.agent_stream import _pointer_key
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.execution import chat_turn_work
+from onyx.chat.goal_models import GoalRunSettings
 from onyx.chat.models import (
     AgentStreamPointer,
     CreateChatSessionID,
@@ -41,6 +42,7 @@ from onyx.chat.process_message import (
     dispatch_pending_chat_messages,
     handle_multi_model_stream,
     handle_stream_message_objects,
+    prepare_chat_turn,
     run_chat_turn,
 )
 from onyx.chat.run_store import RESPONSE_OWNER_KEY_PREFIX
@@ -49,6 +51,7 @@ from onyx.chat.stream_buffer import StreamBufferWriter
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.search.models import BaseFilters
 from onyx.db.chat import delete_chat_session, reserve_chat_response_ids
+from onyx.db.chat_goal import create_goal, get_goal
 from onyx.db.chat_inputs import (
     MAX_PENDING_MESSAGE_BYTES,
     consume_inputs__no_commit,
@@ -61,7 +64,8 @@ from onyx.db.chat_inputs import (
 )
 from onyx.db.chat_response import read_response_record
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import HookPoint, IncognitoRecordMode
+from onyx.db.enums import ChatSessionSharedStatus, HookPoint, IncognitoRecordMode
+from onyx.db.goal_dispatch import attach_goal_turn__no_commit, next_root_turn
 from onyx.db.models import ChatInput, ChatMessage, ChatSession, ToolCall, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
@@ -180,7 +184,15 @@ def app(db_session: Session, owner: User) -> FastAPI:
     register_onyx_exception_handlers(app)
     for route in app.routes:
         if not isinstance(route, APIRoute) or not (
-            "pending-messages" in route.path
+            route.path.endswith(
+                (
+                    "/goal",
+                    "/status",
+                    "/set-message-as-latest",
+                    "/set-preferred-response",
+                )
+            )
+            or "pending-messages" in route.path
             or "stop-subagents" in route.path
             or "/agents" in route.path
         ):
@@ -205,6 +217,231 @@ def client(app: FastAPI) -> Generator[TestClient, None, None]:
     with TestClient(app) as test_client:
         yield test_client
         assert chat_turn_work.wait_idle(timeout=30)
+
+
+def test_goal_controls_match_branch_and_revision(
+    client: TestClient, response: ChatMessage, db_session: Session
+) -> None:
+    path = f"/chat/chat-session/{response.chat_session_id}"
+    created = create_goal(
+        db_session,
+        response.chat_session_id,
+        response.id,
+        "Cite every source",
+        settings=GoalRunSettings(model=LLMOverride(), tool_options=ToolOptions()),
+    )
+    db_session.commit()
+    assert client.get(f"{path}/status").json()["goal"] == created.model_dump(
+        mode="json"
+    )
+    pause = {
+        "goal_id": str(created.id),
+        "message_id": response.id,
+        "revision": created.revision,
+        "action": "pause",
+    }
+    assert (
+        client.patch(f"{path}/goal", json={**pause, "message_id": -1}).status_code
+        == 409
+    )
+    paused = client.patch(f"{path}/goal", json=pause)
+    assert paused.status_code == 200, paused.text
+    assert paused.json()["status"] == "paused"
+    assert client.patch(f"{path}/goal", json=pause).status_code == 409
+    cleared = client.patch(
+        f"{path}/goal",
+        json={**pause, "action": "clear", "revision": paused.json()["revision"]},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["status"] == "cleared"
+
+
+@pytest.mark.parametrize(
+    "action", ["pause", "clear", "set-message-as-latest", "set-preferred-response"]
+)
+def test_stopping_goal_after_tip_advances_stops_only_its_runs(
+    client: TestClient,
+    response: ChatMessage,
+    db_session: Session,
+    chat: ChatSession,
+    action: str,
+) -> None:
+    goal = create_goal(
+        db_session,
+        chat.id,
+        response.id,
+        "Cite every source",
+        settings=GoalRunSettings(model=LLMOverride(), tool_options=ToolOptions()),
+    )
+
+    def message(parent: ChatMessage, kind: MessageType) -> ChatMessage:
+        row = ChatMessage(
+            chat_session_id=chat.id,
+            parent_message_id=parent.id,
+            message="",
+            token_count=0,
+            message_type=kind,
+        )
+        db_session.add(row)
+        db_session.flush()
+        return row
+
+    assert response.parent_message is not None
+    sibling = message(response.parent_message, MessageType.ASSISTANT)
+    question = message(response, MessageType.USER)
+    automatic = message(question, MessageType.ASSISTANT)
+    response.latest_child_message_id = question.id
+    question.latest_child_message_id = automatic.id
+    # A detached worker can outlive an already finished automatic root.
+    automatic.response_status = (
+        RunStatus.RUNNING if action == "pause" else RunStatus.COMPLETE
+    )
+    attach_goal_turn__no_commit(
+        db_session, chat.id, response.id, automatic.id, automatic=True
+    )
+
+    def background_worker(root: ChatMessage) -> ChatMessage:
+        worker = ChatSession(
+            user_id=chat.user_id, spawned_by_message_id=root.id, agent_name="worker"
+        )
+        db_session.add(worker)
+        db_session.flush()
+        answer = ChatMessage(
+            chat_session_id=worker.id,
+            message="",
+            token_count=0,
+            message_type=MessageType.ASSISTANT,
+            response_status=RunStatus.RUNNING,
+        )
+        db_session.add(answer)
+        db_session.flush()
+        db_session.add(
+            ChatInput(
+                recipient_session_id=chat.id,
+                message_id=agent_result_message_id(str(answer.id)),
+                source=InputSource.AGENT_RESULT,
+                source_response_id=answer.id,
+                root_response_id=root.id,
+                content="",
+            )
+        )
+        return answer
+
+    owned = background_worker(automatic)
+    unrelated = background_worker(sibling)
+    db_session.commit()
+
+    if action == "set-message-as-latest":
+        result = client.put(
+            "/chat/set-message-as-latest", json={"message_id": sibling.id}
+        )
+    elif action == "set-preferred-response":
+        result = client.put(
+            "/chat/set-preferred-response",
+            json={
+                "user_message_id": sibling.parent_message_id,
+                "preferred_response_id": sibling.id,
+            },
+        )
+    else:
+        result = client.patch(
+            f"/chat/chat-session/{chat.id}/goal",
+            json={
+                "goal_id": str(goal.id),
+                "revision": goal.revision,
+                "action": action,
+                # The normal follow-up advanced the branch after the UI read the goal.
+                "message_id": response.id,
+            },
+        )
+    assert result.status_code == 200, result.text
+    db_session.expire_all()
+    assert owned.response_status == RunStatus.CANCELLED
+    assert unrelated.response_status == RunStatus.RUNNING
+    assert response.response_status == RunStatus.RUNNING
+    assert automatic.response_status == (
+        RunStatus.CANCELLED if action == "pause" else RunStatus.COMPLETE
+    )
+
+
+def test_unavailable_model_blocks_the_reserved_goal_turn(
+    response: ChatMessage,
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_goal(
+        db_session,
+        chat.id,
+        response.id,
+        "Verify totals",
+        settings=GoalRunSettings(
+            model=LLMOverride(model_version="removed-model"),
+            tool_options=ToolOptions(),
+        ),
+    )
+    response.response_status = RunStatus.COMPLETE
+    db_session.commit()
+    work, _ = next_root_turn(db_session, read_chat_inbox(db_session, chat.id))
+    assert work is not None
+    db_session.commit()
+    fallback = QueueTestLLM(lambda *_: AssistantMessage(content=[]))
+    monkeypatch.setattr(
+        "onyx.chat.process_message._select_models", lambda *_: [(fallback, "Fallback")]
+    )
+    with pytest.raises(OnyxError, match="no longer available"):
+        prepare_chat_turn(
+            SendMessageRequest(
+                message="",
+                chat_session_id=chat.id,
+                parent_message_id=response.id,
+                accepts_follow_ups=True,
+            ),
+            owner,
+            llm_overrides=None,
+            queued_turn=work,
+        )
+    db_session.expire_all()
+    tip_id = read_chat_inbox(db_session, chat.id).selected_response_id
+    assert tip_id is not None and tip_id != response.id
+    assert db_session.get_one(ChatMessage, tip_id).response_status == RunStatus.ERROR
+    goal = get_goal(db_session, chat.id, tip_id)
+    assert goal is not None and goal.status == "blocked"
+    assert goal.reason and "no longer available" in goal.reason
+
+
+def test_shared_chat_reader_cannot_read_or_control_live_goal(
+    client: TestClient,
+    response: ChatMessage,
+    chat: ChatSession,
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    path = f"/chat/chat-session/{chat.id}"
+    created = create_goal(
+        db_session,
+        chat.id,
+        response.id,
+        "Verify the references",
+        settings=GoalRunSettings(model=LLMOverride(), tool_options=ToolOptions()),
+    )
+    chat.shared_status = ChatSessionSharedStatus.PUBLIC
+    chat.user_id = make_test_user("goal-chat-owner").id
+    db_session.commit()
+    assert client.get(f"{path}/status").status_code == 404
+    assert (
+        client.patch(
+            f"{path}/goal",
+            json={
+                "message_id": response.id,
+                "goal_id": str(created.id),
+                "revision": created.revision,
+                "action": "clear",
+            },
+        ).status_code
+        == 404
+    )
 
 
 @pytest.mark.parametrize("change", ["withdraw", "interrupt"])

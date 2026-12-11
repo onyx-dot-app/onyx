@@ -32,6 +32,7 @@ from onyx.agents.models import (
 from onyx.agents.tools import InputDecision
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
+from onyx.chat.goal_models import GoalRunSettings
 from onyx.chat.mention_models import (
     Mentions,
     PickedSkillMessage,
@@ -93,6 +94,7 @@ from onyx.tools.models import (
     ToolCallInfo,
     ToolOptions,
     ToolPreference,
+    WorkChecklist,
 )
 from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultType
 from onyx.tools.tool_implementations.code_mode.models import (
@@ -139,6 +141,9 @@ class QueuedChatTurn(BaseModel):
 
     parent_response_id: int | None
     message: PendingChatMessage | None
+    goal_id: UUID | None = None
+    goal_timezone: str | None = None
+    goal_revision: int | None = None
 
 
 class PromptMetadata(CompactionMetadata):
@@ -426,6 +431,7 @@ class ResponseRecord(BaseModel):
 
     run_id: str
     agent_id: str | None = None
+    compaction_tokens: int = 0
     agent_path: str = "/root"
     agent_description: str = ""
     restoration_config: ResearchConfiguration | ChatConfiguration | None = None
@@ -494,6 +500,7 @@ class AgentResultState(BaseModel):
     root_response_id: int
     status: RunStatus
     failure: RunFailure | None = None
+    goal_stopped: bool = False
     # SUSPENDED with a checkpoint: the run waits for people, without an owner.
     parked: bool = False
 
@@ -504,8 +511,13 @@ class AgentResultState(BaseModel):
         A run the user stopped does not: its recipient reads the stop as a
         notice at its next step instead.
         """
-        return self.status.is_terminal and (
-            self.failure is None or self.failure.kind != RunFailureKind.STOPPED_BY_USER
+        return (
+            self.status.is_terminal
+            and not self.goal_stopped
+            and (
+                self.failure is None
+                or self.failure.kind != RunFailureKind.STOPPED_BY_USER
+            )
         )
 
     @property
@@ -1031,6 +1043,8 @@ class ChatFeatureState(BaseModel):
     """Chat settings and accumulated state needed to resume suspended execution."""
 
     kind: Literal["chat.state.v1"] = "chat.state.v1"
+    goal_tools: bool = False
+    checklist: WorkChecklist | None = None
     persona: PersonaPromptConfig | None
     context_files: SavedContextFiles
     file_metadata: dict[str, FileToolMetadata] | None
@@ -1091,6 +1105,10 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
+    goal_run_settings: GoalRunSettings | None = None
+    goal_checklist: WorkChecklist | None = None
+    automatic_goal_id: UUID | None = None
+    goal_revision: int | None = None
     research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None

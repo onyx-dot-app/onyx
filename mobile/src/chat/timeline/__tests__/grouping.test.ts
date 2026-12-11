@@ -495,3 +495,34 @@ it.each([undefined, null])(
     }
   },
 );
+
+it("omits accepted Activity calls from code-mode steps and keeps failed calls", () => {
+  const placement = { turn_index: 0, sub_turn_index: 0 };
+  const update = {
+    type: PacketType.CUSTOM_TOOL_DELTA,
+    tool_name: "update_plan",
+    response_type: "checklist",
+  } as const;
+  const state = run([
+    codeModeStart(0),
+    makePlacedPacket(update, placement),
+    makePlacedPacket({ type: PacketType.SECTION_END }, placement),
+  ]);
+  expect(state.toolGroups[0]?.nestedCalls).toEqual([]);
+  const failed = run([
+    makePlacedPacket({ ...update, response_type: "error" }, { turn_index: 0 }),
+  ]);
+  expect(failed.toolGroups).toHaveLength(1);
+});
+
+it("retracts a provisional answer when a hidden Activity tool starts", () => {
+  const state = run([
+    messageStart(0),
+    makePlacedPacket(
+      { type: "custom_tool_start", tool_name: "update_plan" },
+      { turn_index: 1 },
+    ),
+  ]);
+  expect(state.finalAnswerComing).toBe(false);
+  expect(state.toolGroups).toEqual([]);
+});
