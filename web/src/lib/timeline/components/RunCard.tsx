@@ -93,17 +93,33 @@ function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 }
 
+/** The share of what is still hidden that the list scrolls each frame while
+ *  a step that opens eases into view. */
+const OPEN_EASE_SHARE = 0.18;
 /** The share of the remaining distance that the list scrolls each frame
  *  while a step closes, so it settles back slowly. */
 const CLOSE_EASE_SHARE = 0.1;
+
+/**
+ * How far the list should scroll to show as much of an opened step as fits:
+ * the part hidden below, but no further than its top reaching the list's
+ * top. A step that fits shows whole; a taller one shows its top and as much
+ * of its body as the list holds.
+ */
+function fitDelta(list: HTMLElement, row: HTMLElement): number {
+  const rowBox = row.getBoundingClientRect();
+  const listBox = list.getBoundingClientRect();
+  return Math.min(rowBox.bottom - listBox.bottom, rowBox.top - listBox.top);
+}
 /** The ease stops after this long, in case it never settles. */
 const EASE_MAX_MS = 1500;
 
 /**
  * Scrolls the step list as its content grows. While the run works and the
  * user is at the end, the list stays at the end; opening a step or a scroll
- * up stops that. A step that closes eases the list to where it ends up
- * (`easeClosed`).
+ * up stops that. A step that opens eases into view while its fold opens
+ * (`easeOpened`), once: nothing follows it after. A step that closes eases
+ * the list to where it ends up (`easeClosed`).
  */
 function useStepListScroll(
   listRef: React.RefObject<HTMLDivElement | null>,
@@ -120,6 +136,8 @@ function useStepListScroll(
   }, [isRunning]);
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
+  // A scroll up stops a step's opening ease.
+  const scrolledUpRef = useRef(false);
   // The frame of a closing step's ease, and the spacer that holds the scroll.
   const frameRef = useRef<number | null>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
@@ -157,6 +175,7 @@ function useStepListScroll(
       atEndRef.current = true;
     } else if (list.scrollTop < lastTopRef.current) {
       atEndRef.current = false;
+      scrolledUpRef.current = true;
     }
     lastTopRef.current = list.scrollTop;
   }, [list]);
@@ -204,6 +223,29 @@ function useStepListScroll(
     frameRef.current = requestAnimationFrame(ease);
   }, []);
 
+  // While a step opens, the list scrolls a share of what is still hidden
+  // each frame (`fitDelta`), so it moves with the growing step in one motion
+  // and settles once as much of the step shows as fits.
+  const easeOpened = useCallback((list: HTMLElement, id: string) => {
+    scrolledUpRef.current = false;
+    const start = performance.now();
+    const ease = (now: number) => {
+      frameRef.current = null;
+      const row = findRunStepRow(list, id);
+      if (!row || scrolledUpRef.current || now - start > EASE_MAX_MS) return;
+      const delta = fitDelta(list, row);
+      if (delta > 0.5) {
+        // At least a pixel, so the browser's rounding does not stall it.
+        list.scrollTop += Math.min(delta, Math.max(1, delta * OPEN_EASE_SHARE));
+        lastTopRef.current = list.scrollTop;
+      } else if (now - start > FOLD_OPEN_MS) {
+        return;
+      }
+      frameRef.current = requestAnimationFrame(ease);
+    };
+    frameRef.current = requestAnimationFrame(ease);
+  }, []);
+
   // Opening a step stops the follow until the user scrolls back to the end.
   // Closing one at the end follows again: no scroll happens to say so.
   const reveal = useCallback(
@@ -211,12 +253,23 @@ function useStepListScroll(
       cancelPending();
       if (open) {
         atEndRef.current = false;
+        if (!list) return;
+        if (!prefersReducedMotion()) {
+          easeOpened(list, id);
+          return;
+        }
+        // Reduced motion: the fold opens at once; move once after it.
+        const row = findRunStepRow(list, id);
+        requestAnimationFrame(() => {
+          const delta = row ? fitDelta(list, row) : 0;
+          if (delta > 0) list.scrollTop += delta;
+        });
         return;
       }
       if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
       if (list && !prefersReducedMotion()) easeClosed(list, id);
     },
-    [list, cancelPending, easeClosed]
+    [list, cancelPending, easeOpened, easeClosed]
   );
 
   return { spacerRef, onScroll, reveal };
