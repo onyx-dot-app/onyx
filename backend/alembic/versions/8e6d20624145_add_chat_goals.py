@@ -14,6 +14,12 @@ depends_on = None
 
 def upgrade() -> None:
     def create() -> None:
+        op.add_column(
+            "chat_message",
+            sa.Column(
+                "compaction_tokens", sa.BigInteger(), nullable=False, server_default="0"
+            ),
+        )
         op.create_table(
             "chat_goal",
             sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -85,6 +91,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     def drop() -> None:
+        op.drop_column("chat_message", "compaction_tokens")
         op.drop_table("chat_goal_turn")
         op.drop_table("chat_goal")
 

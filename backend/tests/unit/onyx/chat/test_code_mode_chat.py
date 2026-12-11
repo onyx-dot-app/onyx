@@ -1055,6 +1055,21 @@ def test_root_finds_and_updates_checklist_inside_code_mode(
     [saved] = [c for c in restored.all_calls() if c.tool_name == "update_plan"]
     assert latest_checklist([saved.as_result()]) == feature.checklist
 
+    # A new turn receives the saved branch history even when compaction hides
+    # its older tool exchanges from the next model request.
+    fresh_root = ChatFeature(
+        messages=[result.model_copy(update={"details": restored})],
+        tools=[],
+        code_mode=True,
+        custom_agent_prompt=None,
+        base_system_prompt="",
+        context_files=_context_files(),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+    )
+    assert fresh_root.checklist == feature.checklist
+
 
 def test_code_mode_keeps_identical_tool_definitions_on_the_final_step() -> None:
     program = Delta(

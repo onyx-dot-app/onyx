@@ -18,7 +18,12 @@ import { useSession } from "@/state/session";
 jest.mock("expo-router", () => ({ router: {} }));
 jest.mock("@/state/storage");
 jest.mock("@/api/client", () => ({ apiFetch: jest.fn() }));
-jest.mock("@/api/chat/sessions", () => ({ getChatSessionStatus: jest.fn() }));
+jest.mock("@/api/chat/sessions", () => ({
+  ...jest.requireActual<typeof import("@/api/chat/sessions")>(
+    "@/api/chat/sessions",
+  ),
+  getChatSessionStatus: jest.fn(),
+}));
 jest.mock("@/hooks/useChatSessionController", () => ({
   watchBackgroundAgents: jest.fn(),
 }));
@@ -70,6 +75,7 @@ it("resumes a paused goal from Activity and follows its progress", async () => {
   );
   expect(apiFetch).toHaveBeenCalledWith("/chat/chat-session/chat/goal", {
     method: "PATCH",
+    timeoutMs: 10_000,
     body: { goal_id: "goal", revision: 2, message_id: 2, action: "resume" },
   });
   view.unmount();

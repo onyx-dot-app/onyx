@@ -476,15 +476,14 @@ function addPacketToGroup(
 function processPacket(state: ProcessorState, packet: Packet): void {
   if (!packet) return;
 
-  if (isActivityToolPacket(packet.obj)) return;
-
-  // Handle turn transitions (inject SECTION_END for previous groups)
-  handleTurnTransition(state, packet);
-
   const groupKey = getToolKey(
     packet.placement.turn_index,
     packet.placement.tab_index
   );
+  handleToolAfterMessagePacket(state, packet, groupKey);
+  if (isActivityToolPacket(packet.obj)) return;
+
+  handleTurnTransition(state, packet);
   state.seenGroupKeys.add(groupKey);
 
   if (isGroupEndPacket(packet)) {
@@ -529,7 +528,6 @@ function processPacket(state: ProcessorState, packet: Packet): void {
   handleDocumentPacket(state, packet);
   handleStreamingStatusPacket(state, packet);
   handleStopPacket(state, packet);
-  handleToolAfterMessagePacket(state, packet, groupKey);
 }
 
 export function processPackets(

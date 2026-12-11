@@ -248,6 +248,20 @@ describe("usePacketProcessor", () => {
   });
 
   describe("tool-after-message transition", () => {
+    test("retracts a provisional answer when a hidden Activity tool starts", () => {
+      const packets = [
+        createMessageStartPacket({ turn_index: 0 }),
+        createPacket(
+          PacketType.CUSTOM_TOOL_START,
+          { turn_index: 1 },
+          { tool_name: "update_plan" }
+        ),
+      ];
+      const { result } = renderHook(() => usePacketProcessor(packets, 1));
+      expect(result.current.finalAnswerComing).toBe(false);
+      expect(result.current.toolGroups).toEqual([]);
+    });
+
     test("resets renderComplete on transition from finalAnswerComing true to false", () => {
       const initialPackets = [createMessageStartPacket({ turn_index: 0 })];
 

@@ -260,6 +260,11 @@ export async function recoverChatSession(
         // After a confirmed Stop only idle ends the wait.
         (next) =>
           !controller.signal.aborted && (end === "lost" || next !== followed),
+        (status) =>
+          queryClient.setQueryData(
+            QUERY_KEYS.chatStatus(serverUrl, sessionId),
+            status,
+          ),
       );
       if (wait.kind === "released") return;
       if (wait.kind === "idle") {

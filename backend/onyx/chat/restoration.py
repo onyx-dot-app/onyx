@@ -159,6 +159,7 @@ def restore_chat_agent(
             messages=context.messages,
             tools=tools,
             code_mode=state.code_mode,
+            checklist=state.checklist,
             custom_agent_prompt=state.custom_prompt,
             session_files_prompt=state.session_files_prompt,
             additional_context=state.request_context,

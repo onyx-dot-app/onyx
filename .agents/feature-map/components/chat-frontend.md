@@ -1169,8 +1169,13 @@ waiting approval or question, or while `has_startable_input` or
 and continue the response there; the poll sees `is_processing`, a new
 `latest_response_id` or a new `approvals_version` and refreshes the chat.
 The header's activity button (`sections/chat/ChatActivity.tsx`) shows once a
-chat has a waiting request, a background agent, a published file, a checklist or a goal. Goal controls use the chat status API and the selected goal revision. Activity displays the latest accepted checklist on the selected branch. Checklist updates replace the displayed steps. It sits
-after the share menu. The extension page (`app/nrf/NRFPage.tsx`) has no app
+chat has a waiting request, a background agent, a published file, a checklist or
+a goal. Goal controls use the chat status API and the selected goal revision.
+Activity shows the latest successful checklist update from the selected
+branch’s tip response. If the tip has no update, Activity uses the saved
+checklist of an active goal or a goal whose tip is that response. Earlier
+responses keep their own checklist in the response toolbar. The Activity
+button sits after the share menu. The extension page (`app/nrf/NRFPage.tsx`) has no app
 chrome, so it gives the card its own `activitySlot` and puts the button in the
 side panel's header or beside the new tab's settings button; that is the only
 subagent Stop there. It has no Files panel, so its card leaves out the files

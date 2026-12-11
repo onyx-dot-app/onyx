@@ -13727,7 +13727,7 @@
         "failed": "Impossible de mettre à jour cet objectif."
       },
       "checklist": {
-        "progress": "Liste · {completed} sur {total} terminés",
+        "progress": "Progression de la liste · {completed} sur {total}",
         "title": "Liste de tâches",
         "pending": "En attente",
         "in_progress": "En cours",

@@ -41,12 +41,14 @@ export async function waitForSessionIdle(
   stillOurs: () => boolean,
   onUnconfirmed: () => void,
   follows: (streamId: number) => boolean = () => false,
+  onIdle?: (status: ChatSessionStatus) => void,
 ): Promise<SessionWait> {
   while (stillOurs()) {
     try {
       const status = await getChatSessionStatus(sessionId);
       if (!stillOurs()) return { kind: "released" };
-      if (status.is_processing === false)
+      if (status.is_processing === false) {
+        onIdle?.(status);
         return {
           kind: "idle",
           stale: savedSessionChanged(sessionId, status),
@@ -55,6 +57,7 @@ export async function waitForSessionIdle(
             status.has_startable_input === true ||
             status.goal?.status === "active",
         };
+      }
       if (status.is_processing !== true) {
         onUnconfirmed();
       } else if (

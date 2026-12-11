@@ -42,6 +42,7 @@ from onyx.chat.process_message import (
     dispatch_pending_chat_messages,
     handle_multi_model_stream,
     handle_stream_message_objects,
+    prepare_chat_turn,
     run_chat_turn,
 )
 from onyx.chat.run_store import RESPONSE_OWNER_KEY_PREFIX
@@ -50,7 +51,7 @@ from onyx.chat.stream_buffer import StreamBufferWriter
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.search.models import BaseFilters
 from onyx.db.chat import delete_chat_session, reserve_chat_response_ids
-from onyx.db.chat_goal import create_goal
+from onyx.db.chat_goal import create_goal, get_goal
 from onyx.db.chat_inputs import (
     MAX_PENDING_MESSAGE_BYTES,
     consume_inputs__no_commit,
@@ -64,7 +65,7 @@ from onyx.db.chat_inputs import (
 from onyx.db.chat_response import read_response_record
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus, HookPoint, IncognitoRecordMode
-from onyx.db.goal_dispatch import attach_goal_turn__no_commit
+from onyx.db.goal_dispatch import attach_goal_turn__no_commit, next_root_turn
 from onyx.db.models import ChatInput, ChatMessage, ChatSession, ToolCall, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
@@ -361,6 +362,53 @@ def test_stopping_goal_after_tip_advances_stops_only_its_runs(
     assert automatic.response_status == (
         RunStatus.CANCELLED if action == "pause" else RunStatus.COMPLETE
     )
+
+
+def test_unavailable_model_blocks_the_reserved_goal_turn(
+    response: ChatMessage,
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_goal(
+        db_session,
+        chat.id,
+        response.id,
+        "Verify totals",
+        settings=GoalRunSettings(
+            model=LLMOverride(model_version="removed-model"),
+            tool_options=ToolOptions(),
+        ),
+    )
+    response.response_status = RunStatus.COMPLETE
+    db_session.commit()
+    work, _ = next_root_turn(db_session, read_chat_inbox(db_session, chat.id))
+    assert work is not None
+    db_session.commit()
+    fallback = QueueTestLLM(lambda *_: AssistantMessage(content=[]))
+    monkeypatch.setattr(
+        "onyx.chat.process_message._select_models", lambda *_: [(fallback, "Fallback")]
+    )
+    with pytest.raises(OnyxError, match="no longer available"):
+        prepare_chat_turn(
+            SendMessageRequest(
+                message="",
+                chat_session_id=chat.id,
+                parent_message_id=response.id,
+                accepts_follow_ups=True,
+            ),
+            owner,
+            llm_overrides=None,
+            queued_turn=work,
+        )
+    db_session.expire_all()
+    tip_id = read_chat_inbox(db_session, chat.id).selected_response_id
+    assert tip_id is not None and tip_id != response.id
+    assert db_session.get_one(ChatMessage, tip_id).response_status == RunStatus.ERROR
+    goal = get_goal(db_session, chat.id, tip_id)
+    assert goal is not None and goal.status == "blocked"
+    assert goal.reason and "no longer available" in goal.reason
 
 
 def test_shared_chat_reader_cannot_read_or_control_live_goal(

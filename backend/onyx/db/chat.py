@@ -3601,14 +3601,7 @@ def response_invocation_chain(
     return rows
 
 
-def ownership_root_id(db_session: Session, response_id: int) -> int | None:
-    """The newest turn root that the response's run depends on.
-
-    A child run depends on the turn whose tool call started it and on the turns
-    of its previous runs. Another turn can continue an agent, so a previous run
-    can belong to a later turn than the invocation. All of these roots are on
-    one branch, so the newest is the latest. None when the response is missing.
-    """
+def _response_ownership_walk(starts: ColumnElement[bool]) -> CTE:
     question = aliased(ChatMessage)
     nodes = (
         select(
@@ -3621,25 +3614,65 @@ def ownership_root_id(db_session: Session, response_id: int) -> int | None:
         .outerjoin(question, question.id == ChatMessage.parent_message_id)
         .outerjoin(ToolCall, ToolCall.id == question.invoking_tool_call_id)
     )
-    walk = nodes.where(ChatMessage.id == response_id).cte(
-        "ownership_root_walk", recursive=True
+    walk = (
+        nodes.add_columns(ChatMessage.id.label("response_id"))
+        .where(starts)
+        .cte("ownership_root_walk", recursive=True)
     )
     # Each step goes to an older response, so the walk ends.
     walk = walk.union(
-        nodes.join(
+        nodes.add_columns(walk.c.response_id)
+        .join(
             walk,
             or_(
                 ChatMessage.id == walk.c.invoker_id,
                 ChatMessage.id == walk.c.previous_id,
             ),
-        ).where(
+        )
+        .where(
             walk.c.spawned_by_message_id.is_not(None),
             ChatMessage.id < walk.c.message_id,
         )
     )
+    return walk
+
+
+def ownership_root_id(db_session: Session, response_id: int) -> int | None:
+    """The newest turn root that the response's run depends on.
+
+    A child run depends on the turn whose tool call started it and on the turns
+    of its previous runs. Another turn can continue an agent, so a previous run
+    can belong to a later turn than the invocation. All of these roots are on
+    one branch, so the newest is the latest. None when the response is missing.
+    """
+    walk = _response_ownership_walk(ChatMessage.id == response_id)
     return db_session.scalar(
         select(func.max(walk.c.message_id)).where(
             walk.c.spawned_by_message_id.is_(None)
+        )
+    )
+
+
+def owned_child_response_ids(
+    db_session: Session, chat_session_id: UUID, root_id: int
+) -> list[int]:
+    """Child runs of this turn, including continuations of previously spawned agents."""
+    descendants = session_descendants(chat_session_id)
+    walk = _response_ownership_walk(
+        and_(
+            ChatMessage.id > root_id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+            ChatMessage.chat_session_id.in_(
+                select(descendants.c.id).where(descendants.c.id != chat_session_id)
+            ),
+        )
+    )
+    return list(
+        db_session.scalars(
+            select(walk.c.response_id)
+            .where(walk.c.spawned_by_message_id.is_(None))
+            .group_by(walk.c.response_id)
+            .having(func.max(walk.c.message_id) == root_id)
         )
     )
 

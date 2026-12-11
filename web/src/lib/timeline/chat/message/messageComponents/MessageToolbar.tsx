@@ -294,7 +294,9 @@ export default function MessageToolbar({
                 padding={1}
                 aria-label={checklistTitle}
               >
-                <ChecklistSteps steps={checklist} />
+                <div className="min-h-0 overflow-y-auto">
+                  <ChecklistSteps steps={checklist} />
+                </div>
               </Popover.Content>
             </Popover>
           )}

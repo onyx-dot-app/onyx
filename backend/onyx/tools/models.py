@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -35,6 +36,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     SpilledOutput,
 )
 from onyx.tools.tool_implementations.search.models import SearchContext
+from onyx.utils.postgres_sanitization import sanitize_json_like
 from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
 
 
@@ -465,14 +467,21 @@ class SearchToolUsage(str, Enum):
 
 class ChecklistItem(BaseModel):
     step: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=240),
+        BeforeValidator(sanitize_json_like),
     ]
     status: Literal["pending", "in_progress", "completed"]
 
 
 class WorkChecklist(BaseModel):
     plan: list[ChecklistItem] = Field(max_length=20)
-    explanation: str | None = Field(default=None, max_length=500)
+    explanation: (
+        Annotated[
+            str, StringConstraints(max_length=500), BeforeValidator(sanitize_json_like)
+        ]
+        | None
+    ) = None
 
     @model_validator(mode="after")
     def validate_active_step(self) -> Self:

@@ -16,7 +16,15 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.orm import Session, aliased, joinedload, object_session, selectinload
+from sqlalchemy.orm import (
+    InstrumentedAttribute,
+    Session,
+    aliased,
+    joinedload,
+    object_session,
+    selectinload,
+)
+from sqlalchemy.sql.expression import ColumnElement
 
 from onyx.agents.compaction import count_tokens, is_input_context
 from onyx.agents.execution_records import run_input_message_id
@@ -812,6 +820,27 @@ def save_summary__no_commit(
     db_session.flush()
 
 
+def stopped_goal_owns_response(
+    root_response_id: int | InstrumentedAttribute[int | None],
+) -> ColumnElement[bool]:
+    return (
+        select(ChatGoalTurn.response_id)
+        .join(ChatGoal, ChatGoal.id == ChatGoalTurn.goal_id)
+        .where(
+            ChatGoalTurn.response_id == root_response_id, ChatGoal.status != "active"
+        )
+        .exists()
+    )
+
+
+def require_goal_allows_delegation(session: Session, root_response_id: int) -> None:
+    """The caller holds the root chat lock through reservation or delivery."""
+    if session.scalar(select(stopped_goal_owns_response(root_response_id))):
+        raise ValueError(
+            "This response's goal is no longer active. It cannot delegate work."
+        )
+
+
 def reserve_child_response__no_commit(
     session: Session,
     root_message_id: int,
@@ -832,6 +861,7 @@ def reserve_child_response__no_commit(
     the invocation's root when the run continues a predecessor from a later turn.
     """
     configure_response_transaction__no_commit(session)
+    require_goal_allows_delegation(session, root_message_id)
     root = session.get(ChatMessage, root_message_id)
     parent = find_response__no_commit(session, parent_response_id)
     if root is None or parent is None:
@@ -1144,6 +1174,7 @@ def read_response_record(
     return ResponseRecord(
         input_messages=inputs,
         steps=read_response_steps(response),
+        compaction_tokens=response.compaction_tokens,
         answer_step_index=next(
             (row.step_index for row in response.response_items if row.is_answer),
             None,
@@ -1280,26 +1311,36 @@ def account_goal_progress__no_commit(
     db_session: Session, response: ChatMessage, record: ResponseRecord
 ) -> None:
     """Charge each bound response for the difference from its preceding save."""
-    bound_root = (
+    compaction_delta = max(0, record.compaction_tokens - response.compaction_tokens)
+    if compaction_delta:
+        response.compaction_tokens = record.compaction_tokens
+    root_id = (
         root_response_id(db_session, response) if record.parent_run_id else response.id
     )
+    # Binding takes the same root lock before it reads saved usage. Whichever
+    # writes first, the binding baseline and the later deltas cover each token once.
+    db_session.execute(
+        select(ChatMessage.id)
+        .where(ChatMessage.id == root_id)
+        .with_for_update(read=True, key_share=True)
+    )
     goal_id = db_session.scalar(
-        select(ChatGoalTurn.goal_id).where(ChatGoalTurn.response_id == bound_root)
+        select(ChatGoalTurn.goal_id).where(ChatGoalTurn.response_id == root_id)
     )
     if goal_id is None:
         return
-    previous = sum(
-        row.message.usage.total_tokens
-        for row in response.response_items
-        if row.message.usage
-    )
     usage_delta = (
-        sum(
+        compaction_delta
+        + sum(
             step.message.usage.total_tokens
             for step in record.steps
             if step.message.usage
         )
-        - previous
+        - sum(
+            row.message.usage.total_tokens
+            for row in response.response_items
+            if row.message.usage
+        )
     )
     checklist = None
     if record.parent_run_id is None:
@@ -1311,23 +1352,24 @@ def account_goal_progress__no_commit(
             and execution.result is not None
             for part in tool_result_parts(execution.result)
         )
-    if usage_delta or checklist is not None:
-        accounting = (
-            update(ChatGoal)
-            .where(ChatGoal.id == goal_id)
-            .values(tokens_used=ChatGoal.tokens_used + usage_delta)
-        )
-        if checklist is not None:
-            accounting = accounting.values(
-                checklist=case(
-                    (
-                        ChatGoal.tip_message_id == response.id,
-                        literal(checklist, type_=ChatGoal.checklist.type),
-                    ),
-                    else_=ChatGoal.checklist,
-                )
+    if not usage_delta and checklist is None:
+        return
+    accounting = (
+        update(ChatGoal)
+        .where(ChatGoal.id == goal_id)
+        .values(tokens_used=ChatGoal.tokens_used + usage_delta)
+    )
+    if checklist is not None:
+        accounting = accounting.values(
+            checklist=case(
+                (
+                    ChatGoal.tip_message_id == response.id,
+                    literal(checklist, type_=ChatGoal.checklist.type),
+                ),
+                else_=ChatGoal.checklist,
             )
-        db_session.execute(accounting)
+        )
+    db_session.execute(accounting)
 
 
 def finish_checkpoint__no_commit(session: Session, message_id: int) -> list[str]:

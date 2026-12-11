@@ -2105,6 +2105,40 @@ describe("watchBackgroundAgents", () => {
     expect(getSessionMock).toHaveBeenCalledTimes(2);
   });
 
+  it("publishes a blocked goal discovered at settlement into Activity's status cache", async () => {
+    await openIdle("v1");
+    useChatSessionStore.getState().updateChatState("s1", "settling");
+    const goal = {
+      id: "goal",
+      chat_session_id: "s1",
+      origin_message_id: 1,
+      tip_message_id: 1,
+      objective: "Verify sources",
+      status: "blocked",
+      revision: 2,
+      token_budget: 100,
+      tokens_used: 20,
+      reason: "Access required",
+      evidence: [],
+    } as const;
+    const status = {
+      is_processing: false,
+      approvals_version: "v1",
+      goal: { ...goal, evidence: [] },
+    };
+    jest.mocked(getChatSessionStatus).mockResolvedValueOnce(status);
+    await recoverChatSession(
+      "s1",
+      null,
+      SERVER_URL,
+      client,
+      new AbortController(),
+    );
+    expect(
+      client.getQueryData(QUERY_KEYS.chatStatus(SERVER_URL, "s1")),
+    ).toEqual(status);
+  });
+
   it("releases the reader when its setup fails", async () => {
     await openIdle("v1");
     useChatSessionStore.getState().updateChatState("s1", "settling");

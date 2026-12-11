@@ -42,6 +42,7 @@ from onyx.chat.prompt_utils import (
 )
 from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
+    branch_checklist,
     latest_checklist,
     merged_chat_files,
     tool_result_parts,
@@ -195,6 +196,7 @@ class ChatFeature(AgentFeature):
         can_spawn: bool = True,
         question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
         goal_tools: list[Tool] | None = None,
+        checklist: WorkChecklist | None = None,
         schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
         timezone: str = "UTC",
@@ -230,7 +232,9 @@ class ChatFeature(AgentFeature):
         self.session_files_message = (
             UserMessage(content=session_files_prompt) if session_files_prompt else None
         )
-        self.checklist: WorkChecklist | None = None
+        self.checklist = (
+            None if is_subagent else checklist or branch_checklist(messages)
+        )
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
@@ -879,6 +883,7 @@ def build_chat_agent(
         inject_memories_in_prompt=inject_memories,
         question_tool=question_tool,
         goal_tools=goal_tools,
+        checklist=setup.goal_checklist,
         schedule_tools=schedule_tools,
         timezone=setup.new_msg_req.timezone,
         attach_tool_hooks=attach_tool_hooks,

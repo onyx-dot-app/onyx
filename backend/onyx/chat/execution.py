@@ -860,8 +860,6 @@ class ChatTurnExecution:
                 )
             if new_root is not None:
                 chat_agent, feature = new_root
-                if isinstance(feature, ChatFeature):
-                    feature.checklist = self.setup.goal_checklist
                 adopt_root(feature)
                 coordinator.register(
                     AgentInfo(

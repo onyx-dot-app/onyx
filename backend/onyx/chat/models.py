@@ -431,6 +431,7 @@ class ResponseRecord(BaseModel):
 
     run_id: str
     agent_id: str | None = None
+    compaction_tokens: int = 0
     agent_path: str = "/root"
     agent_description: str = ""
     restoration_config: ResearchConfiguration | ChatConfiguration | None = None

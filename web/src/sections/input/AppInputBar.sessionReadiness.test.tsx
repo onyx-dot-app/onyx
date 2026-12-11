@@ -83,10 +83,14 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({}),
 }));
 let mockChatId: string | null = "session";
+jest.mock("@/lib/scheduledTasks/hooks", () => ({
+  useScheduledRunOfChat: () => ({ data: null, isLoading: false }),
+}));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({
     isNewSession: () => false,
     chat: () => mockChatId,
+    scheduledRunTask: () => null,
     project: () => null,
     agent: () => null,
   }),

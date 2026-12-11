@@ -3965,6 +3965,7 @@ class ChatMessage(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
+    compaction_tokens: Mapped[int] = mapped_column(BigInteger, server_default="0")
     response_status: Mapped[RunStatus | None] = mapped_column(
         Enum(
             RunStatus,

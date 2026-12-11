@@ -1,4 +1,4 @@
-import type { ChatGoal } from "@onyx-ai/shared/contracts";
+import type { ChatGoal, GoalAction } from "@onyx-ai/shared/contracts";
 import { useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 
@@ -67,6 +67,24 @@ export async function getChatSessionStatus(
     { timeoutMs: SESSION_CONTROL_TIMEOUT_MS },
   );
   return { ...status, current_stream: withResponseIds(status.current_stream) };
+}
+
+export function updateChatGoal(
+  sessionId: string,
+  goal: ChatGoal,
+  messageId: number,
+  action: GoalAction,
+): Promise<ChatGoal> {
+  return apiFetch<ChatGoal>(`/chat/chat-session/${sessionId}/goal`, {
+    method: "PATCH",
+    timeoutMs: SESSION_CONTROL_TIMEOUT_MS,
+    body: {
+      goal_id: goal.id,
+      revision: goal.revision,
+      message_id: messageId,
+      action,
+    },
+  });
 }
 
 // client abort alone leaves the backend generating

@@ -23,6 +23,7 @@ import { ChatState } from "@/app/app/types";
 import { useQueuedMessageNavigation } from "@/hooks/useQueuedMessageNavigation";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { effectiveChatPreference } from "@/lib/tools/chat";
+import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { settleChatSession } from "@/lib/chat/settleChatSession";
 import type {
@@ -413,6 +414,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
   const isTTSActuallySpeaking = isTTSPlaying || isManualTTSPlaying;
   const appPosition = useAppPosition();
+  const chatId = appPosition.chat();
+  const { data: scheduledRun, isLoading: loadingScheduledRun } =
+    useScheduledRunOfChat(
+      incognitoEnabled || user?.is_anonymous_user ? null : chatId
+    );
   const navigation = useNavigation();
   const isNewSession = appPosition.isNewSession();
   const appMode = state.phase === "idle" ? state.appMode : undefined;
@@ -1149,6 +1155,9 @@ const AppInputBar = React.memo(function AppInputBar({
             !user.is_anonymous_user &&
             !incognitoEnabled &&
             !isMultiModelActive &&
+            !appPosition.scheduledRunTask() &&
+            !loadingScheduledRun &&
+            !scheduledRun &&
             !deepResearchEnabled &&
             !isSearchMode &&
             !questionWaits &&

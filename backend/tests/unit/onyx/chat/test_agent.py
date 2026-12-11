@@ -115,10 +115,11 @@ def chat_agent(
     code_mode: bool = False,
     is_subagent: bool = False,
     goal_tools: list[Tool] | None = None,
+    history: list[Message] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat agent whose children share its configuration."""
     feature = ChatFeature(
-        messages=[],
+        messages=history or [],
         tools=tools,
         code_mode=code_mode,
         goal_tools=goal_tools,
@@ -1035,6 +1036,12 @@ def test_checklist_restores_without_original_tool_messages() -> None:
     run_agent(
         agent, messages=[UserMessage(content="Track the invoice review")], max_steps=2
     )
+    _, fresh = chat_agent(FakeModelClient(reply), [], history=agent.state.messages)
+    assert fresh.checklist == feature.checklist
+    _, child = chat_agent(
+        FakeModelClient(reply), [], history=agent.state.messages, is_subagent=True
+    )
+    assert child.checklist is None
     _, restored = chat_agent(FakeModelClient(reply), [])
     restored.restore_state(feature.capture_state().model_dump(mode="json"))
     run_agent(

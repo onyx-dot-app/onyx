@@ -13727,7 +13727,7 @@
         "failed": "No se pudo actualizar este objetivo."
       },
       "checklist": {
-        "progress": "Lista · {completed} de {total} completados",
+        "progress": "Progreso de la lista · {completed} de {total}",
         "title": "Lista de tareas",
         "pending": "Pendiente",
         "in_progress": "En curso",

@@ -10,12 +10,17 @@ from onyx.agents.tools import ToolInvocation
 from onyx.chat.goal_models import GoalRunSettings, GoalView
 from onyx.chat.models import ResponseRecord
 from onyx.configs.constants import MessageType
-from onyx.db.chat_goal import control_goal, create_goal, get_goal, report_goal
+from onyx.db.chat_goal import (
+    control_goal,
+    create_goal,
+    get_goal,
+    report_goal,
+    stop_goal_work__no_commit,
+)
 from onyx.db.chat_inputs import read_chat_inbox
 from onyx.db.chat_response import write_response_items
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.goal_dispatch import (
-    charge_goal_compaction__no_commit,
     claim_automatic_turn,
     goal_run_settings,
     next_root_turn,
@@ -23,7 +28,7 @@ from onyx.db.goal_dispatch import (
 from onyx.db.models import ChatGoal, ChatGoalTurn, ChatInput, ChatMessage, ChatSession
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
-from onyx.llm.models import AssistantMessage, ToolResult, Usage
+from onyx.llm.models import AssistantMessage, ToolCall, ToolResult, Usage
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.models import ToolContext, ToolOptions
 from onyx.tools.tool_implementations.goals import CreateGoalTool, UpdateGoalTool
@@ -269,22 +274,36 @@ def test_switching_branches_releases_goal_and_allows_an_independent_goal(
     assert get_goal(db_session, chat, sibling) == second
 
 
-def test_goal_usage_is_charged_once_across_response_saves(
-    db_session: Session, goal_branch: tuple[UUID, int, int]
+@pytest.mark.parametrize("adopted", [False, True], ids=["create", "resume"])
+def test_goal_adopts_saved_usage_and_retries_compaction_without_double_charging(
+    db_session: Session, goal_branch: tuple[UUID, int, int], adopted: bool
 ) -> None:
     chat, answer, _ = goal_branch
-    goal = create_goal(
-        db_session, chat, answer, "Reconcile", token_budget=20, settings=SETTINGS
-    )
     response = db_session.get_one(ChatMessage, answer)
+    paused = None
+    if adopted:
+        goal = create_goal(db_session, chat, answer, "Reconcile", settings=SETTINGS)
+        paused = control_goal(db_session, chat, answer, goal.id, goal.revision, "pause")
+        successor = ChatMessage(
+            chat_session_id=chat,
+            parent_message_id=answer,
+            message="",
+            token_count=0,
+            message_type=MessageType.ASSISTANT,
+            response_status=RunStatus.RUNNING,
+        )
+        db_session.add(successor)
+        db_session.flush()
+        response.latest_child_message_id = successor.id
+        response = successor
     record = ResponseRecord(
-        run_id=str(answer),
+        run_id=str(response.id),
         status=RunStatus.COMPLETE,
         steps=[
             StepRecord(
                 input_messages=[],
                 message=AssistantMessage(
-                    id=f"goal-step-{answer}",
+                    id=f"goal-step-{response.id}",
                     usage=Usage(
                         prompt_tokens=8,
                         completion_tokens=2,
@@ -298,12 +317,88 @@ def test_goal_usage_is_charged_once_across_response_saves(
             )
         ],
     )
-    charge_goal_compaction__no_commit(db_session, answer, 7)
+    record.steps[0].message.content = [
+        ToolCall(id="spawn", name="spawn_agent", arguments={})
+    ]
+    record.compaction_tokens = 7
     write_response_items(db_session, response, record, {})
+    worker = ChatSession(spawned_by_message_id=response.id)
+    db_session.add(worker)
+    db_session.flush()
+    [spawn] = response.tool_calls or []
+    instruction = ChatMessage(
+        chat_session_id=worker.id,
+        invoking_tool_call_id=spawn.id,
+        message="Check a source",
+        token_count=3,
+        message_type=MessageType.USER,
+    )
+    db_session.add(instruction)
+    db_session.flush()
+    worker_response = ChatMessage(
+        chat_session_id=worker.id,
+        parent_message_id=instruction.id,
+        message="",
+        token_count=0,
+        message_type=MessageType.ASSISTANT,
+        response_status=RunStatus.RUNNING,
+    )
+    db_session.add(worker_response)
+    db_session.flush()
+    worker_record = ResponseRecord(
+        run_id=str(worker_response.id),
+        parent_run_id=str(response.id),
+        status=RunStatus.RUNNING,
+        compaction_tokens=2,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(
+                    id=f"goal-worker-{worker_response.id}",
+                    usage=record.steps[0].message.usage,
+                ),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+    )
+    write_response_items(db_session, worker_response, worker_record, {})
+    db_session.add(
+        ChatInput(
+            recipient_session_id=chat,
+            root_response_id=response.id,
+            source=InputSource.AGENT_RESULT,
+            source_response_id=worker_response.id,
+            message_id=str(uuid4()),
+            content="",
+        )
+    )
     db_session.commit()
+    if paused is None:
+        goal = create_goal(
+            db_session, chat, response.id, "Reconcile", settings=SETTINGS
+        )
+    else:
+        goal = control_goal(
+            db_session, chat, response.id, paused.id, paused.revision, "resume"
+        )
+    db_session.commit()
+    assert goal.tokens_used == 29
+    binding = db_session.get_one(ChatGoalTurn, response.id)
+    assert binding.goal_id == goal.id and not binding.automatic
+    # A paid summary belongs to the run snapshot, including after a save rolls back.
+    record.compaction_tokens += 13
     write_response_items(db_session, response, record, {})
-    db_session.commit()
-    assert db_session.get_one(ChatGoal, goal.id).tokens_used == 17
+    db_session.rollback()
+    assert db_session.get_one(ChatGoal, goal.id).tokens_used == 29
+    next_step = record.steps[0].model_copy(deep=True)
+    next_step.message.id = f"goal-follow-up-{response.id}"
+    next_step.message.content = []
+    record.steps.append(next_step)
+    for _ in range(2):
+        write_response_items(db_session, response, record, {})
+        db_session.commit()
+    assert db_session.get_one(ChatGoal, goal.id).tokens_used == 52
+    control_goal(db_session, chat, response.id, goal.id, goal.revision, "pause")
+    assert stop_goal_work__no_commit(db_session, chat, goal.id) == [worker_response.id]
 
 
 @pytest.mark.parametrize("research", [False, True])

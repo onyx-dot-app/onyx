@@ -514,3 +514,15 @@ it("omits accepted Activity calls from code-mode steps and keeps failed calls", 
   ]);
   expect(failed.toolGroups).toHaveLength(1);
 });
+
+it("retracts a provisional answer when a hidden Activity tool starts", () => {
+  const state = run([
+    messageStart(0),
+    makePlacedPacket(
+      { type: "custom_tool_start", tool_name: "update_plan" },
+      { turn_index: 1 },
+    ),
+  ]);
+  expect(state.finalAnswerComing).toBe(false);
+  expect(state.toolGroups).toEqual([]);
+});

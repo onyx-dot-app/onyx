@@ -12,10 +12,21 @@ export const FailedToolRenderer: DispatchRenderer = ({
   children,
 }) => {
   const failure = packets.find(({ obj }) => isFailedCustomToolDelta(obj))?.obj;
-  const detail =
-    failure?.type === PacketType.CUSTOM_TOOL_DELTA
-      ? failure.error?.message
-      : null;
+  let detail: string | undefined;
+  if (failure?.type === PacketType.CUSTOM_TOOL_DELTA) {
+    const payload = failure.data;
+    const publicError =
+      payload && typeof payload === "object" && "error" in payload
+        ? payload.error
+        : undefined;
+    detail =
+      failure.error?.message ??
+      (typeof publicError === "string"
+        ? publicError
+        : publicError != null
+          ? JSON.stringify(publicError)
+          : undefined);
+  }
   useEffect(() => {
     onComplete();
   }, [onComplete]);

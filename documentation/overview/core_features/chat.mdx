@@ -21,7 +21,9 @@ To revisit a checklist from an earlier response, use the checklist control on th
 For work that needs more than one response, select **Start a goal** in the web composer or ask Onyx to start one.
 Give it a specific result to reach. Onyx can continue working after you close the chat.
 Open **Activity** to see the objective, status, and token usage against the allowance. You can pause, resume,
-or clear the goal there. You can also ask Onyx to pause. When Onyx completes the goal,
+or clear the goal there. You can also ask Onyx to pause. When you pause or clear a goal,
+Onyx stops its background agents. A response you requested can finish,
+but it cannot give those agents more work or start new ones for the goal. When Onyx completes the goal,
 Activity shows the evidence it recorded.
 
 A goal starts with a 100,000-token allowance. You can request a different allowance up to 1,000,000 tokens.
@@ -186,7 +188,7 @@ The **Activity** button in the chat header shows what the chat is doing. Select 
   Point to a running agent and select **Stop** to stop it and the agents that it started. The other agents keep working.
   Finished agents are under **Previous agents**. Select an agent to open its conversation.
 - **Goal** shows the objective and its progress.
-- **Checklist** shows the latest steps on the selected chat branch.
+- **Checklist** shows the steps from the current response or its goal. Earlier responses keep their own checklists.
 - **Files**: the files that the chat made. Select a file to open it in the Files panel.
 
 The card opens when a chat starts background agents. It stays open until you select **Activity** again.

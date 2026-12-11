@@ -334,11 +334,10 @@ def test_the_agent_cap_counts_runs_of_a_later_turn_on_the_branch(
         counted.append(list(message_ids))
         return list(range(run_store.MAX_RUNNING_AGENTS))
 
-    monkeypatch.setattr(run_store, "lock_agent", lambda *_: None)
     monkeypatch.setattr(
         run_store, "get_selected_branch", lambda *_: (MagicMock(), later)
     )
     monkeypatch.setattr(run_store, "active_agent_response_ids", active)
 
-    assert not store._lock_background_capacity(MagicMock())
+    assert not store._has_background_capacity(MagicMock())
     assert counted == [[3, 1]]

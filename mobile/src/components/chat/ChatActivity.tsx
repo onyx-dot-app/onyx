@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ChatGoal, GoalAction } from "@onyx-ai/shared/contracts";
+import type { GoalAction } from "@onyx-ai/shared/contracts";
 import { IDLE_GOAL_POLL_MS, latestChecklist } from "@onyx-ai/shared/utils";
 
-import { apiFetch } from "@/api/client";
 import {
   getChatSessionStatus,
+  updateChatGoal,
   type ChatSessionStatus,
 } from "@/api/chat/sessions";
 import { QUERY_KEYS } from "@/api/query-keys";
@@ -81,17 +81,11 @@ export function ChatActivity({
     if (!goal || status?.latest_response_id == null) return;
     setSaving(true);
     try {
-      const updated = await apiFetch<ChatGoal>(
-        `/chat/chat-session/${sessionId}/goal`,
-        {
-          method: "PATCH",
-          body: {
-            goal_id: goal.id,
-            revision: goal.revision,
-            message_id: status.latest_response_id,
-            action,
-          },
-        },
+      const updated = await updateChatGoal(
+        sessionId,
+        goal,
+        status.latest_response_id,
+        action,
       );
       queryClient.setQueryData<ChatSessionStatus>(
         queryKey,

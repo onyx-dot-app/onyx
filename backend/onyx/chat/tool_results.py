@@ -16,7 +16,7 @@ from onyx.chat.models import (
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.llm.models import ToolResultMessage
+from onyx.llm.models import Message, ToolResultMessage
 from onyx.tools.models import ChatFile, CustomToolCallSummary, WorkChecklist
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
@@ -181,7 +181,9 @@ def tool_result_parts(result: ToolResultMessage) -> list[ToolResultMessage]:
     ]
 
 
-def latest_checklist(parts: Iterable[ToolResultMessage]) -> WorkChecklist | None:
+def latest_checklist(
+    parts: Iterable[ToolResultMessage | CodeModeCall],
+) -> WorkChecklist | None:
     """The last accepted checklist from the supplied execution-ordered results."""
     snapshot = None
     for part in parts:
@@ -192,3 +194,19 @@ def latest_checklist(parts: Iterable[ToolResultMessage]) -> WorkChecklist | None
         ):
             snapshot = part.details.tool_result
     return snapshot
+
+
+def branch_checklist(messages: Sequence[Message]) -> WorkChecklist | None:
+    """Recover the last successful root checklist before compaction selects the prompt."""
+    for message in reversed(messages):
+        if not isinstance(message, ToolResultMessage):
+            continue
+        parts = (
+            message.details.all_calls()
+            if isinstance(message.details, CodeModeExecutionResult)
+            else [message]
+        )
+        snapshot = latest_checklist(parts)
+        if snapshot is not None:
+            return snapshot
+    return None

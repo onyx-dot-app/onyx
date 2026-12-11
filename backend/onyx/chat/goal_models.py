@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StringConstraints,
@@ -11,6 +12,7 @@ from pydantic import (
 
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.models import ToolOptions, WorkChecklist
+from onyx.utils.postgres_sanitization import sanitize_json_like
 
 
 class GoalRunSettings(BaseModel):
@@ -22,10 +24,14 @@ DEFAULT_GOAL_TOKEN_BUDGET = 100_000
 MAX_GOAL_TOKEN_BUDGET = 1_000_000
 GoalBudget = Annotated[int, Field(gt=0, le=MAX_GOAL_TOKEN_BUDGET, strict=True)]
 GoalText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=4000),
+    BeforeValidator(sanitize_json_like),
 ]
 EvidenceText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
+    BeforeValidator(sanitize_json_like),
 ]
 GoalStatus = Literal[
     "active", "paused", "blocked", "budget_limited", "complete", "cleared"

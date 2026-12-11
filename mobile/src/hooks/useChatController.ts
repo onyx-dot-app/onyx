@@ -363,6 +363,11 @@ async function runChatStream(
       stillOurs,
       () => store.getState().updateChatState(sessionId, "unconfirmed"),
       (next) => !signal.aborted && (lost || next !== streamId),
+      (status) =>
+        server.queryClient.setQueryData(
+          QUERY_KEYS.chatStatus(server.serverUrl, sessionId),
+          status,
+        ),
     );
     // name a new session once it streamed output; skip stop/abort and thrown transport failures
     if (

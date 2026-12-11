@@ -133,10 +133,15 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
 }));
 let mockChatId: string | null = null;
+let mockScheduledRun: { task_id: string } | null = null;
+jest.mock("@/lib/scheduledTasks/hooks", () => ({
+  useScheduledRunOfChat: () => ({ data: mockScheduledRun, isLoading: false }),
+}));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({
     isNewSession: () => mockChatId === null,
     chat: () => mockChatId,
+    scheduledRunTask: () => null,
     agent: () => null,
     project: () => null,
   }),
@@ -265,6 +270,7 @@ function Composer({
 }
 
 beforeEach(() => {
+  mockScheduledRun = null;
   localStorage.clear();
   sessionStorage.clear();
   mockUser = { id: "test-user", preferences: {} };
@@ -277,6 +283,13 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
+});
+
+test("hides the goal action for a scheduled run opened from a chat link", () => {
+  mockChatId = "scheduled-run";
+  mockScheduledRun = { task_id: "task" };
+  render(<Composer />);
+  expect(screen.queryByRole("button", { name: "Start a goal" })).toBeNull();
 });
 
 test.each([null, "existing-goal-chat"])(

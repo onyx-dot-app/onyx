@@ -369,14 +369,17 @@ function addPacketToGroup(
 }
 
 function processPacket(state: ProcessedMessageState, packet: Packet): void {
-  if (!packet || isActivityToolPacket(packet.obj)) return;
+  if (!packet) return;
 
   // Older servers still send this; it must not become the first packet of a group.
   if (packet.obj.type === PacketType.TOP_LEVEL_BRANCHING) return;
 
+  const groupKey = getGroupKey(packet);
+  handleToolAfterMessagePacket(state, packet, groupKey);
+  if (isActivityToolPacket(packet.obj)) return;
+
   handleTurnTransition(state, packet);
 
-  const groupKey = getGroupKey(packet);
   state.seenGroupKeys.add(groupKey);
 
   if (isGroupEndPacket(packet)) {
@@ -416,7 +419,6 @@ function processPacket(state: ProcessedMessageState, packet: Packet): void {
   handleDocumentPacket(state, packet);
   handleStreamingStatusPacket(state, packet);
   handleStopPacket(state, packet);
-  handleToolAfterMessagePacket(state, packet, groupKey);
 }
 
 export function processPackets(

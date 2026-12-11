@@ -1488,9 +1488,20 @@ def prepare_chat_turn(
                 )
                 with get_session_with_current_tenant() as db_session:
                     for response_id in response_ids:
-                        fail_response_start__no_commit(
+                        failed = fail_response_start__no_commit(
                             db_session, response_id, failure_message
                         )
+                        if (
+                            failed
+                            and queued_turn is not None
+                            and queued_turn.goal_id is not None
+                        ):
+                            block_unstarted_goal__no_commit(
+                                db_session,
+                                queued_turn,
+                                failure_message,
+                                expected_tip_id=response_id,
+                            )
                     db_session.commit()
         except Exception:
             logger.exception("Could not save chat preparation failure")
@@ -1830,7 +1841,10 @@ def dispatch_pending_chat_messages(
                     if queued_turn is not None and queued_turn.goal_id is not None:
                         with get_session_with_current_tenant() as db_session:
                             block_unstarted_goal__no_commit(
-                                db_session, queued_turn, error.detail
+                                db_session,
+                                queued_turn,
+                                error.detail,
+                                expected_tip_id=queued_turn.parent_response_id,
                             )
                             db_session.commit()
                     log_onyx_error(error)

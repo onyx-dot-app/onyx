@@ -59,7 +59,11 @@ from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     resumable_parked_runs,
 )
-from onyx.db.chat_response import reserve_child_response__no_commit
+from onyx.db.chat_response import (
+    require_goal_allows_delegation,
+    reserve_child_response__no_commit,
+    stopped_goal_owns_response,
+)
 from onyx.db.chat_subagents import (
     agent_metadata,
     latest_agent_response,
@@ -68,7 +72,6 @@ from onyx.db.chat_subagents import (
 )
 from onyx.db.models import (
     ChatGoal,
-    ChatGoalTurn,
     ChatInput,
     ChatMessage,
     ChatResponseCheckpoint,
@@ -661,14 +664,9 @@ def agent_result_states(
             ChatInput.root_response_id.label("root_response_id"),
             ChatMessage.response_status.label("status"),
             ChatMessage.response_failure.label("failure"),
-            select(ChatGoalTurn.response_id)
-            .join(ChatGoal, ChatGoal.id == ChatGoalTurn.goal_id)
-            .where(
-                ChatGoalTurn.response_id == ChatInput.root_response_id,
-                ChatGoal.status != "active",
-            )
-            .exists()
-            .label("goal_stopped"),
+            stopped_goal_owns_response(ChatInput.root_response_id).label(
+                "goal_stopped"
+            ),
             and_(
                 ChatMessage.response_status == RunStatus.SUSPENDED,
                 ChatResponseCheckpoint.chat_message_id.is_not(None),
@@ -863,6 +861,7 @@ def enqueue_message(
     request: AgentMessageRequest,
     root_message_id: int,
 ) -> AgentMessageReceipt:
+    require_goal_allows_delegation(session, root_message_id)
     if not isinstance(request.message.content, str):
         raise ValueError("Agent messages must contain text only")
     if request.agent_id == request.parent_id:
@@ -1166,7 +1165,7 @@ def fail_response_start__no_commit(
     session: Session,
     response_id: int,
     failure_message: str = START_FAILED_MESSAGE,
-) -> None:
+) -> bool:
     """Record that reserved work could not start, so it does not retry forever.
     An answer that never started is no deep research run, so its mark goes."""
     response = session.get(ChatMessage, response_id)
@@ -1175,12 +1174,13 @@ def fail_response_start__no_commit(
         or response.response_items
         or response.response_status not in (None, RunStatus.RUNNING)
     ):
-        return
+        return False
     response.response_status = RunStatus.ERROR
     response.response_failure = RunFailure(
         kind=RunFailureKind.EXECUTION, message=failure_message
     )
     response.is_deep_research = False
+    return True
 
 
 def fail_inbox_start__no_commit(
@@ -1195,6 +1195,7 @@ def fail_inbox_start__no_commit(
     The work becomes a failed run. When even that reservation fails, the work is
     dropped: the message, or the agent's finished results on the branch.
     """
+    lock_agent(session, str(branch.chat_session_id))
     agent = lock_agent(session, agent_id)
     try:
         with session.begin_nested():

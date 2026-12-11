@@ -4,7 +4,8 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import BigInteger, cast, func, select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from onyx.chat.goal_models import (
@@ -20,6 +21,7 @@ from onyx.chat.goal_models import (
 from onyx.chat.models import ChatBranch
 from onyx.db.chat import (
     get_selected_branch,
+    owned_child_response_ids,
     reconcile_selected_goal__no_commit,
     visible_message_ids,
 )
@@ -32,6 +34,7 @@ from onyx.db.models import (
     ChatGoal,
     ChatGoalTurn,
     ChatMessage,
+    ChatResponseItem,
     ChatSession,
     ScheduledTaskRun,
 )
@@ -133,7 +136,40 @@ def _goal_start_branch(
         raise ValueError("Start the goal at the end of the selected conversation.")
     if tip.is_multi_model_response or tip.is_deep_research:
         raise ValueError("Goals require a single-model chat response.")
+    db_session.execute(
+        select(ChatMessage.id).where(ChatMessage.id == message_id).with_for_update()
+    )
     return branch
+
+
+def _bind_goal_response(db_session: Session, goal: ChatGoal, message_id: int) -> None:
+    """Adopt an existing turn, including work saved before the goal was bound."""
+    binding = db_session.get(ChatGoalTurn, message_id)
+    if binding is not None:
+        if binding.goal_id != goal.id:
+            raise ValueError("The selected response belongs to another goal.")
+        return
+    response_ids = [
+        message_id,
+        *owned_child_response_ids(db_session, goal.chat_session_id, message_id),
+    ]
+    saved_usage = type_coerce(ChatResponseItem.message, JSONB)["usage"][
+        "total_tokens"
+    ].astext
+    generation = db_session.scalar(
+        select(func.sum(cast(saved_usage, BigInteger))).where(
+            ChatResponseItem.chat_message_id.in_(response_ids)
+        )
+    )
+    compaction = db_session.scalar(
+        select(func.sum(ChatMessage.compaction_tokens)).where(
+            ChatMessage.id.in_(response_ids)
+        )
+    )
+    goal.tokens_used += (generation or 0) + (compaction or 0)
+    db_session.add(
+        ChatGoalTurn(goal_id=goal.id, response_id=message_id, automatic=False)
+    )
 
 
 def create_goal(
@@ -187,9 +223,7 @@ def create_goal(
     chat.queue_paused_at = None
     db_session.add(goal)
     db_session.flush()
-    db_session.add(
-        ChatGoalTurn(goal_id=goal.id, response_id=message_id, automatic=False)
-    )
+    _bind_goal_response(db_session, goal, message_id)
     db_session.flush()
     return GoalView.model_validate(goal)
 
@@ -206,6 +240,8 @@ def control_goal(
     _, branch = get_selected_branch(db_session, chat_session_id)
     if message_id not in branch.message_ids:
         raise ValueError("The selected chat branch changed.")
+    if action == "resume":
+        _goal_start_branch(db_session, chat, message_id)
     goal = _latest_goal(db_session, branch, for_update=True)
     if goal is None or goal.id != goal_id or goal.revision != revision:
         raise ValueError("The goal changed. Refresh its status.")
@@ -215,7 +251,7 @@ def control_goal(
             or goal.tokens_used >= goal.token_budget
         ):
             raise ValueError("This goal cannot resume.")
-        _goal_start_branch(db_session, chat, message_id)
+        _bind_goal_response(db_session, goal, message_id)
         selected_goal = reconcile_selected_goal__no_commit(db_session, chat_session_id)
         if selected_goal is not None and selected_goal.status == "active":
             raise ValueError("This chat already has an active goal.")

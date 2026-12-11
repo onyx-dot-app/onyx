@@ -170,15 +170,15 @@ def automatic_goal_for_response(session: Session, response_id: int) -> ChatGoal 
 
 
 def block_unstarted_goal__no_commit(
-    session: Session, turn: QueuedChatTurn, reason: str
+    session: Session, turn: QueuedChatTurn, reason: str, *, expected_tip_id: int | None
 ) -> None:
-    """Only the original reservation candidate can be blocked by its start error."""
+    """Block the candidate or its failed reservation while it still owns the goal tip."""
     session.execute(
         update(ChatGoal)
         .where(
             ChatGoal.id == turn.goal_id,
             ChatGoal.revision == turn.goal_revision,
-            ChatGoal.tip_message_id == turn.parent_response_id,
+            ChatGoal.tip_message_id == expected_tip_id,
             ChatGoal.status == "active",
         )
         .values(status="blocked", reason=reason, revision=ChatGoal.revision + 1)
@@ -187,19 +187,3 @@ def block_unstarted_goal__no_commit(
 
 def goal_run_settings(session: Session, goal_id: UUID) -> GoalRunSettings | None:
     return session.scalar(select(ChatGoal.settings).where(ChatGoal.id == goal_id))
-
-
-def charge_goal_compaction__no_commit(
-    session: Session, root_response_id: int, tokens: int
-) -> bool:
-    goal_id = session.scalar(
-        select(ChatGoalTurn.goal_id).where(ChatGoalTurn.response_id == root_response_id)
-    )
-    if goal_id is None:
-        return False
-    session.execute(
-        update(ChatGoal)
-        .where(ChatGoal.id == goal_id)
-        .values(tokens_used=ChatGoal.tokens_used + tokens)
-    )
-    return True
