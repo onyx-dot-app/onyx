@@ -1,0 +1,47 @@
+/* `pathLength` is 100, so one lap moves each dash 100 along the border, at
+   the same speed on every side. */
+@keyframes opal-comet-travel {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+.opal-comet-edge {
+  position: relative;
+}
+
+.opal-comet-edge-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.opal-comet-edge-svg[data-comet-active] {
+  opacity: 1;
+}
+
+.opal-comet-edge-svg rect {
+  fill: none;
+  stroke: var(--status-info-05);
+  stroke-width: 1;
+  animation-name: opal-comet-travel;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+
+.opal-comet-edge-svg[data-comet-active] rect {
+  animation-play-state: running;
+}
+
+/* Reduced motion: the comet rests where it starts. */
+@media (prefers-reduced-motion: reduce) {
+  .opal-comet-edge-svg rect {
+    animation-play-state: paused;
+  }
+}

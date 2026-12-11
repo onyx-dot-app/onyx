@@ -3,12 +3,17 @@
 import { useId, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
-import { Button, Collapsible, Text, Tooltip } from "@opal/components";
+import {
+  Button,
+  Collapsible,
+  Text,
+  Tooltip,
+  CometEdge,
+} from "@opal/components";
 import { Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { SvgChevronDown, SvgLoader } from "@opal/icons";
-import CometEdge from "@/refresh-components/CometEdge";
 import type { RichStr } from "@opal/types";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 
@@ -289,112 +294,116 @@ export default function ApprovalCard({
           {required}
         </Text>
       </div>
-      <CometEdge active tone="info" speedSeconds={3.6}>
-        {/* A long request scrolls inside the card's edge. */}
-        <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00">
-          {collapsible ? (
-            <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
-              <Collapsible.Trigger
-                aria-label={
-                  deadlineTime
-                    ? t("header.requiredBy", { headline, time: deadlineTime })
-                    : required
-                }
-                aria-describedby={subtitle ? subtitleId : undefined}
-                className="flex w-full items-start gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02"
-              >
-                {header}
-                <SvgChevronDown
-                  className={cn(
-                    "mt-0.5 size-4 shrink-0 stroke-text-03 transition-transform duration-150",
-                    !isOpen && "-rotate-90"
-                  )}
-                />
-              </Collapsible.Trigger>
-              <Collapsible.Content>
-                <div className="ps-9 pe-3 pb-2">{details}</div>
-              </Collapsible.Content>
-            </Collapsible.Root>
-          ) : (
-            <>
-              <div className="px-3 pt-2.5 pb-1">
-                <Section
-                  flexDirection="row"
-                  justifyContent="start"
-                  alignItems="start"
-                  gap={2}
-                  height="auto"
+      <CometEdge>
+        {/* The comet draws on this box, around the scrolling one. */}
+        <div className="rounded-08">
+          {/* A long request scrolls inside the card's edge. */}
+          <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00">
+            {collapsible ? (
+              <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
+                <Collapsible.Trigger
+                  aria-label={
+                    deadlineTime
+                      ? t("header.requiredBy", { headline, time: deadlineTime })
+                      : required
+                  }
+                  aria-describedby={subtitle ? subtitleId : undefined}
+                  className="flex w-full items-start gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02"
                 >
                   {header}
-                </Section>
-              </div>
-              <div className="ps-9 pe-3 pt-1 pb-1">{details}</div>
-            </>
-          )}
-          <div className="px-3 pb-3 pt-1">
-            <Section gap={1} alignItems="stretch" height="auto">
-              {footerSummary}
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                gap={1}
-                wrap
-                height="auto"
-              >
-                {onDecide ? (
-                  <>
-                    <Button
-                      prominence="secondary"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => void decide("reject")}
-                      aria-label={t("reject.ariaLabel")}
-                    >
-                      {t("reject.button")}
-                    </Button>
-                    <Section
-                      flexDirection="row"
-                      justifyContent="end"
-                      gap={1}
-                      width="fit"
-                      height="auto"
-                    >
+                  <SvgChevronDown
+                    className={cn(
+                      "mt-0.5 size-4 shrink-0 stroke-text-03 transition-transform duration-150",
+                      !isOpen && "-rotate-90"
+                    )}
+                  />
+                </Collapsible.Trigger>
+                <Collapsible.Content>
+                  <div className="ps-9 pe-3 pb-2">{details}</div>
+                </Collapsible.Content>
+              </Collapsible.Root>
+            ) : (
+              <>
+                <div className="px-3 pt-2.5 pb-1">
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    alignItems="start"
+                    gap={2}
+                    height="auto"
+                  >
+                    {header}
+                  </Section>
+                </div>
+                <div className="ps-9 pe-3 pt-1 pb-1">{details}</div>
+              </>
+            )}
+            <div className="px-3 pb-3 pt-1">
+              <Section gap={1} alignItems="stretch" height="auto">
+                {footerSummary}
+                <Section
+                  flexDirection="row"
+                  justifyContent="between"
+                  gap={1}
+                  wrap
+                  height="auto"
+                >
+                  {onDecide ? (
+                    <>
                       <Button
-                        prominence={
-                          canApproveForSession ? "secondary" : "primary"
-                        }
+                        prominence="secondary"
                         size="sm"
                         disabled={submitting}
-                        onClick={() => void decide("approve_once")}
-                        aria-label={
-                          approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
-                        }
+                        onClick={() => void decide("reject")}
+                        aria-label={t("reject.ariaLabel")}
                       >
-                        {approveLabel?.button ?? t("approveOnce.button")}
+                        {t("reject.button")}
                       </Button>
-                      {canApproveForSession && (
-                        <Tooltip
-                          tooltip={t(`${sessionCopy}.tooltip`)}
-                          delayDuration={200}
+                      <Section
+                        flexDirection="row"
+                        justifyContent="end"
+                        gap={1}
+                        width="fit"
+                        height="auto"
+                      >
+                        <Button
+                          prominence={
+                            canApproveForSession ? "secondary" : "primary"
+                          }
+                          size="sm"
+                          disabled={submitting}
+                          onClick={() => void decide("approve_once")}
+                          aria-label={
+                            approveLabel?.ariaLabel ??
+                            t("approveOnce.ariaLabel")
+                          }
                         >
-                          <Button
-                            prominence="primary"
-                            size="sm"
-                            disabled={submitting}
-                            onClick={() => void decide(scope.decision)}
-                            aria-label={t(`${sessionCopy}.tooltip`)}
+                          {approveLabel?.button ?? t("approveOnce.button")}
+                        </Button>
+                        {canApproveForSession && (
+                          <Tooltip
+                            tooltip={t(`${sessionCopy}.tooltip`)}
+                            delayDuration={200}
                           >
-                            {t(`${sessionCopy}.button`)}
-                          </Button>
-                        </Tooltip>
-                      )}
-                    </Section>
-                  </>
-                ) : (
-                  decisions
-                )}
+                            <Button
+                              prominence="primary"
+                              size="sm"
+                              disabled={submitting}
+                              onClick={() => void decide(scope.decision)}
+                              aria-label={t(`${sessionCopy}.tooltip`)}
+                            >
+                              {t(`${sessionCopy}.button`)}
+                            </Button>
+                          </Tooltip>
+                        )}
+                      </Section>
+                    </>
+                  ) : (
+                    decisions
+                  )}
+                </Section>
               </Section>
-            </Section>
+            </div>
           </div>
         </div>
       </CometEdge>
