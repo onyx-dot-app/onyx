@@ -48,13 +48,11 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     Persona,
-    Tool,
     User,
     UserFile,
     UserPreferences,
     UserProject,
 )
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_IN_CODE_ID
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import (
@@ -932,12 +930,6 @@ def _prepare_deep_research(
         ]
     )
     monkeypatch.setattr("onyx.chat.process_message.accept_picks", accept)
-    monkeypatch.setattr(
-        "onyx.chat.process_message.get_tools",
-        lambda *_args: [
-            Tool(id=9, name="research", in_code_tool_id=RESEARCH_AGENT_IN_CODE_ID)
-        ],
-    )
     setup = prepare_chat_turn(
         SendMessageRequest(
             message="Research it.",
@@ -1002,8 +994,7 @@ def test_the_deep_research_option_picks_the_skill_once(
         mention.name for mention in create_message.call_args.kwargs["mentions"]
     ] == ["onyx:deep-research:run"]
     assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
-    # The turn is a chat turn: nothing starts the Deep Research agent.
-    assert not setup.is_deep_research
+    assert not setup.new_msg_req.deep_research
     # Usage records still say that the user asked for deep research.
     assert telemetry.call_args.kwargs["properties"]["deep_research"] is True
 
@@ -1102,7 +1093,7 @@ def test_the_deep_research_option_runs_on_a_small_model(
     setup.admission.release()
 
     assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
-    assert not setup.is_deep_research
+    assert not setup.new_msg_req.deep_research
 
 
 @pytest.mark.parametrize(

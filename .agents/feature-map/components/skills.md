@@ -297,8 +297,7 @@
   `deep_research` is a second way to send the pick: `prepare_chat_turn` adds
   the pick to the request's `mentions` once
   (`skills/chat.py:with_deep_research_pick`) and clears the option, so the turn
-  is a chat turn with the skill and no request starts the Deep Research agent
-  (`deep_research/agent.py:DeepResearchFeature`). The option, not a typed
+  is a chat turn with the skill. The option, not a typed
   pick, is refused in an incognito chat and in a project (`BAD_REQUEST`,
   before the question is saved) and in a multi-model send (a
   `VALIDATION_ERROR` stream error,
@@ -318,8 +317,7 @@
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
-  models) when the task matches. Deep Research and its
-  research agents get the same catalog and both tools.
+  models) when the task matches.
   A skill the user mentions in a message adds its SKILL.md, frontmatter
   included, right after the message, as it was read when the message was
   accepted, at the version the user ran. A SKILL.md over 8,000 bytes is cut
@@ -545,8 +543,7 @@ characters go to each skill in turn. Only the 1,024-character cut adds `...`;
 a cut to fit the budget adds no ellipsis. If even the names do not fit, the
 catalog keeps each name that still fits, in order, and ends with a line that
 counts the omitted skills; if not even that line fits, there is no catalog. `tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`
-is the one builder of the catalog message for chat, Deep Research and
-research agents. A pick is structured input,
+is the one builder of the catalog message. A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
 discriminated union on `type` with two kinds: a skill (`SkillMention`,
 `{type: "skill", name}`) and an integration of the agent
@@ -644,8 +641,7 @@ tool, `skills_read` or `skill` for Claude models
 (`tools/tool_implementations/skills/skill_tools.py`) when the user has a chat
 skill when the turn starts (`ChatTurnSetup.has_chat_skills`), whatever the
 agent's tool selection; restored and child agents get them with the other
-configured tools. The Deep Research orchestrator binds both in its research
-phase, and its research agents bind both. The tools hold only the user: each
+configured tools. The tools hold only the user: each
 call reads the user's current chat skills (`list_chat_skills`), and
 `skills_read` reads the SKILL.md, frontmatter included, of the version the
 user runs now, with the same access check, in parts of up to 32,000

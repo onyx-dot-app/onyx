@@ -1303,8 +1303,8 @@ all the room before the buttons. A waiting row nudges its card into view; the Fi
 panel. Agents come from
 `GET /chat/chat-session/{id}/agents` (`lib/chat/hooks.ts:useChatSubagents`),
 which reads `load_session_agent_metadata` for the selected branch and keeps
-the `spawn_agent` children (`ChatConfiguration`; Deep Research workers are
-foreground): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
+the `spawn_agent` children (`ChatConfiguration`; the research agents of a saved deep research response
+are left out): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
 `started_at` (its response's `time_sent`), with no transcript. One more query
 (`db/chat_subagents.py:agent_run_summaries`) gives each latest run's `model`
 (`model_display_name`, copied from the spawning response when the run is

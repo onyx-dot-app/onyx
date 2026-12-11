@@ -106,7 +106,6 @@ from onyx.db.search_settings import get_current_search_settings
 from onyx.db.skill import delete_skill
 from onyx.db.tools import get_builtin_tool
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.agent import DeepResearchFeature
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -2140,12 +2139,12 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
     enabled: bool,
 ) -> None:
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: enabled)
-    built: list[tuple[Agent, ChatFeature | DeepResearchFeature]] = []
+    built: list[tuple[Agent, ChatFeature]] = []
     create_chat_agent = execution.create_chat_agent
 
     def recorded_create_chat_agent(
         *args: Any, **kwargs: Any
-    ) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+    ) -> tuple[Agent, ChatFeature]:
         created = create_chat_agent(*args, **kwargs)
         built.append(created)
         return created

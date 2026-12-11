@@ -39,6 +39,7 @@ from onyx.chat.mention_models import (
     RecordedMention,
     RecordedSkillMention,
 )
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -51,7 +52,6 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES, SavedToolResultDetails, UserFile
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.file_store.models import (
     ChatLoadedFile,
     ExtractedContextFiles,
@@ -714,7 +714,7 @@ class ChatMessageMetadata(BaseModel):
     # The citation numbers and gathered documents that are new since the
     # run's earlier steps, or new copies; together the run's steps hold them
     # all (see RunDocuments). Every chat step, the answer too, holds only
-    # these; a research report step holds its full map (new_sources).
+    # these. A saved research report step holds its full map.
     sources: dict[int, SearchDoc] = Field(default_factory=dict)
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
@@ -1092,7 +1092,6 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
-    research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
     mentions: list[RecordedMention]
@@ -1131,7 +1130,6 @@ class ChatTurnSetup(BaseModel):
     # The turn offers the skill authoring tools, which create and change the
     # user's skills (tools/tool_implementations/skills/authoring_tools.py).
     skill_authoring: bool = False
-    skip_clarification: bool
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None
@@ -1148,12 +1146,6 @@ class ChatTurnSetup(BaseModel):
     # Prepared only to rebuild the next turn's request (`prepare_chat_turn`'s
     # `request_rebuild`): its tools declare themselves and run nothing.
     request_rebuild: bool = False
-
-    @property
-    def is_deep_research(self) -> bool:
-        """Whether the turn runs deep research: one model with the request's
-        deep research option."""
-        return len(self.responses) == 1 and self.new_msg_req.deep_research
 
 
 class ResponseOwner(BaseModel):
