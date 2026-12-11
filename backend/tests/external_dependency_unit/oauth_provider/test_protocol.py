@@ -49,6 +49,10 @@ from onyx.utils.audit import (
 )
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_through_group,
+)
 from tests.utils.audit import events_for
 
 pytestmark = [
@@ -92,10 +96,11 @@ async def protocol_client(
         oauth_config.load_oauth_provider_settings(),
     )
     user = create_test_user(db_session, "mcp_protocol", assign_default_group=False)
-    user.effective_permissions = [
-        Permission.READ_SEARCH.value,
-        Permission.CREATE_USER_API_KEYS.value,
-    ]
+    grant_group_id = grant_through_group(
+        db_session,
+        user,
+        [Permission.BASIC_ACCESS, Permission.CREATE_USER_API_KEYS],
+    ).id
     db_session.commit()
     app = FastAPI()
     register_onyx_exception_handlers(app)
@@ -152,6 +157,7 @@ async def protocol_client(
             db_session.execute(
                 delete(OAuthProviderGrant).where(OAuthProviderGrant.user_id == user.id)
             )
+            delete_grant_group(db_session, grant_group_id)
             delete_test_user(db_session, user)
             db_session.commit()
             with get_catalog_session() as catalog:

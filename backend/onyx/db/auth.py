@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator, Callable
-from typing import Any, TypeVar
+from typing import Any, TypeVar, override
 from uuid import UUID
 
 from fastapi import Depends
@@ -18,6 +18,7 @@ from onyx.db.engine.async_sql_engine import (
 )
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
+from onyx.db.permissions import LOAD_USER_PERMISSIONS, holds_granted_permission
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation_with_fallback,
 )
@@ -67,9 +68,7 @@ def _add_live_user_count_where_clause(
 
     if only_admin_users:
         return select_stmt.where(
-            User.effective_permissions.contains(
-                [Permission.FULL_ADMIN_PANEL_ACCESS.value]
-            )
+            holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS)
         )
 
     return select_stmt.where(
@@ -113,10 +112,27 @@ async def get_user_count(only_admin_users: bool = False) -> int:
         return user_count
 
 
+class OnyxUserDatabase(SQLAlchemyUserDatabase[User, UUID]):
+    """Loads every user with its permissions. Sessions, JWTs, logins, OAuth
+    callbacks and sign-ups all resolve the user here."""
+
+    @override
+    async def _get_user(self, statement: Select) -> User | None:
+        return await super()._get_user(statement.options(LOAD_USER_PERMISSIONS))
+
+    @override
+    async def create(self, create_dict: dict[str, Any]) -> User:
+        user = await super().create(create_dict)
+        await self.session.refresh(
+            user, attribute_names=["effective_permissions", "is_group_manager"]
+        )
+        return user
+
+
 async def get_user_db(
     session: AsyncSession = Depends(get_async_session),
-) -> AsyncGenerator[SQLAlchemyUserDatabase, None]:
-    yield SQLAlchemyUserDatabase(session, User, OAuthAccount)
+) -> AsyncGenerator[OnyxUserDatabase, None]:
+    yield OnyxUserDatabase(session, User, OAuthAccount)
 
 
 async def get_access_token_db(

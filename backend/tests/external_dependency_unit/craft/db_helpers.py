@@ -65,7 +65,6 @@ from onyx.db.models import (
     UserGroup,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     free_plugin_name,
     get_or_create_organization_library__no_commit,
@@ -118,8 +117,8 @@ def make_user(
     if is_group_manager:
         _grant_manager_edge(db_session, user)
 
-    # The recompute updates the row in SQL, so re-read it or the caller gets stale permissions.
-    db_session.refresh(user)
+    db_session.flush()
+    db_session.refresh(user, ["effective_permissions", "is_group_manager"])
     return user
 
 
@@ -127,16 +126,15 @@ def _grant_manager_edge(db_session: Session, user: User) -> None:
     """Give *user* a real manager edge so ``is_group_manager`` is derived, not asserted.
 
     The group they manage is deliberately not the group a test shares resources
-    with. The route gate only reads the cached flag, while scope checks look for
-    a manager edge on that specific group, so tests that care about scope add
-    that edge themselves.
+    with. The route gate reads only the flag, while scope checks look for a
+    manager edge on that specific group, so tests that care about scope add that
+    edge themselves.
     """
     group = make_group(db_session, name=f"craft-managed-{uuid4().hex[:8]}")
     db_session.add(
         User__UserGroup(user_id=user.id, user_group_id=group.id, is_manager=True)
     )
     db_session.flush()
-    recompute_user_permissions__no_commit(user.id, db_session)
 
 
 def make_group(db_session: Session, name: str | None = None) -> UserGroup:

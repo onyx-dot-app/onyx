@@ -51,7 +51,6 @@ from fastapi_users.jwt import SecretType, decode_jwt, generate_jwt
 from fastapi_users.manager import UserManagerDependency
 from fastapi_users.openapi import OpenAPIResponseType
 from fastapi_users.router.common import ErrorCode, ErrorModel
-from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDatabase
 from httpx_oauth.exceptions import GetIdEmailError
 from httpx_oauth.integrations.fastapi import OAuth2AuthorizeCallback
@@ -130,6 +129,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.api_key import fetch_api_key_auth_result, is_api_key_email_address
 from onyx.db.auth import (
+    OnyxUserDatabase,
     delete_access_tokens_for_user,
     get_access_token_db,
     get_default_admin_user_emails,
@@ -658,7 +658,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
     reset_password_token_secret = USER_AUTH_SECRET
     verification_token_secret = USER_AUTH_SECRET
     verification_token_lifetime_seconds = AUTH_COOKIE_EXPIRE_TIME_SECONDS
-    user_db: SQLAlchemyUserDatabase[User, uuid.UUID]
+    user_db: OnyxUserDatabase
 
     async def delete(
         self,
@@ -690,9 +690,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         previous_user_db = self.user_db
         try:
             async with get_async_session_context_manager(tenant_id) as db_session:
-                self.user_db = SQLAlchemyUserDatabase[User, uuid.UUID](
-                    db_session, User, OAuthAccount
-                )
+                self.user_db = OnyxUserDatabase(db_session, User, OAuthAccount)
                 yield db_session
         finally:
             self.user_db = previous_user_db
@@ -704,9 +702,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         )(user_email)
         async with get_async_session_context_manager(tenant_id) as db_session:
             if MULTI_TENANT:
-                tenant_user_db = SQLAlchemyUserDatabase[User, uuid.UUID](
-                    db_session, User, OAuthAccount
-                )
+                tenant_user_db = OnyxUserDatabase(db_session, User, OAuthAccount)
                 user = await tenant_user_db.get_by_email(user_email)
             else:
                 user = await self.user_db.get_by_email(user_email)
@@ -753,9 +749,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         contextvar_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
         try:
             async with get_async_session_context_manager(tenant_id) as db_session:
-                tenant_user_db = SQLAlchemyUserDatabase[User, uuid.UUID](
-                    db_session, User, OAuthAccount
-                )
+                tenant_user_db = OnyxUserDatabase(db_session, User, OAuthAccount)
 
                 user = await tenant_user_db.get_by_email(email)
                 if user is None:
@@ -883,9 +877,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # Single-tenant: the gate self-skips when invite-only is off
                     verify_email_is_invited(user_create.email)
                 if MULTI_TENANT:
-                    tenant_user_db = SQLAlchemyUserDatabase[User, uuid.UUID](
-                        db_session, User, OAuthAccount
-                    )
+                    tenant_user_db = OnyxUserDatabase(db_session, User, OAuthAccount)
                     self.user_db = tenant_user_db
 
                 user_count = await get_user_count()
@@ -1812,9 +1804,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         # Create a tenant-specific session
         async with get_async_session_context_manager(tenant_id) as tenant_session:
-            tenant_user_db: SQLAlchemyUserDatabase = SQLAlchemyUserDatabase(
-                tenant_session, User
-            )
+            tenant_user_db = OnyxUserDatabase(tenant_session, User)
             self.user_db = tenant_user_db
 
             # Proceed with authentication
@@ -1926,7 +1916,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
 
 async def get_user_manager(
-    user_db: SQLAlchemyUserDatabase = Depends(get_user_db),
+    user_db: OnyxUserDatabase = Depends(get_user_db),
 ) -> AsyncGenerator[UserManager, None]:
     yield UserManager(user_db)
 
@@ -2490,9 +2480,7 @@ async def _get_or_create_user_from_jwt(
         valid_email_domains=get_security_settings().valid_email_domains,
     )
 
-    user_db: SQLAlchemyUserDatabase[User, uuid.UUID] = SQLAlchemyUserDatabase(
-        async_db_session, User, OAuthAccount
-    )
+    user_db = OnyxUserDatabase(async_db_session, User, OAuthAccount)
     user_manager = UserManager(user_db)
 
     try:
@@ -2745,6 +2733,7 @@ def get_anonymous_user() -> User:
         is_superuser=False,
         account_type=AccountType.ANONYMOUS,
         effective_permissions=[Permission.BASIC_ACCESS.value],
+        is_group_manager=False,
     )
     return user
 

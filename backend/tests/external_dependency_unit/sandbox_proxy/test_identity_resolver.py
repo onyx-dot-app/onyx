@@ -13,7 +13,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from onyx.db.chat import create_chat_session, delete_chat_session
-from onyx.db.models import Sandbox, User
+from onyx.db.models import Sandbox, User, User__UserGroup
 from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
 from onyx.sandbox_proxy.sandbox_identity.resolution import IdentityResolver
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
@@ -136,9 +136,10 @@ def test_resolve_chat_session_refuses_a_chat_of_an_owner_without_chat_access(
     sandbox_id, user_id = seeded_sandbox
     resolver = _resolver_with(_identity_for(sandbox_id))
     chat_id = create_chat_session(db_session, "proxy tag", user_id, None).id
-    user = db_session.get(User, user_id)
-    assert user is not None
-    user.effective_permissions = []
+    # Write chat access comes only from groups.
+    db_session.execute(
+        delete(User__UserGroup).where(User__UserGroup.user_id == user_id)
+    )
     db_session.commit()
 
     assert (

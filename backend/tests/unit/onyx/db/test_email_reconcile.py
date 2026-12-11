@@ -105,7 +105,7 @@ def test_reconcile_locks_and_rekeys_email_state_without_committing() -> None:
     stored_user = _user("second@example.com", ["first@example.com"])
     stored_user.id = user_id
     db_session = MagicMock(spec=Session)
-    query = db_session.query.return_value.filter.return_value.order_by.return_value
+    query = db_session.query.return_value.options.return_value.filter.return_value.order_by.return_value
     query.populate_existing.return_value.with_for_update.return_value.all.return_value = [
         stored_user
     ]
@@ -133,7 +133,7 @@ def test_reconcile_adopts_an_external_permission_shadow() -> None:
     shadow_user = _user("new@example.com", account_type=AccountType.EXT_PERM_USER)
     shadow_user.id = uuid4()
     db_session = MagicMock(spec=Session)
-    query = db_session.query.return_value.filter.return_value.order_by.return_value
+    query = db_session.query.return_value.options.return_value.filter.return_value.order_by.return_value
     query.populate_existing.return_value.with_for_update.return_value.all.return_value = [
         stored_user,
         shadow_user,

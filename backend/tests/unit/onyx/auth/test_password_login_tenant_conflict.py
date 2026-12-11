@@ -103,7 +103,7 @@ async def test_asyncmock_is_not_required_for_the_lookup() -> None:
             f"{_AUTH_MODULE}.get_async_session_context_manager",
             side_effect=RuntimeError("stop after resolution"),
         ),
-        patch(f"{_AUTH_MODULE}.SQLAlchemyUserDatabase", AsyncMock()),
+        patch(f"{_AUTH_MODULE}.OnyxUserDatabase", AsyncMock()),
     ):
         with pytest.raises(RuntimeError, match="stop after resolution"):
             await _manager().authenticate(_credentials("user@example.com"))

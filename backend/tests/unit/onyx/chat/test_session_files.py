@@ -115,8 +115,13 @@ def test_a_project_file_stays_downloadable_when_it_is_also_an_agent_file(
     shared = UserFile(id=uuid4(), file_id="stored-shared", name="shared.pdf")
     agent_only = UserFile(id=uuid4(), file_id="stored-agent", name="agent.pdf")
     persona = Persona(id=7, user_files=[shared, agent_only])
+    owner = User(id=uuid4())
     chat_session = ChatSession(
-        id=uuid4(), user=User(id=uuid4()), persona=persona, persona_id=7, project_id=3
+        id=uuid4(), user_id=owner.id, persona=persona, persona_id=7, project_id=3
+    )
+    monkeypatch.setattr(
+        "onyx.chat.files.fetch_user_by_id",
+        lambda _db_session, user_id: owner if user_id == owner.id else None,
     )
     monkeypatch.setattr(
         "onyx.chat.files.get_chat_session_file_descriptors", lambda *_args: []

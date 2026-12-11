@@ -171,7 +171,7 @@ class TestDisposableEmailValidation:
 class TestMultiTenantInviteLogic:
     """Test invite logic for multi-tenant environments."""
 
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     @patch("onyx.auth.users.is_disposable_email", return_value=False)
     @patch("onyx.auth.users.verify_email_domain")
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
@@ -217,7 +217,7 @@ class TestMultiTenantInviteLogic:
 
         mock_verify_invited.assert_not_called()
 
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     @patch("onyx.auth.users.is_disposable_email", return_value=False)
     @patch("onyx.auth.users.verify_email_domain")
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
@@ -453,7 +453,7 @@ class TestCaseInsensitiveEmailMatching:
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.get_user_count", new_callable=AsyncMock)
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     @patch("onyx.auth.users.MULTI_TENANT", True)
     @patch("onyx.auth.users.CURRENT_TENANT_ID_CONTEXTVAR")
     @pytest.mark.asyncio
@@ -512,7 +512,7 @@ class TestCaseInsensitiveEmailMatching:
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.get_user_count", new_callable=AsyncMock)
     @patch("onyx.auth.users.verify_email_is_invited")
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     @patch("onyx.auth.users.MULTI_TENANT", True)
     @patch("onyx.auth.users.CURRENT_TENANT_ID_CONTEXTVAR")
     @pytest.mark.asyncio
@@ -575,7 +575,7 @@ class TestOAuthDottedGmail:
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.remove_user_from_invited_users")
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     async def test_oauth_create_does_not_block_dotted_gmail(
         self,
         mock_user_db_cls: MagicMock,
@@ -694,7 +694,7 @@ class TestOAuthNoAutoLinkExemptions:
     @patch("onyx.db.users.assign_user_to_default_groups__no_commit")
     @patch("onyx.auth.users._upgrade_will_add_seat", return_value=False)
     @patch("onyx.auth.users.fetch_user_by_id")
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     async def test_placeholder_promoted_without_auto_link(
         self,
         mock_user_db_cls: MagicMock,
@@ -781,7 +781,7 @@ class TestOAuthNoAutoLinkExemptions:
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.remove_user_from_invited_users")
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     async def test_unclaimed_row_is_claimed_by_first_login(
         self,
         mock_user_db_cls: MagicMock,
@@ -850,7 +850,7 @@ class TestOAuthNoAutoLinkExemptions:
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.remove_user_from_invited_users")
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     @patch("onyx.auth.users.get_security_settings")
     async def test_spoken_for_row_is_rejected(
         self,
@@ -895,7 +895,7 @@ class TestOAuthNoAutoLinkExemptions:
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.remove_user_from_invited_users")
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     async def test_deactivated_row_is_not_linked(
         self,
         mock_user_db_cls: MagicMock,
@@ -947,7 +947,7 @@ class TestOAuthNoAutoLinkExemptions:
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.remove_user_from_invited_users")
-    @patch("onyx.auth.users.SQLAlchemyUserDatabase")
+    @patch("onyx.auth.users.OnyxUserDatabase")
     @patch("onyx.auth.users.get_security_settings")
     async def test_same_provider_new_subject_rewrites_stale_link(
         self,
@@ -1262,14 +1262,12 @@ class TestStandardUpgradeVerification:
             is_verified=False,
             account_type=AccountType.EXT_PERM_USER,
         )
-        sync_db: MagicMock = MagicMock()
-        sync_db.query.return_value.filter.return_value.first.return_value = user
         with (
+            patch("onyx.auth.users.fetch_user_by_id", return_value=user),
             patch("onyx.auth.users.assign_user_to_default_groups__no_commit"),
             patch("onyx.auth.users._upgrade_will_add_seat", return_value=False),
-            patch("onyx.auth.users.get_session_with_current_tenant") as get_session,
+            patch("onyx.auth.users.get_session_with_current_tenant"),
         ):
-            get_session.return_value.__enter__.return_value = sync_db
             yield user
 
     @pytest.mark.parametrize(

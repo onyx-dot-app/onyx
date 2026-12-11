@@ -49,8 +49,9 @@ from onyx.db.models import (
     UserGroup,
 )
 from onyx.db.permissions import (
+    LOAD_USER_PERMISSIONS,
+    holds_granted_permission,
     lock_group_membership,
-    recompute_user_permissions__no_commit,
 )
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
@@ -86,7 +87,7 @@ def is_limited_user(user: User) -> bool:
 
     A user is limited when they are:
     * an anonymous user, or
-    * a service account with no effective permissions (no group membership).
+    * a service account whose groups grant nothing.
     """
     if user.account_type == AccountType.ANONYMOUS:
         return True
@@ -101,8 +102,8 @@ def is_limited_user(user: User) -> bool:
 def user_is_admin(user: User) -> bool:
     """Return True if the user holds the full admin permission.
 
-    Derived from effective_permissions, which is itself maintained from
-    group membership — Admin-group members carry FULL_ADMIN_PANEL_ACCESS.
+    Derived from group membership — Admin-group members carry
+    FULL_ADMIN_PANEL_ACCESS.
     """
     return Permission.FULL_ADMIN_PANEL_ACCESS.value in (
         user.effective_permissions or []
@@ -118,7 +119,7 @@ def _active_admin_user_stmt() -> Select[tuple[User]]:
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
     return select(User).where(
         is_active_col.is_(True),
-        User.effective_permissions.contains([Permission.FULL_ADMIN_PANEL_ACCESS.value]),
+        holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS),
         expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
@@ -145,9 +146,7 @@ def group_grants_full_admin(db_session: Session, group_id: int) -> bool:
 def another_admin_survives(
     db_session: Session, group_id: int, removed_user_ids: list[UUID]
 ) -> bool:
-    """Reads grants, not ``effective_permissions``, which still reflects the removal.
-
-    Exclusions mirror ``_active_admin_user_stmt`` — keep the two in step."""
+    """Exclusions mirror ``_active_admin_user_stmt`` — keep the two in step."""
     email_col: KeyedColumnElement[Any] = User.__table__.c.email
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
     stmt = (
@@ -320,8 +319,6 @@ def set_user_admin_access(
         )
         db_session.delete(membership)
 
-    db_session.flush()
-    recompute_user_permissions__no_commit(target.id, db_session)
     db_session.commit()
 
 
@@ -340,7 +337,8 @@ def get_all_users(
     stmt = select(User).options(
         selectinload(User.oauth_accounts).load_only(
             OAuthAccount.id  # ty: ignore[invalid-argument-type]
-        )
+        ),
+        LOAD_USER_PERMISSIONS,
     )
 
     stmt = stmt.where(
@@ -429,7 +427,7 @@ def get_all_accepted_users(
     """Returns all accepted users without pagination.
     Uses the same filtering as the paginated endpoint but without
     search or active filters."""
-    stmt = select(User)
+    stmt = select(User).options(LOAD_USER_PERMISSIONS)
     where_clause = _get_accepted_user_where_clause(
         include_external=include_external,
     )
@@ -446,7 +444,7 @@ def get_page_of_filtered_users(
     include_external: bool = False,
     account_type_filter: list[AccountType] | None = None,
 ) -> Sequence[User]:
-    users_stmt = select(User)
+    users_stmt = select(User).options(LOAD_USER_PERMISSIONS)
 
     where_clause = _get_accepted_user_where_clause(
         email_filter_string=email_filter_string,
@@ -524,6 +522,7 @@ def get_user_counts_by_account_type_and_status(
 def get_user_by_email(email: str, db_session: Session) -> User | None:
     user = (
         db_session.query(User)
+        .options(LOAD_USER_PERMISSIONS)
         .filter(func.lower(User.email) == func.lower(email))
         .first()
     )
@@ -584,6 +583,7 @@ def reconcile_user_email__no_commit(
     normalized_new_email = new_email.lower()
     users = (
         db_session.query(User)
+        .options(LOAD_USER_PERMISSIONS)
         .filter(
             or_(
                 User.id == user_id,  # ty: ignore[invalid-argument-type]
@@ -698,11 +698,12 @@ def reload_oauth_account(
 def fetch_user_by_id(
     db_session: Session, user_id: UUID, for_update: bool = False
 ) -> User | None:
-    """``for_update`` adds ``SELECT ... FOR UPDATE``, serializing concurrent
-    transactions that use the user row as a reservation boundary (e.g. Craft
-    sandbox/session reservation). Hold only for a short transaction."""
-    query = db_session.query(User).filter(
-        User.id == user_id  # ty: ignore[invalid-argument-type]
+    """Loads the user with its permissions. ``for_update`` adds
+    ``SELECT ... FOR UPDATE``, serializing concurrent transactions that use the
+    user row as a reservation boundary (e.g. Craft sandbox/session reservation).
+    Hold only for a short transaction."""
+    query = (
+        db_session.query(User).options(LOAD_USER_PERMISSIONS).filter(User.id == user_id)  # ty: ignore[invalid-argument-type]
     )
     if for_update:
         # oauth_accounts is lazy="joined"; Postgres forbids FOR UPDATE on the
@@ -714,9 +715,9 @@ def fetch_user_by_id(
 async def get_user_from_async_session(
     db_session: AsyncSession, user_id: UUID
 ) -> User | None:
-    """Primary-key lookup: returns the instance the session already holds, if
-    any, without a query."""
-    return await db_session.get(User, user_id)
+    """Primary-key lookup with the user's permissions: returns the instance the
+    session already holds, if any, without a query."""
+    return await db_session.get(User, user_id, options=[LOAD_USER_PERMISSIONS])
 
 
 def _generate_password_hash() -> str:
@@ -858,10 +859,7 @@ def assign_user_to_default_groups__no_commit(
             Callers determine this from their own context (e.g. user_count,
             admin email list, explicit choice). Defaults to False (Basic).
     """
-    # Before any flush of the user row: a reactivated or promoted user is an
-    # existing row, which a recompute that holds the lock may need to update.
-    with db_session.no_autoflush:
-        lock_group_membership(db_session)
+    lock_group_membership(db_session)
     if user.account_type in (
         AccountType.BOT,
         AccountType.EXT_PERM_USER,
@@ -915,10 +913,6 @@ def assign_user_to_default_groups__no_commit(
         # so the outer transaction (user creation) stays intact.
         savepoint.rollback()
         return
-
-    from onyx.db.permissions import recompute_user_permissions__no_commit
-
-    recompute_user_permissions__no_commit(user.id, db_session)
 
     logger.info(
         "Assigned user %s to default group '%s'", user.email, default_group.name
@@ -1240,8 +1234,6 @@ def set_user_groups__no_commit(
             )
         )
         db_session.execute(insert_stmt)
-
-    recompute_user_permissions__no_commit(user_id, db_session)
 
 
 def fetch_scim_synced_user_ids(db_session: Session, user_ids: list[UUID]) -> set[UUID]:

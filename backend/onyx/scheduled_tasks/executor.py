@@ -28,6 +28,7 @@ from onyx.db.scheduled_task import (
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
+from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
@@ -90,7 +91,9 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
             )
             db_session.commit()
             return None
-        user = task.user
+        user = fetch_user_by_id(db_session, task.user_id)
+        if user is None:
+            raise RuntimeError(f"Bug: scheduled task {task.id} has no owner")
         # The checks of a chat send: an owner who can no longer chat, or who
         # is over budget, fails the run before its chat exists.
         if not user.is_active or not has_global_permission(user, Permission.WRITE_CHAT):

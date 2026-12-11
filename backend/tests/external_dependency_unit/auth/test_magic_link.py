@@ -159,6 +159,7 @@ class TestMagicLinkLogin:
         assert user.is_active
         assert user.account_type == AccountType.STANDARD
         assert user.hashed_password
+        db_session.refresh(user, ["effective_permissions"])
         assert user.effective_permissions
 
     @pytest.mark.asyncio

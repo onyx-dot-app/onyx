@@ -1,6 +1,5 @@
-"""Editing or rotating a key recomputes its permissions: group-less keys with
-a blank grant are repaired, and healthy keys keep the permissions they
-already had."""
+"""A key's permissions follow its groups: a group-less key holds the
+service-account chat scope, and a key in a group holds that group's grants."""
 
 from uuid import UUID
 
@@ -13,15 +12,9 @@ from onyx.db.api_key import (
     remove_api_key,
     update_api_key,
 )
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User, UserGroup
-from onyx.db.permissions import (
-    lock_group_membership,
-    recompute_user_permissions__no_commit,
-)
+from onyx.db.permissions import LOAD_USER_PERMISSIONS
 from onyx.server.api_key.models import APIKeyArgs
-from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
-from tests.external_dependency_unit.conftest import wait_for_lock_waiter
 
 
 def _basic_group_id(db_session: Session) -> int:
@@ -37,44 +30,9 @@ def _basic_group_id(db_session: Session) -> int:
 
 
 def _get_key_user(db_session: Session, user_id: UUID) -> User:
-    user = db_session.scalar(
-        select(User).where(User.id == user_id)  # ty: ignore[invalid-argument-type]
-    )
+    user = db_session.get(User, user_id, options=[LOAD_USER_PERMISSIONS])
     assert user is not None
     return user
-
-
-def _blank_permissions(db_session: Session, user_id: UUID) -> User:
-    user = _get_key_user(db_session, user_id)
-    user.effective_permissions = []
-    db_session.commit()
-    return user
-
-
-def test_update_repairs_legacy_limited_key(db_session: Session) -> None:
-    args = APIKeyArgs(name="legacy-limited-update")
-    descriptor = insert_api_key(db_session, args, user_id=None)
-    user = _blank_permissions(db_session, descriptor.user_id)
-
-    update_api_key(db_session, descriptor.api_key_id, args)
-
-    db_session.refresh(user)
-    assert user.effective_permissions == ["write:chat"]
-
-    remove_api_key(db_session, descriptor.api_key_id)
-
-
-def test_regenerate_repairs_legacy_limited_key(db_session: Session) -> None:
-    args = APIKeyArgs(name="legacy-limited-regen")
-    descriptor = insert_api_key(db_session, args, user_id=None)
-    user = _blank_permissions(db_session, descriptor.user_id)
-
-    regenerate_api_key(db_session, descriptor.api_key_id)
-
-    db_session.refresh(user)
-    assert user.effective_permissions == ["write:chat"]
-
-    remove_api_key(db_session, descriptor.api_key_id)
 
 
 def test_update_preserves_limited_key_permissions(db_session: Session) -> None:
@@ -106,7 +64,8 @@ def test_update_preserves_basic_key_permissions(db_session: Session) -> None:
     )
     user = _get_key_user(db_session, descriptor.user_id)
     perms_before = list(user.effective_permissions)
-    assert perms_before
+    assert "basic" in perms_before
+    assert "write:chat" not in perms_before
 
     update_api_key(
         db_session,
@@ -163,29 +122,5 @@ def test_regenerate_preserves_basic_key_permissions(db_session: Session) -> None
 
     db_session.refresh(user)
     assert user.effective_permissions == perms_before
-
-    remove_api_key(db_session, descriptor.api_key_id)
-
-
-def test_key_rename_during_a_permission_change_finishes(db_session: Session) -> None:
-    """A permission change holds the permission lock and recomputes the key's
-    user while an admin renames the key. The rename waits for the lock before
-    it writes the user row, so both changes commit."""
-    descriptor = insert_api_key(
-        db_session, APIKeyArgs(name="rename-during-grant"), user_id=None
-    )
-
-    def rename() -> None:
-        with get_session_with_current_tenant() as session:
-            update_api_key(
-                session, descriptor.api_key_id, APIKeyArgs(name="renamed-during-grant")
-            )
-
-    lock_group_membership(db_session)
-    renamer = run_in_background(rename)
-    wait_for_lock_waiter(db_session)
-    recompute_user_permissions__no_commit(descriptor.user_id, db_session)
-    db_session.commit()
-    wait_on_background(renamer)
 
     remove_api_key(db_session, descriptor.api_key_id)

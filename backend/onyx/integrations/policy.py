@@ -53,6 +53,7 @@ from onyx.db.integration_policy import (
 )
 from onyx.db.models import Integration, IntegrationAction
 from onyx.db.persona import user_can_access_persona
+from onyx.db.users import fetch_user_by_id
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
 from onyx.integrations.models import (
@@ -563,10 +564,12 @@ def chat_session_integrations(
         return None
     if chat_session.persona_id is None:
         return {}
-    if chat_session.persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
-        db_session, chat_session.persona_id, chat_session.user
-    ):
-        return {}
+    if chat_session.persona_id != DEFAULT_PERSONA_ID:
+        owner = fetch_user_by_id(db_session, user_id)
+        if owner is None or not user_can_access_persona(
+            db_session, chat_session.persona_id, owner
+        ):
+            return {}
     options = tool_options if tool_options is not None else chat_session.tool_options
     return with_chat_auto(
         apply_tool_options(

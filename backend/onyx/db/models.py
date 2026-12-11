@@ -46,6 +46,8 @@ from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
     Mapper,
+    column_property,
+    declared_attr,
     mapped_column,
     relationship,
     validates,
@@ -167,6 +169,11 @@ from onyx.db.enums import (
     WindowAnchor,
 )
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
+from onyx.db.permissions import (
+    USER_PERMISSIONS_LOAD_GROUP,
+    granted_permissions_expression,
+    is_group_manager_expression,
+)
 from onyx.db.pydantic_type import PydanticListType, PydanticType
 from onyx.external_apps.url_glob import UrlGlob
 from onyx.file_store.models import FileDescriptor
@@ -488,16 +495,25 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         lazy="selectin",
     )
 
-    effective_permissions: Mapped[list[str]] = mapped_column(
-        postgresql.JSONB(),
-        nullable=False,
-        default=list,
-        server_default=text("'[]'::jsonb"),
-    )
-    # Cached for a zero-query route gate; the managed-group list stays live.
-    is_group_manager: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
+    # Derived from group memberships and grants in the user row's own SELECT.
+    # Load with LOAD_USER_PERMISSIONS (db/permissions.py); a read without it raises.
+    @declared_attr
+    def effective_permissions(cls) -> Mapped[list[str]]:
+        return column_property(
+            granted_permissions_expression(cls.id, cls.account_type),
+            deferred=True,
+            raiseload=True,
+            group=USER_PERMISSIONS_LOAD_GROUP,
+        )
+
+    @declared_attr
+    def is_group_manager(cls) -> Mapped[bool]:
+        return column_property(
+            is_group_manager_expression(cls.id),
+            deferred=True,
+            raiseload=True,
+            group=USER_PERMISSIONS_LOAD_GROUP,
+        )
 
     oidc_expiry: Mapped[datetime.datetime] = mapped_column(
         TIMESTAMPAware(timezone=True), nullable=True

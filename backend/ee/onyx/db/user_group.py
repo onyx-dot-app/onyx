@@ -72,11 +72,7 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import (
-    lock_group_membership,
-    recompute_permissions_for_group__no_commit,
-    recompute_user_permissions__no_commit,
-)
+from onyx.db.permissions import lock_group_membership
 from onyx.db.users import (
     assert_admin_access_survives_removal,
     assert_group_membership_survives_removal,
@@ -105,22 +101,13 @@ def _cleanup_user__user_group_relationships__no_commit(
     db_session: Session,
     user_group_id: int,
     user_ids: list[UUID] | None = None,
-) -> list[UUID]:
-    """Deletes the memberships and returns the ids of the users who lost one.
-    NOTE: does not commit the transaction."""
+) -> None:
+    """NOTE: does not commit the transaction."""
     where_clause = User__UserGroup.user_group_id == user_group_id
     if user_ids:
         where_clause &= User__UserGroup.user_id.in_(user_ids)
 
-    return [
-        user_id
-        for user_id in db_session.scalars(
-            delete(User__UserGroup)
-            .where(where_clause)
-            .returning(User__UserGroup.user_id)
-        )
-        if user_id is not None
-    ]
+    db_session.execute(delete(User__UserGroup).where(where_clause))
 
 
 def _cleanup_credential__user_group_relationships__no_commit(
@@ -623,8 +610,6 @@ def insert_user_group(db_session: Session, user_group: UserGroupCreate) -> UserG
         removed_cc_pair_ids=[],
     )
 
-    recompute_user_permissions__no_commit(user_group.user_ids, db_session)
-
     db_session.commit()
     return db_user_group
 
@@ -849,10 +834,7 @@ def assert_cc_pairs_attachable_to_group(
 def _retains_group_admin_without(
     user: User, group_id: int, db_session: Session
 ) -> bool:
-    """Whether ``user`` would still hold global MANAGE_USER_GROUPS with ``group_id`` gone.
-
-    Reads grants directly rather than ``effective_permissions``, which still reflects the
-    membership being removed."""
+    """Whether ``user`` would still hold global MANAGE_USER_GROUPS with ``group_id`` gone."""
     granted = {
         permission.value
         for permission in db_session.scalars(
@@ -1000,10 +982,6 @@ def update_user_group(
 
     db_user_group.time_last_modified_by_user = func.now()
 
-    recompute_user_permissions__no_commit(
-        list(set(added_user_ids) | set(removed_user_ids)), db_session
-    )
-
     db_session.commit()
 
     group_name = db_user_group.name
@@ -1113,9 +1091,6 @@ def set_group_manager__no_commit(
     if edge is None:
         raise ValueError(f"User '{user_id}' is not a member of group '{group_id}'")
     edge.is_manager = is_manager
-    # Refresh the affected user's cached is_group_manager flag; a pure manager flip
-    # (no membership change) otherwise leaves the route-gate flag stale.
-    recompute_user_permissions__no_commit([user_id], db_session)
 
 
 def rename_user_group(
@@ -1188,9 +1163,7 @@ def prepare_user_group_for_deletion(db_session: Session, user_group_id: int) -> 
     _cleanup_credential__user_group_relationships__no_commit(
         db_session=db_session, user_group_id=user_group_id
     )
-    # The users the delete removed, so a member added after any earlier read
-    # is recomputed too.
-    affected_user_ids = _cleanup_user__user_group_relationships__no_commit(
+    _cleanup_user__user_group_relationships__no_commit(
         db_session=db_session, user_group_id=user_group_id
     )
     _delete_token_rate_limits_for_group__no_commit(
@@ -1216,8 +1189,6 @@ def prepare_user_group_for_deletion(db_session: Session, user_group_id: int) -> 
     _cleanup_llm_provider__user_group_relationships__no_commit(
         db_session=db_session, user_group_id=user_group_id
     )
-
-    recompute_user_permissions__no_commit(affected_user_ids, db_session)
 
     db_user_group.is_up_to_date = False
     db_user_group.is_up_for_deletion = True
@@ -1286,7 +1257,7 @@ def set_group_permissions_bulk__no_commit(
 
     Enables permissions in `desired_permissions`, disables any toggleable
     permission not in the set. Non-toggleable permissions are ignored.
-    Calls recompute once at the end. Does NOT commit.
+    Does NOT commit.
 
     Grants are soft-deleted: revoking flips `is_deleted`, re-granting flips it back and
     re-stamps `granted_by`/`granted_at`, so a row is INSERTed only once per group and the
@@ -1346,7 +1317,6 @@ def set_group_permissions_bulk__no_commit(
             removed.append(perm)
 
     db_session.flush()
-    recompute_permissions_for_group__no_commit(group_id, db_session)
 
     enabled = [
         g.permission

@@ -12,7 +12,6 @@ from sqlalchemy import update
 
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.models import User__UserGroup
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.integration.common_utils.constants import ADMIN_USER_NAME, API_SERVER_URL
@@ -72,5 +71,4 @@ def promote_to_manager(user_id: str, group_id: int) -> None:
             .returning(User__UserGroup.user_id)
         ).all()
         assert len(promoted) == 1
-        recompute_user_permissions__no_commit(UUID(user_id), db_session)
         db_session.commit()

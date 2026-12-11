@@ -377,9 +377,8 @@ def test_replace_group_preserves_manager_for_retained_member(
     # keeper stays a manager; dropped loses it only because they left the group.
     assert UserGroupManager.get_manager_ids(created["id"], scim_admin) == {keeper["id"]}
 
-    # get_manager_ids reads edge rows, which the removal deletes regardless of whether the
-    # rollup recompute ran. Assert the cached is_group_manager column (what GATE 1 reads) and
-    # the source edges agree: cleared for the departed manager, intact for the keeper.
+    # get_manager_ids reads edge rows. Assert the is_group_manager flag (what GATE 1 reads)
+    # too: cleared for the departed manager, intact for the keeper.
     assert is_group_manager(dropped["id"]) is False
     assert managed_group_ids(dropped["id"]) == set()
     assert is_group_manager(keeper["id"]) is True
@@ -862,8 +861,7 @@ def test_scim_patch_membership_propagates_permissions(
 def test_scim_replace_membership_propagates_permissions(
     scim_token: str, idp_style: str, scim_admin: DATestUser
 ) -> None:
-    """PUT recomputes survivors as a batch and departures separately; the two
-    calls must agree, so assert both directions."""
+    """PUT adds, keeps and drops members at once; assert every direction."""
     keeper = _create_scim_user(
         scim_token, f"scim_prop_keep_{idp_style}@example.com", f"ext-spk-{idp_style}"
     ).json()

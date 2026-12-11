@@ -66,10 +66,7 @@ from ee.onyx.server.scim.schema_definitions import (
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
-from onyx.db.permissions import (
-    lock_group_membership,
-    recompute_user_permissions__no_commit,
-)
+from onyx.db.permissions import lock_group_membership
 from onyx.db.users import assign_user_to_default_groups__no_commit, user_is_admin
 from onyx.db.utils import is_unique_violation
 from onyx.utils.audit import (
@@ -1337,8 +1334,6 @@ def create_group(
 
     dal.upsert_group_members(db_group.id, member_uuids)
 
-    recompute_user_permissions__no_commit(member_uuids, db_session)
-
     external_id = group_resource.externalId
     if external_id:
         dal.create_group_mapping(external_id=external_id, user_group_id=db_group.id)
@@ -1412,10 +1407,6 @@ def replace_group(
     removed_ids = dal.replace_group_members(group.id, member_uuids)
     dal.sync_group_external_id(group.id, group_resource.externalId)
 
-    recompute_user_permissions__no_commit(
-        list(set(removed_ids) | set(member_uuids)), db_session
-    )
-
     dal.commit()
 
     added_ids = sorted(set(member_uuids) - old_member_ids)
@@ -1485,7 +1476,6 @@ def patch_group(
 
     dal.update_group(group, name=new_name)
 
-    affected_uuids: list[UUID] = []
     applied_added: list[UUID] = []
     applied_removed: list[UUID] = []
 
@@ -1499,16 +1489,12 @@ def patch_group(
                     f"Member(s) not found: {', '.join(str(u) for u in missing)}",
                 )
             dal.upsert_group_members(group.id, add_uuids)
-            affected_uuids.extend(add_uuids)
             applied_added = add_uuids
 
     if removed_ids:
         remove_uuids = [UUID(mid) for mid in removed_ids if _is_valid_uuid(mid)]
         dal.remove_group_members(group.id, remove_uuids)
-        affected_uuids.extend(remove_uuids)
         applied_removed = remove_uuids
-
-    recompute_user_permissions__no_commit(affected_uuids, db_session)
 
     dal.sync_group_external_id(group.id, patched.externalId)
     dal.commit()
@@ -1557,9 +1543,6 @@ def delete_group(
     deleted_group_id = group.id
     group_name = group.name
     affected_user_ids = dal.delete_group_with_members(group)
-
-    # Recompute permissions for users who lost this group membership.
-    recompute_user_permissions__no_commit(affected_user_ids, db_session)
 
     dal.commit()
 
