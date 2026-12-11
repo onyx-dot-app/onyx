@@ -19,7 +19,15 @@ import { encodeFrame, encodeJson, KIND_JPEG, KIND_JSON, MAX_FRAME_LENGTH, readMe
 import type { Message } from "./framing.ts";
 import * as BrowserPage from "./page.ts";
 import type { Point, Target } from "./page.ts";
-import { CHAT_ID_PATTERN, chatDir, copyChatFiles, normalizeUrl, reserveUniqueFile, resolveInChat } from "./paths.ts";
+import {
+  CHAT_ID_PATTERN,
+  chatDir,
+  copyChatFiles,
+  normalizeUrl,
+  removeCopies,
+  reserveUniqueFile,
+  resolveInChat,
+} from "./paths.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 
 const noop = () => {};
@@ -1025,7 +1033,12 @@ export class BrowserService {
           maxBytes: UPLOAD_MAX_BYTES,
           signal: AbortSignal.timeout(remainingMs(deadlineMs)),
         });
-        await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs });
+        try {
+          await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs });
+        } catch (error) {
+          await removeCopies(copies);
+          throw error;
+        }
         return `Uploaded ${copies.length} file${copies.length === 1 ? "" : "s"}.`;
       }
       default:
@@ -1088,7 +1101,11 @@ export class BrowserService {
     try {
       names = NodeFS.readdirSync(dir);
     } catch {}
-    const sizes = names.map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0);
+    // A failed download stays as an empty file (it is emptied through its handle, not removed by
+    // path), so empty files do not count.
+    const sizes = names
+      .map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0)
+      .filter((size) => size > 0);
     return { downloads: sizes.length, downloadBytes: sizes.reduce((total, size) => total + size, 0) };
   }
 
@@ -1598,7 +1615,10 @@ export class BrowserService {
         });
         if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
         if (files.length > 0)
-          await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1));
+          await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1)).catch(async (error: unknown) => {
+            await removeCopies(files);
+            throw error;
+          });
         if (tab.fileChooser === open) this.closeFileChooser(tab);
         return;
       }

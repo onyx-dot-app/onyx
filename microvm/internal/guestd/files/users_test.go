@@ -1,6 +1,7 @@
 package files
 
 import (
+	"fmt"
 	"math"
 	"archive/tar"
 	"context"
@@ -274,10 +275,18 @@ func TestConcurrentFirstOpensSeeTheSessionUser(t *testing.T) {
 	for round := 0; round < 50; round++ {
 		u := newUserStore(t, t.TempDir(), true)
 		var wg sync.WaitGroup
-		errs := make(chan error, 16)
+		errs := make(chan error, 32)
 		for range 16 {
 			wg.Go(func() {
 				if _, err := u.CommandUser("a"); err != nil {
+					errs <- err
+				}
+			})
+		}
+		for i := range 8 {
+			wg.Go(func() {
+				name := filepath.Join(u.onyx, "tool-results", "a", fmt.Sprintf("f%d.txt", i))
+				if _, _, err := u.Write(context.Background(), "", WriteSpec{Path: name, Size: 1, MakeParents: true}, strings.NewReader("x")); err != nil {
 					errs <- err
 				}
 			})
@@ -286,6 +295,14 @@ func TestConcurrentFirstOpensSeeTheSessionUser(t *testing.T) {
 		close(errs)
 		for err := range errs {
 			t.Fatalf("round %d: %v", round, err)
+		}
+		cu, err := u.CommandUser("a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.owners.check(t, cu.Home, cu.UID, cu.UID, 0o700)
+		for i := range 8 {
+			u.owners.check(t, filepath.Join(u.onyx, "tool-results", "a", fmt.Sprintf("f%d.txt", i)), cu.UID, cu.UID, 0o644)
 		}
 	}
 }
