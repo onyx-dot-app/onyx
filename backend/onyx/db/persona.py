@@ -1777,7 +1777,14 @@ def upsert_persona(
 
     # ensure all specified tools are valid
     if tools:
-        validate_persona_tools(tools, db_session, user_files or ())
+        if user_files is not None:
+            files_after_save: Sequence[UserFile] = user_files
+        elif existing_persona is not None:
+            # An update that omits user_file_ids keeps the agent's saved files.
+            files_after_save = existing_persona.user_files
+        else:
+            files_after_save = ()
+        validate_persona_tools(tools, db_session, files_after_save)
 
     if existing_persona:
         # Built-in personas can only be updated through YAML configuration.
