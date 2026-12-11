@@ -259,6 +259,8 @@ const PAGES: Record<string, string> = {
   "/popup-download": `<!doctype html><title>Popup download</title>
     <button id="pop" onclick="window.open('/big-download','_blank','noopener')">Download</button>`,
   "/popup": `<!doctype html><title>Opener</title><a id="pop" href="/second" target="_blank">Open popup</a>`,
+  "/blank-frame-alert": `<!doctype html><title>Blank frame alert</title>
+    <iframe srcdoc="<script>setTimeout(()=>alert('from a blank frame'),100)</script>"></iframe>`,
   "/frame-alert": `<!doctype html><title>Frame alert</title><script>setTimeout(()=>alert('from frame'),100)</script>`,
   "/frame-upload": `<!doctype html><title>Frame upload</title>
     <input id="file" type="file">`,
