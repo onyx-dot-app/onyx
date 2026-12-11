@@ -47,7 +47,6 @@ def alembic_config(config_name: str = "alembic") -> Config:
 def _run_migrations(
     database_url: str,
     config_name: str,
-    direction: str = "upgrade",
     revision: str = "head",
     schema: str = "public",
 ) -> None:
@@ -65,75 +64,45 @@ def _run_migrations(
         # env.py ignores sqlalchemy.url and reads this attribute instead.
         alembic_cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = database_url
 
-        if direction == "upgrade":
-            command.upgrade(alembic_cfg, revision)
-        elif direction == "downgrade":
-            command.downgrade(alembic_cfg, revision)
-        else:
-            raise ValueError(
-                f"Invalid direction: {direction}. Must be 'upgrade' or 'downgrade'."
-            )
+        command.upgrade(alembic_cfg, revision)
     finally:
         alembic_logger.setLevel(level)
 
 
-def downgrade_postgres(
+def _clear_postgres_schema(
     database: str = "postgres",
     schema: str = "public",
-    config_name: str = "alembic",
-    revision: str = "base",
-    clear_data: bool = False,
 ) -> None:
-    """Downgrade Postgres database to base state."""
-    if clear_data:
-        if revision != "base":
-            raise ValueError("Clearing data without rolling back to base state")
-
-        conn = psycopg2.connect(
-            dbname=database,
-            user=POSTGRES_USER,
-            password=POSTGRES_PASSWORD,
-            host=POSTGRES_HOST,
-            port=POSTGRES_PORT,
-            application_name="downgrade_postgres",
-        )
-        conn.autocommit = True  # Need autocommit for dropping schema
-        cur = conn.cursor()
-
-        # Close any existing connections to the schema before dropping
-        cur.execute(f"""
-            SELECT pg_terminate_backend(pg_stat_activity.pid)
-            FROM pg_stat_activity
-            WHERE pg_stat_activity.datname = '{database}'
-            AND pg_stat_activity.state = 'idle in transaction'
-            AND pid <> pg_backend_pid();
-        """)
-
-        # Drop and recreate the public schema - this removes ALL objects
-        cur.execute(f"DROP SCHEMA {schema} CASCADE;")
-        cur.execute(f"CREATE SCHEMA {schema};")
-
-        cur.execute(f"GRANT ALL ON SCHEMA {schema} TO postgres;")
-        cur.execute(f"GRANT ALL ON SCHEMA {schema} TO public;")
-
-        cur.close()
-        conn.close()
-
-        return
-
-    conn_str = build_connection_string(
-        db=database,
+    """Drop and recreate a Postgres schema, removing all objects in it."""
+    conn = psycopg2.connect(
+        dbname=database,
         user=POSTGRES_USER,
         password=POSTGRES_PASSWORD,
         host=POSTGRES_HOST,
         port=POSTGRES_PORT,
+        application_name="clear_postgres_schema",
     )
-    _run_migrations(
-        conn_str,
-        config_name,
-        direction="downgrade",
-        revision=revision,
-    )
+    conn.autocommit = True  # Need autocommit for dropping schema
+    cur = conn.cursor()
+
+    # Close any existing connections to the schema before dropping
+    cur.execute(f"""
+        SELECT pg_terminate_backend(pg_stat_activity.pid)
+        FROM pg_stat_activity
+        WHERE pg_stat_activity.datname = '{database}'
+        AND pg_stat_activity.state = 'idle in transaction'
+        AND pid <> pg_backend_pid();
+    """)
+
+    # Drop and recreate the public schema - this removes ALL objects
+    cur.execute(f"DROP SCHEMA {schema} CASCADE;")
+    cur.execute(f"CREATE SCHEMA {schema};")
+
+    cur.execute(f"GRANT ALL ON SCHEMA {schema} TO postgres;")
+    cur.execute(f"GRANT ALL ON SCHEMA {schema} TO public;")
+
+    cur.close()
+    conn.close()
 
 
 def upgrade_postgres(
@@ -151,7 +120,6 @@ def upgrade_postgres(
     _run_migrations(
         conn_str,
         config_name,
-        direction="upgrade",
         revision=revision,
     )
 
@@ -355,31 +323,30 @@ def _reset_postgres_schema_private() -> None:
     TIMEOUT = 40
     success = False
     for _ in range(NUM_TRIES):
-        logger.info("Downgrading Postgres... (%s/%s)", _ + 1, NUM_TRIES)
+        logger.info("Clearing Postgres schema... (%s/%s)", _ + 1, NUM_TRIES)
         try:
             run_with_timeout_multiproc(
-                downgrade_postgres,
+                _clear_postgres_schema,
                 TIMEOUT,
                 kwargs={
                     "database": database,
-                    "config_name": config_name,
-                    "revision": "base",
-                    "clear_data": True,
                 },
             )
             success = True
             break
         except TimeoutError:
             logger.warning(
-                "Postgres downgrade timed out, retrying... (%s/%s)", _ + 1, NUM_TRIES
+                "Postgres schema clear timed out, retrying... (%s/%s)", _ + 1, NUM_TRIES
             )
         except RuntimeError:
             logger.warning(
-                "Postgres downgrade exceptioned, retrying... (%s/%s)", _ + 1, NUM_TRIES
+                "Postgres schema clear exceptioned, retrying... (%s/%s)",
+                _ + 1,
+                NUM_TRIES,
             )
 
     if not success:
-        raise RuntimeError("Postgres downgrade failed after 10 timeouts.")
+        raise RuntimeError("Postgres schema clear failed after 10 timeouts.")
 
     logger.info("Upgrading Postgres...")
     upgrade_postgres(database=database, config_name=config_name, revision="head")
