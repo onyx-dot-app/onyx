@@ -170,11 +170,18 @@ func TestInstallNSSRefusesALinkAndAnotherOwner(t *testing.T) {
 	if err := os.Symlink(db, link); err != nil {
 		t.Fatal(err)
 	}
-	p := CAPaths{NSSDB: link, NSSOwner: uint32(os.Getuid()), Certutil: tool}
+	owner := uint32(os.Getuid())
+	if owner == 0 {
+		owner = 4242
+		if err := os.Chown(db, int(owner), -1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := CAPaths{NSSDB: link, NSSOwner: owner, Certutil: tool}
 	if err := installNSS(p, "ca.crt"); err == nil || !strings.Contains(err.Error(), "not a directory") {
 		t.Fatalf("link: %v", err)
 	}
-	p.NSSDB, p.NSSOwner = db, uint32(os.Getuid())+1
+	p.NSSDB, p.NSSOwner = db, owner+1
 	if err := installNSS(p, "ca.crt"); err == nil || !strings.Contains(err.Error(), "not the browser user") {
 		t.Fatalf("another owner: %v", err)
 	}
