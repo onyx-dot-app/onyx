@@ -165,10 +165,11 @@ func (p *fakeProvider) PullModelServer(context.Context) error {
 	return nil
 }
 
-func (p *fakeProvider) ModelServerUp(_ context.Context, project string, port int) error {
+func (p *fakeProvider) ModelServerUp(_ context.Context, project string, port int, _ bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.modelServerUps = append(p.modelServerUps, fmt.Sprintf("%s:%d", project, port))
+	p.modelServerUnhealthy = false
 	if p.modelServerPorts == nil {
 		p.modelServerPorts = map[string]int{}
 	}

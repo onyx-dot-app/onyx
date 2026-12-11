@@ -36,10 +36,11 @@ type Provider interface {
 	ModelServer() (project string, port PortRequest, healthy bool)
 	// PullModelServer refreshes the shared model server image.
 	PullModelServer(ctx context.Context) error
-	// ModelServerUp creates the shared model server project again on port
-	// and waits until it is healthy. It runs only when the server does not
-	// serve.
-	ModelServerUp(ctx context.Context, project string, port int) error
+	// ModelServerUp makes the shared model server serve on port and waits
+	// until it is healthy. A running server gets the health wait first and
+	// is recreated only when the wait fails. It runs only when the server
+	// does not serve.
+	ModelServerUp(ctx context.Context, project string, port int, running bool) error
 	// Migrate runs the database migrations with env.
 	Migrate(ctx context.Context, env []string) error
 	MigrationsPending(ctx context.Context, env []string) (bool, error)

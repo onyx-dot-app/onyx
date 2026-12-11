@@ -376,3 +376,51 @@ func TestCleanupRowReadsModelServerUsersAgainUnderTheLock(t *testing.T) {
 		t.Fatalf("cleanup of an old listing stopped a model server in use: %v %v", err, compose.projects)
 	}
 }
+
+func TestStoppedModelServerInUseKeepsItsPortWhenTheLeaseIsBusy(t *testing.T) {
+	const project = "ods-model-server-test"
+	registry := t.TempDir()
+	a := newTestStack(t, registry)
+	b := newTestStack(t, registry)
+	fakeRunningProjects(t, map[string]bool{a.Project: true, b.Project: true})
+	fakeModelServerDown(t)
+	provider := &fakeProvider{services: []string{"api"}, modelServer: project}
+	mustUp(t, a, provider)
+	stA, _ := a.ReadState()
+	port := stA.Ports["MODEL_SERVER_HOST_PORT"]
+	delete(provider.modelServerPorts, project)
+	busy, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Close() }()
+
+	mustUp(t, b, provider)
+	if got := provider.modelServerUps[len(provider.modelServerUps)-1]; got != fmt.Sprintf("%s:%d", project, port) {
+		t.Fatalf("restarted model server = %s, want its port %d while another stack uses it", got, port)
+	}
+}
+
+func TestStoppedModelServerWithoutUsersMayMoveItsPort(t *testing.T) {
+	const project = "ods-model-server-test"
+	registry := t.TempDir()
+	a := newTestStack(t, registry)
+	running := map[string]bool{a.Project: true}
+	fakeRunningProjects(t, running)
+	fakeModelServerDown(t)
+	provider := &fakeProvider{services: []string{"api"}, modelServer: project}
+	mustUp(t, a, provider)
+	stA, _ := a.ReadState()
+	port := stA.Ports["MODEL_SERVER_HOST_PORT"]
+	delete(provider.modelServerPorts, project)
+	busy, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Close() }()
+
+	mustUp(t, a, provider)
+	if st, _ := a.ReadState(); st.Ports["MODEL_SERVER_HOST_PORT"] == port {
+		t.Fatalf("a server with no other user stayed on its busy port %d", port)
+	}
+}

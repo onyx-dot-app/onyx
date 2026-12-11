@@ -377,7 +377,7 @@ func TestStackProvider_modelServerPullAndRecreate(t *testing.T) {
 			if err := provider.PullModelServer(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			if err := provider.ModelServerUp(context.Background(), project, 9003); err != nil {
+			if err := provider.ModelServerUp(context.Background(), project, 9003, false); err != nil {
 				t.Fatal(err)
 			}
 			var up []string
@@ -401,6 +401,16 @@ func TestStackProvider_modelServerPullAndRecreate(t *testing.T) {
 			}
 			if slices.Contains(up, "indexing_model_server") {
 				t.Errorf("model server up started the indexing server: %v", up)
+			}
+
+			// A running server that becomes healthy in the wait is kept.
+			before := len(devtoolCalls(t, calls["docker"]))
+			if err := provider.ModelServerUp(context.Background(), project, 9003, true); err != nil {
+				t.Fatal(err)
+			}
+			waits := devtoolCalls(t, calls["docker"])[before:]
+			if len(waits) != 1 || !slices.Contains(waits[0].Args, "--no-recreate") || !slices.Contains(waits[0].Args, "--wait") {
+				t.Errorf("running server calls = %v, want one health wait without a recreate", waits)
 			}
 		})
 	}

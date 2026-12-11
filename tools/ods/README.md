@@ -405,7 +405,11 @@ indexing, so no stack runs an indexing model server. The stack's own Compose
 project runs no model server.
 
 - The first `up` that needs the server starts it, under the server's lock.
-  Later `up` commands use the running server and do not recreate it.
+  Later `up` commands use the running server when it is healthy. A server
+  that is not healthy gets the same health wait as a new one, and is
+  created again only when the wait fails.
+- The server keeps its port while stacks use it. When it starts again with
+  no other user, it can move to a free port.
 - `stop` keeps the server, because the stopped stack keeps its containers.
 - `down` stops the server only when no other stack whose containers run uses
   it. `down --project` and `prune` follow the same rule. Like `ls`, this check

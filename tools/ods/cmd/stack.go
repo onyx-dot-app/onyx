@@ -479,15 +479,22 @@ func (p *stackProvider) PullModelServer(context.Context) error {
 	return execDockerComposeOutput(pull, []string{"ONYX_MODEL_SERVER_IMAGE=" + image}, os.Stderr)
 }
 
-// ModelServerUp recreates the shared model server, so a stopped container
-// cannot keep an old port binding or image. It runs only when the server does
-// not serve, so the recreate interrupts no working request.
-func (p *stackProvider) ModelServerUp(_ context.Context, project string, port int) error {
+// ModelServerUp gives a running server that is not yet healthy the same
+// health wait as a new one, and recreates it only when that wait fails. A
+// stopped container is always recreated, so it cannot keep an old port
+// binding or image.
+func (p *stackProvider) ModelServerUp(_ context.Context, project string, port int, running bool) error {
 	spec := docker.InferenceModelServer.Ports[0]
 	env := []string{"ONYX_MODEL_SERVER_IMAGE=" + modelServerImage(os.Getenv), fmt.Sprintf("%s=%d", spec.ComposeVar, port)}
+	up := append(baseArgs("dev", project), "up", "-d", "--wait")
+	if running {
+		log.Infof("Waiting for the shared model server %s on port %d", project, port)
+		if err := execDockerComposeOutput(append(up, "--no-recreate", docker.InferenceModelServer.Name), env, os.Stderr); err == nil {
+			return nil
+		}
+	}
 	log.Infof("Starting the shared model server %s on port %d", project, port)
-	up := append(baseArgs("dev", project), "up", "-d", "--wait", "--force-recreate", docker.InferenceModelServer.Name)
-	return execDockerComposeOutput(up, env, os.Stderr)
+	return execDockerComposeOutput(append(up, "--force-recreate", docker.InferenceModelServer.Name), env, os.Stderr)
 }
 
 func (p *stackProvider) ComposeDown(context.Context) error {

@@ -84,9 +84,25 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 	defer release()
 	// Another stack can start or stop the server until this lock is held.
 	_, req, healthy = p.ModelServer()
-	// Other stacks keep the port they recorded, so a recreated server keeps
-	// its lease instead of moving down to a lower free port.
+	running := req.Fixed > 0
+	// The server owns its leased port while stacks use it, because their
+	// running services call that port. It moves only when it has no users.
 	req.Running = true
+	if !running {
+		users, err := modelServerUsers(s.Registry, project, s.StateDir)
+		if err != nil {
+			return err
+		}
+		leases, err := s.Registry.Leases()
+		if err != nil {
+			return err
+		}
+		for _, lease := range leases {
+			if len(users) > 0 && lease.Root == dir && lease.Name == req.Name {
+				req.Fixed = lease.Port
+			}
+		}
+	}
 	ports, err := s.Registry.LeaseFor(dir, dir, []PortRequest{req})
 	if err != nil {
 		return err
@@ -96,7 +112,7 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 	if err := s.WriteState(st); err != nil || healthy {
 		return err
 	}
-	return p.ModelServerUp(ctx, project, ports[req.Name])
+	return p.ModelServerUp(ctx, project, ports[req.Name], running)
 }
 
 // leaveModelServer stops the stack's shared model server when no other stack
