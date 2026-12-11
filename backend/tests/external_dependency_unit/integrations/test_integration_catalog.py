@@ -1510,7 +1510,9 @@ def test_a_deleted_chat_gives_a_readable_error(
     delete_chat_session(admin.id, chat_session_id, db_session)
     db_session.commit()
 
-    result = _send(tool, context, file_id)
+    # A reference too long for a file ID is refused the same way, before the VM.
+    for reference in (file_id, "out/" + "a" * 300 + ".png"):
+        result = _send(tool, context, reference)
 
-    assert result.is_error
-    assert "This chat is deleted, so Onyx cannot read its files." in result.content
+        assert result.is_error
+        assert "This chat is deleted, so Onyx cannot read its files." in result.content

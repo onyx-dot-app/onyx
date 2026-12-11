@@ -98,11 +98,11 @@ def user_can_access_chat_message_file(
 class ChatOutputFileOwner(NamedTuple):
     """The chat that owns a chat output file (`CHAT_OUTPUT_FILE_ORIGINS`).
     `chat_session_id` is None for a file without one: a generated image from
-    before the session stamp (`open`: any user can read it), a published
-    file without an artifact, or a stamp that is not a UUID."""
+    before the session stamp (`unstamped_image`), a published file without
+    an artifact, or a stamp that is not a UUID."""
 
     chat_session_id: UUID | None
-    open: bool = False
+    unstamped_image: bool = False
 
 
 def get_chat_output_file_owner(
@@ -147,7 +147,9 @@ def get_chat_output_file_owner(
         else None
     )
     if stamp is None:
-        return ChatOutputFileOwner(None, open=origin == FileOrigin.CHAT_IMAGE_GEN)
+        return ChatOutputFileOwner(
+            None, unstamped_image=origin == FileOrigin.CHAT_IMAGE_GEN
+        )
     try:
         return ChatOutputFileOwner(UUID(str(stamp)))
     except ValueError:

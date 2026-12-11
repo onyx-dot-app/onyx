@@ -300,8 +300,9 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     # previews hit a PK lookup.
     owner = get_chat_output_file_owner(db_session, file_id)
     if owner is not None:
+        # An image from before the session stamp stays open to every user.
         if owner.chat_session_id is None:
-            return owner.open
+            return owner.unstamped_image
         return user_can_read_chat_session(db_session, owner.chat_session_id, user.id)
 
     return _user_can_access_connector_file(file_id, user, db_session)

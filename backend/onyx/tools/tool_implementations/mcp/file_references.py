@@ -158,9 +158,9 @@ def _file_reference_node(
     schema: dict[str, Any], node: dict[str, Any], replacement: dict[str, Any]
 ) -> dict[str, Any]:
     """The node of a file field with `replacement` in place of its content.
-    In an `anyOf` or `oneOf`, each branch that takes a string becomes the
-    replacement, as `fill_file_arguments` reads every string as a file
-    reference; the other branches, such as null, stay."""
+    In an `anyOf` or `oneOf`, the branches that take a string become one
+    replacement branch, first, as `fill_file_arguments` reads every string
+    as a file reference; the other branches, such as null, stay."""
 
     def takes_string(branch: Any) -> bool:
         found = _resolved(schema, branch) if isinstance(branch, dict) else None
@@ -179,9 +179,11 @@ def _file_reference_node(
     changed = dict(node)
     for key in ("anyOf", "oneOf"):
         if isinstance(node.get(key), list):
-            changed[key] = [
-                replacement if takes_string(branch) else branch for branch in node[key]
-            ]
+            kept = [branch for branch in node[key] if not takes_string(branch)]
+            if len(kept) < len(node[key]):
+                kept.insert(0, replacement)
+            changed[key] = kept
+
     if _is_file_content(node) or changed == node:
         return replacement
     return changed
@@ -287,8 +289,6 @@ def _read_chat_file(
     """A file of the chat: a tool output file with the chat's session stamp,
     a file that the chat published, or a file of
     `chat_session_stored_file_ids`. None for any other reference."""
-    if len(reference) > _MAX_FILE_ID_CHARS:
-        return None
     store = get_default_file_store()
     with get_session_with_current_tenant() as db_session:
         try:
@@ -299,6 +299,8 @@ def _read_chat_file(
             raise FileReferenceError(
                 "This chat is deleted, so Onyx cannot read its files."
             ) from e
+        if len(reference) > _MAX_FILE_ID_CHARS:
+            return None
         stored_id = get_file_id_by_user_file_id(reference, db_session) or reference
         record = (
             get_filerecord_by_file_id_optional(stored_id, db_session)

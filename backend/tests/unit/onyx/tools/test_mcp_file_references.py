@@ -297,8 +297,9 @@ def test_only_the_file_branches_of_a_union_become_references() -> None:
     ]
     assert properties["named"]["oneOf"] == [FILE_REFERENCE_SCHEMA, {"type": "null"}]
     assert properties["listed"] == {"anyOf": [FILE_REFERENCE_SCHEMA, {"type": "null"}]}
-    # fill_file_arguments reads every string as a file reference.
-    assert properties["uri_or_file"]["anyOf"] == [FILE_REFERENCE_SCHEMA] * 2
+    # fill_file_arguments reads every string as a file reference, and one
+    # reference branch keeps a oneOf satisfiable.
+    assert properties["uri_or_file"]["anyOf"] == [FILE_REFERENCE_SCHEMA]
     output = replace_file_fields(schema, {("listed",)}, FILE_RESULT_SCHEMA)
     assert output["properties"]["listed"]["anyOf"][0] == FILE_RESULT_SCHEMA
 

@@ -558,6 +558,12 @@ def test_only_a_file_stamped_with_or_published_by_the_chat_counts_as_the_chats(
     )
     published = _published_file(db_session, chat.chat_session_id, owner)
     published_by_other = _published_file(db_session, other.chat_session_id, owner)
+    without_artifact = get_default_file_store().save_file(
+        content=BytesIO(b"no artifact"),
+        display_name="draft.md",
+        file_origin=FileOrigin.CHAT_ARTIFACT,
+        file_type="text/markdown",
+    )
     request = MagicMock(headers={})
 
     for file_id in (own, published):
@@ -565,7 +571,12 @@ def test_only_a_file_stamped_with_or_published_by_the_chat_counts_as_the_chats(
             chat.chat_session_id, file_id, owner, request, db_session
         )
         assert record.file_id == file_id
-    for file_id in (of_other_chat, unstamped, published_by_other):
+    for file_id in (
+        of_other_chat,
+        unstamped,
+        published_by_other,
+        without_artifact,
+    ):
         with pytest.raises(OnyxError):
             _chat_session_file_record(
                 chat.chat_session_id, file_id, owner, request, db_session
@@ -579,7 +590,12 @@ def test_only_a_file_stamped_with_or_published_by_the_chat_counts_as_the_chats(
     )
     for file_id in (own, published):
         assert str(reader._validate_file_id(file_id)) == file_id
-    for file_id in (of_other_chat, unstamped, published_by_other):
+    for file_id in (
+        of_other_chat,
+        unstamped,
+        published_by_other,
+        without_artifact,
+    ):
         with pytest.raises(ToolCallException):
             reader._validate_file_id(file_id)
 
