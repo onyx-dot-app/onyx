@@ -129,6 +129,10 @@ func main() {
 		}
 		if *stateFile != "" {
 			fc.SessionUsers.StateFile = filepath.Join(filepath.Dir(*stateFile), "session-uids")
+		} else {
+			// A container restart keeps the sessions and homes: the next uid
+			// stays with them, so a new session never gets a deleted one's.
+			fc.SessionUsers.StateFile = filepath.Join(fc.SessionsRoot, ".session-uids")
 		}
 		if bident != nil && *browserBin != "" {
 			fc.SessionUsers.Browser = &files.Owner{UID: int(bident.cred.Uid), GID: int(bident.cred.Gid)}

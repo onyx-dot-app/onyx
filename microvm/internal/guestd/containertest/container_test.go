@@ -88,6 +88,25 @@ func run(ctx context.Context, t *testing.T, c pb.SandboxdClient, cmd *pb.Command
 	return out.String(), res
 }
 
+func writeFile(ctx context.Context, t *testing.T, c pb.SandboxdClient, session, path string, data []byte) {
+	t.Helper()
+	ws, err := c.WriteFile(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.Send(&pb.WriteFileRequest{Part: &pb.WriteFileRequest_Header{Header: &pb.WriteFileHeader{
+		SessionId: session, Path: path, Size: int64(len(data)), MakeParents: true,
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.Send(&pb.WriteFileRequest{Part: &pb.WriteFileRequest_Data{Data: data}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ws.CloseAndRecv(); err != nil {
+		t.Fatalf("WriteFile %s: %v", path, err)
+	}
+}
+
 func bash(session, script string) *pb.Command {
 	return &pb.Command{Argv: []string{"bash", "-c", script}, SessionId: session}
 }
@@ -127,21 +146,7 @@ func TestContainerDaemon(t *testing.T) {
 	}
 
 	data := []byte("hello from the container check\n")
-	ws, err := c.WriteFile(kctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ws.Send(&pb.WriteFileRequest{Part: &pb.WriteFileRequest_Header{Header: &pb.WriteFileHeader{
-		SessionId: "s1", Path: "out/a.txt", Size: int64(len(data)), MakeParents: true,
-	}}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := ws.Send(&pb.WriteFileRequest{Part: &pb.WriteFileRequest_Data{Data: data}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ws.CloseAndRecv(); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
+	writeFile(kctx, t, c, "s1", "out/a.txt", data)
 	out, res = run(kctx, t, c, bash("s1", `stat -c %u out/a.txt; cat out/a.txt`))
 	if res.GetExitCode() != 0 || out != "20002\n"+string(data) {
 		t.Fatalf("written file: %q %v", out, res)
@@ -226,11 +231,17 @@ func installSkill(ctx context.Context, t *testing.T, c pb.SandboxdClient) {
 func checkIsolation(ctx context.Context, t *testing.T, c pb.SandboxdClient) {
 	t.Helper()
 	const a, b = "5f0e3c1a-8b2d-4e6f-9a1b-2c3d4e5f6a7b", "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
-	uidB, _ := run(ctx, t, c, bash(b, `echo secret-b > secret.txt; id -u`))
+	resultB := "/tmp/onyx/tool-results/" + b + "/m1_call.txt"
+	writeFile(ctx, t, c, "", resultB, []byte("result-b\n"))
+	uidB, _ := run(ctx, t, c, bash(b, "echo secret-b > secret.txt; cat "+resultB+" >/dev/null && id -u"))
+	if strings.TrimSpace(uidB) == "" {
+		t.Fatal("chat B cannot read its tool result")
+	}
 	var script strings.Builder
 	for _, p := range []string{"ls /home/onyx/workspaces", "ls /home/onyx/workspaces/" + b,
 		"cat /home/onyx/workspaces/" + b + "/secret.txt", "echo x > /home/onyx/workspaces/" + b + "/planted",
-		"ls /tmp/onyx/tool-results", "ls /home/onyx/homes/" + strings.TrimSpace(uidB), "ls /home/onyx-browser",
+		"ls /tmp/onyx/tool-results", "cat " + resultB, "echo x > " + resultB,
+		"ls /home/onyx/homes/" + strings.TrimSpace(uidB), "ls /home/onyx-browser",
 		"cat /run/craft-fc/daemon/key", "echo x > /var/lib/onyx/skills/planted"} {
 		fmt.Fprintf(&script, "(%s) >/dev/null 2>&1 && echo 'open: %s'\n", p, p)
 	}
