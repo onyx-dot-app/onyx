@@ -8,7 +8,7 @@ the signals here are best-effort over `CacheBackend`. Two lists:
 * `approval:wake:{approval_id}` — api-server RPUSHes when a decision is
   recorded; the parked proxy BLPOPs to wake before the wait timeout.
 
-A command that a chat runs in its VM also uses four more keys. These keys live only in the cache, with no row: a
+A command that a chat runs in its VM also uses five more keys. These keys live only in the cache, with no row: a
 command grant must end with its command, and the ended mark that ends it is
 cache-only too. A lost grant only asks the user again.
 
@@ -22,6 +22,9 @@ cache-only too. A lost grant only asks the user again.
   (`drop_command_grants`).
 * `approval:command:{command_id}:granted` — set before the first grant of the
   command, so the drop scans for grant keys only when the command has one.
+* `approval:command:{command_id}:secret` — the chat and secret that the API
+  server gave the command. The proxy takes a tag only with them, so a process
+  cannot claim another chat. Kept for the command deadline, not dropped at the end.
 * `approval:command:{command_id}:ended` — set by `drop_command_grants` before
   it drops the grants. A grant saved after the drop sees it and removes
   itself, so a late save cannot restore a grant of an ended command. A grant
@@ -29,6 +32,7 @@ cache-only too. A lost grant only asks the user again.
 """
 
 import asyncio
+import hmac
 import time
 from collections.abc import Iterable
 from uuid import UUID
@@ -139,6 +143,29 @@ def _command_grant_key(
     return (
         f"{_command_grant_prefix(command_id)}"
         f"{chat_session_id}:{integration_id}:{action_type}"
+    )
+
+
+def _command_secret_key(command_id: UUID) -> str:
+    return f"approval:command:{command_id}:secret"
+
+
+def register_command(
+    command_id: UUID, chat_session_id: UUID, secret: str, cache: CacheBackend
+) -> None:
+    cache.set(
+        _command_secret_key(command_id),
+        f"{chat_session_id}:{secret}",
+        ex=COMMAND_GRANT_TTL_S,
+    )
+
+
+def command_is_registered(
+    command_id: UUID, chat_session_id: UUID, secret: str, cache: CacheBackend
+) -> bool:
+    value = cache.get(_command_secret_key(command_id))
+    return value is not None and hmac.compare_digest(
+        value, f"{chat_session_id}:{secret}".encode()
     )
 
 

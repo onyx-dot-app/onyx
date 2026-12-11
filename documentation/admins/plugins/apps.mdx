@@ -200,6 +200,10 @@ Built-in Apps start with defaults: most reads are **Allow**, and most changes ar
   then **Allow**. A request that does not match a cataloged action uses **Ask**.
 </Info>
 
+A command in the chat's sandbox cannot open a WebSocket to an App or an MCP server.
+Onyx cannot check the messages that follow the connection, so it refuses the request,
+also for an action that uses **Allow**.
+
 The Auto Approval Model does not get a request whose body the approval card cannot show. That request uses **Ask**,
 also when its action uses **Auto**.
 
