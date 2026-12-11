@@ -111,7 +111,7 @@ func TestStackProvider_composeUpWritesPortsAndRemovesStackModelServers(t *testin
 	stack, provider := openStack(nil)
 
 	ports := map[string]int{"POSTGRES_HOST_PORT": 5555, "REDIS_HOST_PORT": 6380, "web": 3000}
-	if err := provider.ComposeUp(context.Background(), ports, devstack.Options{}); err != nil {
+	if err := provider.ComposeUp(context.Background(), ports); err != nil {
 		t.Fatal(err)
 	}
 	composeEnv := devtoolReadFile(t, filepath.Join(root, "deployment", "docker_compose", ".env"))

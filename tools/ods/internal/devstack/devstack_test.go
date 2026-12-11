@@ -137,7 +137,7 @@ func (p *fakeProvider) AppPorts(Options) []PortRequest {
 	return reqs
 }
 
-func (p *fakeProvider) ComposeUp(context.Context, map[string]int, Options) error {
+func (p *fakeProvider) ComposeUp(context.Context, map[string]int) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.composeUp++
