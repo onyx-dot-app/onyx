@@ -684,6 +684,71 @@ class TestRunModels:
                 published.is_retryable,
             ) == (message, "AGENT_EXECUTION_FAILED", False)
 
+    def test_a_stop_during_a_resume_keeps_its_replay(self) -> None:
+        """A Stop while a resumed turn replays the saved response drops only
+        new output: the replay and its end reach the stream and its buffer, so
+        a reader restores the saved response."""
+        setup = _make_setup(n_models=1)
+        setup.chat_session_id = uuid4()
+        setup.resumed_response_id = setup.responses[0].message_id
+        cache = FakeCache()
+        buffer = StreamBufferWriter(cache, setup.chat_session_id, 42)
+        saved = AgentResponseDelta(content="Saved answer")
+        turns: list[ChatTurnExecution] = []
+        build_turn = ChatTurnExecution.__init__
+
+        def tracked(turn: ChatTurnExecution, *args: Any, **kwargs: Any) -> None:
+            build_turn(turn, *args, **kwargs)
+            turns.append(turn)
+
+        def presenter(emitter: Emitter, **_kwargs: object) -> MagicMock:
+            def replay(*_args: object) -> None:
+                [turn] = turns
+                turn.cancellation.cancel()
+                emitter.emit(Packet(placement=Placement(turn_index=1), obj=saved))
+                emitter.emit(Packet(placement=Placement(turn_index=0), obj=ReplayEnd()))
+
+            made = MagicMock()
+            made.replay.side_effect = replay
+            return made
+
+        with (
+            patch.object(ChatTurnExecution, "__init__", tracked),
+            patch("onyx.chat.execution.StreamBufferWriter", return_value=buffer),
+            patch("onyx.chat.execution.ResponsePresenter", side_effect=presenter),
+            patch("onyx.chat.execution.construct_tools", return_value=[]),
+            patch(
+                "onyx.chat.execution.get_llm_token_counter",
+                return_value=lambda _: 0,
+            ),
+            patch(
+                "onyx.chat.execution.read_suspended_response_replay",
+                return_value=(MagicMock(), MagicMock()),
+            ),
+            patch("onyx.chat.execution.fail_suspended_response"),
+            patch("onyx.chat.history_store.save_chat_response_to_db"),
+        ):
+            reader = start_chat_turn(
+                setup, MagicMock(), dispatch_pending_messages=MagicMock()
+            )
+            try:
+                packets = list(reader)
+            finally:
+                reader.close()
+
+        assert [
+            packet.obj
+            for packet in packets
+            if isinstance(packet, Packet)
+            and isinstance(packet.obj, (AgentResponseDelta, ReplayEnd))
+        ] == [saved, ReplayEnd()]
+        [turn] = turns
+        turn.delivery.finished.result(timeout=5)
+        read = read_stream_chunks(cache, setup.chat_session_id, 42, 0)
+        assert read is not None
+        assert read.replay_end is not None
+        assert "Saved answer" in "".join(read.blocks[: read.replay_end])
+
     def test_a_resumed_turn_builds_one_root_feature(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

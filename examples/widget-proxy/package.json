@@ -1,0 +1,19 @@
+{
+  "name": "onyx-widget-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Puts your auth in front of the Onyx chat widget and calls Onyx with an API key that never reaches the browser.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "^5.9.0"
+  }
+}

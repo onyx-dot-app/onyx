@@ -131,6 +131,22 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
+one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
+with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in
+`get_or_provision_tenant` after the mapping lookup, so a member or an invited
+user never needs a code, and a caller that passes no code can only resolve an
+existing tenant. A sign-up link carries the code as `?signup_code=`. The proxy
+(`web/src/proxy.ts:proxy`) stores it in a cookie
+(`backend/onyx/configs/constants.py:SIGNUP_CODE_COOKIE_NAME`), because a sign-up
+can leave the page for an IdP or an emailed link. Password sign-up and the OAuth
+callback read the cookie (`onyx/auth/users.py:signup_code_from_request`), which
+is `SameSite=Lax` so that it comes back with the IdP redirect. The magic link
+copies it to its record when the link is requested, since the link can open in
+another browser. `GET /auth/type` reports `signup_code_required` for the notice
+on the sign-up page (`web/src/lib/auth/utils.ts:showsSignupCodeNotice`); the
+check above is the only enforcement.
+
 **Control plane registration.** After the schema and the `user_tenant_mapping`
 row exist, `register_tenant_with_control_plane` calls `POST /tenants/create`
 (skipped in `DEV_MODE`). A tenant with a mapping and no control plane row runs

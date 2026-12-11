@@ -13,7 +13,12 @@ import { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
 import { SubQuestionDetail, CitationMap } from "@/app/app/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { ProjectFile } from "@/lib/projects/types";
-import { Text, type TextColor, type TextFont } from "@opal/components";
+import {
+  Text,
+  useModalClose,
+  type TextColor,
+  type TextFont,
+} from "@opal/components";
 import { richNodes } from "@opal/utils";
 import SourceTag from "@/refresh-components/buttons/source-tag/SourceTag";
 import {
@@ -173,6 +178,14 @@ export const MemoizedLink = memo(
     const t = useTranslations("chat.messages");
     const value = rest.children;
     const panel = useContext(PublishedFilesPanelContext);
+    const closeModal = useModalClose();
+    const presentDocument = useCallback(
+      (doc: MinimalOnyxDocument) => {
+        closeModal?.();
+        updatePresentingDocument?.(doc);
+      },
+      [closeModal, updatePresentingDocument]
+    );
 
     const documentSourceInfo = useMemo(() => {
       if (!document) return null;
@@ -186,11 +199,19 @@ export const MemoizedLink = memo(
 
     const handleSourceClick = useCallback(() => {
       if (document && updatePresentingDocument) {
-        openDocument(document, updatePresentingDocument);
+        openDocument(document, presentDocument);
       } else if (question && openQuestion) {
+        closeModal?.();
         openQuestion(question);
       }
-    }, [document, updatePresentingDocument, question, openQuestion]);
+    }, [
+      document,
+      updatePresentingDocument,
+      presentDocument,
+      question,
+      openQuestion,
+      closeModal,
+    ]);
 
     // A VM path the model linked opens nothing in the browser.
     const isVmPath: boolean = !!href?.trim() && isBareRelativeHref(href.trim());
@@ -209,18 +230,17 @@ export const MemoizedLink = memo(
       }
 
       const displayName = document
-        ? getDisplayNameForSource(document)
+        ? (getDisplayNameForSource(document) ?? plainLabel)
         : question?.question || t("memoizedLink.questionFallback.label");
 
       return (
-        <span data-chat-find-ignore>
+        <span data-chat-find-ignore className="[&+&]:ms-0.5">
           <SourceTag
             variant="inlineCitation"
             displayName={displayName}
             sources={[sourceInfo]}
             onSourceClick={handleSourceClick}
             showDetailsCard
-            className="me-0.5"
           />
         </span>
       );
@@ -239,7 +259,7 @@ export const MemoizedLink = memo(
         <button
           type="button"
           onClick={() =>
-            updatePresentingDocument({
+            presentDocument({
               document_id: fileId,
               semantic_identifier: filename,
             })
@@ -281,7 +301,10 @@ export const MemoizedLink = memo(
         SWR_KEYS.chatArtifact(artifactLink.artifactId, version)
       ).then(
         (file) => {
-          if (stillLatest()) panel.openFile(file, version !== null);
+          if (stillLatest()) {
+            closeModal?.();
+            panel.openFile(file, version !== null);
+          }
         },
         () => {
           if (stillLatest())

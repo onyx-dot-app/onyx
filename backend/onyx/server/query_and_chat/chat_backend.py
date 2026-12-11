@@ -95,7 +95,10 @@ from onyx.configs.constants import (
 )
 from onyx.configs.model_configs import LITELLM_PASS_THROUGH_HEADERS
 from onyx.configs.tool_configs import CUSTOM_TOOL_PASS_THROUGH_HEADERS
-from onyx.db.access import user_can_read_chat_session
+from onyx.db.access import (
+    is_chat_output_file_of_session,
+    user_can_read_chat_session,
+)
 from onyx.db.action_approval import get_chat_action_approval_for_user
 from onyx.db.approval_request import (
     approvals_version,
@@ -1454,10 +1457,11 @@ def fetch_chat_session_file(
     user: User = Depends(require_permission(Permission.READ_CHAT)),
 ) -> Response:
     """Download a file of a chat: an attachment of its messages, a file of its
-    project, or a file of its agent while the chat's owner can use the agent.
-    `file_id` is a user file's ID or a stored file's ID. You need to be able
-    to read the chat, or to hold `read:mcp_chat_files`. Otherwise, and for a
-    file that is not the chat's, the answer is 404."""
+    project, a file of its agent while the chat's owner can use the agent, or
+    a file that a tool of the chat returned. `file_id` is a user file's ID or
+    a stored file's ID. You need to be able to read the chat, or to hold
+    `read:mcp_chat_files`. Otherwise, and for a file that is not the chat's,
+    the answer is 404."""
     with get_session_with_current_tenant() as db_session:
         file_record = _chat_session_file_record(
             chat_session_id, file_id, user, request, db_session
@@ -1496,8 +1500,11 @@ def _chat_session_file_record(
     else:
         raise not_found
     stored_file_id = get_file_id_by_user_file_id(file_id, db_session) or file_id
+    # A tool output file of the chat is in no message until its turn ends.
     if stored_file_id not in chat_session_stored_file_ids(
         chat_session, db_session, attachments_only=attachments_only
+    ) and not is_chat_output_file_of_session(
+        db_session, stored_file_id, chat_session.id
     ):
         raise not_found
     try:
@@ -2078,6 +2085,7 @@ def resume_chat_stream(
         stream.stream_id,
         cursor,
         lambda: is_chat_session_processing(session_id, cache),
+        replays_response=stream.resumed,
     )
 
 
@@ -2087,19 +2095,29 @@ def _tail_stream_buffer(
     stream_id: int,
     cursor: int,
     writer_live: Callable[[], bool],
+    *,
+    replays_response: bool = False,
 ) -> StreamingResponse:
     """Replay a stream buffer from ``cursor`` and tail it until the buffer is
     done, which the writer's final flush marks. A writer releases its chat
     before that flush, so the stream ends only
     ``_WRITER_FINAL_FLUSH_GRACE_S`` after ``writer_live`` turns False with no
     done mark (a dead writer). 404 when the buffer is missing or has a gap at
-    ``cursor``."""
+    ``cursor``.
+
+    A stream that continues a suspended response (``replays_response``) first
+    replays the saved output, and the resume can write that replay after a
+    reader attaches. Its ``replay_complete`` waits for the end of the replay
+    as well as the backlog, so a client never shows the response with less
+    than the saved output. A stream that ends first completes the replay at
+    its end."""
     first_read = read_stream_chunks(
         cache,
         buffer_session_id,
         stream_id,
         cursor,
         max_chunks=_RESUME_MAX_CHUNKS_PER_READ,
+        stop_at_replay_end=replays_response,
     )
     if first_read is None or first_read.gap or cursor > first_read.chunk_count:
         raise OnyxError(
@@ -2114,28 +2132,38 @@ def _tail_stream_buffer(
         # final flush, which marks the buffer done.
         writer_stopped_at: float | None = None
         last_emit = time.monotonic()
-        yield get_json_line(
-            StreamCursor(
-                stream_id=stream_id,
-                next_cursor=chunk_cursor,
-                replay_complete=chunk_cursor >= replay_through,
-            ).model_dump()
-        )
+        restored = False
+
+        def stream_cursor(*, ending: bool = False) -> str:
+            nonlocal restored
+            restored = restored or (
+                chunk_cursor >= replay_through
+                and (
+                    ending
+                    or not replays_response
+                    or (read.replay_end is not None and chunk_cursor >= read.replay_end)
+                )
+            )
+            return get_json_line(
+                StreamCursor(
+                    stream_id=stream_id,
+                    next_cursor=chunk_cursor,
+                    replay_complete=restored,
+                ).model_dump()
+            )
+
+        yield stream_cursor()
         while True:
             if read.blocks:
                 yield "".join(read.blocks)
                 chunk_cursor = read.next_cursor
-                yield get_json_line(
-                    StreamCursor(
-                        stream_id=stream_id,
-                        next_cursor=chunk_cursor,
-                        replay_complete=chunk_cursor >= replay_through,
-                    ).model_dump()
-                )
+                yield stream_cursor()
                 # Drain the backlog before sleeping; done is only trusted once
                 # a read comes back empty (a capped read can precede the tail).
                 last_emit = time.monotonic()
             elif read.done:
+                if not restored:
+                    yield stream_cursor(ending=True)
                 return
             elif writer_stopped_at is None and not writer_live():
                 writer_stopped_at = time.monotonic()
@@ -2149,6 +2177,8 @@ def _tail_stream_buffer(
                     writer_stopped_at is not None
                     and now - writer_stopped_at >= _WRITER_FINAL_FLUSH_GRACE_S
                 ):
+                    if not restored:
+                        yield stream_cursor(ending=True)
                     return
                 time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
             next_read = read_stream_chunks(
@@ -2161,6 +2191,7 @@ def _tail_stream_buffer(
                     if chunk_cursor < replay_through
                     else _RESUME_MAX_CHUNKS_PER_READ
                 ),
+                stop_at_replay_end=replays_response,
             )
             # The buffer expired or broke: end the stream. A resume from the
             # last cursor gets 404, and the client refetches the session.

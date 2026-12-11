@@ -105,6 +105,10 @@
   @apply w-[80dvw];
 }
 
+.opal-modal-positioner[data-width="viewport"] {
+  width: 100%;
+}
+
 .opal-modal-card {
   @apply overflow-hidden bg-background-tint-00 border rounded-16 shadow-2xl flex flex-col;
 }
@@ -158,6 +162,10 @@
 .opal-modal-body-scroll {
   @apply flex-auto min-h-0;
   scrollbar-gutter: stable both-edges;
+}
+/* Let edge-to-edge content use the available width of a viewport card. */
+.opal-modal-positioner[data-width="viewport"] .opal-modal-body-scroll {
+  scrollbar-gutter: auto;
 }
 .opal-modal-body[data-two-tone] {
   @apply bg-background-tint-01;

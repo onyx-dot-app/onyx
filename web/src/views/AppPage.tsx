@@ -123,7 +123,7 @@ import { useQueryController } from "@/providers/QueryControllerProvider";
 import WelcomeMessage from "@/app/app/components/WelcomeMessage";
 import ChatUI from "@/sections/chat/ChatUI";
 import ScheduledRunBanner from "@/sections/scheduledTasks/ScheduledRunBanner";
-import { CHAT_WIDTH_TRANSITION } from "@/lib/chat/layout";
+import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
 import { useWideChat } from "@/providers/WideChatProvider";
 import { paidTierGated } from "@/ce";
 import EESearchUI from "@/ee/sections/SearchUI";
@@ -915,7 +915,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     // width does not.
     "--app-chat-column-width": wideChatActive
       ? "calc(var(--width-chat-wide-max) - 2rem)"
-      : "var(--width-chat-message-max)",
+      : "var(--chat-reading-width)",
     // minmax(0, 1fr) (instead of "1fr") lets the single column shrink to the
     // grid's width. A bare "1fr" is minmax(auto, 1fr), whose auto minimum is
     // the content's min-content — wide content (e.g. the onboarding cards) would
@@ -1089,12 +1089,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     <div className="h-full w-full px-2 sm:px-4 pt-6 pb-[calc(3rem+var(--app-composer-height,0px))]">
                       {/* The bottom padding keeps clear of the input bar */}
                       <Section justifyContent="start" gap={0}>
-                        <ChatHistoryLoader
-                          className={cn(
-                            "md:max-w-(--app-chat-column-width)",
-                            CHAT_WIDTH_TRANSITION
-                          )}
-                        />
+                        <ChatHistoryLoader className={CHAT_COLUMN_WIDTH} />
                       </Section>
                     </div>
                   </Presence>
@@ -1165,10 +1160,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       flexDirection="row"
                       justifyContent="between"
                       alignItems="end"
-                      className={cn(
-                        "max-w-(--app-chat-column-width)",
-                        CHAT_WIDTH_TRANSITION
-                      )}
+                      className={CHAT_COLUMN_WIDTH}
                     >
                       <WelcomeMessage
                         agent={activeAgent}
@@ -1212,8 +1204,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       appPosition.isChat() &&
                         (hasBackground ? "backdrop-blur-md" : "bg-background"),
                       onboardingLaidOut && "min-h-0",
-                      "md:max-w-(--app-chat-column-width)",
-                      CHAT_WIDTH_TRANSITION
+                      CHAT_COLUMN_WIDTH
                     )}
                   >
                     {appPosition.isChat() && !hasBackground && (

@@ -12,12 +12,14 @@ import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 const LONG_LINE = `curl -X POST https://api.example.com/v1/chat -d '${"x".repeat(200)}'`;
 
 function lines(container: HTMLElement): Element | null {
-  return container.querySelector(".opal-code-panel-lines");
+  return container.querySelector(".answer-code-source");
 }
 
 function shikiTokens(container: HTMLElement): Element[] {
   return Array.from(
-    container.querySelectorAll('.opal-code-panel-code span[style*="--shiki"]')
+    container.querySelectorAll(
+      '.answer-code-source code > span span[style*="--shiki"]'
+    )
   );
 }
 
@@ -55,10 +57,14 @@ test("a streaming block keeps its growing last line plain", async () => {
   );
 
   await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
-  const codeCells = container.querySelectorAll(".opal-code-panel-code");
-  expect(codeCells[1]?.querySelector("span[style]")).not.toBeNull();
-  expect(codeCells[2]?.querySelector("span[style]")).toBeNull();
-  expect(codeCells[2]).toHaveTextContent("const x");
+  const codeLines = container.querySelectorAll(
+    ".answer-code-source code > span"
+  );
+  expect(codeLines[1]?.querySelector("span[style]")).not.toBeNull();
+  expect(codeLines).toHaveLength(2);
+  expect(container.querySelector("pre code")?.lastChild?.textContent).toBe(
+    "\nconst x"
+  );
 });
 
 test("code that grows while streaming ends highlighted like finished code", async () => {
@@ -70,9 +76,9 @@ test("code that grows while streaming ends highlighted like finished code", asyn
   ];
   const finalCode = steps[steps.length - 1] ?? "";
   const linesHtml = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll(".opal-code-panel-code")).map(
-      (cell) => cell.innerHTML
-    );
+    Array.from(
+      container.querySelectorAll(".answer-code-source code > span")
+    ).map((line) => line.innerHTML);
 
   const streamed = render(<CodeBlockBody code="" language="ts" streaming />);
   for (const step of steps) {
@@ -86,7 +92,9 @@ test("code that grows while streaming ends highlighted like finished code", asyn
   streamed.rerender(<CodeBlockBody code={finalCode} language="ts" />);
   await waitFor(() =>
     expect(
-      Array.from(streamed.container.querySelectorAll(".opal-code-panel-code"))
+      Array.from(
+        streamed.container.querySelectorAll(".answer-code-source code > span")
+      )
         .at(-1)
         ?.querySelector("span[style]")
     ).not.toBeNull()
@@ -125,16 +133,36 @@ test.each([
   await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
 });
 
-test("finished code above the highlight cap stays plain", async () => {
-  // Highlight a small block first, so the grammar is loaded and cached.
-  const small = render(<CodeBlockBody code="const a = 1;" language="ts" />);
-  await waitFor(() =>
-    expect(shikiTokens(small.container).length).toBeGreaterThan(0)
-  );
+test.each([false, true])(
+  "code above the highlight cap stays plain (streaming=%s)",
+  async (streaming) => {
+    // Highlight a small block first, so the grammar is loaded and cached.
+    const small = render(<CodeBlockBody code="const a = 1;" language="ts" />);
+    await waitFor(() =>
+      expect(shikiTokens(small.container).length).toBeGreaterThan(0)
+    );
 
-  const code = `const a = 1;\n${"// filler\n".repeat(MAX_HIGHLIGHTED_CHARACTERS / 9)}`;
-  expect(code.length).toBeGreaterThan(MAX_HIGHLIGHTED_CHARACTERS);
-  const { container } = render(<CodeBlockBody code={code} language="ts" />);
-  await act(async () => {});
-  expect(shikiTokens(container)).toHaveLength(0);
+    const code = `const a = 1;\n${"// filler\n".repeat(MAX_HIGHLIGHTED_CHARACTERS / 9)}`;
+    expect(code.length).toBeGreaterThan(MAX_HIGHLIGHTED_CHARACTERS);
+    const { container } = render(
+      <CodeBlockBody code={code} language="ts" streaming={streaming} />
+    );
+    await act(async () => {});
+    expect(shikiTokens(container)).toHaveLength(0);
+  }
+);
+
+test("a fence exposes one code sample with the exact source and no data table", () => {
+  const code = "first line\n\n  last line\n";
+  const { container } = render(<CodeBlockBody code={code} />);
+  expect(container.querySelector("pre > code")?.textContent).toBe(code);
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("a large plain fence uses a single text node and preserves its newlines", () => {
+  const code = "example line\n".repeat(2000);
+  const { container } = render(<CodeBlockBody code={code} />);
+  const sample = container.querySelector("pre > code");
+  expect(sample?.textContent).toBe(code);
+  expect(sample?.childNodes).toHaveLength(1);
 });

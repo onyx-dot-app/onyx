@@ -155,6 +155,34 @@ repeats the check at connect time and fails with `client_metadata_rejected`. The
 setup page then turns CIMD off and retries with DCR. The redirect URI and the
 metadata URL both come from the backend `WEB_DOMAIN`. If `WEB_DOMAIN` does not
 match the origin that users open, the provider rejects the callback.
+Dynamic registration and the CIMD document send `application_type: "web"`
+(`server/features/mcp/oauth.py:mcp_oauth_client_metadata`). OIDC servers that
+check native redirects refuse an https callback from a `native` client.
+
+**Issuer binding.** A registration belongs to one authorization server
+issuer. The SDK stamps new registrations and drops a stored client bound to
+another issuer. An unstamped client (an old DCR registration, or an entered
+client in `DISCOVERY` mode) gets the issuer of the metadata stored by the last
+sign-in (`server/features/mcp/oauth.py:IntegrationTokenStorage._client_information_of`).
+CIMD clients get no stamp. In `IntegrationTokenStorage.set_client_info`, a new
+client for the same issuer is a concurrent registration
+(`MCPClientRegistrationConflict`, the start retries once), and so is a client
+that changed after this flow loaded it. A new issuer replaces the registration,
+drops the stored metadata and sets every connection to Needs reconnect, but
+only on a sign-in start (`replace_client_on_issuer_change`). An entered client
+is never replaced (`MCPEnteredClientIssuerChanged`, `oauth_error:
+issuer_changed`); the provider stops before the SDK registers
+(`OnyxOAuthClientProvider._check_entered_client_kept`). The client fingerprint
+leaves out `issuer`.
+
+**Callback issuer check (RFC 9207).** For a `DISCOVERY` sign-in, the callback
+runs the SDK `validate_authorization_response_iss` against the metadata stored
+in the attempt (`integrations/oauth.py:_check_response_issuer`), before the
+code exchange and before it shows a provider error. A rejected response still
+uses up the attempt. `_complete_mcp` then rejects the sign-in before the
+exchange when the stored client is not the client of the attempt (fingerprint
+compare), so a code never goes to an old server with a replacement client.
+Provider error text is cut to one line before it is shown or logged.
 
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
 stores, refreshes and applies the credentials of every integration (MCP server,
@@ -932,8 +960,42 @@ default agent, is Blocked.
     left out. When the output schema has `x-fastmcp-wrap-result`, the model
     reads the wrapped value, not FastMCP's `{"result": value}` object. Image, audio and blob blocks become chat files
     (`file_store/utils.py:save_chat_output_file`, stamped with the chat
-    session, so only the chat's readers open them); `"media"` tells the model
-    which file each became, and `CustomToolCallSummary.files` lists them.
+    session, so only the chat's readers open them); `"media"` gives the model
+    the name, type and ID of each file, and `CustomToolCallSummary.files`
+    lists them. Each request gives the images to a model with vision, or a
+    marker to one without, in the tool result on routes that take images
+    there and after the step's tool results on others
+    (`chat/tool_images.py`, see [[context-assembly]]); the image note
+    (`IMAGE_NOTE`) is saved, so it does not depend on the model. A text resource blob (`server/query_and_chat/chat_utils.py:
+    is_text_mime_type`) also gives its text, up to
+    `MAX_MCP_INLINE_TEXT_CHARS` for all text files of one result, below the
+    sandbox spill size and the incognito history limit; a spill keeps
+    `files`. Other files give no content, and `load_chat_file_by_id` loads a
+    `CHAT_IMAGE_GEN` file that is not text as `ChatFileType.BINARY`
+    (`tool_output_chat_file_type`), so no reader decodes audio as text. A
+    code mode program gets each saved file's ID in its block's `fileId`
+    (`program_call_result`). A tool file is the chat's at once, by its stamp
+    (`db/access.py:is_chat_output_file_of_session`): the session file
+    endpoint and `read_file` accept it in the same turn and after an approval
+    resume. `tools/tool_constructor.py` adds `read_file` to every turn whose
+    agent has an MCP tool or whose branch has a tool file descriptor
+    (`chat/files.py:collect_available_file_ids`), also with a vector DB and
+    when the agent does not list it. The terminal save
+    (`db/chat_response.py:save_chat_turn`, from `ToolCallInfo.tool_files`)
+    adds each file to the answer's `files` with `tool_output: true`; a
+    subagent's save adds its files to the run's root response too
+    (`root_response_id`), since `spawn_agent` children save after the root
+    response in their own session. Both adds take the message's row lock
+    (`_add_message_files__no_commit`). Later turns then find the files like
+    attachments, with the session file source `tool`; `convert_chat_history`
+    reads attachments only from user messages, so a tool file is never
+    inlined twice. A content-free turn has no tool calls, so it adds none.
+    The Slack thread copy (`add_chats_to_session_from_slack_thread`) drops
+    tool file descriptors, so one chat's delete never deletes a file that
+    another chat lists. With sandbox tools, each step's tool files are copied
+    into attachments/tools/ (`tools/tool_implementations/sandbox/file_copies.py:TurnToolFiles`, offered
+    from `chat/agent.py:_after_step`), and later turns place them there with
+    the chat files (`chat/files.py:place_chat_files`); see [[code-execution]].
     The tool already ran, so a media problem never fails the call: a file
     store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
     or more than `MAX_MCP_RESULT_FILES` files
