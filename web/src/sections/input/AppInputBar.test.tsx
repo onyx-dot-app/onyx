@@ -21,7 +21,6 @@ import { useChatSessionQueue } from "@/lib/chat/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { Button } from "@opal/components";
 import type { ToolSnapshot } from "@/lib/tools/types";
-import { SEARCH_TOOL_ID } from "@/lib/tools/constants";
 import type { ChatState, Message } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { SYSTEM_NODE_ID } from "@/app/app/services/messageTree";
@@ -166,13 +165,6 @@ const mockProjectsContext: {
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => mockProjectsContext,
 }));
-jest.mock("@/lib/projects/hooks", () => ({
-  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
-    "@/lib/projects/hooks"
-  ),
-  useProjects: () => ({ isLoading: false }),
-  useActiveProject: () => null,
-}));
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: true }),
 }));
@@ -253,8 +245,6 @@ function Composer({
         stopGenerating={jest.fn()}
         onSubmit={onSubmit}
         handleFileUpload={jest.fn()}
-        deepResearchEnabled={false}
-        toggleDeepResearch={jest.fn()}
         chatState={chatState}
         disabled={disabled}
         queue={queue}
@@ -277,21 +267,6 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
-});
-
-test("incognito greys out Deep Research and explains why", async () => {
-  mockIncognitoEnabled = true;
-  render(
-    <Composer
-      tools={[memberTool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID })]}
-    />
-  );
-  const button = screen.getByRole("button", { name: "Deep Research" });
-  expect(button).toBeDisabled();
-  await setupUser().hover(button);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Deep Research isn't available in incognito mode"
-  );
 });
 
 test("a large paste becomes a tile when the preference is not set", async () => {
@@ -474,7 +449,6 @@ describe("edit a sent message in the composer", () => {
       message: "queued text",
       delivery: "queue",
       target_response_id: null,
-      deep_research: false,
       llm_override: null,
       mentions: [],
     };

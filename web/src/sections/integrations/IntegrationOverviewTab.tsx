@@ -3,6 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { MessageCard, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import { useSaveIntegrationDescription } from "@/lib/integrations/hooks";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
@@ -26,6 +27,7 @@ export default function IntegrationOverviewTab({
   const groupCopy = useTranslations("skills.groups");
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
+  const saveDescription = useSaveIntegrationDescription(integration.id);
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
@@ -51,7 +53,15 @@ export default function IntegrationOverviewTab({
         </Text>
       )}
       <DetailOverview
-        description={{ text: integration.description }}
+        description={{
+          text: integration.description,
+          edit: integration.can_manage
+            ? {
+                placeholder: t("descriptionPlaceholder"),
+                onSave: saveDescription,
+              }
+            : undefined,
+        }}
         facts={[
           { label: t("signIn"), value: labels.signIn(integration) },
           ...(integration.created_by_email &&

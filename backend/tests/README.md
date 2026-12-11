@@ -41,6 +41,9 @@ the product through HTTP API manager helpers under `tests/integration/common_uti
 uv run --env-file .vscode/.env pytest backend/tests/integration
 ```
 
+The migrations suite (`tests/integration/tests/migrations/`) checks the migrations as a whole. It
+does not test the data changes of one migration.
+
 ### Playwright / E2E Tests (`web/tests/e2e/`)
 
 Full stack including web server. Use for frontend-backend coordination.
@@ -97,8 +100,7 @@ External dependency unit tests check one case of this automatically. After each
 test, an autouse fixture (`no_leaked_db_session_settings`) fails the test if it
 returned a pooled connection with a session-level Postgres setting on it, such as
 a plain `SET lock_timeout`. To change session state, use `SET LOCAL`, reset the
-setting, or run on the `isolated_engine` fixture. Migration tests that run
-migrations in-process must use `isolated_engine`.
+setting, or run on the `isolated_engine` fixture.
 
 ### Use `enable_ee` fixture instead of inlining
 

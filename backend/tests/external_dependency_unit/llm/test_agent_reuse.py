@@ -25,7 +25,7 @@ def test_agent_reuse_preserves_context_with_a_fresh_budget(
         options=GenerationOptions(
             reasoning_effort=ReasoningEffort.LOW, max_tokens=1024
         ),
-        generation_context=GenerationContext(flow=LLMFlow.DEEP_RESEARCH),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
     )
     first = agent.start(
         max_steps=1,

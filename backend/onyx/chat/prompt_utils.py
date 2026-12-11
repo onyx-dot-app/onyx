@@ -455,12 +455,6 @@ def build_language_section(language: SupportedLanguage | None) -> str:
     )
 
 
-def with_language_section(prompt: str, language_section: str) -> str:
-    """Deep research builds its own system prompts, so the reply-language line that
-    build_system_prompt adds for chat is appended to the user-facing ones here."""
-    return f"{prompt}\n\n{language_section}"
-
-
 def _build_shared_user_information_section(company_context: str | None) -> str:
     """Org-wide part of '# User Information': the framing for the per-user block
     and the company context. Identical for every user, so it lives in the system

@@ -532,6 +532,7 @@ def _load_history(
     restored = SavedAgentContext(
         agent_id=str(agent.id),
         configuration=agent.restoration_config,
+        agent_type=agent.agent_type,
         messages=messages,
         previous_run_id=str(responses[0].id) if responses else None,
     )

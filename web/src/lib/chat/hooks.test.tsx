@@ -557,7 +557,6 @@ describe("useSendChatMessageFromURL", () => {
     renderHook(() =>
       useSendChatMessageFromURL({
         onSubmit,
-        deepResearch: false,
         toolConfiguration,
       })
     );
@@ -600,7 +599,6 @@ describe("useSendChatMessageFromURL", () => {
       renderHook(() =>
         useSendChatMessageFromURL({
           onSubmit,
-          deepResearch: false,
           toolConfiguration,
         })
       );

@@ -86,7 +86,7 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
                 run_id=run_id,
                 status=ScheduledTaskRunStatus.CANCELLED,
                 error_class=ScheduledTaskErrorClass.USER_CANCELLED,
-                error_detail="The task was deleted before the run started",
+                error_detail="The automation was deleted before the run started",
             )
             db_session.commit()
             return None
@@ -96,14 +96,14 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
         if not user.is_active or not has_global_permission(user, Permission.WRITE_CHAT):
             # Every later fire would fail the same way, so the task pauses
             # and the owner gets one notification.
+            pause_scheduled_task__no_commit(db_session, task.id)
             mark_run_status(
                 db_session=db_session,
                 run_id=run_id,
                 status=ScheduledTaskRunStatus.FAILED,
                 error_class=ScheduledTaskErrorClass.OWNER_CANNOT_CHAT,
-                error_detail="The task owner can no longer chat.",
+                error_detail="The automation owner can no longer chat.",
             )
-            pause_scheduled_task__no_commit(db_session, task.id)
             notify_run_owner__no_commit(
                 db_session, run, NotificationType.SCHEDULED_TASK_FAILED
             )

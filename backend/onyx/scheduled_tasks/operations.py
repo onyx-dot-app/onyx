@@ -201,11 +201,9 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
     task_ids = [task.id for task in tasks]
     last_runs = latest_runs_for_tasks(db_session, task_ids)
-    problems = task_integration_problems(db_session, user, task_ids)
     return [
         ScheduledTaskListItem(
             **_base_fields(task, last_runs.get(task.id)),
-            integration_problems=problems[task.id],
             unviewed_run_count=unviewed.get(task.id, 0),
         )
         for task in tasks
@@ -314,7 +312,7 @@ def run_task_now(db_session: Session, user: User, task_id: UUID) -> RunNowRespon
     )
     if has_in_flight_run_for_task(db_session=db_session, task_id=task.id):
         raise OnyxError(
-            OnyxErrorCode.CONFLICT, "A run of this task is already in progress"
+            OnyxErrorCode.CONFLICT, "A run of this automation is already in progress"
         )
     run = insert_run(
         db_session=db_session,
@@ -361,8 +359,7 @@ def _approval_lists(
         ]
         skills = [
             ApprovalSkill(
-                # A built-in's version is its Skill row; a custom skill is its
-                # plugin.
+                # A built-in's version is its id. A custom skill's is its plugin.
                 id=skill.version_id if skill.plugin_id is None else skill.plugin_id,
                 source="builtin" if skill.plugin_id is None else "custom",
                 name=skill.name,

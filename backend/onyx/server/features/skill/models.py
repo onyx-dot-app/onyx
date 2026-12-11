@@ -13,7 +13,7 @@ from onyx.db.enums import (
     SkillAccessLevel,
     SkillSharePermission,
 )
-from onyx.db.models import Plugin, Skill
+from onyx.db.models import Plugin
 from onyx.db.plugin import PublishAction, VersionReviewStatus
 from onyx.db.plugin_access import PluginAccess
 from onyx.db.skill import SkillSharingChange
@@ -144,7 +144,6 @@ class SkillResponse(BaseModel):
     @classmethod
     def from_builtin(
         cls,
-        skill: Skill,
         definition: BuiltInSkillDefinition,
         db_session: Session,
         enabled: bool,
@@ -152,9 +151,26 @@ class SkillResponse(BaseModel):
     ) -> "SkillResponse":
         return cls(
             source="builtin",
-            id=skill.id,
-            name=skill.name,
-            description=skill.description,
+            id=definition.id,
+            name=definition.name,
+            description=definition.description,
+            kind="plugin" if definition.is_plugin else "skill",
+            plugin=(
+                PluginDetail(
+                    manifest=None,
+                    skills=[
+                        PluginSkillSummary(
+                            path=skill.path,
+                            name=skill.name,
+                            description=skill.description,
+                        )
+                        for skill in definition.skills
+                    ],
+                    needs=[],
+                )
+                if definition.is_plugin
+                else None
+            ),
             is_available=definition.is_available(db_session),
             unavailable_reason=definition.unavailable_reason,
             enabled=enabled,
@@ -275,15 +291,15 @@ class SkillPreviewResponse(BaseModel):
     @classmethod
     def from_builtin(
         cls,
-        skill: Skill,
+        definition: BuiltInSkillDefinition,
         *,
         instructions_markdown: str,
     ) -> "SkillPreviewResponse":
         return cls(
             source="builtin",
-            id=skill.id,
-            name=skill.name,
-            description=skill.description,
+            id=definition.id,
+            name=definition.name,
+            description=definition.description,
             author_email=None,
             instructions_markdown=instructions_markdown,
         )

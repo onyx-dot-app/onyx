@@ -170,7 +170,7 @@ also name their model but never carry it. The chat shows panels only when 2+ ans
 question carry it, and then shows every answer of that question as a panel. Otherwise
 regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:getMultiModelChildren`).
 
-**Child sessions.** When a research or background subagent runs in a
+**Child sessions.** When a background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
 copies the root's user, agent, Slack flag and record mode. A child session has
@@ -187,7 +187,7 @@ its original invocation. It creates no user-message row. An ancestor can request
 a grandchild's next run without changing the grandchild's session ancestry.
 `db/chat_response.py:_ResponseWriter.store`
 refuses a run tree deeper than 8 or larger than 512 runs, and a run with more
-than 8192 messages, so a very large research turn fails its save. Hard delete and
+than 8192 messages, so a very large turn fails its save. Hard delete and
 retention treat the root and its descendants as one conversation
 (`db/chat.py:session_descendants`). A failed child start deletes the unused
 question, response and empty child session
@@ -812,5 +812,6 @@ Community downgrade clears it ([[billing]]).
   `backend/tests/external_dependency_unit/chat/` and
   `backend/tests/external_dependency_unit/db/`.
 - By hand: send, edit, switch branches, and reload. The same branch, tool
-  steps and citations must show, and the session has one root row. Run a deep
-  research turn and reload: the sub-agent steps show inside the research tool.
+  steps and citations must show, and the session has one root row. Open a chat with a
+  saved deep research response from an earlier version: the sub-agent steps
+  show inside the research tool.

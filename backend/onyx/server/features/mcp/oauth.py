@@ -313,6 +313,24 @@ async def run_with_authorization_handoff(
     return None
 
 
+class _IssuerIdentifier(str):
+    """An authorization server from protected resource metadata. It equals an
+    issuer that names the same server: Google lists
+    `https://accounts.google.com/` and its metadata names the issuer
+    `https://accounts.google.com`. The SDK compares the two as plain strings,
+    and only a root issuer has the two forms (`issuers_match`)."""
+
+    # The SDK passes this value to `urlsplit`, which caches by hash. A hash by
+    # exact spelling keeps one cache entry for each spelling.
+    __hash__ = str.__hash__
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, str) and issuers_match(str(self), str(other))
+
+    def __ne__(self, other: object) -> bool:
+        return not self == other
+
+
 class OnyxOAuthClientProvider(OAuthClientProvider):
     """MCP SDK provider with an optional resumable browser handoff.
 
@@ -422,6 +440,9 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             and self.context.client_info is None
         ):
             raise MCPEnteredClientIssuerChanged()
+
+    def _select_authorization_server(self, advertised: list[str]) -> str:
+        return _IssuerIdentifier(super()._select_authorization_server(advertised))
 
     def _sent_token_fingerprint(self, request: httpx2.Request) -> str | None:
         """The fingerprint of the stored access token, when the request sent it."""

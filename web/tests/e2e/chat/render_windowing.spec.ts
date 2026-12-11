@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
@@ -10,10 +10,6 @@ test.describe("Chat render windowing", () => {
     await loginAsWorkerUser(page, testInfo.workerIndex);
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
-  });
-
-  test.afterEach(async ({ page }) => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("a long chat opens at its end, mounts the rows near the viewport, and scrolls both ways", async ({
