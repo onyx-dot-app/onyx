@@ -66,6 +66,7 @@ backend = [
     # The MCP SDK (mcp 2.x) sends through httpx2; Onyx hands it guarded clients.
     "httpx2==2.17.1",
     "httpx-oauth==0.15.1",
+    "idna==3.20",
     "jira==3.10.5",
     "kubernetes==31.0.0",
     "trafilatura==1.12.2",

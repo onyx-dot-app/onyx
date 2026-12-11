@@ -6,9 +6,10 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
+import idna
 from pydantic import JsonValue
 
 from onyx.db.engine.sql_engine import get_session_with_tenant
@@ -47,6 +48,11 @@ def normalize_origin(url: str) -> str | None:
     text = url.strip()
     if _BARE_HOST_PORT.match(text) or not _SCHEME.match(text):
         text = f"{'http' if _LOOPBACK.match(text) else 'https'}://{text}"
+    # As a browser parses an http(s) URL: "\" is "/", and the host starts
+    # after any run of slashes ("https:a.example" opens a.example).
+    scheme, _, rest = text.partition(":")
+    if scheme.lower() in ("http", "https"):
+        text = scheme + "://" + rest.replace("\\", "/").lstrip("/")
     try:
         parts = urlsplit(text)
         port = parts.port
@@ -55,14 +61,18 @@ def normalize_origin(url: str) -> str | None:
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return None
     # As a browser names the origin: an IPv6 host in brackets, a Unicode host
-    # in its ASCII (punycode) form, and no port when it is the scheme's default.
-    host = parts.hostname
+    # in its UTS46 punycode form, and no port when it is the scheme's default.
+    host = unquote(parts.hostname)
     if ":" in host:
         host = f"[{host}]"
     elif not host.isascii():
         try:
-            host = host.encode("idna").decode("ascii")
-        except UnicodeError:
+            mapped = idna.uts46_remap(host, std3_rules=False, transitional=False)
+            host = ".".join(
+                label if label.isascii() else "xn--" + label.encode("punycode").decode()
+                for label in mapped.split(".")
+            )
+        except (UnicodeError, idna.IDNAError):
             return None
     default_port = 443 if parts.scheme == "https" else 80
     return f"{parts.scheme}://{host}" + (
