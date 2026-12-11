@@ -22,6 +22,7 @@ from onyx.server.manage.llm.models import (
 )
 from onyx.server.query_and_chat.models import MessageResponseIDInfo, SendMessageRequest
 from onyx.server.query_and_chat.streaming_models import StreamingError
+from tests.common.models import CI_ANTHROPIC_MODEL
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.utils.secret_names import TestSecret
@@ -42,7 +43,7 @@ def test_answer_with_only_anthropic_provider(
     for provider in fetch_existing_llm_providers(db_session, [LLMModelFlowType.CHAT]):
         remove_llm_provider(db_session, provider.id)
 
-    anthropic_model = "claude-haiku-4-5-20251001"
+    anthropic_model = CI_ANTHROPIC_MODEL
     provider_name = f"anthropic-test-{uuid4().hex}"
 
     anthropic_provider = upsert_llm_provider(
