@@ -495,7 +495,8 @@ func TestAsk_RequiredFormFieldAsksAgainForAnEmptyAnswer(t *testing.T) {
 	go func() { _, _ = io.WriteString(typed, "\n") }()
 	waitForText(t, errOut, "type the value: ", 1)
 	go func() { _, _ = io.WriteString(typed, "\n") }()
-	waitForText(t, errOut, "This field needs a value.", 1)
+	waitForText(t, errOut, "This field needs a value. [Enter] answer it / [d] decline the form: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
 	waitForText(t, errOut, "type the value: ", 2)
 	go func() { _, _ = io.WriteString(typed, "x\n") }()
 	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
@@ -510,6 +511,34 @@ func TestAsk_RequiredFormFieldAsksAgainForAnEmptyAnswer(t *testing.T) {
 	}
 	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
 		t.Errorf("answers = %v, want %v", got, want)
+	}
+}
+
+func TestAsk_RequiredFormFieldCanDeclineTheForm(t *testing.T) {
+	event := formEvent()
+	questions := event["questions"].([]any)
+	questions[0].(map[string]any)["optional"] = true
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3 / [Enter] leave it empty: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "type the value: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "[d] decline the form: ", 1)
+	go func() { _, _ = io.WriteString(typed, "d\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(within(t, run.bodies), &body); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"decline": true}; !reflect.DeepEqual(body, want) {
+		t.Errorf("body = %v, want %v", body, want)
 	}
 }
 

@@ -529,6 +529,7 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	}
 	form := req.Elicitation != nil
 	answers := question.Unanswered(req)
+	declined := false
 	if !r.json && form {
 		fmt.Fprintf(ios.ErrOut, "%s\n  %s\n", question.Asker(req), sanitize.Line(req.Elicitation.Message))
 	}
@@ -578,7 +579,7 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 		case form:
 			prompt = fmt.Sprintf("[1-%d] %s%s: ", len(q.Options), choose, empty)
 		}
-		for {
+		for !declined {
 			line, ok := wait.readLine(prompt)
 			if !ok {
 				return
@@ -587,15 +588,23 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 			if !form || q.Optional || answers[i].Value != "" || len(answers[i].OptionLabels) > 0 {
 				break
 			}
-			fmt.Fprintln(ios.ErrOut, "  This field needs a value. To send no values, decline the form after its last field.")
+			// A separate prompt, so that no value of the field declines.
+			line, ok = wait.readLine("  This field needs a value. [Enter] answer it / [d] decline the form: ")
+			if !ok {
+				return
+			}
+			declined = strings.EqualFold(strings.TrimSpace(line), "d")
+		}
+		if declined {
+			break
 		}
 	}
 	// A form that no one answers here, or that the user declined, is
 	// declined: the server takes no note in place of its values. The user
 	// declines at a prompt of its own, so no value of a field declines.
 	reply := models.QuestionAnswers{Answers: answers}
-	declined := form && wait == nil
-	if form && wait != nil {
+	declined = declined || (form && wait == nil)
+	if form && wait != nil && !declined {
 		line, ok := wait.readLine("[Enter] send the form / [d] decline: ")
 		if !ok {
 			return
