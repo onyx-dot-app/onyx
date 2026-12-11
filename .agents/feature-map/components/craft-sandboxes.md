@@ -77,7 +77,11 @@ This component owns:
   through the node agent's `Dial`, in the service's length-prefixed frames:
   one exchange per agent browser call (`HarnessSandbox.browser_call`; a call
   with `origins` acts only on a tab on one of those sites, the sites that
-  the user approved, see code-execution.md), and
+  the user approved, see code-execution.md. The service checks the site
+  after a navigation, so a page that redirects to another site can load
+  before the service refuses it. A document with an opaque origin passes.
+  `origins` is not a network allowlist. The backend sends `origins` only to
+  a service whose `status` reports `checksSites`), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,
