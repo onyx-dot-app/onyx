@@ -1,11 +1,23 @@
 import logging
 import math
 import os
+import re
 from enum import Enum
 
 from shared_configs.configs import MULTI_TENANT
 
 _logger = logging.getLogger(__name__)
+
+# Binary multipliers, as Docker's storage-opt and Kubernetes's quantities use.
+_SIZE_UNITS = {
+    "": 1,
+    "k": 1024,
+    "m": 1024**2,
+    "g": 1024**3,
+    "t": 1024**4,
+    "p": 1024**5,
+}
+_SIZE_PATTERN = re.compile(r"^(\d+(?:\.\d+)?)\s*([kmgtp]?)(?:i?b)?$", re.IGNORECASE)
 
 
 def _env_number[N: (int, float)](
@@ -29,6 +41,26 @@ def _env_number[N: (int, float)](
         )
         return default
     return value
+
+
+def _env_size_bytes(name: str, raw: str | None, default: int) -> int | None:
+    """An optional byte size (`raw`, the value of env `name`) in Docker's
+    units (k, m, g, t, p; binary) or the Kubernetes spelling (`20Gi`). 0
+    turns the setting off; a bad value logs and uses the default."""
+    raw = (raw or "").strip()
+    if not raw:
+        return default
+    match = _SIZE_PATTERN.fullmatch(raw)
+    if match is None:
+        _logger.error(
+            "Ignoring %s=%r: not a size such as 20g or 20Gi. Using %s.",
+            name,
+            raw,
+            default,
+        )
+        return default
+    size = int(float(match.group(1)) * _SIZE_UNITS[match.group(2).lower()])
+    return size or None
 
 
 class SandboxBackend(str, Enum):
@@ -213,6 +245,17 @@ SANDBOX_DOCKER_PIDS_LIMIT = _env_number(
 # Optional OCI runtime of harness sandbox containers, for example "runsc"
 # (gVisor). Empty: Docker's default runtime.
 SANDBOX_DOCKER_RUNTIME = os.environ.get("SANDBOX_DOCKER_RUNTIME", "").strip()
+
+# Upper bound in bytes of one sandbox container's writable layer, where the
+# session workspaces live. Docker enforces it as a storage quota where the
+# storage driver supports one (overlay2 on XFS with pquota); elsewhere the
+# container sweep deletes a sandbox above it. The default matches
+# SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT. 0 turns the limit off.
+SANDBOX_DOCKER_DISK_LIMIT_BYTES = _env_size_bytes(
+    "SANDBOX_DOCKER_DISK_LIMIT",
+    os.environ.get("SANDBOX_DOCKER_DISK_LIMIT", "20g"),
+    20 * 1024**3,
+)
 
 
 SANDBOX_CONTAINER_HARNESS = (
