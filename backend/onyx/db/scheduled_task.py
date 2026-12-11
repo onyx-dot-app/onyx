@@ -946,9 +946,12 @@ def sync_chat_run__no_commit(
         status == ScheduledTaskRunStatus.AWAITING_APPROVAL
         and response.id
         not in waiting_approval_reply_ids(db_session, run.chat_session_id)
+        and _answered_recently(db_session, run.chat_session_id)
     ):
         # Nothing waits for the owner: an answer resumed the response, and its
-        # continuation has not started yet.
+        # continuation has not started yet. A continuation that never starts
+        # (for example over the usage limit) parks the run after the grace, so
+        # the next fire and the approval expiry still end it.
         return None
     if status == run.status:
         return None
@@ -987,6 +990,28 @@ def sync_chat_run__no_commit(
     ):
         notify_run_owner__no_commit(db_session, run, notif_type)
     return status
+
+
+ANSWER_RESUME_GRACE = timedelta(minutes=2)
+
+
+def _answered_recently(db_session: Session, chat_session_id: UUID) -> bool:
+    """Whether the owner answered a request of the chat within the grace."""
+    answered_at = db_session.scalar(
+        select(
+            func.greatest(
+                select(func.max(ApprovalRequest.decided_at))
+                .where(ApprovalRequest.chat_session_id == chat_session_id)
+                .scalar_subquery(),
+                select(func.max(QuestionRequest.resolved_at))
+                .where(QuestionRequest.chat_session_id == chat_session_id)
+                .scalar_subquery(),
+            )
+        )
+    )
+    return answered_at is not None and answered_at > (
+        datetime.now(tz=UTC) - ANSWER_RESUME_GRACE
+    )
 
 
 def resume_needs_integration_run__no_commit(
