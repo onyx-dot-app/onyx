@@ -12048,7 +12048,7 @@
           "text": "Die Antwort wurde gestoppt, weil sie ihr Zeitlimit erreicht hat."
         },
         "approvalExpired": {
-          "text": "Der Automatisierungslauf wurde beendet, weil niemand die Genehmigungsanfrage rechtzeitig beantwortet hat."
+          "text": "Der geplante Lauf wurde beendet, weil niemand die Genehmigungsanfrage rechtzeitig beantwortet hat."
         }
       },
       "callout": {
@@ -17651,7 +17651,7 @@
       }
     },
     "banner": {
-      "title": "Automatisierungslauf von {task}",
+      "title": "Geplante Ausführung von {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Sie.} other {Diese Ausführung läuft.}}",
       "startedAt": "Gestartet {time}",
       "viewTask": "Automatisierung anzeigen"

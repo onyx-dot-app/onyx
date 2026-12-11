@@ -12048,7 +12048,7 @@
           "text": "回复已达到时间限制，因此已停止。"
         },
         "approvalExpired": {
-          "text": "由于无人及时回复审批请求，自动化运行已停止。"
+          "text": "由于无人及时回复审批请求，计划运行已停止。"
         }
       },
       "callout": {
@@ -17651,7 +17651,7 @@
       }
     },
     "banner": {
-      "title": "{task} 的自动化运行",
+      "title": "{task} 的计划运行",
       "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在下方等待您。} other {此运行正在进行中。}}",
       "startedAt": "开始于 {time}",
       "viewTask": "查看自动化"

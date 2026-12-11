@@ -12048,7 +12048,7 @@
           "text": "La respuesta se detuvo porque alcanzó su límite de tiempo."
         },
         "approvalExpired": {
-          "text": "La ejecución de la automatización se detuvo porque nadie respondió a tiempo a su solicitud de aprobación."
+          "text": "La ejecución programada se detuvo porque nadie respondió a tiempo a su solicitud de aprobación."
         }
       },
       "callout": {
@@ -17651,7 +17651,7 @@
       }
     },
     "banner": {
-      "title": "Ejecución de la automatización {task}",
+      "title": "Ejecución programada de {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta ejecución te espera abajo.} other {Esta ejecución está en curso.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver automatización"

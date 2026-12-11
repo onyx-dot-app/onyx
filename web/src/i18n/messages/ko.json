@@ -12048,7 +12048,7 @@
           "text": "응답이 시간 제한에 도달하여 중지되었습니다."
         },
         "approvalExpired": {
-          "text": "승인 요청에 제때 응답하지 않아 자동화 실행이 중지되었습니다."
+          "text": "승인 요청에 제때 응답하지 않아 예약된 실행이 중지되었습니다."
         }
       },
       "callout": {
@@ -17651,7 +17651,7 @@
       }
     },
     "banner": {
-      "title": "{task}의 자동화 실행",
+      "title": "{task}의 예약 실행",
       "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
       "viewTask": "자동화 보기"

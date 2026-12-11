@@ -49,9 +49,7 @@ it("names the task and marks a finished run viewed once", async () => {
   const { rerender } = render(<ScheduledRunBanner chatSessionId="chat" />);
   rerender(<ScheduledRunBanner chatSessionId="chat" />);
 
-  expect(
-    screen.getByText("Automation run of Daily digest")
-  ).toBeInTheDocument();
+  expect(screen.getByText("Scheduled run of Daily digest")).toBeInTheDocument();
   await waitFor(() =>
     expect(markScheduledRunViewed).toHaveBeenCalledWith("task", "run", 2)
   );

@@ -12048,7 +12048,7 @@
           "text": "La réponse s'est arrêtée, car elle a atteint sa limite de temps."
         },
         "approvalExpired": {
-          "text": "L’exécution de l’automatisation s’est arrêtée, car personne n’a répondu à temps à sa demande d’approbation."
+          "text": "L’exécution planifiée s’est arrêtée, car personne n’a répondu à temps à sa demande d’approbation."
         }
       },
       "callout": {
@@ -17651,7 +17651,7 @@
       }
     },
     "banner": {
-      "title": "Exécution de l'automatisation {task}",
+      "title": "Exécution planifiée de {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution vous attend ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
       "viewTask": "Voir l'automatisation"

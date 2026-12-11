@@ -12048,7 +12048,7 @@
           "text": "A resposta parou porque atingiu o limite de tempo."
         },
         "approvalExpired": {
-          "text": "A execução da automação parou porque ninguém respondeu à solicitação de aprovação a tempo."
+          "text": "A execução agendada parou porque ninguém respondeu à solicitação de aprovação a tempo."
         }
       },
       "callout": {
@@ -17651,7 +17651,7 @@
       }
     },
     "banner": {
-      "title": "Execução da automação {task}",
+      "title": "Execução agendada de {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda você abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver automação"

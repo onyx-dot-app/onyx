@@ -12048,7 +12048,7 @@
           "text": "The response stopped because it reached its time limit."
         },
         "approvalExpired": {
-          "text": "The automation run stopped because nobody answered its approval request in time."
+          "text": "The scheduled run stopped because nobody answered its approval request in time."
         }
       },
       "callout": {
@@ -17651,7 +17651,7 @@
       }
     },
     "banner": {
-      "title": "Automation run of {task}",
+      "title": "Scheduled run of {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {This run waits for you below.} other {This run is in progress.}}",
       "startedAt": "Started {time}",
       "viewTask": "View automation"
