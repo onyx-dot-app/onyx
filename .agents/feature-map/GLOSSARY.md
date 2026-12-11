@@ -91,8 +91,8 @@ assistant in general.
   See [[billing]].
 - `gated_tenants`: the cloud set of tenants whose subscription lapsed. See
   [[billing]].
-- `GatedApp`: an old table with one row for each MCP server. No runtime code
-  reads it; the `gated_app_id` columns of the approval rows still reference
+- `GatedApp`: an old table that holds rows for MCP servers of earlier
+  releases; a new server gets none. No runtime code reads it; the `gated_app_id` columns of the approval rows still reference
   it. Action policies are `IntegrationActionPolicy` rows, by integration and
   action. It has nothing to do with billing.
 

@@ -1,8 +1,9 @@
 # Sandbox Egress Proxy
 
 > The egress proxy that every outbound request from a sandbox goes through, and
-> the integrations it gates. A request to a connected API app or MCP server gets
-> an action policy check, an approval wait for Ask actions, and the real
+> the integrations it gates. A request to a host that an API app or MCP server
+> that is on claims gets an action policy check, an approval wait for Ask
+> actions, and the real credential, or is blocked when the user has no
 > credential; other public traffic goes out with no policy check.
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
@@ -262,7 +263,7 @@ and stores the credential.
    `approval_needs_tool`). Ask is held only while a call of the chat waits on the command
    ([[#chat-command-approvals]]); otherwise, as for a background process, it is
    refused with `approval_needs_tool`, which names the chat tool
-   (`integrations/kinds/api.py:chat_tool_name`: `custom__<id>__<action key>` for a REST or GraphQL app), or says that the app has no tool for
+   (`integrations/kinds/api.py:chat_tool_name`, which returns `api_app_tool_name`: `custom__<id>__` and the action key with each character that a tool name cannot hold replaced, plus a hash for a long name; `query.orders` becomes `custom__21__query_orders`), or says that the app has no tool for
    the request, as for a request that matches only `unspecified`. The command ID is a same-user hint like
    the session tag: a process of the VM can send another command's ID. The initial IP listing fails loudly when
    two sandboxes share an IP
