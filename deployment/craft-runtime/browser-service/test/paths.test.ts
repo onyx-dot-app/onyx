@@ -8,6 +8,8 @@ import { copyChatFiles, reserveUniqueFile } from "../src/paths.ts";
 
 const CHAT = "5f0e3c1a-8b2d-4e6f-9a1b-2c3d4e5f6a7b";
 
+const options = { maxBytes: 1 << 20, signal: AbortSignal.timeout(30_000) };
+
 const tempDir = () => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-paths-"));
 
 test("a download is not written where a link put the folder after the check", async () => {
@@ -37,10 +39,24 @@ test("uploads are private copies, and a FIFO or a link out of the chat is refuse
   await NodeFSP.symlink(NodePath.join(root, "secret"), NodePath.join(chat, "link.txt"));
   NodeChild.execFileSync("mkfifo", [NodePath.join(chat, "pipe")]);
 
-  const [copy] = await copyChatFiles(root, CHAT, ["notes.txt"], copies);
+  const [copy] = await copyChatFiles(root, CHAT, ["notes.txt"], copies, options);
   assert.ok(copy?.startsWith(copies + NodePath.sep));
   assert.equal(NodePath.basename(copy ?? ""), "notes.txt");
   assert.equal(await NodeFSP.readFile(copy ?? "", "utf8"), "hello");
   for (const path of ["link.txt", "pipe"])
-    await assert.rejects(copyChatFiles(root, CHAT, [path], copies), /outside the chat/, path);
+    await assert.rejects(copyChatFiles(root, CHAT, [path], copies, options), /outside the chat/, path);
+});
+
+test("upload copies stay in the tab's budget, and a refused copy leaves nothing", async () => {
+  const root = await tempDir();
+  const chat = NodePath.join(root, CHAT);
+  const copies = await tempDir();
+  await NodeFSP.mkdir(chat);
+  await NodeFSP.writeFile(NodePath.join(chat, "a.bin"), Buffer.alloc(600));
+  await NodeFSP.writeFile(NodePath.join(chat, "b.bin"), Buffer.alloc(600));
+  const budget = { maxBytes: 1000, signal: AbortSignal.timeout(30_000) };
+
+  await copyChatFiles(root, CHAT, ["a.bin"], copies, budget);
+  await assert.rejects(copyChatFiles(root, CHAT, ["b.bin"], copies, budget), /may hold/);
+  assert.equal((await NodeFSP.readdir(copies)).length, 1);
 });
