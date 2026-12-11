@@ -284,15 +284,20 @@ def require_deep_research_pick(
     The user asked for research, so a plain answer is not what they sent."""
     if not picks_deep_research(picked) or picks_deep_research(accepted.mentions):
         return
+    require_deep_research_available(db_session)
+    raise OnyxError(
+        OnyxErrorCode.BAD_REQUEST,
+        "Deep research cannot run for this message.",
+    )
+
+
+def require_deep_research_available(db_session: Session) -> None:
+    """Refuse a research run while deep research is turned off."""
     deep_research = BUILT_IN_SKILLS[DEEP_RESEARCH_SKILL_ID]
     if not deep_research.is_available(db_session):
         raise OnyxError(
             OnyxErrorCode.FEATURE_DISABLED, deep_research.unavailable_reason
         )
-    raise OnyxError(
-        OnyxErrorCode.BAD_REQUEST,
-        "Deep research cannot run for this message.",
-    )
 
 
 class SkillLoadError(Exception):

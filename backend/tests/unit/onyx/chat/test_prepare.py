@@ -1540,6 +1540,29 @@ def test_regeneration_with_the_deep_research_option_is_refused_when_turned_off(
     assert raised.value.error_code == OnyxErrorCode.FEATURE_DISABLED
 
 
+def test_regenerating_a_deep_research_answer_is_refused_when_turned_off(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The question saved its pick while deep research was on."""
+    record = RecordedSkillMention(
+        name=_DEEP_RESEARCH_SKILL.name, version_id=_DEEP_RESEARCH_SKILL.version_id
+    )
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[record])
+    with pytest.raises(OnyxError) as raised:
+        _regenerate_with_deep_research(
+            monkeypatch,
+            chat_session,
+            parent,
+            listed=False,
+            enabled=False,
+            picks_research=False,
+        )
+
+    assert raised.value.error_code == OnyxErrorCode.FEATURE_DISABLED
+
+
 def test_regeneration_without_the_deep_research_pick_accepts_no_pick(
     monkeypatch: pytest.MonkeyPatch,
     chat_session: ChatSession,

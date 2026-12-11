@@ -195,6 +195,7 @@ from onyx.skills.chat import (
     picks_deep_research,
     regenerated_research_pick,
     render_skills_catalog,
+    require_deep_research_available,
     require_deep_research_pick,
     with_deep_research_pick,
 )
@@ -911,12 +912,16 @@ def prepare_chat_turn(
                 if accepts_picks
                 else AcceptedPicks()
             )
+            # A regeneration of a deep research question is a run of its own,
+            # so it needs deep research on now, whenever the pick was saved.
+            regenerates_research = regenerates and picks_deep_research(
+                parent_message.mentions
+            )
             if accepts_question or picked:
                 require_deep_research_pick(picked, picks, db_session)
-            # A regeneration of a deep research question is a run of its own.
-            researching = picks_deep_research(picks.mentions) or (
-                regenerates and picks_deep_research(parent_message.mentions)
-            )
+            elif regenerates_research:
+                require_deep_research_available(db_session)
+            researching = picks_deep_research(picks.mentions) or regenerates_research
             if researching and not agent_host and resumed_response_id is None:
                 # The playground's deep research allowance, checked before the
                 # question is saved. A queued turn's answer is reserved
