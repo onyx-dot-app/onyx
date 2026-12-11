@@ -233,8 +233,9 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
 /** Drives the trigger-character entry picker over a contentEditable input or
  * a textarea. The host forwards the input's input events; their
  * `currentTarget` is read for the text around the caret and the caret
- * position. Only typing or deleting opens the picker or changes its query; a
- * paste or drop ends the session. Any selection change that leaves the caret
+ * position. Typing or deleting opens the picker or changes its query, and so
+ * can entries that arrive later (see below); a paste or drop ends the
+ * session. Any selection change that leaves the caret
  * elsewhere than the last input put it ends the session. When `entries`
  * change while open, the query is matched again, and a query that matches
  * nothing ends the session. When `entries` change without a session, the
