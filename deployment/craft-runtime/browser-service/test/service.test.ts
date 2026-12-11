@@ -191,6 +191,30 @@ describe("browser service", () => {
     await ok(service.socketPath, chat, "snapshot", { origins: [] });
   });
 
+  test("a blank popup holds the site that opened it", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    const otherOrigin = new URL(site.crossUrl).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.crossUrl}/form`, origins: [otherOrigin] });
+    await ok(service.socketPath, chat, "evaluate", { expression: "void window.open('about:blank')", origins: [otherOrigin] });
+    let popup: TabJson | undefined;
+    await waitUntil(async () => {
+      const status = await ok(service.socketPath, chat, "status", {});
+      popup = (status.tabs as Array<TabJson>).find((tab) => tab.url === "about:blank");
+      return popup !== undefined;
+    });
+    for (const [method, params] of [
+      ["snapshot", {}],
+      ["evaluate", { expression: "opener.document.title" }],
+      ["waitFor", { text: "Press me" }],
+    ] as const) {
+      const refused = await call(service.socketPath, chat, method, { ...params, tab: popup?.id, origins: [siteOrigin] });
+      assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", method);
+      if (!refused.ok) assert.ok(refused.error.message.includes(new URL(otherOrigin).host), refused.error.message);
+    }
+    await ok(service.socketPath, chat, "evaluate", { expression: "1", tab: popup?.id, origins: [otherOrigin] });
+  });
+
   test("a redirect to a site that the call may not use leaves no page", async () => {
     const chat = newChat();
     const siteOrigin = new URL(site.url).origin;
@@ -216,16 +240,21 @@ describe("browser service", () => {
   });
 
   test("a dialog of a frame on another site needs that site", async () => {
-    const chat = newChat();
     const siteOrigin = new URL(site.url).origin;
-    await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=alert`, origins: [siteOrigin] });
-    await waitUntil(async () => {
-      const status = await ok(service.socketPath, chat, "status", {});
-      return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
-    });
-    const refused = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin] });
-    assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed");
-    await ok(service.socketPath, chat, "dialog", { accept: true, origins: [new URL(site.crossUrl).origin] });
+    // In blank-frame-alert a blank frame in the other site's frame opens the dialog. Its site
+    // cannot be read while the dialog is open, so the agent may not answer it.
+    for (const inner of ["alert", "blank-frame-alert"]) {
+      const chat = newChat();
+      await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=${inner}`, origins: [siteOrigin] });
+      await waitUntil(async () => {
+        const status = await ok(service.socketPath, chat, "status", {});
+        return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
+      });
+      const refused = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin] });
+      assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", inner);
+      const otherSite = await call(service.socketPath, chat, "dialog", { accept: true, origins: [new URL(site.crossUrl).origin] });
+      assert.equal(otherSite.ok ? "ok" : otherSite.error.code, inner === "alert" ? "ok" : "site_not_allowed", inner);
+    }
   });
 
   test("a ref from an older snapshot is stale", async () => {

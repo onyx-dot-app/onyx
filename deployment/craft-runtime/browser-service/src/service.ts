@@ -142,6 +142,7 @@ type Tab = {
   readonly viewers: Set<Viewer>;
   dialog: Dialog | null;
   dialogOrigin: string | null;
+  dialogFrameId: string | null;
   dialogOpened: PromiseWithResolvers<void>;
   fileChooser: OpenChooser | null;
   loading: boolean;
@@ -312,12 +313,41 @@ const reachedOtherSite = (host: string) =>
 const tabMoved = (host: string) =>
   `The tab moved to ${host} while the user's approval waited. Call again, so Onyx asks the user about that site.`;
 
-/** A call with `origins` acts only on a tab on one of those sites, or on an opaque page. */
-const checkSite = (url: string, origins: ReadonlyArray<string> | undefined, message = tabMoved) => {
-  if (origins === undefined) return;
-  const origin = originOf(url);
-  if (origin === null || origins.includes(origin)) return;
+const heldByBlankPage = (host: string) =>
+  `This blank page belongs to ${host}, a site that this chat may not use yet. ` +
+  "Open a URL on that site with browser_open, so Onyx asks the user about that site.";
+
+/** A call with `origins` acts only on one of those sites, or on an opaque origin. */
+const checkOrigin = (origin: string | null, origins: ReadonlyArray<string> | undefined, message = tabMoved) => {
+  if (origins === undefined || origin === null || origins.includes(origin)) return;
   throw new OperationError("site_not_allowed", message(new URL(origin).host));
+};
+
+const checkSite = (url: string, origins: ReadonlyArray<string> | undefined, message = tabMoved) =>
+  checkOrigin(originOf(url), origins, message);
+
+/**
+ * The origin of a frame's document (default: the main frame), or undefined when the session's
+ * frame tree does not hold that frame. An about:blank or srcdoc document holds the origin of the
+ * document that made it, which neither its URL nor CDP's securityOrigin shows. An isolated
+ * world reads it, where page scripts cannot change `origin`.
+ */
+const documentOrigin = async (cdp: CDPSession, frameId?: string): Promise<string | null | undefined> => {
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  let frame: string | undefined;
+  for (const nodes = [frameTree]; frame === undefined && nodes.length > 0; ) {
+    const node = nodes.pop()!;
+    if (frameId === undefined || node.frame.id === frameId) frame = node.frame.id;
+    else nodes.push(...(node.childFrames ?? []));
+  }
+  if (frame === undefined) return undefined;
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frame, worldName: "onyx-browser" });
+  const { result } = await cdp.send("Runtime.evaluate", {
+    expression: "origin",
+    contextId: executionContextId,
+    returnByValue: true,
+  });
+  return typeof result.value === "string" ? originOf(result.value) : null;
 };
 
 class DownloadStarted extends OperationError {}
@@ -598,6 +628,7 @@ export class BrowserService {
       viewers: new Set(),
       dialog: null,
       dialogOrigin: null,
+      dialogFrameId: null,
       dialogOpened: Promise.withResolvers(),
       fileChooser: null,
       loading: false,
@@ -662,14 +693,16 @@ export class BrowserService {
       this.scheduleTabs(chat);
     });
     // Playwright's dialog event has no frame, and it can arrive before or after this one.
-    cdp.on("Page.javascriptDialogOpening", ({ url }) => {
+    cdp.on("Page.javascriptDialogOpening", ({ url, frameId }) => {
       tab.dialogOrigin = originOf(url);
+      tab.dialogFrameId = frameId;
       tab.dialogOpened.resolve();
       if (tab.dialog) this.scheduleTabs(chat);
     });
     // A navigation can close a dialog without us answering it.
     cdp.on("Page.javascriptDialogClosed", () => {
       tab.dialogOrigin = null;
+      tab.dialogFrameId = null;
       tab.dialogOpened.resolve();
       tab.dialogOpened = Promise.withResolvers();
       if (!tab.dialog) return;
@@ -792,12 +825,12 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
-          checkSite(tab.page.url(), origins);
+          await this.checkTab(tab, origins);
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
-          checkSite(tab.page.url(), origins);
+          await this.checkTab(tab, origins);
           return {
             text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
               0,
@@ -815,10 +848,10 @@ export class BrowserService {
           // Pinned before the check: a target on a page that replaces the checked one never matches.
           const pin = await BrowserPage.pinDocument(tab.page);
           try {
-            checkSite(tab.page.url(), origins);
+            await this.checkTab(tab, origins);
             return await this.act(tab, params, deadlineMs, pin);
           } catch (cause) {
-            checkSite(tab.page.url(), origins, leftDuringAction);
+            await this.checkTab(tab, origins, leftDuringAction);
             throw cause;
           } finally {
             await BrowserPage.unpinDocument(tab.page, pin);
@@ -833,8 +866,8 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
-        const value = await this.agentWrite(tab, deadlineMs, () => {
-          checkSite(tab.page.url(), origins);
+        const value = await this.agentWrite(tab, deadlineMs, async () => {
+          await this.checkTab(tab, origins);
           return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
         });
         return { value };
@@ -848,8 +881,8 @@ export class BrowserService {
         };
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
-        await this.agentRead(tab, deadlineMs, () => {
-          checkSite(tab.page.url(), origins);
+        await this.agentRead(tab, deadlineMs, async () => {
+          await this.checkTab(tab, origins);
           return BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) });
         });
         return { tab: await this.freshTabJson(tab) };
@@ -864,8 +897,8 @@ export class BrowserService {
         if (tab.dialog && origins !== undefined) {
           await tab.dialogOpened.promise;
           // The dialog's frame, which can be on another site than the tab.
-          checkSite(tab.dialogOrigin ?? tab.page.url(), origins);
-        } else checkSite(tab.page.url(), origins);
+          checkOrigin(tab.dialogOrigin ?? (await this.frameOrigin(tab, tab.dialogFrameId ?? undefined)), origins);
+        } else await this.checkTab(tab, origins);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
         return { tab: await this.freshTabJson(tab) };
@@ -875,10 +908,33 @@ export class BrowserService {
     }
   }
 
+  /** checkSite on the tab's page, by the origin of its document when its URL names no site. */
+  private async checkTab(tab: Tab, origins: ReadonlyArray<string> | undefined, message = tabMoved) {
+    if (origins === undefined) return;
+    const url = tab.page.url();
+    if (originOf(url) !== null) return checkSite(url, origins, message);
+    checkOrigin(await this.frameOrigin(tab), origins, heldByBlankPage);
+  }
+
+  /**
+   * documentOrigin of a frame in the tab. A frame in another process (a site that the page
+   * embeds) is not in the tab's session, and a new session to it hangs while its dialog is
+   * open, so its blank frames cannot be checked.
+   */
+  private async frameOrigin(tab: Tab, frameId?: string): Promise<string | null> {
+    const origin = await documentOrigin(tab.cdp, frameId);
+    if (origin !== undefined) return origin;
+    throw new OperationError(
+      "site_not_allowed",
+      "A blank frame inside a frame from another site opened this dialog, and Onyx cannot check its site. " +
+        "Ask the user to answer the dialog in the browser panel.",
+    );
+  }
+
   /** A navigation that redirects to a site outside `origins` shows the agent nothing of it. */
   private async leaveOtherSite(tab: Tab, origins: ReadonlyArray<string> | undefined) {
     try {
-      checkSite(tab.page.url(), origins, reachedOtherSite);
+      await this.checkTab(tab, origins, reachedOtherSite);
     } catch (refused) {
       await tab.page.goto("about:blank").catch(noop);
       throw refused;
@@ -919,7 +975,7 @@ export class BrowserService {
   /** Back and forward leave the current page, so the check is on the page that they reach. */
   private async checkHistoryStep(tab: Tab, step: HistoryStep, origins: ReadonlyArray<string> | undefined) {
     if (origins === undefined) return;
-    if (step === "reload") return checkSite(tab.page.url(), origins);
+    if (step === "reload") return this.checkTab(tab, origins);
     const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
     const entry = entries[currentIndex + (step === "back" ? -1 : 1)];
     if (entry)
