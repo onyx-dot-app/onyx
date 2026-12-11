@@ -339,8 +339,12 @@ class SelectingHarnessSandbox(HarnessSandbox):
     def renew_browser_view(self, ref: HarnessSandboxRef) -> None:
         self._running(ref.tenant_id, ref.sandbox_id).renew_browser_view(ref)
 
-    def clear_browser_data(self, ref: HarnessSandboxRef) -> None:
-        self._running(ref.tenant_id, ref.sandbox_id).clear_browser_data(ref)
+    def clear_browser_data(
+        self, ref: HarnessSandboxRef, older_than: float | None = None
+    ) -> bool:
+        return self._running(ref.tenant_id, ref.sandbox_id).clear_browser_data(
+            ref, older_than
+        )
 
     # Purge: on both backends, since the sandbox may have run on either.
     # Without a running sandbox the container backend goes first: it deletes
