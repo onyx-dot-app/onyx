@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx2
 import pytest
+from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.utils import create_client_registration_request
 from mcp.shared.auth import (
     OAuthClientInformationFull,
@@ -116,9 +117,10 @@ def _provider(
     storage: _MemoryTokenStorage | _RecordingAuthorizationStorage,
     *,
     authorization_request_handler: oauth.AuthorizationRequestHandler | None = None,
+    server_url: str = "https://mcp.example.com/mcp",
 ) -> oauth.OnyxOAuthClientProvider:
     provider = oauth.OnyxOAuthClientProvider(
-        server_url="https://mcp.example.com/mcp",
+        server_url=server_url,
         client_metadata=oauth.OAuthClientMetadata(
             client_name="Onyx",
             redirect_uris=[oauth.AnyUrl(_REDIRECT_URI)],
@@ -512,3 +514,245 @@ def test_dynamic_registration_names_onyx_a_web_application() -> None:
     body = json.loads(request.content)
     assert body["application_type"] == "web"
     assert body["redirect_uris"] == [oauth.mcp_oauth_redirect_uri()]
+
+
+_GOOGLE_AUTHORIZATION_SERVER_METADATA: dict[str, Any] = {
+    "issuer": "https://accounts.google.com",
+    "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+    "device_authorization_endpoint": "https://oauth2.googleapis.com/device/code",
+    "token_endpoint": "https://oauth2.googleapis.com/token",
+    "userinfo_endpoint": "https://openidconnect.googleapis.com/v1/userinfo",
+    "revocation_endpoint": "https://oauth2.googleapis.com/revoke",
+    "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+    "response_types_supported": ["code", "token", "id_token", "none"],
+    "response_modes_supported": ["query", "fragment", "form_post"],
+    "subject_types_supported": ["public"],
+    "id_token_signing_alg_values_supported": ["RS256"],
+    "scopes_supported": ["openid", "email", "profile"],
+    "token_endpoint_auth_methods_supported": [
+        "client_secret_post",
+        "client_secret_basic",
+    ],
+    "code_challenge_methods_supported": ["plain", "S256"],
+    "grant_types_supported": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    ],
+    "authorization_response_iss_parameter_supported": True,
+}
+
+
+def _metadata_server(
+    server_url: str,
+    resource_metadata_url: str,
+    resource_metadata: dict[str, Any],
+    authorization_server_metadata: dict[str, Any],
+) -> httpx2.MockTransport:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if str(request.url) == resource_metadata_url:
+            return httpx2.Response(200, json=resource_metadata, request=request)
+        if (
+            "oauth-authorization-server" in request.url.path
+            or "openid-configuration" in request.url.path
+        ):
+            return httpx2.Response(
+                200, json=authorization_server_metadata, request=request
+            )
+        assert str(request.url) == server_url
+        return httpx2.Response(
+            401,
+            headers={
+                "WWW-Authenticate": f'Bearer resource_metadata="{resource_metadata_url}"'
+            },
+            request=request,
+        )
+
+    return httpx2.MockTransport(respond)
+
+
+def _sign_in(
+    server_url: str,
+    resource_metadata_url: str,
+    resource_metadata: dict[str, Any],
+    authorization_server_metadata: dict[str, Any],
+) -> str:
+    """Run the SDK sign-in until the browser handoff; return its URL."""
+
+    async def persist_handoff(_request: Any, _context: Any) -> None:
+        return None
+
+    provider = _provider(
+        _MemoryTokenStorage(),
+        authorization_request_handler=persist_handoff,
+        server_url=server_url,
+    )
+
+    async def run() -> None:
+        async with httpx2.AsyncClient(
+            auth=provider,
+            transport=_metadata_server(
+                server_url,
+                resource_metadata_url,
+                resource_metadata,
+                authorization_server_metadata,
+            ),
+        ) as client:
+            await client.get(server_url)
+
+    with pytest.raises(oauth.OAuthAuthorizationRequired) as exc_info:
+        asyncio.run(run())
+    return exc_info.value.authorization.authorization_url
+
+
+@pytest.mark.parametrize(
+    ("authorization_server", "issuer"),
+    [
+        ("https://accounts.google.com/", "https://accounts.google.com"),
+        ("https://accounts.google.com", "https://accounts.google.com/"),
+    ],
+)
+def test_google_sign_in_accepts_a_root_issuer_with_either_trailing_slash(
+    authorization_server: str, issuer: str
+) -> None:
+    """Google lists its authorization server with a trailing slash, and its
+    metadata names the issuer without one."""
+    authorization_url = _sign_in(
+        "https://gmailmcp.googleapis.com/mcp/v1",
+        "https://gmailmcp.googleapis.com/.well-known/oauth-protected-resource/mcp/v1",
+        {
+            "authorization_servers": [authorization_server],
+            "bearer_methods_supported": ["header"],
+            "resource": "https://gmailmcp.googleapis.com/mcp/v1",
+            "scopes_supported": [
+                "https://www.googleapis.com/auth/gmail.readonly",
+                "https://www.googleapis.com/auth/gmail.send",
+            ],
+        },
+        {**_GOOGLE_AUTHORIZATION_SERVER_METADATA, "issuer": issuer},
+    )
+
+    assert authorization_url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
+
+
+@pytest.mark.parametrize(
+    ("server_url", "resource_metadata_url", "resource_metadata", "metadata"),
+    [
+        pytest.param(
+            "https://mcp.linear.app/mcp",
+            "https://mcp.linear.app/.well-known/oauth-protected-resource/mcp",
+            {
+                "resource": "https://mcp.linear.app/mcp",
+                "authorization_servers": ["https://mcp.linear.app"],
+                "scopes_supported": ["read", "write"],
+                "bearer_methods_supported": ["header"],
+            },
+            {
+                "issuer": "https://mcp.linear.app",
+                "authorization_endpoint": "https://mcp.linear.app/authorize",
+                "token_endpoint": "https://mcp.linear.app/token",
+                "registration_endpoint": "https://mcp.linear.app/register",
+                "scopes_supported": ["read", "write", "openid", "email"],
+                "response_types_supported": ["code"],
+                "code_challenge_methods_supported": ["S256"],
+                "authorization_response_iss_parameter_supported": True,
+                "client_id_metadata_document_supported": True,
+            },
+            id="linear",
+        ),
+        pytest.param(
+            "https://mcp.notion.com/mcp",
+            "https://mcp.notion.com/.well-known/oauth-protected-resource/mcp",
+            {
+                "resource": "https://mcp.notion.com/mcp",
+                "authorization_servers": ["https://mcp.notion.com"],
+                "scopes_supported": ["default"],
+                "bearer_methods_supported": ["header"],
+                "resource_name": "Notion MCP (Beta)",
+            },
+            {
+                "issuer": "https://mcp.notion.com",
+                "authorization_endpoint": "https://mcp.notion.com/authorize",
+                "token_endpoint": "https://mcp.notion.com/token",
+                "registration_endpoint": "https://mcp.notion.com/register",
+                "response_types_supported": ["code"],
+                "code_challenge_methods_supported": ["S256"],
+                "authorization_response_iss_parameter_supported": True,
+                "client_id_metadata_document_supported": True,
+            },
+            id="notion",
+        ),
+        pytest.param(
+            "https://mcp.slack.com/mcp",
+            "https://mcp.slack.com/.well-known/oauth-protected-resource",
+            {
+                "resource": "https://mcp.slack.com",
+                "authorization_servers": ["https://mcp.slack.com"],
+                "bearer_methods_supported": ["header", "form"],
+                "scopes_supported": ["channels:history", "chat:write"],
+                "resource_name": "Slack API",
+            },
+            {
+                "issuer": "https://mcp.slack.com",
+                "authorization_endpoint": "https://slack.com/oauth/v2_user/authorize",
+                "token_endpoint": "https://slack.com/api/oauth.v2.user.access",
+                "response_types_supported": ["code"],
+                "token_endpoint_auth_methods_supported": ["client_secret_post"],
+                "code_challenge_methods_supported": ["S256"],
+            },
+            id="slack",
+        ),
+    ],
+)
+def test_sign_in_accepts_an_issuer_that_matches_exactly(
+    server_url: str,
+    resource_metadata_url: str,
+    resource_metadata: dict[str, Any],
+    metadata: dict[str, Any],
+) -> None:
+    authorization_url = _sign_in(
+        server_url, resource_metadata_url, resource_metadata, metadata
+    )
+
+    assert authorization_url.startswith(f"{metadata['authorization_endpoint']}?")
+
+
+@pytest.mark.parametrize(
+    ("authorization_server", "issuer"),
+    [
+        ("https://auth.example.com/tenant/", "https://auth.example.com/tenant"),
+        ("https://auth.example.com/tenant", "https://auth.example.com/tenant/"),
+        ("https://auth.example.com/", "https://other.example.com"),
+        ("https://auth.example.com", "https://auth.example.com:8443"),
+    ],
+)
+def test_sign_in_rejects_an_issuer_of_another_server(
+    authorization_server: str, issuer: str
+) -> None:
+    async def persist_handoff(_request: Any, _context: Any) -> None:
+        raise AssertionError("the sign-in must stop before the browser handoff")
+
+    provider = _provider(
+        _MemoryTokenStorage(), authorization_request_handler=persist_handoff
+    )
+    transport = _metadata_server(
+        "https://mcp.example.com/mcp",
+        "https://mcp.example.com/.well-known/oauth-protected-resource/mcp",
+        {
+            "resource": "https://mcp.example.com/mcp",
+            "authorization_servers": [authorization_server],
+        },
+        {
+            "issuer": issuer,
+            "authorization_endpoint": _AUTHORIZATION_URL,
+            "token_endpoint": _TOKEN_URL,
+        },
+    )
+
+    async def run() -> None:
+        async with httpx2.AsyncClient(auth=provider, transport=transport) as client:
+            await client.get("https://mcp.example.com/mcp")
+
+    with pytest.raises(OAuthFlowError, match="issuer mismatch"):
+        asyncio.run(run())

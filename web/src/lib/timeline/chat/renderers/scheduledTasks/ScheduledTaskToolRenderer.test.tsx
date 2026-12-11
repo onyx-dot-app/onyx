@@ -30,7 +30,7 @@ function task(id: string, title: string) {
     next_run_time: "2026-12-03T09:00:00Z",
     last_run_time: null,
     updated_at: "2026-12-02T09:00:00Z",
-    url: `/app/scheduled-tasks/${id}`,
+    url: `/app/automations/${id}`,
   };
 }
 
@@ -144,7 +144,7 @@ test("a created task shows its name, schedule, next run and link", async () => {
   );
 
   expect(screen.getByTestId("status")).toHaveTextContent(
-    "Created a scheduled task"
+    "Created an automation"
   );
   expect(screen.getByText("Inbox digest")).toBeInTheDocument();
   const description = screen.getByText(/Every day at 9:00 AM \(Inbox digest\)/);
@@ -152,7 +152,7 @@ test("a created task shows its name, schedule, next run and link", async () => {
   expect(description).toHaveTextContent("2026");
   expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
     "href",
-    "/app/scheduled-tasks/task-1"
+    "/app/automations/task-1"
   );
   await waitFor(() =>
     expect(revalidateScheduledRunViews).toHaveBeenCalledWith("task-1")
@@ -183,7 +183,7 @@ test("a deleted task says so and refreshes its caches", async () => {
   );
 
   expect(screen.getByTestId("status")).toHaveTextContent(
-    "Deleted the scheduled task"
+    "Deleted the automation"
   );
   await waitFor(() =>
     expect(revalidateScheduledRunViews).toHaveBeenCalledWith("task-9")
@@ -194,7 +194,7 @@ test("a malformed result shows the done state without tasks", () => {
   renderStep(call("automations_update", { data: "{not json" }));
 
   expect(screen.getByTestId("status")).toHaveTextContent(
-    "Updated the scheduled task"
+    "Updated the automation"
   );
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   expect(revalidateScheduledRunViews).not.toHaveBeenCalled();
@@ -253,7 +253,7 @@ test.each(["rejected", "disabled", "cancelled"])(
           approval_id: "a1",
           tool_call_id: "call-1",
           tool_name: "CronCreate",
-          display_name: "Create scheduled task",
+          display_name: "Create automation",
           arguments: {},
           agent_name: null,
         },
@@ -288,7 +288,7 @@ test("a failed call shows the failed state", () => {
   renderStep(call("CronCreate", { failed: true }));
 
   expect(screen.getByTestId("status")).toHaveTextContent(
-    "Could not create the scheduled task"
+    "Could not create the automation"
   );
 });
 
@@ -296,6 +296,6 @@ test("a call that waits shows the running state", () => {
   renderStep(call("CronCreate", null));
 
   expect(screen.getByTestId("status")).toHaveTextContent(
-    "Creating a scheduled task"
+    "Creating an automation"
   );
 });

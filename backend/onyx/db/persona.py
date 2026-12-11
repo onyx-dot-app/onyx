@@ -14,7 +14,10 @@ from onyx.auth.scoped_permissions import assert_within_scope, within_scope
 from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db.constants import SLACK_BOT_PERSONA_PREFIX
 from onyx.db.document_access import get_accessible_documents_by_ids
-from onyx.db.document_set import filter_document_set_ids_by_user_access
+from onyx.db.document_set import (
+    DOCUMENT_SET_SUMMARY_LOADS,
+    filter_document_set_ids_by_user_access,
+)
 from onyx.db.enums import (
     AccountType,
     Permission,
@@ -33,10 +36,8 @@ from onyx.db.integration_policy import (
     write_persona_integration_links__no_commit,
 )
 from onyx.db.models import (
-    ConnectorCredentialPair,
     Document,
     DocumentSet,
-    FederatedConnector__DocumentSet,
     HierarchyNode,
     Integration,
     Persona,
@@ -1058,16 +1059,7 @@ def get_minimal_persona_snapshots_for_user(
     stmt = stmt.options(
         selectinload(Persona.tools),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
         selectinload(Persona.hierarchy_nodes),
         selectinload(Persona.attached_documents).selectinload(
             Document.parent_hierarchy_node
@@ -1114,16 +1106,7 @@ def get_persona_snapshots_for_user(
             Document.parent_hierarchy_node
         ),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
         selectinload(Persona.user),
         selectinload(Persona.user_files),
         selectinload(Persona.users),
@@ -1226,16 +1209,7 @@ def get_minimal_persona_snapshots_paginated(
             Document.parent_hierarchy_node
         ),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
         selectinload(Persona.user),
         # groups feeds the per-agent edit affordance (persona_edit_within_scope);
         # eager-load it so stamping the page's permissions isn't an N+1.
@@ -1310,16 +1284,7 @@ def get_persona_snapshots_paginated(
             Document.parent_hierarchy_node
         ),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
         selectinload(Persona.user),
         selectinload(Persona.user_files),
         selectinload(Persona.users),
@@ -1777,7 +1742,14 @@ def upsert_persona(
 
     # ensure all specified tools are valid
     if tools:
-        validate_persona_tools(tools, db_session, user_files or ())
+        if user_files is not None:
+            files_after_save: Sequence[UserFile] = user_files
+        elif existing_persona is not None:
+            # An update that omits user_file_ids keeps the agent's saved files.
+            files_after_save = existing_persona.user_files
+        else:
+            files_after_save = ()
+        validate_persona_tools(tools, db_session, files_after_save)
 
     if existing_persona:
         # Built-in personas can only be updated through YAML configuration.

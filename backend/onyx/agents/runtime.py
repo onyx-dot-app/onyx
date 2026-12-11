@@ -356,8 +356,10 @@ class Agent:
         `max_steps` bounds the steps, with one exception; see "Preparing and
         completing steps" in the agents README.
         """
-        AgentStep(index=0, limit=max_steps)
         hooks, tools = self._bind()
+        if hooks.step_limit is not None:
+            max_steps = min(max_steps, hooks.step_limit)
+        AgentStep(index=0, limit=max_steps)
         with self._lock:
             previous = self._latest_run
             if previous is not None:

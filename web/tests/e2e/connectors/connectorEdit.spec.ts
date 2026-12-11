@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminConnectorDetailPage } from "@tests/e2e/pages/AdminConnectorDetailPage";

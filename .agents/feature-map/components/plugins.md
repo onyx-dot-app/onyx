@@ -20,7 +20,7 @@ Group or user restriction needs EE.
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
   status badge only when not ready, then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Uninstall; the name and description have no edit control)
+  header menu: View details in a table row, Uninstall; the name has no edit control, and Overview edits the description inline when `can_manage`)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"
@@ -127,7 +127,8 @@ Group or user restriction needs EE.
   or owns it), by `lib/customize/skills.ts:skillSection`; its
   Install installs in one click and the plugin's page has Uninstall
   (`sections/customize/SkillInstallButton.tsx`, from the same install state;
-  a Required plugin has the badge and no button). A plugin card shows a
+  a Required plugin has the badge and no button). A built-in plugin
+  (deep-research) is under From Onyx, always on, and its page is read-only. A plugin card shows a
   "Partly supported" tag when a part of the plugin does not run in Onyx
   (`lib/plugins/support.ts:isPartlySupported`: unused parts, local stdio MCP
   servers, skipped hook entries); the Overview's "Not used in Onyx" lists
@@ -164,7 +165,8 @@ Group or user restriction needs EE.
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
   marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
-  source filter picks Organization library, Users' uploads or a marketplace.
+  source filter picks Organization library, Users' uploads, a marketplace or
+  Onyx. A built-in row only opens, and shows no version.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin
@@ -332,7 +334,8 @@ Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plu
 read only member endpoints: the user's skills
 (`GET /plugins`, as the Skills page) and `GET /integrations`.
 `lib/plugins/directory.ts:memberPluginEntries` makes one plugin of each custom
-skill (a custom skill's id is its plugin id). `GET /plugins` also lists
+skill (a custom skill's id is its plugin id) and of each built-in plugin
+(`lib/plugins/directory.ts:panelPluginSkills`). `GET /plugins` also lists
 uploaded plugins: each row has `kind` (`skill` or `plugin`) and
 `available_count` of `needed_count` integrations. A `kind: plugin` row and
 `GET /plugins/{id}` add `plugin`: the skills, the plugin.json fields and the
@@ -525,8 +528,12 @@ only the configuration of a chat that does not exist yet.
    An integration with one organization account has no member flow.
 9. `member-directory-no-admin-endpoints` **The member directory must not call
    admin endpoints.** A scoped manager or a member cannot read them. The only
-   admin route on the page is the add dialog's `POST /admin/integrations`,
-   shown only with manage:actions.
+   admin routes on the page are writes: the add dialog's
+   `POST /admin/integrations`, shown only with manage:actions, and the
+   description save on the detail Overview,
+   `PATCH /admin/integrations/{id}`
+   (`lib/integrations/hooks.ts:useSaveIntegrationDescription`), shown only
+   with `access.can_manage`.
 10. `old-admin-routes-redirect` **Old admin plugin URLs only redirect.**
     `redirects()` in `web/next.config.js` sends `/admin/mcp-actions*`,
     `/admin/openapi-actions`, `/admin/craft/apps` and

@@ -20,12 +20,6 @@ from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SkillSharePermission
 from onyx.db.models import ChatMessage
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_NAME,
-    GENERATE_REPORT_TOOL_NAME,
-    RESEARCH_AGENT_TASK_KEY,
-    RESEARCH_AGENT_TOOL_NAME,
-)
 from onyx.server.features.skill.models import (
     SkillPatchRequest,
     SkillResponse,
@@ -38,7 +32,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.server.query_and_chat.streaming_models import StreamingType
 from onyx.skills.bundle import build_skill_md
-from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES, truncate_catalog_description
+from onyx.skills.chat import truncate_catalog_description
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -464,109 +458,6 @@ def test_regenerated_answer_uses_the_version_its_question_recorded(
     assert _texts_after(regenerated_request, question) == [
         _injected(skill.name, skill_md)
     ]
-
-
-def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
-    admin_user: DATestUser, mock_llm: MockLLMScript
-) -> None:
-    # Longer than the injected part, with a marker past it.
-    instructions = "Check each section.\n" * 1000 + f"Marker {uuid4().hex}."
-    skill = SkillManager.create_from_editor(
-        admin_user,
-        name=f"chat-skill-{uuid4().hex[:8]}",
-        description="Review a long document.",
-        instructions_markdown=instructions,
-    )
-    # The cut measures the whole file; its text is ASCII, so a byte is a
-    # character.
-    skill_md = _skill_md(skill, "Review a long document.", instructions)
-    read_rest = ToolCall(
-        id="call_read_rest",
-        name="skills_read",
-        arguments={"name": skill.name, "start_char": MAX_SKILL_PROMPT_BYTES},
-    )
-    research = ToolCall(
-        id="call_research",
-        name=RESEARCH_AGENT_TOOL_NAME,
-        arguments={RESEARCH_AGENT_TASK_KEY: f"Apply the {skill.name} skill."},
-    )
-    child_read = ToolCall(
-        id="call_child_read", name="skills_read", arguments={"name": skill.name}
-    )
-    mock_llm.conversation(
-        "clarification",
-        Reply(
-            tool_calls=[ToolCall(id="call_plan", name=GENERATE_PLAN_TOOL_NAME)],
-            required=False,
-        ),
-        conditions=RequestConditions(offers=[GENERATE_PLAN_TOOL_NAME]),
-    )
-    mock_llm.conversation(
-        "plan",
-        Reply(text="1. Apply the skill."),
-        conditions=RequestConditions(has_tools=False),
-    )
-    catalog_entry = f"- {skill.name}: Review a long document."
-    mock_llm.conversation(
-        "orchestrator",
-        Reply(tool_calls=[read_rest, research]),
-        Reply(
-            tool_calls=[ToolCall(id="call_report", name=GENERATE_REPORT_TOOL_NAME)],
-            conditions=RequestConditions(has_results_for=[read_rest.id, research.id]),
-        ),
-        conditions=RequestConditions(
-            offers=[RESEARCH_AGENT_TOOL_NAME, *sorted(_SKILLS_TOOLS)],
-            prompt_contains=[catalog_entry],
-        ),
-    )
-    mock_llm.conversation(
-        "research_agent",
-        Reply(tool_calls=[child_read]),
-        Reply(
-            tool_calls=[
-                ToolCall(id="call_child_report", name=GENERATE_REPORT_TOOL_NAME)
-            ],
-            conditions=RequestConditions(has_results_for=[child_read.id]),
-        ),
-        conditions=RequestConditions(
-            offers=[*sorted(_SKILLS_TOOLS), GENERATE_REPORT_TOOL_NAME],
-            does_not_offer=[RESEARCH_AGENT_TOOL_NAME],
-            prompt_contains=[catalog_entry],
-        ),
-    )
-    mock_llm.conversation(
-        "intermediate_report",
-        Reply(text="Intermediate findings."),
-        conditions=RequestConditions(
-            tool_choice="none", has_results_for=[child_read.id]
-        ),
-    )
-    mock_llm.conversation(
-        "final_report",
-        Reply(text="Final report."),
-        conditions=RequestConditions(has_tools=False, has_results_for=[read_rest.id]),
-    )
-    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
-
-    response = ChatSessionManager.send_message(
-        chat_session_id=chat_session.id,
-        message=f"Use @{skill.name} on the report.",
-        user_performing_action=admin_user,
-        mentions=[SkillMention(name=skill.name)],
-        deep_research=True,
-    )
-
-    assert response.error is None, f"Unexpected stream error: {response.error}"
-    assert response.full_message == "Final report."
-    first_step, next_step = mock_llm.requests_in("orchestrator")
-    assert (
-        f'Read the rest of skill "{skill.name}" from '
-        f"start_char={MAX_SKILL_PROMPT_BYTES}." in first_step.prompt_text
-    )
-    assert next_step.tool_result(read_rest.id) == skill_md[MAX_SKILL_PROMPT_BYTES:]
-    assert skill_md[:MAX_SKILL_PROMPT_BYTES] in first_step.prompt_text
-    _, child_next_step = mock_llm.requests_in("research_agent")
-    assert child_next_step.tool_result(child_read.id) == skill_md
 
 
 def test_message_text_alone_mentions_no_skill(
@@ -1054,19 +945,14 @@ def test_usage_only_incognito_keeps_skill_text_in_temporary_history(
         assert _texts_after(request, question) == [_injected(skill.name, skill_md)]
 
 
-def test_user_without_custom_skills_gets_no_skills_tools(
+def test_user_without_custom_skills_gets_only_the_deep_research_skill(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    _create_skill(admin_user)
+    # The admin's skills from other tests are not visible to this user.
+    skill, _, _ = _create_skill(admin_user)
     user = UserManager.create(name=f"no-skills-{uuid4().hex[:8]}")
     chat_session_id = ChatSessionManager.create(user_performing_action=user).id
-    mock_llm.conversation(
-        "chat",
-        Reply(
-            text="Plain answer.",
-            conditions=RequestConditions(does_not_offer=sorted(_SKILLS_TOOLS)),
-        ),
-    )
+    mock_llm.conversation("chat", Reply(text="Plain answer."))
 
     response = ChatSessionManager.send_message(
         chat_session_id=chat_session_id,
@@ -1077,6 +963,10 @@ def test_user_without_custom_skills_gets_no_skills_tools(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Plain answer."
     (request,) = mock_llm.requests_in("chat")
-    assert "<skills_instructions>" not in request.prompt_text
+    # Deep research needs no sandbox, so every signed-in chat lists it.
+    assert "<skills_instructions>" in request.prompt_text
+    assert "onyx:deep-research:run" in request.prompt_text
+    assert skill.name not in request.prompt_text
+    # Code mode declares program functions inside `execute_code`.
     declared_tools = json.dumps(request.body.get("tools", []))
-    assert not [name for name in _SKILLS_TOOLS if name in declared_tools]
+    assert all(name in declared_tools for name in _SKILLS_TOOLS)

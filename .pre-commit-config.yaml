@@ -147,22 +147,13 @@ repos:
         name: ty
         language: system
         entry: uv run --no-active
+        # Checks the whole backend, so a change also fails on the callers in
+        # files that the commit does not touch. `[tool.ty.src]` in pyproject
+        # sets the scope and the excludes.
         args: ["ty", "check"]
-        pass_filenames: true
+        pass_filenames: false
         types_or: [python]
-        # Scope to backend/, matching `[tool.ty.src] include = ["backend"]` in
-        # pyproject. The full ty run only discovers backend/, but pre-commit
-        # passes explicit filenames, which bypass that discovery-time include —
-        # without this, a touched file outside backend/ (examples/, tools/loadtest/,
-        # tools/, …) would get type-checked against the backend venv it was
-        # never meant to run in.
         files: ^backend/
-        # sandbox_daemon ships in the sandbox image (own runtime); skills/builtin
-        # are sandbox-only scripts importing deps absent from the backend venv
-        # (lxml, PIL, office.*). Both are excluded from the full ty run via
-        # [tool.ty.src] in pyproject; repeat here because the explicit filenames
-        # bypass that discovery-time exclude too.
-        exclude: ^backend/onyx/(server/features/sandbox/image/sandbox_daemon/|skills/builtin/|microvm/generated/)
       - id: ruff
         name: ruff
         language: system

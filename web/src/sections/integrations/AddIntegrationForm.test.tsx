@@ -1143,8 +1143,27 @@ describe("Custom API", () => {
       await screen.findByText(add.rest.endpoints.required)
     ).toBeInTheDocument();
     await user.type(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices?status List invoices{enter}POST /invoices Create an invoice"
+      screen.getByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices?status"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
+    );
+    await user.click(
+      screen.getByRole("button", { name: add.rest.endpoints.add })
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "Method for endpoint 2" })
+    );
+    await user.click(await screen.findByRole("option", { name: "POST" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Path for endpoint 2" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 2" }),
+      "Create an invoice"
     );
     await submit(user);
 
@@ -1199,8 +1218,12 @@ describe("Custom API", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await user.type(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices List invoices"
+      screen.getByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
     );
     await submit(user);
     await waitFor(() =>
@@ -1275,8 +1298,12 @@ describe("Custom API", () => {
       "https://billing.internal/"
     );
     await user.type(
-      await screen.findByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices List invoices"
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
     );
 
     await user.click(screen.getByRole("button", { name: add.back }));
@@ -1288,8 +1315,11 @@ describe("Custom API", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(
-      await screen.findByRole("textbox", { name: add.rest.endpoints.title })
-    ).toHaveValue("GET /invoices List invoices");
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/invoices");
+    expect(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" })
+    ).toHaveValue("List invoices");
   });
 
   test("a URL whose answer is over the spec size limit warns and is a REST base URL", async () => {
@@ -1316,7 +1346,7 @@ describe("Custom API", () => {
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title })
+      screen.getByRole("textbox", { name: "Path for endpoint 1" })
     ).toBeInTheDocument();
   });
 
@@ -1762,5 +1792,120 @@ describe("Use existing", () => {
     mockGitHub();
     openPrefill("context7", "https://mcp.context7.com/mcp");
     await expectNoOffer(/context7/);
+  });
+});
+
+describe("description on creation", () => {
+  test("sends trimmed description when adding an MCP server", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "public",
+      transport: "STREAMABLE_HTTP",
+      tool_count: 2,
+    });
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({
+        id: 31,
+        name: "Docs MCP",
+        description: "Search internal engineering docs.",
+      }),
+      "/api/admin/integrations": [],
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" });
+
+    await user.click(
+      await screen.findByRole("textbox", { name: add.name.title })
+    );
+    await user.paste("Docs MCP");
+    await user.click(
+      screen.getByRole("textbox", { name: add.description.title })
+    );
+    await user.paste("  Search internal engineering docs.  ");
+    await user.click(screen.getByRole("textbox", { name: add.mcp.url.title }));
+    await user.paste("https://mcp.example.com/mcp");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        name: "Docs MCP",
+        description: "Search internal engineering docs.",
+      })
+    );
+  });
+
+  test("shows description on the setup step for a catalog preset", async () => {
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({
+        id: 32,
+        name: "GitHub",
+        shape: "preset",
+        description: "Read and manage company repositories.",
+      }),
+      "/api/admin/integrations": [],
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "preset", preset: GITHUB_PRESET });
+
+    await user.click(
+      await screen.findByRole("textbox", { name: add.description.title })
+    );
+    await user.paste("Read and manage company repositories.");
+    await user.click(
+      screen.getByRole("textbox", { name: "GitHub organization" })
+    );
+    await user.paste("acme");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        name: "GitHub",
+        description: "Read and manage company repositories.",
+      })
+    );
+  });
+
+  test("shows description on the setup step for a prefilled MCP server", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "public",
+      transport: "STREAMABLE_HTTP",
+      tool_count: 1,
+    });
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({
+        id: 33,
+        name: "Prefilled MCP",
+        description: "Connected from plugin requirements.",
+      }),
+      "/api/admin/integrations": [],
+      "/api/integrations": [],
+    });
+    const { user } = open({
+      kind: "prefill",
+      prefill: {
+        name: "Prefilled MCP",
+        serverUrl: "https://mcp.example.com/prefilled",
+        transport: "STREAMABLE_HTTP",
+      },
+    });
+
+    await user.click(
+      await screen.findByRole("textbox", { name: add.description.title })
+    );
+    await user.paste("Connected from plugin requirements.");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        name: "Prefilled MCP",
+        description: "Connected from plugin requirements.",
+      })
+    );
   });
 });

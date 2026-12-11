@@ -12,7 +12,7 @@ from onyx.auth.permissions import (
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.models import Plugin, Skill, User
+from onyx.db.models import Plugin, User
 from onyx.db.plugin import (
     ORGANIZATION_LIBRARY_ID,
     check_sharing_allowed,
@@ -120,6 +120,7 @@ from onyx.server.features.skill.response_helpers import (
     skills_list_response_for_user,
 )
 from onyx.server.settings.store import load_settings
+from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -140,6 +141,7 @@ from onyx.skills.bundle import (
     update_custom_bundle_files,
 )
 from onyx.skills.content import (
+    read_builtin_skill_instructions,
     read_skill_bundle_blob,
     read_version_bundle,
     read_version_contents,
@@ -364,8 +366,8 @@ def list_chat_skills_for_current_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
-    """The skills that the user's chat agents get, for the `@` picker. Built-ins
-    are in it when the deployment has chat VMs."""
+    """The skills that the user's chat agents get, for the `/` picker. The
+    built-ins that need the sandbox are in it when the deployment has chat VMs."""
     return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
 
 
@@ -527,8 +529,15 @@ def read_plugin_skill_for_current_user(
     db_session: Session = Depends(get_session),
 ) -> PluginSkillInstructions:
     """The SKILL.md instructions of one skill in the plugin version the user
-    runs."""
+    runs, or of one skill of a built-in plugin."""
     skill = fetch_skill(plugin_id, user=user, db_session=db_session)
+    if isinstance(skill, BuiltInSkillDefinition) and skill.is_plugin:
+        # Only a path the plugin lists is read from disk.
+        if all(entry.path != path for entry in skill.skills):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "This skill could not be read.")
+        return PluginSkillInstructions(
+            instructions_markdown=read_builtin_skill_instructions(skill, path)
+        )
     if not isinstance(skill, Plugin):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     version_id = get_version_user_runs(skill.id, user.id, db_session)
@@ -1402,7 +1411,7 @@ def transfer_current_user_skill_ownership(
     visible = fetch_skill(plugin_id, user=user, db_session=db_session)
     if visible is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-    if isinstance(visible, Skill):
+    if isinstance(visible, BuiltInSkillDefinition):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Skill '{visible.name}' is a built-in and cannot change ownership.",

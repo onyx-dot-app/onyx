@@ -145,9 +145,6 @@ def _readable_cc_pairs(
             # The ingestion API's pair, which the status page never lists.
             if cc_pair.id == DEFAULT_CC_PAIR_ID:
                 continue
-            # A pair mid-deletion can have lost its connector or credential.
-            if cc_pair.connector is None or cc_pair.credential is None:
-                continue
             pairs[cc_pair.id] = cc_pair
     return pairs
 

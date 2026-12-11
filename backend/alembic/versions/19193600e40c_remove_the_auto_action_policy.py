@@ -1,7 +1,7 @@
 """remove the auto action policy
 
 Revision ID: 19193600e40c
-Revises: 6ab506e3279f
+Revises: a7c3e91d5b24
 Create Date: 2026-12-11 11:08:40.428319
 
 Auto is no longer a saved action policy. It is an approval mode of a chat,
@@ -27,7 +27,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "19193600e40c"
-down_revision = "6ab506e3279f"
+down_revision = "a7c3e91d5b24"
 branch_labels = None
 depends_on = None
 

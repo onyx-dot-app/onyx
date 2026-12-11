@@ -27,6 +27,8 @@ SPAWN_AGENT_TOOL_NAME = "spawn_agent"
 AGENT_TOOL_NAME = "agent"
 SEND_MESSAGE_TOOL_NAME = "send_message"
 WAIT_AGENT_TOOL_NAME = "wait_agent"
+LIST_AGENTS_TOOL_NAME = "list_agents"
+INTERRUPT_AGENT_TOOL_NAME = "interrupt_agent"
 SKILLS_LIST_TOOL_NAME = "skills_list"
 LIST_FILES_TOOL_NAME = "list_files"
 SKILLS_READ_TOOL_NAME = "skills_read"
@@ -52,6 +54,32 @@ AUTOMATIONS_RUN_NOW_TOOL_NAME = "automations_run_now"
 INTERNAL_SEARCH_TOOL_NAME = "internal_search"
 WEB_SEARCH_TOOL_NAME = "web_search"
 POSTGRES_TOOL_NAME = "postgres_query"
+
+# The tools an agent definition can name (`onyx.skills.models.AgentDefinition`):
+# the built-in tools that a chat subagent can have. A name of one tool
+# family selects that tool in every family.
+AGENT_DEFINITION_TOOL_NAMES = frozenset(
+    {
+        INTERNAL_SEARCH_TOOL_NAME,
+        WEB_SEARCH_TOOL_NAME,
+        OPEN_URL_TOOL_NAME,
+        WEB_FETCH_TOOL_NAME,
+        FILE_READER_TOOL_NAME,
+        POSTGRES_TOOL_NAME,
+        EXEC_COMMAND_TOOL_NAME,
+        BASH_TOOL_NAME,
+        WRITE_STDIN_TOOL_NAME,
+        SPAWN_AGENT_TOOL_NAME,
+        AGENT_TOOL_NAME,
+        SEND_MESSAGE_TOOL_NAME,
+        LIST_AGENTS_TOOL_NAME,
+        INTERRUPT_AGENT_TOOL_NAME,
+        SKILLS_LIST_TOOL_NAME,
+        SKILLS_READ_TOOL_NAME,
+        SKILL_TOOL_NAME,
+        LOAD_SKILL_TOOL_NAME,
+    }
+)
 
 FILE_READER_MAX_CHARS = 16000
 

@@ -1,4 +1,9 @@
-import { type Browser, type Page, expect, test } from "@playwright/test";
+import {
+  type Browser,
+  type Page,
+  expect,
+  test,
+} from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import {
   createSkill,

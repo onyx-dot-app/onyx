@@ -66,8 +66,8 @@ test.each([
   ["/craft/v1/apps/manage", "/admin/integrations"],
   ["/craft/v1/plugins", "/app/customize/integrations"],
   ["/craft/v1/skills", "/app/customize/skills"],
-  ["/craft/v1/tasks", "/app/scheduled-tasks"],
-  ["/craft/v1/tasks/new", "/app/scheduled-tasks/new"],
+  ["/craft/v1/tasks", "/app/automations"],
+  ["/craft/v1/tasks/new", "/app/automations/new"],
   ["/admin/craft/apps", "/admin/integrations"],
   ["/admin/craft/access", "/admin/chat-preferences"],
   ["/admin/craft/preferences", "/admin/chat-preferences"],
@@ -83,15 +83,21 @@ test.each([
 test.each([
   [
     "/craft/v1/tasks/7f1c",
-    "/app/scheduled-tasks/:taskId",
-    "app/scheduled-tasks/[taskId]",
+    "/app/automations/:taskId",
+    "app/automations/[taskId]",
   ],
   [
     "/craft/v1/tasks/7f1c/edit",
-    "/app/scheduled-tasks/:taskId/edit",
-    "app/scheduled-tasks/[taskId]/edit",
+    "/app/automations/:taskId/edit",
+    "app/automations/[taskId]/edit",
   ],
-])("old Craft task URL %s keeps the task id", async (from, to, page) => {
+  ["/app/scheduled-tasks", "/app/automations/:path*", "app/automations"],
+  [
+    "/app/scheduled-tasks/7f1c/edit",
+    "/app/automations/:path*",
+    "app/automations/[taskId]/edit",
+  ],
+])("old task URL %s keeps the task id", async (from, to, page) => {
   const redirect = firstRedirect(await (await loadConfig()).redirects(), from);
 
   expect(redirect?.destination).toBe(to);

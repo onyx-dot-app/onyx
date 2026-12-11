@@ -5675,10 +5675,10 @@
       ]
     },
     {
-      "page": "overview/core_features/scheduled_tasks.mdx",
+      "page": "overview/core_features/automations.mdx",
       "tab": "Overview",
       "in_nav": true,
-      "title": "Scheduled Tasks",
+      "title": "Automations",
       "words": 2118,
       "last_commit": "2026-12-01",
       "components": [

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import {
   GoogleConnectorSetupPage,
   SERVICE_ACCOUNT_KEY,
