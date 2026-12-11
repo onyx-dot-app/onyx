@@ -61,6 +61,7 @@ from onyx.db.integration_access import (
     UserIntegrationState,
     group_limited_integration_ids,
     load_integration_group_settings,
+    load_integration_group_summaries,
     load_integration_shares,
     load_user_integration_states,
     set_integration_preferences__no_commit,
@@ -84,6 +85,7 @@ from onyx.db.models import (
 )
 from onyx.db.plugin_access import policy_rank
 from onyx.db.scheduled_task import record_removed_task_integration__no_commit
+from onyx.db.scoped_permissions import fetch_managed_group_ids
 from onyx.db.users import fetch_users_by_ids
 from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -173,6 +175,7 @@ from onyx.server.features.integrations.models import (
     IntegrationCreate,
     IntegrationGroupSettingView,
     IntegrationGroupShare,
+    IntegrationGroupSummary,
     IntegrationShape,
     IntegrationUpdate,
     McpServerConfigInput,
@@ -1865,8 +1868,13 @@ def _admin_views(
         integration_statuses(integrations, user, db_session),
         db_session,
     )
-    action_counts = count_actions(
-        [integration.id for integration in integrations], db_session
+    integration_ids = [integration.id for integration in integrations]
+    action_counts = count_actions(integration_ids, db_session)
+    group_rows = load_integration_group_summaries(integration_ids, db_session)
+    managed_group_ids = (
+        fetch_managed_group_ids(user, db_session)
+        if has_permission(user, Permission.MANAGE_ACTIONS) is PermissionAuthority.SCOPED
+        else set()
     )
     views: list[AdminIntegration] = []
     for integration in integrations:
@@ -1874,6 +1882,15 @@ def _admin_views(
         needs_setup = org_status.state is ConnectionState.NOT_SET_UP
         shape, preset_id = shapes[integration.id]
         can_manage = manages_integration(user, integration)
+        summaries = [
+            IntegrationGroupSummary(
+                group_id=row.group_id,
+                group_name=row.group_name,
+                installation_policy=row.installation_policy,
+            )
+            for row in group_rows.get(integration.id, ())
+            if can_manage or row.group_id in managed_group_ids
+        ]
         views.append(
             AdminIntegration(
                 id=integration.id,
@@ -1901,6 +1918,7 @@ def _admin_views(
                     preset_id is not None
                     and _is_onyx_managed(_preset_or_400(preset_id))
                 ),
+                group_summaries=summaries,
             )
         )
     return views

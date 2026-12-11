@@ -52,7 +52,9 @@ Group or user restriction needs EE.
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart` and shows "not available"
   for a catalog app that is already added. The admin integration
   page (`sections/integrations/IntegrationDetailPage.tsx`) is a subpage that
-  `sections/integrations/IntegrationsPage.tsx` renders in place of the list;
+  `sections/integrations/IntegrationsPage.tsx` renders in place of the list
+  (with the shared `sections/skills/GroupFilter.tsx` filtering by
+  `group_summaries` alongside the type filter);
   `web/src/app/admin/integrations/layout.tsx` keeps that page mounted. Only a
   global action manager sees "For the organization" (under Advanced); everyone
   else adds "For me".
@@ -61,10 +63,12 @@ Group or user restriction needs EE.
   manager changes it through `PUT /admin/integrations/{id}/installation-policy`.
   Not available keeps the integration private: its owner and its shares use it.
   A plugin holds skills only. The detail page header's Share opens
-  `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the people
-  shares of a private integration, and for a global action manager the
-  install setting and Group Access (`SkillGroupAccess`, through
-  `PUT /admin/integrations/{id}/group-settings`). Save stores the shares, then the
+  `sections/plugins/ShareIntegrationModal.tsx` with `organization`: it matches
+  `ShareSkillModal` with the unified people/group picker (`AddPeoplePicker`),
+  `ShareAccessRow` entries with inline `SharePermissionMenu` controls for both
+  user/group shares and per-group install settings (through
+  `PUT /admin/integrations/{id}/group-settings`), and the general-access
+  install setting. Save stores the shares, then the
   install setting and the group settings in one `group-settings` request (its `installation_policy`), so the
   server checks both against the stored settings; Overview shows them as facts. The member list shows an integration with a group setting as No
   access to a user outside those groups, below the usable ones; a private

@@ -315,6 +315,51 @@ class IntegrationGroupSetting(BaseModel):
     installation_policy: PluginInstallationPolicy
 
 
+class IntegrationGroupSummaryRow(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    group_id: int
+    group_name: str
+    installation_policy: PluginInstallationPolicy | None
+
+
+def load_integration_group_summaries(
+    integration_ids: Collection[int], db_session: Session
+) -> dict[int, list[IntegrationGroupSummaryRow]]:
+    """Every group with a share or an install setting for each integration."""
+    ids = list(set(integration_ids))
+    if not ids:
+        return {}
+    by_integration: dict[int, list[IntegrationGroupSummaryRow]] = {
+        integration_id: [] for integration_id in ids
+    }
+    for integration_id, group_id, name, policy in db_session.execute(
+        select(
+            Integration__UserGroup.integration_id,
+            Integration__UserGroup.user_group_id,
+            UserGroup.name,
+            Integration__UserGroup.installation_policy,
+        )
+        .join(UserGroup, UserGroup.id == Integration__UserGroup.user_group_id)
+        .where(
+            Integration__UserGroup.integration_id.in_(ids),
+            or_(
+                Integration__UserGroup.permission.is_not(None),
+                Integration__UserGroup.installation_policy.is_not(None),
+            ),
+        )
+        .order_by(UserGroup.name, UserGroup.id)
+    ):
+        by_integration[integration_id].append(
+            IntegrationGroupSummaryRow(
+                group_id=group_id,
+                group_name=name,
+                installation_policy=policy,
+            )
+        )
+    return by_integration
+
+
 def load_integration_group_settings(
     integration_id: int, db_session: Session
 ) -> list[IntegrationGroupSetting]:
