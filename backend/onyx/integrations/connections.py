@@ -62,6 +62,7 @@ from onyx.external_apps.providers.base import (
 )
 from onyx.external_apps.providers.registry import get_provider_for_app
 from onyx.integrations.connection_models import (
+    ONYX_LOGIN_UNAVAILABLE_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionProblem,
@@ -492,8 +493,7 @@ def _resolve_onyx_login(
     account = _live_login_account(user)
     if account is None:
         return ConnectionProblem(
-            code=ConnectionState.NOT_CONNECTED,
-            reason=f"Sign in to Onyx with single sign-on to use {integration.name}.",
+            code=ConnectionState.NOT_CONNECTED, reason=ONYX_LOGIN_UNAVAILABLE_REASON
         )
     current: OAuthAccount | None
     if refresh:
@@ -504,8 +504,7 @@ def _resolve_onyx_login(
         current = account
     if current is None:
         return ConnectionProblem(
-            code=ConnectionState.NEEDS_RECONNECT,
-            reason=f"Sign in to Onyx again to use {integration.name}.",
+            code=ConnectionState.NEEDS_RECONNECT, reason=ONYX_LOGIN_UNAVAILABLE_REASON
         )
     return ResolvedConnection(
         integration_id=integration.id,

@@ -409,6 +409,23 @@ def test_rename_keeps_the_product_names(db_session: Session, admin: User) -> Non
     assert list_mcp_servers(integration.id, db_session)[0].name == "Gmail"
 
 
+def test_a_member_row_names_only_the_products_that_are_on(
+    db_session: Session, admin: User
+) -> None:
+    integration = _create(db_session, admin, None)
+    _set_products(
+        db_session, admin, integration, CatalogProductInput(key="drive", enabled=False)
+    )
+
+    products = member_view(admin, integration, db_session).products
+
+    assert [(p.key, p.name) for p in products] == [
+        (product.key, product.name)
+        for product in integration_catalog.CATALOG[GOOGLE].products
+        if product.key != "drive"
+    ]
+
+
 def test_a_catalog_product_has_no_server_until_it_comes_on(
     db_session: Session, admin: User
 ) -> None:

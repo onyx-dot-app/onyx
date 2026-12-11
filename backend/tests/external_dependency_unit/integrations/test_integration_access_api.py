@@ -26,7 +26,10 @@ from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.integration_connection import delete_connection__no_commit, get_connection
 from onyx.db.models import Integration, Persona, User, User__UserGroup, UserGroup
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.connection_models import ConnectionState
+from onyx.integrations.connection_models import (
+    ONYX_LOGIN_UNAVAILABLE_REASON,
+    ConnectionState,
+)
 from onyx.integrations.models import ActionSettings, LinkValue
 from onyx.integrations.policy import agent_link_settings_by_integration
 from onyx.integrations.service import save_connection_fields__no_commit
@@ -1136,15 +1139,17 @@ def test_a_required_integration_keeps_its_organization_connection(
     with pytest.raises(OnyxError, match="Lower its install setting"):
         admin_api.delete_organization_connection(integration_id, admin, db_session)
     db_session.rollback()
-    assert not admin_api.get_integration_admin(
-        integration_id, admin, db_session
-    ).needs_setup
+    assert (
+        admin_api.get_integration_admin(integration_id, admin, db_session).setup_reason
+        is None
+    )
 
     put(IntegrationAvailability.AVAILABLE, None)
     admin_api.delete_organization_connection(integration_id, admin, db_session)
-    assert admin_api.get_integration_admin(
-        integration_id, admin, db_session
-    ).needs_setup
+    assert (
+        admin_api.get_integration_admin(integration_id, admin, db_session).setup_reason
+        is not None
+    )
 
 
 def test_a_sign_in_keeps_the_integration_on_under_a_lower_setting(
@@ -1216,9 +1221,10 @@ def test_a_required_integration_that_lost_its_setup_takes_a_lower_setting(
     )
     _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
     _lose_organization_connection(integration_id, db_session)
-    assert admin_api.get_integration_admin(
-        integration_id, admin, db_session
-    ).needs_setup
+    assert (
+        admin_api.get_integration_admin(integration_id, admin, db_session).setup_reason
+        is not None
+    )
 
     _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
 
@@ -1271,3 +1277,31 @@ def test_a_required_integration_that_needs_setup_is_not_created(
     assert _installation_policy(db_session, integration_id) is (
         PluginInstallationPolicy.REQUIRED
     )
+
+
+def test_an_onyx_login_integration_with_no_login_token_says_how_to_fix_it(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    detail = admin_api.create_integration(
+        IntegrationCreate(
+            name=f"login-{uuid4().hex[:8]}",
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.ONYX_LOGIN,
+            header_template={"Authorization": "Bearer {access_token}"},
+            config=OpenApiConfigInput(openapi_document=json.dumps(OPENAPI_SPEC)),
+        ),
+        admin,
+        db_session,
+    )
+    created.append(detail.id)
+
+    access = _member_access(member, detail.id, db_session)
+
+    assert access is not None
+    assert (access.state, access.reason, access.message) == (
+        MemberIntegrationState.NOT_CONNECTED,
+        IntegrationStateReason.ONYX_LOGIN_UNAVAILABLE,
+        ONYX_LOGIN_UNAVAILABLE_REASON,
+    )
+    with pytest.raises(OnyxError, match="single sign-on"):
+        _set_enabled(member, detail.id, True, db_session)

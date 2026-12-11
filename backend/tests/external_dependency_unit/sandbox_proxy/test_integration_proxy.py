@@ -602,7 +602,7 @@ def test_the_task_catalog_leaves_out_an_action_key_that_the_integration_lost(
     db_session: Session, created: list[int], user: User
 ) -> None:
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     task = _task(
         db_session, user, {mcp.id: {"actions": {"update": "allow", "removed": "allow"}}}
     )

@@ -105,6 +105,7 @@ from onyx.integrations.actions import (
 )
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
+    ONYX_LOGIN_UNAVAILABLE_REASON,
     SCOPE_INSUFFICIENT_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_REJECTED_REASON,
@@ -210,6 +211,7 @@ from onyx.server.features.integrations.models import (
     MemberIntegration,
     MemberIntegrationDetail,
     MemberIntegrationState,
+    MemberProductView,
     OAuthClientInput,
     OAuthClientView,
     OpenApiConfigInput,
@@ -1975,6 +1977,13 @@ def member_state(
     problem = _setup_problem(integration, status)
     if problem is not None:
         return MemberIntegrationState.NOT_AVAILABLE, problem, None
+    # Connect cannot fix it, so it shows before the user's choice.
+    if status.reason == ONYX_LOGIN_UNAVAILABLE_REASON:
+        return (
+            MemberIntegrationState.NOT_CONNECTED,
+            IntegrationStateReason.ONYX_LOGIN_UNAVAILABLE,
+            status.reason,
+        )
     if not state.turned_on:
         return (
             MemberIntegrationState.NOT_CONNECTED,
@@ -2859,6 +2868,7 @@ def _member_views(
         shape, preset_id = shapes[integration.id]
         app = external_apps.get(integration.id)
         servers = mcp_servers.get(integration.id, [])
+        entry = catalog_entry_of(integration)
         views.append(
             MemberIntegration(
                 id=integration.id,
@@ -2882,6 +2892,20 @@ def _member_views(
                     else None
                 ),
                 catalog_key=integration.catalog_key,
+                products=[
+                    MemberProductView(
+                        key=server.product_key,
+                        name=(
+                            product.name
+                            if entry is not None
+                            and (product := entry.product(server.product_key))
+                            is not None
+                            else server.name
+                        ),
+                    )
+                    for server in servers
+                    if server.enabled and server.product_key is not None
+                ],
                 extra_server_urls=list(integration.extra_server_urls),
                 mcp_server_urls=[
                     server.server_url for server in servers if server.enabled

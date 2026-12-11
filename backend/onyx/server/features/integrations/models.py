@@ -53,6 +53,9 @@ class IntegrationStateReason(str, Enum):
     SIGN_IN_REVOKED = "sign_in_revoked"
     SIGN_IN_SETTINGS_CHANGED = "sign_in_settings_changed"
     NEEDS_MORE_ACCESS = "needs_more_access"
+    # An Onyx login integration has no token that works: the user signs in to
+    # Onyx with single sign-on to fix it.
+    ONYX_LOGIN_UNAVAILABLE = "onyx_login_unavailable"
     # The admin's setup_reason, and a product that is not allowed: Onyx's own client
     # cannot serve the product.
     NEEDS_OWN_CLIENT = "needs_own_client"
@@ -136,6 +139,13 @@ class MemberAction(IntegrationActionView):
     user_policy: EffectivePolicy | None
 
 
+class MemberProductView(BaseModel):
+    """A product of a catalog integration that is on."""
+
+    key: str
+    name: str
+
+
 class MemberIntegration(BaseModel):
     id: int
     kind: IntegrationKind
@@ -158,6 +168,9 @@ class MemberIntegration(BaseModel):
     # The key of the catalog entry that the integration was set up from. None
     # for an integration that is not from the Onyx catalog.
     catalog_key: str | None
+    # The products of a catalog integration that are on. Empty for an
+    # integration that is not from the Onyx catalog.
+    products: list[MemberProductView] = []
     # For matching plugin servers on the server only; members never see it.
     extra_server_urls: list[str] = Field(default=[], exclude=True)
     mcp_server_urls: list[str] = Field(default=[], exclude=True)
