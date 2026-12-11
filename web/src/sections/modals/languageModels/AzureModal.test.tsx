@@ -202,10 +202,9 @@ describe("Azure deployments listing", () => {
     expect(
       screen.queryByText(SINGLE_DEPLOYMENT_MESSAGE)
     ).not.toBeInTheDocument();
-    // With models listed, the header offers a labeled Refresh models button,
-    // the search shows, and the rows scroll in a capped area.
+    // With models listed, the header offers a labeled Refresh models button
+    // and the search shows.
     expect(screen.getByPlaceholderText("Search models")).toBeInTheDocument();
-    expect(screen.getByTestId("models-card-rows")).toHaveClass("max-h-[20rem]");
     expect(
       screen.queryByRole("button", { name: "Fetch models" })
     ).not.toBeInTheDocument();

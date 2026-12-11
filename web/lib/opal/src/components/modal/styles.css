@@ -161,7 +161,6 @@
 }
 .opal-modal-body-scroll {
   @apply flex-auto min-h-0;
-  scrollbar-gutter: stable both-edges;
 }
 /* Let edge-to-edge content use the available width of a viewport card. */
 .opal-modal-positioner[data-width="viewport"] .opal-modal-body-scroll {
