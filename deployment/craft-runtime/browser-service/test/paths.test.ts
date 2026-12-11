@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { test } from "node:test";
 import { copyChatFiles, reserveUniqueFile } from "../src/paths.ts";
+import { afterNextCall } from "./helpers.ts";
 
 const CHAT = "5f0e3c1a-8b2d-4e6f-9a1b-2c3d4e5f6a7b";
 
@@ -23,6 +24,18 @@ test("a download is not written where a link put the folder after the check", as
 
   await assert.rejects(reserveUniqueFile(link, "Cookies", await NodeFSP.realpath(downloads)), /moved/);
   assert.deepEqual(await NodeFSP.readdir(elsewhere), []);
+
+  // After the file is resolved, the chat swaps its folder for a link to the profile.
+  await NodeFSP.writeFile(NodePath.join(elsewhere, "Cookies"), "secret");
+  const decoy = NodePath.join(root, CHAT, "decoy");
+  await NodeFSP.mkdir(decoy);
+  const expected = await NodeFSP.realpath(downloads);
+  afterNextCall("realpath", async () => {
+    await NodeFSP.rename(decoy, `${decoy}-moved`);
+    await NodeFSP.symlink(elsewhere, decoy);
+  });
+  await assert.rejects(reserveUniqueFile(decoy, "Cookies", expected), /moved/);
+  assert.equal(await NodeFSP.readFile(NodePath.join(elsewhere, "Cookies"), "utf8"), "secret");
 
   const reserved = await reserveUniqueFile(downloads, "report.txt", await NodeFSP.realpath(downloads));
   await reserved.handle.close();
@@ -71,6 +84,11 @@ test("copies that run at the same time share the tab's budget, and a refused cop
   ]);
   assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
   assert.equal((await NodeFSP.readdir(copies)).length, 1);
+
+  // Another upload's rollback deletes its copy while this copy counts the folder.
+  const [doomed] = await NodeFSP.readdir(copies);
+  afterNextCall("readdir", () => NodeFSP.rm(NodePath.join(copies, doomed ?? ""), { recursive: true }));
+  assert.equal((await copyChatFiles(root, CHAT, ["b.bin"], copies, budget)).length, 1);
 });
 
 test("a file that the browser cannot read gets a way to fix it", { skip: process.getuid?.() === 0 }, async () => {

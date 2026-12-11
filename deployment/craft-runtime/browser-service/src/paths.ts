@@ -101,7 +101,15 @@ const copyChatFilesNow = async (
   const realBase = await NodeFSP.realpath(chatDir(root, chat));
   let used = 0;
   for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true, recursive: true }))
-    if (entry.isFile()) used += (await NodeFSP.stat(NodePath.join(entry.parentPath, entry.name))).size;
+    if (entry.isFile())
+      // The rollback of another upload to this tab can delete its copies meanwhile.
+      used += await NodeFSP.stat(NodePath.join(entry.parentPath, entry.name)).then(
+        (stat) => stat.size,
+        (error: unknown) => {
+          if (isMissing(error)) return 0;
+          throw error;
+        },
+      );
   const copies: Array<string> = [];
   try {
     for (const relative of relatives) {
@@ -183,6 +191,22 @@ export const removeCopies = (copies: ReadonlyArray<string>) =>
   );
 
 /**
+ * Deletes the file open as `handle` from the folder that `real` names. The chat can put a link
+ * where that folder was, so the name is removed through the opened folder, and only if it is still
+ * this file.
+ */
+const removeOwnFile = async (handle: NodeFSP.FileHandle, real: string) => {
+  const folder = await NodeFSP.open(NodePath.dirname(real), NodeFS.constants.O_RDONLY | NodeFS.constants.O_DIRECTORY);
+  try {
+    const anchored = `/proc/self/fd/${folder.fd}/${NodePath.basename(real)}`;
+    const [mine, found] = await Promise.all([handle.stat(), NodeFSP.lstat(anchored)]);
+    if (found.dev === mine.dev && found.ino === mine.ino) await NodeFSP.unlink(anchored);
+  } finally {
+    await folder.close();
+  }
+};
+
+/**
  * Creates an empty file with a name not yet used in dir, opened for writing. `expectedDir` is where
  * the file must really be: a chat can put a link where `dir` was after the caller checked it.
  */
@@ -209,8 +233,8 @@ export const reserveUniqueFile = async (
       throw error;
     });
     if (NodePath.dirname(real) !== expectedDir) {
+      await removeOwnFile(handle, real).catch(() => {});
       await handle.close().catch(() => {});
-      await NodeFSP.rm(real, { force: true }).catch(() => {});
       throw new Error("The downloads folder moved while the file was saved.");
     }
     return { name: candidate, handle };
