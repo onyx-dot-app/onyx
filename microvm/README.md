@@ -135,12 +135,12 @@ a URL (`internal/server/saves.go`, `internal/transfer`).
   (`CAPACITY_DISK`). A larger archive fails with `CAPTURE_TOO_LARGE`. The response has the size and the
   SHA-256 that `presign_upload` needs. A spool that is not uploaded is deleted after `--capture-ttl`
   (default 15 min); the agent also deletes all spools at start.
-- Encryption: the api_server sends a new random 32-byte `data_key` with each `CaptureSession`, and the
+- Encryption: a caller can send a new random 32-byte `data_key` with each `CaptureSession`, and the
   same key with `RestoreSession`. The agent encrypts the daemon's stream before it writes the spool, so
   the spool and the object are ciphertext. `size_bytes` and `sha256` are of the ciphertext (the
   presigned PUT pins them); `plain_size_bytes` and `plain_sha256` are of the archive, which the daemon
   checks on restore. The agent does not keep or log the key. An empty key turns encryption off (for
-  archives saved before encryption). Format (`internal/archivecrypt`): a 12-byte header (`OXSA`,
+  archives saved before encryption, and for a caller that sends no key). Format (`internal/archivecrypt`): a 12-byte header (`OXSA`,
   version 1, a random 7-byte nonce prefix), then AES-256-GCM chunks of 64 KiB plaintext with a 16-byte
   tag each. The last chunk holds 0 to 64 KiB (0 only for an empty archive) and is always there. The nonce of chunk `i` is the
   prefix, `i` as a big-endian uint32 and 1 for the last chunk (0 for the others); the header is the
