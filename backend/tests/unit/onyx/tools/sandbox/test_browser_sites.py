@@ -18,6 +18,21 @@ def test_an_origin_drops_the_default_port() -> None:
     assert normalize_origin("ftp://files.example") is None
 
 
+def test_a_bare_host_takes_the_scheme_that_the_browser_opens() -> None:
+    # As the browser service's normalizeUrl: a loopback host is http, and
+    # any other host is https.
+    assert normalize_origin("localhost:3000") == "http://localhost:3000"
+    assert normalize_origin("127.0.0.1:8080/x") == "http://127.0.0.1:8080"
+    assert normalize_origin("[::1]:3000") == "http://[::1]:3000"
+    assert normalize_origin("0.0.0.0") == "http://0.0.0.0"
+    assert normalize_origin("LocalHost") == "http://localhost"
+    assert normalize_origin("example.com:8443") == "https://example.com:8443"
+    assert normalize_origin("localhost.example.com") == (
+        "https://localhost.example.com"
+    )
+    assert normalize_origin("mail.example/inbox") == "https://mail.example"
+
+
 def test_the_target_origin_reads_a_tab_only_when_the_call_acts_on_one() -> None:
     asked: list[str | None] = []
 

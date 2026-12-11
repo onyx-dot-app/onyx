@@ -4,6 +4,7 @@ site; each keeps its own approvals, with its own action prefix."""
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -19,6 +20,15 @@ ONCE_SECONDS = 8 * 3600
 # The site that an approval check saw for a call that acts on no site.
 NO_SITE = "-"
 
+# The rules of the browser service's normalizeUrl (browser-service/src/paths.ts),
+# so that the site a card names is the site that the browser opens.
+_LOOPBACK = re.compile(
+    r"^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)(?:[:/?#]|$)",
+    re.IGNORECASE | re.ASCII,
+)
+_BARE_HOST_PORT = re.compile(r"^[^\s:/?#]+:\d+(?:[/?#]|$)", re.ASCII)
+_SCHEME = re.compile(r"^[a-z][a-z\d+.-]*:", re.IGNORECASE | re.ASCII)
+
 
 def session_origins(tenant_id: str, chat_session_id: UUID, prefix: str) -> set[str]:
     """The sites that "Approve for this chat" allowed in the chat, for the
@@ -32,10 +42,11 @@ def session_origins(tenant_id: str, chat_session_id: UUID, prefix: str) -> set[s
 
 def normalize_origin(url: str) -> str | None:
     """`scheme://host[:port]` of a URL, lowercase, without the scheme's
-    default port; a bare host is https. None for other schemes and non-URLs."""
+    default port. A bare host is https, or http when it is a loopback host.
+    None for other schemes and non-URLs."""
     text = url.strip()
-    if "://" not in text:
-        text = f"https://{text}"
+    if _BARE_HOST_PORT.match(text) or not _SCHEME.match(text):
+        text = f"{'http' if _LOOPBACK.match(text) else 'https'}://{text}"
     try:
         parts = urlsplit(text)
         port = parts.port
