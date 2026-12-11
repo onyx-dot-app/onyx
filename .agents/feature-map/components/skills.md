@@ -1113,7 +1113,17 @@ the app from the same rule
     all its hooks, as in Claude Code), narrowed by the admin
     `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
     Installed by default, OFF; set on the admin skills page's
-    `SkillPublishingCard`). Under OPEN publishing,
+    `SkillPublishingCard`). Under ALL, a share recipient who is not the
+    author runs the hooks of a plugin that is not Required or Installed by
+    default only at `user_plugin_preference.enabled_version_id`, which
+    `set_plugin_preferences__no_commit` writes on each turn-on as the
+    version the user runs then (`version_user_runs`: the published version
+    for a user without a share), so a later share does not admit a draft's
+    hooks (`UserPluginState.runs_current_hooks`). Skills still follow
+    `current_version_id`. When the versions differ, `SkillResponse.hooks_paused`
+    marks each supported hook Paused in the Hooks tab (unsupported hooks
+    stay Skipped), with a notice when at least one hook is supported, from
+    the list entry while the detail loads. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each

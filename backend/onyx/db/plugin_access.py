@@ -98,6 +98,11 @@ _POLICY_RANK: dict[PluginInstallationPolicy, int] = {
 }
 
 
+ORG_INSTALLED_POLICIES = frozenset(
+    {PluginInstallationPolicy.REQUIRED, PluginInstallationPolicy.DEFAULT}
+)
+
+
 def policy_rank(policy: PluginInstallationPolicy) -> int:
     return _POLICY_RANK[policy]
 
@@ -433,6 +438,8 @@ class UserPluginState(BaseModel):
     installation_policy: PluginInstallationPolicy
     published: bool
     is_author: bool
+    # A plugin__user row or a group share with a permission.
+    shared: bool
     version_id: UUID
     bundle_file_id: str | None
     version_is_valid: bool | None
@@ -453,7 +460,19 @@ class UserPluginState(BaseModel):
     usage: SkillUsage | None
     turned_on: bool
     enabled_at: datetime | None
+    enabled_version_id: UUID | None
     shared_at: datetime
+
+    @property
+    def runs_current_hooks(self) -> bool:
+        """A share recipient runs hooks only of the version that they turned
+        on, so a new upload runs no commands before they turn it on again."""
+        return (
+            self.is_author
+            or not self.shared
+            or self.installation_policy in ORG_INSTALLED_POLICIES
+            or self.enabled_version_id == self.version_id
+        )
 
     @property
     def keep_key(self) -> tuple[KeepGroup, float, UUID]:
@@ -628,6 +647,7 @@ def _user_plugin_pairs(
             g.c.created_at,
             g.c.published,
             g.c.is_author,
+            g.c.shared,
             with_share_floor(g.c.setting_rank, granted).label("rank"),
             _version_for(
                 granted, g.c.current_version_id, g.c.published_version_id
@@ -690,6 +710,7 @@ def load_user_plugin_states(
             pairs.c.rank,
             pairs.c.published,
             pairs.c.is_author,
+            pairs.c.shared,
             pairs.c.version_id,
             PluginVersion.bundle_file_id,
             PluginVersion.is_valid,
@@ -705,6 +726,7 @@ def load_user_plugin_states(
             PluginVersion.file_count,
             UserPluginPreference.enabled.label("choice"),
             UserPluginPreference.enabled_at,
+            UserPluginPreference.enabled_version_id,
             _shared_at(pairs).label("shared_at"),
         )
         .join(PluginVersion, PluginVersion.id == pairs.c.version_id)
@@ -734,6 +756,7 @@ def load_user_plugin_states(
                 installation_policy=POLICY_OF_RANK[row.rank],
                 published=bool(row.published),
                 is_author=bool(row.is_author),
+                shared=bool(row.shared),
                 version_id=row.version_id,
                 bundle_file_id=row.bundle_file_id,
                 version_is_valid=row.is_valid,
@@ -755,6 +778,7 @@ def load_user_plugin_states(
                 ),
                 turned_on=row.choice is True,
                 enabled_at=row.enabled_at,
+                enabled_version_id=row.enabled_version_id,
                 shared_at=row.shared_at,
             )
         )

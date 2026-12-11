@@ -55,6 +55,7 @@ from onyx.db.enums import (
     AccountType,
     MarketplaceKind,
     Permission,
+    PluginHooksPolicy,
     PluginInstallationPolicy,
     PluginReviewStatus,
     SkillSharePermission,
@@ -192,6 +193,7 @@ class SkillUserState(BaseModel):
     enabled: bool
     can_toggle: bool
     required: bool = False
+    hooks_paused: bool = False
 
 
 def is_published(plugin: Plugin, db_session: Session) -> bool:
@@ -926,15 +928,21 @@ def skill_user_states(
             or built_in_skill_id in selection.built_in_app_skills,
             can_toggle=False,
         )
+    hooks_run = load_settings().plugin_hooks == PluginHooksPolicy.ALL
     for skill_id in requested_ids - states.keys():
         state = selection.states.get(skill_id)
+        enabled = selection.enabled(skill_id)
         states[skill_id] = SkillUserState(
-            enabled=selection.enabled(skill_id),
+            enabled=enabled,
             can_toggle=state is not None
             and state.version_is_valid is not False
             and state.installation_policy != PluginInstallationPolicy.REQUIRED,
             required=state is not None
             and state.installation_policy == PluginInstallationPolicy.REQUIRED,
+            hooks_paused=hooks_run
+            and enabled
+            and state is not None
+            and not state.runs_current_hooks,
         )
     return states
 

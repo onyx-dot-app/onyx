@@ -74,6 +74,8 @@ export interface Skill {
   /** The setting for the current user is REQUIRED, from the company setting
    * or one of their groups. */
   required_for_user: boolean;
+  /** On, but the hooks of a newer version wait until the user turns it on again. */
+  hooks_paused: boolean;
   author_user_id: string | null;
   author_email: string | null;
   owner: {

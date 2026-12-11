@@ -792,3 +792,64 @@ describe("a plugin deleted in another tab", () => {
     expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
   });
 });
+
+test("the paused hooks notice shows from the list and leaves on Uninstall", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins/${PLUGIN_ID}?tab=hooks`
+  );
+  const notice = messages.plugins.hooks.pausedNotice;
+  let enabled = true;
+  const current = (command: string) =>
+    customFixture({
+      id: PLUGIN_ID,
+      name: "review-kit",
+      kind: "plugin",
+      enabled,
+      hooks_paused: enabled,
+      plugin: {
+        manifest: null,
+        skills: [],
+        needs: [],
+        hooks: [
+          {
+            event: "PreToolUse",
+            matcher: null,
+            type: "command",
+            command,
+            arguments: null,
+            timeout_seconds: null,
+            block_on_failure: false,
+            unsupported_reason: null,
+            supported: true,
+          },
+        ],
+      },
+    });
+  let loadDetail = () => {};
+  mockFetch({
+    "/api/plugins": () => ({ builtins: [], customs: [current("list")] }),
+    [`/api/plugins/${PLUGIN_ID}`]: () =>
+      new Promise((resolve) => {
+        loadDetail = () => resolve(current("detail"));
+      }),
+    [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: () => {
+      enabled = false;
+      return current("detail");
+    },
+  });
+  const user = setupUser();
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  expect(await screen.findByText(notice)).toBeInTheDocument();
+  expect(screen.getByText("Paused")).toBeInTheDocument();
+  loadDetail();
+  expect(await screen.findByText("detail")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Uninstall" }));
+
+  await waitFor(() =>
+    expect(screen.queryByText(notice)).not.toBeInTheDocument()
+  );
+  expect(screen.queryByText("Paused")).not.toBeInTheDocument();
+});
