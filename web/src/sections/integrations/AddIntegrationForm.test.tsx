@@ -1497,8 +1497,6 @@ describe("Use existing", () => {
         makeMemberIntegration({
           id: 16,
           name: "GitHub",
-          shape: "preset",
-          preset_id: "GITHUB",
           server_url: null,
           access: makeAccess({ can_manage: true, ...access }),
         }),

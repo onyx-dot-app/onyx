@@ -14,7 +14,6 @@ export function makeIntegration(
     shape: "mcp_server",
     name: "Linear",
     description: "Manage issues",
-    preset_id: null,
     auth_mode: "individual",
     auth_method: "oauth2",
     access: makeAccess({ can_manage: true }),
@@ -77,7 +76,6 @@ export function makeAction(
     default_policy: "allow",
     admin_policy: null,
     effective_admin_policy: "allow",
-    always_asks: false,
     argument_names: [],
     ...overrides,
   };

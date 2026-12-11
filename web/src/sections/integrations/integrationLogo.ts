@@ -43,7 +43,6 @@ import {
 } from "@opal/logos";
 import { tintedIcon } from "@opal/components";
 import type { IconFunctionComponent } from "@opal/types";
-import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import type { IntegrationShape, CatalogEntry } from "@/lib/integrations/types";
 import { stableTint } from "@/sections/customize/skillIcon";
 import { INTEGRATION_SHAPE_ICONS } from "@/sections/integrations/integrationLabels";
@@ -137,9 +136,7 @@ const BRANDS: readonly Brand[] = [
 interface LogoSource {
   name: string;
   shape: IntegrationShape;
-  preset_id: string | null;
   server_url?: string | null;
-  service_urls?: readonly string[];
 }
 
 /** The brand icon of a server host, then of a brand word in the name. */
@@ -167,13 +164,8 @@ function brandIcon(
 export function integrationLogo(
   integration: LogoSource
 ): IconFunctionComponent {
-  const preset = appType(integration.preset_id);
-  if (preset !== "CUSTOM") return getAppTypeLogo(preset);
   return (
-    brandIcon(integration.name, [
-      integration.server_url,
-      ...(integration.service_urls ?? []),
-    ]) ??
+    brandIcon(integration.name, [integration.server_url]) ??
     tintedIcon(
       INTEGRATION_SHAPE_ICONS[integration.shape],
       stableTint(integration.name)

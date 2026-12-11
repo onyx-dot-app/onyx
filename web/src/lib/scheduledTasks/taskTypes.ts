@@ -1,4 +1,3 @@
-import type { ExternalAppType } from "@/lib/integrations/registry";
 import type {
   ConnectionState,
   IntegrationKind,
@@ -193,7 +192,6 @@ export interface TaskIntegrationView {
   id: number;
   name: string;
   kind: IntegrationKind;
-  app_type: ExternalAppType | null;
   status: {
     state: ConnectionState;
     reason: string | null;

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { BadgeProps } from "@opal/components";
-import { SvgBlocks, SvgCodeFile, SvgServer } from "@opal/icons";
+import { SvgCodeFile, SvgServer } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import {
   INTEGRATION_STATE_REASONS,
@@ -22,8 +22,6 @@ export const INTEGRATION_SHAPE_ICONS: Record<
   mcp_server: SvgServer,
   openapi: SvgCodeFile,
   graphql: SvgCodeFile,
-  preset: SvgBlocks,
-  custom: SvgBlocks,
 };
 
 // The reasons that only someone who can set the integration up fixes. A

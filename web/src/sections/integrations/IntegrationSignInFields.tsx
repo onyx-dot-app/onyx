@@ -67,16 +67,12 @@ export function SignInModeField({
   draft,
   onChange,
   methods: allMethods,
-  shape,
   disabled,
   requiresSignIn = false,
 }: IntegrationSignInFieldsProps) {
   const methods = useAllowedMethods(allMethods, draft.authMethod);
-  // A preset with a sign-in method cannot call its API with no sign-in.
-  const allowsNone =
-    !requiresSignIn && (shape !== "preset" || allMethods.length === 0);
   const authModes = AUTH_MODES.filter((mode) =>
-    mode === "none" ? allowsNone : methodsForMode(methods, mode).length > 0
+    mode === "none" ? !requiresSignIn : methodsForMode(methods, mode).length > 0
   );
   const t = useTranslations("admin.integrations.signIn");
   return (

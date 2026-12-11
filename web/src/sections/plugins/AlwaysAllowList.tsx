@@ -46,10 +46,9 @@ export default function AlwaysAllowList({
   function canPick(action: MemberAction, value: PolicyValue): boolean {
     if (value !== "allow" && value !== "auto") return true;
     return (
-      !action.always_asks &&
-      (canSave ||
-        stricterPolicy(action.effective_admin_policy, value) === value ||
-        currentPolicy(action) === value)
+      canSave ||
+      stricterPolicy(action.effective_admin_policy, value) === value ||
+      currentPolicy(action) === value
     );
   }
 
@@ -196,9 +195,8 @@ interface ActionRowProps {
 
 function ActionRow({ action, disabledValues, onChange }: ActionRowProps) {
   const t = useTranslations("plugins.member.alwaysAllow");
-  const tooltip = action.always_asks
-    ? t("alwaysAsks")
-    : action.description && action.description !== action.display_name
+  const tooltip =
+    action.description && action.description !== action.display_name
       ? action.description
       : undefined;
 

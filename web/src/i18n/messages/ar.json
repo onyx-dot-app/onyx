@@ -10140,8 +10140,6 @@
       "shape": {
         "mcp_server": "خادم MCP",
         "openapi": "تطبيق REST",
-        "preset": "تطبيق",
-        "custom": "تطبيق أنماط URL",
         "graphql": "تطبيق GraphQL"
       },
       "signInSummary": "{mode, select, none {بدون تسجيل دخول} shared {{method, select, oauth2 {حساب المؤسسة (OAuth)} api_key {مفتاح API للمؤسسة} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {حساب المؤسسة}}} individual {{method, select, oauth2 {كل مستخدم (OAuth)} api_key {كل مستخدم (مفتاح API)} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {كل مستخدم}}} other {غير معروف}}",
@@ -10181,8 +10179,7 @@
           "providerMode": {
             "title": "عميل OAuth",
             "manual": "إدخال تفاصيل العميل",
-            "discovery": "تسجيل عميل تلقائيًا",
-            "preset": "استخدام عميل القالب الجاهز"
+            "discovery": "تسجيل عميل تلقائيًا"
           },
           "authorizationUrl": "عنوان URL للتفويض",
           "tokenUrl": "عنوان URL للرمز المميز",
@@ -10229,10 +10226,6 @@
           "deleteFailed": "تعذّر حذف التكامل.",
           "saveFailed": "تعذّر حفظ التغيير.",
           "menu": "إجراءات أخرى",
-          "urlPatternApp": {
-            "title": "يستخدم هذا التطبيق أنماط URL",
-            "description": "لم يعد Onyx يضيف تطبيقات أنماط URL. لاستبدال هذا التطبيق، أضف تطبيق REST مخصصًا لكل مضيف تصل إليه أنماط URL الخاصة به. نفّذ خطوات الإعداد الواردة في الوثائق قبل حذف هذا التطبيق."
-          },
           "linkedUrls": {
             "title": "خوادم الإضافات المرتبطة",
             "remove": "إزالة {url}",
@@ -10270,11 +10263,6 @@
             "failed": "تعذّر تغيير اتصال المؤسسة.",
             "newToken": "الحصول على رمز جديد",
             "requiredNoDisconnect": "لا يمكنك فصل حساب المؤسسة لتكامل مطلوب. غيّر الوصول إليه أولًا."
-          },
-          "preset": {
-            "title": "إعدادات الحساب",
-            "description": "أدخل قيمًا جديدة لاستبدال إعدادات الحساب وعميل OAuth المحفوظة. اترك الحقول فارغة للاحتفاظ بها.",
-            "credentialRequired": "املأ كل حقل لاستبدال إعدادات الحساب."
           }
         },
         "actions": {
@@ -10296,7 +10284,6 @@
           },
           "usesDefault": "يستخدم الافتراضي",
           "setByAdmin": "حدده المسؤول",
-          "alwaysAsks": "يطلب Onyx الموافقة قبل كل طلب لا يطابق أي إجراء آخر. لا يمكنك تعيين السماح.",
           "useDefaults": "استخدام القيم الافتراضية",
           "readOnly": "إجراءات القراءة فقط",
           "write": "إجراءات الكتابة",
@@ -10852,7 +10839,6 @@
         "loadFailed": "تعذر تحميل التكاملات.",
         "lock": {
           "adminBlocked": "السماح غير متاح: حظر أحد المسؤولين هذا الإجراء.",
-          "alwaysAsks": "السماح غير متاح: يطلب Onyx الموافقة على كل طلب من هذه الطلبات.",
           "adminFinal": "السماح غير متاح: إعداد المسؤول لهذا التكامل نهائي."
         },
         "noActions": "لا يحتوي هذا التكامل على إجراءات بعد.",
@@ -16862,7 +16848,6 @@
       "alwaysAllow": {
         "loadFailed": "تعذر تحميل الإجراءات.",
         "saveFailed": "تعذر الحفظ. حاول مرة أخرى.",
-        "alwaysAsks": "يطلب Onyx الموافقة على كل طلب من هذه الطلبات.",
         "retry": {
           "label": "حاول مرة أخرى"
         },
@@ -17300,24 +17285,11 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "تطبيق",
-        "custom": "تطبيق"
+        "graphql": "GraphQL"
       },
       "description": "اتصالات بخوادم MCP وواجهات API تتيح للمساعد استخدام أدواتك الأخرى.",
       "search": "البحث في التكاملات",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "ابحث في رسائل Slack وانشر في القنوات.",
-        "GOOGLE_CALENDAR": "ابحث عن الأحداث وأنشئها وحدّثها في تقويم Google.",
-        "GOOGLE_DRIVE": "ابحث في ملفات Google Drive واقرأها.",
-        "GMAIL": "ابحث في رسائل Gmail واقرأها واكتب مسوداتها.",
-        "LINEAR": "ابحث عن مشكلات Linear ومشاريعها وأنشئها وحدّثها.",
-        "GITHUB": "اعمل مع مستودعات GitHub ومشكلاتها وطلبات السحب.",
-        "HUBSPOT": "اعرض جهات اتصال HubSpot وشركاتها وصفقاتها وحدّثها.",
-        "NOTION": "ابحث في صفحات Notion وقواعد بياناتها واقرأها وعدّلها.",
-        "ZENDESK": "ابحث في تذاكر Zendesk وحدّثها."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "تعذر تحميل الإضافات.",

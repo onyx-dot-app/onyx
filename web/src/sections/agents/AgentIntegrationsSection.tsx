@@ -147,7 +147,7 @@ function ActionRow({
           {t(`lock.${lock}`)}
         </Text>
       )}
-      {effective.policy === "ask" && !action.always_asks && (
+      {effective.policy === "ask" && (
         <Section
           flexDirection="row"
           justifyContent="between"

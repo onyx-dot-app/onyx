@@ -271,15 +271,6 @@ test("Overview shows the description beside the facts, as a skill page does", as
   ).not.toBeInTheDocument();
 });
 
-test("Overview shows the ready-made app's description when the integration has none", async () => {
-  open(makeMemberIntegration({ description: null, preset_id: "LINEAR" }));
-  expect(
-    await screen.findByText(
-      messages.customize.integrations.presetDescriptions.LINEAR
-    )
-  ).toBeVisible();
-});
-
 test("Overview of a custom integration with no description shows its kind and host", async () => {
   open(makeMemberIntegration({ description: null }));
   expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();

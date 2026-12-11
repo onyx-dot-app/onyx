@@ -453,55 +453,32 @@ test("tells the admin to connect an own account for an individual MCP server", a
   ).toBeInTheDocument();
 });
 
-test("locks Allow for an action that always asks, with the reason", async () => {
-  const fetchMock = mockFetch({
+test("the other-request action of an API app follows the default like any action", async () => {
+  mockFetch({
     [URL_ACTIONS]: {
       default_policy: "allow",
       actions: [
-        makeAction({ read_only: false }),
         makeAction({
           key: "unspecified",
           display_name: "Other requests",
           description: "Requests that match no other action",
           read_only: false,
           default_policy: "ask",
-          effective_admin_policy: "ask",
-          always_asks: true,
+          admin_policy: null,
+          effective_admin_policy: "allow",
         }),
       ],
     },
-    [`PUT ${URL_ACTIONS}`]: { default_policy: "allow", actions: [] },
   });
-  const u = user();
   render(
     <IntegrationActionsTab
-      integration={makeDetail({ kind: "api", shape: "custom" })}
+      integration={makeDetail({ kind: "api", shape: "openapi" })}
       onOpenConfiguration={jest.fn()}
     />
   );
   const other = within(await waitFor(() => rowOf("Other requests")));
-  expect(other.getByText(copy.alwaysAsks)).toBeInTheDocument();
-  expect(
-    other.getByRole("button", { name: labels.always.label })
-  ).toBeDisabled();
-  expect(other.getByRole("button", { name: labels.ask.label })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
-  expect(other.getByRole("button", { name: labels.deny.label })).toBeEnabled();
-
-  await u.click(
-    screen.getByRole("combobox", {
-      name: messages.actionPolicies.setPermissions,
-    })
-  );
-  await u.click(
-    await screen.findByRole("option", { name: labels.always.label })
-  );
-  await u.click(screen.getByRole("button", { name: copy.save }));
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
-      actions: { list_issues: "allow" },
-    })
-  );
+  expect(other.getByText(copy.usesDefault)).toBeInTheDocument();
+  const always = other.getByRole("button", { name: labels.always.label });
+  expect(always).toBeEnabled();
+  expect(always).toHaveAttribute("aria-pressed", "true");
 });

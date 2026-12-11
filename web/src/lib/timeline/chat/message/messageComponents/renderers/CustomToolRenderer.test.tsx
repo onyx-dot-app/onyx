@@ -6,14 +6,13 @@ import {
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   PacketType,
 } from "@/app/app/services/streamingModels";
-import { SvgGitHub } from "@opal/logos";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
 import { useCodeHighlighter } from "@/lib/codeHighlight/hooks";
 
 const mockIntegration: {
-  current: { preset_id: string | null; name: string } | null;
+  current: { name: string } | null;
 } = {
   current: null,
 };
@@ -288,13 +287,8 @@ describe("CustomToolRenderer", () => {
     mockIntegration.current = null;
   });
 
-  test("a call of a preset integration shows the integration's logo", () => {
-    mockIntegration.current = { preset_id: "GITHUB", name: "GitHub" };
-    expect(stepIcon()).toBe(SvgGitHub);
-  });
-
   test("a call of an integration names it in the title, with no code span", () => {
-    mockIntegration.current = { preset_id: null, name: "Acme *Tracker*" };
+    mockIntegration.current = { name: "Acme *Tracker*" };
     renderStatus(null);
     expect(
       screen.getByText("Executed get_meta_data in Acme *Tracker*")
@@ -302,7 +296,7 @@ describe("CustomToolRenderer", () => {
   });
 
   test("an integration with a blank name keeps the tool's code span", () => {
-    mockIntegration.current = { preset_id: null, name: "  " };
+    mockIntegration.current = { name: "  " };
     renderStatus(null);
     expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
   });
@@ -323,7 +317,7 @@ describe("CustomToolRenderer", () => {
   });
 
   test("a title drops the bidi controls of its names", () => {
-    mockIntegration.current = { preset_id: null, name: "Acme\u202e" };
+    mockIntegration.current = { name: "Acme\u202e" };
     renderStatus(null, "get", "get\u202e_meta");
     expect(screen.getByText("Executed get_meta in Acme")).toBeInTheDocument();
   });
@@ -427,9 +421,9 @@ describe("CustomToolRenderer", () => {
     expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
   });
 
-  test("a call with no integration, or a custom one, keeps the tool icon", () => {
+  test("a call shows the tool icon, with or without an integration", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
-    mockIntegration.current = { preset_id: null, name: "Reports API" };
+    mockIntegration.current = { name: "Reports API" };
     expect(stepIcon()).toBe(STEP_ICONS.tool);
   });
 

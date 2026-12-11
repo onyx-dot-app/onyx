@@ -73,12 +73,6 @@ const nextConfig = {
   },
   async rewrites() {
     return [
-      // Integration OAuth apps are registered with this redirect URI, so it
-      // stays. Proxy still sees this path.
-      {
-        source: "/craft/v1/apps/oauth/callback",
-        destination: "/mcp/oauth/callback",
-      },
       // The chat browser's websocket: in dev the page's
       // origin passes the upgrade and the auth cookie on to the backend
       {
@@ -232,7 +226,7 @@ const nextConfig = {
       // Craft was removed. Its task pages go to Scheduled Tasks (a task keeps
       // its id), its skill and plugin pages to Customize, its app pages to
       // Integrations, its admin pages to Chat Preferences, and the rest to
-      // chat. The OAuth callback above is a rewrite and must not redirect.
+      // chat.
       {
         source: "/craft/v1/tasks",
         destination: "/app/scheduled-tasks",
@@ -269,7 +263,7 @@ const nextConfig = {
         permanent: false,
       },
       {
-        source: "/craft/:path((?!v1/apps/oauth/callback$).*)",
+        source: "/craft/:path*",
         destination: "/app",
         permanent: false,
       },

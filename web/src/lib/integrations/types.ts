@@ -1,10 +1,5 @@
 export type IntegrationKind = "mcp" | "api";
-export type IntegrationShape =
-  | "mcp_server"
-  | "openapi"
-  | "graphql"
-  | "preset"
-  | "custom";
+export type IntegrationShape = "mcp_server" | "openapi" | "graphql";
 export type AuthMode = "none" | "shared" | "individual";
 export type AuthMethod =
   | "oauth2"
@@ -26,7 +21,7 @@ export type LinkValue = "inherit" | PolicyValue;
  * or Required. */
 export type InstallationPolicy = "REQUIRED" | "AVAILABLE" | "NOT_AVAILABLE";
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
-export type OAuthProviderMode = "preset" | "manual" | "discovery";
+export type OAuthProviderMode = "manual" | "discovery";
 
 export interface IntegrationStatus {
   state: ConnectionState;
@@ -106,8 +101,6 @@ export interface IntegrationAction {
   default_policy: PolicyValue;
   admin_policy: PolicyValue | null;
   effective_admin_policy: PolicyValue;
-  /** Onyx asks before each call of this action, so Allow has no effect. */
-  always_asks: boolean;
   /** The top-level argument names of the action's input schema, sorted. */
   argument_names: string[];
 }
@@ -129,7 +122,6 @@ export interface AdminIntegration {
   shape: IntegrationShape;
   name: string;
   description: string | null;
-  preset_id: string | null;
   auth_mode: AuthMode;
   auth_method: AuthMethod | null;
   /** What the user who reads the row gets from the integration. */
@@ -243,19 +235,12 @@ export interface McpServerConfigView {
 export type IntegrationConfig =
   | McpServerConfigInput
   | OpenApiConfigInput
-  | GraphQLConfig
-  | {
-      shape: "preset";
-      preset_id: string;
-      organization_credentials: Record<string, string> | null;
-    };
+  | GraphQLConfig;
 
 export type IntegrationConfigView =
   | McpServerConfigView
   | GraphQLConfig
-  | OpenApiConfigView
-  | { shape: "preset"; preset_id: string }
-  | { shape: "custom"; upstream_url_patterns: string[] };
+  | OpenApiConfigView;
 
 export interface AdminIntegrationDetail extends AdminIntegration {
   config: IntegrationConfigView;
@@ -294,19 +279,6 @@ export type IntegrationAvailability = "off" | "available" | "required";
 export interface IntegrationGroupSettingChange {
   group_id: number;
   state: IntegrationAvailability | null;
-}
-
-export interface IntegrationPreset {
-  id: string;
-  name: string;
-  auth_methods: (AuthMethod | null)[];
-  required_org_credential_fields: CredentialField[];
-  setup_steps: string[];
-  /** The vendor page where the admin creates the OAuth app. */
-  setup_url: string | null;
-  /** The redirect URI to register with the service. Null without OAuth. */
-  callback_url: string | null;
-  scopes: string[];
 }
 
 export interface CatalogSetupStep {
@@ -394,7 +366,6 @@ export interface MemberIntegration {
   shape: IntegrationShape;
   name: string;
   description: string | null;
-  preset_id: string | null;
   auth_mode: AuthMode;
   auth_method: AuthMethod | null;
   credential_fields: CredentialField[];
@@ -403,8 +374,6 @@ export interface MemberIntegration {
   users_can_save_always_allow: boolean;
   /** The user's saved credential values, masked. */
   credential_values: Record<string, string>;
-  external_app_id: number | null;
-  service_urls: string[];
   /** Null for a catalog integration, which has a server for each product. */
   server_url: string | null;
   /** The key of the catalog entry that the integration was set up from, or

@@ -415,17 +415,9 @@ test("an integration that is not available shows the reason to a member and Set 
   expect(window.location.search).toBe("?tab=configuration");
 });
 
-test("a card without a description shows its ready-made app's, else its kind and host", async () => {
+test("a card without a description shows its kind and host", async () => {
   mockFetch({
     "/api/integrations": [
-      makeMemberIntegration({
-        id: 7,
-        name: "Team Linear",
-        description: null,
-        preset_id: "LINEAR",
-        status: connected,
-        access: makeAccess({ state: "connected", reason: null }),
-      }),
       makeMemberIntegration({
         id: 8,
         name: "Docs Server",
@@ -439,12 +431,6 @@ test("a card without a description shows its ready-made app's, else its kind and
   });
   render(<CustomizeIntegrationsPage />);
 
-  const linear = await findCard("Team Linear");
-  expect(
-    within(linear).getByText(
-      messages.customize.integrations.presetDescriptions.LINEAR
-    )
-  ).toBeVisible();
   const server = await findCard("Docs Server");
   expect(within(server).getByText("MCP · mcp.example.com")).toBeVisible();
 });

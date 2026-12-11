@@ -646,13 +646,11 @@ describe("A scheduled task's creation request", () => {
       {
         id: 7,
         name: "Slack",
-        app_type: "SLACK",
         needs_sign_in: false,
       },
       {
         id: 8,
         name: "Linear",
-        app_type: "LINEAR",
         needs_sign_in: true,
       },
     ],

@@ -41,7 +41,6 @@ import type {
 } from "@/lib/integrations/types";
 import {
   useIntegrationCatalog,
-  useIntegrationPresets,
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
@@ -65,7 +64,6 @@ import RestEndpointFields, {
 } from "@/sections/integrations/RestEndpointFields";
 import {
   normalizedUrl,
-  presetAuthMethods,
   SIGN_IN_METHODS,
   signInDraftFromDetail,
   signInErrors,
@@ -113,19 +111,12 @@ export default function IntegrationConfigurationTab({
     integration.users_can_save_always_allow
   );
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [presetCredentials, setPresetCredentials] = useState<
-    Record<string, string>
-  >({});
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   // A schema import or introspection in flight; Save waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
   // A refused or failed import; Save would keep the old spec, so it waits.
   const [importError, setImportError] = useState<string | null>(null);
-  const presets = useIntegrationPresets(integration.shape === "preset");
-  const preset = presets.data?.find(
-    (option) => option.id === integration.preset_id
-  );
   const catalogKey =
     integration.config.shape === "mcp_server"
       ? integration.config.catalog_key
@@ -151,15 +142,7 @@ export default function IntegrationConfigurationTab({
   const missingClientId =
     !!entry?.needs_oauth_client && ownClient && !signIn.clientId.trim();
   const methods: readonly AuthMethod[] =
-    catalogKey !== null
-      ? ["oauth2"]
-      : integration.shape === "preset"
-        ? preset
-          ? presetAuthMethods(preset)
-          : integration.auth_method
-            ? [integration.auth_method]
-            : []
-        : SIGN_IN_METHODS[integration.shape];
+    catalogKey !== null ? ["oauth2"] : SIGN_IN_METHODS[integration.shape];
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
   const signInChanged = !isEqual(signInPayload(signIn), savedSignIn);
 
@@ -191,7 +174,6 @@ export default function IntegrationConfigurationTab({
             transport: config.transport,
           };
     }
-    if (config.shape === "custom") return undefined;
     if (config.shape === "graphql") {
       if (!graphql) return undefined;
       if (!graphql.endpoint_url.trim() || !graphql.graphql_schema.trim())
@@ -199,32 +181,15 @@ export default function IntegrationConfigurationTab({
       const next = { ...graphql, endpoint_url: graphql.endpoint_url.trim() };
       return isEqual(next, config) ? undefined : next;
     }
-    if (config.shape === "openapi") {
-      if (isEqual(rest, savedRest)) return undefined;
-      const base = restBaseUrl(rest.baseUrl);
-      // Blank lines would remove every action; a migrated app may have none.
-      if (!base || (endpointsRequired && !rest.endpoints.trim())) return null;
-      return {
-        shape: "openapi",
-        openapi_document: rest.document,
-        base_url: base,
-        endpoints: rest.endpoints.split("\n"),
-      };
-    }
-    const filled = Object.fromEntries(
-      Object.entries(presetCredentials).flatMap(([key, value]) =>
-        value.trim() ? [[key, value.trim()]] : []
-      )
-    );
-    if (!preset || Object.keys(filled).length === 0) return undefined;
-    if (
-      preset.required_org_credential_fields.some((field) => !filled[field.key])
-    )
-      return null;
+    if (isEqual(rest, savedRest)) return undefined;
+    const base = restBaseUrl(rest.baseUrl);
+    // Blank lines would remove every action; a migrated app may have none.
+    if (!base || (endpointsRequired && !rest.endpoints.trim())) return null;
     return {
-      shape: "preset",
-      preset_id: config.preset_id,
-      organization_credentials: filled,
+      shape: "openapi",
+      openapi_document: rest.document,
+      base_url: base,
+      endpoints: rest.endpoints.split("\n"),
     };
   }
 
@@ -268,7 +233,6 @@ export default function IntegrationConfigurationTab({
       if (saved.config.shape === "openapi")
         setRest(restDraftFrom(saved.config));
       if (saved.config.shape === "graphql") setGraphql(saved.config);
-      setPresetCredentials({});
       setProducts({});
       toast.success(t("saved"));
       if (config)
@@ -356,134 +320,105 @@ export default function IntegrationConfigurationTab({
           disabled={disabled}
         />
       </Card>
-      {integration.config.shape === "preset" &&
-        preset &&
-        preset.required_org_credential_fields.length > 0 && (
-          <Card padding={4}>
-            <Section gap={4} alignItems="stretch" height="auto">
-              <Content
-                font="main-ui-action"
-                title={t("preset.title")}
-                description={t("preset.description")}
-              />
-              <CredentialFieldInputs
-                fields={preset.required_org_credential_fields}
-                values={presetCredentials}
-                onChange={setPresetCredentials}
-                disabled={disabled}
-                error={(field) =>
-                  showErrors &&
-                  nextConfig() === null &&
-                  !presetCredentials[field.key]?.trim()
-                    ? t("preset.credentialRequired")
-                    : undefined
-                }
-              />
-            </Section>
-          </Card>
-        )}
-      {integration.config.shape !== "preset" &&
-        integration.config.shape !== "custom" && (
-          <Card padding={4}>
-            <Section gap={4} alignItems="stretch" height="auto">
-              <Content
-                font="main-ui-action"
-                title={
-                  integration.config.shape === "mcp_server" &&
-                  integration.config.catalog_key !== null
-                    ? productsCopy("title")
-                    : t("connection.title")
-                }
-                description={
-                  integration.config.shape === "mcp_server" &&
-                  integration.config.catalog_key !== null
-                    ? productsCopy("description")
-                    : undefined
-                }
-              />
-              {integration.config.shape === "mcp_server" &&
-              integration.config.catalog_key !== null ? (
-                <>
-                  {integration.config.products.map((product) => (
-                    <InputHorizontal
-                      key={product.key}
-                      withLabel
-                      center
-                      title={product.name}
-                      description={
-                        stateCopy.productReason(
-                          !allowed(product)
-                            ? "needs_own_client"
-                            : product.reason === "needs_own_client"
-                              ? null
-                              : product.reason
-                        ) ?? undefined
+        <Card padding={4}>
+          <Section gap={4} alignItems="stretch" height="auto">
+            <Content
+              font="main-ui-action"
+              title={
+                integration.config.shape === "mcp_server" &&
+                integration.config.catalog_key !== null
+                  ? productsCopy("title")
+                  : t("connection.title")
+              }
+              description={
+                integration.config.shape === "mcp_server" &&
+                integration.config.catalog_key !== null
+                  ? productsCopy("description")
+                  : undefined
+              }
+            />
+            {integration.config.shape === "mcp_server" &&
+            integration.config.catalog_key !== null ? (
+              <>
+                {integration.config.products.map((product) => (
+                  <InputHorizontal
+                    key={product.key}
+                    withLabel
+                    center
+                    title={product.name}
+                    description={
+                      stateCopy.productReason(
+                        !allowed(product)
+                          ? "needs_own_client"
+                          : product.reason === "needs_own_client"
+                            ? null
+                            : product.reason
+                      ) ?? undefined
+                    }
+                    disabled={disabled || !allowed(product)}
+                  >
+                    <InputCheckbox
+                      aria-label={product.name}
+                      checked={productOn(product)}
+                      onCheckedChange={(checked) =>
+                        setProducts((current) => ({
+                          ...current,
+                          [product.key]: checked,
+                        }))
                       }
-                      disabled={disabled || !allowed(product)}
-                    >
-                      <InputCheckbox
-                        aria-label={product.name}
-                        checked={productOn(product)}
-                        onCheckedChange={(checked) =>
-                          setProducts((current) => ({
-                            ...current,
-                            [product.key]: checked,
-                          }))
-                        }
-                      />
-                    </InputHorizontal>
-                  ))}
-                  {showErrors && nextConfig() === null && (
-                    <Text as="p" font="secondary-body" color="status-error-05">
-                      {productsCopy("required")}
-                    </Text>
-                  )}
-                </>
-              ) : integration.config.shape === "mcp_server" ? (
-                <InputVertical
-                  title={t("connection.serverUrl")}
-                  error={
-                    showErrors && !normalizedUrl(serverUrl)
-                      ? t("connection.serverUrlError")
-                      : undefined
-                  }
-                >
-                  <InputTypeIn
-                    aria-label={t("connection.serverUrl")}
-                    value={serverUrl}
-                    variant={disabled ? "disabled" : "primary"}
-                    onChange={(event) => setServerUrl(event.target.value)}
-                  />
-                </InputVertical>
-              ) : graphql ? (
-                <GraphQLFields
-                  draft={graphql}
-                  onChange={setGraphql}
-                  showErrors={showErrors}
-                  disabled={disabled || loadingSchema}
-                  onLoadingChange={setLoadingSchema}
-                  importError={importError}
-                  onImportErrorChange={setImportError}
+                    />
+                  </InputHorizontal>
+                ))}
+                {showErrors && nextConfig() === null && (
+                  <Text as="p" font="secondary-body" color="status-error-05">
+                    {productsCopy("required")}
+                  </Text>
+                )}
+              </>
+            ) : integration.config.shape === "mcp_server" ? (
+              <InputVertical
+                title={t("connection.serverUrl")}
+                error={
+                  showErrors && !normalizedUrl(serverUrl)
+                    ? t("connection.serverUrlError")
+                    : undefined
+                }
+              >
+                <InputTypeIn
+                  aria-label={t("connection.serverUrl")}
+                  value={serverUrl}
+                  variant={disabled ? "disabled" : "primary"}
+                  onChange={(event) => setServerUrl(event.target.value)}
                 />
-              ) : (
-                <RestEndpointFields
-                  draft={rest}
-                  onChange={(next) => {
-                    setRest(next);
-                    setLineErrors([]);
-                  }}
-                  lineErrors={lineErrors}
-                  showErrors={showErrors}
-                  endpointsRequired={endpointsRequired}
-                  disabled={disabled || loadingSchema}
-                  onImportingChange={setLoadingSchema}
-                  importError={importError}
-                  onImportErrorChange={setImportError}
-                />
-              )}
-            </Section>
-          </Card>
-        )}
+              </InputVertical>
+            ) : graphql ? (
+              <GraphQLFields
+                draft={graphql}
+                onChange={setGraphql}
+                showErrors={showErrors}
+                disabled={disabled || loadingSchema}
+                onLoadingChange={setLoadingSchema}
+                importError={importError}
+                onImportErrorChange={setImportError}
+              />
+            ) : (
+              <RestEndpointFields
+                draft={rest}
+                onChange={(next) => {
+                  setRest(next);
+                  setLineErrors([]);
+                }}
+                lineErrors={lineErrors}
+                showErrors={showErrors}
+                endpointsRequired={endpointsRequired}
+                disabled={disabled || loadingSchema}
+                onImportingChange={setLoadingSchema}
+                importError={importError}
+                onImportErrorChange={setImportError}
+              />
+            )}
+          </Section>
+        </Card>
       <Card padding={4}>
         <Section gap={4} alignItems="stretch" height="auto">
           <Content

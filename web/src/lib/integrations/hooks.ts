@@ -12,7 +12,6 @@ import type {
   AdminIntegrationDetail,
   AgentCatalogIntegration,
   IntegrationActionsResponse,
-  IntegrationPreset,
   CatalogEntry,
   MemberActionPolicies,
   MemberIntegration,
@@ -119,14 +118,6 @@ export function useMemberActionPolicies(id: number | null) {
 export function useIntegrationCatalog(enabled = true) {
   return useSWR<CatalogEntry[], Error>(
     enabled ? SWR_KEYS.integrationCatalog : null,
-    errorHandlingFetcher,
-    { onErrorRetry: skipRetryOnAuthError }
-  );
-}
-
-export function useIntegrationPresets(enabled: boolean) {
-  return useSWR<IntegrationPreset[], Error>(
-    enabled ? SWR_KEYS.adminIntegrationPresets : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );

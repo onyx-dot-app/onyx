@@ -216,7 +216,7 @@ export default function AddIntegrationForm({
     };
   }, []);
 
-  const shape: Exclude<IntegrationShape, "custom" | "preset"> =
+  const shape: IntegrationShape =
     detection === null
       ? "mcp_server"
       : detection.shape === "rest"
