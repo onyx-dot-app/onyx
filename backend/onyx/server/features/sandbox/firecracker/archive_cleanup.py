@@ -21,6 +21,7 @@ from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.sandbox import (
     get_due_archive_cleanups,
+    postpone_archive_cleanup__no_commit,
     remove_archive_cleanup__no_commit,
     schedule_archive_deletes__no_commit,
 )
@@ -38,6 +39,9 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 _DUE_BATCH_SIZE = 1000
+# A failed delete waits this long, so rows that keep failing do not fill
+# every batch and block the rows behind them.
+_FAILED_DELETE_RETRY_SECONDS = 60 * 60
 
 
 def _now() -> datetime.datetime:
@@ -113,9 +117,23 @@ def _delete_stored_archive(file_id: str) -> None:
         store.delete_presigned_upload_object(file_id)
 
 
+def _postpone(file_id: str) -> None:
+    try:
+        with get_session_with_current_tenant() as db_session:
+            postpone_archive_cleanup__no_commit(
+                db_session,
+                file_id,
+                _now() + datetime.timedelta(seconds=_FAILED_DELETE_RETRY_SECONDS),
+            )
+            db_session.commit()
+    except Exception:
+        logger.exception("sandbox_archive_cleanup_postpone_failed file=%s", file_id)
+
+
 def delete_due_archives(deadline: float) -> None:
     """Delete the archives whose cleanup rows are due, until `deadline`
-    (monotonic). A failed delete keeps its row for the next run."""
+    (monotonic). A failed delete keeps its row and tries again after
+    `_FAILED_DELETE_RETRY_SECONDS`."""
     with get_session_with_current_tenant() as db_session:
         due = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
@@ -132,3 +150,4 @@ def delete_due_archives(deadline: float) -> None:
             forget_archive(file_id)
         except Exception:
             logger.exception("sandbox_archive_cleanup_failed file=%s", file_id)
+            _postpone(file_id)
