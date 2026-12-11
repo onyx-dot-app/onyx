@@ -597,3 +597,25 @@ def test_an_error_result_keeps_its_content_and_saves_no_file(saved: Saved) -> No
 
     assert saved == [] and view.files == []
     assert _structured(view) == body
+
+
+def test_files_with_the_same_content_and_other_names_are_saved_apart(
+    saved: Saved,
+) -> None:
+    result = MCPCallResult(
+        content=[],
+        structured_content={
+            "files": [
+                {"name": "first.txt", "mimeType": "text/plain", "content": _b64(b"x")},
+                {"name": "second.html", "mimeType": "text/html", "content": _b64(b"x")},
+            ]
+        },
+    )
+
+    view = _view(result, ("files", "[]", "content"))
+
+    assert [(name, mime) for _, name, mime in saved] == [
+        ("first.txt", "text/plain"),
+        ("second.html", "text/html"),
+    ]
+    assert [file.file_id for file in view.files] == ["file-1", "file-2"]

@@ -267,20 +267,22 @@ def _save_file_fields(
 ) -> tuple[MCPCallResult, list[ToolResultFile]]:
     """The result with a file reference (`SavedFile`) in place of the content
     of each file field (file_references.py), in its JSON text and its
-    structured content, and the saved files. The same content is saved once.
+    structured content, and the saved files. The same file (content, name and
+    MIME type) is saved once.
     `wrapped`: FastMCP sends the value as {"result": value} in the
     structured content, and the value alone in the text."""
-    kept: dict[str, JsonValue] = {}
+    kept: dict[tuple[str, str, str], JsonValue] = {}
     files: list[ToolResultFile] = []
 
     def field(value: Any, parent: dict[str, Any] | None) -> Any:
         if not isinstance(value, str):
             return value
-        if value not in kept:
-            mime_type = _first_text(parent, _MIME_KEYS) or "application/octet-stream"
-            name = ensure_filename_extension(
-                (_first_text(parent, _NAME_KEYS) or "file").strip(), mime_type
-            )
+        mime_type = _first_text(parent, _MIME_KEYS) or "application/octet-stream"
+        name = ensure_filename_extension(
+            (_first_text(parent, _NAME_KEYS) or "file").strip(), mime_type
+        )
+        key = (value, name, mime_type)
+        if key not in kept:
             saved = _save_file(
                 value,
                 name=name,
@@ -289,19 +291,19 @@ def _save_file_fields(
                 budget=budget,
             )
             if isinstance(saved, str):
-                kept[value] = SavedFile(
+                kept[key] = SavedFile(
                     error=f"Onyx did not save this file: {saved}."
                 ).model_dump()
             else:
                 file, content = saved
                 files.append(file)
-                kept[value] = SavedFile(
+                kept[key] = SavedFile(
                     file_id=file.file_id,
                     filename=file.name,
                     mime_type=file.mime_type,
                     size_bytes=len(content),
                 ).model_dump()
-        return kept[value]
+        return kept[key]
 
     def fields(value: Any) -> Any:
         for path in paths:
