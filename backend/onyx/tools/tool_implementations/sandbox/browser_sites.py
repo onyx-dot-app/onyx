@@ -103,7 +103,8 @@ def target_origin(
     return tab_origin(tab if isinstance(tab, str) else None)
 
 
-def call_digest(method: str, params: dict[str, JsonValue]) -> str:
-    """A key for one call, the same for the card and for the run."""
-    call = json.dumps([method, params], sort_keys=True)
+def call_digest(call_id: str, method: str, params: dict[str, JsonValue]) -> str:
+    """A key for the tool call `call_id`, the same for its card and its run.
+    An identical call of another agent has its own key."""
+    call = json.dumps([call_id, method, params], sort_keys=True)
     return hashlib.sha256(call.encode()).hexdigest()

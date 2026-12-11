@@ -150,7 +150,9 @@ def _on_command(
 
 def _call_error(browser: ChromeBrowser, timeout_seconds: float = 30) -> str:
     with pytest.raises(ToolCallException) as raised:
-        browser.call("act", {"action": "click"}, timeout_seconds=timeout_seconds)
+        browser.call(
+            "act", {"action": "click"}, timeout_seconds=timeout_seconds, call_id="call"
+        )
     return raised.value.llm_facing_message
 
 
@@ -164,7 +166,7 @@ def test_a_command_round_trips_and_a_refusal_is_a_tool_error() -> None:
         ),
     )
     result = _browser(user_id, chat_id).call(
-        "snapshot", {"tab": "1"}, timeout_seconds=10
+        "snapshot", {"tab": "1"}, timeout_seconds=10, call_id="call"
     )
     thread.join()
     assert result == {"method": "snapshot", "params": {"tab": "1"}}
@@ -208,7 +210,9 @@ def test_a_cancel_ends_the_wait() -> None:
     signal = CancellationSignal()
     threading.Timer(1, signal.cancel).start()
     with cancellation_scope(signal), pytest.raises(AgentCancelled):
-        _browser(user_id, chat_id).call("status", {}, timeout_seconds=30)
+        _browser(user_id, chat_id).call(
+            "status", {}, timeout_seconds=30, call_id="call"
+        )
     # The queued command never reaches the extension.
     assert relay.pop_message(_TENANT, user_id, presence) is None
 
@@ -405,7 +409,7 @@ def test_a_tab_report_only_updates_the_holders_grant() -> None:
 def test_a_new_site_asks_for_approval() -> None:
     user_id, chat_id, _presence = _shared_chat()
     details = _browser(user_id, chat_id).site_approval(
-        "open", {"url": "Docs.Example.com/page"}
+        "open", {"url": "Docs.Example.com/page"}, call_id="call"
     )
     assert details is not None
     assert details.action_id == "onyx:chrome.site:https://docs.example.com"
@@ -417,21 +421,36 @@ def test_a_tab_action_uses_the_origin_the_tab_reported() -> None:
     user_id, chat_id, _presence = _shared_chat()
     browser = _browser(user_id, chat_id)
     # The reported tab is on a site that nobody approved.
-    assert browser.site_approval("act", {"tab": "1", "action": "click"}) is not None
-    assert browser.site_approval("act", {"action": "click"}) is not None
+    assert (
+        browser.site_approval("act", {"tab": "1", "action": "click"}, call_id="call")
+        is not None
+    )
+    assert browser.site_approval("act", {"action": "click"}, call_id="call") is not None
     browser._record_once("https://wiki.example")
-    assert browser.site_approval("act", {"tab": "1", "action": "click"}) is None
+    assert (
+        browser.site_approval("act", {"tab": "1", "action": "click"}, call_id="call")
+        is None
+    )
 
 
 def test_an_unknown_origin_needs_no_approval() -> None:
     user_id, chat_id, _presence = _shared_chat()
     browser = _browser(user_id, chat_id)
-    assert browser.site_approval("act", {"tab": "9", "action": "click"}) is None
-    assert browser.site_approval("open", {"url": "ftp://files.example"}) is None
-    # A status call reads no page, so it never asks.
-    assert browser.site_approval("status", {}) is None
     assert (
-        _browser(user_id, uuid4()).site_approval("open", {"url": "a.example"}) is None
+        browser.site_approval("act", {"tab": "9", "action": "click"}, call_id="call")
+        is None
+    )
+    assert (
+        browser.site_approval("open", {"url": "ftp://files.example"}, call_id="call")
+        is None
+    )
+    # A status call reads no page, so it never asks.
+    assert browser.site_approval("status", {}, call_id="call") is None
+    assert (
+        _browser(user_id, uuid4()).site_approval(
+            "open", {"url": "a.example"}, call_id="call"
+        )
+        is None
     )
 
 
@@ -446,14 +465,14 @@ def test_a_call_approves_its_site_once_for_its_response_only() -> None:
     thread = _on_command(user_id, presence, answer)
     params: dict[str, JsonValue] = {"url": "https://new.example/x"}
     browser = _browser(user_id, chat_id, response_id=3)
-    assert browser.site_approval("navigate", params) is not None
-    browser.call("navigate", params, timeout_seconds=10)
+    assert browser.site_approval("navigate", params, call_id="call") is not None
+    browser.call("navigate", params, timeout_seconds=10, call_id="call")
     thread.join()
     assert seen[0]["origins"] == ["https://new.example"]
-    assert browser.site_approval("navigate", params) is None
+    assert browser.site_approval("navigate", params, call_id="call") is None
     # A later response asks again and starts the list again.
     browser_next = _browser(user_id, chat_id, response_id=4)
-    assert browser_next.site_approval("navigate", params) is not None
+    assert browser_next.site_approval("navigate", params, call_id="call") is not None
     browser_next._record_once("https://other.example")
     grant = relay.load_grant(_TENANT, chat_id, user_id)
     assert grant is not None and grant.once_origins == ["https://other.example"]
@@ -478,7 +497,9 @@ def test_a_site_approved_for_the_chat_asks_no_more_in_later_turns(
     db_session.flush()
     _share(user.id, chat_session.id, _connect(user.id))
     first = _browser(user.id, chat_session.id, response_id=response.id)
-    details = first.site_approval("open", {"url": "https://docs.example/a"})
+    details = first.site_approval(
+        "open", {"url": "https://docs.example/a"}, call_id="call"
+    )
     assert details is not None and details.action_id is not None
     # The card's "Approve for this chat" saves a session grant for its key.
     approval_id = create_approval_request__no_commit(
@@ -501,8 +522,18 @@ def test_a_site_approved_for_the_chat_asks_no_more_in_later_turns(
     db_session.commit()
     try:
         later = _browser(user.id, chat_session.id, response_id=response.id + 1)
-        assert later.site_approval("open", {"url": "https://docs.example/b"}) is None
-        assert later.site_approval("open", {"url": "https://other.example"}) is not None
+        assert (
+            later.site_approval(
+                "open", {"url": "https://docs.example/b"}, call_id="call"
+            )
+            is None
+        )
+        assert (
+            later.site_approval(
+                "open", {"url": "https://other.example"}, call_id="call"
+            )
+            is not None
+        )
     finally:
         delete_messages_and_files_from_chat_session(chat_session.id, db_session)
 
@@ -526,7 +557,7 @@ def test_a_tab_report_after_a_bind_of_another_chat_stores_nothing(
 def test_a_tab_that_moved_during_the_approval_asks_again() -> None:
     user_id, chat_id, presence = _shared_chat()
     browser = _browser(user_id, chat_id)
-    assert browser.site_approval("act", {"action": "click"}) is not None
+    assert browser.site_approval("act", {"action": "click"}, call_id="call") is not None
     # The tab moves to another site while the approval waits.
     tab = GrantTab(
         id="1",
@@ -543,7 +574,7 @@ def test_a_tab_that_left_an_allowed_site_before_its_call_asks_again() -> None:
     user_id, chat_id, presence = _shared_chat()
     browser = _browser(user_id, chat_id)
     browser._record_once("https://wiki.example")
-    assert browser.site_approval("act", {"action": "click"}) is None
+    assert browser.site_approval("act", {"action": "click"}, call_id="call") is None
     tab = GrantTab(
         id="1",
         title="Other",

@@ -322,31 +322,43 @@ def test_site_approval_follows_the_chrome_origin_rules(
     )
     browser = SandboxBrowser(turn, response_id=1)
 
-    assert browser.site_approval("status", {}) is None
-    assert browser.site_approval("navigate", {"history": "back"}) is None
-    assert browser.site_approval("navigate", {"history": "forward"}) is None
+    assert browser.site_approval("status", {}, call_id="call") is None
+    assert (
+        browser.site_approval("navigate", {"history": "back"}, call_id="call") is None
+    )
+    assert (
+        browser.site_approval("navigate", {"history": "forward"}, call_id="call")
+        is None
+    )
     sandbox.browser_call.assert_not_called()
 
-    opened = browser.site_approval("open", {"url": "docs.example/a"})
+    opened = browser.site_approval("open", {"url": "docs.example/a"}, call_id="call")
     assert opened is not None
     assert opened.action_id == "onyx:browser.site:https://docs.example"
     assert opened.display_name == "Use docs.example in the sandbox browser"
     assert opened.payload == {"site": "https://docs.example"}
 
     # A call on an open tab asks about the site that the tab is on.
-    current = browser.site_approval("act", {"action": "click", "ref": "e1_1"})
+    current = browser.site_approval(
+        "act", {"action": "click", "ref": "e1_1"}, call_id="call"
+    )
     assert current is not None
     assert current.action_id == "onyx:browser.site:https://mail.example"
-    assert browser.site_approval("snapshot", {"tab": "t2"}) is None
-    assert browser.site_approval("snapshot", {"tab": "t9"}) is None
+    assert browser.site_approval("snapshot", {"tab": "t2"}, call_id="call") is None
+    assert browser.site_approval("snapshot", {"tab": "t9"}, call_id="call") is None
 
     approved.add("https://mail.example")
-    assert browser.site_approval("snapshot", {}) is None
+    assert browser.site_approval("snapshot", {}, call_id="call") is None
 
 
 def test_a_stopped_browser_has_no_tab_to_ask_about() -> None:
     turn, sandbox = _turn({})
-    assert SandboxBrowser(turn, response_id=1).site_approval("snapshot", {}) is None
+    assert (
+        SandboxBrowser(turn, response_id=1).site_approval(
+            "snapshot", {}, call_id="call"
+        )
+        is None
+    )
     sandbox.browser_call.assert_not_called()
 
 
@@ -356,17 +368,20 @@ def test_approve_once_allows_the_site_for_its_response_only() -> None:
     )
     browser = SandboxBrowser(turn, response_id=1)
     params: dict[str, JsonValue] = {"tab": "t1"}
-    assert browser.site_approval("snapshot", params) is not None
+    assert browser.site_approval("snapshot", params, call_id="call") is not None
 
     # The user approved once, so the call runs and passes the site.
-    browser.call("snapshot", params, timeout_seconds=5)
+    browser.call("snapshot", params, timeout_seconds=5, call_id="call")
     assert _sent_origins(sandbox) == ["https://mail.example"]
-    assert browser.site_approval("act", {"action": "click", "ref": "e1_1"}) is None
+    assert (
+        browser.site_approval("act", {"action": "click", "ref": "e1_1"}, call_id="call")
+        is None
+    )
 
     later = SandboxBrowser(turn, response_id=2)
-    assert later.site_approval("snapshot", params) is not None
+    assert later.site_approval("snapshot", params, call_id="call") is not None
     later_call = sandbox.browser_call.call_count
-    later.call("status", {}, timeout_seconds=5)
+    later.call("status", {}, timeout_seconds=5, call_id="call")
     assert "origins" not in sandbox.browser_call.call_args.args[2]
     assert sandbox.browser_call.call_count == later_call + 1
 
@@ -378,17 +393,18 @@ def test_a_chat_approval_passes_the_chat_sites(
     approved.update({"https://b.example", "https://a.example"})
     turn, sandbox = _status_turn([{"id": "t1", "url": "https://a.example/"}], "t1")
     browser = SandboxBrowser(turn, response_id=1)
-    assert browser.site_approval("snapshot", {}) is None
-    browser.call("snapshot", {}, timeout_seconds=5)
+    assert browser.site_approval("snapshot", {}, call_id="call") is None
+    browser.call("snapshot", {}, timeout_seconds=5, call_id="call")
     assert _sent_origins(sandbox) == ["https://a.example", "https://b.example"]
 
 
-@pytest.mark.parametrize("check", ["card", "approved", "failed"])
+@pytest.mark.parametrize("check", ["card", "approved", "failed", "other_call"])
 def test_a_tab_on_a_site_that_its_check_did_not_see_is_refused(
     check: str, site_approvals: tuple[FakeCache, set[str]]
 ) -> None:
     """The tab moved after the check, which showed a card, saw an approved
-    site, or could not read the tab."""
+    site, or could not read the tab. With "other_call", an identical call
+    of another agent checked the moved tab before the first call ran."""
     _cache, approved = site_approvals
     if check == "approved":
         approved.add("https://mail.example")
@@ -399,16 +415,20 @@ def test_a_tab_on_a_site_that_its_check_did_not_see_is_refused(
         sandbox.browser_call.side_effect = HarnessSandboxError("down")
     browser = SandboxBrowser(turn, response_id=1)
     params: dict[str, JsonValue] = {"action": "click", "ref": "e1_1"}
-    assert (browser.site_approval("act", params) is None) == (check != "card")
+    assert (browser.site_approval("act", params, call_id="call") is None) == (
+        check not in ("card", "other_call")
+    )
 
     sandbox.browser_call.side_effect = status
     tabs[0] = {"id": "t1", "url": "https://admin.example/"}
+    if check == "other_call":
+        assert browser.site_approval("act", params, call_id="child") is not None
     with pytest.raises(ToolCallException) as refused:
-        browser.call("act", params, timeout_seconds=5)
+        browser.call("act", params, timeout_seconds=5, call_id="call")
     assert "on admin.example" in refused.value.llm_facing_message
     assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
     # The site did not become allowed.
-    assert browser.site_approval("act", params) is not None
+    assert browser.site_approval("act", params, call_id="call") is not None
 
 
 def test_a_new_blank_tab_and_a_dialog_ask_about_their_own_sites(
@@ -431,9 +451,9 @@ def test_a_new_blank_tab_and_a_dialog_ask_about_their_own_sites(
         "t1",
     )
     browser = SandboxBrowser(turn, response_id=1)
-    assert browser.site_approval("open", {"newTab": True}) is None
-    assert browser.site_approval("snapshot", {}) is None
-    dialog = browser.site_approval("dialog", {"accept": True})
+    assert browser.site_approval("open", {"newTab": True}, call_id="call") is None
+    assert browser.site_approval("snapshot", {}, call_id="call") is None
+    dialog = browser.site_approval("dialog", {"accept": True}, call_id="call")
     assert dialog is not None
     assert dialog.payload == {"site": "https://ads.example"}
 
@@ -441,5 +461,5 @@ def test_a_new_blank_tab_and_a_dialog_ask_about_their_own_sites(
 def test_a_turn_that_runs_without_asking_sends_no_site_list() -> None:
     turn, sandbox = _status_turn([{"id": "t1", "url": "https://a.example/"}], "t1")
     browser = SandboxBrowser(turn, response_id=1, guard_sites=False)
-    browser.call("navigate", {"history": "back"}, timeout_seconds=5)
+    browser.call("navigate", {"history": "back"}, timeout_seconds=5, call_id="call")
     assert "origins" not in sandbox.browser_call.call_args.args[2]

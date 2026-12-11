@@ -111,19 +111,27 @@ class BrowserBackend(abc.ABC):
 
     @abc.abstractmethod
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+        call_id: str,
     ) -> dict[str, JsonValue]:
-        """The result of one call. Raises ToolCallException with a message
-        for the model when the browser refuses or does not answer."""
+        """The result of the tool call `call_id`. Raises ToolCallException
+        with a message for the model when the browser refuses or does not
+        answer."""
         raise NotImplementedError
 
     def site_approval(
         self,
         method: str,  # noqa: ARG002
         params: dict[str, JsonValue],  # noqa: ARG002
+        *,
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
-        """The approval card of a call that acts on a site that the user has
-        not allowed yet, or None when the call needs none."""
+        """The approval card of the tool call `call_id` when it acts on a site
+        that the user has not allowed yet, or None when it needs none."""
         return None
 
 
@@ -153,8 +161,10 @@ class SandboxBrowser(BrowserBackend):
             map(str, ("sandbox_browser", self._turn.chat_session_id, *parts))
         )
 
-    def _asked_key(self, method: str, params: dict[str, JsonValue]) -> str:
-        digest = browser_sites.call_digest(method, params)
+    def _asked_key(
+        self, call_id: str, method: str, params: dict[str, JsonValue]
+    ) -> str:
+        digest = browser_sites.call_digest(call_id, method, params)
         return self._key("asked", self._response_id, digest)
 
     def _allowed_origins(self) -> set[str]:
@@ -218,9 +228,9 @@ class SandboxBrowser(BrowserBackend):
         )
 
     def site_approval(
-        self, method: str, params: dict[str, JsonValue]
+        self, method: str, params: dict[str, JsonValue], *, call_id: str
     ) -> ToolApprovalDetails | None:
-        asked = self._asked_key(method, params)
+        asked = self._asked_key(call_id, method, params)
         try:
             origin = self._target_origin(self._turn.start_call(), method, params)
             allowed = origin is None or origin in self._allowed_origins()
@@ -246,14 +256,21 @@ class SandboxBrowser(BrowserBackend):
         )
 
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+        call_id: str,
     ) -> dict[str, JsonValue]:
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             screenshot_path = params.get("screenshotPath")
             guarded = method != "status" and self._guard_sites
             origins = (
-                self._allowed_call_origins(ref, method, params) if guarded else None
+                self._allowed_call_origins(ref, call_id, method, params)
+                if guarded
+                else None
             )
             params = _with_session_paths(ref, params)
             if isinstance(screenshot_path, str):
@@ -279,7 +296,11 @@ class SandboxBrowser(BrowserBackend):
             return result
 
     def _allowed_call_origins(
-        self, ref: HarnessSandboxRef, method: str, params: dict[str, JsonValue]
+        self,
+        ref: HarnessSandboxRef,
+        call_id: str,
+        method: str,
+        params: dict[str, JsonValue],
     ) -> set[str]:
         """The sites that the call may use. A site that the chat has not
         approved got here because the user approved it once, or because
@@ -288,7 +309,7 @@ class SandboxBrowser(BrowserBackend):
         origin = self._target_origin(ref, method, params)
         if origin is None or origin in allowed:
             return allowed
-        asked = self._cache().get(self._asked_key(method, params))
+        asked = self._cache().get(self._asked_key(call_id, method, params))
         if asked is not None and asked.decode() != origin:
             raise tool_error(
                 f"The tab is on {urlsplit(origin).netloc}, a site that Onyx did "
@@ -400,15 +421,15 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
         )
         return params, wait_ms
 
-    def approval_details(
-        self, arguments: dict[str, JsonValue]
+    def approval_details_for_call(
+        self, call_id: str, arguments: dict[str, JsonValue]
     ) -> ToolApprovalDetails | None:
         try:
             parsed = parse_tool_arguments(self.ARGUMENTS, arguments)
         except ToolCallException:
             return None
         params, _ = self._params(parsed)
-        return self._backend.site_approval(self.METHOD, params)
+        return self._backend.site_approval(self.METHOD, params, call_id=call_id)
 
     def _content(self, result: dict[str, JsonValue]) -> str:
         return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
@@ -420,6 +441,7 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
             self.METHOD,
             params,
             timeout_seconds=wait_ms / 1000 + _CALL_MARGIN_SECONDS,
+            call_id=invocation.call_id,
         )
         content = self._content(result)
         return ToolResult(

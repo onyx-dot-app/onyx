@@ -526,7 +526,7 @@ class ChromeBrowser(BrowserBackend):
         return allowed
 
     def site_approval(
-        self, method: str, params: dict[str, JsonValue]
+        self, method: str, params: dict[str, JsonValue], *, call_id: str
     ) -> ToolApprovalDetails | None:
         grant = load_grant(self._tenant_id, self._chat_session_id, self._user_id)
         if grant is None:
@@ -535,7 +535,7 @@ class ChromeBrowser(BrowserBackend):
         # The call checks that it still acts on the site that this check saw,
         # also when that site needs no card.
         _cache(self._tenant_id).set(
-            self._asked_key(method, params),
+            self._asked_key(call_id, method, params),
             origin or browser_sites.NO_SITE,
             ex=MAX_GRANT_SECONDS,
         )
@@ -547,8 +547,10 @@ class ChromeBrowser(BrowserBackend):
             action_id=f"{SITE_ACTION_PREFIX}{origin}",
         )
 
-    def _asked_key(self, method: str, params: dict[str, JsonValue]) -> str:
-        digest = browser_sites.call_digest(method, params)
+    def _asked_key(
+        self, call_id: str, method: str, params: dict[str, JsonValue]
+    ) -> str:
+        digest = browser_sites.call_digest(call_id, method, params)
         return _key("asked", self._chat_session_id, self._response_id, digest)
 
     def _record_once(self, origin: str) -> None:
@@ -569,7 +571,12 @@ class ChromeBrowser(BrowserBackend):
                 _store_grant(cache, grant)
 
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+        call_id: str,
     ) -> dict[str, JsonValue]:
         if "screenshotPath" in params:
             raise tool_error("screenshot_path is not available in the user's Chrome.")
@@ -589,7 +596,7 @@ class ChromeBrowser(BrowserBackend):
             # The call got here, so the user approved it once, or approvals
             # are off. A tab that moved to another site during the approval
             # asks again.
-            asked = cache.get(self._asked_key(method, params))
+            asked = cache.get(self._asked_key(call_id, method, params))
             if asked is not None and asked.decode() != origin:
                 raise tool_error(
                     f"The tab moved to {urlsplit(origin).netloc} while the "
