@@ -161,6 +161,10 @@ type Store struct {
 	mu    sync.Mutex
 	locks map[string]chan struct{}
 
+	// With SessionUsers, a new session directory is made, given its user and
+	// its downloads folder in steps: no other call may open it before that.
+	sessionMu sync.Mutex
+
 	uidMu   sync.Mutex
 	nextUID int // 0: not read yet
 }
@@ -243,8 +247,12 @@ func New(cfg Config) (*Store, error) {
 	}
 	if su := cfg.SessionUsers; su != nil {
 		c := *su
-		if c.FirstUID <= 0 || c.FirstUID+MaxSessionUsers > 65534 {
+		if c.FirstUID <= 0 || c.FirstUID > 65534-MaxSessionUsers {
 			return nil, fmt.Errorf("first session uid %d is not in 1 to %d", c.FirstUID, 65534-MaxSessionUsers)
+		}
+		if b := c.Browser; b != nil && (c.InRange(b.UID) || c.InRange(b.GID)) {
+			return nil, fmt.Errorf("the session uids %d to %d include the browser user %d:%d",
+				c.FirstUID, c.FirstUID+MaxSessionUsers-1, b.UID, b.GID)
 		}
 		if c.HomesRoot == "" {
 			c.HomesRoot = DefaultHomesRoot
@@ -765,10 +773,15 @@ func (s *Store) openSession(id string, create bool) (*os.Root, error) {
 		return nil, err
 	}
 	defer func() { _ = sessions.Close() }()
-	mk := s.mkOwned(create, s.cfg.Owner, 0o755)
-	if create && s.cfg.SessionUsers != nil {
+	if s.cfg.SessionUsers == nil {
+		return s.openChildDir(sessions, id, s.mkOwned(create, s.cfg.Owner, 0o755))
+	}
+	var mk func(*os.Root, string) error
+	if create {
 		mk = s.mkSession
 	}
+	s.sessionMu.Lock()
+	defer s.sessionMu.Unlock()
 	return s.openChildDir(sessions, id, mk)
 }
 

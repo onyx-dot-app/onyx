@@ -32,7 +32,7 @@ func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) 
 		if chat == id {
 			return nil, apiError(pb.ErrorReason_INVALID_ARGUMENT, "chat_session_id is the profile session")
 		}
-		if _, err := s.files.SessionDir(chat); err != nil {
+		if err := s.files.BrowserChat(chat); err != nil {
 			return nil, fileError(err)
 		}
 	}

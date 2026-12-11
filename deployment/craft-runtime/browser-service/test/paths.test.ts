@@ -1,0 +1,46 @@
+import * as assert from "node:assert/strict";
+import * as NodeChild from "node:child_process";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { test } from "node:test";
+import { copyChatFiles, reserveUniqueFile } from "../src/paths.ts";
+
+const CHAT = "5f0e3c1a-8b2d-4e6f-9a1b-2c3d4e5f6a7b";
+
+const tempDir = () => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-paths-"));
+
+test("a download is not written where a link put the folder after the check", async () => {
+  const root = await tempDir();
+  const downloads = NodePath.join(root, CHAT, "downloads");
+  const elsewhere = NodePath.join(root, "profile");
+  await NodeFSP.mkdir(downloads, { recursive: true });
+  await NodeFSP.mkdir(elsewhere);
+  const link = NodePath.join(root, CHAT, "swapped");
+  await NodeFSP.symlink(elsewhere, link);
+
+  await assert.rejects(reserveUniqueFile(link, "Cookies", await NodeFSP.realpath(downloads)), /moved/);
+  assert.deepEqual(await NodeFSP.readdir(elsewhere), []);
+
+  const reserved = await reserveUniqueFile(downloads, "report.txt", await NodeFSP.realpath(downloads));
+  await reserved.handle.close();
+  assert.equal(reserved.name, "report.txt");
+});
+
+test("uploads are private copies, and a FIFO or a link out of the chat is refused", async () => {
+  const root = await tempDir();
+  const chat = NodePath.join(root, CHAT);
+  const copies = await tempDir();
+  await NodeFSP.mkdir(chat);
+  await NodeFSP.writeFile(NodePath.join(chat, "notes.txt"), "hello");
+  await NodeFSP.writeFile(NodePath.join(root, "secret"), "secret");
+  await NodeFSP.symlink(NodePath.join(root, "secret"), NodePath.join(chat, "link.txt"));
+  NodeChild.execFileSync("mkfifo", [NodePath.join(chat, "pipe")]);
+
+  const [copy] = await copyChatFiles(root, CHAT, ["notes.txt"], copies);
+  assert.ok(copy?.startsWith(copies + NodePath.sep));
+  assert.equal(NodePath.basename(copy ?? ""), "notes.txt");
+  assert.equal(await NodeFSP.readFile(copy ?? "", "utf8"), "hello");
+  for (const path of ["link.txt", "pipe"])
+    await assert.rejects(copyChatFiles(root, CHAT, [path], copies), /outside the chat/, path);
+});

@@ -214,7 +214,7 @@ ARM64 Lima runs use a test-only image variant; they do not validate the publishe
 Managed content arrives on read-only drives: `/mnt/user-uploads` and `/mnt/spaces`.
 Managed drives use `noexec`; invoke scripts through interpreters, such as `node icon.js` or `python script.py`.
 The guest daemon puts each skill in `/var/lib/onyx/skills` (`InstallSkill`), owned by root and read-only to the sandbox user.
-The rootfs converter makes the mount points, the skills folder, `/home/onyx/workspaces` (the parent of the session directories) and `/home/onyx/homes` (the homes of the session users), owned by root, mode 0711. In a VM, each chat session runs as its own user (uid 20000 and up), so a chat cannot read or change the files of another chat. See the guest daemon README, "Session users".
+The rootfs converter makes the mount points and the skills folder owned by root, mode 0755, and `/home/onyx`, `/home/onyx/workspaces` (the parent of the session directories) and `/home/onyx/homes` (the homes of the session users) owned by root, mode 0711. In a VM, each chat session runs as its own user (uid 20000 and up), so a chat cannot read or change the files of another chat. See the guest daemon README, "Session users".
 This image does not install skill bundles.
 
 The rootfs converter owns scratch overlays for `/etc`, `/home`, `/root`, `/opt`, `/srv`, `/usr`, `/var`, and `/workspace`.

@@ -1,6 +1,7 @@
 package files
 
 import (
+	"math"
 	"archive/tar"
 	"context"
 	"errors"
@@ -24,7 +25,7 @@ type fakeOwners struct {
 
 func inode(fi fs.FileInfo) [2]uint64 {
 	st := fi.Sys().(*syscall.Stat_t)
-	return [2]uint64{st.Dev, st.Ino}
+	return [2]uint64{uint64(st.Dev), st.Ino} //nolint:unconvert // Dev is int32 on darwin
 }
 
 func (f *fakeOwners) use(s *Store) {
@@ -252,13 +253,57 @@ func TestNewSessionUsersGetAccounts(t *testing.T) {
 }
 
 func TestSessionUsersConfig(t *testing.T) {
-	for _, first := range []int{0, -1, 65534 - MaxSessionUsers + 1} {
+	for _, first := range []int{0, -1, 65534 - MaxSessionUsers + 1, math.MaxInt} {
 		if _, err := New(Config{SessionUsers: &SessionUsers{FirstUID: first}}); err == nil {
 			t.Errorf("first uid %d: no error", first)
 		}
+	}
+	// A session uid must never be the browser user's.
+	if _, err := New(Config{SessionUsers: &SessionUsers{FirstUID: 500, Browser: &Owner{UID: browserID, GID: browserID}}}); err == nil {
+		t.Error("a session range with the browser user: no error")
 	}
 	s, err := New(Config{SessionUsers: &SessionUsers{FirstUID: DefaultFirstSessionUID}})
 	if err != nil || s.cfg.SessionUsers.HomesRoot != DefaultHomesRoot {
 		t.Fatalf("defaults: %+v %v", s.cfg.SessionUsers, err)
 	}
+}
+
+// Concurrent first calls on a new session never see it before it has its
+// user: none of them may find the daemon's uid on it.
+func TestConcurrentFirstOpensSeeTheSessionUser(t *testing.T) {
+	for round := 0; round < 50; round++ {
+		u := newUserStore(t, t.TempDir(), true)
+		var wg sync.WaitGroup
+		errs := make(chan error, 16)
+		for range 16 {
+			wg.Go(func() {
+				if _, err := u.CommandUser("a"); err != nil {
+					errs <- err
+				}
+			})
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("round %d: %v", round, err)
+		}
+	}
+}
+
+// BrowserChat makes a missing chat with its downloads folder, and puts back
+// a downloads folder that a failed setup or a command removed.
+func TestBrowserChatMakesAndRepairsDownloads(t *testing.T) {
+	u := newUserStore(t, t.TempDir(), true)
+	if err := u.BrowserChat("c"); err != nil {
+		t.Fatal(err)
+	}
+	downloads := filepath.Join(u.sessions, "c", "downloads")
+	u.owners.check(t, downloads, 20000, browserID, fs.ModeSetgid|0o770)
+	if err := os.Remove(downloads); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.BrowserChat("c"); err != nil {
+		t.Fatal(err)
+	}
+	u.owners.check(t, downloads, 20000, browserID, fs.ModeSetgid|0o770)
 }

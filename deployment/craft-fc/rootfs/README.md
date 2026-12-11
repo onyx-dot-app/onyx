@@ -133,9 +133,9 @@ needs the network at boot.
   - `/etc/profile.d/craft-guest-env.sh` for login shells;
   - `/etc/apt/apt.conf.d/80craft-egress-proxy`.
 - Makes the root-owned mount points `/mnt/scratch`, `/mnt/user-uploads` and
-  `/mnt/spaces`, and `/home/onyx`, `/home/onyx/workspaces` (the session
-  directories) and `/home/onyx/homes` (the homes of the session users), owned
-  by root, mode 0711, so no command can list the sessions.
+  `/mnt/spaces` (mode 0755), and `/home/onyx`, `/home/onyx/workspaces` (the
+  session directories) and `/home/onyx/homes` (the homes of the session
+  users), owned by root, mode 0711, so no command can list the sessions.
 - Makes the root-owned skills folder `/var/lib/onyx/skills` (mode 0755), on
   the writable `/var` overlay. The guest daemon puts each skill there
   (`InstallSkill`). The sandbox user can read and run the skills but not

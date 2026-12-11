@@ -123,6 +123,10 @@ func main() {
 	}
 	if ident != nil && *sessionUID != 0 {
 		fc.SessionUsers = &files.SessionUsers{FirstUID: *sessionUID, Etc: "/etc"}
+		if fc.SessionUsers.InRange(int(ident.cred.Uid)) || fc.SessionUsers.InRange(int(ident.cred.Gid)) {
+			fmt.Fprintf(os.Stderr, "--session-first-uid=%d: the session uids include --command-user=%s\n", *sessionUID, *cmdUser)
+			os.Exit(2)
+		}
 		if *stateFile != "" {
 			fc.SessionUsers.StateFile = filepath.Join(filepath.Dir(*stateFile), "session-uids")
 		}
