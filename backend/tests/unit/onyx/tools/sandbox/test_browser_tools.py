@@ -91,9 +91,12 @@ def site_approvals() -> Iterator[tuple[FakeCache, set[str]]]:
         yield cache, approved
 
 
-def _invocation(arguments: dict[str, JsonValue]) -> ToolInvocation:
+def _invocation(
+    arguments: dict[str, JsonValue], *, run_id: str = "run", call_id: str = "call"
+) -> ToolInvocation:
     return ToolInvocation(
-        call_id="call",
+        run_id=run_id,
+        call_id=call_id,
         arguments=arguments,
         cancellation=CancellationSignal(),
         update=lambda _progress: None,
@@ -177,13 +180,15 @@ def test_a_timeout_out_of_range_is_a_tool_error(timeout_ms: int) -> None:
     sandbox.browser_call.assert_not_called()
 
 
-def test_open_and_snapshot_map_their_arguments() -> None:
+def test_open_and_snapshot_map_their_arguments(
+    site_approvals: tuple[FakeCache, set[str]],
+) -> None:
+    _cache, approved = site_approvals
+    approved.add("https://example.com")
     turn, sandbox = _turn({"tab": {"id": "t2"}})
-    tool = BrowserOpenTool(SandboxBrowser(turn, response_id=1))
-    arguments: dict[str, JsonValue] = {"url": "example.com", "new_tab": True}
-    # The user approves the site once.
-    assert tool.approval_details_for_call("call", arguments) is not None
-    tool._run(_invocation(arguments), MagicMock())
+    BrowserOpenTool(SandboxBrowser(turn, response_id=1))._run(
+        _invocation({"url": "example.com", "new_tab": True}), MagicMock()
+    )
     assert sandbox.browser_call.call_args.args[1:] == (
         "open",
         {"url": "example.com", "newTab": True, "origins": ["https://example.com"]},
@@ -227,7 +232,7 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
         BrowserSnapshotTool(SandboxBrowser(turn, response_id=1))._run(
             _invocation({"screenshot_path": "../out.png"}), MagicMock()
         )
-    sandbox.browser_call.assert_not_called()
+    assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
 
 
 def test_evaluate_keeps_its_description_from_the_service() -> None:
@@ -287,7 +292,7 @@ def test_a_refused_call_and_bad_arguments_become_tool_errors() -> None:
         BrowserActTool(SandboxBrowser(turn, response_id=1))._run(
             _invocation({"action": "upload", "paths": ["../escape.txt"]}), MagicMock()
         )
-    sandbox.browser_call.assert_not_called()
+    assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
 
 
 def _status_turn(
@@ -500,10 +505,15 @@ def test_a_call_whose_site_check_is_gone_does_not_allow_the_site() -> None:
 
 def test_an_older_browser_that_does_not_check_sites_gets_no_guarded_call() -> None:
     turn, sandbox = _turn({}, status={"tabs": [], "current": None})
+    browser = SandboxBrowser(turn, response_id=1)
+    # No card asks about a site that the browser would not check.
+    params: dict[str, JsonValue] = {"url": "https://mail.example/"}
+    assert browser.site_approval("open", params, call_id="call") is None
     with pytest.raises(ToolCallException) as refused:
-        SandboxBrowser(turn, response_id=1).call(
-            "open", {"newTab": True}, timeout_seconds=5, call_id="call"
-        )
+        browser.call("open", params, timeout_seconds=5, call_id="call")
+    assert "older" in refused.value.llm_facing_message
+    with pytest.raises(ToolCallException) as refused:
+        browser.call("open", {"newTab": True}, timeout_seconds=5, call_id="call")
     assert "older" in refused.value.llm_facing_message
     assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
 
@@ -512,3 +522,20 @@ def test_an_older_browser_that_does_not_check_sites_gets_no_guarded_call() -> No
         "open", {"newTab": True}, timeout_seconds=5, call_id="call"
     )
     assert sandbox.browser_call.call_args.args[1] == "open"
+
+
+def test_an_identical_call_of_another_run_keeps_its_own_check() -> None:
+    """Call IDs are unique only in their run, and the agents of a response
+    share its browser."""
+    tabs: list[dict[str, JsonValue]] = [{"id": "t1", "url": "https://mail.example/"}]
+    turn, _sandbox = _status_turn(tabs, "t1")
+    tool = BrowserActTool(SandboxBrowser(turn, response_id=1))
+    arguments: dict[str, JsonValue] = {"action": "click", "ref": "e1_1"}
+    assert tool.approval_details_for_call("root", "call_0", arguments) is not None
+    tabs[0] = {"id": "t1", "url": "https://admin.example/"}
+    assert tool.approval_details_for_call("child", "call_0", arguments) is not None
+
+    # The user approved the root call's card, which showed mail.example.
+    with pytest.raises(ToolCallException) as refused:
+        tool._run(_invocation(arguments, run_id="root", call_id="call_0"), MagicMock())
+    assert "on admin.example" in refused.value.llm_facing_message

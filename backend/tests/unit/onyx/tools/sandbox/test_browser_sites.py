@@ -22,6 +22,30 @@ def test_an_origin_drops_the_default_port() -> None:
     assert normalize_origin("ftp://files.example") is None
 
 
+def test_a_host_takes_the_spelling_that_the_browser_reports() -> None:
+    # Lowercase after percent-decoding.
+    assert normalize_origin("https://mail%45xample.com/") == "https://mailexample.com"
+    # An IPv6 host in its shortest form, with an IPv4 tail in hex.
+    assert normalize_origin("http://[0:0:0:0:0:0:0:1]:3000/") == "http://[::1]:3000"
+    assert normalize_origin("http://[2001:DB8:0:0:1:0:0:1]/") == (
+        "http://[2001:db8::1:0:0:1]"
+    )
+    assert normalize_origin("http://[1:0:2:3:4:5:6:7]/") == "http://[1:0:2:3:4:5:6:7]"
+    assert normalize_origin("http://[::ffff:1.2.3.4]/") == "http://[::ffff:102:304]"
+    assert normalize_origin("http://[fe80::1%25eth0]/") is None
+    # An IPv4 host in short, hex and octal forms, in dotted decimal.
+    assert normalize_origin("https://127.1/") == "https://127.0.0.1"
+    assert normalize_origin("http://0x7f.0.0.1:8080/") == "http://127.0.0.1:8080"
+    assert normalize_origin("http://0177.0.0.01/") == "http://127.0.0.1"
+    assert normalize_origin("http://2130706433/") == "http://127.0.0.1"
+    assert normalize_origin("http://1.2.3.4./") == "http://1.2.3.4"
+    assert normalize_origin("http://256.1.1.1/") is None
+    assert normalize_origin("http://1.2.3.4.5/") is None
+    assert normalize_origin("http://09.1.1.1/") is None
+    # A last label that is not a number is a domain.
+    assert normalize_origin("http://1.2.3.example/") == "http://1.2.3.example"
+
+
 def test_a_bare_host_takes_the_scheme_that_the_browser_opens() -> None:
     # As the browser service's normalizeUrl: a loopback host is http, and
     # any other host is https.

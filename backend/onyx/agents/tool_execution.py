@@ -609,6 +609,7 @@ class ToolBatch:
 
         invocation = ToolInvocation(
             call_id=call.id,
+            run_id=self.run.id,
             call_index=self.call_indices[call.id],
             arguments=prepared
             if prepared is not None

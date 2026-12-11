@@ -393,11 +393,13 @@ class Tool(abc.ABC):
 
     def approval_details_for_call(
         self,
+        run_id: str,  # noqa: ARG002
         call_id: str,  # noqa: ARG002
         arguments: dict[str, JsonValue],
     ) -> ToolApprovalDetails | None:
-        """`approval_details` of the call `call_id`. A tool whose check saves
-        state for the run of that call overrides this method."""
+        """`approval_details` of the call `call_id` of the run `run_id`. A
+        tool whose check saves state for the run of that call overrides this
+        method."""
         return self.approval_details(arguments)
 
     @final
@@ -407,7 +409,7 @@ class Tool(abc.ABC):
         """`approval_details`, and a card with the hook's reason when a
         PreToolUse plugin hook asked to confirm the call ``call_id`` of the
         run ``run_id``."""
-        details = self.approval_details_for_call(call_id, arguments)
+        details = self.approval_details_for_call(run_id, call_id, arguments)
         ask = (
             self.pre_tool_use.ask_reason(run_id, call_id)
             if self.pre_tool_use is not None

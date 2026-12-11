@@ -3,6 +3,7 @@ approved. Both browsers (`SandboxBrowser` and the user's Chrome) ask once per
 site; each keeps its own approvals, with its own action prefix."""
 
 import hashlib
+import ipaddress
 import json
 import re
 from collections.abc import Callable
@@ -60,24 +61,93 @@ def normalize_origin(url: str) -> str | None:
         return None
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return None
-    # As a browser names the origin: an IPv6 host in brackets, a Unicode host
-    # in its UTS46 punycode form, and no port when it is the scheme's default.
+    # As a browser names the origin: an IP address in its shortest form, an
+    # IPv6 host in brackets, a Unicode host in its UTS46 punycode form, and no
+    # port when it is the scheme's default.
     host = unquote(parts.hostname)
     if ":" in host:
-        host = f"[{host}]"
-    elif not host.isascii():
-        try:
-            mapped = idna.uts46_remap(host, std3_rules=False, transitional=False)
-            host = ".".join(
-                label if label.isascii() else "xn--" + label.encode("punycode").decode()
-                for label in mapped.split(".")
-            )
-        except (UnicodeError, idna.IDNAError):
+        ipv6 = _ipv6(host)
+        if ipv6 is None:
+            return None
+        host = f"[{ipv6}]"
+    else:
+        if not host.isascii():
+            try:
+                mapped = idna.uts46_remap(host, std3_rules=False, transitional=False)
+                host = ".".join(
+                    label
+                    if label.isascii()
+                    else "xn--" + label.encode("punycode").decode()
+                    for label in mapped.split(".")
+                )
+            except (UnicodeError, idna.IDNAError):
+                return None
+        host = _ipv4(host.lower())
+        if host is None:
             return None
     default_port = 443 if parts.scheme == "https" else 80
     return f"{parts.scheme}://{host}" + (
         f":{port}" if port and port != default_port else ""
     )
+
+
+def _ipv6(host: str) -> str | None:
+    """An IPv6 address as a browser writes it: lowercase hex, and "::" for
+    the first longest run of two or more zero pieces. None when invalid."""
+    try:
+        packed = ipaddress.IPv6Address(host).packed if "%" not in host else None
+    except ValueError:
+        return None
+    if packed is None:
+        return None
+    pieces = [int.from_bytes(packed[i : i + 2]) for i in range(0, 16, 2)]
+    start, length = -1, 1
+    i = 0
+    while i < 8:
+        end = i
+        while end < 8 and pieces[end] == 0:
+            end += 1
+        if end - i > length:
+            start, length = i, end - i
+        i = max(end, i + 1)
+    hexes = [f"{piece:x}" for piece in pieces]
+    if start < 0:
+        return ":".join(hexes)
+    return ":".join(hexes[:start]) + "::" + ":".join(hexes[start + length :])
+
+
+_IPV4_NUMBER = re.compile(r"^(?:0[xX][0-9a-fA-F]*|[0-9]+)$", re.ASCII)
+
+
+def _ipv4(host: str) -> str | None:
+    """`host` in dotted decimal when it is an IPv4 address in any form that
+    a browser takes (short, hex, octal), `host` when it is a domain, and None
+    when it ends in a number but is not a valid address."""
+    labels = host.split(".")
+    if len(labels) > 1 and labels[-1] == "":
+        labels.pop()
+    if not _IPV4_NUMBER.match(labels[-1]):
+        return host
+    numbers: list[int] = []
+    for label in labels:
+        if not _IPV4_NUMBER.match(label):
+            return None
+        if label[:2].lower() == "0x":
+            numbers.append(int(label[2:] or "0", 16))
+        elif len(label) > 1 and label[0] == "0":
+            if not label[1:].isdigit() or any(c in "89" for c in label):
+                return None
+            numbers.append(int(label[1:], 8))
+        else:
+            numbers.append(int(label))
+    if len(numbers) > 4 or any(number > 255 for number in numbers[:-1]):
+        return None
+    if numbers[-1] >= 256 ** (5 - len(numbers)):
+        return None
+    address = numbers[-1] + sum(
+        number * 256 ** (3 - index) for index, number in enumerate(numbers[:-1])
+    )
+    return str(ipaddress.IPv4Address(address))
 
 
 def target_origin(

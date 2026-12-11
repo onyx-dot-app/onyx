@@ -237,8 +237,12 @@ class SandboxBrowser(BrowserBackend):
     ) -> ToolApprovalDetails | None:
         asked = self._asked_key(call_id, method, params)
         try:
-            origin = self._target_origin(self._turn.start_call(), method, params)
+            ref = self._turn.start_call()
+            origin = self._target_origin(ref, method, params)
             allowed = origin is None or origin in self._allowed_origins()
+            if not allowed:
+                # No card for a site that the browser would not check.
+                self._require_site_checks(ref)
         except Exception:
             logger.exception(
                 "sandbox_browser_site_check_failed session=%s",
@@ -272,6 +276,8 @@ class SandboxBrowser(BrowserBackend):
             ref = self._turn.start_call()
             screenshot_path = params.get("screenshotPath")
             guarded = method != "status" and self._guard_sites
+            if guarded:
+                self._require_site_checks(ref)
             origins = (
                 self._allowed_call_origins(ref, call_id, method, params)
                 if guarded
@@ -285,7 +291,6 @@ class SandboxBrowser(BrowserBackend):
                 del params["screenshotPath"]
                 params["screenshot"] = True
             if origins is not None:
-                self._require_site_checks(ref)
                 params["origins"] = sorted(origins)
             result = self._turn.sandbox.browser_call(
                 ref, method, params, timeout_seconds=timeout_seconds
@@ -337,6 +342,12 @@ class SandboxBrowser(BrowserBackend):
             )
         self._record_once(origin)
         return allowed | {origin}
+
+
+def _call_key(run_id: str | None, call_id: str) -> str:
+    """The backends' ID of a call: call IDs are unique only in their run,
+    and the agents of a response share its browser."""
+    return f"{run_id}:{call_id}"
 
 
 def _unexpired(value: bytes | None) -> dict[str, float]:
@@ -441,14 +452,16 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
         return params, wait_ms
 
     def approval_details_for_call(
-        self, call_id: str, arguments: dict[str, JsonValue]
+        self, run_id: str, call_id: str, arguments: dict[str, JsonValue]
     ) -> ToolApprovalDetails | None:
         try:
             parsed = parse_tool_arguments(self.ARGUMENTS, arguments)
         except ToolCallException:
             return None
         params, _ = self._params(parsed)
-        return self._backend.site_approval(self.METHOD, params, call_id=call_id)
+        return self._backend.site_approval(
+            self.METHOD, params, call_id=_call_key(run_id, call_id)
+        )
 
     def _content(self, result: dict[str, JsonValue]) -> str:
         return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
@@ -460,7 +473,7 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
             self.METHOD,
             params,
             timeout_seconds=wait_ms / 1000 + _CALL_MARGIN_SECONDS,
-            call_id=invocation.call_id,
+            call_id=_call_key(invocation.run_id, invocation.call_id),
         )
         content = self._content(result)
         return ToolResult(
