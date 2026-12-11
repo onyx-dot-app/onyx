@@ -253,15 +253,14 @@ export default function ShareIntegrationModal({
     [effectiveUsers]
   );
 
-  const existingGroupIds = useMemo(
-    () =>
-      new Set(
-        isPrivate
-          ? effectiveGroups.map((share) => share.group_id)
-          : shownGroupRows.map((row) => row.group_id)
-      ),
-    [effectiveGroups, isPrivate, shownGroupRows]
-  );
+  const existingGroupIds = useMemo(() => {
+    if (!isPrivate) return new Set(shownGroupRows.map((row) => row.group_id));
+    const ids = new Set(effectiveGroups.map((share) => share.group_id));
+    for (const row of storedGroups) {
+      if (row.choice === "NOT_AVAILABLE") ids.add(row.group_id);
+    }
+    return ids;
+  }, [effectiveGroups, isPrivate, shownGroupRows, storedGroups]);
 
   async function save() {
     const userIds = new Set(effectiveUsers.map((share) => share.user_id));
@@ -339,17 +338,6 @@ export default function ShareIntegrationModal({
                 onAddGroup={(group) => {
                   if (isPrivate) {
                     pickerProps.onAddGroup(group);
-                    if (
-                      groupRows.some(
-                        (row) =>
-                          row.group_id === group.id &&
-                          row.choice === "NOT_AVAILABLE"
-                      )
-                    ) {
-                      setGroupDraft(
-                        groupRows.filter((row) => row.group_id !== group.id)
-                      );
-                    }
                   } else if (
                     !groupRows.some((row) => row.group_id === group.id)
                   ) {
