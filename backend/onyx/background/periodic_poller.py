@@ -154,18 +154,16 @@ def _run_memory_dreaming() -> None:
     _start_on_own_thread("memory-dreaming", run_memory_dreaming_inline)
 
 
-def _clean_up_sandbox_archives(tenant_id: str) -> None:
+def _run_sandbox_archive_cleanup() -> None:
+    """A run can take ARCHIVE_CLEANUP_DEADLINE_SECONDS."""
     from onyx.background.celery.tasks.sandbox.tasks import (
-        clean_up_sandbox_archives_task,
+        clean_up_sandbox_archives_task as task,
     )
 
-    clean_up_sandbox_archives_task.run(tenant_id=tenant_id)  # ty: ignore[invalid-argument-type]
-
-
-def _run_sandbox_archive_cleanup() -> None:
-    """Session archive deletes and the browser profile expiry. A run can
-    take ARCHIVE_CLEANUP_DEADLINE_SECONDS."""
-    _start_on_own_thread("sandbox-archive-cleanup", _clean_up_sandbox_archives)
+    _start_on_own_thread(
+        "sandbox-archive-cleanup",
+        lambda tenant_id: task.run(tenant_id=tenant_id),  # ty: ignore[invalid-argument-type]
+    )
 
 
 def _run_fleet_telemetry() -> None:

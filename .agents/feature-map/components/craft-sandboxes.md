@@ -524,30 +524,22 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   save per session runs at a time (non-blocking session lock; a stop that
   finds it held keeps the VM).
 - Archive cleanup (`.../firecracker/archive_cleanup.py`, tenant table
-  `sandbox_archive_cleanup`: file ID, `delete_after`, and for an upload its
-  `session_id`): an upload start (`FileStoreArchiveStore.presign_upload`,
-  `FileStoreArchives.save`) adds a row due after twice
-  `SESSION_SAVE_MAX_SECONDS`, and `save_session` removes it after it writes
-  the save record, so an upload whose finalize or commit fails is deleted
-  later. The task keeps an upload that its session's save names (a commit
-  whose reply was lost, or a stop before the row went) and drops its row.
-  Clear browser data removes the save record before it deletes the archive. Every archive delete (the `delete` of both archive stores:
-  old save, purge, clear browser data, profile TTL) adds a row due now,
-  deletes, then removes the row; a failure logs the file ID and keeps the row.
-  A user delete (`delete_user_from_db__no_commit`) adds rows for every
-  archive that the sandbox's cache records name, in the transaction that
-  deletes the Sandbox row. `clean_up_sandbox_archives_task` (beat
-  `clean-up-sandbox-archives`, every 15 min per tenant, CE and EE, `sandbox`
-  queue, not gated; in Lite the no-worker poller
+  `sandbox_archive_cleanup`): an upload start adds a row that names its
+  session, due after twice `SESSION_SAVE_MAX_SECONDS`; `save_session` removes
+  it after it writes the save record, and records the superseded archive
+  before that write. Every archive delete (both archive stores) adds a row due
+  now and removes it when the delete succeeds. Clear browser data removes the
+  save record before it deletes the archive. A user delete adds rows for every
+  archive of the sandbox in the transaction that deletes the Sandbox row.
+  `clean_up_sandbox_archives_task` (beat `clean-up-sandbox-archives`, every
+  15 min, `sandbox` queue, not gated; in Lite
   `backend/onyx/background/periodic_poller.py` runs it on its own thread)
-  deletes the due archives, a never-finalized upload's object included
-  (`PresignableFileStore.delete_presigned_upload_object`), for half of its
-  600 s budget, then runs the profile TTL purge until the end of the budget.
-  A failed delete in the task moves the row's `delete_after` one hour
-  forward, so rows that keep failing do not fill each batch of 1000. The
-  profile TTL purge passes `older_than` to `clear_browser_data`, which reads
-  the save again under the save lock, so a save that commits after the age
-  check keeps its profile.
+  deletes the due archives (`delete_presigned_upload_object` for a
+  never-finalized upload) for half of its 600 s budget, keeps an upload that
+  its session's save names, and moves a failed row one hour forward. Then it
+  clears browser profiles whose last save is older than the TTL;
+  `clear_browser_data(older_than=...)` checks the age again under the save
+  lock.
 - Purge (`.../firecracker/purge.py`, delete hooks, all after the DB
   commit): a user's chat delete, hard or soft
   (`backend/onyx/server/query_and_chat/chat_backend.py:delete_chat_session_by_id`;

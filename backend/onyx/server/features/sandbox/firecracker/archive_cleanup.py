@@ -1,12 +1,10 @@
 """Durable deletes of session archives (table `sandbox_archive_cleanup`).
 
 An archive gets a cleanup row before an upload makes it and before each
-delete of it. The row goes when its save commits or when the delete
-succeeds. `delete_due_archives` deletes each archive whose row is due, so an
-archive that a failed delete, a lost background purge or a failed save left
-in the file store is deleted later. An upload's row names its session: while
-that session's save names the archive, the save committed, and the row goes
-instead.
+delete of it. The row goes when its save commits or the delete succeeds, so
+`delete_due_archives` later deletes what a failed delete, a lost purge or a
+failed save left. An upload's row names its session: while that session's
+save names the archive, the task drops the row and keeps the archive.
 """
 
 import datetime
@@ -81,31 +79,25 @@ def delete_archive(delete: Callable[[str], None], file_id: str) -> None:
     forget_archive(file_id)
 
 
-def sandbox_archive_file_ids(cache: CacheBackend, sandbox_id: UUID) -> list[str]:
-    """The archive of each save that the sandbox's records name, the browser
-    profile (the session named by the sandbox ID) included."""
-    instances = SessionInstanceTable.model_validate_json(
-        cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
-    )
-    sessions = {
-        *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
-        *instances.sessions,
-        str(sandbox_id),
-    }
-    file_ids: list[str] = []
-    for session_id in sorted(sessions):
-        save = get_session_save(cache, UUID(session_id))
-        if save is not None and save.file_id is not None:
-            file_ids.append(save.file_id)
-    return file_ids
-
-
 def schedule_sandbox_archive_deletes__no_commit(
     db_session: Session, cache: CacheBackend, sandbox_ids: list[UUID]
 ) -> None:
-    """Before a delete of the sandboxes' rows: their archives are deleted
-    even when the purge that follows fails."""
-    file_ids = [f for s in sandbox_ids for f in sandbox_archive_file_ids(cache, s)]
+    """Before a delete of the sandboxes' rows: the archive of each save that
+    their records name, the browser profile included, is deleted even when
+    the purge that follows fails."""
+    file_ids: list[str] = []
+    for sandbox_id in sandbox_ids:
+        instances = SessionInstanceTable.model_validate_json(
+            cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
+        )
+        for session_id in {
+            *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
+            *instances.sessions,
+            str(sandbox_id),
+        }:
+            save = get_session_save(cache, UUID(session_id))
+            if save is not None and save.file_id is not None:
+                file_ids.append(save.file_id)
     schedule_archive_deletes__no_commit(db_session, file_ids, _now())
 
 
