@@ -17178,7 +17178,7 @@
     "hooks": {
       "label": "Hooks",
       "intro": "Les hooks exécutent des commandes dans votre sandbox, ou fixent des arguments d'outils, tant que le plugin est actif. Onyx exécute les hooks marqués « S'exécute » et ignore les autres.",
-      "pausedNotice": "Une version plus récente de ce plugin contient de nouveaux hooks. Ils ne s'exécutent pas pour vous tant que vous n'avez pas désinstallé puis réinstallé le plugin.",
+      "pausedNotice": "Ce plugin a été mis à jour. Ses hooks ne s'exécutent pas pour vous tant que vous n'avez pas désinstallé puis réinstallé le plugin.",
       "columns": {
         "event": "Événement",
         "command": "Commande",

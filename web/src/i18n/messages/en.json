@@ -17178,7 +17178,7 @@
     "hooks": {
       "label": "Hooks",
       "intro": "Hooks run commands in your sandbox, or set tool arguments, while the plugin is on. Onyx runs the hooks marked Runs and skips the others.",
-      "pausedNotice": "A newer version of this plugin has new hooks. They do not run for you until you uninstall the plugin and install it again.",
+      "pausedNotice": "This plugin was updated. Its hooks do not run for you until you uninstall the plugin and install it again.",
       "columns": {
         "event": "Event",
         "command": "Command",
