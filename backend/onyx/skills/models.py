@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Collection
 from enum import Enum
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID
@@ -89,6 +90,46 @@ class SkillDocument(BaseModel):
     metadata: SkillMetadata
     instructions_markdown: str
     frontmatter: dict[str, Any]
+
+
+class AgentDefinition(BaseModel):
+    """A kind of chat subagent, from a plugin's ``agents/<name>.md``: the
+    frontmatter fields that Onyx honors and the Markdown body as the prompt.
+    Other fields of the Claude Code format are ignored."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
+
+    # The name a spawn call gives (``onyx.skills.naming``).
+    address: str
+    name: SkillName
+    description: str = Field(min_length=1)
+    prompt: str = Field(min_length=1)
+    # The tools the agent keeps, by Onyx tool name. None: all of the chat's.
+    tools: frozenset[str] | None = None
+    disallowed_tools: frozenset[str] = Field(
+        default=frozenset(), alias="disallowedTools"
+    )
+    max_turns: int | None = Field(default=None, alias="maxTurns", ge=1)
+
+    @field_validator("tools", "disallowed_tools", mode="before")
+    @classmethod
+    def _tool_names(cls, value: object) -> object:
+        # The format takes a comma-separated string or a list.
+        names = value.split(",") if isinstance(value, str) else value
+        if not isinstance(names, list):
+            return value
+        return [
+            name.strip() if isinstance(name, str) else name
+            for name in names
+            if name != ""
+        ]
+
+    def offers(self, tool_names: Collection[str]) -> bool:
+        """Whether the agent keeps a tool that has any of ``tool_names``, its
+        names across the tool families."""
+        if not self.disallowed_tools.isdisjoint(tool_names):
+            return False
+        return self.tools is None or not self.tools.isdisjoint(tool_names)
 
 
 class SkillBundleFile(BaseModel):

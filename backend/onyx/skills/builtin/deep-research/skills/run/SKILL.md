@@ -36,18 +36,16 @@ Write a research plan and show it to the user in a short message before research
 
 ## 3. Research
 
-Delegate the research with the tool that starts an agent. Each agent researches one task and reports back to you.
+Delegate the research with the tool that starts an agent. Start every research agent with the agent type `onyx:deep-research:researcher`. A researcher takes one task, searches internal documents and the web, reads the sources, and returns the facts it found with numbered citations. It knows how to research and what to return, so the task says only what to research.
 
 Write each task so that it stands alone:
 
-- An agent sees only the task you write. It does not see the conversation, the plan, or what other agents found. Put in the task all the context it needs: what the user wants to know, definitions, the time period, and what is already known.
+- A researcher sees only the task you write. It does not see the conversation, the plan, or what other agents found. Put in the task all the context it needs: what the user wants to know, definitions, the time period, and what is already known.
 - Give one narrow question or direction in one or two descriptive sentences, not a short keyword query.
-- Tell the agent to search both the organization's internal documents and the web, with whichever of those tools it has, unless the user limited the sources. When the task has a clear priority between the two, say so.
-- Tell it to open and read the most promising documents and pages, not to rely on search snippets.
-- Tell it to prefer thorough research over a quick answer, to stay strictly on topic, and to carry out the task directly without the deep research skill.
-- Tell it what to return: every relevant fact with its context (dates, numbers, who said it), statements that conflict or look untrustworthy, and what it looked for and did not find. Facts only, as long as needed, with no conclusions of its own.
-- Tell it to cite every fact inline, right after the statement, in the numbered form `[1]`, `[2]` that its search results give each document. The numbers in the result you receive are valid citations for you to use.
+- Say so when the user limited the sources, or when the task has a clear priority between internal documents and the web.
 - Write the task in the language of the plan.
+
+The numbers in the result you receive are valid citations for you to use.
 
 Run the research in rounds:
 
@@ -57,7 +55,7 @@ Run the research in rounds:
 - Use at most 8 agent runs in total. You do not need to use all of them. A run that fails or returns nothing useful still counts, and its topic is a gap.
 - Stop when the plan is covered and you can answer every part of the request thoroughly, when the last round added little and another is unlikely to add more, or when the 8 runs are used.
 
-If you have no tool that starts an agent, do the research yourself with your search and reading tools, one plan step at a time, to the same standard.
+If the tool that starts an agent does not offer that agent type, start plain agents and tell each one in its task to search internal documents and the web, to read the sources, and to return every relevant fact with inline `[1]`, `[2]` citations, facts only. If you have no tool that starts an agent, do the research yourself with your search and reading tools, one plan step at a time, to the same standard.
 
 ## 4. Report
 

@@ -31,8 +31,15 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import ExternalAppType
 from onyx.server.settings.store import load_settings
-from onyx.skills.metadata import SKILLS_DIR, parse_skill_document
-from onyx.skills.models import SkillName, SkillUsage
+from onyx.skills.metadata import (
+    AGENTS_DIR,
+    SKILLS_DIR,
+    parse_agent_definition,
+    parse_skill_document,
+)
+from onyx.skills.models import AgentDefinition, SkillName, SkillUsage
+from onyx.skills.naming import built_in_agent_address
+from onyx.tools.constants import AGENT_DEFINITION_TOOL_NAMES
 
 # On-disk root for built-in skill content (one ``<skill_id>/`` dir each). Pushed
 # to sandboxes at session setup; not baked into the sandbox image.
@@ -115,6 +122,20 @@ def _plugin_skills(source_dir: Path) -> tuple[BuiltInPluginSkill, ...]:
     return tuple(skills)
 
 
+@cache
+def _plugin_agents(source_dir: Path) -> tuple[AgentDefinition, ...]:
+    """The agent definitions in ``agents/<name>.md``, by name."""
+    agents_dir = source_dir / AGENTS_DIR
+    return tuple(
+        parse_agent_definition(
+            path.read_bytes(),
+            name=path.stem,
+            address=built_in_agent_address(source_dir.name, path.stem),
+        )
+        for path in (sorted(agents_dir.glob("*.md")) if agents_dir.is_dir() else ())
+    )
+
+
 class BuiltInSkillDefinition(BaseModel):
     """Runtime behavior for one built-in skill (the resolved view a provider
     produces). ``built_in_skill_id`` is the stable identifier and on-disk
@@ -156,6 +177,10 @@ class BuiltInSkillDefinition(BaseModel):
     @property
     def skills(self) -> tuple[BuiltInPluginSkill, ...]:
         return _plugin_skills(self.source_dir)
+
+    @property
+    def agents(self) -> tuple[AgentDefinition, ...]:
+        return _plugin_agents(self.source_dir)
 
     @computed_field
     @property
@@ -232,6 +257,15 @@ class BuiltInSkillRegistry:
                     f"Built-in {provider.skill_id!r} has no SKILL.md at its root "
                     f"or in {SKILLS_DIR}/<name>/"
                 )
+            for agent in definition.agents:
+                unknown = (
+                    (agent.tools or frozenset()) | agent.disallowed_tools
+                ) - AGENT_DEFINITION_TOOL_NAMES
+                if unknown:
+                    raise ValueError(
+                        f"Agent {agent.address!r} names unknown tools: "
+                        f"{', '.join(sorted(unknown))}"
+                    )
             definitions[provider.skill_id] = definition
 
             if isinstance(provider, ExternalAppBuiltInProvider):
@@ -323,6 +357,30 @@ def built_in_skills_usage() -> SkillUsage:
 CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset(
     {"pptx", DEEP_RESEARCH_SKILL_ID}
 )
+
+
+def built_in_agent_definitions(
+    built_in_skill_ids: Iterable[str],
+) -> tuple[AgentDefinition, ...]:
+    """The agent definitions of these built-ins, in the order of their names."""
+    return tuple(
+        agent
+        for built_in_skill_id in sorted(set(built_in_skill_ids))
+        for agent in BUILT_IN_SKILLS[built_in_skill_id].agents
+    )
+
+
+def built_in_agent_definition(address: str) -> AgentDefinition | None:
+    """The agent definition that the code ships at this address, or None."""
+    return next(
+        (
+            agent
+            for definition in BUILT_IN_SKILLS.values()
+            for agent in definition.agents
+            if agent.address == address
+        ),
+        None,
+    )
 
 
 # Named handles so callers avoid bare identity literals.

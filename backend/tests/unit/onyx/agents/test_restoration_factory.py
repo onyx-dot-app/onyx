@@ -294,6 +294,22 @@ def test_factory_reports_feature_state_of_another_shape_as_a_version_error() -> 
         )
 
 
+def test_a_parked_agent_whose_type_is_gone_ends_as_updated() -> None:
+    llm = ScriptedLLM([])
+    original = _chat_feature(llm)
+    state = original.capture_state().model_dump(mode="json")
+    state["agent_type"] = "onyx:gone:agent"
+    with pytest.raises(CheckpointVersionError, match="type is no longer available"):
+        restore_chat_agent(
+            _suspended(original.agent(AgentState()), state),
+            1,
+            llm=llm,
+            tools=[EchoTool()],
+            user_identity=None,
+            subagent_factory=lambda _depth: pytest.fail("Not built"),
+        )
+
+
 def test_factory_rejects_checkpoint_without_supported_feature_state() -> None:
     checkpoint = ExecutionCheckpoint(
         agent_state=AgentState(),

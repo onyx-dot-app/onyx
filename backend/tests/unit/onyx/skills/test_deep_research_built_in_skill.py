@@ -27,10 +27,18 @@ from onyx.skills.chat import (
 )
 from onyx.skills.content import read_builtin_skill_instructions
 from onyx.skills.metadata import parse_skill_document
+from onyx.tools.constants import (
+    INTERNAL_SEARCH_TOOL_NAME,
+    OPEN_URL_TOOL_NAME,
+    SKILLS_READ_TOOL_NAME,
+    SPAWN_AGENT_TOOL_NAME,
+    WEB_SEARCH_TOOL_NAME,
+)
 
 _SKILL_ID = "deep-research"
 _SKILL_NAME = "onyx:deep-research:run"
 _SKILL_PATH = "skills/run"
+_RESEARCHER = "onyx:deep-research:researcher"
 _PICK = [SkillMention(name=_SKILL_NAME)]
 _DEFINITION = BUILT_IN_SKILLS[_SKILL_ID]
 
@@ -88,7 +96,7 @@ def test_skill_md_parses_and_fits_a_pick() -> None:
     assert [
         path.relative_to(_DEFINITION.source_dir).as_posix()
         for path in iter_builtin_skill_files(_DEFINITION.source_dir)
-    ] == [f"{_SKILL_PATH}/{SKILL_MD_NAME}"]
+    ] == ["agents/researcher.md", f"{_SKILL_PATH}/{SKILL_MD_NAME}"]
 
 
 @pytest.mark.parametrize(
@@ -204,3 +212,22 @@ def test_built_in_ids_never_change() -> None:
     assert BUILT_IN_SKILLS["pptx"].id == UUID("3d741a49-8871-5aba-9b04-ba53866ad91d")
     ids = [definition.id for definition in BUILT_IN_SKILLS.values()]
     assert len(set(ids)) == len(ids)
+
+
+def test_it_ships_a_researcher_that_only_searches_and_reads() -> None:
+    (researcher,) = _DEFINITION.agents
+
+    assert researcher.address == _RESEARCHER
+    assert researcher.tools == {
+        INTERNAL_SEARCH_TOOL_NAME,
+        WEB_SEARCH_TOOL_NAME,
+        OPEN_URL_TOOL_NAME,
+    }
+    assert researcher.max_turns == 9
+    # It cannot start agents or load the skill that started it.
+    assert not researcher.offers({SPAWN_AGENT_TOOL_NAME})
+    assert not researcher.offers({SKILLS_READ_TOOL_NAME})
+    # The skill names the type the root starts.
+    assert f"`{_RESEARCHER}`" in read_builtin_skill_instructions(
+        _DEFINITION, _SKILL_PATH
+    )
