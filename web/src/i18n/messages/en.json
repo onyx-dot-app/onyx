@@ -16883,7 +16883,7 @@
       }
     },
     "adminTable": {
-      "label": "Custom skills",
+      "label": "Skills",
       "columns": {
         "name": "Name",
         "source": "Source",
@@ -16899,6 +16899,7 @@
       "delete": "Delete",
       "select": "Select {name}",
       "selectReason": {
+        "builtIn": "Onyx provides this, so you cannot change it.",
         "pluginSkill": "Part of the {plugin} plugin. Select the plugin on the Plugins page.",
         "noEditAccess": "{kind, select, plugin {You can only change plugins you own or can edit.} other {You can only change skills you own or can edit.}}"
       },
@@ -17596,7 +17597,6 @@
       "upload": "Users' uploads",
       "label": "Filter by marketplace",
       "organizationAll": "All from your organization",
-      "onyxAll": "All from Onyx",
       "builtin": "Built-in"
     },
     "builtinNames": {

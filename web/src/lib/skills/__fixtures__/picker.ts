@@ -91,7 +91,6 @@ export function customFixture(over: Partial<CustomSkill> = {}): CustomSkill {
   };
 }
 
-/** The Organization library, as `GET /api/plugins` names it. */
 /** The marketplace of every built-in. */
 export const ONYX_MARKETPLACE: SkillMarketplace = {
   id: "onyx",
@@ -101,6 +100,7 @@ export const ONYX_MARKETPLACE: SkillMarketplace = {
   personal: false,
 };
 
+/** The Organization library, as `GET /api/plugins` names it. */
 export const ORGANIZATION_LIBRARY: SkillMarketplace = {
   id: "00000000-0000-4000-8000-00000000011b",
   name: "Organization library",

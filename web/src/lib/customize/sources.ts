@@ -49,12 +49,12 @@ export function matchesMarketplaceFilter(
   );
 }
 
-/** The marketplaces by owner, the organization's first. With both owners, an
- * owner with more than one marketplace starts with a row that keeps all of
- * them. With one owner, the filter's own "all" row already does. */
+/** The marketplaces by owner, the organization's first. Beside the other
+ * owner, an owner with `all` and more than one marketplace starts with a row
+ * that keeps all of them. Alone, the filter's own "all" row already does. */
 export function marketplaceFilterGroups(
   options: readonly MarketplaceFilterOption[],
-  copy: Record<MarketplaceOwner, { title: string; all: string }>
+  copy: Record<MarketplaceOwner, { title: string; all?: string }>
 ): SelectDivider[] {
   const owners = new Set(options.map((option) => option.owner));
   return OWNERS.flatMap((owner) => {
@@ -62,17 +62,35 @@ export function marketplaceFilterGroups(
       .filter((option) => option.owner === owner)
       .map(({ value, title }) => ({ value, title }));
     if (owned.length === 0) return [];
+    const { title, all } = copy[owner];
     return [
       {
-        title: copy[owner].title,
+        title,
         options:
-          owners.size > 1 && owned.length > 1
-            ? [
-                { value: ownerFilterValue(owner), title: copy[owner].all },
-                ...owned,
-              ]
+          all !== undefined && owners.size > 1 && owned.length > 1
+            ? [{ value: ownerFilterValue(owner), title: all }, ...owned]
             : owned,
       },
     ];
   });
+}
+
+/** The filter value to keep as the marketplaces change: the value while the
+ * filter offers it, an owner's one marketplace once its "all" row is gone,
+ * else null. */
+export function keptMarketplaceFilter(
+  value: string | null,
+  options: readonly MarketplaceFilterOption[],
+  groups: readonly SelectDivider[]
+): string | null {
+  if (
+    groups.some((group) =>
+      group.options.some((option) => option.value === value)
+    )
+  )
+    return value;
+  const owned = options.filter(
+    (option) => value === ownerFilterValue(option.owner)
+  );
+  return owned.length === 1 ? (owned[0]?.value ?? null) : null;
 }

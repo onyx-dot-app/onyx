@@ -14,6 +14,7 @@ import AdminTable, {
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { pluginSearchText } from "@/lib/customize/plugins";
 import {
+  keptMarketplaceFilter,
   marketplaceFilterGroups,
   matchesMarketplaceFilter,
   skillOrigin,
@@ -143,13 +144,14 @@ export default function AdminSkillsTable({
       title: sectionCopy("organization"),
       all: filterCopy("organizationAll"),
     },
-    onyx: { title: sectionCopy("builtin"), all: filterCopy("onyxAll") },
+    // Onyx has one marketplace, so it takes no row for all of them.
+    onyx: { title: sectionCopy("builtin") },
   });
-  const source = sourceGroups.some((group) =>
-    group.options.some((option) => option.value === filters.source)
-  )
-    ? filters.source
-    : null;
+  const source = keptMarketplaceFilter(
+    filters.source,
+    sourceOptions,
+    sourceGroups
+  );
   const fromSource = sourced.flatMap(({ skill, option }) =>
     matchesMarketplaceFilter(option, source) ? [skill] : []
   );
@@ -200,6 +202,7 @@ export default function AdminSkillsTable({
       selectLabel: (skill) => t("select", { name: skill.name }),
       // The bulk actions change a whole plugin, and need edit access.
       selectDisabledReason: (skill) => {
+        if (skill.source === "builtin") return t("selectReason.builtIn");
         const plugin = pluginOf(skill);
         if (plugin !== null) return t("selectReason.pluginSkill", { plugin });
         if (!canManageSkill(skill))
@@ -293,7 +296,7 @@ export default function AdminSkillsTable({
                   },
                 ]
               : []),
-            ...(pluginOf(skill) !== null
+            ...(pluginOf(skill) !== null || !isCustomSkill(skill)
               ? []
               : [
                   {
@@ -306,9 +309,7 @@ export default function AdminSkillsTable({
                         title: menuCopy("uninstall"),
                         danger: true,
                         disabled: !skill.can_delete,
-                        onSelect: () => {
-                          if (isCustomSkill(skill)) bulk.confirmDelete([skill]);
-                        },
+                        onSelect: () => bulk.confirmDelete([skill]),
                       },
                     ],
                   },

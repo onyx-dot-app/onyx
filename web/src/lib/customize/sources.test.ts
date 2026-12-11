@@ -1,4 +1,5 @@
 import {
+  keptMarketplaceFilter,
   marketplaceFilterGroups,
   matchesMarketplaceFilter,
   ownerFilterValue,
@@ -7,7 +8,7 @@ import {
 
 const COPY = {
   organization: { title: "From your organization", all: "All of ours" },
-  onyx: { title: "From Onyx", all: "All of Onyx" },
+  onyx: { title: "From Onyx" },
 };
 const library: MarketplaceFilterOption = {
   value: "library",
@@ -53,4 +54,20 @@ test("a row passes its own marketplace, its owner's row and no filter", () => {
   expect(
     matchesMarketplaceFilter(builtIn, ownerFilterValue("organization"))
   ).toBe(false);
+});
+
+test("an owner's row that is gone gives way to the owner's one marketplace", () => {
+  const kept = (value: string | null, options: MarketplaceFilterOption[]) =>
+    keptMarketplaceFilter(
+      value,
+      options,
+      marketplaceFilterGroups(options, COPY)
+    );
+  const organization = ownerFilterValue("organization");
+  expect(kept(organization, [library, upload, builtIn])).toBe(organization);
+  // The last upload is gone, so the built-ins must not come back.
+  expect(kept(organization, [library, builtIn])).toBe("library");
+  expect(kept(organization, [builtIn])).toBeNull();
+  expect(kept("upload", [library, builtIn])).toBeNull();
+  expect(kept(null, [library, builtIn])).toBeNull();
 });
