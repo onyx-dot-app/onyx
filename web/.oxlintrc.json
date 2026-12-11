@@ -143,6 +143,12 @@
       }
     },
     {
+      "files": ["tests/e2e/**"],
+      "rules": {
+        "anti-slop/no-late-network-wait-in-tests": "error"
+      }
+    },
+    {
       // @opal/navigation is where navigation lives, and tests use paths as
       // data.
       "files": [
@@ -822,6 +828,24 @@
       ],
       "rules": {
         "style/no-parent-import": "warn"
+      }
+    },
+    {
+      // After the test overrides, which turn the app's import rules off.
+      "files": ["tests/e2e/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@playwright/test",
+                "importNames": ["test"],
+                "message": "Import `test` from `@tests/e2e/fixtures/base`. It removes the routes of the test context and its pages when the test ends."
+              }
+            ]
+          }
+        ]
       }
     }
   ],

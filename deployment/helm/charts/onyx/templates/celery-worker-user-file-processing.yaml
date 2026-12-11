@@ -72,6 +72,7 @@ spec:
               {{ printf "--loglevel=%s" . | quote }},
               {{- end }}
               "--hostname=user-file-processing@%n",
+              "--without-gossip",
               "-Q",
               "user_file_processing,user_file_project_sync,user_file_delete,user_file_port",
             ]

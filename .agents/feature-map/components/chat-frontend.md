@@ -557,7 +557,7 @@
 - **The incognito start button** appears only on the new chat page when
   incognito is available and unlocked.
 - **A user in incognito** cannot turn incognito on or off once the session
-  exists, and answers show no rating buttons. Deep Research is unavailable. Leaving the chat, reloading or
+  exists, and answers show no rating buttons. The `/` picker lists no built-in skill. Leaving the chat, reloading or
   closing the tab ends it. If an explicit exit fails, an error shows and the user stays in
   the chat to retry.
 - **When a send fails**, the partial answer stays and an error banner follows
@@ -1303,8 +1303,8 @@ all the room before the buttons. A waiting row nudges its card into view; the Fi
 panel. Agents come from
 `GET /chat/chat-session/{id}/agents` (`lib/chat/hooks.ts:useChatSubagents`),
 which reads `load_session_agent_metadata` for the selected branch and keeps
-the `spawn_agent` children (`ChatConfiguration`; Deep Research workers are
-foreground): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
+the `spawn_agent` children (`ChatConfiguration`; the research agents of a saved deep research response
+are left out): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
 `started_at` (its response's `time_sent`), with no transcript. One more query
 (`db/chat_subagents.py:agent_run_summaries`) gives each latest run's `model`
 (`model_display_name`, copied from the spawning response when the run is
@@ -1355,8 +1355,7 @@ had no provider, and is kept per user. It is `useOnboardingInputLock`, a compari
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in
 tool of the agent, else a saved integration action whose integration is on. Sending a message
 preserves the selected preference for later messages in that chat. Each request
-sends the current eligible selection, except Deep Research requests send no
-preference. A preference does not restrict which available tools may run.
+sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**
@@ -1376,7 +1375,7 @@ the fold control, then Chats, Agents, Scheduled and Customize, then the admin ge
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the

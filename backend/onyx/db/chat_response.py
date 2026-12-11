@@ -112,6 +112,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     SavedCodeCell,
 )
+from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
 )
@@ -875,6 +876,10 @@ def reserve_child_response__no_commit(
             agent_name=sanitize_string(agent.path.rsplit("/", 1)[-1]),
             description=sanitize_string(agent.description),
             restoration_config=agent.restoration_config,
+            agent_type=sanitize_string(agent.restoration_config.agent_type or "")
+            or None
+            if isinstance(agent.restoration_config, ChatConfiguration)
+            else None,
         )
         session.add(child_session)
         session.flush()

@@ -6,11 +6,6 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_DESCRIPTION,
-    GENERATE_REPORT_TOOL_DESCRIPTION,
-    RESEARCH_AGENT_TOOL_DESCRIPTION,
-)
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition
 from onyx.tools.interface import Tool
@@ -81,9 +76,6 @@ def _check_closed_objects(schema: JsonValue) -> None:
                 WebSearchTool,
             )
         ],
-        GENERATE_PLAN_TOOL_DESCRIPTION,
-        GENERATE_REPORT_TOOL_DESCRIPTION,
-        RESEARCH_AGENT_TOOL_DESCRIPTION,
     ],
     ids=lambda definition: definition.name,
 )

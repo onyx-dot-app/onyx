@@ -154,3 +154,26 @@ oxlint enforces this. It rejects `waitForTimeout`, frame waits, `networkidle`, r
 timeouts and retries, and skips without a reason. Wait with a locator assertion, a specific
 response, or `expect.poll`. Give a conditional `test.skip` a reason as its second argument. Put
 `// Skip: <reason> <issue URL>` directly above a disabled test.
+
+Start a response or request wait before the action that sends the request. A wait that
+starts after the action can miss a fast response. oxlint rejects an awaited
+`waitForResponse` or `waitForRequest`.
+
+```typescript
+const saved = page.waitForResponse("**/api/admin/settings");
+await saveButton.click();
+expect((await saved).ok()).toBe(true);
+```
+
+## Shared fixtures and shared state
+
+Import `test` from `@tests/e2e/fixtures/base`, not from `@playwright/test`. oxlint enforces
+this. When a test ends, the base `test` removes the routes of the test's own context and its
+pages, so a route callback that is still running cannot fail the test. A context or page that
+a spec opens with `browser.newContext()` or `browser.newPage()` does not get this cleanup.
+Remove its routes before you close it.
+
+The `admin` project runs specs in parallel. A test that changes workspace-wide state (workspace
+settings, the default group, the default agent, the default LLM or web search provider) or the
+state of a user that other specs share (such as the admin user) puts `@exclusive` in its title.
+The `exclusive` project runs these tests one at a time.

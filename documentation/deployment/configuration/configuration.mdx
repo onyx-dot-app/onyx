@@ -271,8 +271,8 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     Onyx shows callback URLs built from this value, and you paste them into each provider's console.
 
     `MAX_LLM_CYCLES`: Model steps per chat agent run. The default is 100 in both direct tool mode and code mode.
-    Each subagent and follow-up run gets its own budget. Deep Research has a separate limit.
-    If the model requests a tool on its final step, Onyx declines the call and allows one extra step to answer.
+    Each subagent and follow-up run gets its own budget. If the model requests a tool on its final step,
+    Onyx declines the call and allows one extra step to answer.
 
     `CODE_MODE_ENABLED`: By default, the model can call actions from a Python program.
     Set to `false` to have the model call actions directly. It can lower LLM usage for Agents with many actions,

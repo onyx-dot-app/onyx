@@ -79,8 +79,6 @@ const esmPackagesPattern =
 const sharedConfig = {
   setupFilesAfterEnv: ["<rootDir>/tests/setup/jest.setup.ts"],
 
-  maxWorkers: "50%",
-
   moduleNameMapper: {
     // Mock CSS files (before path alias resolution)
     // CSS/static assets cannot be executed in tests and must be mocked
@@ -169,6 +167,7 @@ const sharedConfig = {
 };
 
 module.exports = {
+  maxWorkers: "50%",
   // The per-file table is in the uploaded HTML report; the console gets totals.
   coverageReporters: ["clover", "json", "lcov", "text-summary"],
   projects: [

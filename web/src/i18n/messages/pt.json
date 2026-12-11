@@ -10001,6 +10001,10 @@
           "placeholder": "Adicione um nome",
           "required": "Adicione um nome."
         },
+        "description": {
+          "title": "Descrição",
+          "placeholder": "Descreva o que esta integração faz e quando usá-la"
+        },
         "mcp": {
           "url": {
             "title": "URL do servidor",
@@ -10049,10 +10053,22 @@
           },
           "endpoints": {
             "title": "Endpoints",
-            "description": "Coloque um endpoint por linha: o método, o caminho, parâmetros de consulta opcionais e um nome. Cada endpoint vira uma ação.",
+            "description": "Cada endpoint se torna uma ação. Adicione parâmetros de caminho como '{id}' e parâmetros de consulta opcionais como ?status&limit.",
             "placeholder": "GET /tickets?status&limit Listar tickets",
             "required": "Adicione pelo menos um endpoint.",
-            "lineError": "Linha {line} ({text}): {message}"
+            "lineError": "Linha {line} ({text}): {message}",
+            "methodLabel": "Método",
+            "pathLabel": "Caminho",
+            "nameLabel": "Nome da ação",
+            "method": "Método para o endpoint {index}",
+            "path": "Caminho para o endpoint {index}",
+            "name": "Nome para o endpoint {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "Listar tickets",
+            "add": "Adicionar endpoint",
+            "remove": "Remover endpoint {index}",
+            "editAsText": "Editar como texto",
+            "structuredView": "Visualização estruturada"
           }
         },
         "graphql": {
@@ -10245,7 +10261,7 @@
           "delete": {
             "label": "Desinstalar",
             "confirmTitle": "Desinstalar {name}?",
-            "confirmDescription": "O Onyx remove a integração com suas conexões e configurações de ações e a remove de cada agente e tarefa. Não é possível desfazer.",
+            "confirmDescription": "O Onyx remove a integração com suas conexões e configurações de ações e a remove de cada agente e automação. Não é possível desfazer.",
             "confirm": "Desinstalar"
           },
           "deleted": "{name} foi desinstalada.",
@@ -10262,7 +10278,9 @@
             "remove": "Remover {url}",
             "removeFailed": "Não foi possível remover o vínculo."
           },
-          "menuFor": "Mais ações para {name}"
+          "menuFor": "Mais ações para {name}",
+          "descriptionPlaceholder": "Descreva o que esta integração faz e quando usá-la",
+          "descriptionSaved": "Descrição salva."
         },
         "configuration": {
           "readOnly": "Você pode ver esta integração, mas não pode alterá-la.",
@@ -11840,11 +11858,6 @@
         "attachFilesButton": {
           "tooltip": "Anexar arquivos"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "A pesquisa profunda está desativada no modo multimodelo",
-          "incognitoTooltip": "A pesquisa profunda não está disponível no modo anônimo",
-          "label": "Pesquisa profunda"
-        },
         "incognitoNotice": {
           "text": "Este chat não aparecerá no seu histórico nem será usado para a memória."
         },
@@ -12895,19 +12908,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {Criando uma tarefa agendada} failed {Não foi possível criar a tarefa agendada} canceled {Cancelado} other {Tarefa agendada criada}}"
+            "status": "{phase, select, running {Criando uma automação} failed {Não foi possível criar a automação} canceled {Cancelado} other {Automação criada}}"
           },
           "update": {
-            "status": "{phase, select, running {Atualizando a tarefa agendada} failed {Não foi possível atualizar a tarefa agendada} canceled {Cancelado} other {Tarefa agendada atualizada}}"
+            "status": "{phase, select, running {Atualizando a automação} failed {Não foi possível atualizar a automação} canceled {Cancelado} other {Automação atualizada}}"
           },
           "delete": {
-            "status": "{phase, select, running {Excluindo a tarefa agendada} failed {Não foi possível excluir a tarefa agendada} canceled {Cancelado} other {Tarefa agendada excluída}}"
+            "status": "{phase, select, running {Excluindo a automação} failed {Não foi possível excluir a automação} canceled {Cancelado} other {Automação excluída}}"
           },
           "list": {
-            "status": "{phase, select, running {Verificando as tarefas agendadas} failed {Não foi possível verificar as tarefas agendadas} canceled {Cancelado} other {Tarefas agendadas verificadas}}"
+            "status": "{phase, select, running {Verificando as automações} failed {Não foi possível verificar as automações} canceled {Cancelado} other {Automações verificadas}}"
           },
           "runNow": {
-            "status": "{phase, select, running {Iniciando uma execução da tarefa agendada} failed {Não foi possível iniciar a tarefa agendada} canceled {Cancelado} other {Execução da tarefa agendada iniciada}}"
+            "status": "{phase, select, running {Iniciando uma execução da automação} failed {Não foi possível iniciar a automação} canceled {Cancelado} other {Execução da automação iniciada}}"
           },
           "task": {
             "nextRun": "{schedule} · Próxima execução {time} · {timeZone}",
@@ -15071,7 +15084,7 @@
             }
           },
           "scheduledTask": {
-            "title": "Agendar uma tarefa semanal",
+            "title": "Agendar uma automação semanal",
             "hint": {
               "hr": "Uma atualização de sexta-feira sobre o que a equipe fez",
               "engineering": "Uma atualização de sexta-feira sobre o que foi lançado",
@@ -15490,7 +15503,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Seu Chrome",
-        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo e de Deep Research não usam navegador.",
+        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo não usam navegador.",
         "sandboxOption": "Navegador da sandbox",
         "title": "Navegador padrão"
       },
@@ -16010,7 +16023,7 @@
         "label": "Conversas"
       },
       "scheduled": {
-        "label": "Agendadas"
+        "label": "Automações"
       }
     },
     "appSidebar": {
@@ -16768,7 +16781,9 @@
           "notUsed": "Não usado no Onyx",
           "localServers": "Servidores MCP locais ({count})",
           "remoteServers": "Servidores MCP remotos que o Onyx não pode usar ({count})",
-          "skippedHooks": "Hooks que o Onyx ignora ({count})"
+          "skippedHooks": "Hooks que o Onyx ignora ({count})",
+          "inChat": "Usar no chat",
+          "copyChatName": "Copiar {name}"
         },
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",
@@ -16777,7 +16792,10 @@
           "sourceSynced": "Parte de {plugin} · Sincronizado do GitHub",
           "editUploaded": "Parte de {plugin}. Para alterar, envie uma nova versão de {plugin}.",
           "editSynced": "Sincronizado de {repository} no GitHub. Altere lá.",
-          "installNotice": "Esta habilidade é instalada e desinstalada com todo o plugin {plugin}."
+          "installNotice": "Esta habilidade é instalada e desinstalada com todo o plugin {plugin}.",
+          "sourceBuiltIn": "Parte de {plugin} · Integrado ao Onyx",
+          "editBuiltIn": "Parte de {plugin}, que é integrado ao Onyx. Você não pode alterá-lo.",
+          "inChat": "No chat: {name}"
         },
         "actions": {
           "share": "Compartilhar",
@@ -17403,7 +17421,12 @@
         "title": "Problema",
         "unavailable": "{kind, select, plugin {Você não pode ativar nem desativar este plugin.} other {Você não pode ativar nem desativar esta habilidade.}}",
         "invalid": "{kind, select, plugin {A versão atual deste plugin tem erros. Ele não é executado, e você não pode ativá-lo nem desativá-lo até que o proprietário o corrija.} other {A versão atual desta habilidade tem erros. Ela não é executada, e você não pode ativá-la nem desativá-la até que o proprietário a corrija.}}"
-      }
+      },
+      "editDescription": "Editar",
+      "addDescription": "Adicionar descrição",
+      "save": "Salvar",
+      "saving": "Salvando…",
+      "cancel": "Cancelar"
     },
     "skillPage": {
       "title": "Habilidade",
@@ -17539,7 +17562,7 @@
       "weekly": "{days} às {time}"
     },
     "list": {
-      "new": "Nova tarefa"
+      "new": "Nova automação"
     },
     "actions": {
       "runNow": "Executar uma vez",
@@ -17551,16 +17574,16 @@
       "toasts": {
         "runQueued": "Uma execução de \"{name}\" foi iniciada.",
         "runFailed": "Não foi possível iniciar a execução.",
-        "resumed": "Tarefa retomada.",
-        "paused": "Tarefa pausada.",
-        "completed": "Esta tarefa não tem mais execuções, por isso foi concluída.",
-        "statusFailed": "Não foi possível alterar o status da tarefa.",
+        "resumed": "Automação retomada.",
+        "paused": "Automação pausada.",
+        "completed": "Esta automação não tem mais execuções, por isso foi concluída.",
+        "statusFailed": "Não foi possível alterar o status da automação.",
         "deleted": "\"{name}\" excluída.",
-        "deleteFailed": "Não foi possível excluir a tarefa."
+        "deleteFailed": "Não foi possível excluir a automação."
       },
       "confirmDelete": {
         "title": "Excluir \"{name}\"?",
-        "description": "A tarefa deixa de ser executada. Os chats das execuções anteriores são mantidos.",
+        "description": "A automação deixa de ser executada. Os chats das execuções anteriores são mantidos.",
         "submit": "Excluir"
       }
     },
@@ -17573,10 +17596,11 @@
       "markAllViewed": "Marcar tudo como visto",
       "markAllViewedFailed": "Não foi possível marcar as execuções como vistas. Tente novamente.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Executar uma vez} other {Agendamento}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a tarefa foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a tarefa foi pausada.} other {Falhou: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a automação foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada.} needs_integration {Falha: uma integração exige login.} other {Falhou: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguarda uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento.} other {Ignorada.}}",
       "retiredDetail": "Não está mais disponível",
       "errorDetail": "Falhou: {detail}",
+      "needsIntegration": "Falhou: conecte {names} no chat da execução para concluir esta execução.",
       "columns": {
         "started": "Início",
         "status": "Status",
@@ -17587,19 +17611,19 @@
       "closed": {
         "queued": "Esta execução ainda não começou, então não há chat para abrir.",
         "skipped": "Esta execução foi ignorada, então não há chat para abrir.",
-        "noChat": "Esta execução não tem um chat para abrir. Ela terminou antes de seu chat começar ou é anterior à mudança das tarefas agendadas para o chat.",
+        "noChat": "Esta execução não tem um chat para abrir. Ela terminou antes de seu chat começar ou é anterior à mudança das automações para o chat.",
         "deleted": "O chat desta execução foi excluído, então não há chat para abrir.",
-        "retired": "Esta execução não está mais disponível. Execuções anteriores à mudança das tarefas agendadas para o chat não podem ser abertas."
+        "retired": "Esta execução não está mais disponível. Execuções anteriores à mudança das automações para o chat não podem ser abertas."
       },
       "empty": {
         "title": "Nenhuma execução ainda",
-        "description": "A tarefa adiciona uma execução cada vez que dispara. Use Executar uma vez para iniciar uma agora."
+        "description": "A automação adiciona uma execução cada vez que dispara. Use Executar uma vez para iniciar uma agora."
       }
     },
     "detail": {
-      "title": "Tarefa",
-      "back": "Agendadas",
-      "loadFailed": "Não foi possível carregar esta tarefa agendada.",
+      "title": "Automação",
+      "back": "Automações",
+      "loadFailed": "Não foi possível carregar esta automação.",
       "tabs": {
         "runs": "Execuções",
         "overview": "Visão geral"
@@ -17615,14 +17639,14 @@
         "never": "Nunca"
       },
       "menu": "Mais ações",
-      "notFound": "Esta tarefa agendada foi excluída ou pertence a outro usuário."
+      "notFound": "Esta automação foi excluída ou pertence a outro usuário."
     },
     "editor": {
-      "newTitle": "Nova tarefa",
+      "newTitle": "Nova automação",
       "userLoadFailed": "Não foi possível carregar sua conta. Recarregue a página para tentar novamente.",
-      "editTitle": "Editar tarefa",
+      "editTitle": "Editar automação",
       "description": "Cada execução envia o prompt para um novo chat com o agente padrão.",
-      "loadFailed": "Não foi possível carregar esta tarefa agendada.",
+      "loadFailed": "Não foi possível carregar esta automação.",
       "save": "Salvar",
       "saveAndRun": "Salvar e executar agora",
       "errors": {
@@ -17631,10 +17655,10 @@
         "tooLong": "Use no máximo {max, number} caracteres."
       },
       "toasts": {
-        "created": "Tarefa agendada criada.",
-        "createdAndRun": "Tarefa agendada criada. A primeira execução foi iniciada.",
-        "updated": "Tarefa agendada atualizada.",
-        "saveFailed": "Não foi possível salvar a tarefa agendada."
+        "created": "Automação criada.",
+        "createdAndRun": "Automação criada. A primeira execução foi iniciada.",
+        "updated": "Automação atualizada.",
+        "saveFailed": "Não foi possível salvar a automação."
       },
       "fields": {
         "name": {
@@ -17649,9 +17673,9 @@
         "schedule": {
           "label": "Agendamento",
           "timeZone": "Fuso horário: {timeZone}",
-          "timeZoneChange": "Esta tarefa é executada em {taskTimeZone}. Ao salvar, ela muda para o seu fuso horário, {timeZone}.",
+          "timeZoneChange": "Esta automação é executada em {taskTimeZone}. Ao salvar, ela muda para o seu fuso horário, {timeZone}.",
           "readOnly": "O editor não pode mostrar este agendamento. Ao salvar, ele é mantido.",
-          "completed": "Esta tarefa foi concluída. O agendamento não tem mais execuções.",
+          "completed": "Esta automação foi concluída. O agendamento não tem mais execuções.",
           "nextRuns": "Próximas execuções em {timeZone}: {runs}"
         }
       }
@@ -17660,24 +17684,24 @@
       "title": "Execução agendada de {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda você abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
-      "viewTask": "Ver tarefa"
+      "viewTask": "Ver automação"
     },
     "home": {
-      "title": "Agendadas",
-      "explore": "Explorar tarefas",
-      "search": "Pesquisar tarefas",
-      "empty": "tarefas",
+      "title": "Automações",
+      "explore": "Explorar automações",
+      "search": "Pesquisar automações",
+      "empty": "automações",
       "sections": {
-        "mine": "Suas tarefas",
+        "mine": "Suas automações",
         "suggested": "Sugestões"
       },
       "row": {
         "nextRun": "{schedule} · Próxima execução {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "Tarefas",
-      "noTasks": "Nenhuma tarefa agendada",
-      "loadFailed": "Não foi possível carregar suas tarefas.",
+      "sidebarTitle": "Automações",
+      "noTasks": "Nenhuma automação",
+      "loadFailed": "Não foi possível carregar suas automações.",
       "retry": "Tentar novamente"
     },
     "templates": {
@@ -17762,8 +17786,8 @@
     },
     "approval": {
       "headline": {
-        "create": "Criar tarefa agendada",
-        "resume": "Retomar tarefa agendada"
+        "create": "Criar automação",
+        "resume": "Retomar automação"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17771,7 +17795,7 @@
         "count": "{count, plural, one {# integração} other {# integrações}}",
         "countNeedsSignIn": "{count, plural, one {# integração, requer login} other {# integrações, algumas requerem login}}",
         "loadFailed": "Não foi possível carregar as integrações",
-        "removeHint": "{count, plural, one {Esta tarefa pode usar # integração.} other {Esta tarefa pode usar # integrações.}} Remova as que ela não precisa na página da tarefa."
+        "removeHint": "{count, plural, one {Esta automação pode usar # integração.} other {Esta automação pode usar # integrações.}} Remova as que ela não precisa na página da automação."
       },
       "skills": {
         "count": "{count, plural, one {# habilidade} other {# habilidades}}",
@@ -17780,17 +17804,17 @@
       "approve": {
         "create": {
           "button": "Criar",
-          "ariaLabel": "Criar esta tarefa agendada"
+          "ariaLabel": "Criar esta automação"
         },
         "resume": {
           "button": "Retomar",
-          "ariaLabel": "Retomar esta tarefa agendada"
+          "ariaLabel": "Retomar esta automação"
         }
       },
-      "openTask": "Abrir tarefa",
+      "openTask": "Abrir automação",
       "title": {
-        "create": "{requester} quer criar uma tarefa agendada",
-        "resume": "{requester} quer retomar uma tarefa agendada"
+        "create": "{requester} quer criar uma automação",
+        "resume": "{requester} quer retomar uma automação"
       }
     },
     "integrationProblems": {
@@ -17800,18 +17824,13 @@
         "no_access": "{name} não está mais disponível para você.",
         "removed": "{name} foi excluído."
       },
-      "title": {
-        "waits": "Uma execução que usa essas integrações aguarda até que funcionem",
-        "without": "As execuções continuam sem essas integrações"
-      },
-      "fix": "Corrigir no editor",
-      "removeFromTask": "Remover da tarefa",
-      "removeLabel": "Remover {name} desta tarefa",
+      "removeFromTask": "Remover da automação",
+      "removeLabel": "Remover {name} desta automação",
       "removeFailed": "Não foi possível remover. Tente novamente."
     },
     "connectIntegrations": {
       "title": "Conectar uma integração",
-      "description": "Ative uma integração ou faça login nela. Ela é adicionada a esta tarefa, e suas edições são mantidas.",
+      "description": "Ative uma integração ou faça login nela. Ela é adicionada a esta automação, e suas edições são mantidas.",
       "loading": "Carregando integrações…",
       "empty": "Não há outras integrações disponíveis para conectar.",
       "browse": "Ver todas em Personalizar",
@@ -17872,7 +17891,7 @@
   "actionPolicies": {
     "appTitle": "Configurações de aprovação de {name}",
     "title": "Configurações de aprovação",
-    "taskDescription": "Escolha as integrações que esta tarefa pode usar e como cada ação é executada. As alterações se aplicam apenas a esta tarefa.",
+    "taskDescription": "Escolha as integrações que esta automação pode usar e como cada ação é executada. As alterações se aplicam apenas a esta automação.",
     "userManagement": "Permitir que usuários gerenciem configurações de aprovação",
     "userManagementDescription": "Usuários podem alterar a aprovação de ações disponíveis.",
     "loading": "Carregando configurações de aprovação…",
@@ -17881,14 +17900,14 @@
     "saving": "Salvando…",
     "cancel": "Cancelar",
     "emptyActions": "Nenhuma ação conhecida. Ações desconhecidas exigem aprovação.",
-    "agentPermissionRequired": "Esta execução parou porque uma ação precisava de aprovação. Revise as permissões e execute a tarefa novamente.",
-    "enableAppForTask": "Ativar {app} para esta tarefa",
-    "disabledForTask": "Desativado para esta tarefa",
+    "agentPermissionRequired": "Esta execução parou porque uma ação precisava de aprovação. Revise as permissões e execute a automação novamente.",
+    "enableAppForTask": "Ativar {app} para esta automação",
+    "disabledForTask": "Desativado para esta automação",
     "taskAppsTitle": "Integrações",
     "taskAccessTitle": "Acesso a Integrações",
-    "noEnabledApps": "Nenhuma integração ativada para esta tarefa.",
+    "noEnabledApps": "Nenhuma integração ativada para esta automação.",
     "actionPolicies": "Configurações de aprovação",
-    "taskModalDescription": "As alterações se aplicam ao salvar a tarefa. As restrições do espaço de trabalho sempre se aplicam.",
+    "taskModalDescription": "As alterações se aplicam ao salvar a automação. As restrições do espaço de trabalho sempre se aplicam.",
     "searchActions": "Buscar ações",
     "setPermissions": "Definir permissões",
     "applyMatching": "{count} ações editáveis correspondentes",
@@ -17899,7 +17918,7 @@
     "taskPolicyCounts": "{allow} permitir · {ask} perguntar · {blocked} bloqueadas",
     "actionSetting": "Configuração de {action}",
     "lockedAllow": "As configurações do espaço de trabalho se aplicam a esta ação, então Permitir não tem efeito.",
-    "newTaskIntegrationsDescription": "Escolha as integrações conectadas que esta tarefa pode usar. Cada ação usa sua configuração da integração até você alterá-la.",
+    "newTaskIntegrationsDescription": "Escolha as integrações conectadas que esta automação pode usar. Cada ação usa sua configuração da integração até você alterá-la.",
     "emptyIntegrations": "Você não tem integrações conectadas.",
     "notRunnable": "{name} não pode ser executado agora. Uma execução que o usa aguarda até que funcione.",
     "moreIntegrations": {
