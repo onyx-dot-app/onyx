@@ -12896,19 +12896,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {자동화 만드는 중} failed {자동화을 만들 수 없음} canceled {취소됨} other {자동화을 만듦}}"
+            "status": "{phase, select, running {자동화 만드는 중} failed {자동화를 만들 수 없음} canceled {취소됨} other {자동화를 만듦}}"
           },
           "update": {
-            "status": "{phase, select, running {자동화 업데이트 중} failed {자동화을 업데이트할 수 없음} canceled {취소됨} other {자동화을 업데이트함}}"
+            "status": "{phase, select, running {자동화 업데이트 중} failed {자동화를 업데이트할 수 없음} canceled {취소됨} other {자동화를 업데이트함}}"
           },
           "delete": {
-            "status": "{phase, select, running {자동화 삭제 중} failed {자동화을 삭제할 수 없음} canceled {취소됨} other {자동화을 삭제함}}"
+            "status": "{phase, select, running {자동화 삭제 중} failed {자동화를 삭제할 수 없음} canceled {취소됨} other {자동화를 삭제함}}"
           },
           "list": {
-            "status": "{phase, select, running {자동화 확인 중} failed {자동화을 확인할 수 없음} canceled {취소됨} other {자동화을 확인함}}"
+            "status": "{phase, select, running {자동화 확인 중} failed {자동화를 확인할 수 없음} canceled {취소됨} other {자동화를 확인함}}"
           },
           "runNow": {
-            "status": "{phase, select, running {자동화 실행 시작 중} failed {자동화을 시작할 수 없음} canceled {취소됨} other {자동화 실행을 시작함}}"
+            "status": "{phase, select, running {자동화 실행 시작 중} failed {자동화를 시작할 수 없음} canceled {취소됨} other {자동화 실행을 시작함}}"
           },
           "task": {
             "nextRun": "{schedule} · 다음 실행 {time} · {timeZone}",
