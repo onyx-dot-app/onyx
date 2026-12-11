@@ -142,7 +142,7 @@ a URL (`internal/server/saves.go`, `internal/transfer`).
   checks on restore. The agent does not keep or log the key. An empty key turns encryption off (for
   archives saved before encryption). Format (`internal/archivecrypt`): a 12-byte header (`OXSA`,
   version 1, a random 7-byte nonce prefix), then AES-256-GCM chunks of 64 KiB plaintext with a 16-byte
-  tag each. The last chunk is shorter or empty and is always there. The nonce of chunk `i` is the
+  tag each. The last chunk holds 0 to 64 KiB (0 only for an empty archive) and is always there. The nonce of chunk `i` is the
   prefix, `i` as a big-endian uint32 and 1 for the last chunk (0 for the others); the header is the
   additional data. A wrong key or a changed, missing, moved or added chunk fails with
   `ARCHIVE_MISMATCH` before the daemon replaces a file. The ciphertext is 12 bytes, plus 16 bytes for
