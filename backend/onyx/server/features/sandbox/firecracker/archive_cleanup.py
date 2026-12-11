@@ -13,7 +13,8 @@ import time
 from collections.abc import Callable
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy import event
+from sqlalchemy.orm import Session, SessionTransaction
 
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -28,6 +29,7 @@ from onyx.file_store.file_store import PresignableFileStore, get_default_file_st
 from onyx.server.features.sandbox.firecracker.harness_state import (
     SAVED_SESSIONS_PREFIX,
     SESSION_INSTANCES_PREFIX,
+    clear_sandbox_purge_mark,
     get_ids,
     get_session_save,
     mark_purged,
@@ -81,6 +83,28 @@ def delete_archive(delete: Callable[[str], None], file_id: str) -> None:
     forget_archive(file_id)
 
 
+def _clear_purge_marks_on_rollback(
+    db_session: Session, cache: CacheBackend, sandbox_ids: list[UUID]
+) -> None:
+    ended = committed = False
+
+    def on_commit(_session: Session) -> None:
+        nonlocal committed
+        committed = True
+
+    def on_end(_session: Session, transaction: SessionTransaction) -> None:
+        nonlocal ended
+        if ended or transaction.parent is not None:
+            return
+        ended = True
+        if not committed:
+            for sandbox_id in sandbox_ids:
+                clear_sandbox_purge_mark(cache, sandbox_id)
+
+    event.listen(db_session, "after_commit", on_commit)
+    event.listen(db_session, "after_transaction_end", on_end)
+
+
 def schedule_sandbox_archive_deletes__no_commit(
     db_session: Session, cache: CacheBackend, sandbox_ids: list[UUID]
 ) -> None:
@@ -88,7 +112,9 @@ def schedule_sandbox_archive_deletes__no_commit(
     their records name, the browser profile included, is deleted even when
     the purge that follows fails. Marks each sandbox purged before it reads
     the records, as a purge does: a save that commits after the read finds
-    the mark and deletes its archive."""
+    the mark and deletes its archive. A rollback of `db_session` clears the
+    marks."""
+    _clear_purge_marks_on_rollback(db_session, cache, sandbox_ids)
     file_ids: list[str] = []
     for sandbox_id in sandbox_ids:
         mark_purged(cache, sandbox_id=sandbox_id)

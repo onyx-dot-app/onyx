@@ -26,7 +26,7 @@ from onyx.configs.constants import FileOrigin
 from onyx.db import users as users_module
 from onyx.db.enums import SandboxStatus
 from onyx.db.models import SandboxArchiveCleanup
-from onyx.db.users import delete_user_from_db
+from onyx.db.users import delete_user_from_db, delete_user_from_db__no_commit
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.microvm.models import FileType
 from onyx.server.features.sandbox.firecracker import archive_cleanup
@@ -295,6 +295,40 @@ def test_a_user_delete_records_every_archive_of_the_users_sandbox(
     assert not _has_file(store, profile_archive)
 
 
+def _save_with_new_archive(
+    store: PresignableFileStore,
+    sandbox_id: UUID,
+    session_id: UUID,
+    file_id: str,
+    during_capture: Callable[[], None] = lambda: None,
+) -> None:
+    """Run `save_session` with a stub daemon and a capture that returns
+    `file_id` after `during_capture`."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+
+    def capture(**_kwargs: object) -> CapturedArchive:
+        during_capture()
+        return CapturedArchive(file_id=file_id, size_bytes=7, sha256="0" * 64, roots=[])
+
+    daemon = SimpleNamespace(
+        list_files=lambda **_kwargs: SimpleNamespace(
+            truncated=False,
+            entries=[SimpleNamespace(name="a.txt", type=FileType.REGULAR)],
+        )
+    )
+    with session_save_lock(tenant_cache, session_id) as held:
+        assert held is not None
+        save_session(
+            tenant_cache,
+            daemon,  # ty: ignore[invalid-argument-type]
+            SimpleNamespace(capture=capture),  # ty: ignore[invalid-argument-type]
+            FileStoreArchiveStore(store),
+            sandbox_id,
+            session_id,
+            held,
+        )
+
+
 def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     db_session: Session,
     store: PresignableFileStore,
@@ -315,38 +349,44 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     schedule_archive_deletes(
         [new], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS, session_id=session_id
     )
-
-    def capture_during_user_delete(**_kwargs: object) -> CapturedArchive:
-        delete_user_from_db(user, db_session)
-        return CapturedArchive(file_id=new, size_bytes=7, sha256="0" * 64, roots=[])
-
-    daemon = SimpleNamespace(
-        list_files=lambda **_kwargs: SimpleNamespace(
-            truncated=False,
-            entries=[SimpleNamespace(name="a.txt", type=FileType.REGULAR)],
-        )
-    )
-    transfer = SimpleNamespace(capture=capture_during_user_delete)
     try:
-        with (
-            session_save_lock(tenant_cache, session_id) as held,
-            contextlib.suppress(SessionPurgedError),
-        ):
-            assert held is not None
-            save_session(
-                tenant_cache,
-                daemon,  # ty: ignore[invalid-argument-type]
-                transfer,  # ty: ignore[invalid-argument-type]
-                FileStoreArchiveStore(store),
+        with contextlib.suppress(SessionPurgedError):
+            _save_with_new_archive(
+                store,
                 sandbox_id,
                 session_id,
-                held,
+                new,
+                lambda: delete_user_from_db(user, db_session),
             )
         _run_cleanup_task()
 
         assert not _has_file(store, old)
         assert not _has_file(store, new)
         assert _cleanup_row(db_session, new) is None
+    finally:
+        tenant_cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
+
+
+def test_a_user_delete_that_rolls_back_keeps_the_users_saves(
+    db_session: Session,
+    store: PresignableFileStore,
+    put_save: PutSave,
+) -> None:
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    user = make_user(db_session, standard_account=True)
+    sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.RUNNING).id
+    db_session.commit()
+    session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
+    put_save(session_id, old, sandbox_id=sandbox_id)
+    try:
+        delete_user_from_db__no_commit(user, db_session)
+        db_session.rollback()
+
+        _save_with_new_archive(store, sandbox_id, session_id, new)
+
+        save = get_session_save(tenant_cache, session_id)
+        assert save is not None and save.file_id == new
+        assert _has_file(store, new)
     finally:
         tenant_cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
 

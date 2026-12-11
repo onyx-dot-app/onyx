@@ -330,6 +330,10 @@ def mark_purged(
             cache.set(key, "1", ex=PURGE_MARK_SECONDS)
 
 
+def clear_sandbox_purge_mark(cache: CacheBackend, sandbox_id: UUID) -> None:
+    cache.delete(PURGED_SANDBOX_PREFIX + str(sandbox_id))
+
+
 def clear_retention_mark(cache: CacheBackend, session_id: UUID) -> None:
     cache.delete_if_value(
         PURGED_SESSION_PREFIX + str(session_id), _RETENTION_MARK.encode()
