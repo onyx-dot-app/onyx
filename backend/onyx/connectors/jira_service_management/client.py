@@ -1,13 +1,15 @@
-"""HTTP client for the Jira Service Management Service Desk REST API.
+"""HTTP client for the Jira Service Management Service Desk & Jira REST APIs.
 
-Targets ``/rest/servicedeskapi/`` on both Jira Service Management Cloud
-(Basic Auth with email + API token, or scoped API token via
-``api.atlassian.com/ex/jira/{cloud_id}``) and Server / Data Center
-(Bearer personal access token).
+Enumerates issues project-wide via Jira's JQL search API (``/rest/api/3/search/jql``
+on Cloud, ``/rest/api/2/search`` on Server/Data Center) so agents index every
+accessible ticket in selected Service Desk projects rather than only customer-scoped
+requests, and hydrates JSM-specific customer request fields and public/internal
+comments via ``/rest/servicedeskapi/``.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import requests
@@ -26,7 +28,9 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.jira_service_management.models import (
     JsmComment,
     JsmCustomerRequest,
+    JsmDate,
     JsmPage,
+    JsmProjectIssueRef,
     JsmRequestType,
     JsmServiceDesk,
 )
@@ -43,9 +47,12 @@ JSM_USER_EMAIL_KEY = "jsm_user_email"
 JSM_API_TOKEN_KEY = "jsm_api_token"
 
 _SERVICEDESK_API_PREFIX = "/rest/servicedeskapi"
+_JIRA_CLOUD_API_PREFIX = "/rest/api/3"
+_JIRA_DC_API_PREFIX = "/rest/api/2"
 _DEFAULT_TIMEOUT_SECONDS = 30
 _DEFAULT_PAGE_LIMIT = 50
 _MAX_PAGES = 10_000
+_RETRY_STATUS_RE = re.compile(r"too many (\d{3}) error responses", re.IGNORECASE)
 
 
 class JsmApiError(SourceApiError):
@@ -62,11 +69,15 @@ class _BoundedRetry(Retry):
         return bound_server_wait(retry_after, "jira_service_management")
 
 
+# `raise_on_status=False` returns the final HTTP response (e.g., 429) once
+# retries are exhausted so callers receive the real status code instead of a
+# generic RetryError with status_code=None.
 _RETRY = _BoundedRetry(
     total=5,
     backoff_factor=1.5,
     status_forcelist=(429, 500, 502, 503, 504),
     allowed_methods=frozenset({"GET"}),
+    raise_on_status=False,
 )
 
 
@@ -87,8 +98,26 @@ def _extract_error_detail(response: requests.Response) -> str:
     return str(payload)[:500]
 
 
+def _extract_retry_error_status(error: requests.exceptions.RetryError) -> int | None:
+    if error.response is not None and error.response.status_code is not None:
+        return int(error.response.status_code)
+    match = _RETRY_STATUS_RE.search(str(error))
+    if match:
+        return int(match.group(1))
+    return None
+
+
+def _parse_jira_timestamp(raw: Any) -> JsmDate | None:
+    if isinstance(raw, str) and raw.strip():
+        # Jira REST v2/v3 returns ISO-8601 strings such as
+        # "2025-01-02T12:34:56.789+0000" (without colon in tz offset).
+        normalized = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", raw.strip())
+        return JsmDate(iso8601=normalized)
+    return None
+
+
 class JsmClient:
-    """Guarded HTTP client for Atlassian Jira Service Management REST API."""
+    """Guarded HTTP client for Atlassian Jira Service Management REST APIs."""
 
     def __init__(
         self,
@@ -100,8 +129,10 @@ class JsmClient:
         timeout: int = _DEFAULT_TIMEOUT_SECONDS,
     ) -> None:
         cleaned_base = base_url.strip().rstrip("/")
+        # Basic credentials and Bearer PATs are transmitted on every request, so
+        # plaintext HTTP is rejected unconditionally.
         try:
-            validate_connector_url(cleaned_base, https_only=False)
+            validate_connector_url(cleaned_base, https_only=True)
         except (SSRFException, ValueError) as e:
             raise ConnectorValidationError(
                 f"Invalid Jira Service Management URL '{cleaned_base}': {e}"
@@ -109,6 +140,21 @@ class JsmClient:
 
         self.site_base_url = cleaned_base
         self.timeout = timeout
+        self.is_cloud = bool(user_email and user_email.strip())
+
+        if scoped_token:
+            # Resolve Atlassian Cloud ID through a dedicated SSRF-guarded session
+            # before constructing the authenticated API session.
+            try:
+                api_base = scoped_url(
+                    cleaned_base, "jira", connector_http_session()
+                ).rstrip("/")
+            except (KeyError, ValueError, requests.RequestException) as e:
+                raise ConnectorValidationError(
+                    f"Could not resolve Atlassian Cloud ID for scoped token on '{cleaned_base}': {e}"
+                ) from e
+        else:
+            api_base = cleaned_base
 
         session = requests.Session()
         session.headers.update(
@@ -117,31 +163,50 @@ class JsmClient:
                 "X-ExperimentalApi": "opt-in",
             }
         )
-        if user_email and user_email.strip():
+        if self.is_cloud and user_email is not None:
             session.auth = (user_email.strip(), api_token)
         else:
             session.headers["Authorization"] = f"Bearer {api_token}"
 
+        # Mount retry adapter BEFORE connector_http_session so mount_ssrf_guard
+        # replaces it with an SSRF-guarded adapter preserving `_RETRY`.
+        session.mount(api_base, HTTPAdapter(max_retries=_RETRY))
         connector_http_session(session)
 
-        if scoped_token:
-            try:
-                api_base = scoped_url(cleaned_base, "jira", session).rstrip("/")
-            except (KeyError, ValueError, requests.RequestException) as e:
-                raise ConnectorValidationError(
-                    f"Could not resolve Atlassian Cloud ID for scoped token on '{cleaned_base}': {e}"
-                ) from e
-        else:
-            api_base = cleaned_base
-
+        self.api_base = api_base
         self.api_root = f"{api_base}{_SERVICEDESK_API_PREFIX}"
-        session.mount(api_base, HTTPAdapter(max_retries=_RETRY))
+        self.jira_api_root = f"{api_base}{_JIRA_CLOUD_API_PREFIX if self.is_cloud else _JIRA_DC_API_PREFIX}"
         self._session = session
 
     def _get_json(
-        self, path: str, params: dict[str, str | int] | None = None
+        self,
+        path: str,
+        params: dict[str, str | int] | None = None,
+        *,
+        api_root: str | None = None,
     ) -> dict[str, Any]:
-        url = f"{self.api_root}{path}"
+        result = self._request_json(
+            path, params=params, api_root=api_root, allow_404=False
+        )
+        if result is None:
+            raise JsmApiError(
+                f"Jira Service Management returned empty payload for {path}.",
+                status_code=None,
+                method="GET",
+                url=f"{api_root or self.api_root}{path}",
+            )
+        return result
+
+    def _request_json(
+        self,
+        path: str,
+        params: dict[str, str | int] | None = None,
+        *,
+        api_root: str | None = None,
+        allow_404: bool = False,
+    ) -> dict[str, Any] | None:
+        base = api_root or self.api_root
+        url = f"{base}{path}"
         try:
             response = self._session.get(
                 url,
@@ -156,6 +221,14 @@ class JsmClient:
                 method="GET",
                 url=url,
             ) from e
+        except requests.exceptions.RetryError as e:
+            exhausted_status = _extract_retry_error_status(e)
+            raise JsmApiError(
+                f"Jira Service Management retries exhausted on {path}: {e}",
+                status_code=exhausted_status,
+                method="GET",
+                url=url,
+            ) from e
         except requests.RequestException as e:
             raise JsmApiError(
                 f"Jira Service Management network error on {path}: {e}",
@@ -164,6 +237,8 @@ class JsmClient:
                 url=url,
             ) from e
 
+        if response.status_code == 404 and allow_404:
+            return None
         if response.status_code == 401:
             raise CredentialExpiredError(
                 "Jira Service Management credentials are expired or invalid (HTTP 401)."
@@ -250,32 +325,105 @@ class JsmClient:
         raw_items = self._paginate(f"/servicedesk/{service_desk_id}/requesttype")
         return [JsmRequestType.model_validate(item) for item in raw_items]
 
-    def get_requests_page(
+    def search_project_issues_page(
         self,
-        service_desk_id: str,
+        project_key: str,
         *,
         start: int = 0,
+        next_page_token: str | None = None,
         limit: int = _DEFAULT_PAGE_LIMIT,
-    ) -> tuple[list[JsmCustomerRequest], bool, int]:
-        """Fetch a single page of Customer Requests for a Service Desk.
+    ) -> tuple[list[JsmProjectIssueRef], bool, int, str | None]:
+        """Enumerate issues project-wide via Jira JQL search.
 
-        Returns ``(requests, is_last_page, next_start)``.
+        Unlike JSM's ``GET /rest/servicedeskapi/request`` (which is customer-scoped),
+        Jira project JQL search returns every issue in the Service Desk project that
+        the agent/service account can browse, along with the authoritative issue
+        ``updated`` timestamp.
+
+        Returns ``(issue_refs, is_last_page, next_start, next_page_token)``.
         """
+        escaped_key = project_key.replace("\\", "\\\\").replace('"', '\\"')
+        jql = f'project = "{escaped_key}" ORDER BY key ASC'
+
+        if self.is_cloud:
+            params: dict[str, str | int] = {
+                "jql": jql,
+                "maxResults": limit,
+                "fields": "key,updated,created,summary",
+            }
+            if next_page_token:
+                params["nextPageToken"] = next_page_token
+            raw = self._get_json(
+                "/search/jql", params=params, api_root=self.jira_api_root
+            )
+            raw_issues = raw.get("issues") or []
+            refs = self._parse_issue_refs(raw_issues)
+            new_token = raw.get("nextPageToken")
+            next_token_str = str(new_token) if new_token else None
+            is_last = bool(raw.get("isLast", next_token_str is None)) or not refs
+            return refs, is_last, start + len(refs), next_token_str
+
         raw = self._get_json(
-            "/request",
+            "/search",
             params={
-                "serviceDeskId": service_desk_id,
-                "requestStatus": "ALL_REQUESTS",
-                "start": start,
-                "limit": limit,
+                "jql": jql,
+                "startAt": start,
+                "maxResults": limit,
+                "fields": "key,updated,created,summary",
             },
+            api_root=self.jira_api_root,
         )
-        page = JsmPage.model_validate(raw)
-        requests_list = [JsmCustomerRequest.model_validate(v) for v in page.values]
-        step = page.size if page.size > 0 else len(requests_list)
-        next_start = start + step
-        is_last = page.is_last_page or len(requests_list) == 0
-        return requests_list, is_last, next_start
+        raw_issues = raw.get("issues") or []
+        refs = self._parse_issue_refs(raw_issues)
+        total = int(raw.get("total", 0))
+        next_start = start + len(refs)
+        is_last = not refs or next_start >= total
+        return refs, is_last, next_start, None
+
+    @staticmethod
+    def _parse_issue_refs(raw_issues: list[Any]) -> list[JsmProjectIssueRef]:
+        refs: list[JsmProjectIssueRef] = []
+        for item in raw_issues:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("key")
+            issue_id = item.get("id")
+            if not key or not issue_id:
+                continue
+            raw_fields = item.get("fields")
+            fields: dict[str, Any] = raw_fields if isinstance(raw_fields, dict) else {}
+            refs.append(
+                JsmProjectIssueRef(
+                    id=str(issue_id),
+                    key=str(key),
+                    updated=_parse_jira_timestamp(fields.get("updated")),
+                    created=_parse_jira_timestamp(fields.get("created")),
+                    summary=(
+                        fields.get("summary")
+                        if isinstance(fields.get("summary"), str)
+                        else None
+                    ),
+                )
+            )
+        return refs
+
+    def get_request(
+        self,
+        issue_id_or_key: str,
+        *,
+        issue_updated: JsmDate | None = None,
+    ) -> JsmCustomerRequest | None:
+        """Fetch a single JSM Customer Request by issue key or ID.
+
+        Returns ``None`` if the issue is not a JSM customer request (HTTP 404).
+        """
+        raw = self._request_json(f"/request/{issue_id_or_key}", allow_404=True)
+        if raw is None:
+            return None
+        request = JsmCustomerRequest.model_validate(raw)
+        if issue_updated is not None:
+            request.issue_updated = issue_updated
+        return request
 
     def list_request_comments(
         self,

@@ -404,7 +404,7 @@
           "description": "Atlassian 问题跟踪"
         },
         "jiraServiceManagement": {
-          "description": "ITSM service desks, customer requests, & support tickets"
+          "description": "ITSM 服务台、客户请求和支持工单"
         },
         "productboard": {
           "description": "产品管理"
@@ -3222,31 +3222,31 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
+          "description": "配置 Jira Service Management 连接器",
           "fields": {
             "jsm_base_url": {
               "label": "Jira Service Management URL",
               "placeholder": "https://your-domain.atlassian.net"
             },
             "project_keys": {
-              "label": "Project Keys",
-              "description": "Service desk project keys (e.g. IT, HR) to index. Leave empty to index all accessible service desks."
+              "label": "项目密钥",
+              "description": "要索引的服务台项目密钥（例如 IT、HR）。与服务台 ID 同时填写时会合并生效；两者均留空则索引所有可访问的服务台。"
             },
             "service_desk_ids": {
-              "label": "Service Desk IDs",
-              "description": "Optional numeric Service Desk IDs to index. Leave empty to index all accessible service desks."
+              "label": "服务台 ID",
+              "description": "要索引的可选数字服务台 ID。与项目密钥同时填写时会合并生效；两者均留空则索引所有可访问的服务台。"
             },
             "request_type_names": {
-              "label": "Request Type Names",
-              "description": "Optional request type names (e.g. Get IT help, VPN Access) to filter indexed requests."
+              "label": "请求类型名称",
+              "description": "用于筛选索引请求的可选请求类型名称（例如 Get IT help、VPN Access）。"
             },
             "include_internal_comments": {
-              "label": "Include Internal Notes",
-              "description": "Index internal agent-only notes in addition to public customer-visible comments. Disabled by default for safety."
+              "label": "包含内部备注",
+              "description": "除客户可见的公开评论外，同时索引仅代理可见的内部备注。为安全起见，默认关闭。"
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Email addresses of users or bots whose comments should be excluded from indexing."
+              "label": "评论邮箱黑名单",
+              "description": "需从索引中排除其评论的用户或机器人邮箱地址。"
             }
           }
         },

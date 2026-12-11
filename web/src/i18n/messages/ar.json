@@ -404,7 +404,7 @@
           "description": "متتبع مشكلات Atlassian"
         },
         "jiraServiceManagement": {
-          "description": "ITSM service desks, customer requests, & support tickets"
+          "description": "مكاتب خدمة ITSM وطلبات العملاء وتذاكر الدعم"
         },
         "productboard": {
           "description": "إدارة المنتجات"
@@ -3222,31 +3222,31 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
+          "description": "تكوين موصل Jira Service Management",
           "fields": {
             "jsm_base_url": {
-              "label": "Jira Service Management URL",
+              "label": "رابط Jira Service Management",
               "placeholder": "https://your-domain.atlassian.net"
             },
             "project_keys": {
-              "label": "Project Keys",
-              "description": "Service desk project keys (e.g. IT, HR) to index. Leave empty to index all accessible service desks."
+              "label": "مفاتيح المشاريع",
+              "description": "مفاتيح مشاريع مكاتب الخدمة (مثل IT وHR) المراد فهرستها. تُدمج مع معرفات مكاتب الخدمة عند تعيين كليهما؛ اترك كليهما فارغين لفهرسة جميع مكاتب الخدمة المتاحة."
             },
             "service_desk_ids": {
-              "label": "Service Desk IDs",
-              "description": "Optional numeric Service Desk IDs to index. Leave empty to index all accessible service desks."
+              "label": "معرفات مكاتب الخدمة",
+              "description": "معرفات رقمية اختيارية لمكاتب الخدمة المراد فهرستها. تُدمج مع مفاتيح المشاريع عند تعيين كليهما؛ اترك كليهما فارغين لفهرسة جميع مكاتب الخدمة المتاحة."
             },
             "request_type_names": {
-              "label": "Request Type Names",
-              "description": "Optional request type names (e.g. Get IT help, VPN Access) to filter indexed requests."
+              "label": "أسماء أنواع الطلبات",
+              "description": "أسماء أنواع طلبات اختيارية (مثل Get IT help وVPN Access) لتصفية الطلبات المفهرسة."
             },
             "include_internal_comments": {
-              "label": "Include Internal Notes",
-              "description": "Index internal agent-only notes in addition to public customer-visible comments. Disabled by default for safety."
+              "label": "تضمين الملاحظات الداخلية",
+              "description": "فهرسة ملاحظات الوكلاء الداخلية بالإضافة إلى تعليقات العملاء العامة. معطّل افتراضيًا للأمان."
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Email addresses of users or bots whose comments should be excluded from indexing."
+              "label": "قائمة استبعاد بريد التعليقات",
+              "description": "عناوين البريد الإلكتروني للمستخدمين أو الروبوتات التي يجب استبعاد تعليقاتها من الفهرسة."
             }
           }
         },

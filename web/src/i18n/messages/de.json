@@ -404,7 +404,7 @@
           "description": "Atlassian-Issue-Tracker"
         },
         "jiraServiceManagement": {
-          "description": "ITSM service desks, customer requests, & support tickets"
+          "description": "ITSM-Service-Desks, Kundenanfragen und Support-Tickets"
         },
         "productboard": {
           "description": "Produktmanagement"
@@ -3222,31 +3222,31 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
+          "description": "Jira Service Management-Connector konfigurieren",
           "fields": {
             "jsm_base_url": {
-              "label": "Jira Service Management URL",
+              "label": "Jira Service Management-URL",
               "placeholder": "https://your-domain.atlassian.net"
             },
             "project_keys": {
-              "label": "Project Keys",
-              "description": "Service desk project keys (e.g. IT, HR) to index. Leave empty to index all accessible service desks."
+              "label": "Projektschlüssel",
+              "description": "Projektschlüssel von Service Desks (z. B. IT, HR) für die Indizierung. Wird mit Service-Desk-IDs kombiniert, wenn beide ausgefüllt sind; lassen Sie beide leer, um alle zugänglichen Service Desks zu indizieren."
             },
             "service_desk_ids": {
-              "label": "Service Desk IDs",
-              "description": "Optional numeric Service Desk IDs to index. Leave empty to index all accessible service desks."
+              "label": "Service-Desk-IDs",
+              "description": "Optionale numerische Service-Desk-IDs für die Indizierung. Wird mit Projektschlüsseln kombiniert, wenn beide ausgefüllt sind; lassen Sie beide leer, um alle zugänglichen Service Desks zu indizieren."
             },
             "request_type_names": {
-              "label": "Request Type Names",
-              "description": "Optional request type names (e.g. Get IT help, VPN Access) to filter indexed requests."
+              "label": "Namen der Anfragetypen",
+              "description": "Optionale Namen von Anfragetypen (z. B. Get IT help, VPN Access) zum Filtern indizierter Anfragen."
             },
             "include_internal_comments": {
-              "label": "Include Internal Notes",
-              "description": "Index internal agent-only notes in addition to public customer-visible comments. Disabled by default for safety."
+              "label": "Interne Notizen einbeziehen",
+              "description": "Interne Notizen nur für Agenten zusätzlich zu öffentlichen, für Kunden sichtbaren Kommentaren indizieren. Aus Sicherheitsgründen standardmäßig deaktiviert."
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Email addresses of users or bots whose comments should be excluded from indexing."
+              "label": "Kommentar-E-Mail-Sperrliste",
+              "description": "E-Mail-Adressen von Benutzern oder Bots, deren Kommentare von der Indizierung ausgeschlossen werden sollen."
             }
           }
         },

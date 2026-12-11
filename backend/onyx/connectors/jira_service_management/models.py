@@ -76,12 +76,25 @@ class JsmComment(_JsmModel):
     created: JsmDate | None = None
 
 
+class JsmProjectIssueRef(_JsmModel):
+    """Lightweight issue reference returned by Jira project-wide JQL search."""
+
+    id: str
+    key: str
+    updated: JsmDate | None = None
+    created: JsmDate | None = None
+    summary: str | None = None
+
+
 class JsmCustomerRequest(_JsmModel):
     issue_id: str = Field(alias="issueId")
     issue_key: str = Field(alias="issueKey")
     request_type_id: str | None = Field(default=None, alias="requestTypeId")
     service_desk_id: str = Field(alias="serviceDeskId")
     created_date: JsmDate | None = Field(default=None, alias="createdDate")
+    # Populated from the Jira issue's actual `fields.updated` timestamp during
+    # project-wide enumeration so field/description edits are captured accurately.
+    issue_updated: JsmDate | None = None
     reporter: JsmUser | None = None
     request_field_values: list[JsmFieldValue] = Field(
         default_factory=list, alias="requestFieldValues"

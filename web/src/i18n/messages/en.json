@@ -3230,11 +3230,11 @@
             },
             "project_keys": {
               "label": "Project Keys",
-              "description": "Service desk project keys (e.g. IT, HR) to index. Leave empty to index all accessible service desks."
+              "description": "Service desk project keys (e.g. IT, HR) to index. Combined with Service Desk IDs when both are set; leave both empty to index all accessible service desks."
             },
             "service_desk_ids": {
               "label": "Service Desk IDs",
-              "description": "Optional numeric Service Desk IDs to index. Leave empty to index all accessible service desks."
+              "description": "Optional numeric Service Desk IDs to index. Combined with Project Keys when both are set; leave both empty to index all accessible service desks."
             },
             "request_type_names": {
               "label": "Request Type Names",

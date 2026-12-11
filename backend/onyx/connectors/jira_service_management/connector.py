@@ -1,8 +1,11 @@
 """Jira Service Management connector for Onyx.
 
 Indexes customer requests, portal form fields, request types, statuses, and
-public (or optionally internal) comments from Atlassian Jira Service Management
-via the Service Desk REST API (``/rest/servicedeskapi/``).
+public (or optionally internal) comments from Atlassian Jira Service Management.
+Issues are enumerated project-wide via Jira's JQL search API so agents index all
+accessible tickets in selected Service Desk projects, and JSM-specific customer
+request details and public/internal comments are hydrated from
+``/rest/servicedeskapi/``.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from onyx.configs.app_configs import (
     JIRA_CONNECTOR_MAX_TICKET_SIZE,
 )
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.connector_config import site_url_key
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
@@ -120,24 +124,37 @@ def _user_to_expert(user: JsmUser | None) -> BasicExpertInfo | None:
     return BasicExpertInfo(display_name=display_name, email=email)
 
 
-def _service_desk_node_id(service_desk_id: str) -> str:
-    return f"jsm_servicedesk_{service_desk_id}"
+def _service_desk_node_id(site_base_url: str, service_desk_id: str) -> str:
+    """Site-qualified hierarchy node ID so separate JSM sites never collide."""
+    return f"jsm:{site_url_key(site_base_url)}:servicedesk:{service_desk_id}"
 
 
-def _request_type_node_id(service_desk_id: str, request_type_id: str) -> str:
-    return f"jsm_requesttype_{service_desk_id}_{request_type_id}"
+def _request_type_node_id(
+    site_base_url: str, service_desk_id: str, request_type_id: str
+) -> str:
+    """Site-qualified hierarchy node ID for a Service Desk Request Type."""
+    return f"jsm:{site_url_key(site_base_url)}:requesttype:{service_desk_id}:{request_type_id}"
 
 
 def _request_timestamps(
     request: JsmCustomerRequest, comments: list[JsmComment]
 ) -> tuple[datetime | None, datetime | None]:
-    """Return ``(created_at, updated_at)`` in UTC for a JSM customer request."""
+    """Return ``(created_at, updated_at)`` in UTC for a JSM customer request.
+
+    Considers the Jira issue's actual ``updated`` field alongside
+    ``createdDate``, ``currentStatus.statusDate``, and comment timestamps so
+    field/description edits without status transitions are never missed.
+    """
     created_at = (
         request.created_date.to_utc_datetime() if request.created_date else None
     )
     candidates: list[datetime] = []
     if created_at is not None:
         candidates.append(created_at)
+    if request.issue_updated is not None:
+        issue_updated_dt = request.issue_updated.to_utc_datetime()
+        if issue_updated_dt is not None:
+            candidates.append(issue_updated_dt)
     if request.current_status and request.current_status.status_date:
         status_dt = request.current_status.status_date.to_utc_datetime()
         if status_dt is not None:
@@ -324,6 +341,7 @@ class JiraServiceManagementCheckpoint(ConnectorCheckpoint):
     service_desk_ids: list[str] | None = None
     current_service_desk_index: int = 0
     start_offset: int = 0
+    next_page_token: str | None = None
     seen_hierarchy_node_ids: list[str] = []
 
 
@@ -333,7 +351,10 @@ class JiraServiceManagementConnector(
     PollConnector,
     SlimConnector,
 ):
-    slim_listing_honors_indexing_start = True
+    # Slim mode does not fetch per-issue comments, so it lists all live requests
+    # in scope rather than filtering by indexing_start. This guarantees pruning
+    # never drops tickets that were only updated by a comment inside the window.
+    slim_listing_honors_indexing_start = False
 
     def __init__(
         self,
@@ -439,7 +460,7 @@ class JiraServiceManagementConnector(
         service_desk: JsmServiceDesk,
         seen_node_ids: set[str],
     ) -> Generator[HierarchyNode, None, None]:
-        raw_id = _service_desk_node_id(service_desk.id)
+        raw_id = _service_desk_node_id(self.jsm_base_url, service_desk.id)
         if raw_id in seen_node_ids:
             return
         seen_node_ids.add(raw_id)
@@ -457,13 +478,15 @@ class JiraServiceManagementConnector(
         request_type: JsmRequestType,
         seen_node_ids: set[str],
     ) -> Generator[HierarchyNode, None, None]:
-        raw_id = _request_type_node_id(service_desk.id, request_type.id)
+        raw_id = _request_type_node_id(
+            self.jsm_base_url, service_desk.id, request_type.id
+        )
         if raw_id in seen_node_ids:
             return
         seen_node_ids.add(raw_id)
         yield HierarchyNode(
             raw_node_id=raw_id,
-            raw_parent_id=_service_desk_node_id(service_desk.id),
+            raw_parent_id=_service_desk_node_id(self.jsm_base_url, service_desk.id),
             display_name=request_type.name,
             link=f"{self.jsm_base_url}/servicedesk/customer/portal/{service_desk.id}/group/0/create/{request_type.id}",
             node_type=HierarchyNodeType.FOLDER,
@@ -509,6 +532,7 @@ class JiraServiceManagementConnector(
             new_checkpoint.service_desk_ids = [d.id for d in desks]
             new_checkpoint.current_service_desk_index = 0
             new_checkpoint.start_offset = 0
+            new_checkpoint.next_page_token = None
 
         if new_checkpoint.current_service_desk_index >= len(
             new_checkpoint.service_desk_ids
@@ -523,15 +547,25 @@ class JiraServiceManagementConnector(
         service_desk = self._get_service_desk(sd_id)
         request_types = self._get_request_types(sd_id)
 
-        requests_page, is_last_page, next_start = self.client.get_requests_page(
-            sd_id,
-            start=new_checkpoint.start_offset,
-            limit=_JSM_PAGE_SIZE,
+        issue_refs, is_last_page, next_start, next_token = (
+            self.client.search_project_issues_page(
+                service_desk.project_key,
+                start=new_checkpoint.start_offset,
+                next_page_token=new_checkpoint.next_page_token,
+                limit=_JSM_PAGE_SIZE,
+            )
         )
 
-        for req in requests_page:
-            doc_url = build_jira_url(self.jsm_base_url, req.issue_key)
+        for issue_ref in issue_refs:
+            doc_url = build_jira_url(self.jsm_base_url, issue_ref.key)
             try:
+                req = self.client.get_request(
+                    issue_ref.key, issue_updated=issue_ref.updated
+                )
+                if req is None:
+                    # Non-customer-request issue inside the JSM project (e.g., internal task).
+                    continue
+
                 rt = (
                     request_types.get(req.request_type_id)
                     if req.request_type_id
@@ -549,12 +583,16 @@ class JiraServiceManagementConnector(
                     continue
 
                 yield from self._yield_service_desk_node(service_desk, seen_nodes)
-                parent_node_id = _service_desk_node_id(service_desk.id)
+                parent_node_id = _service_desk_node_id(
+                    self.jsm_base_url, service_desk.id
+                )
                 if rt is not None:
                     yield from self._yield_request_type_node(
                         service_desk, rt, seen_nodes
                     )
-                    parent_node_id = _request_type_node_id(service_desk.id, rt.id)
+                    parent_node_id = _request_type_node_id(
+                        self.jsm_base_url, service_desk.id, rt.id
+                    )
 
                 doc = process_jsm_request(
                     site_base_url=self.jsm_base_url,
@@ -576,15 +614,17 @@ class JiraServiceManagementConnector(
                         document_id=doc_url,
                         document_link=doc_url,
                     ),
-                    failure_message=f"Failed to process JSM request {req.issue_key}: {e}",
+                    failure_message=f"Failed to process JSM request {issue_ref.key}: {e}",
                     exception=e,
                 )
 
         if is_last_page:
             new_checkpoint.current_service_desk_index += 1
             new_checkpoint.start_offset = 0
+            new_checkpoint.next_page_token = None
         else:
             new_checkpoint.start_offset = next_start
+            new_checkpoint.next_page_token = next_token
 
         new_checkpoint.has_more = new_checkpoint.current_service_desk_index < len(
             new_checkpoint.service_desk_ids
@@ -599,6 +639,7 @@ class JiraServiceManagementConnector(
         batch: list[Document | HierarchyNode] = []
 
         while checkpoint.has_more:
+            yielded_this_page = False
             gen = self.load_from_checkpoint(start, end, checkpoint)
             try:
                 while True:
@@ -612,8 +653,14 @@ class JiraServiceManagementConnector(
                     if len(batch) >= self.batch_size:
                         yield batch
                         batch = []
+                        yielded_this_page = True
             except StopIteration as stop:
                 checkpoint = stop.value
+
+            # Cooperatively yield an empty batch after a page with zero emitted
+            # items so caller stop/deadline checks regain control promptly.
+            if not yielded_this_page and not batch:
+                yield []
 
         if batch:
             yield batch
@@ -631,13 +678,10 @@ class JiraServiceManagementConnector(
     @override
     def retrieve_all_slim_docs(
         self,
-        start: SecondsSinceUnixEpoch | None = None,
-        end: SecondsSinceUnixEpoch | None = None,
+        start: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
         callback: IndexingHeartbeatInterface | None = None,  # noqa: ARG002
     ) -> GenerateSlimDocumentOutput:
-        window_start = start or 0.0
-        window_end = end or (time.time() + _ONE_DAY_SECONDS)
-
         desks = self._resolve_target_service_desks()
         seen_nodes: set[str] = set()
         slim_batch: list[SlimDocument | HierarchyNode] = []
@@ -645,14 +689,25 @@ class JiraServiceManagementConnector(
         for service_desk in desks:
             request_types = self._get_request_types(service_desk.id)
             offset = 0
+            next_token: str | None = None
             is_last = False
             while not is_last:
-                requests_page, is_last, offset = self.client.get_requests_page(
-                    service_desk.id,
-                    start=offset,
-                    limit=_JSM_PAGE_SIZE,
+                yielded_this_page = False
+                issue_refs, is_last, offset, next_token = (
+                    self.client.search_project_issues_page(
+                        service_desk.project_key,
+                        start=offset,
+                        next_page_token=next_token,
+                        limit=_JSM_PAGE_SIZE,
+                    )
                 )
-                for req in requests_page:
+                for issue_ref in issue_refs:
+                    req = self.client.get_request(
+                        issue_ref.key, issue_updated=issue_ref.updated
+                    )
+                    if req is None:
+                        continue
+
                     rt = (
                         request_types.get(req.request_type_id)
                         if req.request_type_id
@@ -661,21 +716,21 @@ class JiraServiceManagementConnector(
                     if not self._matches_request_type_filter(rt):
                         continue
 
-                    created_at, updated_at = _request_timestamps(req, [])
-                    if start is not None and not _in_time_window(
-                        updated_at, window_start, window_end
-                    ):
-                        continue
+                    created_at, _ = _request_timestamps(req, [])
 
                     slim_batch.extend(
                         self._yield_service_desk_node(service_desk, seen_nodes)
                     )
-                    parent_node_id = _service_desk_node_id(service_desk.id)
+                    parent_node_id = _service_desk_node_id(
+                        self.jsm_base_url, service_desk.id
+                    )
                     if rt is not None:
                         slim_batch.extend(
                             self._yield_request_type_node(service_desk, rt, seen_nodes)
                         )
-                        parent_node_id = _request_type_node_id(service_desk.id, rt.id)
+                        parent_node_id = _request_type_node_id(
+                            self.jsm_base_url, service_desk.id, rt.id
+                        )
 
                     slim_batch.append(
                         SlimDocument(
@@ -687,6 +742,12 @@ class JiraServiceManagementConnector(
                     if len(slim_batch) >= self.batch_size:
                         yield slim_batch
                         slim_batch = []
+                        yielded_this_page = True
+
+                # Cooperatively yield an empty batch after bounded page work when
+                # no slim docs matched so Celery pruning stop checks run.
+                if not yielded_this_page and not slim_batch:
+                    yield []
 
         if slim_batch:
             yield slim_batch
