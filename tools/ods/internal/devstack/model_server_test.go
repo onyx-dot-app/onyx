@@ -424,3 +424,31 @@ func TestStoppedModelServerWithoutUsersMayMoveItsPort(t *testing.T) {
 		t.Fatalf("a server with no other user stayed on its busy port %d", port)
 	}
 }
+
+func TestModelServerVolumesLeftByTheLastDownAreListedAndPrunable(t *testing.T) {
+	const project = "ods-model-server-0123abcd"
+	m := &fakeMachine{}
+	in := m.input()
+	in.Volumes = map[string]int{project: 2, "unrelated": 1}
+	row := rowFor(t, buildInventory(in), project)
+	if row.Mode != SharedModelServer || row.Status != StatusOrphaned || row.Volumes != 2 || row.Next != "ods stack prune --volumes" {
+		t.Fatalf("model server volumes: %+v", row)
+	}
+
+	registry := &Registry{Dir: t.TempDir()}
+	listed := map[string]int{project: 2}
+	opts := ProjectOptions{LockWait: time.Second, Volumes: true, Discover: DiscoverOptions{
+		ListContainers: func() ([]docker.ComposeContainer, error) { return nil, nil },
+		ListVolumes:    func() (map[string]int, error) { return listed, nil },
+	}}
+	row = rowFor(t, Discover(registry, opts.Discover), project)
+	compose := &fakeCompose{}
+	listed = map[string]int{}
+	result, err := CleanupRow(context.Background(), registry, row, compose.down, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(compose.projects, []string{project}) || !compose.volumes[0] || !result.RemovedVolumes {
+		t.Fatalf("prune --volumes did not delete the model server volumes: %v %v %+v", compose.projects, compose.volumes, result)
+	}
+}

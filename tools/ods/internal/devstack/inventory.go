@@ -446,6 +446,18 @@ func buildInventory(in inventoryInput) Inventory {
 		}
 		rows = append(rows, row)
 	}
+	// The last stack's down keeps the model cache of a shared model server.
+	// Its volumes have no owner record, so they are found by project name.
+	volumeOnly := []string{}
+	for project := range in.Volumes {
+		if _, listed := groups[project]; !listed && strings.HasPrefix(project, modelServerProjectPrefix) && len(claims[project]) == 0 {
+			volumeOnly = append(volumeOnly, project)
+		}
+	}
+	sort.Strings(volumeOnly)
+	for _, project := range volumeOnly {
+		rows = append(rows, &StackRow{Project: project, Mode: SharedModelServer, Errors: []string{}})
+	}
 
 	attached := map[string]bool{}
 	for _, row := range rows {
@@ -679,6 +691,8 @@ func shellQuote(path string) string {
 func rowStatus(row *StackRow, claimed bool) (string, string) {
 	if row.Mode == SharedModelServer {
 		switch {
+		case row.OnlyVolumes():
+			return StatusOrphaned, "only the volumes of the shared model server are left"
 		case row.Infra == nil || row.Infra.Running == 0:
 			return StatusStopped, ""
 		case len(row.Users) == 0:

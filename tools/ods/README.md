@@ -413,7 +413,10 @@ project runs no model server.
 - `stop` keeps the server, because the stopped stack keeps its containers.
 - `down` stops the server only when no other stack whose containers run uses
   it. `down --project` and `prune` follow the same rule. Like `ls`, this check
-  skips a stack record that it cannot read.
+  skips a stack record that it cannot read. The stop keeps the server's model
+  cache volume, so the next start does not download the model again. `ls`
+  shows these volumes as an orphaned shared model server, and
+  `prune --volumes` deletes them.
 - The server runs the `edge` image, which is built from `main` and bundles the
   checkout's default embedding model. The release image (`latest`) can lack
   that model, and the model server then downloads it from Hugging Face on the
