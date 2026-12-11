@@ -31,6 +31,14 @@ export class OperationError extends Error {
   }
 }
 
+/** `subject` ends in a preposition, for example "The page is on". */
+export const siteNotAllowed = (subject: string, url: string) =>
+  new OperationError(
+    "site_not_allowed",
+    `${subject} ${new URL(url).host}, a site that this chat may not use yet. ` +
+      "Open a URL on that site with browser_open, so Onyx asks the user about it.",
+  );
+
 /** Playwright puts why an element was not actionable in its call log, below the first line. */
 export const withActionabilityReason = (message: string, cause: Error) => {
   const reason = NodeUtil.stripVTControlCharacters(cause.message)

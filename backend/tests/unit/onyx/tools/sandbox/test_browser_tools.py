@@ -383,46 +383,32 @@ def test_a_chat_approval_passes_the_chat_sites(
     assert _sent_origins(sandbox) == ["https://a.example", "https://b.example"]
 
 
-def test_a_call_without_approvals_allows_its_site_once() -> None:
-    turn, sandbox = _status_turn([{"id": "t1", "url": "https://c.example/"}], "t1")
-    browser = SandboxBrowser(turn, response_id=1)
-    browser.call("act", {"action": "click", "ref": "e1_1"}, timeout_seconds=5)
-    assert _sent_origins(sandbox) == ["https://c.example"]
-    assert browser.site_approval("snapshot", {}) is None
-
-
-def test_a_tab_that_moved_during_the_approval_asks_again() -> None:
-    tabs: list[dict[str, JsonValue]] = [{"id": "t1", "url": "https://mail.example/"}]
-    turn, sandbox = _status_turn(tabs, "t1")
-    browser = SandboxBrowser(turn, response_id=1)
-    params: dict[str, JsonValue] = {"action": "click", "ref": "e1_1"}
-    assert browser.site_approval("act", params) is not None
-
-    tabs[0] = {"id": "t1", "url": "https://admin.example/"}
-    with pytest.raises(ToolCallException) as refused:
-        browser.call("act", params, timeout_seconds=5)
-    assert "moved to admin.example" in refused.value.llm_facing_message
-    assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
-    # Neither site became allowed.
-    assert browser.site_approval("act", params) is not None
-
-
-def test_a_tab_that_left_an_approved_site_before_its_call_is_refused(
-    site_approvals: tuple[FakeCache, set[str]],
+@pytest.mark.parametrize("check", ["card", "approved", "failed"])
+def test_a_tab_on_a_site_that_its_check_did_not_see_is_refused(
+    check: str, site_approvals: tuple[FakeCache, set[str]]
 ) -> None:
+    """The tab moved after the check, which showed a card, saw an approved
+    site, or could not read the tab."""
     _cache, approved = site_approvals
-    approved.add("https://mail.example")
+    if check == "approved":
+        approved.add("https://mail.example")
     tabs: list[dict[str, JsonValue]] = [{"id": "t1", "url": "https://mail.example/"}]
     turn, sandbox = _status_turn(tabs, "t1")
+    status = sandbox.browser_call.side_effect
+    if check == "failed":
+        sandbox.browser_call.side_effect = HarnessSandboxError("down")
     browser = SandboxBrowser(turn, response_id=1)
     params: dict[str, JsonValue] = {"action": "click", "ref": "e1_1"}
-    assert browser.site_approval("act", params) is None
+    assert (browser.site_approval("act", params) is None) == (check != "card")
 
+    sandbox.browser_call.side_effect = status
     tabs[0] = {"id": "t1", "url": "https://admin.example/"}
     with pytest.raises(ToolCallException) as refused:
         browser.call("act", params, timeout_seconds=5)
-    assert "moved to admin.example" in refused.value.llm_facing_message
+    assert "on admin.example" in refused.value.llm_facing_message
     assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
+    # The site did not become allowed.
+    assert browser.site_approval("act", params) is not None
 
 
 def test_a_new_blank_tab_and_a_dialog_ask_about_their_own_sites(
@@ -457,20 +443,3 @@ def test_a_turn_that_runs_without_asking_sends_no_site_list() -> None:
     browser = SandboxBrowser(turn, response_id=1, guard_sites=False)
     browser.call("navigate", {"history": "back"}, timeout_seconds=5)
     assert "origins" not in sandbox.browser_call.call_args.args[2]
-
-
-def test_a_site_check_that_fails_refuses_the_call() -> None:
-    turn, sandbox = _status_turn([{"id": "t1", "url": "https://mail.example/"}], "t1")
-    sandbox.browser_call.side_effect = HarnessSandboxError("down")
-    browser = SandboxBrowser(turn, response_id=1)
-    params: dict[str, JsonValue] = {"action": "click", "ref": "e1_1"}
-    assert browser.site_approval("act", params) is None
-
-    sandbox.browser_call.side_effect = None
-    sandbox.browser_call.return_value = {
-        "tabs": [{"id": "t1", "url": "https://mail.example/"}],
-        "current": "t1",
-    }
-    with pytest.raises(ToolCallException) as refused:
-        browser.call("act", params, timeout_seconds=5)
-    assert "could not check the tab's site" in refused.value.llm_facing_message

@@ -14,7 +14,7 @@ import type {
   FileChooser,
   Page,
 } from "playwright-core";
-import { HUMAN_CONTROL_MESSAGE, isTimeout, OperationError, toOperationError } from "./errors.ts";
+import { HUMAN_CONTROL_MESSAGE, isTimeout, OperationError, siteNotAllowed, toOperationError } from "./errors.ts";
 import { encodeFrame, encodeJson, KIND_JPEG, KIND_JSON, MAX_FRAME_LENGTH, readMessages } from "./framing.ts";
 import type { Message } from "./framing.ts";
 import * as BrowserPage from "./page.ts";
@@ -172,12 +172,7 @@ type ChatState = {
   agentOrigins?: ReadonlyArray<string>;
 };
 
-type DownloadStart = {
-  readonly guid: string;
-  readonly frameId: string;
-  readonly url: string;
-  readonly suggestedFilename: string;
-};
+type DownloadStart = { readonly guid: string; readonly frameId: string; readonly url: string; readonly suggestedFilename: string };
 type DownloadProgress = {
   readonly guid: string;
   readonly state: "inProgress" | "completed" | "canceled";
@@ -313,37 +308,22 @@ const dialogPending = () =>
     "A browser dialog is pending. Read browser_status and use browser_dialog first.",
   );
 
-const leftDuringAction = (host: string) =>
-  `The page moved to ${host} while the action waited, so the action did not run. ` +
-  "This chat may not use that site yet: open its URL with browser_open, so Onyx asks the user.";
-
-const reachedOtherSite = (host: string) =>
-  `The page went on to ${host}, a site that this chat may not use yet, so the tab left it. ` +
-  "Open that URL with browser_open, so Onyx asks the user about that site.";
-
-const tabMoved = (host: string) =>
-  `The tab moved to ${host} while the user's approval waited. Call again, so Onyx asks the user about that site.`;
-
-const heldByBlankPage = (host: string) =>
-  `This blank page belongs to ${host}, a site that this chat may not use yet. ` +
-  "Open a URL on that site with browser_open, so Onyx asks the user about that site.";
-
 /** A call with `origins` acts only on one of those sites, or on an opaque origin. */
-const checkOrigin = (origin: string | null, origins: ReadonlyArray<string> | undefined, message = tabMoved) => {
-  if (origins === undefined || origin === null || origins.includes(origin)) return;
-  throw new OperationError("site_not_allowed", message(new URL(origin).host));
+const checkOrigin = (origin: string | null, origins: ReadonlyArray<string> | undefined, subject = "The tab is on") => {
+  if (origins !== undefined && origin !== null && !origins.includes(origin)) throw siteNotAllowed(subject, origin);
 };
 
-const checkSite = (url: string, origins: ReadonlyArray<string> | undefined, message = tabMoved) =>
-  checkOrigin(originOf(url), origins, message);
+const allowedBy = (origins: ReadonlyArray<string>) => (url: string) => {
+  const origin = originOf(url);
+  return origin === null || origins.includes(origin);
+};
 
 /**
- * The origin of a frame's document (default: the main frame), or undefined when the session's
- * frame tree does not hold that frame. An about:blank or srcdoc document holds the origin of the
- * document that made it, which neither its URL nor CDP's securityOrigin shows. An isolated
- * world reads it, where page scripts cannot change `origin`.
+ * The origin of a frame's document (default: the main frame). An about:blank or srcdoc document
+ * holds the origin of the document that made it, which neither its URL nor CDP's securityOrigin
+ * shows. An isolated world reads it, where page scripts cannot change `origin`.
  */
-const documentOrigin = async (cdp: CDPSession, frameId?: string): Promise<string | null | undefined> => {
+const documentOrigin = async (cdp: CDPSession, frameId?: string): Promise<string | null> => {
   const { frameTree } = await cdp.send("Page.getFrameTree");
   let frame: string | undefined;
   for (const nodes = [frameTree]; frame === undefined && nodes.length > 0; ) {
@@ -351,7 +331,14 @@ const documentOrigin = async (cdp: CDPSession, frameId?: string): Promise<string
     if (frameId === undefined || node.frame.id === frameId) frame = node.frame.id;
     else nodes.push(...(node.childFrames ?? []));
   }
-  if (frame === undefined) return undefined;
+  // A frame in another process (a site that the page embeds) is not in the tab's session, and a
+  // new session to it hangs while its dialog is open, so its blank frames cannot be checked.
+  if (frame === undefined)
+    throw new OperationError(
+      "site_not_allowed",
+      "A blank frame inside a frame from another site opened this dialog, and Onyx cannot check its site. " +
+        "Ask the user to answer the dialog in the browser panel.",
+    );
   const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frame, worldName: "onyx-browser" });
   const { result } = await cdp.send("Runtime.evaluate", {
     expression: "origin",
@@ -851,37 +838,24 @@ export class BrowserService {
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
-        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
-          // Pinned before the check: the capture waits on locks, and a page that left the checked
-          // document and came back is not the document that the check saw.
-          const pin = origins === undefined ? undefined : await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
-          try {
-            await this.checkTab(tab, origins);
-            const allowed =
-              origins === undefined
-                ? undefined
-                : (url: string) => {
-                    const origin = originOf(url);
-                    return origin === null || origins.includes(origin);
-                  };
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, () =>
+          this.guarded(tab, origins, async (pin) => {
+            const allowed = origins && allowedBy(origins);
             const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, allowed);
-            if (wantScreenshot && allowed !== undefined) {
-              // An image shows every frame, and it cannot leave one out as the text does.
-              const other = tab.page.frames().find((frame) => !allowed(frame.url()));
-              if (other !== undefined)
-                throw new OperationError(
-                  "site_not_allowed",
-                  `The page shows a frame on ${new URL(other.url()).host}, a site that this chat may not use yet, ` +
-                    "so Onyx takes no screenshot of it. Take the snapshot without screenshot_path.",
-                );
-            }
+            // An image shows every frame, and it cannot leave one out as the text does.
+            const other = wantScreenshot && allowed && tab.page.frames().find((frame) => !allowed(frame.url()));
+            if (other)
+              throw new OperationError(
+                "site_not_allowed",
+                `The page shows a frame on ${new URL(other.url()).host}, a site that this chat may not use yet, ` +
+                  "so Onyx takes no screenshot of it. Take the snapshot without screenshot_path.",
+              );
             const png = wantScreenshot
               ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
               : undefined;
             await BrowserPage.requirePinned(tab.page, pin);
-            await this.checkTab(tab, origins);
             // The text can come from a retry after the page changed.
-            checkSite(snapshot.url, origins);
+            checkOrigin(originOf(snapshot.url), origins);
             return {
               text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
                 0,
@@ -889,54 +863,29 @@ export class BrowserService {
               ),
               screenshot: png,
             };
-          } finally {
-            if (pin !== undefined) await BrowserPage.unpinDocument(tab.page, pin);
-          }
-        });
+          }),
+        );
         return { tab: await this.freshTabJson(tab), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, deadlineMs, async () => {
-          if (origins === undefined) return this.act(tab, params, deadlineMs);
-          // Pinned before the check: a target on a page that replaces the checked one never matches.
-          const pin = await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
-          try {
-            await this.checkTab(tab, origins);
-            const allowed = (url: string) => {
-              const origin = originOf(url);
-              return origin === null || origins.includes(origin);
-            };
+        const message = await this.agentWrite(tab, deadlineMs, () =>
+          this.guarded(tab, origins, async (pin) => {
             const action = optString(params, "action");
-            if (action === "upload" && !hasTarget(targetOf(params))) {
+            const allowed = origins && allowedBy(origins);
+            if (allowed && action === "upload" && !hasTarget(targetOf(params))) {
               // The files go to the open file picker, in the frame that opened it.
-              const picker = tab.fileChooser?.origin ?? null;
-              if (picker !== null && !origins.includes(picker))
-                throw new OperationError(
-                  "site_not_allowed",
-                  `The open file picker is in a frame on ${new URL(picker).host}, a site that this chat may not use yet.`,
-                );
-            } else {
+              checkOrigin(tab.fileChooser?.origin ?? null, origins, "The open file picker is in a frame on");
+            } else if (allowed) {
               // A key press goes to the focused element, whatever target the call names.
-              const input =
-                action === "press"
-                  ? { pin }
-                  : { ...targetOf(params), pin, x: optNumber(params, "x"), y: optNumber(params, "y") };
-              await BrowserPage.requireInputFrames(tab.page, input, allowed, remainingMs(deadlineMs));
+              const target = action === "press" ? {} : { ...targetOf(params), x: optNumber(params, "x"), y: optNumber(params, "y") };
+              const dropRef = optString(params, "targetRef");
+              for (const input of dropRef === undefined ? [target] : [target, { ref: dropRef }])
+                await BrowserPage.requireInputFrames(tab.page, { ...input, pin }, allowed, remainingMs(deadlineMs));
             }
-            const dropRef = optString(params, "targetRef");
-            if (dropRef !== undefined)
-              await BrowserPage.requireInputFrames(tab.page, { ref: dropRef, pin }, allowed, remainingMs(deadlineMs));
-            return await this.act(tab, params, deadlineMs, pin);
-          } catch (cause) {
-            await this.checkTab(tab, origins, leftDuringAction);
-            throw cause;
-          } finally {
-            // A script in the page waits while a dialog that the action opened is open.
-            const unpinned = BrowserPage.unpinDocument(tab.page, pin);
-            if (!tab.dialog) await unpinned;
-          }
-        });
+            return this.act(tab, params, deadlineMs, pin);
+          }),
+        );
         return {
           tab: await this.freshTabJson(tab),
           ...(message === undefined ? {} : { message }),
@@ -947,20 +896,15 @@ export class BrowserService {
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
         const value = await this.agentWrite(tab, deadlineMs, async () => {
-          if (origins === undefined) return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
           // Read before the check: an evaluation in this context cannot run in a later document.
           const contextId = tab.mainContextId;
-          if (contextId === null) throw BrowserPage.documentChanged();
-          const pin = await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
-          try {
-            await this.checkTab(tab, origins);
+          return this.guarded(tab, origins, async (pin) => {
+            if (pin === undefined) return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+            if (contextId === null) throw BrowserPage.documentChanged();
             const result = await BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs), contextId);
             await BrowserPage.requirePinned(tab.page, pin);
             return result;
-          } finally {
-            const unpinned = BrowserPage.unpinDocument(tab.page, pin);
-            if (!tab.dialog) await unpinned;
-          }
+          });
         });
         return { value };
       }
@@ -989,7 +933,7 @@ export class BrowserService {
         if (tab.dialog && origins !== undefined) {
           await tab.dialogOpened.promise;
           // The dialog's frame, which can be on another site than the tab.
-          checkOrigin(tab.dialogOrigin ?? (await this.frameOrigin(tab, tab.dialogFrameId ?? undefined)), origins);
+          checkOrigin(tab.dialogOrigin ?? (await documentOrigin(tab.cdp, tab.dialogFrameId ?? undefined)), origins);
         } else await this.checkTab(tab, origins);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
@@ -1000,33 +944,39 @@ export class BrowserService {
     }
   }
 
-  /** checkSite on the tab's page, by the origin of its document when its URL names no site. */
-  private async checkTab(tab: Tab, origins: ReadonlyArray<string> | undefined, message = tabMoved) {
+  /** checkOrigin on the tab's page, by the origin of its document when its URL names no site. */
+  private async checkTab(tab: Tab, origins: ReadonlyArray<string> | undefined, subject?: string) {
     if (origins === undefined) return;
-    const url = tab.page.url();
-    if (originOf(url) !== null) return checkSite(url, origins, message);
-    checkOrigin(await this.frameOrigin(tab), origins, heldByBlankPage);
+    const origin = originOf(tab.page.url());
+    if (origin !== null) return checkOrigin(origin, origins, subject);
+    checkOrigin(await documentOrigin(tab.cdp), origins, "This blank page belongs to");
   }
 
   /**
-   * documentOrigin of a frame in the tab. A frame in another process (a site that the page
-   * embeds) is not in the tab's session, and a new session to it hangs while its dialog is
-   * open, so its blank frames cannot be checked.
+   * Runs `run` with a pin on the tab's document, when that document is on one of `origins`. The
+   * pin comes before the check, so a target on a page that replaces the checked one never matches.
    */
-  private async frameOrigin(tab: Tab, frameId?: string): Promise<string | null> {
-    const origin = await documentOrigin(tab.cdp, frameId);
-    if (origin !== undefined) return origin;
-    throw new OperationError(
-      "site_not_allowed",
-      "A blank frame inside a frame from another site opened this dialog, and Onyx cannot check its site. " +
-        "Ask the user to answer the dialog in the browser panel.",
-    );
+  private async guarded<A>(
+    tab: Tab,
+    origins: ReadonlyArray<string> | undefined,
+    run: (pin?: string) => Promise<A>,
+  ): Promise<A> {
+    if (origins === undefined) return run();
+    const pin = await BrowserPage.pinDocument(tab.page);
+    try {
+      await this.checkTab(tab, origins);
+      return await run(pin);
+    } finally {
+      // A script in the page waits while a dialog that the call opened is open.
+      const unpinned = BrowserPage.unpinDocument(tab.page, pin);
+      if (!tab.dialog) await unpinned;
+    }
   }
 
   /** A navigation that redirects to a site outside `origins` shows the agent nothing of it. */
   private async leaveOtherSite(tab: Tab, origins: ReadonlyArray<string> | undefined) {
     try {
-      await this.checkTab(tab, origins, reachedOtherSite);
+      await this.checkTab(tab, origins, "The page went on to");
     } catch (refused) {
       await tab.page.goto("about:blank").catch(noop);
       throw refused;
@@ -1070,14 +1020,7 @@ export class BrowserService {
     if (step === "reload") return this.checkTab(tab, origins);
     const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
     const entry = entries[currentIndex + (step === "back" ? -1 : 1)];
-    if (entry)
-      checkSite(
-        entry.url,
-        origins,
-        (host) =>
-          `That page is on ${host}, a site that this chat may not use yet. ` +
-          "Open its URL with browser_open, so Onyx asks the user about that site.",
-      );
+    if (entry) checkOrigin(originOf(entry.url), origins, "That page is on");
   }
 
   /** Agent writes need the tab free of human control and dialogs. */

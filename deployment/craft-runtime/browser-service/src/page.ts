@@ -2,7 +2,7 @@
 
 import * as NodeCrypto from "node:crypto";
 import type { CDPSession, Frame, Locator, Page } from "playwright-core";
-import { isTimeout, OperationError, withActionabilityReason } from "./errors.ts";
+import { isTimeout, OperationError, siteNotAllowed, withActionabilityReason } from "./errors.ts";
 
 const noop = () => {};
 
@@ -86,20 +86,9 @@ const refLocator = (page: Page, raw: string) => {
 };
 
 const PIN_ATTRIBUTE = "data-onyx-pin";
-
-type PinArgs = readonly [string, string];
-type PinRoot = {
-  getAttribute(name: string): string | null;
-  setAttribute(name: string, value: string): void;
-  removeAttribute(name: string): void;
-};
-/**
- * Marks the page's current document. A target with the pin resolves only in that document, so an
- * action that waits does not land on a page that replaced it, which can be on another site.
- */
+// A page script that never yields would hold the tab's queue, so each pin step gives up after this.
 const PIN_ANSWER_MS = 2_000;
 
-/** A page script that never yields would hold the tab's queue: the pin steps give up after `ms`. */
 const within = <A>(step: Promise<A>, ms: number, late: () => A | never): Promise<A> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<A>((resolve, reject) => {
@@ -115,48 +104,45 @@ const within = <A>(step: Promise<A>, ms: number, late: () => A | never): Promise
   return Promise.race([step, expired]).finally(() => clearTimeout(timer));
 };
 
-export const pinDocument = async (page: Page, timeoutMs = PIN_ANSWER_MS): Promise<string> => {
-  const pin = NodeCrypto.randomUUID();
-  const set = page.evaluate(
-    ([name, value]: PinArgs) => {
-      const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
-        .documentElement;
-      root?.setAttribute(name, value);
+type PinRoot = {
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+};
+
+/** Sets, clears or checks `pin` on the current document; true when the document held it. */
+const pinStep = (page: Page, step: "set" | "clear" | "check", pin: string) =>
+  within(
+    page.evaluate(
+      ([step, name, value]: readonly [string, string, string]) => {
+        const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
+          .documentElement;
+        const held = root?.getAttribute(name) === value;
+        if (step === "set") root?.setAttribute(name, value);
+        if (step === "clear" && held) root?.removeAttribute(name);
+        return held;
+      },
+      [step, PIN_ATTRIBUTE, pin] as const,
+    ),
+    PIN_ANSWER_MS,
+    () => {
+      if (step === "set")
+        throw new OperationError("timeout", "The page did not answer, so the action did not run. Try again.");
+      return false;
     },
-    [PIN_ATTRIBUTE, pin] as const,
   );
-  await within(set, Math.min(timeoutMs, PIN_ANSWER_MS), () => {
-    throw new OperationError("timeout", "The page did not answer, so the action did not run. Try again.");
-  });
+
+/**
+ * Marks the page's current document. A target with the pin resolves only in that document, so an
+ * action that waits does not land on a page that replaced it, which can be on another site.
+ */
+export const pinDocument = async (page: Page): Promise<string> => {
+  const pin = NodeCrypto.randomUUID();
+  await pinStep(page, "set", pin);
   return pin;
 };
 
-export const unpinDocument = (page: Page, pin: string) =>
-  within(
-    page.evaluate(
-      ([name, value]: PinArgs) => {
-        const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
-          .documentElement;
-        if (root?.getAttribute(name) === value) root.removeAttribute(name);
-      },
-      [PIN_ATTRIBUTE, pin] as const,
-    ),
-    PIN_ANSWER_MS,
-    noop,
-  ).catch(noop);
-
-const isPinned = (page: Page, pin: string) =>
-  within(
-    page.evaluate(
-      ([name, value]: PinArgs) =>
-        (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document.documentElement?.getAttribute(
-          name,
-        ) === value,
-      [PIN_ATTRIBUTE, pin] as const,
-    ),
-    PIN_ANSWER_MS,
-    () => false,
-  ).catch(() => false);
+export const unpinDocument = (page: Page, pin: string) => pinStep(page, "clear", pin).catch(noop);
 
 export const documentChanged = () =>
   new OperationError(
@@ -166,31 +152,14 @@ export const documentChanged = () =>
 
 /** For an input at a point, which has no target to pin. */
 export const requirePinned = async (page: Page, pin: string | undefined) => {
-  if (pin !== undefined && !(await isPinned(page, pin))) throw documentChanged();
+  if (pin !== undefined && !(await pinStep(page, "check", pin).catch(() => false))) throw documentChanged();
 };
 
 const MAX_FRAME_DEPTH = 8;
 
-const frameRefused = (url: string) => {
-  let host = url;
-  try {
-    host = new URL(url).host;
-  } catch {}
-  return new OperationError(
-    "site_not_allowed",
-    `That input goes into a frame on ${host}, a site that this chat may not use yet. ` +
-      "Open its URL with browser_open, so Onyx asks the user about that site.",
-  );
-};
-
 // A frame whose script never yields would hold the tab's queue.
 const frameUnresponsive = (): never => {
   throw new OperationError("timeout", "A frame on the page did not answer, so the input was not sent. Try again.");
-};
-
-const requireFrames = (frame: Frame | null, allowed: (url: string) => boolean) => {
-  for (let each = frame; each !== null; each = each.parentFrame())
-    if (!allowed(each.url())) throw frameRefused(each.url());
 };
 
 type DomRoot = {
@@ -214,7 +183,8 @@ export const requireInputFrames = async (
     const handle = await locator.elementHandle({ timeout: timeoutMs }).catch(() => null);
     if (handle === null) return;
     try {
-      requireFrames(await handle.ownerFrame(), allowed);
+      for (let frame = await handle.ownerFrame(); frame !== null; frame = frame.parentFrame())
+        if (!allowed(frame.url())) throw siteNotAllowed("That input goes into a frame on", frame.url());
     } finally {
       void handle.dispose().catch(noop);
     }
@@ -249,7 +219,7 @@ export const requireInputFrames = async (
       void handle.dispose().catch(noop);
       return;
     }
-    if (!allowed(child.url())) throw frameRefused(child.url());
+    if (!allowed(child.url())) throw siteNotAllowed("That input goes into a frame on", child.url());
     const box = point === null ? null : await within(element.boundingBox(), PIN_ANSWER_MS, frameUnresponsive);
     void handle.dispose().catch(noop);
     if (point !== null) {
