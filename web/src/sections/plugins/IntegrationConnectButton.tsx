@@ -240,7 +240,7 @@ export default function IntegrationConnectButton({
   if (!integration) {
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
-      <Text font="secondary-body" color="text-03">
+      <Text as="p" font="secondary-body" color="text-03">
         {stateCopy.memberReason({
           state: "not_available",
           reason: "not_set_up",
@@ -256,7 +256,7 @@ export default function IntegrationConnectButton({
   ) {
     if (access.can_manage && stateCopy.needsSetup(access)) return setUpButton;
     return hideReason ? null : (
-      <Text font="secondary-body" color="text-03">
+      <Text as="p" font="secondary-body" color="text-03">
         {stateCopy.integrationReason(integration) ?? ""}
       </Text>
     );

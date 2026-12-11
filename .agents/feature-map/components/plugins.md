@@ -37,8 +37,9 @@ Group or user restriction needs EE.
   the Needs setup badge; else the access select of `AdminIntegration.state`
   (`sections/integrations/IntegrationAccessSetting.tsx`: Off, Available or
   Required; a global action manager changes it through
-  `PUT /admin/integrations/{id}/availability`). The sort puts the rows that
-  need setup first. Integrations are deleted with
+  `PUT /admin/integrations/{id}/availability`). The sort applies to the
+  integrations and puts the rows that need setup first; the catalog entry
+  rows follow the integrations. Integrations are deleted with
   Delete. The requested servers view `sections/integrations/RequestedIntegrations.tsx`
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
@@ -136,7 +137,7 @@ Group or user restriction needs EE.
   the search, a filter row Discover · Created by you (`?filter=mine`, shown only
   when the user can create on the tab: on Integrations, a user who can add
   integrations; the user's own items show only there, by
-  `MemberIntegration.created_by_you` on Integrations), and on Discover one section per category
+  `MemberIntegration.created_by_you` on Integrations, also an integration from the catalog), and on Discover one section per category
   (`lib/customize/catalog.ts:groupBySection`: From your organization
   for the Organization library and what others shared with the user, then
   one section per company marketplace by name, From your plugins, From Onyx),
@@ -226,12 +227,15 @@ Group or user restriction needs EE.
   "Add integration" in its Add menu. Integrations
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
   `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
-  integrations that `GET /integrations` returns, in the organization's
-  section (or Created by you for the user's own). Every integration shows: From
-  Onyx holds the integrations with a `catalog_key` (several can come from one
-  catalog entry), and for a user with `can_set_up` each entry of
-  `GET /integrations/catalog` as a card with Set up; From your organization
-  holds the integrations whose `catalog_key` is null. Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
+  integrations that `GET /integrations` returns. Every integration shows:
+  Created by you holds each integration with `created_by_you`, also one from
+  the catalog; of the others, From Onyx holds the integrations with a
+  `catalog_key` (several can come from one catalog entry), and for a user
+  with `can_set_up` each entry of `GET /integrations/catalog` as a card with
+  Set up; From your organization holds the integrations whose `catalog_key`
+  is null. Page loading and the load error come from `GET /integrations`
+  only: while the catalog loads or after it fails, the list shows without
+  the entry cards. Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
   surface (cards, pages, the chat connect card and prompt, the composer menu
   and plugin needs). Each card shows the member state that the server computes
   (`access.state`, drawn by
@@ -422,8 +426,10 @@ the admin Overview tab lists the linked URLs
 `MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:memberPluginEntries` gives each plugin its install state
 (`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`); Install is never blocked by an app that is
 not connected: when the response leaves a supported need not connected,
-`sections/modals/plugins/PluginTurnOnModal.tsx` lists those apps with
-Connect, and the plugin page shows the same list. Each integration row carries `access`; its
+`sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs that were
+not met at install, each with the control of `sections/plugins/PluginNeedList.tsx`
+(Connect; or Set up, or the reason, for a need that the member cannot
+connect). The plugin page lists all the needs of the plugin in the same list. Each integration row carries `access`; its
 `installation_policy` is the user's own setting (group settings and user
 grants included).
 `sections/plugins/IntegrationConnectModal.tsx` shows the

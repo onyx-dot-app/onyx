@@ -169,6 +169,47 @@ test("Created by you lists only the integrations that the user added", async () 
     expect(screen.queryByText(name)).not.toBeInTheDocument();
 });
 
+test("an integration that the user set up from the catalog is under Created by you, and its entry stays under From Onyx", async () => {
+  mockGlobalHolder = true;
+  const routes = {
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 12,
+        name: "My Notion",
+        catalog_key: "notion",
+        created_by_you: true,
+      }),
+      makeMemberIntegration({
+        id: 13,
+        name: "Team Notion",
+        catalog_key: "notion",
+      }),
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  };
+  mockFetch(routes);
+  const { unmount } = render(<CustomizeIntegrationsPage />);
+
+  const builtin = await screen.findByRole("region", { name: sections.builtin });
+  expect(within(builtin).getByText("Team Notion")).toBeInTheDocument();
+  expect(
+    within(builtin).getByRole("button", { name: "Set up Notion" })
+  ).toBeInTheDocument();
+  expect(screen.queryByText("My Notion")).not.toBeInTheDocument();
+  unmount();
+
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?filter=mine"
+  );
+  mockFetch(routes);
+  render(<CustomizeIntegrationsPage />);
+  expect(await screen.findByText("My Notion")).toBeInTheDocument();
+  for (const name of ["Team Notion", "Notion"])
+    expect(screen.queryByText(name)).not.toBeInTheDocument();
+});
+
 test("a member who cannot add integrations gets no Discover and Created by you filters", async () => {
   mockFetch({
     "/api/integrations": integrations,
@@ -425,12 +466,41 @@ test("Set up on a catalog entry opens its setup page", async () => {
   expect(window.location.search).toBe("?catalog=salesforce");
 });
 
-test("a catalog that fails to load says so, not that nothing exists", async () => {
-  mockFetch({
-    "/api/integrations": integrations,
-    "/api/integrations/catalog": () => {
+test.each([
+  [
+    "fails to load",
+    () => {
       throw new Error("boom");
     },
+  ],
+  ["is still loading", () => new Promise<never>(() => {})],
+])(
+  "a catalog that %s leaves out only its setup cards",
+  async (_, catalogRoute) => {
+    mockGlobalHolder = true;
+    mockFetch({
+      "/api/integrations": integrations,
+      "/api/integrations/catalog": catalogRoute,
+    });
+    render(<CustomizeIntegrationsPage />);
+
+    for (const name of ["Asana", "Box", "Canva"])
+      expect(await findCard(name)).toBeVisible();
+    expect(
+      screen.queryByText(messages.customize.integrations.loadFailed)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: sections.builtin })
+    ).not.toBeInTheDocument();
+  }
+);
+
+test("integrations that fail to load show the load error", async () => {
+  mockFetch({
+    "/api/integrations": () => {
+      throw new Error("boom");
+    },
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 

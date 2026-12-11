@@ -165,7 +165,7 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 
 | State | What you see |
 | --- | --- |
-| **Connected** | Nothing to do. The agent can use the integration. |
+| **Connected** | The agent can use the integration. If the row also shows **A product that this plugin uses is off.**, the plugin cannot use that product until the manager of the integration turns it on. |
 | **Not connected** | **Connect** turns the integration on for you in default Chat, and signs you in if it needs your own account. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
 | **Not available** | The reason, for example **Ask your admin for access.** when your admin did not give the integration to you, or **Ask your admin to set this up.** when nobody set up the integration. If you can set up the integration, you see **Set up** instead. |
 | **Not available** with **Onyx cannot use this server.** | The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
@@ -492,8 +492,9 @@ Click an integration to open its page. The page shows your state under the name,
 If an installed plugin needs the connected integration,
 the page shows **Used by** and the plugin names in place of **Disconnect**. Uninstall those plugins first,
 then disconnect the integration. The **Overview** tab shows the description, the type, the sign-in, the server URL,
-and the plugins that use it. The **Actions** tab lists the actions, and shows when the integration has actions.
-If the actions do not load, the tab shows an error and **Retry**.
+and the plugins that use it. For an integration from the Onyx catalog,
+the **Overview** tab shows its products in place of the server URL. The **Actions** tab lists the actions,
+and shows when the integration has actions. If the actions do not load, the tab shows an error and **Retry**.
 Click **Integrations** in the path at the top to go back.
 
 On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account,

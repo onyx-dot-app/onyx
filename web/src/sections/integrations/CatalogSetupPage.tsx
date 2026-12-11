@@ -285,32 +285,40 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   );
 
   return (
-    <CreatePage
-      trail={[listCrumb]}
-      canLeave={() => !busy}
-      parts={{
-        title: t("title", { name: entry.name }),
-        description: entry.description,
-        body,
-        footer: (
-          <BasicModalFooter
-            cancel={
-              <Button
-                prominence="secondary"
-                disabled={busy}
-                onClick={() => navigation.go(ADMIN_ROUTES.INTEGRATIONS.path)}
-              >
-                {t("cancel")}
-              </Button>
-            }
-            submit={
-              <Button disabled={busy} onClick={() => void submit()}>
-                {busy ? t("submitting") : t("submit")}
-              </Button>
-            }
-          />
-        ),
+    <form
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) void submit();
       }}
-    />
+    >
+      <CreatePage
+        trail={[listCrumb]}
+        canLeave={() => !busy}
+        parts={{
+          title: t("title", { name: entry.name }),
+          description: entry.description,
+          body,
+          footer: (
+            <BasicModalFooter
+              cancel={
+                <Button
+                  prominence="secondary"
+                  disabled={busy}
+                  onClick={() => navigation.go(ADMIN_ROUTES.INTEGRATIONS.path)}
+                >
+                  {t("cancel")}
+                </Button>
+              }
+              submit={
+                <Button type="submit" disabled={busy}>
+                  {busy ? t("submitting") : t("submit")}
+                </Button>
+              }
+            />
+          ),
+        }}
+      />
+    </form>
   );
 }

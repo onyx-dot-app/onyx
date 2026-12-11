@@ -370,6 +370,37 @@ test("a setup sends the name that the admin enters, and needs a name", async () 
   );
 });
 
+test("Enter in the name field sends the setup once, also when pressed again while it is sent", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": () => new Promise<never>(() => {}),
+  });
+  render(<CatalogSetupPage catalogKey="notion" />);
+  const user = setupUser();
+  const name = await screen.findByRole("textbox", {
+    name: copy.add.name.title,
+  });
+
+  await user.type(name, " Sales{Enter}");
+  await screen.findByRole("button", { name: catalogCopy.submitting });
+  await user.type(name, "{Enter}");
+
+  expect(
+    requestBody(fetchMock, "POST", "/api/admin/integrations")
+  ).toMatchObject({ name: "Notion Sales" });
+  expect(
+    fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url) === "/api/admin/integrations" && init?.method === "POST"
+    )
+  ).toHaveLength(1);
+});
+
 const GOOGLE_ENTRY: CatalogEntry = {
   ...NOTION_ENTRY,
   key: "google_workspace",

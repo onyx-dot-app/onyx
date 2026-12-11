@@ -147,12 +147,14 @@ export default function CustomizeIntegrationsPage() {
         : integrationSearchText(item.integration, description(item))
     ),
     (item) => ({
-      // From Onyx: the catalog entries and the integrations from them.
+      // Created by you holds each integration that the user added, also one
+      // from the catalog. From Onyx holds the catalog entries and the other
+      // integrations from them.
       category:
-        item.type === "entry" || item.integration.catalog_key !== null
-          ? "builtin"
-          : item.integration.created_by_you
-            ? "mine"
+        item.type === "integration" && item.integration.created_by_you
+          ? "mine"
+          : item.type === "entry" || item.integration.catalog_key !== null
+            ? "builtin"
             : "organization",
     }),
     locale
@@ -177,8 +179,10 @@ export default function CustomizeIntegrationsPage() {
           }
         />
       }
-      loading={isLoading || catalog.isLoading}
-      error={error || catalog.error ? t("loadFailed") : false}
+      // The catalog only adds setup cards: while it loads or after it fails,
+      // the integrations show without them.
+      loading={isLoading}
+      error={error ? t("loadFailed") : false}
       adminLink={canAdd}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
     />
