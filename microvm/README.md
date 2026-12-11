@@ -131,8 +131,9 @@ a URL (`internal/server/saves.go`, `internal/transfer`).
   and sends the guest daemon key again: the agent does not keep it. Daemon errors pass through with the
   daemon's domain (for example `LIMIT_EXCEEDED`, `FILE_NOT_FOUND`).
 - `CaptureSession` spools the daemon's tar + zstd stream to `<data-dir>/captures/<capture_id>`. It
-  reserves `--capture-max-bytes` (default 1 GiB) of disk first and keeps `--min-free-disk-gib` free
-  (`CAPACITY_DISK`). A larger archive fails with `CAPTURE_TOO_LARGE`. The response has the size and the
+  reserves `--capture-max-bytes` (default 1 GiB) of disk first, or its encrypted size with a
+  `data_key` (12 bytes plus 16 per 64 KiB chunk, about 256 KiB more for 1 GiB), and keeps
+  `--min-free-disk-gib` free (`CAPACITY_DISK`). A larger archive fails with `CAPTURE_TOO_LARGE`. The response has the size and the
   SHA-256 that `presign_upload` needs. A spool that is not uploaded is deleted after `--capture-ttl`
   (default 15 min); the agent also deletes all spools at start.
 - Encryption: a caller can send a new random 32-byte `data_key` with each `CaptureSession`, and the
