@@ -12,6 +12,7 @@ export type ErrorCode =
   | "not_editable"
   | "tab_limit"
   | "site_not_allowed"
+  | "page_changed"
   | "failed";
 
 export const HUMAN_CONTROL_MESSAGE =

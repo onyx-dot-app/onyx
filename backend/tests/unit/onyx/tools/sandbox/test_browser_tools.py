@@ -180,17 +180,22 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
     turn, sandbox = _turn(
         {"tab": {"id": "t2"}, "text": "Title: Example", "screenshot": "iVBORw0K"}
     )
-    result = BrowserSnapshotTool(SandboxBrowser(turn))._run(
+    result = BrowserSnapshotTool(SandboxBrowser(turn, response_id=1))._run(
         _invocation({"screenshot_path": "shots/page.png"}), MagicMock()
     )
-    assert sandbox.browser_call.call_args.args[1:] == ("snapshot", {"screenshot": True})
+    method, sent = sandbox.browser_call.call_args.args[1:]
+    assert (method, sent["screenshot"], "screenshotPath" in sent) == (
+        "snapshot",
+        True,
+        False,
+    )
     ref, path, data = sandbox.write_file.call_args.args
     assert (path, data) == ("shots/page.png", png)
     assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example'
 
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
     with pytest.raises(ToolCallException):
-        BrowserSnapshotTool(SandboxBrowser(turn))._run(
+        BrowserSnapshotTool(SandboxBrowser(turn, response_id=1))._run(
             _invocation({"screenshot_path": "page.png"}), MagicMock()
         )
     sandbox.write_file.assert_not_called()
@@ -198,7 +203,7 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
     # A bad path takes no snapshot, which would replace the tab's refs.
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
     with pytest.raises(ToolCallException):
-        BrowserSnapshotTool(SandboxBrowser(turn))._run(
+        BrowserSnapshotTool(SandboxBrowser(turn, response_id=1))._run(
             _invocation({"screenshot_path": "../out.png"}), MagicMock()
         )
     sandbox.browser_call.assert_not_called()
@@ -400,6 +405,51 @@ def test_a_tab_that_moved_during_the_approval_asks_again() -> None:
     assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
     # Neither site became allowed.
     assert browser.site_approval("act", params) is not None
+
+
+def test_a_tab_that_left_an_approved_site_before_its_call_is_refused(
+    site_approvals: tuple[FakeCache, set[str]],
+) -> None:
+    _cache, approved = site_approvals
+    approved.add("https://mail.example")
+    tabs: list[dict[str, JsonValue]] = [{"id": "t1", "url": "https://mail.example/"}]
+    turn, sandbox = _status_turn(tabs, "t1")
+    browser = SandboxBrowser(turn, response_id=1)
+    params: dict[str, JsonValue] = {"action": "click", "ref": "e1_1"}
+    assert browser.site_approval("act", params) is None
+
+    tabs[0] = {"id": "t1", "url": "https://admin.example/"}
+    with pytest.raises(ToolCallException) as refused:
+        browser.call("act", params, timeout_seconds=5)
+    assert "moved to admin.example" in refused.value.llm_facing_message
+    assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
+
+
+def test_a_new_blank_tab_and_a_dialog_ask_about_their_own_sites(
+    site_approvals: tuple[FakeCache, set[str]],
+) -> None:
+    _cache, approved = site_approvals
+    approved.add("https://mail.example")
+    turn, sandbox = _status_turn(
+        [
+            {
+                "id": "t1",
+                "url": "https://mail.example/",
+                "dialog": {
+                    "type": "alert",
+                    "message": "hi",
+                    "origin": "https://ads.example",
+                },
+            }
+        ],
+        "t1",
+    )
+    browser = SandboxBrowser(turn, response_id=1)
+    assert browser.site_approval("open", {"newTab": True}) is None
+    assert browser.site_approval("snapshot", {}) is None
+    dialog = browser.site_approval("dialog", {"accept": True})
+    assert dialog is not None
+    assert dialog.payload == {"site": "https://ads.example"}
 
 
 def test_a_site_check_that_fails_refuses_the_call() -> None:

@@ -372,7 +372,13 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         allowed sites as `origins` on each call; the
                                         browser service refuses (site_not_allowed) a tab
                                         that is on another site when the call acts, or a
-                                        back/forward entry on one. Chrome offers
+                                        back/forward entry on one, a redirect to one (the
+                                        tab goes to about:blank) and a dialog of a frame on
+                                        one. An act pins the checked document
+                                        (pinDocument), so a target never resolves on a page
+                                        that replaced it. The approval check records the
+                                        site that it saw, so a tab that moves before the
+                                        call runs is refused in both browsers. Chrome offers
                                         no browser_evaluate and refuses upload and
                                         screenshot_path. A refusal (for example human_control:
                                         a human uses the tab) is a tool error with the

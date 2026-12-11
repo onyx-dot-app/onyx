@@ -215,6 +215,8 @@ export const rawSocket = (socketPath: string): Promise<NodeNet.Socket> =>
   });
 
 const PAGES: Record<string, string> = {
+  "/target": `<!doctype html><title>Target</title>
+    <button id="go" onclick="fetch('/hit')">Go</button>`,
   "/form": `<!doctype html><title>Form page</title>
     <button id="btn" style="position:absolute;left:100px;top:100px;width:200px;height:60px" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Press me</button>
     <p id="out">not clicked</p>
@@ -267,11 +269,14 @@ export type Site = {
   readonly crossUrl: string;
   readonly stop: () => Promise<void>;
   readonly bigDownloadsStopped: number;
+  // Clicks on the #go button of /target.
+  readonly targetHits: number;
   readonly bigDownloadsPeak: number;
 };
 
 export const startSite = async (): Promise<Site> => {
   let bigDownloadsStopped = 0;
+  let targetHits = 0;
   let bigDownloadsRunning = 0;
   let bigDownloadsPeak = 0;
   const server = NodeHttp.createServer((request, response) => {
@@ -318,6 +323,24 @@ export const startSite = async (): Promise<Site> => {
       response.end("long");
       return;
     }
+    if (path === "/hop") {
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(302, { location: `http://localhost:${port}/form` }).end();
+      return;
+    }
+    if (path === "/leave") {
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Leaving</title>
+        <script>setTimeout(() => { location.href = "http://localhost:${port}/target"; }, 500)</script>`,
+      );
+      return;
+    }
+    if (path === "/hit") {
+      targetHits += 1;
+      response.writeHead(204).end();
+      return;
+    }
     if (path === "/cross-frame") {
       const port = (server.address() as NodeNet.AddressInfo).port;
       const inner = url.searchParams.get("inner") ?? "";
@@ -339,6 +362,9 @@ export const startSite = async (): Promise<Site> => {
   return {
     url: `http://127.0.0.1:${address.port}`,
     crossUrl: `http://localhost:${address.port}`,
+    get targetHits() {
+      return targetHits;
+    },
     get bigDownloadsStopped() {
       return bigDownloadsStopped;
     },
