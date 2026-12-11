@@ -471,7 +471,7 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 		wait := r.waitForLines(r.prompt, req.ApprovalID)
 		defer wait.stop()
 		line, ok := wait.readLine(promptText)
-		for ok && strings.EqualFold(line, "d") {
+		for ok && strings.EqualFold(strings.TrimSpace(line), "d") {
 			fmt.Fprintf(ios.ErrOut, "All arguments of %s:\n", title)
 			for _, arg := range approval.AllArguments(req.Arguments) {
 				fmt.Fprintf(ios.ErrOut, "  %s\n", arg)
@@ -481,7 +481,7 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 		if !ok {
 			return
 		}
-		switch strings.ToLower(line) {
+		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "y", "yes":
 			decision = models.ApproveOnce
 		case "a":
@@ -896,7 +896,7 @@ func newTerminalPrompt(ctx context.Context, reader *bufio.Reader, terminal *os.F
 			}
 			line, _ := reader.ReadString('\n')
 			select {
-			case p.lines <- promptLine{requestID, strings.TrimSpace(line)}:
+			case p.lines <- promptLine{requestID, strings.TrimRight(line, "\r\n")}:
 			case <-ctx.Done():
 				return
 			}

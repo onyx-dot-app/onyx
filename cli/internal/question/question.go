@@ -64,23 +64,25 @@ func Kept(q models.ToolQuestion) string {
 // option chooses it, numbers such as "1,3" or "1 3" choose several options
 // of a multi-select question, other text is a note, and an empty line keeps
 // the question's defaults or is NoAnswer. In an MCP server's form (form), a
-// field takes the text as its Value, and a question has no note, so other
+// field takes the line as typed as its Value, and a question has no note, so other
 // text and an empty line with no defaults leave it empty.
 func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAnswer {
-	line = strings.TrimSpace(line)
+	text := strings.TrimSpace(line)
 	answer := models.ToolQuestionAnswer{QuestionID: q.ID}
 	switch {
-	case line == "" && len(q.Defaults) > 0 && q.Input != nil:
+	case text == "" && len(q.Defaults) > 0 && q.Input != nil:
 		answer.Value = q.Defaults[0]
 		return answer
-	case line == "" && len(q.Defaults) > 0:
+	case text == "" && len(q.Defaults) > 0:
 		answer.OptionLabels = q.Defaults
 		return answer
 	case q.Input != nil:
-		answer.Value = line
+		if text != "" {
+			answer.Value = line
+		}
 		return answer
 	}
-	numbers := strings.FieldsFunc(line, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	numbers := strings.FieldsFunc(text, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 	if len(numbers) == 1 || (q.MultiSelect && len(numbers) > 1) {
 		var labels []string
 		for _, number := range numbers {
@@ -101,10 +103,10 @@ func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAns
 	if form {
 		return answer
 	}
-	if line == "" {
-		line = NoAnswer
+	if text == "" {
+		text = NoAnswer
 	}
-	answer.UserNote = line
+	answer.UserNote = text
 	return answer
 }
 

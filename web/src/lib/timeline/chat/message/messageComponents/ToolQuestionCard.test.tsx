@@ -644,8 +644,8 @@ test("an MCP server's form names the server, shows its message and has no Other 
   expect(screen.getByText("A note for the owner")).toBeVisible();
   const field = screen.getByRole("textbox", { name: "Note" });
   expect(field).toHaveAttribute("maxlength", "20");
-  // The field is optional; its text goes as the value, not as a note.
-  await user.type(field, "Thanks");
+  // The field is optional; its text goes as typed as the value, not as a note.
+  await user.type(field, " Thanks ");
   await user.click(screen.getByRole("button", { name: "Submit" }));
 
   await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
@@ -660,7 +660,7 @@ test("an MCP server's form names the server, shows its message and has no Other 
         question_id: "note",
         option_labels: [],
         user_note: null,
-        value: "Thanks",
+        value: " Thanks ",
       },
     ],
   });

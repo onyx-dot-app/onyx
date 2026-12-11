@@ -555,12 +555,12 @@ func TestAFormCardSendsAFieldAsItsValue(t *testing.T) {
 	}
 
 	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	m.input.textInput.SetValue("Thanks")
+	m.input.textInput.SetValue(" Thanks ")
 	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	decide(t, m, cmd)
 	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{
 		{QuestionID: "approval_choice", OptionLabels: []string{"Allow once"}},
-		{QuestionID: "note", Value: "Thanks"},
+		{QuestionID: "note", Value: " Thanks "},
 	}}}
 	if !reflect.DeepEqual(client.answers, want) {
 		t.Fatalf("answers = %+v, want %+v", client.answers, want)

@@ -116,8 +116,8 @@ function questionAnswer(
         ? fallback
         : time && !Number.isNaN(time.getTime())
           ? time.toISOString()
-          : text;
-    return value
+          : note;
+    return text
       ? { question_id: question.id, option_labels: [], value }
       : { question_id: question.id, option_labels: [] };
   }

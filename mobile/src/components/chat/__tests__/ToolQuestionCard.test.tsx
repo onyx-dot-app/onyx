@@ -669,14 +669,14 @@ describe("ToolQuestionCard with an MCP server's form", () => {
     fireEvent.press(view.getByLabelText("Next question"));
     // A field shows its description under its title.
     expect(view.getByText("A note for the owner")).toBeTruthy();
-    fireEvent.changeText(view.getByLabelText("Note, optional"), "Thanks");
+    fireEvent.changeText(view.getByLabelText("Note, optional"), " Thanks ");
     fireEvent.press(view.getByLabelText("Submit your answers"));
 
     await waitFor(() => expect(postMock).toHaveBeenCalled());
     expect(postMock.mock.calls[0]![1]).toEqual({
       answers: [
         { question_id: "approval_choice", option_labels: ["Allow once"] },
-        { question_id: "note", option_labels: [], value: "Thanks" },
+        { question_id: "note", option_labels: [], value: " Thanks " },
       ],
     });
   });

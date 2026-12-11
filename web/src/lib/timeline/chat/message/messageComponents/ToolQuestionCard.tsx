@@ -97,7 +97,9 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
               ? fallback && note === localDateTime(fallback)
                 ? fallback
                 : new Date(note).toISOString()
-              : note || null,
+              : note
+                ? choice.note
+                : null,
         }
       : { user_note: note || null }),
   };

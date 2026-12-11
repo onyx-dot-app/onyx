@@ -68,7 +68,8 @@ func TestParseInAFormTakesNoNote(t *testing.T) {
 	}{
 		{choice, "1", models.ToolQuestionAnswer{QuestionID: "approval_choice", OptionLabels: []string{"Allow once"}}},
 		{choice, "please", models.ToolQuestionAnswer{QuestionID: "approval_choice"}},
-		{field, " Thanks ", models.ToolQuestionAnswer{QuestionID: "note", Value: "Thanks"}},
+		{field, " Thanks ", models.ToolQuestionAnswer{QuestionID: "note", Value: " Thanks "}},
+		{field, "  ", models.ToolQuestionAnswer{QuestionID: "note"}},
 		{field, "", models.ToolQuestionAnswer{QuestionID: "note"}},
 	} {
 		if got := Parse(tc.q, tc.line, true); !reflect.DeepEqual(got, tc.want) {

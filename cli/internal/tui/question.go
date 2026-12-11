@@ -407,8 +407,9 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID})
 			return m, cmd, true
 		case form && current.Input != nil && draft != "":
+			value := m.input.textInput.Value()
 			m.input.textInput.SetValue("")
-			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, Value: draft})
+			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, Value: value})
 			return m, cmd, true
 		case draft == "" && !card.noting && len(current.Defaults) > 0 && (current.Input != nil || !card.moved):
 			m, cmd := m.answerStep(index, question.Parse(current, draft, form))

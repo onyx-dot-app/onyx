@@ -407,8 +407,8 @@ func TestAsk_FormTakesSeveralOptionsAndAnyValue(t *testing.T) {
 	waitForText(t, errOut, "choose one or more options, such as 1,3", 1)
 	go func() { _, _ = io.WriteString(typed, "1,3\n") }()
 	waitForText(t, errOut, "type the value", 1)
-	// "d" is the field's value, not a decline.
-	go func() { _, _ = io.WriteString(typed, "d\n") }()
+	// " d " is the field's value as typed, not a decline.
+	go func() { _, _ = io.WriteString(typed, " d \n") }()
 	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
 	go func() { _, _ = io.WriteString(typed, "\n") }()
 
@@ -417,7 +417,7 @@ func TestAsk_FormTakesSeveralOptionsAndAnyValue(t *testing.T) {
 	}
 	want := []map[string]any{
 		{"question_id": "labels", "option_labels": []any{"bug", "docs"}},
-		{"question_id": "code", "value": "d"},
+		{"question_id": "code", "value": " d "},
 	}
 	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
 		t.Errorf("answers = %v, want %v", got, want)

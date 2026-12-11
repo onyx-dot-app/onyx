@@ -179,7 +179,7 @@ def test_answers_give_the_values_of_the_form() -> None:
             _answer("size", "Large"),
             _answer("labels", "red", "green"),
             _answer("notify", "No"),
-            _answer("email", value=" ann@example.com "),
+            _answer("email", value="ann@example.com"),
             _answer("count", value="3"),
             _answer("ratio"),
         ],
@@ -269,6 +269,30 @@ def test_a_field_takes_only_values_of_its_format(
     }
     with pytest.raises(ValueError):
         elicitation_content(form, [_answer("field", value=invalid)])
+
+
+def test_a_string_field_keeps_its_spaces() -> None:
+    form = _form(
+        {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "minLength": 5, "default": " foo "},
+                "blank": {"type": "string"},
+                "count": {"type": "integer"},
+                "day": {"type": "string", "format": "date"},
+            },
+        }
+    )
+
+    assert elicitation_content(
+        form,
+        [
+            _answer("name", value=" foo "),
+            _answer("blank", value="   "),
+            _answer("count", value=" 3 "),
+            _answer("day", value=" 2026-12-10 "),
+        ],
+    ) == {"name": " foo ", "count": 3, "day": "2026-12-10"}
 
 
 def _tool(annotations: ToolAnnotations | None) -> MCPLibTool:

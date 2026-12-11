@@ -251,7 +251,8 @@ def elicitation_content(
         if answer is None:
             continue
         choices, multi_select = _field_choices(schema)
-        text = (answer.value or "").strip()
+        value = answer.value or ""
+        text = value.strip()
         if choices is not None:
             if text or answer.user_note:
                 raise ValueError(f"Answer {key!r} with its options only")
@@ -271,19 +272,22 @@ def elicitation_content(
             continue
         kind = schema.get("type")
         try:
-            value = (
+            field_value: JsonValue = (
                 int(text)
                 if kind == "integer"
                 else float(text)
                 if kind == "number"
+                # No date, time, address or URI starts or ends with a space.
                 else text
+                if "format" in schema
+                else value
             )
         except ValueError as error:
             raise ValueError(f"Answer {key!r} with a {kind}") from error
         # float() reads "nan" and "inf", which JSON cannot carry.
-        if isinstance(value, float) and not math.isfinite(value):
+        if isinstance(field_value, float) and not math.isfinite(field_value):
             raise ValueError(f"Answer {key!r} with a finite number")
-        content[key] = value
+        content[key] = field_value
     # An empty registry resolves no schema outside the form and fetches none.
     validator = _AnswerValidator(
         form.requested_schema,
