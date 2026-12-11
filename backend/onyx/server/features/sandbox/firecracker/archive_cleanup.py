@@ -5,7 +5,8 @@ delete of it. The row goes when its save commits or the delete succeeds, so
 `delete_due_archives` later deletes what a failed delete, a lost purge or a
 failed save left. An upload's row names its session: while that session's
 save names the archive, the task keeps the archive and checks the row again
-later.
+later. The save and the task lock the row before they act on it, so the task
+cannot delete an archive while a save makes its session name it.
 """
 
 import datetime
@@ -21,6 +22,7 @@ from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.sandbox import (
     get_due_archive_cleanups,
+    lock_archive_cleanup__no_commit,
     postpone_archive_cleanup__no_commit,
     remove_archive_cleanup__no_commit,
     schedule_archive_deletes__no_commit,
@@ -69,6 +71,23 @@ def forget_archive(file_id: str, session_id: UUID | None = None) -> None:
     with get_session_with_current_tenant() as db_session:
         remove_archive_cleanup__no_commit(db_session, file_id, session_id)
         db_session.commit()
+
+
+def publish_upload(file_id: str, session_id: UUID, publish: Callable[[], None]) -> bool:
+    """Run `publish`, which makes the session's save name the uploaded
+    archive, then drop the upload's row, under a lock on that row. False,
+    and `publish` does not run, when the cleanup task deleted the upload."""
+    with get_session_with_current_tenant() as db_session:
+        if not lock_archive_cleanup__no_commit(db_session, file_id, session_id):
+            return False
+        publish()
+        try:
+            remove_archive_cleanup__no_commit(db_session, file_id, session_id)
+            db_session.commit()
+        except Exception:
+            # The task keeps an archive that the save names.
+            logger.warning("sandbox_fc_upload_row_kept file=%s", file_id, exc_info=True)
+    return True
 
 
 def delete_archive(delete: Callable[[str], None], file_id: str) -> None:
@@ -140,15 +159,14 @@ def _delete_stored_archive(file_id: str) -> None:
         store.delete_presigned_upload_object(file_id)
 
 
-def _postpone(file_id: str, session_id: UUID | None = None) -> None:
+def _retry_time() -> datetime.datetime:
+    return _now() + datetime.timedelta(seconds=_FAILED_DELETE_RETRY_SECONDS)
+
+
+def _postpone(file_id: str) -> None:
     try:
         with get_session_with_current_tenant() as db_session:
-            postpone_archive_cleanup__no_commit(
-                db_session,
-                file_id,
-                _now() + datetime.timedelta(seconds=_FAILED_DELETE_RETRY_SECONDS),
-                session_id,
-            )
+            postpone_archive_cleanup__no_commit(db_session, file_id, _retry_time())
             db_session.commit()
     except Exception:
         logger.exception("sandbox_archive_cleanup_postpone_failed file=%s", file_id)
@@ -165,15 +183,25 @@ def delete_due_archives(deadline: float) -> None:
         if time.monotonic() >= deadline:
             return
         try:
-            if session_id is not None:
-                save = get_session_save(cache, session_id)
-                if save is not None and save.file_id == file_id:
-                    # A superseded archive's row is due before its save
-                    # names the replacement, so the row waits.
-                    _postpone(file_id, session_id)
+            with get_session_with_current_tenant() as db_session:
+                # A locked row belongs to a save that publishes it now.
+                if not lock_archive_cleanup__no_commit(
+                    db_session, file_id, session_id, skip_locked=True
+                ):
                     continue
-            _delete_stored_archive(file_id)
-            forget_archive(file_id)
+                if session_id is not None:
+                    save = get_session_save(cache, session_id)
+                    if save is not None and save.file_id == file_id:
+                        # A superseded archive's row is due before its save
+                        # names the replacement, so the row waits.
+                        postpone_archive_cleanup__no_commit(
+                            db_session, file_id, _retry_time(), session_id
+                        )
+                        db_session.commit()
+                        continue
+                _delete_stored_archive(file_id)
+                remove_archive_cleanup__no_commit(db_session, file_id)
+                db_session.commit()
         except Exception:
             logger.exception("sandbox_archive_cleanup_failed file=%s", file_id)
             _postpone(file_id)

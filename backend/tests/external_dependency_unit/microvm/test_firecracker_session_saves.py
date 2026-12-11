@@ -42,8 +42,12 @@ from onyx.microvm.registry import (
 )
 from onyx.server.features.sandbox import daemon_harness, harness_factory
 from onyx.server.features.sandbox.firecracker import (
+    archive_cleanup,
     harness_state,
     session_saves,
+)
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    schedule_archive_deletes,
 )
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
@@ -92,7 +96,7 @@ class FakeArchiveStore(SessionArchiveStore):
         *,
         size: int,
         sha256: str,
-        session_id: UUID,  # noqa: ARG002
+        session_id: UUID,
     ) -> tuple[str, PresignedRequest]:
         self.presign_tenants.append(CURRENT_TENANT_ID_CONTEXTVAR.get())
         time.sleep(self.presign_delay_seconds)
@@ -103,6 +107,11 @@ class FakeArchiveStore(SessionArchiveStore):
             raise RuntimeError("presign failed")
         pending_id = uuid4().hex
         url = f"https://store.test/{uuid4().hex}"
+        schedule_archive_deletes(
+            [url],
+            delay_seconds=session_saves.UPLOAD_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
+        )
         self.pending[pending_id] = (url, size, sha256)
         return pending_id, PresignedRequest(
             url=SecretStr(url), method="PUT", headers={"Content-Length": str(size)}
@@ -288,7 +297,7 @@ def test_a_failed_upload_row_removal_still_finishes_the_save(
     def fail(_file_id: str, _session_id: UUID | None = None) -> None:
         raise RuntimeError("database down")
 
-    monkeypatch.setattr(session_saves, "forget_archive", fail)
+    monkeypatch.setattr(archive_cleanup, "remove_archive_cleanup__no_commit", fail)
     sandbox = make_sandbox()
     sandbox.write_file(ref, "src/a.txt", b"two")
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
@@ -439,37 +448,6 @@ def test_a_failed_save_keeps_the_vm_and_the_old_save(
     assert harness_state.get_session_save(tenant_cache, ref.session_id) == first
     assert get_sandbox_placement(tenant_cache, ref.sandbox_id) is not None
     assert sandbox.read_file(ref, "src/a.txt", max_bytes=10) == b"two"
-
-
-def test_a_save_that_outlives_its_lock_does_not_commit(
-    tenant_cache: CacheBackend,
-    make_sandbox: MakeSandbox,
-    store: FakeArchiveStore,
-    ref: HarnessSandboxRef,
-) -> None:
-    """The cleanup task deletes an upload that no save names
-    UPLOAD_CLEANUP_DELAY_SECONDS after its presign, twice the lock TTL. A
-    save that finalizes after its lock expired could name an archive that
-    the task already deleted, so it must not commit."""
-    sandbox = make_sandbox()
-    sandbox.write_file(ref, "src/a.txt", b"one")
-    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
-    first = harness_state.get_session_save(tenant_cache, ref.session_id)
-
-    real_finalize = store.finalize
-
-    def finalize_after_cleanup(pending_upload_id: str) -> str:
-        file_id = real_finalize(pending_upload_id)
-        tenant_cache.delete(
-            harness_state.SESSION_SAVE_LOCK_PREFIX + str(ref.session_id)
-        )
-        store.node.agent.objects.pop(file_id)
-        return file_id
-
-    store.finalize = finalize_after_cleanup  # ty: ignore[invalid-assignment]
-    sandbox.write_file(ref, "src/a.txt", b"two")
-    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.KEPT_NO_CHECKPOINT
-    assert harness_state.get_session_save(tenant_cache, ref.session_id) == first
 
 
 def test_a_session_with_nothing_to_save_commits_an_empty_save(

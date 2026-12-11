@@ -191,6 +191,24 @@ def postpone_archive_cleanup__no_commit(
     db_session.execute(stmt)
 
 
+def lock_archive_cleanup__no_commit(
+    db_session: Session,
+    file_id: str,
+    session_id: UUID | None,
+    skip_locked: bool = False,
+) -> bool:
+    """Lock the archive's row of `session_id` (None: a delete request).
+    False when there is no such row, or with `skip_locked` when another
+    transaction holds it."""
+    stmt = select(SandboxArchiveCleanup.file_id).where(
+        SandboxArchiveCleanup.file_id == file_id,
+        SandboxArchiveCleanup.session_id.is_(None)
+        if session_id is None
+        else SandboxArchiveCleanup.session_id == session_id,
+    )
+    return db_session.scalar(stmt.with_for_update(skip_locked=skip_locked)) is not None
+
+
 def get_due_archive_cleanups(
     db_session: Session, now: datetime.datetime, limit: int
 ) -> list[tuple[str, UUID | None]]:

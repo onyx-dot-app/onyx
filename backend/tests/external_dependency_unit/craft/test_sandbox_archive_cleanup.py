@@ -5,9 +5,11 @@ user, and browser profiles past their TTL."""
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import datetime
 import hashlib
 import io
+import threading
 import time
 from collections.abc import Callable, Generator
 from types import SimpleNamespace
@@ -29,7 +31,7 @@ from onyx.db.models import SandboxArchiveCleanup
 from onyx.db.users import delete_user_from_db, delete_user_from_db__no_commit
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.microvm.models import FileType
-from onyx.server.features.sandbox.firecracker import archive_cleanup
+from onyx.server.features.sandbox.firecracker import archive_cleanup, session_saves
 from onyx.server.features.sandbox.firecracker import purge as purge_module
 from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     schedule_archive_deletes,
@@ -52,6 +54,7 @@ from onyx.server.features.sandbox.firecracker.session_saves import (
     UPLOAD_CLEANUP_DELAY_SECONDS,
     FileStoreArchiveStore,
     SessionPurgedError,
+    SessionSaveError,
     delete_session_archives,
     save_session,
     session_save_lock,
@@ -222,14 +225,18 @@ def test_a_delete_request_is_not_turned_back_into_an_upload_row(
     schedule_archive_deletes([file_id], delay_seconds=-1, session_id=session_id)
     put_save(session_id, file_id)
     real_get = archive_cleanup.get_session_save
+    user_delete = threading.Thread(
+        target=contextvars.copy_context().run,
+        args=(schedule_archive_deletes, [file_id]),
+    )
 
     def user_deletes_meanwhile(cache: Any, sid: UUID) -> SessionSave | None:
-        save = real_get(cache, sid)
-        schedule_archive_deletes([file_id])
-        return save
+        user_delete.start()
+        return real_get(cache, sid)
 
     monkeypatch.setattr(archive_cleanup, "get_session_save", user_deletes_meanwhile)
     _run_cleanup_task()
+    user_delete.join(timeout=30)
     row = _cleanup_row(db_session, file_id)
     assert row is not None and row.session_id is None
 
@@ -317,7 +324,7 @@ def _save_with_new_archive(
         )
     )
     with session_save_lock(tenant_cache, session_id) as held:
-        assert held is not None
+        assert held
         save_session(
             tenant_cache,
             daemon,  # ty: ignore[invalid-argument-type]
@@ -325,8 +332,52 @@ def _save_with_new_archive(
             FileStoreArchiveStore(store),
             sandbox_id,
             session_id,
-            held,
         )
+
+
+def test_the_cleanup_task_keeps_an_upload_that_a_save_publishes(
+    db_session: Session,
+    store: PresignableFileStore,
+    put_save: PutSave,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The upload's row is due, as after a save that ran past its lock, and
+    the task runs while the save writes the record that names the upload."""
+    session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
+    put_save(session_id, old)
+    schedule_archive_deletes([new], delay_seconds=-1, session_id=session_id)
+    real_set = session_saves.set_session_save
+
+    def set_during_cleanup(*args: Any) -> None:
+        _run_cleanup_task()
+        real_set(*args)
+
+    monkeypatch.setattr(session_saves, "set_session_save", set_during_cleanup)
+    _save_with_new_archive(store, uuid4(), session_id, new)
+
+    save = get_session_save(
+        get_cache_backend(tenant_id=get_current_tenant_id()), session_id
+    )
+    assert save is not None and save.file_id == new
+    assert _has_file(store, new)
+    assert _cleanup_row(db_session, new) is None
+
+
+def test_a_save_does_not_publish_an_upload_that_the_cleanup_task_deleted(
+    store: PresignableFileStore, put_save: PutSave
+) -> None:
+    session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
+    put_save(session_id, old)
+    schedule_archive_deletes([new], delay_seconds=-1, session_id=session_id)
+
+    with pytest.raises(SessionSaveError):
+        _save_with_new_archive(store, uuid4(), session_id, new, _run_cleanup_task)
+
+    save = get_session_save(
+        get_cache_backend(tenant_id=get_current_tenant_id()), session_id
+    )
+    assert save is not None and save.file_id == old
+    assert not _has_file(store, new)
 
 
 def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
@@ -378,6 +429,9 @@ def test_a_user_delete_that_rolls_back_keeps_the_users_saves(
     db_session.commit()
     session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
     put_save(session_id, old, sandbox_id=sandbox_id)
+    schedule_archive_deletes(
+        [new], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS, session_id=session_id
+    )
     try:
         delete_user_from_db__no_commit(user, db_session)
         db_session.rollback()

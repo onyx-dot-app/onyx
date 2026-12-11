@@ -427,7 +427,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                     store,
                     ref.sandbox_id,
                     ref.session_id,
-                    held,
                 )
 
     def set_approval_parked(self, ref: HarnessSandboxRef, parked: bool) -> None:

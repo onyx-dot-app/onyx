@@ -35,7 +35,7 @@ from uuid import UUID
 from pydantic import SecretBytes, SecretStr
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
-from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.cache.interface import CacheBackend
 from onyx.configs.constants import FileOrigin
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.file_store.models import PresignedRequest as FileStorePresignedRequest
@@ -64,7 +64,7 @@ from onyx.microvm.registry import (
 )
 from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     delete_archive,
-    forget_archive,
+    publish_upload,
     schedule_archive_deletes,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
@@ -309,18 +309,18 @@ def _is_virtualenv(daemon: SandboxDaemonClient, session_id: UUID, root: str) -> 
 
 def session_save_lock(
     cache: CacheBackend, session_id: UUID
-) -> AbstractContextManager[CacheLock | None]:
-    """Non-blocking: yields None when another save of the session runs."""
+) -> AbstractContextManager[bool]:
+    """Non-blocking: yields False when another save of the session runs."""
 
     @contextmanager
-    def held() -> Iterator[CacheLock | None]:
+    def held() -> Iterator[bool]:
         lock = cache.lock(
             SESSION_SAVE_LOCK_PREFIX + str(session_id),
             timeout=SESSION_SAVE_MAX_SECONDS,
         )
         acquired = lock.acquire(blocking=False)
         try:
-            yield lock if acquired else None
+            yield acquired
         finally:
             if acquired and lock.owned():
                 lock.release()
@@ -410,14 +410,13 @@ def save_session(
     store: ArchiveStorage,
     sandbox_id: UUID,
     session_id: UUID,
-    lock: CacheLock,
     cancelled: Callable[[], bool] | None = None,
 ) -> SessionSave:
     """Capture, store and commit one session, then delete the old archive.
-    `lock` is the held `session_save_lock`. Raises on any failure; the old
-    save stays committed. `cancelled` is checked while the capture and the
-    upload run (SessionSaveCancelledError). A purged session raises
-    SessionPurgedError and keeps no new archive."""
+    Hold `session_save_lock`. Raises on any failure; the old save stays
+    committed. `cancelled` is checked while the capture and the upload run
+    (SessionSaveCancelledError). A purged session raises SessionPurgedError
+    and keeps no new archive."""
     if is_purged(cache, sandbox_id, session_id):
         raise SessionPurgedError(f"session {session_id} was deleted")
     previous = get_session_save(cache, session_id)
@@ -477,24 +476,17 @@ def save_session(
         if previous is not None and previous.file_id not in (None, save.file_id)
         else None
     )
-    # The cleanup task deletes an upload that no save names
-    # UPLOAD_CLEANUP_DELAY_SECONDS after its presign, so only a save that
-    # still holds its lock commits.
-    if not lock.owned():
-        raise SessionSaveError(f"save of {session_id} outlived its lock")
     if superseded is not None:
         # Before the write, so a stop after it still deletes the old archive.
         schedule_archive_deletes([superseded], session_id=session_id)
     # A failed write can still have committed, so the upload's row goes only
     # after it; the cleanup task keeps an archive that the save names.
-    set_session_save(cache, session_id, save)
-    if save.file_id is not None:
-        try:
-            forget_archive(save.file_id, session_id)
-        except Exception:
-            logger.warning(
-                "sandbox_fc_upload_row_kept file=%s", save.file_id, exc_info=True
-            )
+    if save.file_id is None:
+        set_session_save(cache, session_id, save)
+    elif not publish_upload(
+        save.file_id, session_id, lambda: set_session_save(cache, session_id, save)
+    ):
+        raise SessionSaveError(f"the cleanup task deleted the upload of {session_id}")
     try:
         if save.file_id is not None:
             add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
@@ -654,7 +646,6 @@ def save_instance_sessions(
                         store,
                         sandbox_id,
                         session_id,
-                        held,
                         cancelled,
                     )
             except SessionPurgedError:
