@@ -233,7 +233,9 @@ Session users (`internal/guestd/files/users.go`):
   `--session-first-uid` (20000) up, at most 40,000 per VM boot; the gid is the same number. The daemon
   never gives a uid twice in one VM boot: it keeps the next uid in `session-uids` next to
   `--state-file` (tmpfs), and after a restart it also starts above every session directory that a
-  session user owns. The daemon adds `onyx-<uid>` to `/etc/passwd` and `/etc/group`, so programs that
+  session user owns. This needs a `--state-file`. With `--state-file=''`, a restarted daemon can give
+  the uid of a deleted session directory again, and the new session then gets the home that the old
+  session left in `/home/onyx/homes/<uid>`. The daemon adds `onyx-<uid>` to `/etc/passwd` and `/etc/group`, so programs that
   look up the current user find one.
 - A command with a `session_id` runs as that user, with no supplementary groups, `HOME=/home/onyx/homes/<uid>`
   (mode 0700, made by the daemon) and `USER` and `LOGNAME` `onyx-<uid>`. A command with no session runs as
