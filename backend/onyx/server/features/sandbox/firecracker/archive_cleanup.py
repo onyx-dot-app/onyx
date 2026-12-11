@@ -81,7 +81,7 @@ def schedule_session_deletes(session_id: UUID) -> None:
     """After the purge mark of the session: its uploads and superseded
     archives become delete requests."""
     with get_session_with_current_tenant() as db_session:
-        schedule_session_archive_deletes__no_commit(db_session, [session_id], _now())
+        schedule_session_archive_deletes__no_commit(db_session, [session_id])
         db_session.commit()
 
 
@@ -162,7 +162,7 @@ def schedule_sandbox_archive_deletes__no_commit(
                 str(sandbox_id),
             }
         ]
-        schedule_session_archive_deletes__no_commit(db_session, session_ids, _now())
+        schedule_session_archive_deletes__no_commit(db_session, session_ids)
         for session_id in session_ids:
             save = get_session_save(cache, session_id)
             if save is not None and save.file_id is not None:
@@ -203,9 +203,10 @@ def delete_due_archives(deadline: float) -> None:
             return
         try:
             with get_session_with_current_tenant() as db_session:
-                # A locked row belongs to a save that publishes it now.
+                # A locked row belongs to a save that publishes it now. A row
+                # that another run postponed since the read is not due.
                 if not lock_archive_cleanup__no_commit(
-                    db_session, file_id, session_id, skip_locked=True
+                    db_session, file_id, session_id, skip_locked=True, due_at=_now()
                 ):
                     continue
                 if session_id is not None:

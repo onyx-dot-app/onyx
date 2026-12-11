@@ -50,6 +50,9 @@ SAVED_SESSIONS_PREFIX = "sandbox_fc:saved_sessions:"
 WANTED_PREFIX = "sandbox_fc:wanted:"
 PURGED_SESSION_PREFIX = "sandbox_fc:purged_session:"
 PURGED_SANDBOX_PREFIX = "sandbox_fc:sandbox_purge_owners:"
+# Sandbox marks that releases before the owner set wrote. They expire within
+# PURGE_MARK_SECONDS of the upgrade; drop the read after that.
+LEGACY_PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
 SESSION_SAVE_LOCK_PREFIX = "sandbox_fc:session_save_lock:"
 BROWSER_INSTANCE_PREFIX = "sandbox_fc:browser_instance:"
 PURGE_MARK_SECONDS = 24 * 3600
@@ -88,7 +91,8 @@ def _update(
     ex: int | None = None,
 ) -> None:
     """Read, change and compare-and-set one JSON record (None: delete it).
-    `ex`: the TTL of a written record."""
+    `ex`: the TTL of the record, set again also when the record does not
+    change."""
     for _ in range(_CAS_TRIES):
         raw = cache.get(key)
         new = change(model() if raw is None else model.model_validate_json(raw))
@@ -100,7 +104,9 @@ def _update(
         if raw is None:
             if cache.set_if_absent(key, payload, ex=ex):
                 return
-        elif payload.encode() == raw or cache.replace_if_value(key, raw, payload, ex):
+        elif (payload.encode() == raw and ex is None) or cache.replace_if_value(
+            key, raw, payload, ex
+        ):
             return
     raise StateContentionError(key)
 
@@ -354,6 +360,7 @@ def clear_retention_mark(cache: CacheBackend, session_id: UUID) -> None:
 def is_purged(cache: CacheBackend, sandbox_id: UUID, session_id: UUID) -> bool:
     return (
         cache.get(PURGED_SANDBOX_PREFIX + str(sandbox_id)) is not None
+        or cache.get(LEGACY_PURGED_SANDBOX_PREFIX + str(sandbox_id)) is not None
         or cache.get(PURGED_SESSION_PREFIX + str(session_id)) is not None
     )
 

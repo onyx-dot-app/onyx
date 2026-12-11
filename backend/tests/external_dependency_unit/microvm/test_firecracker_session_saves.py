@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 import grpc
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -76,6 +78,8 @@ from tests.external_dependency_unit.microvm.fake_agent import (
     RunningFakeAgent,
 )
 
+FAKE_STORE_URL = "https://store.test/"
+
 
 class FakeArchiveStore(SessionArchiveStore):
     """Object storage in the fake agent's presigned "objects"."""
@@ -106,7 +110,7 @@ class FakeArchiveStore(SessionArchiveStore):
             self.fail_next_presign = False
             raise RuntimeError("presign failed")
         pending_id = uuid4().hex
-        url = f"https://store.test/{uuid4().hex}"
+        url = f"{FAKE_STORE_URL}{uuid4().hex}"
         schedule_archive_deletes(
             [url],
             delay_seconds=session_saves.UPLOAD_CLEANUP_DELAY_SECONDS,
@@ -148,8 +152,16 @@ def node(add_node: AddNode) -> RunningFakeAgent:
 
 
 @pytest.fixture
-def store(node: RunningFakeAgent) -> FakeArchiveStore:
-    return FakeArchiveStore(node)
+def store(node: RunningFakeAgent) -> Generator[FakeArchiveStore, None, None]:
+    yield FakeArchiveStore(node)
+    # The fake's deletes leave the cleanup rows that name its objects.
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            delete(SandboxArchiveCleanup).where(
+                SandboxArchiveCleanup.file_id.startswith(FAKE_STORE_URL)
+            )
+        )
+        db_session.commit()
 
 
 @pytest.fixture
@@ -294,7 +306,9 @@ def test_a_failed_upload_row_removal_still_finishes_the_save(
     first = harness_state.get_session_save(tenant_cache, ref.session_id)
     assert first is not None and first.file_id is not None
 
-    def fail(_file_id: str, _session_id: UUID | None = None) -> None:
+    def fail(
+        _db_session: Session, _file_id: str, _session_id: UUID | None = None
+    ) -> None:
         raise RuntimeError("database down")
 
     monkeypatch.setattr(archive_cleanup, "remove_archive_cleanup__no_commit", fail)
@@ -306,7 +320,7 @@ def test_a_failed_upload_row_removal_still_finishes_the_save(
     assert second is not None and second.file_id != first.file_id
     assert first.file_id in store.deleted
     with get_session_with_current_tenant() as db_session:
-        row = db_session.get(SandboxArchiveCleanup, first.file_id)
+        row = db_session.get(SandboxArchiveCleanup, second.file_id)
         assert row is not None and row.session_id == ref.session_id
 
 

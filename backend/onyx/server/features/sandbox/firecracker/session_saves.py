@@ -490,7 +490,7 @@ def save_session(
     # A failed write can still have committed, so the upload's row goes only
     # after it; the cleanup task keeps an archive that the save names.
     if save.file_id is None:
-        set_session_save(cache, session_id, save)
+        publish()
     elif not publish_upload(save.file_id, session_id, publish):
         # The finalize can write the file record after the task's delete.
         _delete_archive(store, save.file_id, session_id)

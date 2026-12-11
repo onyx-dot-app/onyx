@@ -568,7 +568,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   deletes nothing, so a user delete that rolls back keeps the user's saves,
   and the cleanup task deletes the upload. A purge marks first, then turns
   the cleanup rows of its sessions into delete requests under the save's
-  row lock
+  row lock. Each row keeps its time, so an upload is not deleted while its
+  URL can still write. The task locks a row only while it is still due
   (`backend/onyx/server/features/sandbox/firecracker/archive_cleanup.py`). A sandbox mark holds one
   owner per purge, and a rolled-back user delete removes only its own.
   Saves are indexed per sandbox in the tenant cache. A session

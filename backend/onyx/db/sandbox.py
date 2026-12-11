@@ -163,20 +163,18 @@ def schedule_archive_deletes__no_commit(
 
 
 def schedule_session_archive_deletes__no_commit(
-    db_session: Session, session_ids: list[UUID], delete_after: datetime.datetime
+    db_session: Session, session_ids: list[UUID]
 ) -> None:
     """Turn the rows that name the sessions (their uploads and superseded
     archives) into delete requests. Waits for a save that publishes one of
-    them under its row lock."""
+    them under its row lock. Each row keeps its time: an upload's row is due
+    only after its URL can no longer write."""
     if not session_ids:
         return
     db_session.execute(
         update(SandboxArchiveCleanup)
         .where(SandboxArchiveCleanup.session_id.in_(session_ids))
-        .values(
-            session_id=None,
-            delete_after=func.least(SandboxArchiveCleanup.delete_after, delete_after),
-        )
+        .values(session_id=None)
     )
 
 
@@ -214,16 +212,19 @@ def lock_archive_cleanup__no_commit(
     file_id: str,
     session_id: UUID | None,
     skip_locked: bool = False,
+    due_at: datetime.datetime | None = None,
 ) -> bool:
     """Lock the archive's row of `session_id` (None: a delete request).
-    False when there is no such row, or with `skip_locked` when another
-    transaction holds it."""
+    False when there is no such row, with `due_at` when the row is not due
+    then, or with `skip_locked` when another transaction holds it."""
     stmt = select(SandboxArchiveCleanup.file_id).where(
         SandboxArchiveCleanup.file_id == file_id,
         SandboxArchiveCleanup.session_id.is_(None)
         if session_id is None
         else SandboxArchiveCleanup.session_id == session_id,
     )
+    if due_at is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.delete_after <= due_at)
     return db_session.scalar(stmt.with_for_update(skip_locked=skip_locked)) is not None
 
 
