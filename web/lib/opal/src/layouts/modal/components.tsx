@@ -96,7 +96,7 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
             children
           )}
         </Modal.Body>
-        <Modal.Footer>
+        <Modal.Footer wrap>
           {!hideCancel && canClose && (
             <Button prominence="secondary" onClick={onClose}>
               {cancelLabel}
