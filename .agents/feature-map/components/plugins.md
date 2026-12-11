@@ -383,7 +383,8 @@ schema) stops detection with an error. An import
 the URL. Step 2 lists the endpoints that the import skipped, and asks for the
 base URL when the spec has no single http(s) server URL. With an upload, the entered
 URL is the base URL, prefilled for the admin to check. Step 2 shows the sign-in mode; the method, OAuth
-ours(`sections/integrations/IntegrationActionsTab.tsx`) is built from
+client, header template and transport are under Advanced. The Actions tab
+(`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
 `allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
 their order).
