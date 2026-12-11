@@ -315,7 +315,19 @@ func (s *Server) spec(c *pb.Command) (execs.Spec, error) {
 	if err := validateEnv(c.GetEnv()); err != nil {
 		return execs.Spec{}, apiError(pb.ErrorReason_INVALID_ARGUMENT, "%v", err)
 	}
-	list := s.commandEnv(c.GetEnv())
+	var cred *syscall.Credential
+	var user map[string]string
+	if id := c.GetSessionId(); id != "" {
+		u, err := s.files.CommandUser(id)
+		if err != nil {
+			return execs.Spec{}, fileError(err)
+		}
+		if u != nil {
+			cred = &syscall.Credential{Uid: uint32(u.UID), Gid: uint32(u.UID), Groups: []uint32{}}
+			user = map[string]string{"HOME": u.Home, "USER": u.Name, "LOGNAME": u.Name}
+		}
+	}
+	list := s.commandEnv(user, c.GetEnv())
 	var deadline time.Duration
 	if d := c.GetDeadline(); d != nil {
 		if err := d.CheckValid(); err != nil {
@@ -329,12 +341,15 @@ func (s *Server) spec(c *pb.Command) (execs.Spec, error) {
 	}
 	return execs.Spec{
 		Argv: c.GetArgv(), Dir: dir, Env: list, Stdin: c.GetStdin(),
-		Deadline: deadline, Labels: c.GetLabels(),
+		Deadline: deadline, Labels: c.GetLabels(), Credential: cred,
 	}, nil
 }
 
-func (s *Server) commandEnv(extra map[string]string) []string {
+// commandEnv is BaseEnv, then user (the HOME, USER and LOGNAME of a session
+// user), then CommandEnvDefaults, the Init env and extra.
+func (s *Server) commandEnv(user, extra map[string]string) []string {
 	env := maps.Clone(s.cfg.BaseEnv)
+	maps.Copy(env, user)
 	maps.Copy(env, CommandEnvDefaults)
 	s.mu.Lock()
 	maps.Copy(env, s.state.Env)

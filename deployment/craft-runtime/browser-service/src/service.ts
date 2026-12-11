@@ -19,7 +19,15 @@ import { encodeFrame, encodeJson, KIND_JPEG, KIND_JSON, MAX_FRAME_LENGTH, readMe
 import type { Message } from "./framing.ts";
 import * as BrowserPage from "./page.ts";
 import type { Point, Target } from "./page.ts";
-import { CHAT_ID_PATTERN, chatDir, normalizeUrl, reserveUniqueFile, resolveInChat } from "./paths.ts";
+import {
+  CHAT_ID_PATTERN,
+  chatDir,
+  copyChatFiles,
+  normalizeUrl,
+  removeCopies,
+  reserveUniqueFile,
+  resolveInChat,
+} from "./paths.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 
 const noop = () => {};
@@ -75,6 +83,9 @@ const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 // with the chat session (archive limit 1 GiB), and a failed save keeps the VM from idle stop.
 // The budget counts saved bytes and the bytes of all downloads that still run.
 const DOWNLOAD_MAX_BYTES = 256 * 1024 * 1024;
+// The private copies of a tab's uploads, which Chrome reads until the tab closes.
+const UPLOAD_MAX_BYTES = 256 * 1024 * 1024;
+const UPLOAD_COPY_MS = 60_000;
 const CHAT_DOWNLOAD_LIMIT = 20;
 const VIEWER_QUALITY = 70;
 const MAX_TAB_URL_CHARS = 2048;
@@ -676,9 +687,17 @@ export class BrowserService {
     this.dropTab(tab);
   }
 
+  /** The tab's private folder of upload copies, which Chrome reads until the tab closes. */
+  private async copyUploads(tab: Tab, paths: ReadonlyArray<string>, signal: AbortSignal) {
+    const dir = NodePath.join(this.downloadDir, `uploads-${tab.id}`);
+    await NodeFSP.mkdir(dir, { recursive: true, mode: 0o700 });
+    return copyChatFiles(this.sessionsRoot, tab.chat.id, paths, dir, { maxBytes: UPLOAD_MAX_BYTES, signal });
+  }
+
   private dropTab(tab: Tab) {
     if (!tab.chat.tabs.has(tab.id)) return;
     tab.closing = true;
+    void NodeFSP.rm(NodePath.join(this.downloadDir, `uploads-${tab.id}`), { recursive: true, force: true }).catch(noop);
     const chat = tab.chat;
     chat.tabs.delete(tab.id);
     for (const frame of tab.frames) this.frameChats.delete(frame);
@@ -747,24 +766,21 @@ export class BrowserService {
       }
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
-        const screenshotPath = optString(params, "screenshotPath");
-        const file =
-          screenshotPath === undefined ? undefined : await resolveInChat(this.sessionsRoot, chat.id, screenshotPath);
-        const text = await this.agentRead(tab, deadlineMs, async () => {
+        const wantScreenshot = optBoolean(params, "screenshot") === true;
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
-          if (file !== undefined) {
-            const png = await this.withScreencastsPaused(tab, () =>
-              BrowserPage.captureViewport(tab.cdp, { format: "png" }),
-            );
-            await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
-            await NodeFSP.writeFile(file, Buffer.from(png, "base64"));
-          }
-          return `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
-            0,
-            BrowserPage.MAX_SNAPSHOT_CHARS,
-          );
+          const png = wantScreenshot
+            ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
+            : undefined;
+          return {
+            text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
+              0,
+              BrowserPage.MAX_SNAPSHOT_CHARS,
+            ),
+            screenshot: png,
+          };
         });
-        return { tab: await this.freshTabJson(tab), text };
+        return { tab: await this.freshTabJson(tab), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
@@ -1013,9 +1029,14 @@ export class BrowserService {
       case "upload": {
         const paths = optStrings(params, "paths");
         if (paths === undefined) throw invalid("upload needs paths.");
-        const absolute = await Promise.all(paths.map((path) => resolveInChat(this.sessionsRoot, tab.chat.id, path)));
-        await this.uploadFiles(tab, { ...target, paths: absolute, timeoutMs });
-        return `Uploaded ${absolute.length} file${absolute.length === 1 ? "" : "s"}.`;
+        const copies = await this.copyUploads(tab, paths, AbortSignal.timeout(remainingMs(deadlineMs)));
+        try {
+          await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs: remainingMs(deadlineMs) });
+        } catch (error) {
+          await removeCopies(copies);
+          throw error;
+        }
+        return `Uploaded ${copies.length} file${copies.length === 1 ? "" : "s"}.`;
       }
       default:
         throw invalid("action must be click, type, hover, select, drag, press, scroll or upload.");
@@ -1077,7 +1098,11 @@ export class BrowserService {
     try {
       names = NodeFS.readdirSync(dir);
     } catch {}
-    const sizes = names.map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0);
+    // A failed download stays as an empty file (it is emptied through its handle, not removed by
+    // path), so empty files do not count.
+    const sizes = names
+      .map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0)
+      .filter((size) => size > 0);
     return { downloads: sizes.length, downloadBytes: sizes.reduce((total, size) => total + size, 0) };
   }
 
@@ -1134,18 +1159,28 @@ export class BrowserService {
       return false;
     }
     chat.downloadBytes += size;
-    let path: string | null = null;
     try {
       const dir = await resolveInChat(this.sessionsRoot, chat.id, "downloads");
-      const fileName = await reserveUniqueFile(dir, download.fileName);
-      path = NodePath.join(dir, fileName);
-      await NodeFSP.copyFile(temporary, path);
+      await NodeFSP.mkdir(dir, { recursive: true });
+      const expected = NodePath.join(await NodeFSP.realpath(chatDir(this.sessionsRoot, chat.id)), "downloads");
+      const reserved = await reserveUniqueFile(dir, download.fileName, expected);
+      const fileName = reserved.name;
+      // The chat runs as another user, so the file must be readable by others.
+      try {
+        await reserved.handle.chmod(0o644);
+        await reserved.handle.writeFile(NodeFS.createReadStream(temporary));
+      } catch (error) {
+        // Emptied through the handle: a removal by path can follow a link that the chat put there.
+        await reserved.handle.truncate(0).catch(noop);
+        throw error;
+      } finally {
+        await reserved.handle.close().catch(noop);
+      }
       this.log("download_saved", { chat: chat.id, fileName, size });
       for (const viewer of chat.viewers) this.send(viewer, { type: "download", fileName });
       return true;
     } catch (error) {
       chat.downloadBytes -= size;
-      if (path !== null) await NodeFSP.rm(path, { force: true }).catch(noop);
       this.log("download_failed", { chat: chat.id, error: String(error) });
       return false;
     }
@@ -1571,12 +1606,16 @@ export class BrowserService {
           open.offeredTo === viewer.id &&
           tab.control.controller === viewer.id;
         if (!offered()) throw new OperationError("failed", "That file picker is no longer open.");
-        const files = await Promise.all(
-          paths.map((path) => resolveInChat(this.sessionsRoot, chat.id, path)),
-        );
-        if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
+        const files = await this.copyUploads(tab, paths, AbortSignal.timeout(UPLOAD_COPY_MS));
+        if (!open || !offered()) {
+          await removeCopies(files);
+          throw new OperationError("failed", "That file picker is no longer open.");
+        }
         if (files.length > 0)
-          await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1));
+          await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1)).catch(async (error: unknown) => {
+            await removeCopies(files);
+            throw error;
+          });
         if (tab.fileChooser === open) this.closeFileChooser(tab);
         return;
       }

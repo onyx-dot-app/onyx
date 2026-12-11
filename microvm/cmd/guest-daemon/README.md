@@ -21,12 +21,12 @@ Code: `cmd/guest-daemon/` (main), `internal/guestd/` (API, Init, auth), `interna
 |---|---|
 | Binary | `/craft-fc/bin/guest-daemon` (static, `CGO_ENABLED=0`, read-only root) |
 | vsock port | **52** (the node agent's default `--daemon-port` for the gRPC pass-through; `Dial` always refuses it). **3011** relays to the browser service (the node agent's `Dial` allows it). |
-| User and env | The daemon runs as root (decision P2), with the env `craft-init` passes from `/craft-fc/etc/guest.env`. Commands run as `--command-user` (default `1000:1000`, the image's `sandbox` user, with its groups from `/etc/group`). Commands get the daemon env, then `HOME`, `USER` and `LOGNAME` of that user (from `/etc/passwd`, else `/home/onyx` and `sandbox`), then the command defaults (`NO_COLOR=1`, `TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `LANG` and `LC_ALL` `C.UTF-8`), then the Init env, then their own. The browser service and Chrome run as `--browser-user` (default `900:900`, `onyx-browser`), with that user's `HOME`, `USER` and `LOGNAME` and no command env. |
+| User and env | The daemon runs as root (decision P2), with the env `craft-init` passes from `/craft-fc/etc/guest.env`. Commands with a `session_id` run as the user of that session (see Session users). Other commands run as `--command-user` (default `1000:1000`, the image's `sandbox` user, with its groups from `/etc/group`). Commands get the daemon env, then `HOME`, `USER` and `LOGNAME` of their user (from `/etc/passwd`, else `/home/onyx` and `sandbox`), then the command defaults (`NO_COLOR=1`, `TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `LANG` and `LC_ALL` `C.UTF-8`), then the Init env, then their own. The browser service and Chrome run as `--browser-user` (default `900:900`, `onyx-browser`), with that user's `HOME`, `USER` and `LOGNAME` and no command env. |
 | Supervisor | `craft-init` (PID 1) starts the daemon and restarts it when it exits. The daemon is not PID 1. |
 | cgroup v2 | Mounted at `/sys/fs/cgroup` by init. The daemon mounts it if it is missing, and makes `/sys/fs/cgroup/guestd/` (commands) and `/sys/fs/cgroup/guestd-browser/` (the browser). |
 | Drives | Init runs `/craft-fc/lib/attach` (scratch on `/mnt/scratch`, overlays, read-only managed drives). It does nothing if init already attached them. |
 | Managed mounts | `user-uploads` on `/mnt/user-uploads` (`/dev/vdg`, `/dev/vdh`), `spaces` on `/mnt/spaces` (`/dev/vdi`, `/dev/vdj`). Attach mounts slot A of each (`MANAGED_MOUNTS` in `init.conf`); slot B is never mounted by attach. `MountManaged` changes the drive of one mount. Needs a guest kernel with `MOVE_MOUNT_BENEATH` (6.5+). |
-| Sessions | One directory per session: `/home/onyx/workspaces/<session_id>`. The rootfs build makes `/home/onyx` and `/home/onyx/workspaces`, owned by root, so no command can move a session directory, for example the browser profile. |
+| Sessions | One directory per session: `/home/onyx/workspaces/<session_id>`, with its own session user (see Session users). The build makes `/home/onyx`, `/home/onyx/workspaces` and `/home/onyx/homes`, owned by root, mode 0711: no command can list the sessions. |
 | Egress relay | Init sends SIGHUP to the PID in `/run/craft-fc/egress-relay.pid`. |
 | Scratch disk | ext4 on `/mnt/scratch`. Init grows it to the device size, and fails if the device is still smaller than `scratch_bytes` after about 1 s. |
 | Init state | `/run/craft-fc/guest-daemon-init.json` (mode 0600, tmpfs). A restarted daemon keeps its key, egress CA, env and session list. |
@@ -48,7 +48,8 @@ root refuses a browser user), `--browser-no-sandbox` (false), the file flags (`-
 `--read-link-roots`, `--max-file-bytes`, `--max-zip-bytes`, `--capture-dirs`, `--capture-exclude`,
 `--capture-max-stored-bytes`, `--capture-max-expanded-bytes`, `--capture-max-entries`,
 `--capture-zstd-level`, `--file-owner`; see Files), `--command-user` (`1000:1000`; empty runs commands as
-root; a daemon that is not root refuses a command user), `--listen`
+root; a daemon that is not root refuses a command user), `--session-first-uid` (20000; 0 turns the session
+users off; see Session users), `--listen`
 (`unix:<path>` instead of vsock, for tests, mode 0600; or `tcp:<host:port>`, see Container mode),
 `--tls-cert`, `--tls-key`, `--key-file`, `--container`, `--log-level`. In a VM the API is plaintext with
 a bearer key, so it is served only on vsock, through the node agent.
@@ -76,7 +77,7 @@ and the reverse.
 | Start | `sandbox-entrypoint --listen tcp:0.0.0.0:<port> --key-file <f> --tls-cert <f> --tls-key <f>` (the image entrypoint adds `--container`) |
 | Listener | `tcp:` only with `--tls-cert`, `--tls-key` (PEM) and `--key-file`, else the daemon does not start. TLS 1.3, server certificate only. The client pins that certificate. `--tls-*` with any other listener is an error |
 | Key | `--key-file` sets the key at start (white space around it is dropped). `SetKey` with another key fails with `KEY_ALREADY_SET`, so no caller on the network can set a key first. A `--state-file` that holds another key is an error |
-| User | The daemon and commands run as UID 1000 (`--command-user ""`, `--file-owner ""`). A user command can read the key and stop the daemon. The daemon is not a boundary in the sandbox: the container and the network policy of the daemon port are |
+| User | The daemon and commands run as UID 1000 (`--command-user ""`, `--file-owner ""`). A non-root daemon cannot switch users, so all sessions and the browser share that user: there are no session users and no browser user. A user command can read the key and stop the daemon. The daemon is not a boundary in the sandbox: the container and the network policy of the daemon port are |
 | Supervisor | The container runtime (`restartPolicy`). `tini` is PID 1 and reaps the children that commands leave; the daemon waits only for its own. A daemon restart is a container restart: the records go, and calls on old executions get `EXECUTION_NOT_FOUND` |
 | Init | Skips the clock and entropy (the container shares the host's), so it needs no `CAP_SYS_TIME`. It still checks `host_time` and `entropy`, so one client serves VMs and containers. `clock_step` is 0 and `entropy_credited` false |
 | Egress | `firewall-init` installs the proxy CA and the iptables lockdown first: a Kubernetes init container, or the Docker entrypoint, which then drops to UID 1000 with `setpriv` |
@@ -85,7 +86,7 @@ and the reverse.
 `--container` changes these defaults (a flag on the command line still wins): `--attach-cmd`,
 `--relay-pidfile`, `--grow-fs`, `--managed-mounts`, `--ca-bundle` (the CA install), `--cgroup-root`,
 `--state-file`, `--command-user`, `--file-owner` and `--browser-user` are empty,
-`--browser-no-sandbox` is true, `--page-reporting-order` is -1 and `--reclaim-idle` is 0.
+`--session-first-uid` is 0, `--browser-no-sandbox` is true, `--page-reporting-order` is -1 and `--reclaim-idle` is 0.
 
 Gaps against a VM:
 
@@ -223,6 +224,42 @@ Browser (`internal/guestd/browser`):
   `guestd-browser`. The next `BrowserStart` starts the browser again.
 - In container mode the daemon is not root: the browser runs as the daemon user, with `--no-sandbox`.
 
+Session users (`internal/guestd/files/users.go`):
+
+- With `--command-user` and a root daemon, each session gets its own user, so that a command in one
+  chat cannot read or change the files of another. `--session-first-uid=0` turns this off: every session
+  then uses `--command-user` and `--file-owner`. Container mode has no session users.
+- The user of a session is the owner of its directory. A new session directory gets the next uid from
+  `--session-first-uid` (20000) up, at most 40,000 per VM boot; the gid is the same number. The daemon
+  never gives a uid twice in one VM boot: it keeps the next uid in `session-uids` next to
+  `--state-file` (tmpfs), and after a restart it also starts above every session directory that a
+  session user owns. This needs a `--state-file`. With `--state-file=''`, a restarted daemon can give
+  the uid of a deleted session directory again, and the new session then gets the home that the old
+  session left in `/home/onyx/homes/<uid>`. The daemon adds `onyx-<uid>` to `/etc/passwd` and `/etc/group`, so programs that
+  look up the current user find one.
+- A command with a `session_id` runs as that user, with no supplementary groups, `HOME=/home/onyx/homes/<uid>`
+  (mode 0700, made by the daemon) and `USER` and `LOGNAME` `onyx-<uid>`. A command with no session runs as
+  `--command-user`, as before. A session whose directory belongs to no session user (the browser profile
+  session) refuses commands with `INVALID_ARGUMENT`.
+- Modes, with the browser user (`--browser-user`, gid 900) and without it:
+
+  | Path | Owner | Mode |
+  |---|---|---|
+  | `/home/onyx`, `/home/onyx/workspaces`, `/home/onyx/homes` | root | 0711 |
+  | `/home/onyx/workspaces/<session_id>` | session uid, browser gid | 0750 (0700 and the session gid with no browser) |
+  | `<session>/downloads` (only with a browser) | session uid, browser gid | 2770 |
+  | files and directories that the daemon makes in a session | session uid and gid | files as asked, directories 0755 |
+  | `/home/onyx/homes/<uid>` | session uid and gid | 0700 |
+  | `/tmp/onyx`, `/tmp/onyx/tool-results` | root | 0711 |
+  | `/tmp/onyx/tool-results/<session_id>` and all in it | the user of that session | 0700 (directories in it 0755) |
+  | `/tmp/onyx/renders` (made by `craft-init`) | root | 1733: each render makes its own directory with a random name |
+  | browser profile session (`<sessions root>/<sandbox_id>`) | browser user | 0700 |
+
+- The browser service reads file chooser uploads through the session's group and writes downloads into
+  `downloads/` (setgid, so the files keep the browser group). It makes each download mode 0644, so the
+  chat can read it; other chats cannot reach the session directory. The daemon makes `downloads/` with
+  a new session directory and again after each restore of that session.
+
 Files (`internal/guestd/files`):
 
 - With no `session_id`, `ReadFile`, `WriteFile`, `ListFiles`, `DeleteFile` and `ZipFiles` take an
@@ -253,11 +290,13 @@ Files (`internal/guestd/files`):
   `skip_hidden`, `max_entries` (10,000, at most 100,000); `truncated` when cut, also when the
   response would pass 12 MiB. Links are listed, not followed. Names that are not valid UTF-8
   are left out.
-- Owner: the files and directories that `WriteFile`, `UploadFile` and `RestoreSession` make, and a
-  sessions root, session directory or onyx root that the daemon makes, belong to `--file-owner` (default
-  `1000:1000`, the image's `sandbox` user; empty keeps root). Directories that exist keep their owner;
-  the parent of the sessions root must exist. The daemon changes the owner through an open handle,
-  never a link's target. If the owner change fails, the call fails.
+- Owner: with session users, the files and directories that `WriteFile`, `UploadFile` and
+  `RestoreSession` make in a session belong to the user of that session (see Session users). Without
+  them, and for calls with no session outside `/tmp/onyx/tool-results`, they belong to `--file-owner`
+  (default `1000:1000`, the image's `sandbox` user; empty keeps root), and so does a sessions root,
+  session directory or onyx root that the daemon makes. Directories that exist keep their owner; the
+  parent of the sessions root must exist. The daemon changes the owner through an open handle, never a
+  link's target. If the owner change fails, the call fails.
 - The sessions root, a session directory and the onyx root must not be links, also when a command
   replaces one while a call opens it (`INVALID_ARGUMENT`).
 - `DeleteFile` removes a file or a link (never its target); a directory needs `recursive`.
@@ -286,7 +325,7 @@ Session saves:
   names, `..`, unclean names, names outside the roots, links, devices, FIFOs, sparse members and
   duplicate files, and stops at the limits (`LIMIT_EXCEEDED`), at a zstd window over 64 MiB and at a
   decoded stream larger than the files plus 16 KiB per member and 64 KiB after the tar end. Modes are
-  `& 0777`; the owner is `--file-owner` (root when it is empty). An error before the swap does not change the session. If one root
+  `& 0777`; the owner is the session user (with session users) or `--file-owner` (root when it is empty). An error before the swap does not change the session. If one root
   fails to swap, the daemon tries to move the roots already swapped back. If a rollback rename fails,
   or the daemon stops during the swap, old and new roots can be mixed. The old roots then stay in a
   `.craft-old-*` trash directory, and the next restore or capture puts back each old root that has no

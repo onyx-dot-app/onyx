@@ -10,4 +10,6 @@
 // KVM_WORK_DIR, KVM_VMS (default 20), KVM_RESTORE_GAP (default 20s),
 // KVM_BOOT_ARGS, KVM_TEMPLATE_ARGS, KVM_RELAY_BIN (egress-relay binary).
 // KVM_RUNTIME_IMAGE=1 enables the tool smoke check for a craft-runtime rootfs.
+// KVM_ISOLATION=1 enables TestIsolationKVM, for a craft-runtime rootfs with
+// the production daemon command (commands as session users).
 package kvmtest

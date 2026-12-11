@@ -1,5 +1,7 @@
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import * as NodeStream from "node:stream/promises";
 import { OperationError } from "./errors.ts";
 
 const MAX_ECHO_CHARS = 200;
@@ -86,8 +88,136 @@ const safeFileName = (suggested: string) => {
   return fitBytes(name.slice(0, name.length - ext.length), MAX_NAME_BYTES - Buffer.byteLength(ext)) + ext;
 };
 
-/** Creates an empty file with a name not yet used in dir and returns its name. */
-export const reserveUniqueFile = async (dir: string, suggested: string): Promise<string> => {
+/** Where an open file really is, whatever links its path went through. */
+const realPathOf = (handle: NodeFSP.FileHandle) => NodeFSP.realpath(`/proc/self/fd/${handle.fd}`);
+
+const copyChatFilesNow = async (
+  root: string,
+  chat: string,
+  relatives: ReadonlyArray<string>,
+  dir: string,
+  options: { readonly maxBytes: number; readonly signal: AbortSignal },
+): Promise<Array<string>> => {
+  if (relatives.length === 0) return [];
+  const realBase = await NodeFSP.realpath(chatDir(root, chat));
+  let used = 0;
+  for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true, recursive: true }))
+    if (entry.isFile())
+      // The rollback of another upload to this tab can delete its copies meanwhile.
+      used += await NodeFSP.stat(NodePath.join(entry.parentPath, entry.name)).then(
+        (stat) => stat.size,
+        (error: unknown) => {
+          if (isMissing(error)) return 0;
+          throw error;
+        },
+      );
+  const copies: Array<string> = [];
+  try {
+    for (const relative of relatives) {
+      const full = await resolveInChat(root, chat, relative);
+      // O_NONBLOCK: a FIFO in place of the file must not block the open.
+      const source = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK).catch(
+        (error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
+          // The browser runs as another user than the chat's commands.
+          throw new OperationError(
+            "invalid_argument",
+            `The browser cannot read ${relative.slice(0, MAX_ECHO_CHARS)}. Make it readable first, for example: chmod a+r ${relative.slice(0, MAX_ECHO_CHARS)}`,
+          );
+        },
+      );
+      let folder: string | null = null;
+      try {
+        const stat = await source.stat();
+        if (!isWithin(realBase, await realPathOf(source)) || !stat.isFile()) throw outside(relative);
+        if (used + stat.size > options.maxBytes)
+          throw new OperationError(
+            "invalid_argument",
+            `The files that this tab uploads may hold ${options.maxBytes / (1 << 20)} MiB in all. Open a new tab for more.`,
+          );
+        folder = await NodeFSP.mkdtemp(NodePath.join(dir, "upload-"));
+        const copy = NodePath.join(folder, NodePath.basename(full));
+        // At most the size checked above: a file that grows meanwhile is cut, not copied on.
+        if (stat.size === 0) await NodeFSP.writeFile(copy, "", { flag: "wx", mode: 0o600, signal: options.signal });
+        else
+          await NodeStream.pipeline(
+            source.createReadStream({ autoClose: false, start: 0, end: stat.size - 1 }),
+            NodeFS.createWriteStream(copy, { flags: "wx", mode: 0o600 }),
+            { signal: options.signal },
+          );
+        used += stat.size;
+        copies.push(copy);
+      } catch (error) {
+        if (folder !== null) await NodeFSP.rm(folder, { recursive: true, force: true }).catch(() => {});
+        throw error;
+      } finally {
+        await source.close().catch(() => {});
+      }
+    }
+  } catch (error) {
+    await removeCopies(copies);
+    throw error;
+  }
+  return copies;
+};
+
+// Copies into one folder run one at a time, so each counts the copies of the one before.
+const folderQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * Copies chat files into `dir` (private to the browser user) and returns the copies. The chat owns
+ * its folder and can put a link where a checked path was, so each file is opened once, checked
+ * where it really is, and read only through that handle. Chrome reads an upload later, from the copy.
+ */
+export const copyChatFiles = (
+  root: string,
+  chat: string,
+  relatives: ReadonlyArray<string>,
+  dir: string,
+  options: { readonly maxBytes: number; readonly signal: AbortSignal },
+): Promise<Array<string>> => {
+  const run = (folderQueues.get(dir) ?? Promise.resolve()).then(() =>
+    copyChatFilesNow(root, chat, relatives, dir, options),
+  );
+  const settled = run.catch(() => {});
+  folderQueues.set(dir, settled);
+  void settled.then(() => {
+    if (folderQueues.get(dir) === settled) folderQueues.delete(dir);
+  });
+  return run;
+};
+
+/** Deletes upload copies that no upload uses: each sits alone in its own folder. */
+export const removeCopies = (copies: ReadonlyArray<string>) =>
+  Promise.all(
+    copies.map((copy) => NodeFSP.rm(NodePath.dirname(copy), { recursive: true, force: true }).catch(() => {})),
+  );
+
+/**
+ * Deletes the file open as `handle` from the folder that `real` names. The chat can put a link
+ * where that folder was, so the name is removed through the opened folder, and only if it is still
+ * this file.
+ */
+const removeOwnFile = async (handle: NodeFSP.FileHandle, real: string) => {
+  const folder = await NodeFSP.open(NodePath.dirname(real), NodeFS.constants.O_RDONLY | NodeFS.constants.O_DIRECTORY);
+  try {
+    const anchored = `/proc/self/fd/${folder.fd}/${NodePath.basename(real)}`;
+    const [mine, found] = await Promise.all([handle.stat(), NodeFSP.lstat(anchored)]);
+    if (found.dev === mine.dev && found.ino === mine.ino) await NodeFSP.unlink(anchored);
+  } finally {
+    await folder.close();
+  }
+};
+
+/**
+ * Creates an empty file with a name not yet used in dir, opened for writing. `expectedDir` is where
+ * the file must really be: a chat can put a link where `dir` was after the caller checked it.
+ */
+export const reserveUniqueFile = async (
+  dir: string,
+  suggested: string,
+  expectedDir: string,
+): Promise<{ name: string; handle: NodeFSP.FileHandle }> => {
   await NodeFSP.mkdir(dir, { recursive: true });
   const name = safeFileName(suggested);
   const ext = NodePath.extname(name);
@@ -95,13 +225,22 @@ export const reserveUniqueFile = async (dir: string, suggested: string): Promise
   const suffix = ext.length < name.length ? ext : "";
   for (let attempt = 0; attempt < 1000; attempt++) {
     const candidate = attempt === 0 ? name : `${stem} (${attempt})${suffix}`;
-    try {
-      const handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx");
-      await handle.close();
-      return candidate;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx", 0o644).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return null;
+      throw error;
+    });
+    if (handle === null) continue;
+    // The chat can remove the file before this check.
+    const real = await realPathOf(handle).catch(async (error: unknown) => {
+      await handle.close().catch(() => {});
+      throw error;
+    });
+    if (NodePath.dirname(real) !== expectedDir) {
+      await removeOwnFile(handle, real).catch(() => {});
+      await handle.close().catch(() => {});
+      throw new Error("The downloads folder moved while the file was saved.");
     }
+    return { name: candidate, handle };
   }
   throw new Error("Could not find a free download file name.");
 };

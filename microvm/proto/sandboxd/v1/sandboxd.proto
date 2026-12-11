@@ -872,6 +872,10 @@ message BrowserStartRequest {
   // bad or empty ID). Before a launch the browser user gets that session
   // directory (mode 0700) and all in it.
   string profile_session_id = 1;
+  // Optional chat session that will use the browser. The daemon makes its
+  // directory as for the file calls, so the browser has a downloads folder
+  // in it. Must not be the profile session.
+  string chat_session_id = 2;
 }
 
 message BrowserStartResponse {

@@ -118,6 +118,10 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 	defer func() { _ = root.Close() }()
+	owner, err := s.sessionOwner(root)
+	if err != nil {
+		return sum, err
+	}
 	// A root that stays in the trash and is not in the archive would be lost.
 	if err := removeLeftovers(root); err != nil {
 		return sum, fmt.Errorf("recover an interrupted restore: %w", err)
@@ -143,7 +147,7 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 	br := &budgetReader{r: zr}
 	x := &extractor{root: st, lim: lim, allowed: setOf(roots), sum: &sum, present: map[string]bool{},
 		made: map[string]bool{}, buf: make([]byte, 1<<20), budget: br,
-		own: func(name string) error { return s.own(st, name) }}
+		own: func(name string) error { return s.own(st, name, owner) }}
 	if err := x.run(ctx, tar.NewReader(br)); err != nil {
 		return sum, err
 	}
@@ -160,6 +164,11 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 
 	if err := swapRoots(root, staging, swap, x.present); err != nil {
 		return sum, err
+	}
+	if su := s.cfg.SessionUsers; su != nil && su.Browser != nil && s.isSessionUID(owner.UID) {
+		// The roots are in place already, so this is no restore failure;
+		// BrowserChat repairs the folder before the browser uses it.
+		_ = s.ensureDownloads(root, owner.UID)
 	}
 	if x.liftedTop {
 		// The files are at the top level now. An empty TopFilesRoot that a

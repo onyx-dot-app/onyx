@@ -28,11 +28,19 @@ func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) 
 	if err != nil {
 		return nil, fileError(err)
 	}
+	if chat := req.GetChatSessionId(); chat != "" {
+		if chat == id {
+			return nil, apiError(pb.ErrorReason_INVALID_ARGUMENT, "chat_session_id is the profile session")
+		}
+		if err := s.files.BrowserChat(chat); err != nil {
+			return nil, fileError(err)
+		}
+	}
 	var prepare func() error
 	if c := b.Credential(); c != nil {
 		prepare = func() error { return s.files.OwnSession(id, int(c.Uid), int(c.Gid)) }
 	}
-	if _, err := b.Start(ctx, filepath.Join(dir, "chrome"), s.commandEnv(nil), prepare); err != nil {
+	if _, err := b.Start(ctx, filepath.Join(dir, "chrome"), s.commandEnv(nil, nil), prepare); err != nil {
 		return nil, apiError(pb.ErrorReason_BROWSER_START_FAILED, "%v", err)
 	}
 	resp := &pb.BrowserStartResponse{}
