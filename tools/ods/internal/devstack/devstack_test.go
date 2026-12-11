@@ -111,6 +111,9 @@ type fakeProvider struct {
 	migrated   [][]string
 	composeUp  int
 	prepared   int
+	// modelServer is the shared model server project ModelServer names.
+	modelServer    string
+	modelServerUps []string
 }
 
 func (p *fakeProvider) Prepare(context.Context) error {
@@ -138,6 +141,21 @@ func (p *fakeProvider) ComposeUp(context.Context, map[string]int, Options) error
 }
 
 func (p *fakeProvider) ComposeDown(context.Context) error { return nil }
+
+// ModelServer names no shared model server unless the test sets one.
+func (p *fakeProvider) ModelServer() (string, PortRequest) {
+	if p.modelServer == "" {
+		return "", PortRequest{}
+	}
+	return p.modelServer, PortRequest{Name: "MODEL_SERVER_HOST_PORT", Preferred: testBasePort + 500}
+}
+
+func (p *fakeProvider) ModelServerUp(_ context.Context, project string, port int) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.modelServerUps = append(p.modelServerUps, fmt.Sprintf("%s:%d", project, port))
+	return nil
+}
 
 func (p *fakeProvider) Migrate(_ context.Context, env []string) error {
 	p.mu.Lock()

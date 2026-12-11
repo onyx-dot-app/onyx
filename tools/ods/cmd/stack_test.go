@@ -86,6 +86,9 @@ func TestStackProvider_infraPortsAndEnv(t *testing.T) {
 	if redis := byName["REDIS_HOST_PORT"]; redis.Fixed != 0 || redis.Preferred != 6379 {
 		t.Errorf("redis request %+v", redis)
 	}
+	if model, ok := byName["MODEL_SERVER_HOST_PORT"]; ok {
+		t.Errorf("a stack leases its own model server port: %+v", model)
+	}
 
 	env := provider.InfraEnv(map[string]int{"POSTGRES_HOST_PORT": 5555, "OBJECT_STORE_HOST_PORT": 9010, "MODEL_SERVER_HOST_PORT": 9001, "web": 3000})
 	want := map[string]string{"POSTGRES_PORT": "5555", "S3_ENDPOINT_URL": "http://localhost:9010", "MODEL_SERVER_PORT": "9001"}
@@ -103,15 +106,12 @@ func TestStackProvider_infraPortsAndEnv(t *testing.T) {
 	}
 }
 
-func TestStackProvider_composeUpWritesPortsAndExcludesLocalModel(t *testing.T) {
-	// The shell's image overrides would skip the model server pin and pull.
-	t.Setenv("IMAGE_TAG", "")
-	t.Setenv("ONYX_MODEL_SERVER_IMAGE", "")
+func TestStackProvider_composeUpWritesPortsAndRemovesStackModelServers(t *testing.T) {
 	root, calls := stackTestRepo(t)
 	stack, provider := openStack(nil)
 
 	ports := map[string]int{"POSTGRES_HOST_PORT": 5555, "REDIS_HOST_PORT": 6380, "web": 3000}
-	if err := provider.ComposeUp(context.Background(), ports, devstack.Options{LocalModelServer: true}); err != nil {
+	if err := provider.ComposeUp(context.Background(), ports, devstack.Options{}); err != nil {
 		t.Fatal(err)
 	}
 	composeEnv := devtoolReadFile(t, filepath.Join(root, "deployment", "docker_compose", ".env"))
@@ -120,21 +120,24 @@ func TestStackProvider_composeUpWritesPortsAndExcludesLocalModel(t *testing.T) {
 			t.Errorf("compose .env lacks %q:\n%s", want, composeEnv)
 		}
 	}
-	var up, pull []string
+	var up, remove []string
 	for _, c := range devtoolCalls(t, calls["docker"]) {
 		if len(c.Args) > 1 && c.Args[0] == "compose" && slices.Contains(c.Args, "up") {
 			up = c.Args
 		}
-		if len(c.Args) > 1 && c.Args[0] == "compose" && slices.Contains(c.Args, "pull") && up == nil {
-			pull = c.Args
+		if len(c.Args) > 1 && c.Args[0] == "compose" && slices.Contains(c.Args, "rm") && up == nil {
+			remove = c.Args
+		}
+		if slices.Contains(c.Args, "pull") {
+			t.Errorf("stack compose up pulled a model server image: %v", c.Args)
 		}
 	}
 	if up == nil {
 		t.Fatal("docker compose up was not run")
 	}
-	for _, want := range []string{"--ignore-pull-failures", "inference_model_server", "indexing_model_server"} {
-		if !slices.Contains(pull, want) {
-			t.Errorf("model server pull before up lacks %q: %v", want, pull)
+	for _, want := range []string{"-p", stack.Project, "--stop", "--force", "inference_model_server", "indexing_model_server"} {
+		if !slices.Contains(remove, want) {
+			t.Errorf("compose rm of the stack's model servers before up lacks %q: %v", want, remove)
 		}
 	}
 	for _, want := range []string{"-p", stack.Project, "--wait", "relational_db", "cache"} {
@@ -142,20 +145,8 @@ func TestStackProvider_composeUpWritesPortsAndExcludesLocalModel(t *testing.T) {
 			t.Errorf("compose up args lack %q: %v", want, up)
 		}
 	}
-	if slices.Contains(up, "inference_model_server") {
-		t.Errorf("compose up started the inference server with a local model server: %v", up)
-	}
-	var found, stopped bool
-	for _, call := range devtoolCalls(t, calls["docker"]) {
-		if len(call.Args) > 0 && call.Args[0] == "ps" {
-			found = slices.Contains(call.Args, "label=com.docker.compose.project="+stack.Project) && slices.Contains(call.Args, "label=com.docker.compose.service=inference_model_server")
-		}
-		if slices.Equal(call.Args, []string{"stop", "owned-inference-container"}) {
-			stopped = true
-		}
-	}
-	if !found || !stopped {
-		t.Fatal("local model mode did not stop only the project-scoped inference container")
+	if slices.Contains(up, "inference_model_server") || slices.Contains(up, "indexing_model_server") {
+		t.Errorf("compose up started model servers in the stack's own project: %v", up)
 	}
 	env := devtoolReadFile(t, filepath.Join(root, ".vscode", ".env"))
 	if strings.Contains(env, "S3_LEGACY_ENDPOINT_URL") || !strings.Contains(env, "KEEP=1") {
@@ -350,20 +341,64 @@ func TestStackCommands_lifecycleWithFakeService(t *testing.T) {
 	runStackCommand(t, "down")
 }
 
-func TestModelServerImageEnv(t *testing.T) {
-	env := func(vars map[string]string) func(string) string {
-		return func(key string) string { return vars[key] }
-	}
-	if got := modelServerImageEnv(env(nil)); !reflect.DeepEqual(got, []string{"ONYX_MODEL_SERVER_IMAGE=" + devModelServerImage}) {
-		t.Errorf("default env = %v", got)
-	}
-	for _, chosen := range []map[string]string{
-		{"ONYX_MODEL_SERVER_IMAGE": "onyxdotapp/onyx-model-server:v5.0.3"},
-		{"IMAGE_TAG": "v5.0.3"},
+func TestModelServerImage(t *testing.T) {
+	for _, tc := range []struct {
+		env  map[string]string
+		want string
+	}{
+		{nil, devModelServerImage},
+		{map[string]string{"IMAGE_TAG": "v5.0.3"}, "onyxdotapp/onyx-model-server:v5.0.3"},
+		{map[string]string{"IMAGE_TAG": "v5.0.3", "ONYX_MODEL_SERVER_IMAGE": "registry.local/model:dev"}, "registry.local/model:dev"},
 	} {
-		if got := modelServerImageEnv(env(chosen)); got != nil {
-			t.Errorf("env with %v = %v, want nil", chosen, got)
+		if got := modelServerImage(func(key string) string { return tc.env[key] }); got != tc.want {
+			t.Errorf("image with %v = %q, want %q", tc.env, got, tc.want)
 		}
+	}
+}
+
+func TestStackProvider_modelServerUpKeepsARunningServer(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		image string
+		pull  bool
+	}{
+		{"dev image", "", true},
+		{"chosen image", "registry.local/model:dev", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("IMAGE_TAG", "")
+			t.Setenv("ONYX_MODEL_SERVER_IMAGE", tc.image)
+			_, calls := stackTestRepo(t)
+			_, provider := openStack(nil)
+			project, req := provider.ModelServer()
+			if project != devstack.ModelServerProject(modelServerImage(os.Getenv)) || req.Name != "MODEL_SERVER_HOST_PORT" || req.Preferred != 9000 || req.Fixed != 0 {
+				t.Fatalf("model server %s request %+v", project, req)
+			}
+			if err := provider.ModelServerUp(context.Background(), project, 9003); err != nil {
+				t.Fatal(err)
+			}
+			var up []string
+			pulled := false
+			for _, c := range devtoolCalls(t, calls["docker"]) {
+				if slices.Contains(c.Args, "pull") {
+					pulled = slices.Contains(c.Args, project)
+				}
+				if slices.Contains(c.Args, "up") {
+					up = c.Args
+				}
+			}
+			if pulled != tc.pull {
+				t.Errorf("pulled = %t, want %t", pulled, tc.pull)
+			}
+			for _, want := range []string{"-p", project, "--wait", "--no-recreate", "inference_model_server"} {
+				if !slices.Contains(up, want) {
+					t.Errorf("model server up lacks %q: %v", want, up)
+				}
+			}
+			if slices.Contains(up, "indexing_model_server") {
+				t.Errorf("model server up started the indexing server: %v", up)
+			}
+		})
 	}
 }
 

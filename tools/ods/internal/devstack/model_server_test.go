@@ -1,0 +1,219 @@
+//go:build !windows
+
+package devstack
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
+)
+
+// fakeRunningProjects replaces the Docker check with a set of projects whose
+// containers run.
+func fakeRunningProjects(t *testing.T, running map[string]bool) {
+	t.Helper()
+	original := projectContainersRunning
+	projectContainersRunning = func(project string) (bool, error) { return running[project], nil }
+	t.Cleanup(func() { projectContainersRunning = original })
+}
+
+// fakeModelServerDown records the shared model server projects that a stack
+// lifecycle command stops.
+func fakeModelServerDown(t *testing.T) *fakeCompose {
+	t.Helper()
+	compose := &fakeCompose{}
+	original := ComposeDownProject
+	ComposeDownProject = compose.down
+	t.Cleanup(func() { ComposeDownProject = original })
+	return compose
+}
+
+func TestModelServerProjectIsKeyedByImage(t *testing.T) {
+	edge := ModelServerProject("onyxdotapp/onyx-model-server:edge")
+	if edge != ModelServerProject("onyxdotapp/onyx-model-server:edge") {
+		t.Fatal("one image named two model server projects")
+	}
+	if edge == ModelServerProject("onyxdotapp/onyx-model-server:v5.0.3") {
+		t.Fatal("two images share one model server project")
+	}
+	if docker.NormalizeProjectName(edge) != edge || !strings.HasPrefix(edge, modelServerProjectPrefix) {
+		t.Fatalf("model server project %q is not a valid Compose project name", edge)
+	}
+}
+
+func TestIsolatedStacksShareOneModelServerUntilTheLastDown(t *testing.T) {
+	registry := t.TempDir()
+	a := newTestStack(t, registry)
+	b := newTestStack(t, registry)
+	const project = "ods-model-server-test"
+	provider := &fakeProvider{services: []string{"api"}, modelServer: project}
+	running := map[string]bool{a.Project: true, b.Project: true}
+	fakeRunningProjects(t, running)
+	compose := fakeModelServerDown(t)
+
+	mustUp(t, a, provider)
+	mustUp(t, b, provider)
+	stA, _ := a.ReadState()
+	stB, _ := b.ReadState()
+	port := stA.Ports["MODEL_SERVER_HOST_PORT"]
+	if stA.ModelServer != project || stB.ModelServer != project || port == 0 || stB.Ports["MODEL_SERVER_HOST_PORT"] != port {
+		t.Fatalf("stacks do not share one model server: %+v %+v", stA, stB)
+	}
+	if want := []string{fmt.Sprintf("%s:%d", project, port), fmt.Sprintf("%s:%d", project, port)}; !slices.Equal(provider.modelServerUps, want) {
+		t.Fatalf("model server starts = %v, want %v", provider.modelServerUps, want)
+	}
+	env, fileEnv, err := b.serviceEnv(provider, stB.Ports, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"MODEL_SERVER_PORT", "INDEXING_MODEL_SERVER_PORT"} {
+		if got := EnvValue(env.With(fileEnv), name); got != fmt.Sprint(port) {
+			t.Errorf("%s = %q, want the shared port %d", name, got, port)
+		}
+	}
+	if status, err := b.Status(); err != nil || status.ModelServer != project {
+		t.Fatalf("status does not name the shared model server: %+v %v", status, err)
+	}
+
+	running[a.Project] = false
+	if err := a.Down(context.Background(), provider, testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.projects) != 0 {
+		t.Fatalf("down of one stack stopped the model server that another stack uses: %v", compose.projects)
+	}
+	if st, _ := a.ReadState(); st.ModelServer != "" {
+		t.Fatalf("a stack that is down still records the model server: %+v", st)
+	}
+	if got := leaseNames(t, b.Registry, modelServerDir(b.Registry, project)); len(got) != 1 || got["MODEL_SERVER_HOST_PORT"] != port {
+		t.Fatalf("model server leases while in use = %v", got)
+	}
+
+	running[b.Project] = false
+	if err := b.Down(context.Background(), provider, testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(compose.projects, []string{project}) || compose.volumes[0] {
+		t.Fatalf("down of the last user did not stop the model server: %v %v", compose.projects, compose.volumes)
+	}
+	if got := leaseNames(t, b.Registry, modelServerDir(b.Registry, project)); len(got) != 0 {
+		t.Fatalf("model server leases after the last down = %v", got)
+	}
+}
+
+func TestStackLeavesTheModelServerForALocalOneOrAnotherImage(t *testing.T) {
+	stack := newTestStack(t, t.TempDir())
+	provider := &fakeProvider{services: []string{"api"}, modelServer: "ods-model-server-edge"}
+	fakeRunningProjects(t, map[string]bool{stack.Project: true})
+	compose := fakeModelServerDown(t)
+	mustUp(t, stack, provider)
+
+	provider.modelServer = "ods-model-server-release"
+	mustUp(t, stack, provider)
+	st, _ := stack.ReadState()
+	if st.ModelServer != "ods-model-server-release" || !slices.Equal(compose.projects, []string{"ods-model-server-edge"}) {
+		t.Fatalf("image change did not move the stack to its own model server: %+v %v", st, compose.projects)
+	}
+
+	opts := testOptions()
+	opts.LocalModelServer = true
+	if status, err := stack.Up(context.Background(), provider, opts); err != nil || !status.Ready {
+		t.Fatalf("up with a local model server: %v %+v", err, status)
+	}
+	st, _ = stack.ReadState()
+	if _, ok := st.Ports["MODEL_SERVER_HOST_PORT"]; ok || st.ModelServer != "" {
+		t.Fatalf("a local model server stack keeps the shared model server: %+v", st)
+	}
+	if !slices.Equal(compose.projects, []string{"ods-model-server-edge", "ods-model-server-release"}) {
+		t.Fatalf("model server downs = %v", compose.projects)
+	}
+	if n := len(provider.modelServerUps); n != 2 {
+		t.Fatalf("a local model server stack started a shared model server: %v", provider.modelServerUps)
+	}
+}
+
+func TestDownProjectOfTheLastUserStopsTheModelServer(t *testing.T) {
+	const project = "ods-model-server-test"
+	a, b := sharedPair(t)
+	stack, err := Open(b.Root, "last-user", Isolated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stack.Registry = a.Registry
+	running := map[string]bool{stack.Project: true}
+	fakeRunningProjects(t, running)
+	fakeModelServerDown(t)
+	mustUp(t, stack, &fakeProvider{services: []string{"api"}, modelServer: project})
+
+	compose := &fakeCompose{}
+	opts := ProjectOptions{StopTimeout: testOptions().StopTimeout, LockWait: time.Second, Force: true, Discover: discoverWith(nil)}
+	running[stack.Project] = false
+	if _, err := DownProject(context.Background(), stack.Registry, stack.Project, compose.down, opts); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(compose.projects, []string{stack.Project, project}) {
+		t.Fatalf("compose down calls = %v, want the stack and then its model server", compose.projects)
+	}
+}
+
+func TestDownProjectRefusesAModelServerInUseWithoutForce(t *testing.T) {
+	const project = "ods-model-server-test"
+	registry := t.TempDir()
+	stack := newTestStack(t, registry)
+	fakeRunningProjects(t, map[string]bool{stack.Project: true})
+	fakeModelServerDown(t)
+	mustUp(t, stack, &fakeProvider{services: []string{"api"}, modelServer: project})
+	containers := append(onyxContainers(stack.Project, stack.Root, true, time.Now()),
+		docker.ComposeContainer{Project: project, Service: "inference_model_server", State: "running"})
+
+	compose := &fakeCompose{}
+	opts := ProjectOptions{LockWait: time.Second, Discover: discoverWith(containers)}
+	_, err := DownProject(context.Background(), stack.Registry, project, compose.down, opts)
+	if err == nil || !strings.Contains(err.Error(), stack.Project) || len(compose.projects) != 0 {
+		t.Fatalf("down --project stopped a model server in use: %v %v", err, compose.projects)
+	}
+	opts.Force = true
+	result, err := DownProject(context.Background(), stack.Registry, project, compose.down, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(compose.projects, []string{project}) || result.ReleasedLeases != 1 {
+		t.Fatalf("forced down of the model server: %v %+v", compose.projects, result)
+	}
+}
+
+func TestInventoryShowsTheSharedModelServerAndItsUsers(t *testing.T) {
+	const project = "ods-model-server-0123abcd"
+	m := &fakeMachine{}
+	m.worktree("/repo/a", "a")
+	m.worktree("/repo/b", "b")
+	user := isolatedState("/repo/.git", "a", "a-data", "/repo/a", PhaseReady)
+	user.State.ModelServer = project
+	down := isolatedState("/repo/.git", "b", "b-data", "/repo/b", PhaseStopped)
+	down.State.ModelServer = project
+	m.states = []stateRecord{user, down}
+	m.containers = append(onyxContainers("a-data", "/repo/a", true, time.Now()), onyxContainers("b-data", "/repo/b", false, time.Now())...)
+	m.containers = append(m.containers, docker.ComposeContainer{Project: project, Service: "inference_model_server", State: "running", WorkingDir: "/repo/a/deployment/docker_compose"})
+	leaseRoot := "/data/stack/projects/" + ProjectName(project)
+	m.leases = []Lease{{Root: leaseRoot, Name: "MODEL_SERVER_HOST_PORT", Port: 9000}}
+
+	row := rowFor(t, buildInventory(m.input()), project)
+	if row.Mode != SharedModelServer || row.Status != StatusActive || !slices.Equal(row.Users, []string{"a-data"}) || row.Next != "" {
+		t.Fatalf("model server in use: %+v", row)
+	}
+	if row.LeaseRoot != leaseRoot || row.Leases["MODEL_SERVER_HOST_PORT"] != 9000 {
+		t.Fatalf("model server lease is not on its row: %+v", row)
+	}
+
+	m.containers = onyxContainers("a-data", "/repo/a", false, time.Now())
+	m.containers = append(m.containers, docker.ComposeContainer{Project: project, Service: "inference_model_server", State: "running"})
+	row = rowFor(t, buildInventory(m.input()), project)
+	if row.Status != StatusOrphaned || len(row.Users) != 0 || row.Next != "ods stack down --project "+project {
+		t.Fatalf("unused model server: %+v", row)
+	}
+}
