@@ -228,6 +228,10 @@ export const requireInputFrames = async (
     }
     frame = child;
   }
+  throw new OperationError(
+    "site_not_allowed",
+    `That input goes through more than ${MAX_FRAME_DEPTH} nested frames, so Onyx cannot check its site.`,
+  );
 };
 
 const targetLocator = (page: Page, input: Target): Locator | null => {
@@ -244,7 +248,9 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
     return refLocator(page, ref);
   }
   if (input.pin === undefined) return page.locator(selector);
-  return page.locator(`html[${PIN_ATTRIBUTE}="${input.pin}"]`).locator(selector);
+  // Also the root itself; and an element in a frame never matches, as its frame can change sites.
+  const root = `html[${PIN_ATTRIBUTE}="${input.pin}"]`;
+  return page.locator(selector).and(page.locator(`${root}, ${root} *`));
 };
 
 const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.selector);
@@ -1080,6 +1086,8 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
   try {
     for (;;) {
       const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
+      // Whatever the results: a result from a page that replaced the pinned one tells nothing.
+      await requirePinned(page, input.pin);
       if (results.every(Boolean)) return;
       await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
     }
