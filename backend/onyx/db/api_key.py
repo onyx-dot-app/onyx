@@ -21,7 +21,10 @@ from onyx.configs.constants import (
 )
 from onyx.db.enums import AccountType
 from onyx.db.models import ApiKey, User
-from onyx.db.permissions import recompute_user_permissions__no_commit
+from onyx.db.permissions import (
+    lock_group_membership,
+    recompute_user_permissions__no_commit,
+)
 from onyx.db.users import (
     UserDeleteCleanup,
     batch_get_user_groups,
@@ -201,6 +204,9 @@ def insert_api_key(
 def update_api_key(
     db_session: Session, api_key_id: int, api_key_args: APIKeyArgs
 ) -> ApiKeyDescriptor:
+    # Before the user row write below: a recompute that holds the lock may need
+    # to update that row.
+    lock_group_membership(db_session)
     existing_api_key = db_session.scalar(select(ApiKey).where(ApiKey.id == api_key_id))
     if existing_api_key is None:
         raise OnyxError(
@@ -219,14 +225,12 @@ def update_api_key(
     if api_key_user is None:
         raise RuntimeError("API Key does not have associated user.")
 
+    email_name = api_key_args.name or UNNAMED_KEY_PLACEHOLDER
+    api_key_user.email = get_api_key_fake_email(email_name, str(api_key_user.id))
+
     # Replace all group memberships with the specified groups
     # (set_user_groups__no_commit recomputes permissions, so edits repair stale keys)
     set_user_groups__no_commit(db_session, api_key_user.id, api_key_args.group_ids)
-
-    # After the recompute took the permission lock: a recompute that holds it may
-    # be waiting to update this user row.
-    email_name = api_key_args.name or UNNAMED_KEY_PLACEHOLDER
-    api_key_user.email = get_api_key_fake_email(email_name, str(api_key_user.id))
 
     db_session.commit()
 

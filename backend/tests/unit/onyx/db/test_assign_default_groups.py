@@ -83,7 +83,7 @@ def test_standard_user_assigned_to_basic_group() -> None:
     assert isinstance(added, User__UserGroup)
     assert added.user_id == user.id
     assert added.user_group_id == group.id
-    db_session.flush.assert_called()
+    db_session.flush.assert_called_once()
 
 
 def test_admin_user_assigned_to_admin_group() -> None:

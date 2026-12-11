@@ -7,12 +7,15 @@ JSONB column.  Keeping them here avoids circular imports when called from
 other onyx/db/ modules such as users.py.
 """
 
+import hashlib
+import json
+import struct
 from collections import defaultdict
 from collections.abc import Iterable
 from uuid import UUID
 
-from sqlalchemy import Boolean, column, func, select, update, values
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Boolean, bindparam, cast, func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Session
 
@@ -22,6 +25,10 @@ from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+# tenant-hashed so tenants don't block each other and the id can't collide with
+# the other advisory locks in the codebase
+_MEMBERSHIP_LOCK_NAMESPACE = "onyx_membership_lock"
 
 
 def parse_permission_values(values: Iterable[str]) -> list[Permission]:
@@ -52,22 +59,27 @@ def account_derived_permissions(
     return set()
 
 
-def lock_permission_recompute(db_session: Session) -> None:
-    """Holds the tenant's permission lock until ``db_session`` commits or rolls
-    back. Every grant change and every recompute takes it, so a recompute reads
-    the grants and memberships that the transactions before it committed, and
-    none writes a stale set over a newer one."""
-    # Membership and grant writes go before the lock, as in callers that commit
-    # them first. A lock-only query does not autoflush, and a pending write that
-    # flushed after the lock could wait on a row whose holder waits on this lock.
-    db_session.flush()
+def _membership_lock_id(tenant_id: str) -> int:
+    digest = hashlib.sha256(
+        f"{_MEMBERSHIP_LOCK_NAMESPACE}:{tenant_id}".encode()
+    ).digest()
+    return struct.unpack("q", digest[:8])[0]
+
+
+def lock_group_membership(db_session: Session) -> None:
+    """One lock for every membership write, grant write and permission recompute,
+    admin access included, released on the caller's commit. Take it before the
+    first read of state the write depends on, and before any write: a stale read
+    misses a concurrent add, two removals each see the other survive, and a
+    recompute writes a stale set over a newer one. Splitting it per class would
+    only buy a lock order to get wrong. It re-enters within one transaction."""
+    # Bounded wait: a wedged holder should fail fast, not hang the request.
+    db_session.execute(text("SET LOCAL lock_timeout = '10s'"))
     db_session.execute(
-        select(
-            func.pg_advisory_xact_lock(
-                func.hashtext(f"permission_recompute:{get_current_tenant_id()}")
-            )
-        )
+        text("SELECT pg_advisory_xact_lock(:lock_id)"),
+        {"lock_id": _membership_lock_id(get_current_tenant_id())},
     )
+    db_session.execute(text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def recompute_user_permissions__no_commit(
@@ -101,7 +113,7 @@ def recompute_user_permissions__no_commit(
         uid if isinstance(uid, UUID) else UUID(str(uid)) for uid in raw_ids
     ]
 
-    lock_permission_recompute(db_session)
+    lock_group_membership(db_session)
 
     # Single query to fetch ALL permissions for these users across ALL their
     # groups (a user may belong to multiple groups with different grants).
@@ -161,26 +173,54 @@ def recompute_user_permissions__no_commit(
         if uid is not None
     }
 
-    # One statement for every user, so the lock above is held briefly on large
-    # tenants. "fetch" expires the matched users in this session.
-    recomputed = values(
-        column("id", PGUUID(as_uuid=True)),
-        column("effective_permissions", JSONB),
-        column("is_group_manager", Boolean),
-        name="recomputed",
-    ).data(
-        [
-            (
-                uid,
-                sorted(perms | role_derived_by_user.get(str(uid).lower(), set())),
-                str(uid) in manager_uids,
-            )
-            for uid, perms in perms_by_user.items()
-        ]
+    # One statement with array binds for every user, so the lock above is held
+    # briefly on large tenants and the bind count does not grow with them. Rows
+    # that do not change are neither written nor locked. "fetch" expires the
+    # written users in this session.
+    recomputed_users = list(perms_by_user.items())
+    recomputed = (
+        func.unnest(
+            cast(
+                bindparam("ids", [str(uid) for uid, _ in recomputed_users]),
+                ARRAY(PGUUID(as_uuid=True)),
+            ),
+            cast(
+                bindparam(
+                    "permissions",
+                    [
+                        json.dumps(
+                            sorted(
+                                perms
+                                | role_derived_by_user.get(str(uid).lower(), set())
+                            )
+                        )
+                        for uid, perms in recomputed_users
+                    ],
+                ),
+                ARRAY(JSONB),
+            ),
+            cast(
+                bindparam(
+                    "managers",
+                    [str(uid) in manager_uids for uid, _ in recomputed_users],
+                ),
+                ARRAY(Boolean),
+            ),
+        )
+        .table_valued("id", "effective_permissions", "is_group_manager")
+        .render_derived(name="recomputed")
     )
     db_session.execute(
         update(User)
-        .where(User.id == recomputed.c.id)  # ty: ignore[invalid-argument-type]
+        .where(
+            User.id == recomputed.c.id,  # ty: ignore[invalid-argument-type]
+            or_(
+                User.effective_permissions.is_distinct_from(
+                    recomputed.c.effective_permissions
+                ),
+                User.is_group_manager.is_distinct_from(recomputed.c.is_group_manager),
+            ),
+        )
         .values(
             effective_permissions=recomputed.c.effective_permissions,
             is_group_manager=recomputed.c.is_group_manager,
@@ -197,7 +237,7 @@ def recompute_permissions_for_group__no_commit(
     Does NOT commit — caller must commit the session.
     """
     # Before the member read, so a membership committed while this waited is seen.
-    lock_permission_recompute(db_session)
+    lock_group_membership(db_session)
     user_ids: list[UUID] = [
         uid
         for uid in db_session.execute(

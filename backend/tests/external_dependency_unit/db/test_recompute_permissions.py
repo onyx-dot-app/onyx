@@ -2,6 +2,7 @@
 from groups, so any recompute converges them to it instead of wiping it."""
 
 from collections.abc import Generator
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -9,8 +10,9 @@ from sqlalchemy import delete, event, select, update
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
+from ee.onyx.db import user_group as user_group_db
 from ee.onyx.db.user_group import (
-    set_group_manager__no_commit,
+    prepare_user_group_for_deletion,
     set_group_permissions_bulk__no_commit,
 )
 from onyx.auth.permissions import NON_TOGGLEABLE_PERMISSIONS
@@ -221,40 +223,6 @@ def test_user_joining_basic_during_a_basic_grant_change_gets_the_grant(
         db_session.commit()
 
 
-def test_concurrent_manager_changes_of_one_member_both_commit(
-    db_session: Session, basic_member_in_group: tuple[User, UserGroup]
-) -> None:
-    """Two admins change the manager flag of one member at once. The second
-    writes the membership row before it takes the permission lock, so it waits
-    for the first and does not hold the lock that the first needs."""
-    user, group = basic_member_in_group
-    user_id, group_id = user.id, group.id
-
-    def make_manager() -> None:
-        with get_session_with_current_tenant() as session:
-            set_group_manager__no_commit(
-                session, user_id=user_id, group_id=group_id, is_manager=True
-            )
-            session.commit()
-
-    db_session.execute(
-        update(User__UserGroup)
-        .where(
-            User__UserGroup.user_id == user_id,
-            User__UserGroup.user_group_id == group_id,
-        )
-        .values(is_manager=False)
-    )
-    manager_change = run_in_background(make_manager)
-    wait_for_lock_waiter(db_session)
-    recompute_user_permissions__no_commit(user_id, db_session)
-    db_session.commit()
-    wait_on_background(manager_change)
-
-    db_session.refresh(user)
-    assert user.is_group_manager is True
-
-
 def test_recompute_writes_every_user_in_one_update(db_session: Session) -> None:
     """One UPDATE writes the permissions and manager flag of every user, so
     the permission lock is held briefly on large tenants."""
@@ -287,29 +255,30 @@ def test_recompute_writes_every_user_in_one_update(db_session: Session) -> None:
     )
     db_session.commit()
 
-    user_updates: list[str] = []
+    user_updates: list[bool] = []
 
-    def count_user_updates(
+    def record_user_updates(
         _conn: Connection,
         _cursor: object,
         statement: str,
-        *_args: object,
+        _parameters: object,
+        _context: object,
+        executemany: bool,
     ) -> None:
         if statement.startswith('UPDATE "user"'):
-            user_updates.append(statement)
+            user_updates.append(executemany)
 
+    recomputed_ids = [member.id, manager.id, service_account.id]
     engine = db_session.get_bind()
-    event.listen(engine, "before_cursor_execute", count_user_updates)
+    event.listen(engine, "before_cursor_execute", record_user_updates)
     try:
-        recompute_user_permissions__no_commit(
-            [member.id, manager.id, service_account.id], db_session
-        )
+        recompute_user_permissions__no_commit(recomputed_ids, db_session)
         db_session.commit()
     finally:
-        event.remove(engine, "before_cursor_execute", count_user_updates)
+        event.remove(engine, "before_cursor_execute", record_user_updates)
 
     try:
-        assert len(user_updates) == 1
+        assert user_updates == [False], "expected one UPDATE that is not executemany"
         for user in (member, manager, service_account):
             db_session.refresh(user)
         assert member.effective_permissions == [Permission.MANAGE_CONNECTORS.value]
@@ -318,6 +287,14 @@ def test_recompute_writes_every_user_in_one_update(db_session: Session) -> None:
         assert manager.is_group_manager is True
         assert service_account.effective_permissions == ["write:chat"]
         assert service_account.is_group_manager is False
+
+        # A recompute that changes nothing writes no row.
+        updated_at = {user.id: user.updated_at for user in (member, manager)}
+        recompute_user_permissions__no_commit(recomputed_ids, db_session)
+        db_session.commit()
+        for user in (member, manager):
+            db_session.refresh(user)
+            assert user.updated_at == updated_at[user.id]
     finally:
         db_session.execute(
             delete(PermissionGrant).where(PermissionGrant.group_id == group.id)
@@ -327,4 +304,56 @@ def test_recompute_writes_every_user_in_one_update(db_session: Session) -> None:
         )
         db_session.execute(delete(UserGroup).where(UserGroup.id == group.id))
         delete_test_user(db_session, member, manager, service_account)
+        db_session.commit()
+
+
+def test_group_deletion_recomputes_a_member_added_during_it(
+    db_session: Session, basic_member_in_group: tuple[User, UserGroup]
+) -> None:
+    """A member joins the group while its deletion runs. The deletion
+    recomputes every user whose membership it removed, so that member loses
+    the group's grant too."""
+    admin, group = basic_member_in_group
+    group_id = group.id
+    set_group_permissions_bulk__no_commit(
+        group_id, {Permission.MANAGE_CONNECTORS}, admin.id, db_session
+    )
+    db_session.commit()
+    late_member = create_test_user(db_session, "late_member")
+    late_member_id = late_member.id
+    mark_outdated = (
+        user_group_db._mark_user_group__cc_pair_relationships_outdated__no_commit
+    )
+
+    def member_joins_first(db_session: Session, user_group_id: int) -> None:
+        with get_session_with_current_tenant() as joiner:
+            joiner.add(User__UserGroup(user_id=late_member_id, user_group_id=group_id))
+            joiner.execute(
+                update(User)
+                .where(User.id == late_member_id)  # ty: ignore[invalid-argument-type]
+                .values(
+                    effective_permissions=[
+                        Permission.BASIC_ACCESS.value,
+                        Permission.MANAGE_CONNECTORS.value,
+                    ]
+                )
+            )
+            joiner.commit()
+        mark_outdated(db_session=db_session, user_group_id=user_group_id)
+
+    try:
+        with patch.object(
+            user_group_db,
+            "_mark_user_group__cc_pair_relationships_outdated__no_commit",
+            side_effect=member_joins_first,
+        ):
+            prepare_user_group_for_deletion(db_session, group_id)
+
+        db_session.refresh(late_member)
+        assert (
+            Permission.MANAGE_CONNECTORS.value not in late_member.effective_permissions
+        )
+    finally:
+        db_session.rollback()
+        delete_test_user(db_session, late_member)
         db_session.commit()
