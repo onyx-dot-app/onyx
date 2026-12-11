@@ -323,4 +323,16 @@ describe("pending", () => {
       screen.queryByRole("button", { name: copy.reject.ariaLabel })
     ).not.toBeInTheDocument();
   });
+
+  it("shows no decisions when a request's own buttons are empty", () => {
+    render(
+      <ApprovalCard
+        actions={[{ id: "1", name: "Slack" }]}
+        collapsible={false}
+        body={null}
+        decisions={null}
+      />
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 });

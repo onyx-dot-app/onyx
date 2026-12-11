@@ -341,7 +341,7 @@ export default function ApprovalCard({
                 wrap
                 height="auto"
               >
-                {decisions ?? (
+                {onDecide ? (
                   <>
                     <Button
                       prominence="secondary"
@@ -390,6 +390,8 @@ export default function ApprovalCard({
                       )}
                     </Section>
                   </>
+                ) : (
+                  decisions
                 )}
               </Section>
             </Section>
