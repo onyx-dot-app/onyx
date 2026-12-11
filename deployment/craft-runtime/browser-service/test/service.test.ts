@@ -375,8 +375,9 @@ describe("browser service", () => {
 
   test("an act whose frame check meets a frame that does not answer fails instead of holding the tab", async () => {
     const chat = newChat();
-    const origins = [new URL(site.url).origin, new URL(site.crossUrl).origin];
-    await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=spin-a-while`, origins });
+    const port = new URL(site.url).port;
+    const origins = [new URL(site.url).origin, `http://spin.localhost:${port}`];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/spin-frame`, origins });
     await new Promise((resolve) => setTimeout(resolve, 500));
     const box = await boxOf(service.socketPath, chat, "iframe");
     const started = Date.now();
