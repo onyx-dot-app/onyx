@@ -122,6 +122,11 @@ function decided(
   };
 }
 
+/** Opens a folded card's details with the fold button in its header. */
+async function openCard() {
+  await setupUser().click(screen.getByRole("button", { name: /^Expand / }));
+}
+
 async function clickApprove() {
   await setupUser().click(
     screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
@@ -150,14 +155,14 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe("Pending request", () => {
-  it("names the tool and shows the arguments", () => {
+  it("names the tool and shows the arguments", async () => {
     render(<Harness />);
 
-    expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create issue/,
-      })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Approval requested: Create issue"
+    );
+    expect(screen.getByText("Onyx wants to run Create issue")).toBeVisible();
+    await openCard();
     expect(screen.getByText("Fix login")).toBeVisible();
     expect(screen.getByText("bug, p1")).toBeVisible();
   });
@@ -367,7 +372,7 @@ test("an action that asks each time offers no approval for the chat", () => {
   ).not.toBeInTheDocument();
 });
 
-test("a plugin hook's reason for asking shows on the card", () => {
+test("a plugin hook's reason for asking shows on the card", async () => {
   render(
     <ToolApprovalCard
       request={{
@@ -377,15 +382,17 @@ test("a plugin hook's reason for asking shows on the card", () => {
       }}
     />
   );
+  await openCard();
   expect(screen.getByText("Confirm the issue's labels.")).toBeInTheDocument();
 });
 
-test("a plugin hook's reason shows without bidi controls", () => {
+test("a plugin hook's reason shows without bidi controls", async () => {
   render(
     <ToolApprovalCard
       request={{ ...request, reason: "Confirm\u202E the labels." }}
     />
   );
+  await openCard();
   expect(screen.getByText("Confirm the labels.")).toBeInTheDocument();
 });
 
@@ -539,11 +546,10 @@ describe("A command's app request", () => {
     const fetchMock = respond(200, decided("APPROVED", "COMMAND_GRANT"));
     render(<ToolApprovalCard request={commandRequest} />);
 
-    expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create issue in GitHub/,
-      })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Approval requested: Create issue in GitHub"
+    );
+    await openCard();
     expect(screen.getByText("/repos/acme/app/issues")).toBeVisible();
     expect(screen.getByText("https://api.github.com")).toBeVisible();
     expect(
@@ -571,10 +577,11 @@ describe("A command's app request", () => {
     );
 
     expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create issue in GitHub/,
-      })
-    ).toHaveTextContent(/Approve by \d{1,2}:\d{2}\s?[AP]M$/);
+      screen.getByText(/^Approve by \d{1,2}:\d{2}\s?[AP]M$/)
+    ).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^Approval requested: Create issue in GitHub\. Approve by \d{1,2}:\d{2}\s?[AP]M$/
+    );
   });
 
   it("offers no wider approval for a request that asks each time", () => {
@@ -635,7 +642,6 @@ describe("A scheduled task's creation request", () => {
     arguments: { ...task },
     can_approve_for_chat: false,
   };
-  const header = /^Approval requested: Create scheduled task/;
 
   function renderTask(
     args: Record<string, unknown> = { ...task },
@@ -667,9 +673,12 @@ describe("A scheduled task's creation request", () => {
       screen.getByText("Onyx wants to create a scheduled task")
     ).toHaveClass("truncate");
     expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
-      "font-main-ui-muted"
+      "font-secondary-body"
     );
-    expect(screen.queryByRole("button", { name: header })).toBeNull();
+    // The card does not fold.
+    expect(
+      screen.queryByRole("button", { name: /^(Expand|Fold) / })
+    ).toBeNull();
     expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
   });
 
@@ -921,14 +930,13 @@ describe("A scheduled task's creation request", () => {
     ],
     ["a resume payload of a create tool", resumeTask, "CronCreate"],
     ["a create payload of the update tool", task, "automations_update"],
-  ])("shows the generic payload for %s", (_case, args, toolName) => {
+  ])("shows the generic payload for %s", async (_case, args, toolName) => {
     renderTask(args, toolName);
 
-    expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create scheduled task: Escalations digest/,
-      })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Approval requested: Create scheduled task: Escalations digest"
+    );
+    await openCard();
     expect(screen.getByText("kind")).toBeVisible();
     expect(
       screen.getByRole("button", { name: copy.approveOnce.ariaLabel })

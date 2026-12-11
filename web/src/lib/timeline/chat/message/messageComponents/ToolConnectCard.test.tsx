@@ -134,9 +134,15 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-/** The card's visible title. */
+/** The card's visible title: the live region also announces its text. */
 function cardTitle(text: string): HTMLElement {
-  return screen.getByText(text, { selector: "[data-request-title] *" });
+  const [title, ...others] = screen
+    .getAllByText(text)
+    .filter((element) => !element.closest('[role="status"]'));
+  if (!title || others.length > 0) {
+    throw new Error(`Expected one visible title "${text}"`);
+  }
+  return title;
 }
 
 test("a connect request shows the connect card, not the agent's options", async () => {

@@ -31,7 +31,8 @@ interface ApprovalCardContentProps {
   /** What screen readers hear when the card shows, and the folding header's
    *  name. Defaults to "Approval requested: {headline}". */
   announcement?: string;
-  /** A second header line that stays visible while the card is collapsed. */
+  /** The first line of the details, e.g. why the request was made. A folded
+   *  card hides it with the details. */
   subtitle?: string | RichStr;
   /**
    * Whether the header opens and closes the details. A card with a short body
