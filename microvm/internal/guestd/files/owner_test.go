@@ -1,6 +1,7 @@
 package files
 
 import (
+	"io"
 	"archive/tar"
 	"context"
 	"errors"
@@ -300,5 +301,54 @@ func TestOwnSessionDoesNotFollowLinks(t *testing.T) {
 	}
 	if fi, _ := os.Stat(sd); fi.Mode().Perm() != 0o700 {
 		t.Fatalf("session dir mode %v", fi.Mode().Perm())
+	}
+}
+
+// A command that opened a profile file before the browser took the profile
+// must not read what the browser writes to it later.
+func TestOwnSessionReplacesFilesOfAnotherOwner(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	dir := t.TempDir()
+	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := s.SessionDir("sbx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := filepath.Join(sd, "Cookies")
+	if err := os.WriteFile(cookies, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(cookies, 1000, 1000); err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.Open(cookies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+	if err := s.OwnSession("sbx", 4242, 4343); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cookies, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "old" {
+		t.Fatalf("the held descriptor reads %q", got)
+	}
+	fi, err := os.Lstat(cookies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("Cookies: %d:%d %v", st.Uid, st.Gid, fi.Mode())
 	}
 }

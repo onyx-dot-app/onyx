@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -351,9 +352,9 @@ func (s *Store) OwnSession(id string, uid, gid int) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	err = fs.WalkDir(root.FS(), ".", func(p string, _ fs.DirEntry, err error) error {
+	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil {
-			err = root.Lchown(p, uid, gid)
+			err = s.ownEntry(root, p, d, uid, gid)
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -364,6 +365,45 @@ func (s *Store) OwnSession(id string, uid, gid int) error {
 		return fsErr(err)
 	}
 	return fsErr(root.Chmod(".", 0o700))
+}
+
+// ownEntry gives one entry to uid:gid. A regular file of another owner is
+// copied to a new file that takes its place: a descriptor that its owner
+// opened before must not read what the new owner writes to it later.
+func (s *Store) ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
+	if !d.Type().IsRegular() {
+		return root.Lchown(p, uid, gid)
+	}
+	fi, err := root.Lstat(p)
+	if err != nil {
+		return err
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) == uid {
+		return root.Lchown(p, uid, gid)
+	}
+	src, err := root.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+	tmp := path.Join(path.Dir(p), ".onyx-own-"+rand.Text())
+	dst, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, fi.Mode().Perm())
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(dst, src); err == nil {
+		err = dst.Chown(uid, gid)
+	}
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = root.Rename(tmp, p)
+	}
+	if err != nil {
+		_ = root.Remove(tmp)
+	}
+	return err
 }
 
 func vmPath(p string) (string, error) {

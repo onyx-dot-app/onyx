@@ -149,7 +149,12 @@ func main() {
 		sys.Attach = func() error { return sysops.RunAttach(path, 2*time.Minute) }
 	}
 	if *caBundle != "" {
-		paths := sysops.CAPaths{Anchor: *caAnchor, Bundle: *caBundle, NSSDB: *caNSSDB, Certutil: *certutil,
+		nssdb := *caNSSDB
+		if bident != nil && !flagSet("ca-nssdb") {
+			// The database of the browser user that --browser-user names.
+			nssdb = filepath.Join(bident.env["HOME"], ".pki", "nssdb")
+		}
+		paths := sysops.CAPaths{Anchor: *caAnchor, Bundle: *caBundle, NSSDB: nssdb, Certutil: *certutil,
 			Nickname: sysops.DefaultCAPaths.Nickname, Log: log}
 		paths.NSSOwner = uint32(os.Geteuid())
 		if bident != nil {
@@ -344,4 +349,11 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 		return nil
 	}
 	return err
+}
+
+// flagSet reports whether the command line set the flag.
+func flagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
 }
