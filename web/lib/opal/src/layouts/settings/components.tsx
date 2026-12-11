@@ -48,6 +48,30 @@ const widthClasses: Record<
   full: "w-(--app-container-full)",
 };
 
+const maxWidthClasses = {
+  sm: "max-w-(--app-container-sm)",
+  md: "max-w-(--app-container-md)",
+  lg: "max-w-(--app-container-lg)",
+  xl: "max-w-(--app-container-xl)",
+  full: "max-w-(--app-container-full)",
+} satisfies Record<
+  Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">,
+  string
+>;
+
+// Above 53rem (51rem body content + 2rem gutters), a narrowGutters page is wide
+// enough for a side panel; below it, the body stacks full-width.
+const narrowHeaderMaxWidthClasses = {
+  sm: "@min-[53rem]/settings-page:max-w-(--app-container-sm)",
+  md: "@min-[53rem]/settings-page:max-w-(--app-container-md)",
+  lg: "@min-[53rem]/settings-page:max-w-(--app-container-lg)",
+  xl: "@min-[53rem]/settings-page:max-w-(--app-container-xl)",
+  full: "max-w-(--app-container-full)",
+} satisfies Record<
+  Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">,
+  string
+>;
+
 /** The page failed to load: `true`, or a description of what went wrong. */
 type SettingsPageError = boolean | string | RichStr;
 
@@ -56,6 +80,7 @@ interface SettingsPageState {
   animateEnter: boolean;
   loading: boolean;
   error: SettingsPageError;
+  narrowGutters: boolean;
   /** The header's title as text, for the error title. */
   pageTitle: string;
   setPageTitle: (title: string) => void;
@@ -65,6 +90,7 @@ const SettingsPageContext = createContext<SettingsPageState>({
   animateEnter: true,
   loading: false,
   error: false,
+  narrowGutters: false,
   pageTitle: "",
   setPageTitle: () => {},
 });
@@ -113,7 +139,14 @@ function SettingsRoot({
   const [pageTitle, setPageTitle] = useState("");
   return (
     <SettingsPageContext.Provider
-      value={{ animateEnter, loading, error, pageTitle, setPageTitle }}
+      value={{
+        animateEnter,
+        loading,
+        error,
+        narrowGutters,
+        pageTitle,
+        setPageTitle,
+      }}
     >
       {/* Both gutters stay reserved, so the centered page does not shift when content grows a scrollbar. */}
       <div
@@ -199,6 +232,8 @@ export type SettingsHeaderProps = (
    */
   cancel?: boolean | string | (() => void);
   divider?: boolean;
+  /** Cap the header at a narrower container width, centered inside `Root`. On a `narrowGutters` root, applies only above 53rem so the header stays full-width when the body stacks. */
+  width?: Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
 };
 
 /**
@@ -222,11 +257,12 @@ function SettingsHeader({
   trail,
   cancel = false,
   divider,
+  width,
 }: SettingsHeaderProps) {
   const navigation = useNavigation();
   const strings = useOpalStrings();
   const [showShadow, setShowShadow] = useState(false);
-  const { setPageTitle } = useContext(SettingsPageContext);
+  const { narrowGutters, setPageTitle } = useContext(SettingsPageContext);
   const titleText = toPlainString(title);
   // Before paint, so an error state on mount already has the page name.
   useLayoutEffect(() => {
@@ -306,6 +342,12 @@ function SettingsHeader({
       ref={headerRef}
       className={cn(
         "w-full",
+        width && [
+          "mx-auto",
+          narrowGutters
+            ? narrowHeaderMaxWidthClasses[width]
+            : maxWidthClasses[width],
+        ],
         isSticky && "sticky top-0 z-settings-header bg-background-tint-01"
       )}
     >

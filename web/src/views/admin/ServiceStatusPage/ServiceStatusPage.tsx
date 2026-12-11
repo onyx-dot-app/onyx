@@ -61,6 +61,7 @@ export default function ServiceStatusPage() {
       error={error && !data ? t("page.loadFailed") : false}
     >
       <SettingsLayouts.Header
+        width={showPanel ? undefined : "sm"}
         icon={route.icon}
         title={adminRouteTitle(route)}
         description={t("page.description")}

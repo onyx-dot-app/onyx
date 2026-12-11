@@ -189,6 +189,7 @@ export default function IndexingStatusPage() {
   return (
     <SettingsLayouts.Root width="xl" narrowGutters loading={capsLoading}>
       <SettingsLayouts.Header
+        width={historyOpen ? undefined : "sm"}
         icon={route.icon}
         title={t("title")}
         divider
