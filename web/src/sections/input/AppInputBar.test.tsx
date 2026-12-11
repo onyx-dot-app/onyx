@@ -1165,7 +1165,7 @@ describe("`/` skill mentions", () => {
     {
       name: "opens on a `/` query typed before the chat skills load",
       integrations: [],
-      leaveInput: false,
+      leave: "none",
       opens: true,
     },
     {
@@ -1177,18 +1177,24 @@ describe("`/` skill mentions", () => {
           status: { state: "connected", reason: null },
         }),
       ],
-      leaveInput: false,
+      leave: "none",
       opens: true,
     },
     {
       name: "stays closed when the input lost the focus before the skills load",
       integrations: [],
-      leaveInput: true,
+      leave: "focus",
       opens: false,
     },
-  ])("$name", async ({ integrations, leaveInput, opens }) => {
+    {
+      name: "stays closed when the caret moved away and back before the skills load",
+      integrations: [],
+      leave: "caret",
+      opens: false,
+    },
+  ] as const)("$name", async ({ integrations, leave, opens }) => {
     mockChatSkills = null;
-    mockIntegrations = integrations;
+    mockIntegrations = [...integrations];
     const skills = deferred<Response>();
     const fetchSpy = jest
       .spyOn(global, "fetch")
@@ -1205,7 +1211,13 @@ describe("`/` skill mentions", () => {
       const user = setupUser();
       await user.type(screen.getByRole("textbox"), "use /co");
       expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
-      if (leaveInput) {
+      if (leave === "caret") {
+        clickAt(0);
+        // A browser reports each caret move before the next one.
+        fireEvent(document, new Event("selectionchange"));
+        clickAt("use /co".length);
+      }
+      if (leave === "focus") {
         // A browser keeps the editor's selection when a button takes the
         // focus; jsdom moves it, so put it back.
         const selection = window.getSelection();

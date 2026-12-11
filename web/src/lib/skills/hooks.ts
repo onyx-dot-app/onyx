@@ -235,13 +235,13 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
  * `currentTarget` is read for the text around the caret and the caret
  * position. Typing or deleting opens the picker or changes its query, and so
  * can entries that arrive later (see below); a paste or drop ends the
- * session. Any selection change that leaves the caret
- * elsewhere than the last input put it ends the session. When `entries`
- * change while open, the query is matched again, and a query that matches
- * nothing ends the session. When `entries` change without a session, the
- * last input is matched again until a picker opens or is dismissed, while
- * its input keeps the focus and the caret, so a trigger typed before the
- * entries load opens the picker. */
+ * session. When `entries` change while open, the query is matched again,
+ * and a query that matches nothing ends the session. When they change
+ * without a session, the last input is matched again until a picker opens
+ * or is dismissed, while its input keeps the focus and the caret stays where
+ * the input left it, so a trigger typed before the entries load opens the
+ * picker. Any selection change that leaves the caret elsewhere than the last
+ * input put it ends the session and that pending match. */
 export function useEntryPicker({
   trigger,
   entries,
@@ -393,16 +393,17 @@ export function useEntryPicker({
 
   // `selectionchange` follows every caret move, including the one an input
   // makes, so only a caret that left the place where the last input put it
-  // ends the session. Text controls fire it at the element, so listen in the
-  // capture phase.
+  // ends the session and the pending match. Text controls fire it at the
+  // element, so listen in the capture phase.
   useEffect(() => {
-    if (!session.open) return;
     function handleSelectionChange() {
+      if (!sessionRef.current.open && !pendingRef.current) return;
       const last = caretRef.current;
       const caret = last && readCaret(last.input);
       if (caret && caret.node === last?.node && caret.offset === last.offset)
         return;
-      commit(INITIAL_PICKER_SESSION);
+      pendingRef.current = false;
+      if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
     }
     document.addEventListener("selectionchange", handleSelectionChange, true);
     return () =>
@@ -411,7 +412,7 @@ export function useEntryPicker({
         handleSelectionChange,
         true
       );
-  }, [session.open, commit]);
+  }, [commit]);
 
   const handleSelect = useCallback(
     (entry: PickerEntry) => {
