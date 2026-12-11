@@ -1910,6 +1910,15 @@ CONTROL_PLANE_API_BASE_URL = os.environ.get(
     "CONTROL_PLANE_API_BASE_URL", "http://localhost:8082"
 )
 
+# Multi-tenant only. Codes that let a sign-up create a new workspace, comma
+# separated. A sign-up link carries one as `?signup_code=`. Empty keeps sign-up
+# open. Members and invited users of a workspace never need a code.
+CLOUD_SIGNUP_CODES = frozenset(
+    code.strip()
+    for code in os.environ.get("CLOUD_SIGNUP_CODES", "").split(",")
+    if code.strip()
+)
+
 OAUTH_SLACK_CLIENT_ID = os.environ.get("OAUTH_SLACK_CLIENT_ID", "")
 OAUTH_SLACK_CLIENT_SECRET = os.environ.get("OAUTH_SLACK_CLIENT_SECRET", "")
 OAUTH_CONFLUENCE_CLOUD_CLIENT_ID = os.environ.get(

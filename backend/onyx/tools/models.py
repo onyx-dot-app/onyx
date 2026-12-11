@@ -681,7 +681,8 @@ class ToolCallInfo(BaseModel):
     search_docs: list[SearchDoc] | None = None
     generated_images: list[GeneratedImage] | None = None
     generated_files: list[PythonExecutionFile] | None = None
-    generated_file_ids: list[str] | None = None
+    # The files that the call's MCP results saved in the chat.
+    tool_files: list[ToolResultFile] | None = None
     published_files: list[PublishedFile] | None = None
 
     @property

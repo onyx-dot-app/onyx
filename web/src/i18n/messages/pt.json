@@ -11170,11 +11170,15 @@
       "accessRestrictionIssue": {
         "description": "Restrições de acesso ou permissões da conta"
       },
+      "cloudSignupHeading": {
+        "title": "Novos espaços de trabalho precisam de um link de cadastro"
+      },
       "cloudSupportPrompt": {
         "text": "Se o problema continuar, entre em contato com a equipe do Onyx em <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Seu provedor de identidade negou o acesso.",
+        "cloudSignupCodeRequired": "Este endereço de e-mail não faz parte de nenhum espaço de trabalho do Onyx Cloud. Para criar um espaço de trabalho, abra o link de cadastro enviado pela equipe da Onyx. Para entrar no espaço de trabalho da sua equipe, peça ao seu administrador para convidá-lo.",
         "consentRequired": "Seu provedor de identidade exige consentimento antes de continuar.",
         "interactionRequired": "É necessária uma interação adicional com seu provedor de identidade.",
         "invalidScope": "As permissões solicitadas não estão disponíveis.",
@@ -11578,6 +11582,10 @@
       },
       "referralQuestion": {
         "label": "Como você ficou sabendo de nós?"
+      },
+      "signupCodeNotice": {
+        "description": "Para criar um espaço de trabalho, abra o link de cadastro enviado pela equipe da Onyx ou [fale com vendas]({salesUrl}). Para entrar no espaço de trabalho da sua equipe, cadastre-se com o endereço de e-mail que seu administrador convidou.",
+        "title": "Novos espaços de trabalho precisam de um link de cadastro"
       },
       "subtitle": {
         "text": "Comece a usar o {appName}"
@@ -12190,6 +12198,11 @@
           "title": "Erro de validação"
         }
       },
+      "navigation": {
+        "user": "Mensagem do usuário",
+        "assistant": "Resposta do assistente",
+        "actions": "Ir para as ações da mensagem"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Editar"
@@ -12222,9 +12235,21 @@
           "withAlt": "{alt} · Imagem indisponível"
         }
       },
+      "scrollableEquation": {
+        "label": "Equação com rolagem horizontal"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Tabela com rolagem horizontal"
+        },
         "copyButton": {
           "label": "Copiar tabela"
+        },
+        "expandButton": {
+          "label": "Ampliar tabela"
+        },
+        "expandedDialog": {
+          "title": "Tabela ampliada"
         }
       },
       "memoizedLink": {
@@ -13071,6 +13096,9 @@
         },
         "makePrivateErrorToast": {
           "message": "Falha ao tornar o chat privado"
+        },
+        "manualCopyToast": {
+          "message": "Chat compartilhado. Selecione o link e copie-o manualmente."
         },
         "nowPrivateToast": {
           "message": "O chat agora é privado"
@@ -15399,6 +15427,7 @@
         "placeholder": "Selecione uma largura"
       },
       "responseFont": {
+        "serif": "Com serifa (IBM Plex Serif)",
         "default": "Padrão",
         "match": "Igual à interface",
         "title": "Fonte das respostas",

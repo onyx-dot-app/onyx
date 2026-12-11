@@ -11170,11 +11170,15 @@
       "accessRestrictionIssue": {
         "description": "Restrictions d'accès ou autorisations du compte"
       },
+      "cloudSignupHeading": {
+        "title": "Les nouveaux espaces de travail nécessitent un lien d'inscription"
+      },
       "cloudSupportPrompt": {
         "text": "Si le problème persiste, contactez l'équipe Onyx à <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Votre fournisseur d'identité a refusé l'accès.",
+        "cloudSignupCodeRequired": "Cette adresse e-mail ne fait partie d'aucun espace de travail Onyx Cloud. Pour créer un espace de travail, ouvrez le lien d'inscription envoyé par l'équipe Onyx. Pour rejoindre l'espace de travail de votre équipe, demandez à votre administrateur de vous inviter.",
         "consentRequired": "Votre fournisseur d'identité exige un consentement avant de continuer.",
         "interactionRequired": "Une interaction supplémentaire avec votre fournisseur d'identité est requise.",
         "invalidScope": "Les autorisations demandées ne sont pas disponibles.",
@@ -11578,6 +11582,10 @@
       },
       "referralQuestion": {
         "label": "Comment avez-vous entendu parler de nous ?"
+      },
+      "signupCodeNotice": {
+        "description": "Pour créer un espace de travail, ouvrez le lien d'inscription envoyé par l'équipe Onyx ou [parlez aux ventes]({salesUrl}). Pour rejoindre l'espace de travail de votre équipe, inscrivez-vous avec l'adresse e-mail que votre administrateur a invitée.",
+        "title": "Les nouveaux espaces de travail nécessitent un lien d'inscription"
       },
       "subtitle": {
         "text": "Commencez avec {appName}"
@@ -12190,6 +12198,11 @@
           "title": "Erreur de validation"
         }
       },
+      "navigation": {
+        "user": "Message de l’utilisateur",
+        "assistant": "Réponse de l’assistant",
+        "actions": "Accéder aux actions du message"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Modifier"
@@ -12222,9 +12235,21 @@
           "withAlt": "{alt} · Image indisponible"
         }
       },
+      "scrollableEquation": {
+        "label": "Équation à défilement horizontal"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Tableau à défilement horizontal"
+        },
         "copyButton": {
           "label": "Copier le tableau"
+        },
+        "expandButton": {
+          "label": "Agrandir le tableau"
+        },
+        "expandedDialog": {
+          "title": "Tableau agrandi"
         }
       },
       "memoizedLink": {
@@ -13071,6 +13096,9 @@
         },
         "makePrivateErrorToast": {
           "message": "Impossible de rendre la discussion privée"
+        },
+        "manualCopyToast": {
+          "message": "Discussion partagée. Sélectionnez le lien et copiez-le manuellement."
         },
         "nowPrivateToast": {
           "message": "La discussion est maintenant privée"
@@ -15399,6 +15427,7 @@
         "placeholder": "Sélectionnez une largeur"
       },
       "responseFont": {
+        "serif": "Avec empattements (IBM Plex Serif)",
         "default": "Par défaut",
         "match": "Identique à l'interface",
         "title": "Police des réponses",

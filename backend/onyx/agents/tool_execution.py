@@ -70,6 +70,19 @@ STOPPED_CALL_MESSAGE = (
 )
 
 
+def too_many_calls_result(count: int) -> ToolResult:
+    """The result of each call of a step that sent more calls than
+    `MAX_TOOL_CALLS_PER_STEP`."""
+    return ToolResult(
+        content=(
+            f"This step sent {count} tool calls. The limit is "
+            f"{MAX_TOOL_CALLS_PER_STEP} tool calls in one step, so none of them "
+            f"ran. Send at most {MAX_TOOL_CALLS_PER_STEP} tool calls in a step."
+        ),
+        is_error=True,
+    )
+
+
 def cannot_ask_result(tool_name: str) -> ToolResult:
     """The result of a call that needs the user's approval in a run that
     cannot ask for it."""
@@ -112,12 +125,10 @@ class ToolBatch:
             message for message in recorded if isinstance(message, ToolResultMessage)
         )
         self.calls = self.message.tool_calls
-        if len(self.calls) > MAX_TOOL_CALLS_PER_STEP or len(
-            {call.id for call in self.calls}
-        ) != len(self.calls):
-            raise ValueError(
-                f"A step requires unique tool call IDs and at most {MAX_TOOL_CALLS_PER_STEP} calls"
-            )
+        # Results, records and events use the call ID as their key, so calls
+        # that share an ID cannot get a result each.
+        if len({call.id for call in self.calls}) != len(self.calls):
+            raise ValueError("A step requires unique tool call IDs")
         self.tools = {tool.name: tool for tool in tools}
         self.call_indices = {call.id: index for index, call in enumerate(self.calls)}
         self.futures: dict[str, Future[ToolOutcome]] = {}
@@ -226,9 +237,25 @@ class ToolBatch:
             if not isinstance(result, ToolResult):
                 self.run.record_pending_tool(call, result)
 
+    def _refuse_calls_over_limit(self) -> None:
+        """Record an error result for each call of a step that is over the
+        limit. The number of calls decides it, so a restored step refuses the
+        calls that the live step refused."""
+        if len(self.calls) <= MAX_TOOL_CALLS_PER_STEP:
+            return
+        completed_call_ids = self._completed_call_ids()
+        result = too_many_calls_result(len(self.calls))
+        for call in self.calls:
+            if call.id in completed_call_ids:
+                continue
+            tool = self.tools.get(call.name)
+            self.run.start_tool_calls([call], tool.display_name if tool else None)
+            self.run.record_tool_results(result, [call])
+
     def execute(self) -> bool:
         try:
             with self.run.cancellation_signal.on_cancel(self.run.work.notify_activity):
+                self._refuse_calls_over_limit()
                 while True:
                     self.run.cancellation_signal.check()
                     self.run.begin_work_cycle()

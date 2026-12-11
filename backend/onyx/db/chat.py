@@ -1045,7 +1045,12 @@ def add_chats_to_session_from_slack_thread(
             chat_session_id=new_chat_session_id,
             parent_message=new_root_message,
             message=chat_message.message,
-            files=chat_message.files,
+            # The copy has no tool calls, and each chat's delete deletes the
+            # tool files that it lists, so the copy lists none.
+            files=[
+                file for file in chat_message.files or [] if not file.get("tool_output")
+            ]
+            or None,
             error=chat_message.error,
             token_count=chat_message.token_count,
             message_type=chat_message.message_type,

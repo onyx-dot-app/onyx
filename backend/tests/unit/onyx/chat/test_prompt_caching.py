@@ -109,7 +109,6 @@ def test_citation_results_do_not_change_prompt_prefix(
             results=results,
             previous_results=results,
             is_last_step=False,
-            tool_family=ToolFamily.OPENAI,
         )
         for results in ([], [result])
     ]
@@ -204,12 +203,16 @@ def test_followup_preserves_complete_prefix_with_project_text_and_images() -> No
     "model_name, family",
     [("claude-haiku-4-5", ToolFamily.CLAUDE), ("gpt-6-luna", ToolFamily.OPENAI)],
 )
-def test_memory_section_is_a_user_message_for_claude_only(
+def test_memory_section_stays_out_of_the_users_turn(
     model_name: str, family: ToolFamily, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Claude models get the user details and MEMORY.md in a user message
-    after the system prompt, as Claude Code gives MEMORY.md; other models get
-    them in the system prompt. Either way they are in the cacheable prefix."""
+    """The user details and MEMORY.md are a system message for every model.
+    Anthropic joins consecutive user messages into one turn, so a memory user
+    message joined the user's first question and Claude read the question as
+    a line of the memory. The memory stays in the cacheable prefix, and the
+    head breakpoint still caches the base prompt across users."""
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
     from onyx.context.models import UserInfo, UserMemoryContext
     from onyx.llm.interfaces import LLMConfig
     from onyx.llm.model_request import SystemMessage as ProviderSystemMessage
@@ -246,12 +249,9 @@ def test_memory_section_is_a_user_message_for_claude_only(
         results=[],
         previous_results=[],
         is_last_step=False,
-        tool_family=config.tool_family,
     )
     user_info = prompt.user_info_prompt
-    assert user_info is not None and "- Keeps bees" in user_info.text
-    claude = family is ToolFamily.CLAUDE
-    assert isinstance(user_info, UserMessage if claude else SystemMessage)
+    assert isinstance(user_info, SystemMessage) and "- Keeps bees" in user_info.text
 
     prepared = prepare_prompt(
         [UserMessage(content="Question")],
@@ -276,23 +276,26 @@ def test_memory_section_is_a_user_message_for_claude_only(
     messages, _stats = prepare_request_messages(
         GenerationRequest(messages=prepared), config
     )
-    if claude:
-        # The skills catalog and agent role stay system messages; LiteLLM
-        # moves them into Anthropic's system block. The head breakpoint
-        # caches the base prompt across users.
-        assert [type(message) for message in messages] == [
-            ProviderSystemMessage,
-            ProviderUserMessage,
-            ProviderSystemMessage,
-            ProviderSystemMessage,
-            ProviderUserMessage,
-        ]
-        assert "- Keeps bees" not in str(messages[0].content)
-        assert "- Keeps bees" in str(messages[1].content)
-        assert messages[0].cache_control == {"type": "ephemeral"}
-    else:
+    if family is ToolFamily.OPENAI:
         assert [type(message) for message in messages] == [
             ProviderSystemMessage,
             ProviderUserMessage,
         ]
         assert "- Keeps bees" in str(messages[0].content)
+        return
+
+    assert "- Keeps bees" not in str(messages[0].content)
+    assert messages[0].cache_control == {"type": "ephemeral"}
+    request = AnthropicConfig().transform_request(
+        model=model_name,
+        messages=[
+            message.model_dump(mode="json", exclude_none=True) for message in messages
+        ],
+        optional_params={"max_tokens": 1},
+        litellm_params={},
+        headers={},
+    )
+    turns = request["messages"]
+    assert [turn["role"] for turn in turns] == ["user"]
+    assert [block["text"] for block in turns[0]["content"]] == ["Question"]
+    assert any("- Keeps bees" in block["text"] for block in request["system"])

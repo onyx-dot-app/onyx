@@ -40,3 +40,15 @@ def _auth_type() -> AuthConfigResponse:
 def test_auth_type_reports_playground(is_playground: bool) -> None:
     with patch.object(get_state, "IS_PLAYGROUND", is_playground):
         assert _auth_type().is_playground is is_playground
+
+
+@pytest.mark.parametrize(
+    ("codes", "required"),
+    [(frozenset(), False), (frozenset({"spring-launch"}), True)],
+    ids=["no codes set", "codes set"],
+)
+def test_auth_type_reports_a_required_signup_code(
+    codes: frozenset[str], required: bool
+) -> None:
+    with patch.object(get_state, "CLOUD_SIGNUP_CODES", codes):
+        assert _auth_type().signup_code_required is required

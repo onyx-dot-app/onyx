@@ -3,6 +3,7 @@ import {
   sessionEndReasonFromErrorCode,
   shouldAutoStartSso,
   showsPlaygroundCard,
+  showsSignupCodeNotice,
 } from "@/lib/auth/utils";
 import {
   type AuthTypeMetadata,
@@ -38,6 +39,7 @@ function ssoOnlyMetadata(
     passwordAuthEnabled: false,
     magicLinkEnabled: false,
     isPlayground: false,
+    signupCodeRequired: false,
     ssoProviders: [provider("okta")],
     ...overrides,
   };
@@ -140,5 +142,42 @@ describe("showsPlaygroundCard", () => {
       )
     ).toBe(false);
     expect(showsPlaygroundCard(null)).toBe(false);
+  });
+});
+
+describe("showsSignupCodeNotice", () => {
+  const gated = ssoOnlyMetadata({
+    multiTenant: true,
+    signupCodeRequired: true,
+  });
+  const noLink = { hasSignupCode: false, invitedEmail: null };
+
+  test("shows on Cloud when a code is required and the page has none", () => {
+    expect(showsSignupCodeNotice(gated, noLink)).toBe(true);
+  });
+
+  test("stays off for a sign-up link and for an invitation link", () => {
+    expect(
+      showsSignupCodeNotice(gated, { ...noLink, hasSignupCode: true })
+    ).toBe(false);
+    expect(
+      showsSignupCodeNotice(gated, {
+        ...noLink,
+        invitedEmail: "invited@example.com",
+      })
+    ).toBe(false);
+  });
+
+  test("stays off when sign-up is open, when self-hosted, or without metadata", () => {
+    expect(
+      showsSignupCodeNotice(ssoOnlyMetadata({ multiTenant: true }), noLink)
+    ).toBe(false);
+    expect(
+      showsSignupCodeNotice(
+        ssoOnlyMetadata({ multiTenant: false, signupCodeRequired: true }),
+        noLink
+      )
+    ).toBe(false);
+    expect(showsSignupCodeNotice(null, noLink)).toBe(false);
   });
 });

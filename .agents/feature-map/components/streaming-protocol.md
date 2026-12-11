@@ -211,8 +211,11 @@ under a new stream ID, that clients follow from cursor 0: it replays the saved
 response, then the decisions and the rest live
 ([[mcp-and-custom-tools#chat-approval-durable-wait]]). A `replay_end` packet
 (`ReplayEnd`, top-level placement) ends the replayed prefix, also when the
-resume fails before its run starts
-(`chat/presentation.py:ResponsePresenter.replay`). The replay sends every saved
+resume fails before its run starts or is cancelled (`ChatTurnExecution._publish`
+sends it and the replay before it after a Stop, as it sends resolutions)
+(`chat/presentation.py:ResponsePresenter.replay`). A background agent's stream
+writes its saved output to the buffer before it saves the stream pointer that
+readers find it by (`chat/agent_stream.py:BackgroundRunStream`). The replay sends every saved
 resolution, so a decision that the run then applies sends its resolution again
 live; clients read resolutions by `approval_id`. The replay also shows the
 requests of the background agents that the response started, with their
@@ -558,7 +561,15 @@ its background task end ([[#pure-asgi-middleware]]).
     not packets. A client may keep a `StreamCursor.next_cursor` only together
     with every packet before it, and must send the matching `stream_id`, or it
     replays a cursor from another response. The first read fixes the restore
-    boundary; `replay_complete` marks the end of the backlog. Lines that the
+    boundary; `replay_complete` marks the end of the backlog. On a stream that
+    continues a suspended response (`ProcessingStream.resumed`) it also waits
+    for the end of the replay: `ChatDelivery` ends a chunk at `ReplayEnd` and
+    `StreamBufferWriter.end_replay` records that chunk count in the buffer
+    meta, and `server/query_and_chat/chat_backend.py:_tail_stream_buffer` reads no further than it
+    until it is sent. The resume writes its replay after the stream is named,
+    so without this wait a reader that attaches first would restore an empty
+    backlog and show the saved output again as live output. A buffer that ends
+    before the replay end completes the replay at its end. Lines that the
     writer has not flushed cannot be read.
 12. `stream-end-is-not-idle` **The end of a stream does not mean the session
     is idle.** The body stays open after `OverallStop` until each response's

@@ -2,7 +2,6 @@ import React, {
   createContext,
   useContext,
   useCallback,
-  useEffect,
   useRef,
   useMemo,
   useState,
@@ -14,9 +13,9 @@ import ReactMarkdown, {
 } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
+import { ANSWER_REHYPE_PLUGINS } from "@/lib/answerText/rehypePlugins";
 import "katex/dist/katex.min.css";
-import "@/lib/timeline/chat/message/custom-code-styles.css";
+import "@/lib/answerText/styles.css";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import {
   MemoizedAnchor,
@@ -27,9 +26,9 @@ import {
   escapeIncompleteBlockMath,
   escapeIncompleteInlineMath,
 } from "@/lib/timeline/chat/message/codeUtils";
+import { stripPartialCitations } from "@/lib/answerText/utils";
 import { AnswerCodeBlock, InlineCode } from "@/lib/answerText/codeBlocks";
 import { transformLinkUri } from "@/lib/utils";
-import { rehypeDirection } from "@/lib/rehypeDirection";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { Text } from "@opal/components";
 import type { TextColor, TextFont } from "@opal/components";
@@ -42,102 +41,13 @@ import {
   type GalleryState,
 } from "@/app/app/components/files/images/gallery";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
-import { CopyButton } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { useTranslations } from "next-intl";
+import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
 import {
-  TableCopyContent,
-  createCitationResolver,
-  tableToCopyContent,
-} from "@/lib/timeline/chat/message/tableCopyUtils";
+  DISPLAY_MATH_COMPONENT,
+  MarkdownTable,
+} from "@/lib/answerText/scrollableMarkdown";
 
-/** Table wrapper that detects horizontal overflow and shows a fade + scrollbar. */
-interface ScrollableTableProps extends React.TableHTMLAttributes<HTMLTableElement> {
-  children: React.ReactNode;
-  /** When set, shows a hover/focus copy button for this table. */
-  getCopyContent?: () => TableCopyContent;
-}
-
-export function ScrollableTable({
-  className,
-  children,
-  dir,
-  getCopyContent,
-  ...props
-}: ScrollableTableProps) {
-  const t = useTranslations("chat.messages");
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<HTMLTableElement>(null);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    const wrap = wrapRef.current;
-    const table = tableRef.current;
-    if (!el || !wrap) return;
-
-    const check = () => {
-      const overflows = el.scrollWidth > el.clientWidth;
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      const fromStart =
-        getComputedStyle(el).direction === "rtl"
-          ? -el.scrollLeft
-          : el.scrollLeft;
-      const atEnd = fromStart >= maxScroll - 2;
-      wrap.dataset.overflows = overflows && !atEnd ? "true" : "false";
-    };
-
-    check();
-    el.addEventListener("scroll", check, { passive: true });
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    if (table) ro.observe(table);
-
-    return () => {
-      el.removeEventListener("scroll", check);
-      ro.disconnect();
-    };
-  }, []);
-
-  return (
-    // The stamped table dir lifts onto the scroller so scrollLeft semantics
-    // and the initial scroll edge follow the table's own direction.
-    <div ref={wrapRef} dir={dir} className="markdown-table-card">
-      <Hoverable.Root group="markdownTable">
-        <div ref={scrollRef} className="markdown-table-breakout">
-          <table ref={tableRef} className={cn(className, "my-0!")} {...props}>
-            {children}
-          </table>
-        </div>
-        {getCopyContent && (
-          <div className="markdown-table-copy">
-            <Hoverable.Item group="markdownTable" variant="appear-on-hover">
-              <div className="markdown-table-copy-surface">
-                <CopyButton
-                  size="sm"
-                  getCopyText={() => getCopyContent().tsv}
-                  getHtmlContent={() => getCopyContent().html}
-                  tooltip={t("markdownTable.copyButton.label")}
-                  aria-label={t("markdownTable.copyButton.label")}
-                  data-testid="markdown-table-copy-button"
-                />
-              </div>
-            </Hoverable.Item>
-          </div>
-        )}
-      </Hoverable.Root>
-    </div>
-  );
-}
-
-/**
- * Processes content for markdown rendering by handling code blocks and LaTeX
- */
-/**
- * Strips a citation link still arriving at the end of streaming content.
- * During typewriter animation, [[N]](url) is revealed character by character,
- * and ReactMarkdown can't parse an incomplete link: it would show as raw text.
- */
 const LinkedMarkdownImage = createContext(false);
 
 export function MarkdownLinkContent({ children }: React.PropsWithChildren) {
@@ -180,7 +90,6 @@ function MarkdownImageContent({ src, alt, title }: MarkdownImageProps) {
       src={src}
       alt={alt ?? ""}
       title={title}
-      loading="lazy"
       onError={() => setFailed(true)}
       className="h-auto max-h-[30rem] w-auto max-w-full rounded-lg object-contain"
     />
@@ -219,9 +128,6 @@ function MarkdownImageContent({ src, alt, title }: MarkdownImageProps) {
     </>
   );
 }
-
-export const stripPartialCitations = (content: string): string =>
-  content.replace(/\[\[\d+\]\]\([^)]*$/, "").replace(/\[\[(?:\d+\]?\]?)?$/, "");
 
 export const processContent = (content: string): string => {
   content = stripPartialCitations(content);
@@ -297,6 +203,7 @@ export const useMarkdownComponents = (
   const markdownComponents = useMemo<Components>(
     () => ({
       a: anchorCallback,
+      ...DISPLAY_MATH_COMPONENT,
       img: MarkdownImage,
       p: paragraphCallback,
       pre: AnswerCodeBlock,
@@ -325,25 +232,15 @@ export const useMarkdownComponents = (
           </li>
         );
       },
-      table: ({ node, className, children, ...props }) => {
-        return (
-          <ScrollableTable
-            className={className}
-            getCopyContent={
-              node
-                ? () =>
-                    tableToCopyContent(
-                      node,
-                      createCitationResolver(state?.docs, state?.citations)
-                    )
-                : undefined
-            }
-            {...props}
-          >
-            {children}
-          </ScrollableTable>
-        );
-      },
+      table: (props) => (
+        <MarkdownTable
+          {...props}
+          resolveCitation={createCitationResolver(
+            state?.docs,
+            state?.citations
+          )}
+        />
+      ),
     }),
     [anchorCallback, paragraphCallback, state?.docs, state?.citations]
   );
@@ -363,7 +260,7 @@ export const renderMarkdown = (
     <div dir="auto">
       <ReactMarkdown
         className={cn(
-          "response-text prose dark:prose-invert font-main-content-body max-w-full",
+          "response-text prose prose-onyx font-main-content-body max-w-full",
           textSize
         )}
         components={markdownComponents}
@@ -371,7 +268,7 @@ export const renderMarkdown = (
           remarkGfm,
           [remarkMath, { singleDollarTextMath: true }],
         ]}
-        rehypePlugins={[rehypeKatex, rehypeDirection]}
+        rehypePlugins={ANSWER_REHYPE_PLUGINS}
         urlTransform={transformLinkUri}
       >
         {content}

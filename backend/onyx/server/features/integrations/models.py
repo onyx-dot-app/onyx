@@ -417,5 +417,11 @@ class IntegrationOAuthStartResponse(BaseModel):
 
 
 class IntegrationOAuthCallbackRequest(BaseModel):
-    code: str
+    """The query parameters of the authorization response, as received."""
+
     state: str
+    code: str | None = None
+    # RFC 9207 issuer identification, also sent with error responses.
+    iss: str | None = None
+    error: str | None = None
+    error_description: str | None = None

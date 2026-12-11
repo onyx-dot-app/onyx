@@ -104,6 +104,7 @@ from onyx.llm.cancellation import (
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
     litellm_exception_to_safe_error,
@@ -124,6 +125,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
     apply_generation_event,
+    without_fallback_images,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
 from onyx.utils.logger import setup_logger
@@ -590,6 +592,9 @@ class Run:
         # clock of the provider's cache entry. Read after the run ends.
         self.last_request: GenerationRequest | None = None
         self.last_request_started_at: float | None = None
+        # Set when the provider rejected image input; later requests of the
+        # run send the fallback text of each image that has one.
+        self.images_rejected = False
         # Tool call IDs of the conversation and this run; built on the first step.
         self._tool_call_ids: set[str] | None = None
         self.cancellation_signal = cancellation_signal
@@ -2049,11 +2054,12 @@ def _advance_step(
             "Agent run %s step %d: generation started", run._state.run_id, step.index
         )
         generation_started = time.monotonic()
-        run.last_request = request
+        sent = _request_to_send(run, request)
+        run.last_request = sent
         run.last_request_started_at = time.time()
         completed = False
         try:
-            with closing(llm.stream(request, generation_context)) as events:
+            with closing(llm.stream(sent, generation_context)) as events:
                 for event in events:
                     cancellation_signal.check()
                     # Socket timeouts bound blocked reads; check the total budget between events.
@@ -2100,6 +2106,8 @@ def _advance_step(
 
     try:
         generate()
+    except LLMImageInputError as error:
+        _retry_with_images_as_text(run, llm, request, recorded_step, error, generate)
     except LLMContextLimitError:
         partial = recorded_step.message
         if partial.content:
@@ -2138,6 +2146,51 @@ def _advance_step(
         run._progress.action = RunAction.TOOLS
         run._state.revision += 1
     return True
+
+
+def _request_to_send(run: Run, request: GenerationRequest) -> GenerationRequest:
+    """The request, with the fallback text of each image once the provider
+    rejected image input in this run."""
+    if not run.images_rejected:
+        return request
+    messages = without_fallback_images(request.messages)
+    return (
+        request
+        if messages is None
+        else request.model_copy(update={"messages": messages})
+    )
+
+
+def _retry_with_images_as_text(
+    run: Run,
+    llm: LLM,
+    request: GenerationRequest,
+    step: StepRecord,
+    error: LLMImageInputError,
+    generate: Callable[[], None],
+) -> None:
+    """Generate again after the provider rejected image input for a model that
+    Onyx thinks takes images. The rest of the run then sends the fallback text
+    of each image that has one. Raises `error` after output streamed, when no
+    image has a fallback text, and on a second rejection in the run."""
+    if (
+        run.images_rejected
+        or step.message.content
+        or without_fallback_images(request.messages) is None
+    ):
+        raise error
+    logger.warning(
+        "The provider rejected image input; sending tool images as text "
+        "markers for the rest of the run: provider=%s model=%s",
+        llm.config.model_provider,
+        llm.config.model_name,
+    )
+    run.images_rejected = True
+    with run.execution_lock:
+        step.message = AssistantMessage(
+            id=step.message.id, metadata=step.message.metadata
+        )
+    generate()
 
 
 def _compact_context(
