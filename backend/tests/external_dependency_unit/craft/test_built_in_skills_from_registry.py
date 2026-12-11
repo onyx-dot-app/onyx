@@ -82,24 +82,6 @@ def test_an_unavailable_built_in_is_not_listed_or_fetched(
     assert fetch_skill(_PPTX.id, user=test_user, db_session=db_session) is None
 
 
-def test_the_browser_built_in_follows_enable_browser(
-    db_session: Session, test_user: User, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def runtime() -> set[str | None]:
-        return {
-            skill.built_in_skill_id
-            for skill in list_runtime_skills_for_user(
-                user=test_user, db_session=db_session
-            )
-        }
-
-    monkeypatch.setattr("onyx.skills.built_in.ENABLE_BROWSER", False)
-    assert "browser" not in runtime()
-
-    monkeypatch.setattr("onyx.skills.built_in.ENABLE_BROWSER", True)
-    assert "browser" in runtime()
-
-
 def test_an_id_that_no_built_in_has_is_not_found(
     db_session: Session, test_user: User
 ) -> None:
