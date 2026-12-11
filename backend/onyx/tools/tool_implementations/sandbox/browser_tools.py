@@ -12,6 +12,7 @@ packet of a `browser_open` call, so that name must stay.
 """
 
 import abc
+import base64
 import json
 
 from pydantic import JsonValue
@@ -121,12 +122,27 @@ class SandboxBrowser(BrowserBackend):
     ) -> dict[str, JsonValue]:
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
-            return self._turn.sandbox.browser_call(
-                ref,
-                method,
-                _with_session_paths(ref, params),
-                timeout_seconds=timeout_seconds,
+            screenshot_path = params.get("screenshotPath")
+            params = _with_session_paths(ref, params)
+            if isinstance(screenshot_path, str):
+                # Checked before the snapshot, which replaces the tab's refs.
+                screenshot_path = _session_path(ref, screenshot_path)
+                # The browser user may not write in the chat's folder.
+                del params["screenshotPath"]
+                params["screenshot"] = True
+            result = self._turn.sandbox.browser_call(
+                ref, method, params, timeout_seconds=timeout_seconds
             )
+            if not isinstance(screenshot_path, str):
+                return result
+            png = result.pop("screenshot", None)
+            if not isinstance(png, str):
+                raise HarnessSandboxError(
+                    "The browser returned no screenshot: this sandbox runs an "
+                    "older image. The snapshot text is still valid."
+                )
+            self._turn.sandbox.write_file(ref, screenshot_path, base64.b64decode(png))
+            return result
 
 
 def _session_path(ref: HarnessSandboxRef, path: str) -> str:
@@ -145,9 +161,6 @@ def _with_session_paths(
     paths = params.get("paths")
     if isinstance(paths, list):
         update["paths"] = [_session_path(ref, str(path)) for path in paths]
-    screenshot_path = params.get("screenshotPath")
-    if isinstance(screenshot_path, str):
-        update["screenshotPath"] = _session_path(ref, screenshot_path)
     return {**params, **update}
 
 

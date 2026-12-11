@@ -38,6 +38,7 @@ from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_ROOT,
     RenderBudgetSpentError,
     SandboxPathError,
+    session_tool_results,
 )
 from onyx.server.features.sandbox.models import (
     HarnessSandboxKey,
@@ -228,6 +229,20 @@ def test_a_file_under_the_onyx_directory_renders_without_a_session(
     assert soffice.argv[-1] == path
     assert all(command.session_id == "" for command in render.commands)
     render.session_vm.assert_not_called()
+
+
+def test_a_tool_result_renders_as_the_chat_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    render = _Render(monkeypatch)
+    path = f"{session_tool_results(render.ref.session_id)}/report.pdf"
+
+    assert render.render(path) is not None
+
+    assert render.commands[-1].argv[-2] == path
+    assert all(
+        command.session_id == str(render.ref.session_id) for command in render.commands
+    )
 
 
 def test_a_first_page_that_fails_keeps_the_pdf(
