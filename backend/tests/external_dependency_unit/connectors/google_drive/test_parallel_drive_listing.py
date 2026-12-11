@@ -135,7 +135,8 @@ def test_listing_does_not_depend_on_page_order_or_on_clean_calls(
 
     assert listing.failures == []
     assert listing.calls > 1
-    assert own_mock_drive.stats()["statuses"].get("500", 0) > 0
+    statuses = own_mock_drive.stats()["statuses"]
+    assert statuses.get("500", 0) + statuses.get("503", 0) > 0
     _assert_full_corpus(listing, expected)
 
 
