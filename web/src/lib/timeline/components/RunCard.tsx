@@ -86,6 +86,14 @@ function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 }
 
+/** The share of the hidden part that the list scrolls each frame while a
+ *  step that opens eases into view. */
+const EASE_SHARE = 0.18;
+/** The softer share for a step that closes, so the list settles back slowly. */
+const CLOSE_EASE_SHARE = 0.1;
+/** The ease stops after this long, in case the step never comes into view. */
+const EASE_MAX_MS = 1500;
+
 /** How far the list must scroll to bring `row` into view: the part hidden
  *  below, or less, so a row taller than the list keeps its top at the top. */
 function revealDelta(list: HTMLElement, row: HTMLElement): number {
@@ -99,9 +107,11 @@ function revealDelta(list: HTMLElement, row: HTMLElement): number {
  * user is at the end, the list stays at the end. Otherwise it keeps the step
  * the user last opened in view. A scroll up stops both.
  *
- * A step that opens glides into view once, after its fold reaches its full
- * height (`FOLD_OPEN_MS`), as the chat reveals an opened row. Following the
- * fold frame by frame moved the step up while it grew.
+ * A step that opens eases into view while its fold opens: each frame the
+ * list scrolls a share of what is still hidden, so it moves in one smooth
+ * motion with the growing step and settles once the step is in view
+ * (`easeIntoView`). Snapping to the hidden part each frame, or scrolling
+ * once after the fold, jumped.
  */
 function useStepListScroll(isRunning: boolean) {
   const [list, setList] = useState<HTMLDivElement | null>(null);
@@ -112,11 +122,15 @@ function useStepListScroll(isRunning: boolean) {
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
   const revealIdRef = useRef<string | null>(null);
-  // The timer of the glide that waits for a step's fold to open.
-  const pendingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The ease of a step that opens: a frame, or, under reduced motion, the
+  // timer that waits for its fold.
+  const frameRef = useRef<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelPending = useCallback(() => {
-    if (pendingRef.current !== null) clearTimeout(pendingRef.current);
-    pendingRef.current = null;
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    frameRef.current = null;
+    timerRef.current = null;
   }, []);
   useEffect(() => cancelPending, [cancelPending]);
 
@@ -133,8 +147,8 @@ function useStepListScroll(isRunning: boolean) {
         lastTopRef.current = list.scrollTop;
         return;
       }
-      // A step that is opening glides into view once its fold has opened.
-      if (pendingRef.current !== null) return;
+      // A step that is opening eases into view on its own.
+      if (frameRef.current !== null || timerRef.current !== null) return;
       const row =
         revealIdRef.current === null
           ? null
@@ -165,34 +179,79 @@ function useStepListScroll(isRunning: boolean) {
     lastTopRef.current = list.scrollTop;
   }, [list]);
 
+  // A step that closes with its header above the list's top eases back so
+  // its header is at the top, while its fold closes, instead of the browser
+  // dragging the content as the list gets shorter.
+  const easeHeaderIntoView = useCallback((list: HTMLElement, id: string) => {
+    const start = performance.now();
+    const ease = (now: number) => {
+      frameRef.current = null;
+      const row = findRunStepRow(list, id);
+      if (!row || now - start > EASE_MAX_MS) return;
+      const above =
+        list.getBoundingClientRect().top - row.getBoundingClientRect().top;
+      if (above > 0.5) {
+        list.scrollTop -= Math.min(
+          above,
+          Math.max(1, above * CLOSE_EASE_SHARE)
+        );
+        lastTopRef.current = list.scrollTop;
+      } else if (now - start > FOLD_OPEN_MS) {
+        return;
+      }
+      frameRef.current = requestAnimationFrame(ease);
+    };
+    frameRef.current = requestAnimationFrame(ease);
+  }, []);
+
   // Opening a step stops the follow until the user scrolls back to the end.
   // Closing one at the end follows again: no scroll happens to say so.
   const reveal = useCallback(
-    (id: string | null) => {
+    (id: string, open: boolean) => {
       cancelPending();
-      revealIdRef.current = id;
-      if (id === null) {
+      if (!open) {
+        revealIdRef.current = null;
         if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
+        if (list && !prefersReducedMotion()) easeHeaderIntoView(list, id);
         return;
       }
+      revealIdRef.current = id;
       atEndRef.current = false;
-      const reduced = prefersReducedMotion();
-      pendingRef.current = setTimeout(
-        () => {
-          pendingRef.current = null;
-          const row = list ? findRunStepRow(list, id) : null;
-          if (!list || !row) return;
-          const delta = revealDelta(list, row);
-          if (delta > 0)
-            list.scrollBy({
-              top: delta,
-              behavior: reduced ? "auto" : "smooth",
-            });
-        },
-        reduced ? 0 : FOLD_OPEN_MS
-      );
+      if (!list) return;
+      if (prefersReducedMotion()) {
+        // One move, once the fold has opened at once.
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          const row = findRunStepRow(list, id);
+          const delta = row ? revealDelta(list, row) : 0;
+          if (delta > 0) {
+            list.scrollTop += delta;
+            lastTopRef.current = list.scrollTop;
+          }
+        }, 0);
+        return;
+      }
+      const start = performance.now();
+      const easeIntoView = (now: number) => {
+        frameRef.current = null;
+        // A scroll up, or another step, stops the ease.
+        if (revealIdRef.current !== id) return;
+        const row = findRunStepRow(list, id);
+        if (!row || now - start > EASE_MAX_MS) return;
+        const delta = revealDelta(list, row);
+        if (delta > 0.5) {
+          // At least a pixel, so the browser's rounding does not stall it.
+          list.scrollTop += Math.min(delta, Math.max(1, delta * EASE_SHARE));
+          lastTopRef.current = list.scrollTop;
+        } else if (now - start > FOLD_OPEN_MS) {
+          // In view, and the fold has opened.
+          return;
+        }
+        frameRef.current = requestAnimationFrame(easeIntoView);
+      };
+      frameRef.current = requestAnimationFrame(easeIntoView);
     },
-    [list, cancelPending]
+    [list, cancelPending, easeHeaderIntoView]
   );
 
   return { listRef: setList, onScroll, reveal };
@@ -245,7 +304,7 @@ export function RunCard<S extends RunCardStep>({
       contained: true,
       setOpen: (id, open) => {
         // The list keeps an opened step in view, and the chat the card.
-        reveal(open ? id : null);
+        reveal(id, open);
         onToggle(open);
         setOpen(id, open);
       },
@@ -256,7 +315,7 @@ export function RunCard<S extends RunCardStep>({
   // in view.
   const [initialOpenId] = useState(() => Array.from(openIds).at(-1));
   useEffect(() => {
-    if (initialOpenId !== undefined) reveal(initialOpenId);
+    if (initialOpenId !== undefined) reveal(initialOpenId, true);
   }, [initialOpenId, reveal]);
   // A card the user folded or opened keeps their choice.
   const userToggled = useRef(startOpen);
