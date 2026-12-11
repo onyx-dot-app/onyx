@@ -457,8 +457,10 @@ test("a built-in plugin's row has no Share and cannot be selected or uninstalled
   expect(
     screen.queryByRole("menuitem", { name: "Share" })
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("menuitem", { name: "Uninstall" })).toHaveAttribute(
-    "aria-disabled",
-    "true"
-  );
+  expect(
+    screen.queryByRole("menuitem", { name: "Uninstall" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("menuitem", { name: "View details" })
+  ).toBeInTheDocument();
 });

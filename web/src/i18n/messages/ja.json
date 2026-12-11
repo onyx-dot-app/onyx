@@ -16737,7 +16737,7 @@
       }
     },
     "adminTable": {
-      "label": "カスタムスキル",
+      "label": "スキル",
       "columns": {
         "name": "名前",
         "source": "ソース",
@@ -16753,6 +16753,7 @@
       "delete": "削除",
       "select": "{name} を選択",
       "selectReason": {
+        "builtIn": "Onyx が提供しているため、変更できません。",
         "pluginSkill": "{plugin} プラグインの一部です。プラグインページでプラグインを選択してください。",
         "noEditAccess": "{kind, select, plugin {変更できるのは、自分が所有しているか編集できるプラグインだけです。} other {変更できるのは、自分が所有しているか編集できるスキルだけです。}}"
       },
@@ -17548,7 +17549,6 @@
       "upload": "ユーザーのアップロード",
       "label": "マーケットプレイスで絞り込む",
       "organizationAll": "組織からのすべて",
-      "onyxAll": "Onyx からのすべて",
       "builtin": "組み込み"
     },
     "builtinNames": {

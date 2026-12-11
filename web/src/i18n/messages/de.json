@@ -16737,7 +16737,7 @@
       }
     },
     "adminTable": {
-      "label": "Benutzerdefinierte Skills",
+      "label": "Skills",
       "columns": {
         "name": "Name",
         "source": "Quelle",
@@ -16753,6 +16753,7 @@
       "delete": "Löschen",
       "select": "{name} auswählen",
       "selectReason": {
+        "builtIn": "Onyx stellt dies bereit, daher können Sie es nicht ändern.",
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
@@ -17548,7 +17549,6 @@
       "upload": "Uploads von Benutzern",
       "label": "Nach Marktplatz filtern",
       "organizationAll": "Alle von Ihrer Organisation",
-      "onyxAll": "Alle von Onyx",
       "builtin": "Integriert"
     },
     "builtinNames": {

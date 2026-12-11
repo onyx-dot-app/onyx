@@ -75,9 +75,9 @@ export function AdminNameCell({
 }
 
 interface AdminSourceFilterProps {
-  /** The filter's accessible name, such as "Filter by source". */
+  /** The filter's accessible name, such as "Filter by marketplace". */
   label: string;
-  /** The option that shows every row, such as "All sources". */
+  /** The option that shows every row, such as "All marketplaces". */
   allLabel: string;
   /** The chosen value, or null for all. */
   value: string | null;
