@@ -56,6 +56,18 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.utils import output_chars_from_tokens
 
 
+def _url_reference(url: str) -> tuple[UUID, int | None]:
+    """The artifact and version that `url` names: an artifact url, or a
+    bare library_file_id, which models pass from list results."""
+    try:
+        return parse_artifact_url(url)
+    except ValueError:
+        try:
+            return UUID(url.strip()), None
+        except ValueError:
+            raise ValueError(f"{url!r} is not an artifact url") from None
+
+
 class ExecRequest(NamedTuple):
     """A call of the shell's run operation: start a command."""
 
@@ -289,7 +301,8 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     )
     url: EchoedText | None = Field(
         default=None,
-        description="read: the url of a published file from an earlier result; "
+        description="read: the url of a published file from an earlier result, "
+        "or its library_file_id; "
         "one that ends in /v<N> names that version. publish with file_path: "
         "the file to add a version to; its /v<N> is the version your file is "
         "based on, and newer versions merge in. delete: the file to delete, "
@@ -419,7 +432,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                 "path goes with url, without file_path, file_paths or title",
             )
         try:
-            reference = None if self.url is None else parse_artifact_url(self.url)
+            reference = None if self.url is None else _url_reference(self.url)
         except ValueError as error:
             raise PydanticCustomError(
                 "action_arguments", "{error}", {"error": str(error)}
@@ -529,7 +542,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     def request(self) -> LibraryRequest:
         """The arguments of the library operation that the call runs; the
         validators above check them in this tool's argument names."""
-        reference = None if self.url is None else parse_artifact_url(self.url)
+        reference = None if self.url is None else _url_reference(self.url)
         if self.action == "publish":
             expected = None if reference is None else reference[1]
             if reference is not None and self.path is not None:

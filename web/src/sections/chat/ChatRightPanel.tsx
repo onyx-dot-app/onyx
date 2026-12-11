@@ -241,11 +241,22 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                       ...values,
                       isolate: (chunks) => chunks,
                     }),
+                    // A long name truncates, never the version text: the
+                    // text runs are flex items that keep their width
                     content: richNodes(
-                      t.rich("fileTab.olderVersion", {
-                        ...values,
-                        isolate: (chunks) => <bdi>{chunks}</bdi>,
-                      })
+                      <Section
+                        flexDirection="row"
+                        justifyContent="start"
+                        gap={0}
+                        className="whitespace-pre"
+                      >
+                        {t.rich("fileTab.olderVersion", {
+                          ...values,
+                          isolate: (chunks) => (
+                            <bdi className="min-w-0 truncate">{chunks}</bdi>
+                          ),
+                        })}
+                      </Section>
                     ),
                   }),
             },

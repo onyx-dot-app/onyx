@@ -353,7 +353,7 @@ export function PanelTabStrip({
                           </Hoverable.Item>
                         </Section>
                       </div>
-                      <div className="min-w-0 overflow-hidden pe-2 [&_p]:truncate">
+                      <div className="min-w-0 overflow-hidden pe-2 [&_p]:truncate [&>*]:max-w-full [&>*]:truncate">
                         <TextButton
                           passive
                           disabled={disabled}

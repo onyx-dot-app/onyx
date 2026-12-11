@@ -1353,6 +1353,13 @@ _ARTIFACT = "5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b"
             ManageLibraryArguments,
             {},
         ),
+        # A bare library_file_id from a list result names the file too.
+        (
+            {"file_path": "a.md", "url": _ARTIFACT},
+            LibraryReplaceLibraryFileArguments,
+            {"library_file_id": UUID(_ARTIFACT), "expected_current_version": None},
+        ),
+        ({"action": "read", "url": _ARTIFACT}, LibraryReadArguments, {}),
     ],
 )
 def test_each_artifact_action_runs_a_library_operation(
@@ -1413,3 +1420,30 @@ def test_the_approval_hook_asks_nothing_for_a_read_without_files() -> None:
     call refuses never fail it."""
     tool = ArtifactTool(_mock_turn(ToolFamily.CLAUDE))
     assert tool.approval_details({"action": "read", "paths": []}) is None
+
+
+def test_a_delete_card_names_an_upload_by_its_uploads_not_a_chat() -> None:
+    """An upload has no chat, so the card must not call it untitled."""
+    chat = _text_file("f", chat_title="Reports")
+    upload = chat.model_copy(
+        update={"chat_id": None, "chat_title": None, "uploaded": True}
+    )
+    orphan = chat.model_copy(update={"chat_id": None, "chat_title": None})
+    untitled = chat.model_copy(update={"chat_title": None})
+    assert [
+        artifact_operations._card_chat(file)
+        for file in (chat, upload, orphan, untitled)
+    ] == [
+        "chat “Reports”",
+        "your uploads",
+        "a deleted chat",
+        "an untitled chat",
+    ]
+
+
+def test_a_search_query_takes_query_for_q() -> None:
+    """Models often name a query's text `query`; the search runs it."""
+    arguments = LibrarySearchArguments.model_validate(
+        {"search_query": [{"query": "plan"}]}
+    )
+    assert arguments.search_query[0].q == "plan"

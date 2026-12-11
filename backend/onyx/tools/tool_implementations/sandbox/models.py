@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AliasChoices,
     AliasGenerator,
     BaseModel,
     ConfigDict,
@@ -1124,8 +1125,10 @@ class LibrarySearchQuery(BaseModel):
             strip_whitespace=True, min_length=1, max_length=ARTIFACTS_QUERY_MAX_CHARS
         ),
     ] = Field(
+        # Models often send `query` here; accepting it saves a failed call.
+        validation_alias=AliasChoices("q", "query"),
         description="What to find: words or a question about the content, or "
-        "words of the name or title."
+        "words of the name or title.",
     )
     search_title_only: bool = Field(
         default=False,

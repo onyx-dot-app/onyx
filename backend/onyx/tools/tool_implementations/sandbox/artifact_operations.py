@@ -1573,7 +1573,12 @@ def _reference_text(reference: ArtifactFileReference | LibraryFolderTarget) -> s
 
 
 def _card_chat(file: ListedArtifact) -> str:
-    """How an approval card names the chat of `file`."""
+    """How an approval card names where `file` comes from: its chat, or the
+    user's uploads, which have no chat."""
+    if file.uploaded:
+        return "your uploads"
+    if file.chat_id is None:
+        return "a deleted chat"
     return (
         f"chat \u201c{file.chat_title}\u201d" if file.chat_title else "an untitled chat"
     )
