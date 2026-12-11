@@ -425,6 +425,33 @@ def _nested_form(depth: int) -> dict[str, JsonValue]:
         (
             {
                 "type": "object",
+                "properties": {"field": {"type": "string"}},
+                "patternProperties": {"^(a+)+$": {"type": "string"}},
+                "additionalProperties": False,
+            },
+            "Send?",
+            None,
+            "patterns",
+        ),
+        (
+            {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "type": "string",
+                        "pattern": "^(a+)+$",
+                        "default": "a" * 26 + "!",
+                    }
+                },
+            },
+            "Send?",
+            None,
+            "schema version",
+        ),
+        (
+            {
+                "type": "object",
                 "properties": {
                     "field": {
                         "type": "string",
@@ -445,6 +472,8 @@ def _nested_form(depth: int) -> dict[str, JsonValue]:
         "long message",
         "large state",
         "deep schema",
+        "pattern properties",
+        "field schema version",
         "large schema",
     ],
 )
@@ -508,6 +537,38 @@ def test_an_answer_to_a_form_with_a_remote_ref_fetches_nothing(
 
     with pytest.raises(ValueError, match="refers to other schemas"):
         elicitation_content(form, [_answer("field", value="x")])
+
+
+def test_an_answer_runs_no_regex_of_the_server() -> None:
+    """The server checks its own patterns; a pattern that backtracks without
+    end must not hold the API process."""
+    form: dict[str, JsonValue] = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "pattern": "^(a+)+$",
+                "default": "a" * 26 + "!",
+            },
+            "kind": {
+                "type": "string",
+                "enum": ["(", "x"],
+                "format": "regex",
+            },
+        },
+    }
+    elicitation_questions(_form(form))
+
+    content = elicitation_content(
+        _form(form),
+        [
+            _answer("name", value="a" * 26 + "!"),
+            _answer("kind", "("),
+        ],
+    )
+
+    assert content == {"name": "a" * 26 + "!", "kind": "("}
 
 
 @pytest.mark.parametrize(

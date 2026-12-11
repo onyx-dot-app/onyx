@@ -43,7 +43,7 @@ type questionsAnsweredMsg struct {
 	sessionID  string
 	responseID int
 	streams    int
-	requestIDs []string
+	requestID  string
 	answers    models.QuestionAnswers
 	result     models.QuestionAnswersResult
 	err        error
@@ -266,19 +266,12 @@ func (m Model) answerStep(index int, answer models.ToolQuestionAnswer) (Model, t
 	return m.sendAnswers(index, models.QuestionAnswers{Answers: card.answers})
 }
 
-// sendAnswers sends the answers of a card. A message answers every card of
-// the card's response, so each of them waits for the reply.
+// sendAnswers sends the answers of a card. A message goes to the card's
+// request, and the reply names every card that the message answered.
 func (m Model) sendAnswers(index int, answers models.QuestionAnswers) (Model, tea.Cmd) {
-	responseID := m.questions[index].responseID
-	var requestIDs []string
-	for i := range m.questions {
-		if i == index || (answers.Message != "" && m.questions[i].responseID == responseID && m.questions[i].decided == "") {
-			m.questions[i].sending = true
-			requestIDs = append(requestIDs, m.questions[i].request.QuestionRequestID)
-		}
-	}
+	m.questions[index].sending = true
 	m.renderCards()
-	client, id, streams := m.client, m.questions[index].request.QuestionRequestID, m.streams
+	client, id, responseID, streams := m.client, m.questions[index].request.QuestionRequestID, m.questions[index].responseID, m.streams
 	sessionID := ""
 	if m.chatSessionID != nil {
 		sessionID = *m.chatSessionID
@@ -287,7 +280,7 @@ func (m Model) sendAnswers(index int, answers models.QuestionAnswers) (Model, te
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		result, err := client.AnswerQuestions(ctx, id, answers)
-		return questionsAnsweredMsg{sessionID: sessionID, responseID: responseID, streams: streams, requestIDs: requestIDs, answers: answers, result: result, err: err}
+		return questionsAnsweredMsg{sessionID: sessionID, responseID: responseID, streams: streams, requestID: id, answers: answers, result: result, err: err}
 	}
 }
 
@@ -306,12 +299,14 @@ func (m Model) takesOwnAnswer() bool {
 
 func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea.Cmd) {
 	noLongerWaiting := api.IsNoLongerWaiting(msg.err)
-	// Only the cards that sent the reply change; a reply whose cards are
-	// gone, for example after the user opened another chat, shows nothing.
+	// Only the card that sent the reply, and the cards that its message
+	// answered, change; a reply whose cards are gone, for example after the
+	// user opened another chat, shows nothing.
 	matched := false
 	for i := range m.questions {
 		card := &m.questions[i]
-		if !card.sending || !slices.Contains(msg.requestIDs, card.request.QuestionRequestID) {
+		answeredInChat := msg.err == nil && msg.answers.Message != "" && slices.Contains(msg.result.AnsweredQuestionRequestIDs, card.request.QuestionRequestID)
+		if !answeredInChat && (!card.sending || card.request.QuestionRequestID != msg.requestID) {
 			continue
 		}
 		matched = true
@@ -319,9 +314,11 @@ func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea
 		switch {
 		case msg.err == nil && msg.answers.Decline:
 			card.decided = "Declined: " + question.Title(card.request)
-		case msg.err == nil && msg.answers.Message != "":
+		case answeredInChat:
 			card.decided = "Answered in the chat: " + question.Title(card.request)
 			card.message = msg.answers.Message
+		case msg.err == nil && msg.answers.Message != "":
+			// The server did not answer the card with the message; it waits.
 		case msg.err == nil:
 			card.decided = "Answered: " + question.Answered(card.request, msg.answers.Answers)
 		case noLongerWaiting:

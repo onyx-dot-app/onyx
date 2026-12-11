@@ -426,8 +426,9 @@ class ApprovalDecisionResponse(BaseModel):
 
 class ChatQuestionAnswersRequest(BaseModel):
     """The user's answers to a question request's questions, from its card, or
-    a message that the user typed in the chat instead, which answers every
-    question of the response that waits. `decline` declines the form of an
+    a message that the user typed in the chat instead, which answers the
+    questions that `QuestionAnswersResponse.answered_question_request_ids`
+    names. `decline` declines the form of an
     MCP server from its card."""
 
     model_config = ConfigDict(extra="forbid")
@@ -450,6 +451,9 @@ class ChatQuestionAnswersRequest(BaseModel):
 
 class QuestionAnswersResponse(BaseModel):
     question_request_id: UUID
+    # The questions that the answer answered: the request's own for answers
+    # from its card, or every question that a typed message answered.
+    answered_question_request_ids: list[UUID]
     # The stream that continues the question's response, when the answer
     # started it or found it running; None while the response still waits.
     continuation: CurrentStreamInfo | None = None

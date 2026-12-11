@@ -3,7 +3,8 @@ background agent park on a form as they park on an approval, and a fresh
 store continues them after the answer. A Stop ends a form that waits, with
 no answer sent to the server, for a direct call and for a program's call. A
 program that cannot pause ends its form. A typed message answers the forms of
-the root and of its foreground agent."""
+the root and of its foreground agent, and not the forms of a background agent
+and of its spawner, which do not wait for each other."""
 
 from collections.abc import Callable
 from typing import Any
@@ -415,7 +416,7 @@ def test_a_typed_message_answers_the_forms_of_the_root_and_its_foreground_agent(
         get_session_with_current_tenant() as session,
         patch("onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"),
     ):
-        answer_questions(
+        response = answer_questions(
             question_request_id=root_row.id if posted_to == "root" else agent_row.id,
             body=ChatQuestionAnswersRequest(message="Not now"),
             request=_NO_HEADERS,
@@ -426,3 +427,85 @@ def test_a_typed_message_answers_the_forms_of_the_root_and_its_foreground_agent(
     assert [(row.outcome, row.message) for row in _rows(chat)] == [
         (QuestionOutcome.ANSWERED, "Not now")
     ] * 2
+    assert set(response.answered_question_request_ids) == {root_row.id, agent_row.id}
+
+
+@pytest.mark.parametrize("posted_to", ["root", "agent"])
+def test_a_typed_message_leaves_the_form_of_a_background_agent_or_its_spawner(
+    chat: ApprovalChat,
+    owned_runs: list[OwnedRun],
+    vendor: str,
+    posted_to: str,
+) -> None:
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="spawn",
+                        name=SPAWN_AGENT_TOOL_NAME,
+                        arguments={"task_name": "mailer", "message": "Email Ann"},
+                    ),
+                    ToolCall(id="send", name=tool.name, arguments=ARGUMENTS),
+                ]
+            )
+        ),
+        tools=[
+            SpawnAgentTool(
+                lambda: Agent(
+                    FakeModelClient(_sends(tool)),
+                    generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                    tools=[tool.bind(ToolContext)],
+                ),
+                AGENT_SHAPES[ToolFamily.OPENAI],
+                max_steps=3,
+            ).bind(ToolContext),
+            tool.bind(ToolContext),
+        ],
+        gated=[],
+    )
+    until(lambda: _poll(owned) and len(_rows(chat)) == 2)
+    rows = {row.chat_message_id: row for row in _rows(chat)}
+    root_row = rows.pop(chat.response_id)
+    [agent_row] = rows.values()
+    until(
+        lambda: (
+            _poll(owned)
+            and _parked(agent_row.chat_message_id)
+            and _parked(chat.response_id)
+        )
+    )
+    answered, waiting = (
+        (root_row, agent_row) if posted_to == "root" else (agent_row, root_row)
+    )
+
+    with (
+        get_session_with_current_tenant() as session,
+        patch("onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"),
+    ):
+        response = answer_questions(
+            question_request_id=answered.id,
+            body=ChatQuestionAnswersRequest(message="Not now"),
+            request=_NO_HEADERS,
+            user=chat.user,
+            db_session=session,
+        )
+        repeat = answer_questions(
+            question_request_id=answered.id,
+            body=ChatQuestionAnswersRequest(message="Not now"),
+            request=_NO_HEADERS,
+            user=chat.user,
+            db_session=session,
+        )
+
+    outcomes = {row.id: (row.outcome, row.message) for row in _rows(chat)}
+    assert outcomes == {
+        answered.id: (QuestionOutcome.ANSWERED, "Not now"),
+        waiting.id: (None, None),
+    }
+    assert response.answered_question_request_ids == [answered.id]
+    assert repeat.answered_question_request_ids == [answered.id]

@@ -151,7 +151,7 @@ func TestAnswerQuestionsSendsTheAnswers(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotBody = r.URL.Path, nil
 		_ = json.NewDecoder(r.Body).Decode(&gotBody)
-		_, _ = w.Write([]byte(`{"question_request_id":"q1","continuation":{"stream_id":9,"response_ids":[4]}}`))
+		_, _ = w.Write([]byte(`{"question_request_id":"q1","answered_question_request_ids":["q1"],"continuation":{"stream_id":9,"response_ids":[4]}}`))
 	}))
 	defer srv.Close()
 
@@ -166,7 +166,7 @@ func TestAnswerQuestionsSendsTheAnswers(t *testing.T) {
 	if want := map[string]any{"answers": []any{map[string]any{"question_id": "scope", "option_labels": []any{"Team"}}}}; !reflect.DeepEqual(gotBody, want) {
 		t.Fatalf("body = %v, want %v", gotBody, want)
 	}
-	if want := (models.QuestionAnswersResult{QuestionRequestID: "q1", Continuation: &models.ChatStream{StreamID: 9, ResponseIDs: []int{4}}}); !reflect.DeepEqual(result, want) {
+	if want := (models.QuestionAnswersResult{QuestionRequestID: "q1", AnsweredQuestionRequestIDs: []string{"q1"}, Continuation: &models.ChatStream{StreamID: 9, ResponseIDs: []int{4}}}); !reflect.DeepEqual(result, want) {
 		t.Fatalf("result = %+v, want %+v", result, want)
 	}
 

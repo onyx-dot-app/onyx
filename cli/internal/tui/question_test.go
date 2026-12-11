@@ -18,7 +18,11 @@ import (
 
 func (c *decidingClient) AnswerQuestions(_ context.Context, questionRequestID string, answers models.QuestionAnswers) (models.QuestionAnswersResult, error) {
 	c.answers = append(c.answers, answers)
-	return models.QuestionAnswersResult{QuestionRequestID: questionRequestID, Continuation: c.continuation}, c.err
+	answered := c.answered
+	if answered == nil {
+		answered = []string{questionRequestID}
+	}
+	return models.QuestionAnswersResult{QuestionRequestID: questionRequestID, AnsweredQuestionRequestIDs: answered, Continuation: c.continuation}, c.err
 }
 
 func questionRequest(id string, headers ...string) models.ToolQuestionRequestEvent {
@@ -121,8 +125,8 @@ func TestQuestionCardStepsThroughItsQuestionsAndTakesAnOwnAnswer(t *testing.T) {
 	}
 }
 
-func TestTypedReplyAnswersEveryQuestionOfTheResponse(t *testing.T) {
-	client := &decidingClient{}
+func TestTypedReplyAnswersTheQuestionsThatTheServerAnswered(t *testing.T) {
+	client := &decidingClient{answered: []string{"q1", "q2"}}
 	m, ch := streamingModel(client)
 	m = receive(t, m, ch, models.MessageIDEvent{ReservedAgentMessageID: 2})
 	m = receive(t, m, ch, questionRequest("q1"))
@@ -142,6 +146,27 @@ func TestTypedReplyAnswersEveryQuestionOfTheResponse(t *testing.T) {
 	m = receive(t, m, ch, models.ToolQuestionResolvedEvent{QuestionRequestID: "q1", Outcome: "answered", AnsweredVia: "message", Message: "Only Ana and Raj"})
 	if got := cardEntry(t, m, "q1"); got != "● Answered in the chat: Scope\n❯ Only Ana and Raj" {
 		t.Fatalf("record = %q", got)
+	}
+}
+
+func TestTypedReplyLeavesTheQuestionsThatTheServerDidNotAnswer(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	m = receive(t, m, ch, models.MessageIDEvent{ReservedAgentMessageID: 2})
+	m = receive(t, m, ch, questionRequest("q1"))
+	m = receive(t, m, ch, questionRequest("q2", "Region"))
+	m.input.textInput.SetValue("Only Ana")
+
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = decide(t, m, cmd)
+	if got := cardEntry(t, m, "q1"); got != "● Answered in the chat: Scope\n❯ Only Ana" {
+		t.Fatalf("record of q1 = %q", got)
+	}
+	if active := m.activeQuestion(); active < 0 || m.questions[active].request.QuestionRequestID != "q2" {
+		t.Fatalf("q2 must still wait for an answer: %+v", m.questions)
+	}
+	if !strings.Contains(cardEntry(t, m, "q2"), "> 1. Region A") {
+		t.Fatalf("q2 card = %q", cardEntry(t, m, "q2"))
 	}
 }
 
@@ -321,7 +346,7 @@ func TestALateReplyOfAnotherChatLeavesTheCardsAndDraftAlone(t *testing.T) {
 		entries := len(m.viewport.entries)
 		updated, _ := m.handleQuestionsAnswered(questionsAnsweredMsg{
 			sessionID:  waitingSessionID,
-			requestIDs: []string{"q1"},
+			requestID:  "q1",
 			answers:    models.QuestionAnswers{Message: "Only Ana"},
 			err:        err,
 		})

@@ -7,6 +7,8 @@ export type QuestionAnswersBody =
 
 export interface QuestionAnswersResponse {
   question_request_id: string;
+  // The request's own for answers from its card, or every question that a typed message answered.
+  answered_question_request_ids: string[];
   continuation: ChatStream | null;
 }
 

@@ -244,7 +244,11 @@ describe("ToolQuestionCard", () => {
   });
 
   it("submits one choice per question and follows the continuation", async () => {
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const view = render(question());
 
     fireEvent.press(view.getByText("Small (Recommended)"));
@@ -273,7 +277,11 @@ describe("ToolQuestionCard", () => {
   });
 
   it("takes several options and a note on a multi-select question", async () => {
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const value: ToolQuestion = {
       turnIndex: 0,
       request: {
@@ -323,7 +331,11 @@ describe("ToolQuestionCard", () => {
   });
 
   it("sends a label that a saved question repeats once", async () => {
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const value: ToolQuestion = {
       turnIndex: 0,
       request: {
@@ -462,7 +474,11 @@ describe("ToolQuestionCard", () => {
     useChatSessionStore
       .getState()
       .setAbortController("s", new AbortController());
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const view = render(question());
 
     answerBoth(view);
@@ -635,6 +651,7 @@ describe("ToolQuestionCard with an MCP server's form", () => {
   it("names the server, shows the message and sends a field as its value", async () => {
     postMock.mockResolvedValue({
       question_request_id: "f1",
+      answered_question_request_ids: ["f1"],
       continuation: null,
     });
     const view = render(formCard());
@@ -665,6 +682,7 @@ describe("ToolQuestionCard with an MCP server's form", () => {
   it("clears a single-select field that is not required when the user chooses its choice again", async () => {
     postMock.mockResolvedValue({
       question_request_id: "f1",
+      answered_question_request_ids: ["f1"],
       continuation: null,
     });
     const choiceField = { ...form.questions[0]!, defaults: ["Deny"] };
@@ -705,6 +723,7 @@ describe("ToolQuestionCard with an MCP server's form", () => {
   it("declines the form", async () => {
     postMock.mockResolvedValue({
       question_request_id: "f1",
+      answered_question_request_ids: ["f1"],
       continuation: null,
     });
     const view = render(formCard());
@@ -760,6 +779,7 @@ describe("ToolQuestionCard with a date-time field", () => {
   it("shows its default in local time and sends a timestamp with a time zone", async () => {
     postMock.mockResolvedValue({
       question_request_id: "f2",
+      answered_question_request_ids: ["f2"],
       continuation: null,
     });
     const view = render(startCard(["2026-12-10T22:30:45Z"]));
@@ -785,6 +805,7 @@ describe("ToolQuestionCard with a date-time field", () => {
   it("sends an unchanged default as the server sent it", async () => {
     postMock.mockResolvedValue({
       question_request_id: "f2",
+      answered_question_request_ids: ["f2"],
       continuation: null,
     });
     const view = render(startCard(["2026-12-10T22:30:45Z"]));

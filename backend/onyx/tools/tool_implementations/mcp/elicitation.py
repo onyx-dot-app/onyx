@@ -11,8 +11,9 @@ saves them.
 import json
 import math
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError
+from jsonschema.validators import extend
 from pydantic import JsonValue
 from referencing import Registry
 
@@ -39,6 +40,20 @@ MAX_ELICITATION_SCHEMA_DEPTH = 8
 MAX_ELICITATION_STATE_BYTES = 64 * 1024
 # Keywords that refer to other schemas. jsonschema can fetch a remote one.
 _REFERENCE_KEYWORDS = ("$ref", "$dynamicRef")
+# The local check of an answer runs no regex from the server: a server can send
+# a pattern that backtracks without end. The server checks its own patterns
+# when it gets the answer.
+_AnswerValidator = extend(
+    Draft202012Validator,
+    {"pattern": lambda *_args: None},
+    format_checker=FormatChecker(
+        [
+            name
+            for name in Draft202012Validator.FORMAT_CHECKER.checkers
+            if name != "regex"
+        ]
+    ),
+)
 _YES = "Yes"
 _NO = "No"
 _FIELD_TYPES = ("string", "number", "integer")
@@ -98,6 +113,14 @@ def _fields(
             keyword in node for keyword in _REFERENCE_KEYWORDS
         ):
             raise ValueError("The form refers to other schemas")
+        # jsonschema checks a subschema that names its own version with the
+        # stock validator of that version, which runs the server's patterns.
+        if isinstance(node, dict) and depth > 1 and "$schema" in node:
+            raise ValueError("A part of the form names its own schema version")
+        # additionalProperties and unevaluatedProperties also run these
+        # regexes, and a flat form names each of its fields.
+        if isinstance(node, dict) and "patternProperties" in node:
+            raise ValueError("The form matches its fields with patterns")
         pending.extend(
             (child, depth + 1)
             for child in (node.values() if isinstance(node, dict) else node)
@@ -248,9 +271,9 @@ def elicitation_content(
             raise ValueError(f"Answer {key!r} with a finite number")
         content[key] = value
     # An empty registry resolves no schema outside the form and fetches none.
-    validator = Draft202012Validator(
+    validator = _AnswerValidator(
         form.requested_schema,
-        format_checker=Draft202012Validator.FORMAT_CHECKER,
+        format_checker=_AnswerValidator.FORMAT_CHECKER,
         registry=Registry(),
     )
     error = next(iter(validator.iter_errors(content)), None)

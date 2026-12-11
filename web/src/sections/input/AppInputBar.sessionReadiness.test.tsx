@@ -814,6 +814,7 @@ describe("while a question waits", () => {
           new Response(
             JSON.stringify({
               question_request_id: "question-1",
+              answered_question_request_ids: ["question-1"],
               continuation: null,
             })
           )

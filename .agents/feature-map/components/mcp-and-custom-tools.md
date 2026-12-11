@@ -577,8 +577,11 @@ asks through `ToolInvocation.input_requests`; the run's `ToolApprovals`
 background agents), and a run with no approver gets a tool error. The call
 returns the open request in a `NestedInputWait`; the answer continues it
 (`MCPTool.resume_with_input`), which checks the values and sends the same call
-again with accept or decline. A Stop or a typed message sends nothing and
-gives an error result. In a program, the cell keeps the request
+again with accept or decline. Onyx does not run the server's `pattern`
+checks on the values; the server checks them. A form with
+`patternProperties`, `$ref` or `$dynamicRef`, or with a part that names its own
+`$schema`, fails the call. A Stop or a
+typed message sends nothing and gives an error result. In a program, the cell keeps the request
 (`InputKind.FORM`) and continues the nested call (`Tool.resume`). Field values
 travel as `ToolQuestionAnswer.value` and skip the query hook. A catalog
 product with `confirms_actions` (the Google products on `/mcp/v1`) gives each
@@ -908,11 +911,15 @@ every turn and agent host, at its end: hands its admission to the resume of a
 POST /chat/approvals/{id}/decision (public)   db/approval_request.py:record_approval_decision__no_commit
 POST /chat/question-requests/{id}/answers (public)
   db/question_request.py:resolve_question_requests__no_commit (card: the row;
-  a typed message: every open question of the response, whatever the named
-  row's state, 409 while an approval of its parked tree waits; the query
-  hook processes typed text and card notes first; a repeat of the saved
+  a typed message: every open question of the nearest turn root or
+  background agent of the named row and of its foreground agents, whatever
+  the named row's state; `answered_question_request_ids` in the response
+  names them, and the clients show only those as answered; 409 while an
+  approval of its parked tree waits; the query hook processes typed text
+  and card notes first; a repeat of the saved
   answer is 200, and a request that ends no question is otherwise 409;
-  an MCP form's values must pass its schema, else 400; `decline` declines
+  an MCP form's values must pass its schema, except its `pattern` checks,
+  which the server runs, else 400; `decline` declines
   an MCP form: outcome DECLINED)
   -> chat/process_message.py:dispatch_pending_chat_messages(mcp_headers,
      decided_response_id)   the decided response's resume starts first, inline

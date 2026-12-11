@@ -8,6 +8,7 @@ import {
   ToolApprovalRequest,
 } from "@/app/app/services/streamingModels";
 import {
+  useAnswerWithMessage,
   useChatSessionQueue,
   useChatSessionStatus,
   useChatSubagents,
@@ -29,8 +30,14 @@ import { endedRunStatus } from "@/lib/chat/runStatus";
 import { refreshChatSession } from "@/lib/chat/settleChatSession";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { postQuestionAnswers } from "@/lib/chat/svc";
+import { FetchError } from "@/lib/fetcher";
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+jest.mock("@/lib/chat/svc", () => ({
+  ...jest.requireActual("@/lib/chat/svc"),
+  postQuestionAnswers: jest.fn(),
+}));
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   refreshChatSession: jest.fn(async () => {}),
@@ -228,6 +235,67 @@ describe("useToolRequests in a chat that the viewer only reads", () => {
     });
 
     expect(result.current.awaiting).toBe("ownerAnswer");
+  });
+});
+
+describe("useAnswerWithMessage", () => {
+  beforeEach(() => {
+    jest.mocked(postQuestionAnswers).mockReset();
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "answer-session",
+    });
+  });
+
+  it("shows as answered only the questions that the server answered", async () => {
+    jest.mocked(postQuestionAnswers).mockResolvedValue({
+      question_request_id: "root",
+      answered_question_request_ids: ["root", "foreground"],
+      continuation: null,
+    });
+    const { result } = renderHook(() => useAnswerWithMessage());
+
+    await act(async () => {
+      expect(
+        await result.current(["root", "foreground", "background"], "Only Ana")
+      ).toBe(true);
+    });
+
+    expect(postQuestionAnswers).toHaveBeenCalledWith("root", {
+      message: "Only Ana",
+    });
+    expect(
+      Object.fromEntries(useToolRequestUi.getState().localAnswers)
+    ).toEqual({
+      root: { kind: "answered", answers: null, message: "Only Ana" },
+      foreground: { kind: "answered", answers: null, message: "Only Ana" },
+    });
+  });
+
+  it("closes only the question that the server refused", async () => {
+    jest
+      .mocked(postQuestionAnswers)
+      .mockRejectedValue(new FetchError("Conflict", 409, null));
+    const statusRead = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ is_processing: false, current_stream: null })
+        )
+      );
+    const { result } = renderHook(() => useAnswerWithMessage());
+
+    await act(async () => {
+      expect(await result.current(["root", "background"], "Only Ana")).toBe(
+        false
+      );
+    });
+
+    expect(
+      Object.fromEntries(useToolRequestUi.getState().localAnswers)
+    ).toEqual({ root: { kind: "closed" } });
+    await waitFor(() => expect(statusRead).toHaveBeenCalled());
+    statusRead.mockRestore();
   });
 });
 

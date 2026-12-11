@@ -455,9 +455,9 @@ export function useToolQuestionAnswers(
 
 /**
  * The questions on the selected branch that wait for the user's answer, by
- * request ID, oldest first. A typed message answers them all: it goes to the
- * first, and the server answers every question that waits in the turn's root
- * response and its foreground agents.
+ * request ID, oldest first. A typed message goes to the first. The server's
+ * response names the questions that the message answered; the other
+ * questions still wait.
  * They wait also while a foreground part of their response still runs.
  */
 export function useWaitingQuestionIds(): string[] {
@@ -536,10 +536,11 @@ export function useJumpToLatestReason(
 }
 
 /**
- * Sends text that the user typed as the answer to the waiting questions,
- * and follows the response that it continues. The questions show as
- * answered until their resolution arrives. Resolves to false when the
- * server did not take the text, so the caller keeps it as a draft.
+ * Sends text that the user typed as the answer to the first waiting
+ * question, and follows the response that it continues. The questions that
+ * the server says the text answered show as answered until their resolution
+ * arrives. Resolves to false when the server did not take the text, so the
+ * caller keeps it as a draft.
  */
 export function useAnswerWithMessage(): (
   questionRequestIds: string[],
@@ -556,7 +557,7 @@ export function useAnswerWithMessage(): (
       const { recordAnswer } = useToolRequestUi.getState();
       try {
         const response = await postQuestionAnswers(first, { message });
-        for (const id of questionRequestIds)
+        for (const id of response.answered_question_request_ids)
           recordAnswer(id, { kind: "answered", answers: null, message });
         void follow.continued(sessionId, response.continuation);
         return true;
@@ -564,8 +565,7 @@ export function useAnswerWithMessage(): (
         if (isApprovalPendingError(cause)) {
           showPendingRequest("approval");
         } else if (isClosedRequestError(cause)) {
-          for (const id of questionRequestIds)
-            recordAnswer(id, { kind: "closed" });
+          recordAnswer(first, { kind: "closed" });
           void follow.refused(sessionId);
         } else {
           toast.error(fetchErrorDetail(cause) ?? t("submitError"));

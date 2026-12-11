@@ -2525,8 +2525,10 @@ def answer_questions(
     once, with its option labels, a note, or both. A question takes one option
     label at most, or several when its `multi_select` is true. A `message` is text
     that the user typed in the chat instead: it answers every waiting question
-    of the turn's root response and of its foreground agents, and the agent
-    reads it as the user typed it. A message is a conflict
+    of the turn's root response, or of the background agent that the request
+    belongs to, and of its foreground agents. The agent reads it as the user
+    typed it, and `answered_question_request_ids` names the questions that
+    it answered; the other questions still wait. A message is a conflict
     (APPROVAL_PENDING) while an approval request of those responses waits.
 
     The questions of an MCP server's form (`elicitation` on the request)
@@ -2561,50 +2563,55 @@ def answer_questions(
         )
 
         asked_at = question.created_at
-        # The clients show the questions of the turn's root response and of
-        # its foreground agents, and the message answers all of them.
+        # A background agent and its invoker do not wait for each other, so
+        # the message answers the questions of the nearest run that is a
+        # turn's root or a background agent, and of its foreground agents.
         turn_response_ids = parked_tree_response_ids(
             db_session,
             [
                 response_id,
-                response_invocation_chain(db_session, response_id)[-1].message_id,
+                next(
+                    row.message_id
+                    for row in response_invocation_chain(db_session, response_id)
+                    if row.delivers_result or row.spawned_by_message_id is None
+                ),
             ],
         )
 
-        def answered_by_message() -> bool:
+        def answered_by_message() -> list[UUID]:
             # Only a message saved after this question was asked can be a
             # repeat; the same text for a later question answers it.
-            return any(
-                row.answered_via == QuestionAnsweredVia.MESSAGE
+            return [
+                row.id
+                for row in get_response_question_requests(db_session, turn_response_ids)
+                if row.answered_via == QuestionAnsweredVia.MESSAGE
                 and row.message == message
                 and row.resolved_at is not None
                 and row.resolved_at >= asked_at
-                for row in get_response_question_requests(db_session, turn_response_ids)
-            )
+            ]
 
         # A message answers every question of those responses that waits; a
-        # retry of it answers none asked since.
-        answered = (
-            []
-            if answered_by_message()
-            else resolve_question_requests__no_commit(
+        # retry of it answers none asked since, and returns the questions
+        # that it answered.
+        answered = answered_by_message()
+        if not answered:
+            answered = resolve_question_requests__no_commit(
                 db_session,
                 QuestionOutcome.ANSWERED,
                 chat_message_ids=turn_response_ids,
                 answered_via=QuestionAnsweredVia.MESSAGE,
                 message=message,
             )
-        )
-        # The request's session rolls back the answers.
-        if answered and parked_tree_approval_ids(db_session, turn_response_ids):
-            raise OnyxError(
-                OnyxErrorCode.APPROVAL_PENDING,
-                "Approve or reject the pending requests before you answer "
-                "with a message",
-            )
-        # A repeat, also of a message that a concurrent request saved,
-        # returns it.
-        conflict = not answered and not answered_by_message()
+            # The request's session rolls back the answers.
+            if answered and parked_tree_approval_ids(db_session, turn_response_ids):
+                raise OnyxError(
+                    OnyxErrorCode.APPROVAL_PENDING,
+                    "Approve or reject the pending requests before you answer "
+                    "with a message",
+                )
+            # A message that a concurrent request saved is a repeat.
+            answered = answered or answered_by_message()
+        conflict = not answered
     elif body.decline:
         if saved.elicitation is None:
             raise OnyxError(
@@ -2698,6 +2705,9 @@ def answer_questions(
         )
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
+        answered_question_request_ids=(
+            answered if body.message is not None else [question_request_id]
+        ),
         continuation=_continue_response(
             db_session,
             request,

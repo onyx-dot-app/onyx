@@ -484,6 +484,9 @@ class ResponseAncestry(BaseModel):
     parent_response_id: int | None
     # For a child run, the agent's previous run; it can belong to a later turn.
     previous_response_id: int | None = None
+    # A run with a result row works in the background: its invoker does not
+    # wait for it.
+    delivers_result: bool
 
 
 class AgentResultState(BaseModel):

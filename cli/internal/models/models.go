@@ -204,8 +204,8 @@ type ToolQuestionAnswer struct {
 
 // QuestionAnswers answers a question request: Answers from its card, one for
 // each question, or a Message that the user typed in the chat instead, or
-// Decline of an MCP server's form. A message answers every question of the
-// response that waits.
+// Decline of an MCP server's form. The result names the questions that a
+// message answered.
 type QuestionAnswers struct {
 	Answers []ToolQuestionAnswer `json:"answers,omitempty"`
 	Message string               `json:"message,omitempty"`
@@ -215,6 +215,10 @@ type QuestionAnswers struct {
 // QuestionAnswersResult is the server's reply to answers.
 type QuestionAnswersResult struct {
 	QuestionRequestID string `json:"question_request_id"`
+	// AnsweredQuestionRequestIDs names the questions that the answer
+	// answered: the request's own for answers from its card, or every
+	// question that a message answered.
+	AnsweredQuestionRequestIDs []string `json:"answered_question_request_ids"`
 	// Continuation is the stream that continues the response after the
 	// answer, or nil while the response still waits or nothing resumed.
 	Continuation *ChatStream `json:"continuation"`

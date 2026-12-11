@@ -3523,6 +3523,12 @@ def _response_ancestry_select() -> Select:
             spawning_response.chat_session_id.label("parent_session_id"),
             ToolCall.parent_chat_message_id.label("parent_response_id"),
             question.parent_message_id.label("previous_response_id"),
+            exists()
+            .where(
+                ChatInput.source == InputSource.AGENT_RESULT,
+                ChatInput.source_response_id == ChatMessage.id,
+            )
+            .label("delivers_result"),
         )
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .outerjoin(question, question.id == ChatMessage.parent_message_id)

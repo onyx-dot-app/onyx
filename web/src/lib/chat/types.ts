@@ -174,8 +174,8 @@ export interface ChatSessionQueue {
 }
 
 /** The card's answers to a question request's questions, or text that the
- * user typed in the chat instead, which answers every question of the
- * response that waits, or the decline of an MCP server's form. */
+ * user typed in the chat instead, which answers the questions that
+ * `answered_question_request_ids` names, or the decline of an MCP server's form. */
 export type QuestionAnswersBody =
   | { answers: ToolQuestionAnswer[] }
   | { message: string }
@@ -183,6 +183,9 @@ export type QuestionAnswersBody =
 
 export interface QuestionAnswersResponse {
   question_request_id: string;
+  /** The questions that the answer answered: the request's own for answers
+   * from its card, or every question that a typed message answered. */
+  answered_question_request_ids: string[];
   /** The stream that continues the response, when it runs. */
   continuation: ChatStream | null;
 }

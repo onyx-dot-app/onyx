@@ -23,7 +23,9 @@ type decidingClient struct {
 	// The decision the server saves; by default, the one sent.
 	result       *models.ApprovalDecisionResult
 	continuation *models.ChatStream
-	err          error
+	// The questions that the server answers; by default, the one sent.
+	answered []string
+	err      error
 }
 
 func (c *decidingClient) DecideApproval(_ context.Context, approvalID string, decision models.ApprovalDecision) (models.ApprovalDecisionResult, error) {
