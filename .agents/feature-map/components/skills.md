@@ -1121,8 +1121,9 @@ the app from the same rule
     for a user without a share), so a later share does not admit a draft's
     hooks (`UserPluginState.runs_current_hooks`). Skills still follow
     `current_version_id`. When the versions differ, `SkillResponse.hooks_paused`
-    gives the Hooks tab a notice and marks each hook Paused, from the list
-    entry while the detail loads. Under OPEN publishing,
+    gives the Hooks tab a notice and marks each supported hook Paused
+    (unsupported hooks stay Skipped), from the list entry while the detail
+    loads. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each
