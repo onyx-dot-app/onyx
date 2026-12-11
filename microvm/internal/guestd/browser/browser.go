@@ -1,19 +1,20 @@
-// Package browser runs the one long-lived headless Chrome of a guest VM and
-// the browser service that drives it. The daemon owns both, outside the
-// per-execution cgroups, so they outlive the command that asked for them.
-// Clients attach to Chrome over CDP and to the service over its socket.
+// Package browser runs the browser service of a guest VM, which launches the
+// one long-lived headless Chrome and drives it over a pipe, so Chrome opens
+// no DevTools port. The daemon owns both, outside the per-execution cgroups,
+// so they outlive the command that asked for them. Clients reach the service
+// over its socket.
 package browser
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
-	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,8 +32,7 @@ const (
 	defaultSocketDir    = "/run/onyx-browser"
 )
 
-// DefaultServiceScript is the browser service in the runtime image. An empty
-// Config.ServiceScript stays empty: no service.
+// DefaultServiceScript is the browser service in the runtime image.
 const DefaultServiceScript = "/opt/onyx/browser-service/main.ts"
 
 // RelayPort is the guest vsock port that the daemon relays to the service
@@ -47,17 +47,16 @@ const socketName = "service.sock"
 
 const (
 	stderrTailBytes = 8 << 10
-	probeTimeout    = time.Second
-	closeTimeout    = 5 * time.Second
+	closeTimeout    = 10 * time.Second
 	stopTimeout     = 5 * time.Second
 	pollInterval    = 100 * time.Millisecond
 )
 
 // Config configures a Browser.
 type Config struct {
+	// Binary is the Chrome that the service launches.
 	Binary string
-	// ServiceScript is the browser service that Node runs after Chrome
-	// answers. Empty: no service.
+	// ServiceScript is the browser service that Node runs.
 	ServiceScript string
 	// Node runs ServiceScript. Empty: DefaultNode.
 	Node string
@@ -69,25 +68,30 @@ type Config struct {
 	// Isolator must not be the executions' isolator: a cgroup root of its
 	// own keeps the browser out of the execution records and kills.
 	Isolator execs.Isolator
-	// Credential runs Chrome and the service as this user. Nil: the daemon user.
-	Credential   *syscall.Credential
+	// Credential runs the service and Chrome as this user. Nil: the daemon user.
+	Credential *syscall.Credential
+	// Env goes over the env that Start gets: the HOME, USER and LOGNAME of
+	// the Credential user.
+	Env []string
+	// NoSandbox turns off Chrome's sandbox, for a container that has no
+	// user namespaces.
+	NoSandbox    bool
 	StartTimeout time.Duration
 	Log          *slog.Logger
 }
 
-// Browser starts and stops one Chrome process and its service. It is safe
+// Browser starts and stops the browser service and its Chrome. It is safe
 // for concurrent use.
 type Browser struct {
-	cfg    Config
-	client *http.Client
-	mu     sync.Mutex
+	cfg Config
+	mu  sync.Mutex
 	// launches names each launch's group: a group that failed to close must
 	// not block the next launch. Daemon start-up removes leftovers.
 	launches int
 	run      *running // nil: no browser
 }
 
-// proc is a started process: Chrome, or the browser service.
+// proc is a started browser service.
 type proc struct {
 	pid    int
 	done   chan struct{} // closed when the process exits
@@ -106,11 +110,7 @@ func (p *proc) exited() bool {
 type running struct {
 	proc
 	group   execs.Group
-	port    int // DevTools port; set once it answers
 	profile string
-	start   time.Time
-	pipe    *os.File // write end of Chrome's --remote-debugging-pipe input
-	svc     *proc
 }
 
 // New returns a Browser with the defaults for zero fields.
@@ -130,12 +130,12 @@ func New(cfg Config) *Browser {
 	if cfg.SocketDir == "" {
 		cfg.SocketDir = defaultSocketDir
 	}
-	return &Browser{cfg: cfg, client: &http.Client{Timeout: probeTimeout}}
+	return &Browser{cfg: cfg}
 }
 
-// HasService reports whether Start also starts the service.
-func (b *Browser) HasService() bool {
-	return b.cfg.ServiceScript != ""
+// Credential is the user of the service and Chrome; nil is the daemon user.
+func (b *Browser) Credential() *syscall.Credential {
+	return b.cfg.Credential
 }
 
 // SocketPath is the service socket.
@@ -143,47 +143,47 @@ func (b *Browser) SocketPath() string {
 	return filepath.Join(b.cfg.SocketDir, socketName)
 }
 
-// Start makes sure that Chrome runs with profileDir and answers on its
-// DevTools port, and that the service accepts connections. Chrome with
-// another profile dir is stopped first. started is true when this call
-// launched Chrome. env is the environment of both.
-func (b *Browser) Start(ctx context.Context, profileDir string, env []string) (port int, started bool, err error) {
+// Start makes sure that the service runs Chrome with profileDir and accepts
+// connections. A service with another profile dir is stopped first. prepare
+// (if not nil) runs before a launch. started is true when this call launched
+// the service. env is the environment of the service and Chrome.
+func (b *Browser) Start(ctx context.Context, profileDir string, env []string, prepare func() error) (started bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	r := b.run
-	if r == nil || r.exited() || r.profile != profileDir || !b.probe(ctx, r.port) {
-		// A canceled call says nothing about the browser: keep it.
-		if err := ctx.Err(); err != nil {
-			return 0, false, err
-		}
-		if b.run != nil {
-			if err := b.stopLocked(); err != nil {
-				b.cfg.Log.Warn("stop the old browser", "err", err)
-			}
-		}
-		if r, err = b.launch(profileDir, env); err != nil {
-			return 0, false, err
-		}
-		b.run = r
-		answers := func(ctx context.Context) bool {
-			r.port = activePort(r.profile, r.start)
-			return r.port != 0 && b.probe(ctx, r.port)
-		}
-		if err := b.waitUntil(ctx, r.done, "chrome", answers); err != nil {
-			return 0, false, withStderr(errors.Join(err, b.stopLocked()), "chrome", r.stderr)
-		}
-		started = true
-		b.cfg.Log.Info("browser started", "pid", r.pid, "port", r.port, "profile", profileDir)
+	if r != nil && !r.exited() && r.profile == profileDir && b.accepts(ctx) {
+		return false, nil
 	}
-	// A failed service leaves Chrome up; the next Start tries the service again.
-	if err := b.ensureService(ctx, r, env); err != nil {
-		return 0, started, err
+	// A canceled call says nothing about the browser: keep it.
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
-	return r.port, started, nil
+	if r != nil {
+		if r.exited() {
+			b.cfg.Log.Warn("browser service exited", "pid", r.pid, "stderr", strings.TrimSpace(r.stderr.String()))
+		}
+		if err := b.stopLocked(); err != nil {
+			b.cfg.Log.Warn("stop the old browser", "err", err)
+		}
+	}
+	if prepare != nil {
+		if err := prepare(); err != nil {
+			return false, fmt.Errorf("prepare the profile: %w", err)
+		}
+	}
+	if r, err = b.launch(profileDir, env); err != nil {
+		return false, err
+	}
+	b.run = r
+	if err := b.waitUntil(ctx, r.done, "the browser service", b.accepts); err != nil {
+		return false, withStderr(errors.Join(err, b.stopLocked()), "browser service", r.stderr)
+	}
+	b.cfg.Log.Info("browser started", "pid", r.pid, "profile", profileDir)
+	return true, nil
 }
 
-// Stop closes Chrome and ends every process in its group. stopped is false
-// when no browser ran.
+// Stop ends the service, which closes Chrome cleanly, and every process in
+// its group. stopped is false when no browser ran.
 func (b *Browser) Stop() (stopped bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -196,10 +196,15 @@ func (b *Browser) Stop() (stopped bool, err error) {
 func (b *Browser) stopLocked() error {
 	r := b.run
 	b.run = nil
-	svcErr := b.stopService(r)
-	// Closing the DevTools pipe makes Chrome exit cleanly. A kill loses the
-	// cookies that it has not written to the profile yet.
-	err := r.pipe.Close()
+	var err error
+	// SIGTERM makes the service close Chrome, which writes its cookies to the
+	// profile. A kill loses the cookies that it has not written yet. An exited
+	// service's PID may belong to another process now.
+	if !r.exited() {
+		if kerr := syscall.Kill(r.pid, syscall.SIGTERM); kerr != nil && !errors.Is(kerr, syscall.ESRCH) {
+			err = kerr
+		}
+	}
 	select {
 	case <-r.done:
 	case <-time.After(closeTimeout):
@@ -207,48 +212,40 @@ func (b *Browser) stopLocked() error {
 		select {
 		case <-r.done:
 		case <-time.After(stopTimeout):
-			err = errors.Join(err, fmt.Errorf("chrome pid %d did not exit in %v", r.pid, stopTimeout))
+			err = errors.Join(err, fmt.Errorf("browser service pid %d did not exit in %v", r.pid, stopTimeout))
 		}
 	}
-	return errors.Join(svcErr, err, r.group.Kill(), r.group.Close())
+	return errors.Join(err, r.group.Kill(), r.group.Close())
 }
 
 func (b *Browser) launch(profile string, env []string) (*running, error) {
+	if err := b.prepareSocketDir(); err != nil {
+		return nil, err
+	}
+	args, _ := json.Marshal(chromeArgs(env, b.cfg.NoSandbox))
 	b.launches++
 	g, err := b.cfg.Isolator.NewGroup("chrome-" + strconv.Itoa(b.launches))
 	if err != nil {
 		return nil, fmt.Errorf("kill group: %w", err)
 	}
-	pipeR, pipeW, err := os.Pipe()
-	if err != nil {
-		_ = g.Close()
-		return nil, err
-	}
-	defer func() { _ = pipeR.Close() }()
-	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		_ = pipeW.Close()
-		_ = g.Close()
-		return nil, err
-	}
-	defer func() { _ = devNull.Close() }()
-	cmd := &exec.Cmd{
-		Path: b.cfg.Binary, Args: append([]string{b.cfg.Binary}, chromeArgs(profile, env)...),
-		Env:        env,
-		ExtraFiles: []*os.File{pipeR, devNull},
-	}
-	start := time.Now()
+	env = append(append(slices.Clone(env), b.cfg.Env...),
+		"ONYX_BROWSER_BINARY="+b.cfg.Binary,
+		"ONYX_BROWSER_PROFILE="+profile,
+		"ONYX_BROWSER_ARGS="+string(args),
+		"ONYX_BROWSER_SOCKET="+b.SocketPath(),
+		"ONYX_SESSIONS_ROOT="+b.cfg.SessionsRoot,
+	)
+	cmd := &exec.Cmd{Path: b.cfg.Node, Args: []string{b.cfg.Node, b.cfg.ServiceScript}, Env: env}
 	p, err := b.startProc(g, cmd)
 	if err != nil {
-		_ = pipeW.Close()
 		_ = g.Close()
-		return nil, fmt.Errorf("start chrome: %w", err)
+		return nil, fmt.Errorf("start the browser service: %w", err)
 	}
 	g.Started(p.pid)
-	return &running{proc: *p, group: g, profile: profile, start: start, pipe: pipeW}, nil
+	return &running{proc: *p, group: g, profile: profile}, nil
 }
 
-// startProc starts cmd in group g, as the command user, in "/" with stdout
+// startProc starts cmd in group g, as the browser user, in "/" with stdout
 // discarded and the stderr tail kept.
 func (b *Browser) startProc(g execs.Group, cmd *exec.Cmd) (*proc, error) {
 	stderr := &tail{max: stderrTailBytes}
@@ -301,65 +298,17 @@ func withStderr(err error, name string, t *tail) error {
 	return err
 }
 
-// activePort reads the port that Chrome wrote to DevToolsActivePort in the
-// profile. A file from an earlier launch stays after Chrome exits, so only a
-// file written after start counts. The command user owns the profile, so
-// the file may be a FIFO or a link: open it without blocking or following.
-func activePort(profile string, start time.Time) int {
-	path := filepath.Join(profile, "DevToolsActivePort")
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return 0
-	}
-	defer func() { _ = f.Close() }()
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(start.Add(-time.Second)) {
-		return 0
-	}
-	data, err := io.ReadAll(io.LimitReader(f, 256))
-	if err != nil {
-		return 0
-	}
-	line, _, _ := strings.Cut(string(data), "\n")
-	port, err := strconv.Atoi(strings.TrimSpace(line))
-	if err != nil || port <= 0 || port > 65535 {
-		return 0
-	}
-	return port
-}
-
-func (b *Browser) probe(ctx context.Context, port int) bool {
-	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/json/version"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return false
-	}
-	resp, err := b.client.Do(req)
-	if err != nil {
-		return false
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	_ = resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
-}
-
-// chromeArgs returns Chrome's arguments, without the program name.
-func chromeArgs(profile string, env []string) []string {
+// chromeArgs returns the Chrome arguments that the service adds to its own.
+func chromeArgs(env []string, noSandbox bool) []string {
 	args := []string{
-		"--headless",
-		"--remote-debugging-address=127.0.0.1",
-		// Port 0: Chrome picks a free port, so a process that holds a fixed one
-		// cannot pass for this browser.
-		"--remote-debugging-port=0",
-		"--remote-debugging-pipe",
-		"--user-data-dir=" + profile,
-		// The guest kernel has no user namespaces, so Chrome's sandbox cannot start.
-		"--no-sandbox",
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--disable-dev-shm-usage",
 		"--disable-gpu",
 		"--window-size=1280,800",
+	}
+	if noSandbox {
+		args = append(args, "--no-sandbox")
 	}
 	// Chrome ignores *_PROXY; the VM reaches the network only through the egress relay.
 	if p := lookupEnv(env, "HTTPS_PROXY"); p != "" {
@@ -367,7 +316,7 @@ func chromeArgs(profile string, env []string) []string {
 	} else if p := lookupEnv(env, "HTTP_PROXY"); p != "" {
 		args = append(args, "--proxy-server="+p)
 	}
-	return append(args, "about:blank")
+	return args
 }
 
 func lookupEnv(env []string, key string) string {

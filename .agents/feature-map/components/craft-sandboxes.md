@@ -62,11 +62,14 @@ This component owns:
   agent forwards each `Sandboxd` call, routed by the `x-sandbox-id` metadata,
   over mTLS and then vsock, without decoding it. The guest daemon runs as
   root, but it runs each command as the sandbox user (uid 1000,
-  `--command-user`). `BrowserStart` and `BrowserStop` run one headless
-  Chrome per VM, owned by the daemon outside the command cgroups, so it
-  outlives each command; clients attach to its DevTools (CDP) port. With
-  Chrome it starts the browser service, which owns the tabs of each chat,
-  and relays vsock port 3011 to it. The API server reaches the service
+  `--command-user`). `BrowserStart` and `BrowserStop` run the browser
+  service, which owns the tabs of each chat, and the one headless Chrome per
+  VM that the service launches over a pipe (no DevTools port). The daemon
+  owns both outside the command cgroups, so they outlive each command. They
+  run as the `onyx-browser` user (uid 900, `--browser-user`), and the
+  profile session directory belongs to that user (mode 0700), so no command
+  can read the cookies. Chrome runs with its sandbox in a VM. The daemon
+  relays vsock port 3011 to the service. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:
   one exchange per agent browser call (`HarnessSandbox.browser_call`), and
   one long stream per live view (`open_browser_stream`), which the chat's

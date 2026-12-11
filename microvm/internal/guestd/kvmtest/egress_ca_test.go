@@ -64,8 +64,8 @@ func testEgressCA(ctx context.Context, t *testing.T, v *vm, c pb.SandboxdClient,
 	install(ca1)
 	expect("curl, CA 1", guestCurl, "mitm-ok egress-one example.com", true)
 	expect("python, CA 1", guestPy, "mitm-ok egress-one pypi.org", true)
-	expect("NSS database", `runuser -u sandbox -- certutil -L -d sql:/home/sandbox/.pki/nssdb 2>&1`, "craft-egress-ca", true)
-	expect("NSS owner", `stat -c 'owner=%U' /home/sandbox/.pki/nssdb/cert9.db`, "owner=sandbox", true)
+	expect("NSS database", `runuser -u onyx-browser -- certutil -L -d sql:/home/onyx-browser/.pki/nssdb 2>&1`, "craft-egress-ca", true)
+	expect("NSS owner", `stat -c 'owner=%U' /home/onyx-browser/.pki/nssdb/cert9.db`, "owner=onyx-browser", true)
 	// apt runs update-ca-certificates; the anchor keeps the CA in the bundle.
 	expect("after update-ca-certificates", `update-ca-certificates >/dev/null 2>&1; `+guestCurl, "mitm-ok egress-one", true)
 
@@ -75,7 +75,7 @@ func testEgressCA(ctx context.Context, t *testing.T, v *vm, c pb.SandboxdClient,
 	expect("proxy CA 2, guest CA 1", guestCurl, "mitm-ok", false)
 	install(ca2)
 	expect("curl, CA 2", guestCurl, "mitm-ok egress-two example.com", true)
-	expect("bundle has one egress CA", `grep -c BEGIN /usr/local/share/ca-certificates/craft-egress-ca.crt; runuser -u sandbox -- certutil -L -d sql:/home/sandbox/.pki/nssdb | grep -c craft-egress-ca`, "1\n1\n", true)
+	expect("bundle has one egress CA", `grep -c BEGIN /usr/local/share/ca-certificates/craft-egress-ca.crt; runuser -u onyx-browser -- certutil -L -d sql:/home/onyx-browser/.pki/nssdb | grep -c craft-egress-ca`, "1\n1\n", true)
 	mitm.SetCA(ca1)
 	expect("old CA refused", guestCurl, "mitm-ok", false)
 	// curl and python with CA 1, curl after update-ca-certificates, curl with CA 2.

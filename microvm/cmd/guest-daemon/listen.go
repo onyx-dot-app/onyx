@@ -89,8 +89,8 @@ func readKeyFile(path string) (string, error) {
 
 // containerDefaults turn off the VM-only parts: drives, the egress relay,
 // the balloon, the CA install (firewall-init installs the proxy CA), the
-// cgroup mount and the root-only user switch. Init skips the clock and
-// entropy.
+// cgroup mount, the root-only user switches and Chrome's sandbox (a
+// container has no user namespaces). Init skips the clock and entropy.
 var containerDefaults = map[string]string{
 	"attach-cmd":           "",
 	"relay-pidfile":        "",
@@ -103,6 +103,8 @@ var containerDefaults = map[string]string{
 	"state-file":           "",
 	"command-user":         "",
 	"file-owner":           "",
+	"browser-user":         "",
+	"browser-no-sandbox":   "true",
 }
 
 // applyContainerDefaults sets each containerDefaults flag that the command

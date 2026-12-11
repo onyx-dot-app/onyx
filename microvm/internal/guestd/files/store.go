@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -340,6 +341,80 @@ func (s *Store) SessionDir(id string) (string, error) {
 	}
 	_ = r.Close()
 	return filepath.Join(s.cfg.SessionsRoot, id), nil
+}
+
+// OwnSession gives the session directory and all in it to uid:gid and
+// closes it to all other users, also to a command whose working directory
+// is inside: directories get mode 0700, files lose their group and other
+// bits. It makes a missing directory. It never follows a link.
+func (s *Store) OwnSession(id string, uid, gid int) error {
+	root, err := s.openSession(id, true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	return fsErr(fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil {
+			err = ownEntry(root, p, d, uid, gid)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}))
+}
+
+func ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
+	if d.IsDir() {
+		if err := root.Lchown(p, uid, gid); err != nil {
+			return err
+		}
+		return root.Chmod(p, 0o700)
+	}
+	if !d.Type().IsRegular() {
+		// A link could send the browser's writes to a file that a command
+		// reads. Chrome makes its own links again at start.
+		return root.Remove(p)
+	}
+	src, err := root.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+	fi, err := src.Stat()
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return root.Remove(p)
+	}
+	mode := fi.Mode().Perm() & 0o700
+	if int(fi.Sys().(*syscall.Stat_t).Uid) == uid {
+		if err := src.Chown(uid, gid); err != nil {
+			return err
+		}
+		return src.Chmod(mode)
+	}
+	// A copy takes the place of a file of another owner: a descriptor that
+	// its owner opened before must not read what the browser writes later.
+	tmp := path.Join(path.Dir(p), ".onyx-own-"+rand.Text())
+	dst, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, mode)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(dst, src); err == nil {
+		err = dst.Chown(uid, gid)
+	}
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = root.Rename(tmp, p)
+	}
+	if err != nil {
+		_ = root.Remove(tmp)
+	}
+	return err
 }
 
 func vmPath(p string) (string, error) {

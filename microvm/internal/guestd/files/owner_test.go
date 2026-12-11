@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"context"
 	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -255,5 +257,64 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, sid, "b")); !os.IsNotExist(err) {
 		t.Fatalf("parent left behind: %v", err)
+	}
+}
+
+// When the browser takes the profile session, a command that prepared it
+// must not reach what Chrome writes later: links and FIFOs go, a file of
+// another owner is replaced (a held descriptor keeps the old one), and all
+// is closed to other users. It needs root to give files to another user.
+func TestOwnSession(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	dir := t.TempDir()
+	outside := filepath.Join(dir, "outside")
+	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := s.SessionDir("sbx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chrome := filepath.Join(sd, "chrome")
+	cookies := filepath.Join(chrome, "Cookies")
+	err = errors.Join(os.WriteFile(outside, nil, 0o644), os.Mkdir(chrome, 0o755),
+		os.Symlink(outside, filepath.Join(chrome, "link")), syscall.Mkfifo(filepath.Join(chrome, "fifo"), 0o644),
+		os.WriteFile(cookies, []byte("old"), 0o644), os.Chown(cookies, 1000, 1000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.Open(cookies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+	if err := s.OwnSession("sbx", 4242, 4343); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cookies, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(held); err != nil || string(got) != "old" {
+		t.Fatalf("the held descriptor reads %q %v", got, err)
+	}
+	for p, want := range map[string]fs.FileMode{sd: 0o700, chrome: 0o700, cookies: 0o600} {
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 || fi.Mode().Perm() != want {
+			t.Fatalf("%s: %d:%d %v, want 4242:4343 %v", p, st.Uid, st.Gid, fi.Mode(), want)
+		}
+	}
+	for _, name := range []string{"link", "fifo"} {
+		if _, err := os.Lstat(filepath.Join(chrome, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s stayed: %v", name, err)
+		}
+	}
+	if fi, _ := os.Stat(outside); fi.Sys().(*syscall.Stat_t).Uid != 0 {
+		t.Fatal("OwnSession followed a link out of the session")
 	}
 }

@@ -11,6 +11,10 @@ import (
 const (
 	fallbackHome = "/home/onyx"
 	fallbackName = "sandbox"
+	// defaultBrowserUser is the onyx-browser user of the Craft runtime image.
+	defaultBrowserUser  = "900:900"
+	fallbackBrowserHome = "/home/onyx-browser"
+	fallbackBrowserName = "onyx-browser"
 )
 
 // account is the passwd and group data of a uid; empty fields when unknown.
@@ -39,6 +43,10 @@ type commandIdentity struct {
 // parseCommandUser reads --command-user ("uid:gid"). Empty: nil, commands
 // run as the daemon (root).
 func parseCommandUser(spec string, lookup func(uid int) account) (*commandIdentity, error) {
+	return parseUser(spec, lookup, fallbackHome, fallbackName)
+}
+
+func parseUser(spec string, lookup func(uid int) account, fallbackHome, fallbackName string) (*commandIdentity, error) {
 	owner, err := files.ParseOwner(spec)
 	if err != nil || owner == nil {
 		return nil, err
