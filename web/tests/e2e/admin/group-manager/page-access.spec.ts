@@ -43,6 +43,15 @@ const ALLOWED_PAGES: string[] = [
   ...TIER_GATED_PAGES,
 ];
 
+/**
+ * The admin chrome reads these on every page and shows nothing from them to a
+ * user who cannot read them, so a refusal is not a page failure.
+ */
+const CHROME_REQUESTS = [
+  "/api/license",
+  "/api/admin/billing/billing-information",
+];
+
 /** Admin-only pages that must not be linked, and must refuse a direct visit. */
 const FORBIDDEN_PAGES = [
   ADMIN_ROUTES.AI_PROVIDERS.path,
@@ -103,7 +112,11 @@ test.describe("scoped manager admin surface", () => {
     const refused: string[] = [];
     page.on("response", (response) => {
       const { pathname } = new URL(response.url());
-      if (response.status() === 403 && pathname.startsWith("/api/")) {
+      if (
+        response.status() === 403 &&
+        pathname.startsWith("/api/") &&
+        !CHROME_REQUESTS.includes(pathname)
+      ) {
         const referer = response.request().headers()["referer"];
         const from = referer ? new URL(referer).pathname : "unknown page";
         refused.push(`${from} -> ${pathname}`);
