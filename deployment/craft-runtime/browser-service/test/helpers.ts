@@ -43,6 +43,7 @@ export type Service = {
   readonly sessionsRoot: string;
   readonly context: BrowserContext;
   readonly events: Array<{ readonly event: string; readonly chat: unknown }>;
+  readonly browser: BrowserService;
   readonly stop: () => Promise<void>;
 };
 
@@ -70,6 +71,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
     sessionsRoot,
     context,
     events,
+    browser: service,
     stop: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await context.close().catch(() => {});

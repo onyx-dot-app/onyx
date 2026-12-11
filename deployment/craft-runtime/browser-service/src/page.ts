@@ -140,7 +140,7 @@ export const documentChanged = () =>
   );
 
 /** For an input at a point, which has no target to pin. */
-const requirePinned = async (page: Page, pin: string | undefined) => {
+export const requirePinned = async (page: Page, pin: string | undefined) => {
   if (pin !== undefined && !(await isPinned(page, pin))) throw documentChanged();
 };
 

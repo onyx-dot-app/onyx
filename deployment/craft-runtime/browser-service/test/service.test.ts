@@ -4,6 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { after, before, describe, test } from "node:test";
+import type { Page } from "playwright-core";
 import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
 import { normalizeUrl } from "../src/paths.ts";
@@ -213,6 +214,30 @@ describe("browser service", () => {
       if (!refused.ok) assert.ok(refused.error.message.includes(new URL(otherOrigin).host), refused.error.message);
     }
     await ok(service.socketPath, chat, "evaluate", { expression: "1", tab: popup?.id, origins: [otherOrigin] });
+  });
+
+  test("a snapshot image is of the document that the call checked", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins: [siteOrigin] });
+    type Capture = (tab: { page: Page }, capture: () => Promise<unknown>) => Promise<unknown>;
+    const browser = service.browser as unknown as { withScreencastsPaused: Capture };
+    const original = browser.withScreencastsPaused;
+    // The page is on the other site while the image is taken, and back before the call ends.
+    browser.withScreencastsPaused = async (tab, capture) => {
+      await tab.page.goto(`${site.crossUrl}/form`);
+      const image = await original.call(service.browser, tab, capture);
+      await tab.page.goto(`${site.url}/form`);
+      return image;
+    };
+    try {
+      const reply = await call(service.socketPath, chat, "snapshot", { screenshot: true, origins: [siteOrigin] });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "page_changed");
+    } finally {
+      browser.withScreencastsPaused = original;
+    }
+    const again = await ok(service.socketPath, chat, "snapshot", { screenshot: true, origins: [siteOrigin] });
+    assert.equal(typeof again.screenshot, "string");
   });
 
   test("a redirect to a site that the call may not use leaves no page", async () => {
