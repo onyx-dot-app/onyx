@@ -5540,11 +5540,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "Si cancelas, se volverá al modelo de embeddings anterior y se perderá todo el progreso de la reindexación.",
-        "submit": {
-          "label": "Cancelar"
+        "cancel": {
+          "label": "Continuar reindexación"
         },
-        "title": "Cancelar la reindexación"
+        "description": "La reindexación se detendrá y la configuración volverá a sus valores anteriores.",
+        "submit": {
+          "label": "Cancelar y revertir"
+        },
+        "title": "Cancelar reindexación",
+        "warning": "Se descartarán los documentos recién reindexados y no se podrán recuperar los índices eliminados anteriormente."
       },
       "captioningModel": {
         "description": "Este modelo se usará para analizar imágenes durante la indexación.",
