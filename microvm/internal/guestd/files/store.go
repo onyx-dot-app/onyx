@@ -371,8 +371,7 @@ func (s *Store) OwnSession(id string, uid, gid int) error {
 // to a command whose working directory is inside the session. A regular file
 // of another owner is copied to a new file that takes its place: a descriptor
 // that its owner opened before must not read what the new owner writes to it
-// later. Links stay (Chrome keeps its singleton links there); any other entry
-// is removed.
+// later. Any other entry (links included) is removed.
 func (s *Store) ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
 	switch {
 	case d.IsDir():
@@ -380,10 +379,10 @@ func (s *Store) ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) e
 			return err
 		}
 		return root.Chmod(p, 0o700)
-	case d.Type()&fs.ModeSymlink != 0:
-		return root.Lchown(p, uid, gid)
 	case !d.Type().IsRegular():
-		// A FIFO, socket or device that a command put there.
+		// A link could send the browser's writes to a file that a command
+		// owns; Chrome makes its singleton links again at start. A FIFO,
+		// socket or device that a command put there goes too.
 		return root.Remove(p)
 	}
 	src, err := root.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)

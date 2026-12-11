@@ -261,7 +261,7 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 	}
 }
 
-// OwnSession changes the entries of the session, never what a link in it
+// OwnSession removes the links in the session and never changes what one
 // points to. It needs root to give files to another user.
 func TestOwnSessionDoesNotFollowLinks(t *testing.T) {
 	if os.Geteuid() != 0 {
@@ -289,7 +289,10 @@ func TestOwnSessionDoesNotFollowLinks(t *testing.T) {
 	if err := s.OwnSession("sbx", 4242, 4343); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{sd, filepath.Join(sd, "chrome"), filepath.Join(sd, "chrome", "link")} {
+	if _, err := os.Lstat(filepath.Join(sd, "chrome", "link")); !os.IsNotExist(err) {
+		t.Fatalf("a link in the profile stayed: %v", err)
+	}
+	for _, p := range []string{sd, filepath.Join(sd, "chrome")} {
 		fi, err := os.Lstat(p)
 		if err != nil {
 			t.Fatal(err)
