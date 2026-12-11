@@ -1,3 +1,4 @@
+from functools import cache
 from typing import Any
 
 from opensearchpy import OpenSearch
@@ -44,13 +45,15 @@ def mark_cc_pair_ids_backfill_complete() -> None:
             lock.release()
 
 
-_OPENSEARCH = OpenSearch(
-    hosts=[{"host": OPENSEARCH_HOST, "port": OPENSEARCH_REST_API_PORT}],
-    http_auth=(OPENSEARCH_ADMIN_USERNAME, OPENSEARCH_ADMIN_PASSWORD),
-    use_ssl=OPENSEARCH_USE_SSL,
-    verify_certs=False,
-    ssl_show_warn=False,
-)
+@cache
+def _opensearch() -> OpenSearch:
+    return OpenSearch(
+        hosts=[{"host": OPENSEARCH_HOST, "port": OPENSEARCH_REST_API_PORT}],
+        http_auth=(OPENSEARCH_ADMIN_USERNAME, OPENSEARCH_ADMIN_PASSWORD),
+        use_ssl=OPENSEARCH_USE_SSL,
+        verify_certs=False,
+        ssl_show_warn=False,
+    )
 
 
 class DocumentIndexClient:
@@ -64,7 +67,7 @@ class DocumentIndexClient:
     """
 
     def __init__(self) -> None:
-        self.opensearch = _OPENSEARCH
+        self.opensearch = _opensearch()
 
     @property
     def index_name(self) -> str:

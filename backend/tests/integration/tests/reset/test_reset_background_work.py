@@ -64,11 +64,11 @@ def test_a_reset_deletes_the_tasks_queued_before_it() -> None:
         reset_all()
 
         assert not celery_find_task(task_id, queue, broker)
+        assert _consumes(worker, queue)
     finally:
         celery_app.control.add_consumer(
             queue, destination=[worker], reply=True, timeout=10
         )
-    assert _consumes(worker, queue)
 
 
 def test_a_reset_ends_after_the_running_tasks_end(
