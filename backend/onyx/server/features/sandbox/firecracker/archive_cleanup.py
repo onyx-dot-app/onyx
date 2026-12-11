@@ -63,9 +63,9 @@ def schedule_archive_deletes(
         db_session.commit()
 
 
-def forget_archive(file_id: str) -> None:
+def forget_archive(file_id: str, session_id: UUID | None = None) -> None:
     with get_session_with_current_tenant() as db_session:
-        remove_archive_cleanup__no_commit(db_session, file_id)
+        remove_archive_cleanup__no_commit(db_session, file_id, session_id)
         db_session.commit()
 
 
@@ -144,7 +144,7 @@ def delete_due_archives(deadline: float) -> None:
             if session_id is not None:
                 save = get_session_save(cache, session_id)
                 if save is not None and save.file_id == file_id:
-                    forget_archive(file_id)
+                    forget_archive(file_id, session_id)
                     continue
             _delete_stored_archive(file_id)
             forget_archive(file_id)

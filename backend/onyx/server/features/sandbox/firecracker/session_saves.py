@@ -485,7 +485,14 @@ def save_session(
     # stays until this write is known; the cleanup task keeps a named archive.
     set_session_save(cache, session_id, save)
     if save.file_id is not None:
-        forget_archive(save.file_id)
+        try:
+            forget_archive(save.file_id, session_id)
+        except Exception:
+            # The row stays; the cleanup task keeps the archive that the save
+            # names. The steps below must still run.
+            logger.warning(
+                "sandbox_fc_upload_row_kept file=%s", save.file_id, exc_info=True
+            )
     try:
         if save.file_id is not None:
             add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))

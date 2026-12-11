@@ -153,10 +153,15 @@ def schedule_archive_deletes__no_commit(
     )
 
 
-def remove_archive_cleanup__no_commit(db_session: Session, file_id: str) -> None:
-    db_session.execute(
-        delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
-    )
+def remove_archive_cleanup__no_commit(
+    db_session: Session, file_id: str, session_id: UUID | None = None
+) -> None:
+    """With `session_id`, only an upload row of that session goes: a delete
+    request written since (session_id NULL) stays."""
+    stmt = delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
+    if session_id is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.session_id == session_id)
+    db_session.execute(stmt)
 
 
 def postpone_archive_cleanup__no_commit(
