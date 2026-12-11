@@ -10,9 +10,6 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 from urllib.parse import SplitResult, urlsplit
 
-from mitmproxy.http import Request
-from mitmproxy.net.http import url
-
 from onyx.sandbox_proxy.models import DestinationPolicyConfig, IPNetwork
 from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
@@ -52,9 +49,8 @@ def _embedded_address(address: IPAddress) -> IPAddress:
 def parse_destination_policy(
     api_url: str, internal_cidrs: Iterable[str] = (), onyx_urls: Iterable[str] = ()
 ) -> DestinationPolicyConfig:
-    """`onyx_urls` are the public URLs of the deployment. A sandbox browser
-    that holds an SSO session could sign in there and act as the user, so
-    their hosts are blocked on every port."""
+    """`onyx_urls`: public Onyx URLs, blocked on every port so a sandbox
+    browser cannot sign in to Onyx as the user."""
     networks: tuple[IPNetwork, ...] = tuple(
         ipaddress.ip_network(cidr.strip(), strict=True) for cidr in internal_cidrs
     )
@@ -66,25 +62,22 @@ def parse_destination_policy(
             if parsed.port is not None
             else (443 if parsed.scheme == "https" else 80)
         )
-    onyx_hosts = frozenset(
-        host.rstrip(".") for host in (urlsplit(u).hostname for u in onyx_urls) if host
-    )
     return DestinationPolicyConfig(
         api_host=parsed.hostname,
         api_port=api_port,
         internal_networks=networks,
-        onyx_hosts=onyx_hosts,
+        onyx_hosts=frozenset(filter(None, map(_hostname, onyx_urls))),
     )
 
 
-def is_onyx_host(config: DestinationPolicyConfig, host: str) -> bool:
-    return host.strip().lower().rstrip(".") in config.onyx_hosts
-
-
-def host_header_names_onyx(config: DestinationPolicyConfig, request: Request) -> bool:
-    if not config.onyx_hosts or not request.host_header:
-        return False
-    return is_onyx_host(config, url.parse_authority(request.host_header, False)[0])
+def _hostname(url_or_authority: str) -> str | None:
+    try:
+        parsed = urlsplit(
+            url_or_authority if "//" in url_or_authority else f"//{url_or_authority}"
+        )
+    except ValueError:
+        return None
+    return parsed.hostname.rstrip(".") if parsed.hostname else None
 
 
 def is_internal(config: DestinationPolicyConfig, address: IPAddress) -> bool:
@@ -132,6 +125,7 @@ def resolve_destination(
     integration_resolver: IntegrationResolver | None = None,
     upstream_addresses: tuple[str, ...] = (),
     sandbox: ResolvedSandbox | None = None,
+    host_header: str | None = None,
 ) -> tuple[str, ...] | None:
     """Validate existing upstream addresses, or resolve DNS once for a new connection.
 
@@ -141,7 +135,10 @@ def resolve_destination(
     it the identity comes from the peer IP.
     """
     host = host.strip().lower()
-    if not host or not 1 <= port <= 65535 or is_onyx_host(config, host):
+    if not host or not 1 <= port <= 65535:
+        return None
+    # A shared ingress or CDN routes by the Host header, not the target.
+    if {host.rstrip("."), _hostname(host_header or "")} & config.onyx_hosts:
         return None
     addresses: list[IPAddress]
     if upstream_addresses:

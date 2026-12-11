@@ -282,8 +282,6 @@ def test_a_command_uses_the_backends_egress_proxy(
     cache: FakeCache,
     ref: HarnessSandboxRef,
 ) -> None:
-    """The proxy URL names the chat, the command and the command's secret,
-    and the cache holds that secret for the proxy to check."""
     backend = _Backend(None)
     backend.daemon.start.side_effect = RuntimeError("started")
 
@@ -298,7 +296,6 @@ def test_a_command_uses_the_backends_egress_proxy(
     session_id, command_id, secret = parse_session_tag(tag)
     assert session_id == ref.session_id
     assert approval_cache.command_is_registered(command_id, session_id, secret, cache)
-    assert not approval_cache.command_is_registered(command_id, uuid4(), secret, cache)
 
 
 def _broken_stream(

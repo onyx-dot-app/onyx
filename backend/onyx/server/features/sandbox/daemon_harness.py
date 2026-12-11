@@ -259,10 +259,9 @@ def _clamp_ms(value: int | None, default: int, low: int, high: int) -> float:
 
 
 def command_proxy_user(chat_session_id: UUID, command_id: UUID, secret: str) -> str:
-    """The proxy URL user of a command: its chat session, its command ID and
-    its secret (`sandbox_proxy/addons/gate.py:parse_session_tag`). The host
-    relay forwards only the user, as the session hint, so the secret is in
-    the user and it stays plain visible ASCII."""
+    """The proxy URL user of a command: its chat session, command ID and
+    secret (`sandbox_proxy/addons/gate.py:parse_session_tag`). The host relay
+    forwards only the user, as the session hint, so it stays visible ASCII."""
     return f"{chat_session_id}.{command_id.hex}.{secret}"
 
 
@@ -701,18 +700,20 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         instance, daemon = self._session_vm(ref)
         start_label = {_START_LABEL: secrets.token_hex(16)}
         command_id = uuid4()
-        command_secret = secrets.token_hex(16)
+        secret = secrets.token_hex(16)
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
         approval_cache.register_command(
-            command_id, ref.session_id, command_secret, tenant_cache
+            command_id, ref.session_id, secret, tenant_cache
         )
         # The chat session and the command are the user of the proxy URL, so
         # the egress proxy applies the app policies of this chat and can ask
         # the call that waits on the command. The sandbox's own environment
         # sets the same address with no user. Some clients send no proxy user
         # without a password.
-        proxy_user = command_proxy_user(ref.session_id, command_id, command_secret)
-        proxy_url = f"http://{proxy_user}:x@{self._egress_proxy_address()}"
+        proxy_url = (
+            f"http://{command_proxy_user(ref.session_id, command_id, secret)}:x@"
+            f"{self._egress_proxy_address()}"
+        )
         if hold is not None:
             hold.begin(command_id)
         if (cancellation := current_cancellation()) is not None:

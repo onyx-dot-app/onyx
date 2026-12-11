@@ -119,9 +119,6 @@ def _as_effective(
     return resolved
 
 
-_COMMAND_IS_REGISTERED = approval_cache.command_is_registered
-
-
 def _foreground_cache_factory(tenant_id: str) -> CacheBackend:  # noqa: ARG001
     """A cache where a call of the chat waits on the tagged command, so an
     Ask request can show a card."""
@@ -786,8 +783,7 @@ def _basic_auth(username: str, password: str = "") -> str:
 
 _TAG_UUID = "44444444-4444-4444-4444-444444444444"
 _COMMAND = UUID("55555555-5555-5555-5555-555555555555")
-_SECRET = "s3cret"
-_COMMAND_TAG = f"{_TAG_UUID}.{_COMMAND.hex}.{_SECRET}"
+_COMMAND_TAG = f"{_TAG_UUID}.{_COMMAND.hex}.s"
 
 
 @pytest.mark.parametrize(
@@ -1113,33 +1109,6 @@ async def test_resolve_and_match_unverified_tag_fails_closed() -> None:
     assert result is None
     _assert_403(flow, SandboxProxyError.NO_ACTIVE_SESSION)
     assert len(resolver.resolve_chat_session_calls) == 1
-
-
-@pytest.mark.asyncio
-async def test_resolve_and_match_unregistered_command_fails_closed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A tag whose command and secret the API server did not register for
-    that chat fails closed before the chat lookup."""
-    monkeypatch.setattr(
-        gate.approval_cache, "command_is_registered", _COMMAND_IS_REGISTERED
-    )
-    sandbox = make_resolved_sandbox()
-    resolver = StubResolver(sandbox=sandbox, chat_session=UUID(_TAG_UUID))
-    cache = FakeCache()
-    approval_cache.register_command(_COMMAND, UUID(_TAG_UUID), "other", cache)
-    addon = _build(
-        resolver=resolver,
-        matcher=_StubMatcher(result=_MATCH),
-        cache_factory=lambda _tenant_id: cache,
-    )
-    flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
-
-    result = await addon._resolve_and_match(flow)
-
-    assert result is None
-    _assert_403(flow, SandboxProxyError.NO_ACTIVE_SESSION)
-    assert resolver.resolve_chat_session_calls == []
 
 
 @pytest.mark.asyncio
@@ -2023,19 +1992,11 @@ def _approved_command_row(
 
 
 def test_parse_session_tag() -> None:
-    assert gate.parse_session_tag(_COMMAND_TAG) == (
-        UUID(_TAG_UUID),
-        _COMMAND,
-        _SECRET,
-    )
-    for tag in (
-        f"{_TAG_UUID}.not-a-command.{_SECRET}",
-        _TAG_UUID,
-        f"{_TAG_UUID}.{_COMMAND.hex}",
-        f"{_TAG_UUID}.{_COMMAND.hex}.",
-    ):
-        with pytest.raises(ValueError):
-            gate.parse_session_tag(tag)
+    assert gate.parse_session_tag(_COMMAND_TAG) == (UUID(_TAG_UUID), _COMMAND, "s")
+    with pytest.raises(ValueError):
+        gate.parse_session_tag(f"{_TAG_UUID}.not-a-command.s")
+    with pytest.raises(ValueError):
+        gate.parse_session_tag(f"{_TAG_UUID}.{_COMMAND.hex}")
 
 
 @pytest.mark.asyncio

@@ -248,14 +248,11 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    Each chat sandbox command (VM or container) sends `<chat session>.<command ID>.<secret>` as the proxy URL
    user (`server/features/sandbox/daemon_harness.py:command_proxy_user`,
    parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`; a tag with no
-   command or no secret fails closed). The secret is in the user because the
-   host relay forwards only the user, as the session hint. Before the command
-   starts, the API server stores the chat and the secret under the command
-   (`sandbox_proxy/approval_cache.py:register_command`, for the 4-hour command
-   deadline, not dropped when the command ends). `GateAddon._resolve_gated_session`
-   accepts the tag only when `command_is_registered` matches, so a process
-   that knows the ID of another chat cannot take that chat's Allow actions.
-   Then `IdentityResolver.resolve_chat_session` accepts
+   command or no secret fails closed; the relay forwards only the user). The
+   API server registers each command's chat and secret
+   (`sandbox_proxy/approval_cache.py:register_command`, 4-hour TTL), and the
+   gate accepts a tag only with a match, so knowing another chat's ID is not
+   enough. `IdentityResolver.resolve_chat_session` then accepts
    only a chat of the IP-resolved user that is not deleted. Keep the user
    check. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
@@ -300,9 +297,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    no gate verdict it refuses a non-protocol request, and it blocks a request
    outside every server URL that the user can use. The resolver injects for the
    integration the gate evaluated, never a re-match. The gate refuses an
-   `Upgrade` (WebSocket) on any matched request, API or MCP
-   (`backend/onyx/sandbox_proxy/mcp_jsonrpc.py:is_upgrade_request`), because each later frame would carry
-   the credential with no policy check.
+   `Upgrade` on any matched request: later frames would skip the policy check.
 6. `body-cap-all-requests` **The body cap applies to every request, matched or
    not.** The check runs before recognition.
    `sandbox_proxy/addons/gate.py:PARSER_MAX_BODY_BYTES` is 32 MiB,

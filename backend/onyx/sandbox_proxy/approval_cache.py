@@ -22,11 +22,9 @@ cache-only too. A lost grant only asks the user again.
   (`drop_command_grants`).
 * `approval:command:{command_id}:granted` — set before the first grant of the
   command, so the drop scans for grant keys only when the command has one.
-* `approval:command:{command_id}:secret` — the chat session and the secret
-  of a command, set by the API server before the command starts. The proxy
-  takes a command's tag only with this secret, so a process cannot use the
-  tag of another chat's command. It stays for the command deadline, so a
-  process that the command left running keeps the Allow actions of its chat.
+* `approval:command:{command_id}:secret` — the chat and secret that the API
+  server gave the command. The proxy takes a tag only with them, so a process
+  cannot claim another chat. Kept for the command deadline, not dropped at the end.
 * `approval:command:{command_id}:ended` — set by `drop_command_grants` before
   it drops the grants. A grant saved after the drop sees it and removes
   itself, so a late save cannot restore a grant of an ended command. A grant
@@ -56,8 +54,7 @@ WAKE_TTL_S = 30
 COMMAND_FOREGROUND_TTL_S = 60
 # Only for a command end that nobody reads: the harness drops the grants of a
 # command when it sees the command end. The TTL matches the VM's command
-# deadline, so a grant (and the command's secret) covers the command while
-# it runs.
+# deadline, so a grant covers the command while it runs.
 COMMAND_GRANT_TTL_S = 4 * 60 * 60
 
 
@@ -166,8 +163,6 @@ def register_command(
 def command_is_registered(
     command_id: UUID, chat_session_id: UUID, secret: str, cache: CacheBackend
 ) -> bool:
-    """Whether the API server started the command for this chat with this
-    secret."""
     value = cache.get(_command_secret_key(command_id))
     return value is not None and hmac.compare_digest(
         value, f"{chat_session_id}:{secret}".encode()

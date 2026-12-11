@@ -61,7 +61,6 @@ from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import (
     clear_destination,
-    host_header_names_onyx,
     is_node_only_api_path,
     pin_destination,
     resolve_destination,
@@ -81,10 +80,7 @@ from onyx.sandbox_proxy.logging_utils import (
     sandbox_log_label,
     short_log_id,
 )
-from onyx.sandbox_proxy.mcp_jsonrpc import (
-    MCP_UNCLASSIFIABLE_ACTION_TYPE,
-    is_upgrade_request,
-)
+from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
 from onyx.sandbox_proxy.models import (
     DestinationPolicyConfig,
     InjectionContext,
@@ -402,7 +398,18 @@ class GateAddon:
 
         if not await self._bind_signed_identity(flow):
             return
-        if self._refused_route(flow):
+        if is_node_only_api_path(
+            self._destination_policy,
+            flow.request.host,
+            flow.request.port,
+            flow.request.path_components,
+        ):
+            logger.warning(
+                "egress_denied_node_route method=%s host=%s port=%s",
+                flow.request.method,
+                flow.request.host,
+                flow.request.port,
+            )
             flow.response = http_403(SandboxProxyError.DESTINATION_BLOCKED)
             return
         upstream_addresses = tuple(
@@ -431,6 +438,7 @@ class GateAddon:
                 integration_resolver=self._integration_resolver,
                 upstream_addresses=upstream_addresses,
                 sandbox=self._conn_signed_sandboxes.get(flow.client_conn.id),
+                host_header=flow.request.host_header,
             )
             is None
         ):
@@ -568,32 +576,6 @@ class GateAddon:
                 await asyncio.to_thread(
                     self._terminalize_after_unhandled_error, approval_id, ctx.tenant_id
                 )
-
-    def _refused_route(self, flow: http.HTTPFlow) -> bool:
-        """An Onyx host in the Host header, or a host-agent route on the API host."""
-        # A CDN routes by the Host header, so a tunnel to another of its
-        # sites can still reach Onyx.
-        if host_header_names_onyx(self._destination_policy, flow.request):
-            logger.warning(
-                "egress_denied_onyx_host host=%s host_header=%s",
-                flow.request.host,
-                flow.request.host_header,
-            )
-            return True
-        if is_node_only_api_path(
-            self._destination_policy,
-            flow.request.host,
-            flow.request.port,
-            flow.request.path_components,
-        ):
-            logger.warning(
-                "egress_denied_node_route method=%s host=%s port=%s",
-                flow.request.method,
-                flow.request.host,
-                flow.request.port,
-            )
-            return True
-        return False
 
     def _recheck_approval(
         self,
@@ -733,17 +715,11 @@ class GateAddon:
                 )
             return None
 
-        if is_upgrade_request(flow.request):
-            # Each frame after an upgrade would carry the credential with no
-            # policy check.
-            logger.info(
-                "egress_block " + EGRESS_TARGET_FIELDS + " reason=%s",
-                *egress_target_args(flow, sandbox),
-                "upgrade",
-            )
+        if "upgrade" in flow.request.headers:
+            # Frames after an upgrade would carry the credential unchecked.
+            logger.info("egress_block_upgrade host=%s", flow.request.host)
             flow.response = http_403(SandboxProxyError.POLICY_DENIED)
             return None
-
         action_label = (
             matched_actions.governing_action.action_type
             if isinstance(matched_actions, AllMatchedActions)
@@ -837,12 +813,13 @@ class GateAddon:
     def _evaluate(
         self, flow: http.HTTPFlow, sandbox: ResolvedSandbox, tag: str | None
     ) -> AllMatchedActions | McpProtocolRequest | None:
-        # The chat's agent picks the integrations. The session check
-        # (`_resolve_gated_session`) verifies the tag before any match goes out.
         try:
-            session_tag = parse_session_tag(tag)[0] if tag else None
+            session, command, _ = parse_session_tag(tag) if tag else (None, None, "")
         except ValueError:
-            session_tag = None
+            session, command = None, None
+        # Only a chat's tag names a command; the chat's agent picks the
+        # integrations.
+        session_tag = session if command is not None else None
         return self._request_evaluator.evaluate(
             flow.request, sandbox.tenant_id, sandbox.user_id, session_tag
         )
@@ -1609,16 +1586,14 @@ class GateAddon:
                 flow.request.host,
             )
             return None
-        # The chat ID alone is no proof: a process can learn the ID of
-        # another chat of the user and take that chat's Allow actions.
-        registered = approval_cache.command_is_registered(
-            command_id, tagged_id, secret, self._cache_factory(sandbox.tenant_id)
-        )
+        # A chat ID alone is no proof: a process can learn another chat's ID.
         exact = (
             self._identity.resolve_chat_session(
                 tagged_id, sandbox.user_id, sandbox.tenant_id
             )
-            if registered
+            if approval_cache.command_is_registered(
+                command_id, tagged_id, secret, self._cache_factory(sandbox.tenant_id)
+            )
             else None
         )
         if exact is None:
@@ -1657,15 +1632,13 @@ class GateAddon:
 
 
 def parse_session_tag(tag: str) -> tuple[UUID, UUID, str]:
-    """The chat session of a tag, the chat VM command that it names and the
-    command's secret. A chat command sends `<chat session>.<command
-    hex>.<secret>` (`daemon_harness.py:command_proxy_user`). Raises
-    ValueError for a malformed tag, including a tag with no command or no
-    secret."""
-    parts = tag.split(".")
-    if len(parts) != 3 or not parts[2]:
-        raise ValueError("session tag needs a chat session, a command and a secret")
-    return UUID(parts[0]), UUID(parts[1]), parts[2]
+    """The chat session, command and secret of a tag
+    `<chat session>.<command hex>.<secret>` (`daemon_harness.py:command_proxy_user`).
+    Raises ValueError for a malformed tag."""
+    session, command, secret = tag.split(".")
+    if not secret:
+        raise ValueError("session tag has no secret")
+    return UUID(session), UUID(command), secret
 
 
 # The CLI reads a stream line of at most 1 MiB, and the card is one line.
