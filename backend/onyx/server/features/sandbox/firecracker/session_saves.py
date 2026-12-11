@@ -471,6 +471,16 @@ def save_session(
                 "plain_sha256": captured.plain_sha256,
             }
         )
+    superseded = (
+        previous.file_id
+        if previous is not None and previous.file_id not in (None, save.file_id)
+        else None
+    )
+    if superseded is not None:
+        # Recorded before the write, so an error or a stop after it still
+        # deletes the old archive; the cleanup task keeps it while the
+        # session's save names it.
+        schedule_archive_deletes([superseded], session_id=session_id)
     # A failed write can still have committed, so the upload's cleanup row
     # stays until this write is known; the cleanup task keeps a named archive.
     set_session_save(cache, session_id, save)
@@ -485,8 +495,8 @@ def save_session(
         if is_purged(cache, sandbox_id, session_id):
             _drop_purged_save(cache, store, sandbox_id, session_id, save, previous)
             raise SessionPurgedError(f"session {session_id} was deleted during a save")
-    if previous is not None and previous.file_id not in (None, save.file_id):
-        _delete_archive(store, previous.file_id, session_id)
+    if superseded is not None:
+        _delete_archive(store, superseded, session_id)
     logger.info(
         "sandbox_fc_session_saved session=%s bytes=%d", session_id, save.size_bytes
     )

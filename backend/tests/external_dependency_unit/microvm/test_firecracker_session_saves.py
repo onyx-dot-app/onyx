@@ -17,6 +17,8 @@ from pydantic import SecretStr
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import SandboxArchiveCleanup
 from onyx.microvm import placement, registry
 from onyx.microvm.configs import SANDBOX_FC_IDLE_TIMEOUT_SECONDS
 from onyx.microvm.daemon_client import (
@@ -265,6 +267,35 @@ def test_sleep_saves_the_session_and_the_next_use_restores_it(
     sandbox.read_file(ref, "out/report.md", max_bytes=100)
     collect_exec_result(sandbox.exec_command(ref, "echo hi"))
     assert store.downloads == 1
+
+
+def test_a_failure_after_a_new_save_keeps_the_old_archive_recorded(
+    tenant_cache: CacheBackend,
+    make_sandbox: MakeSandbox,
+    ref: HarnessSandboxRef,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The superseded archive is recorded for the cleanup task before the
+    new save replaces the record that names it."""
+    sandbox = make_sandbox()
+    sandbox.write_file(ref, "src/a.txt", b"one")
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
+    first = harness_state.get_session_save(tenant_cache, ref.session_id)
+    assert first is not None and first.file_id is not None
+
+    def fail(_file_id: str) -> None:
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(session_saves, "forget_archive", fail)
+    sandbox = make_sandbox()
+    sandbox.write_file(ref, "src/a.txt", b"two")
+    _sleep(sandbox, ref.sandbox_id)
+
+    second = harness_state.get_session_save(tenant_cache, ref.session_id)
+    assert second is not None and second.file_id != first.file_id
+    with get_session_with_current_tenant() as db_session:
+        row = db_session.get(SandboxArchiveCleanup, first.file_id)
+        assert row is not None and row.session_id == ref.session_id
 
 
 def test_a_save_stores_its_data_key_wrapped_and_restores_with_it(
