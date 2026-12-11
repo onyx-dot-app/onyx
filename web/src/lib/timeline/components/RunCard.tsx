@@ -3,12 +3,19 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { FOLD_OPEN_MS, Line, Presence, Text } from "@opal/components";
+import {
+  FOLD_OPEN_MS,
+  Line,
+  Presence,
+  Text,
+  ShadowDiv,
+} from "@opal/components";
 import { SvgSparkle } from "@opal/icons";
 import { formatDurationSeconds } from "@opal/time";
 import { cn, prefersReducedMotion } from "@opal/utils";
@@ -86,53 +93,40 @@ function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 }
 
-/** The share of the hidden part that the list scrolls each frame while a
- *  step that opens eases into view. */
-const EASE_SHARE = 0.18;
-/** The softer share for a step that closes, so the list settles back slowly. */
+/** The share of the remaining distance that the list scrolls each frame
+ *  while a step closes, so it settles back slowly. */
 const CLOSE_EASE_SHARE = 0.1;
-/** The ease stops after this long, in case the step never comes into view. */
+/** The ease stops after this long, in case it never settles. */
 const EASE_MAX_MS = 1500;
-
-/** How far the list must scroll to bring `row` into view: the part hidden
- *  below, or less, so a row taller than the list keeps its top at the top. */
-function revealDelta(list: HTMLElement, row: HTMLElement): number {
-  const rowBox = row.getBoundingClientRect();
-  const listBox = list.getBoundingClientRect();
-  return Math.min(rowBox.bottom - listBox.bottom, rowBox.top - listBox.top);
-}
 
 /**
  * Scrolls the step list as its content grows. While the run works and the
- * user is at the end, the list stays at the end. Otherwise it keeps the step
- * the user last opened in view. A scroll up stops both.
- *
- * A step that opens eases into view while its fold opens: each frame the
- * list scrolls a share of what is still hidden, so it moves in one smooth
- * motion with the growing step and settles once the step is in view
- * (`easeIntoView`). Snapping to the hidden part each frame, or scrolling
- * once after the fold, jumped.
+ * user is at the end, the list stays at the end; opening a step or a scroll
+ * up stops that. A step that closes eases the list to where it ends up
+ * (`easeClosed`).
  */
-function useStepListScroll(isRunning: boolean) {
+function useStepListScroll(
+  listRef: React.RefObject<HTMLDivElement | null>,
+  isRunning: boolean
+) {
+  // The list element, as state, so the effects below attach once it mounts.
   const [list, setList] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (listRef.current !== list) setList(listRef.current);
+  });
   const runningRef = useRef(isRunning);
   useEffect(() => {
     runningRef.current = isRunning;
   }, [isRunning]);
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
-  const revealIdRef = useRef<string | null>(null);
-  // The ease of a step that opens: a frame, or, under reduced motion, the
-  // timer that waits for its fold.
+  // The frame of a closing step's ease, and the spacer that holds the scroll.
   const frameRef = useRef<number | null>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelPending = useCallback(() => {
     if (spacerRef.current) spacerRef.current.style.height = "0px";
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
     frameRef.current = null;
-    timerRef.current = null;
   }, []);
   useEffect(() => cancelPending, [cancelPending]);
 
@@ -146,19 +140,6 @@ function useStepListScroll(isRunning: boolean) {
         list.scrollTop = list.scrollHeight;
         // Recorded now, so a user scroll before the scroll event still reads
         // as a scroll up.
-        lastTopRef.current = list.scrollTop;
-        return;
-      }
-      // A step that is opening eases into view on its own.
-      if (frameRef.current !== null || timerRef.current !== null) return;
-      const row =
-        revealIdRef.current === null
-          ? null
-          : findRunStepRow(list, revealIdRef.current);
-      if (!row) return;
-      const delta = revealDelta(list, row);
-      if (delta > 0) {
-        list.scrollTop += delta;
         lastTopRef.current = list.scrollTop;
       }
     });
@@ -176,29 +157,31 @@ function useStepListScroll(isRunning: boolean) {
       atEndRef.current = true;
     } else if (list.scrollTop < lastTopRef.current) {
       atEndRef.current = false;
-      revealIdRef.current = null;
     }
     lastTopRef.current = list.scrollTop;
   }, [list]);
 
   // While a step closes, the list eases to where it ends up: the step's
   // header at the top if it was above it, or the list's end. The spacer after
-  // the steps makes up for the height the fold loses, so the browser does not
-  // clamp the scroll at the fold's pace (a tall last step); it shrinks with
-  // the ease.
+  // the steps keeps the current position valid while the fold shrinks the
+  // content, so the browser does not clamp the scroll at the fold's pace (a
+  // tall last step); it shrinks with the ease, and so does the list.
   const easeClosed = useCallback((list: HTMLElement, id: string) => {
     const content = list.firstElementChild;
     const spacer = spacerRef.current;
     if (!(content instanceof HTMLElement) || !spacer) return;
     const start = performance.now();
     let top = list.scrollTop;
+    const maxHeight =
+      parseFloat(getComputedStyle(list).maxHeight) || Number.POSITIVE_INFINITY;
     const ease = (now: number) => {
       frameRef.current = null;
       const row = findRunStepRow(list, id);
       const contentHeight = content.offsetHeight;
-      // Keep the current position valid while the fold shrinks the content.
-      spacer.style.height = `${Math.max(0, top + list.clientHeight - contentHeight)}px`;
-      const naturalEnd = Math.max(0, contentHeight - list.clientHeight);
+      // The list's height without the spacer: capped at its max height.
+      const height = Math.min(maxHeight, contentHeight);
+      spacer.style.height = `${Math.max(0, top + height - contentHeight)}px`;
+      const naturalEnd = Math.max(0, contentHeight - height);
       const above = row
         ? list.getBoundingClientRect().top - row.getBoundingClientRect().top
         : 0;
@@ -226,52 +209,17 @@ function useStepListScroll(isRunning: boolean) {
   const reveal = useCallback(
     (id: string, open: boolean) => {
       cancelPending();
-      if (!open) {
-        revealIdRef.current = null;
-        if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
-        if (list && !prefersReducedMotion()) easeClosed(list, id);
+      if (open) {
+        atEndRef.current = false;
         return;
       }
-      revealIdRef.current = id;
-      atEndRef.current = false;
-      if (!list) return;
-      if (prefersReducedMotion()) {
-        // One move, once the fold has opened at once.
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null;
-          const row = findRunStepRow(list, id);
-          const delta = row ? revealDelta(list, row) : 0;
-          if (delta > 0) {
-            list.scrollTop += delta;
-            lastTopRef.current = list.scrollTop;
-          }
-        }, 0);
-        return;
-      }
-      const start = performance.now();
-      const easeIntoView = (now: number) => {
-        frameRef.current = null;
-        // A scroll up, or another step, stops the ease.
-        if (revealIdRef.current !== id) return;
-        const row = findRunStepRow(list, id);
-        if (!row || now - start > EASE_MAX_MS) return;
-        const delta = revealDelta(list, row);
-        if (delta > 0.5) {
-          // At least a pixel, so the browser's rounding does not stall it.
-          list.scrollTop += Math.min(delta, Math.max(1, delta * EASE_SHARE));
-          lastTopRef.current = list.scrollTop;
-        } else if (now - start > FOLD_OPEN_MS) {
-          // In view, and the fold has opened.
-          return;
-        }
-        frameRef.current = requestAnimationFrame(easeIntoView);
-      };
-      frameRef.current = requestAnimationFrame(easeIntoView);
+      if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
+      if (list && !prefersReducedMotion()) easeClosed(list, id);
     },
     [list, cancelPending, easeClosed]
   );
 
-  return { listRef: setList, spacerRef, onScroll, reveal };
+  return { spacerRef, onScroll, reveal };
 }
 
 /**
@@ -310,7 +258,8 @@ export function RunCard<S extends RunCardStep>({
   const [initialStepIds] = useState(
     () => new Set(steps.map((step) => step.id))
   );
-  const { listRef, spacerRef, onScroll, reveal } = useStepListScroll(isRunning);
+  const listRef = useRef<HTMLDivElement>(null);
+  const { spacerRef, onScroll, reveal } = useStepListScroll(listRef, isRunning);
   const { rowRef, onToggle } = useRevealOnOpen();
   // Kept here, so each step's open state survives a fold of the card.
   const ownOpenState = useRunStepOpenState();
@@ -320,7 +269,7 @@ export function RunCard<S extends RunCardStep>({
       openIds,
       contained: true,
       setOpen: (id, open) => {
-        // The list keeps an opened step in view, and the chat the card.
+        // The chat keeps the card in view; the list eases a closing step.
         reveal(id, open);
         onToggle(open);
         setOpen(id, open);
@@ -328,12 +277,6 @@ export function RunCard<S extends RunCardStep>({
     }),
     [openIds, setOpen, reveal, onToggle]
   );
-  // A card that mounts with an open step (a handover) keeps the latest one
-  // in view.
-  const [initialOpenId] = useState(() => Array.from(openIds).at(-1));
-  useEffect(() => {
-    if (initialOpenId !== undefined) reveal(initialOpenId, true);
-  }, [initialOpenId, reveal]);
   // A card the user folded or opened keeps their choice.
   const userToggled = useRef(startOpen);
   const toggle = () => {
@@ -458,10 +401,13 @@ export function RunCard<S extends RunCardStep>({
             // The steps, 0.25rem apart. A step card
             // inside has no padding of its own, so its title lines up with
             // the card's own title.
-            <div
-              ref={listRef}
+            // A shadow at the top under the header, and a mask at the open
+            // end, while the list scrolls.
+            <ShadowDiv
+              scrollContainerRef={listRef}
               onScroll={onScroll}
-              className={cn(RUN_STEP_LIST_MAX_HEIGHT_CLASS, "overflow-y-auto")}
+              className={RUN_STEP_LIST_MAX_HEIGHT_CLASS}
+              variant={{ top: "shadow", bottom: "mask" }}
             >
               <RunStepOpenContext.Provider value={stepOpenState}>
                 <Section alignItems="stretch" gap={1} height="auto">
@@ -484,7 +430,7 @@ export function RunCard<S extends RunCardStep>({
               </RunStepOpenContext.Provider>
               {/* Holds the list's scroll while a step closes (`easeClosed`). */}
               <div ref={spacerRef} aria-hidden />
-            </div>
+            </ShadowDiv>
           }
           // The card's own title, the same header a hoisted run card has.
           // It swaps when the run's state changes (working, done);

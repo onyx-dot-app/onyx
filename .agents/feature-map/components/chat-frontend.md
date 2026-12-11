@@ -1583,9 +1583,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     container's `prepareReveal` at once: while the fold opens, each frame
     scrolls a share (`REVEAL_EASE_SHARE`) of the smaller of the part of the row
     hidden below and the room above it, so the row and the view move together.
-    Scroll input stops it. Inside an open run card, the step list eases the
-    same way (`lib/timeline/components/RunCard.tsx:useStepListScroll`), and a closing step's header
-    eases back while a spacer holds the list's scroll. The footer's height (a
+    Scroll input stops it. Inside an open run card, the step list does not
+    scroll to a step that opens; a closing step eases the list back while a
+    spacer holds its scroll
+    (`lib/timeline/components/RunCard.tsx:useStepListScroll`). The footer's height (a
     spacer the height of the composer laid over the view) counts as hidden.
     It does nothing while the view follows a streaming reply (`isStreaming`) with
     auto-scroll on, or when the user closes the row again, and jumps instead
