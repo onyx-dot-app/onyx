@@ -30,6 +30,7 @@ from onyx.db.integration import (
     get_mcp_server_for_integration,
     lock_integration__no_commit,
 )
+from onyx.db.integration_access import keep_on_after_sign_in__no_commit
 from onyx.db.integration_connection import (
     get_oauth_client,
     upsert_connection__no_commit,
@@ -499,16 +500,32 @@ def complete_integration_oauth(
     owner_id = _owner_id(user, for_organization)
 
     if integration.kind is IntegrationKind.MCP:
+        # The token storage saves the grant in a session of its own.
         _complete_mcp(integration, oauth_client, payload, owner_id, code, db_session)
-    elif oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
-        _complete_preset(integration, oauth_client, payload, owner_id, code, db_session)
     else:
-        _complete_manual(integration, oauth_client, payload, owner_id, code, db_session)
+        if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
+            _complete_preset(
+                integration, oauth_client, payload, owner_id, code, db_session
+            )
+        else:
+            _complete_manual(
+                integration, oauth_client, payload, owner_id, code, db_session
+            )
+        _keep_on_after_sign_in__no_commit(integration.id, owner_id, db_session)
+        db_session.commit()
     return IntegrationOAuthCallbackResult(
         integration_id=integration.id,
         for_organization=for_organization,
         return_path=payload.return_path,
     )
+
+
+def _keep_on_after_sign_in__no_commit(
+    integration_id: int, owner_id: UUID | None, db_session: Session
+) -> None:
+    """The organization connection has no owner and saves no choice."""
+    if owner_id is not None:
+        keep_on_after_sign_in__no_commit(owner_id, integration_id, db_session)
 
 
 def _single_line(text: str) -> str:
@@ -633,7 +650,6 @@ def _complete_manual(
         ),
         granted_scopes=scope.split() if isinstance(scope, str) and scope else None,
     )
-    db_session.commit()
 
 
 def _complete_preset(
@@ -667,7 +683,6 @@ def _complete_preset(
         expires_at=expires_at,
         granted_scopes=grant.granted_scopes,
     )
-    db_session.commit()
 
 
 def _complete_mcp(
@@ -693,6 +708,9 @@ def _complete_mcp(
         expected_client_information_fingerprint=mcp.client_information_fingerprint,
         check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
             integration.id, payload, session
+        ),
+        before_authorization_saved=lambda session: _keep_on_after_sign_in__no_commit(
+            integration.id, owner_id, session
         ),
     )
     provider: OnyxOAuthClientProvider = make_integration_oauth_provider(server, storage)

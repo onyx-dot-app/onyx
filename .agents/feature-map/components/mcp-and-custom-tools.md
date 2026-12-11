@@ -310,6 +310,11 @@ it.
   `shared_with_everyone` and `state`. `state` is one of `on`, `turn_on`,
   `sign_in` and `no_access`
   (`integrations/service.py:member_state`); a client does not derive it.
+- A sign-in of a user with no saved choice saves On as the choice
+  (`db/integration_access.py:keep_on_after_sign_in__no_commit`, from the member
+  key save and the OAuth callback), so a later Available keeps the integration
+  on for that user. A saved Off stays, and an organization sign-in saves no
+  choice.
 - Migration `730bce2814a0` fills the access tables, `persona__integration`,
   `scheduled_task__integration` and `disabled_integration_ids` from the
   released tables. For a private MCP server selected in default Chat, it keeps

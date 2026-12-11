@@ -102,18 +102,25 @@ def _create(
     *,
     for_organization: bool,
     sign_in: bool = False,
+    own_key: bool = False,
+    installation_policy: PluginInstallationPolicy | None = None,
 ) -> int:
     """An OpenAPI integration. ``sign_in``: it needs an organization key,
-    which no one saved."""
+    which no one saved. ``own_key``: each user signs in with a key."""
+    auth_mode = IntegrationAuthMode.NONE
+    if sign_in:
+        auth_mode = IntegrationAuthMode.SHARED
+    elif own_key:
+        auth_mode = IntegrationAuthMode.INDIVIDUAL
+    keyed = sign_in or own_key
     detail = admin_api.create_integration(
         IntegrationCreate(
             for_organization=for_organization,
+            installation_policy=installation_policy,
             name=f"weather-{uuid4().hex[:8]}",
-            auth_mode=(
-                IntegrationAuthMode.SHARED if sign_in else IntegrationAuthMode.NONE
-            ),
-            auth_method=IntegrationAuthMethod.API_KEY if sign_in else None,
-            header_template={"X-Api-Key": "{api_key}"} if sign_in else None,
+            auth_mode=auth_mode,
+            auth_method=IntegrationAuthMethod.API_KEY if keyed else None,
+            header_template={"X-Api-Key": "{api_key}"} if keyed else None,
             config=OpenApiConfigInput(openapi_document=json.dumps(OPENAPI_SPEC)),
         ),
         user,
@@ -377,6 +384,46 @@ def test_a_required_integration_cannot_be_turned_off(
     )
     db_session.rollback()
     assert _enabled_in_member_list(member, integration_id, db_session) is True
+
+
+def test_a_sign_in_keeps_the_integration_on_under_a_lower_setting(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin, db_session, created, for_organization=True, own_key=True
+    )
+    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
+    api.save_member_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "member-key"}),
+        member,
+        db_session,
+    )
+
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+
+    assert _enabled_in_member_list(member, integration_id, db_session) is True
+    # A user who did not sign in has no saved choice, so Available is off.
+    assert _enabled_in_member_list(admin, integration_id, db_session) is False
+
+
+def test_a_sign_in_keeps_a_saved_off_choice(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin, db_session, created, for_organization=True, own_key=True
+    )
+    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
+    _set_enabled(member, integration_id, False, db_session)
+
+    api.save_member_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "member-key"}),
+        member,
+        db_session,
+    )
+
+    assert _enabled_in_member_list(member, integration_id, db_session) is False
 
 
 def test_member_cannot_switch_an_integration_with_no_access(

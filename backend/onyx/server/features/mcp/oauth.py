@@ -781,6 +781,7 @@ class IntegrationTokenStorage(TokenStorage):
         cimd_enabled: bool = True,
         expected_client_information_fingerprint: str | None = None,
         check_settings_unchanged: Callable[[Session], None] | None = None,
+        before_authorization_saved: Callable[[Session], None] | None = None,
         check_destination: Callable[[Session], None] | None = None,
         replace_client_on_issuer_change: bool = False,
     ) -> None:
@@ -792,6 +793,9 @@ class IntegrationTokenStorage(TokenStorage):
             expected_client_information_fingerprint
         )
         self.check_settings_unchanged = check_settings_unchanged
+        # Runs in the transaction that saves the grant of a sign-in. A token
+        # refresh does not run it.
+        self.before_authorization_saved = before_authorization_saved
         # Runs after each stored-token read and raises when the token is not
         # for the endpoint of the call.
         self.check_destination = check_destination
@@ -886,6 +890,8 @@ class IntegrationTokenStorage(TokenStorage):
                     "MCP OAuth client registration changed while authorization "
                     "was pending.",
                 )
+            if self.before_authorization_saved is not None:
+                self.before_authorization_saved(db_session)
             self._write_tokens(db_session, tokens, keep_refresh=False)
 
     async def _persist_tokens(

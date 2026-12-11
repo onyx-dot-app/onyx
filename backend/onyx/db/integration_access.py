@@ -391,6 +391,29 @@ def replace_integration_shares__no_commit(
     )
 
 
+def keep_on_after_sign_in__no_commit(
+    user_id: UUID, integration_id: int, db_session: Session
+) -> None:
+    """Save On as the choice of a user who signed in and has no saved
+    choice. Without it, a lower install setting later (Available) would turn
+    off an integration that the user connected. A saved Off stays."""
+    db_session.execute(
+        insert(UserIntegrationPreference)
+        .values(
+            user_id=user_id,
+            integration_id=integration_id,
+            enabled=True,
+            enabled_at=func.now(),
+        )
+        .on_conflict_do_nothing(
+            index_elements=[
+                UserIntegrationPreference.user_id,
+                UserIntegrationPreference.integration_id,
+            ]
+        )
+    )
+
+
 def set_integration_group_settings__no_commit(
     integration: Integration,
     settings: Mapping[int, PluginInstallationPolicy | None],
