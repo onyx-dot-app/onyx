@@ -267,8 +267,8 @@ def _use_plugins(
     )
     monkeypatch.setattr(
         hook_runtime,
-        "integrations_for_needs",
-        lambda user, db_session: integrations,  # noqa: ARG005
+        "list_member_integrations",
+        lambda user, db_session, each_integration: integrations,  # noqa: ARG005
     )
     return plugin_servers(MagicMock(), MagicMock(), hooks)
 
@@ -479,8 +479,8 @@ def test_a_server_name_targets_only_its_server_of_an_integration(
     )
     monkeypatch.setattr(
         hook_runtime,
-        "integrations_for_needs",
-        lambda user, db_session: integrations,  # noqa: ARG005
+        "list_member_integrations",
+        lambda user, db_session, each_integration: integrations,  # noqa: ARG005
     )
 
     # The request names its server, also for a tool with no stored action.

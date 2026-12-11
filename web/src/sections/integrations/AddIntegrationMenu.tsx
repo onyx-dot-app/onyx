@@ -1,19 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  Dropdown,
-  type DropdownMenuItem,
-  type DropdownViews,
-} from "@opal/components";
-import {
-  SvgChevronLeft,
-  SvgCodeFile,
-  SvgBookOpen,
-  SvgPlus,
-  SvgServer,
-} from "@opal/icons";
+import { Button, Dropdown } from "@opal/components";
+import { SvgCodeFile, SvgPlus, SvgServer } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { addIntegrationHref } from "@/lib/customize/paths";
 import { capReached } from "@/lib/playground/caps";
@@ -21,14 +10,13 @@ import {
   usePlaygroundCapTooltips,
   usePlaygroundCaps,
 } from "@/lib/playground/hooks";
-import { useIntegrationCatalog } from "@/sections/integrations/useIntegrationCatalog";
 
 interface AddIntegrationMenuProps {
   from: "admin" | "customize";
 }
 
-/** The Add button of an integrations list: MCP server, custom API or a
- * catalog app that is not added yet, each on its add page. */
+/** The Add button of an integrations list: an MCP server or a custom API,
+ * each on its add page. The apps of the catalog show in the list itself. */
 export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
   const t = useTranslations("admin.integrations.add");
   const capTooltips = usePlaygroundCapTooltips();
@@ -36,7 +24,6 @@ export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
   const mcpAtCap = capReached(caps.mcp_servers);
   const apiAtCap = capReached(caps.custom_apis);
   const navigation = useNavigation();
-  const catalog = useIntegrationCatalog(true);
 
   const go = (start: Parameters<typeof addIntegrationHref>[0]) =>
     navigation.go(addIntegrationHref(start, from));
@@ -67,42 +54,7 @@ export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
             tooltip: apiAtCap ? capTooltips.customApis : undefined,
             onSelect: () => go({ kind: "api" }),
           },
-          ...(catalog.items.length > 0
-            ? [
-                {
-                  kind: "action" as const,
-                  id: "catalog",
-                  icon: SvgBookOpen,
-                  title: t("menu.fromCatalog"),
-                  onSelect: (views: DropdownViews) => views.push("catalog"),
-                },
-              ]
-            : []),
         ]}
-        views={{
-          catalog: {
-            search: { placeholder: t("menu.searchCatalog") },
-            items: [
-              {
-                kind: "action",
-                id: "back",
-                pinned: true,
-                icon: SvgChevronLeft,
-                title: t("menu.fromCatalog"),
-                onSelect: (views) => views.pop(),
-              },
-              ...catalog.items.map(
-                (item): DropdownMenuItem => ({
-                  kind: "action",
-                  id: `preset-${item.id}`,
-                  icon: item.icon,
-                  title: item.name,
-                  onSelect: () => go({ kind: "preset", id: item.id }),
-                })
-              ),
-            ],
-          },
-        }}
       />
     </Dropdown>
   );

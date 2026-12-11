@@ -15,7 +15,11 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import IntegrationStatus
-from onyx.integrations.models import CatalogSetupStep, EffectivePolicy
+from onyx.integrations.models import (
+    CatalogSetupStep,
+    EffectivePolicy,
+    IntegrationStateReason,
+)
 from onyx.oauth.models import SafeOAuthReturnPath
 from onyx.server.features.mcp.models import HeaderTemplate
 
@@ -32,35 +36,6 @@ class CredentialField(BaseModel):
     key: str
     label: str
     secret: bool
-
-
-class IntegrationStateReason(str, Enum):
-    """Why a member state, an admin state or a product is not fully usable.
-    ``message`` next to it may give the service's own words."""
-
-    # Member: not_available.
-    NO_ACCESS = "no_access"
-    # Member not_available, and the admin's setup_reason.
-    NOT_SET_UP = "not_set_up"
-    MISSING_CLIENT = "missing_client"
-    MISSING_HEADER_TEMPLATE = "missing_header_template"
-    ORGANIZATION_NOT_CONNECTED = "organization_not_connected"
-    # Member: not_connected.
-    TURNED_OFF = "turned_off"
-    NEVER_CONNECTED = "never_connected"
-    SIGN_IN_EXPIRED = "sign_in_expired"
-    SIGN_IN_REVOKED = "sign_in_revoked"
-    SIGN_IN_SETTINGS_CHANGED = "sign_in_settings_changed"
-    NEEDS_MORE_ACCESS = "needs_more_access"
-    # An Onyx login integration has no token that works: the user signs in to
-    # Onyx with single sign-on to fix it.
-    ONYX_LOGIN_UNAVAILABLE = "onyx_login_unavailable"
-    # The admin's setup_reason, and a product that is not allowed: Onyx's own client
-    # cannot serve the product.
-    NEEDS_OWN_CLIENT = "needs_own_client"
-    # A product that is on, whose tools did not load: they load after a
-    # sign-in.
-    TOOLS_NOT_LOADED = "tools_not_loaded"
 
 
 class MemberIntegrationState(str, Enum):
@@ -177,10 +152,21 @@ class MemberIntegration(BaseModel):
     # The products of a catalog integration that are on. Empty for an
     # integration that is not from the Onyx catalog.
     products: list[MemberProductView] = []
+    # The user added this integration.
+    created_by_you: bool = False
+    # The names of the user's installed plugins that need this integration.
+    # Only the member list and page fill it (plugin_needs.with_plugin_users).
+    used_by_plugins: list[str] = []
+    # False for a no_access row that only matches plugin servers and that the
+    # user does not manage: the user cannot see it, so the user may not learn
+    # its name or ID.
+    listed: bool = Field(default=True, exclude=True)
     # For matching plugin servers on the server only; members never see it.
     extra_server_urls: list[str] = Field(default=[], exclude=True)
     # The ID and the URL of each MCP server that is on, for matching only.
     mcp_servers: dict[int, str] = Field(default={}, exclude=True)
+    # The server URLs of the products that are off, for matching only.
+    off_server_urls: list[str] = Field(default=[], exclude=True)
 
 
 class MemberIntegrationDetail(MemberIntegration):

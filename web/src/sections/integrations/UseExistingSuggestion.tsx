@@ -17,16 +17,12 @@ import {
 interface UseExistingSuggestionProps {
   serverName: string;
   serverUrl: string;
-  /** For an organization request, only an integration the organization can
-   * use meets it; a private one would satisfy only its owner. */
-  forOrganization: boolean;
   onLinked: () => void;
 }
 
 export default function UseExistingSuggestion({
   serverName,
   serverUrl,
-  forOrganization,
   onLinked,
 }: UseExistingSuggestionProps) {
   const t = useTranslations("admin.integrations.add.useExisting");
@@ -37,11 +33,7 @@ export default function UseExistingSuggestion({
   const match = logo
     ? (data ?? []).find(
         (integration) =>
-          integration.access.can_manage &&
-          integrationLogo(integration) === logo &&
-          (!forOrganization ||
-            integration.access.shared_with_everyone ||
-            integration.access.installation_policy !== "NOT_AVAILABLE")
+          integration.access.can_manage && integrationLogo(integration) === logo
       )
     : undefined;
   if (!match) return null;

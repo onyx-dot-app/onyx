@@ -1,12 +1,9 @@
 import {
-  connectAction,
   connectWithOAuth,
+  connectStep,
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
-import {
-  makeAccess,
-  makeMemberIntegration,
-} from "@tests/setup/memberIntegrationTestUtils";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual("@opal/navigation"),
@@ -17,22 +14,63 @@ jest.mock("@/lib/oauth/launch", () => ({
   launchOAuth: jest.fn(),
 }));
 
-test("a member reconnects an own connection but not the organization one", () => {
-  const needsReconnect = {
-    state: "needs_reconnect" as const,
-    reason: "Expired",
-  };
-  expect(
-    connectAction(
-      makeMemberIntegration({ auth_mode: "individual", status: needsReconnect })
-    )
-  ).toBe("reconnect");
-  expect(
-    connectAction(
-      makeMemberIntegration({ auth_mode: "shared", status: needsReconnect })
-    )
-  ).toBeNull();
-});
+test.each([
+  {
+    auth_method: "oauth2",
+    auth_mode: "individual",
+    state: "not_connected",
+    step: "sign_in",
+  },
+  {
+    auth_method: "api_key",
+    auth_mode: "individual",
+    state: "needs_reconnect",
+    step: "sign_in",
+  },
+  {
+    auth_method: "oauth2",
+    auth_mode: "individual",
+    state: "connected",
+    step: "turn_on",
+  },
+  {
+    auth_method: "oauth2",
+    auth_mode: "shared",
+    state: "not_connected",
+    step: "turn_on",
+  },
+  {
+    auth_method: "onyx_login",
+    auth_mode: "individual",
+    state: "connected",
+    step: "turn_on",
+  },
+  {
+    auth_method: "onyx_login",
+    auth_mode: "individual",
+    state: "not_connected",
+    step: null,
+  },
+  {
+    auth_method: "onyx_login",
+    auth_mode: "individual",
+    state: "needs_reconnect",
+    step: null,
+  },
+] as const)(
+  "Connect of a $auth_mode $auth_method integration that is $state: $step",
+  ({ auth_method, auth_mode, state, step }) => {
+    expect(
+      connectStep(
+        makeMemberIntegration({
+          auth_method,
+          auth_mode,
+          status: { state, reason: null },
+        })
+      )
+    ).toBe(step);
+  }
+);
 
 test("a blocked tab moves the sign-in to this page if it kept its state", async () => {
   const { launchOAuth, OAuthLaunchError } =

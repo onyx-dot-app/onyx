@@ -1,3 +1,4 @@
+import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import {
   render,
   screen,
@@ -5,16 +6,20 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationsPage from "@/sections/customize/CustomizeIntegrationsPage";
+import type { CatalogEntry } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 
 const catalogCopy = messages.customize.catalog;
 const sections = catalogCopy.sections;
+const connectionCopy = messages.plugins.member.connection;
+const AUTHORIZATION_URL = "https://mcp.notion.com/authorize?state=attempt-1";
+const mockLoadPage = jest.fn();
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -23,6 +28,10 @@ jest.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
   useParams: () => ({}),
+}));
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
+  loadPage: (url: string) => mockLoadPage(url),
 }));
 let mockGlobalHolder = false;
 jest.mock("@/lib/permissions/hooks", () => ({
@@ -34,51 +43,61 @@ jest.mock("@/lib/permissions/hooks", () => ({
 
 const connected = { state: "connected", reason: null } as const;
 
-const ZENDESK_PRESET = {
-  id: "ZENDESK",
-  name: "Zendesk",
-  auth_methods: ["oauth2"],
-  required_org_credential_fields: [],
-  setup_steps: [],
-  setup_url: null,
-  callback_url: null,
-  scopes: [],
-};
-
 const integrations = [
   makeMemberIntegration({
     id: 1,
     name: "Asana",
     status: connected,
-    access: makeAccess({ state: "on" }),
+    access: makeAccess({ state: "connected", reason: null }),
   }),
   makeMemberIntegration({
     id: 2,
     name: "Box",
+    auth_mode: "shared",
     status: connected,
-    access: makeAccess({
-      state: "turn_on",
-      user_choice: null,
-      user_enabled: false,
-    }),
+    access: makeAccess({ user_choice: null, user_enabled: false }),
   }),
   makeMemberIntegration({ id: 3, name: "Canva" }),
-  makeMemberIntegration({
-    id: 4,
-    name: "Drive",
-    access: makeAccess({
-      state: "no_access",
-      user_enabled: false,
-      user_choice: null,
-      shared_with_everyone: false,
-    }),
-  }),
 ];
 
-/** A catalog card, found by the link of its name; the card has no role of
+const NOTION_ENTRY: CatalogEntry = {
+  key: "notion",
+  name: "Notion",
+  description: "Pages and databases",
+  needs_oauth_client: false,
+  onyx_client_available: false,
+  redirect_uri: "https://onyx.example.com/oauth/callback",
+  setup_steps: [],
+  enable_command: null,
+  can_set_up: true,
+  products: [
+    {
+      key: "notion",
+      name: "Notion",
+      url: "https://mcp.notion.com/mcp",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+  ],
+};
+
+const SALESFORCE_ENTRY: CatalogEntry = {
+  ...NOTION_ENTRY,
+  key: "salesforce",
+  name: "Salesforce",
+  description: "Accounts and deals",
+  needs_oauth_client: true,
+};
+
+function user() {
+  return setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+}
+
+/** A catalog card, found by the name in its title; the card has no role of
  * its own. */
 async function findCard(name: string): Promise<HTMLElement> {
-  const card = (await screen.findByRole("link", { name })).closest<HTMLElement>(
+  const card = (await screen.findByText(name)).closest<HTMLElement>(
     ".opal-select-card"
   );
   if (!card) throw new Error(`No card for ${name}`);
@@ -89,135 +108,311 @@ beforeEach(() => {
   mockGlobalHolder = false;
   window.history.replaceState(null, "", "/app/customize/integrations");
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockLoadPage.mockClear();
+});
 
-test("the user's own integration is Created by you; any other is From your organization", async () => {
+test("Discover lists From your organization, then From Onyx; Created by you lists the user's own", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": [
       ...integrations,
       makeMemberIntegration({
-        id: 7,
-        name: "My Server",
-        status: connected,
-        access: makeAccess({ state: "on", is_owner: true }),
-      }),
-      makeMemberIntegration({
         id: 8,
-        name: "Shared Server",
-        status: connected,
-        access: makeAccess({ state: "on", shared_with_everyone: false }),
+        name: "My Server",
+        created_by_you: true,
       }),
     ],
-    "/api/admin/integrations": [],
-    "/api/admin/integrations/presets": [],
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
   const organization = await screen.findByRole("region", {
     name: sections.organization,
   });
-  for (const name of ["Asana", "Box", "Shared Server"])
+  for (const name of ["Asana", "Box", "Canva"])
     expect(within(organization).getByText(name)).toBeInTheDocument();
+  const builtin = screen.getByRole("region", { name: sections.builtin });
+  expect(within(builtin).getByText("Notion")).toBeInTheDocument();
+  expect(
+    organization.compareDocumentPosition(builtin) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  // The user's own integration is only under Created by you.
   expect(screen.queryByText("My Server")).not.toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: catalogCopy.filters.mine })
   ).toHaveAttribute("href", "/app/customize/integrations?filter=mine");
 });
 
-test("an installed card has Uninstall in its menu, and a Required one shows a badge", async () => {
-  mockFetch({
-    "/api/integrations": [
-      ...integrations,
-      makeMemberIntegration({
-        id: 5,
-        name: "Zendesk",
-        status: connected,
-        access: makeAccess({ state: "on", installation_policy: "REQUIRED" }),
-      }),
-    ],
-  });
-  render(<CustomizeIntegrationsPage />);
-  const user = setupUser();
-
-  const zendesk = await findCard("Zendesk");
-  expect(within(zendesk).getByText(catalogCopy.state.required)).toBeVisible();
-  await user.click(
-    screen.getByRole("button", {
-      name: catalogCopy.state.menuLabel.replace("{name}", "Asana"),
-    })
-  );
-  expect(
-    await screen.findByRole("menuitem", { name: catalogCopy.state.uninstall })
-  ).toBeVisible();
-});
-
-test("a Required card that needs the user's sign-in shows the badge, then Sign in", async () => {
+test("a card of an Onyx login without a working Onyx sign-in says to sign in with SSO, as an error, with no Connect", async () => {
+  const sso =
+    "This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.";
+  const serverReason =
+    "Sign in to Onyx with single sign-on to use this integration.";
   mockFetch({
     "/api/integrations": [
       makeMemberIntegration({
         id: 5,
-        name: "Zendesk",
-        status: { state: "not_connected", reason: null },
+        name: "Wiki",
+        auth_method: "onyx_login",
+        status: { state: "not_connected", reason: serverReason },
         access: makeAccess({
-          state: "sign_in",
-          installation_policy: "REQUIRED",
+          reason: "onyx_login_unavailable",
+          message: serverReason,
         }),
       }),
     ],
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const card = within(await findCard("Wiki"));
+  expect(card.getByText(sso)).toHaveClass("text-status-error-05");
+  expect(card.queryByText(serverReason)).not.toBeInTheDocument();
+  expect(
+    card.queryByRole("button", { name: "Connect Wiki" })
+  ).not.toBeInTheDocument();
+});
+
+test("Created by you lists only the integrations that the user added", async () => {
+  mockGlobalHolder = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?filter=mine"
+  );
+  mockFetch({
+    "/api/integrations": [
+      ...integrations,
+      makeMemberIntegration({ id: 8, name: "My Server", created_by_you: true }),
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(await screen.findByText("My Server")).toBeInTheDocument();
+  for (const name of ["Asana", "Notion"])
+    expect(screen.queryByText(name)).not.toBeInTheDocument();
+});
+
+test("an integration that the user set up from the catalog is under Created by you, and its entry stays under From Onyx", async () => {
+  mockGlobalHolder = true;
+  const routes = {
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 12,
+        name: "My Notion",
+        catalog_key: "notion",
+        created_by_you: true,
+      }),
+      makeMemberIntegration({
+        id: 13,
+        name: "Team Notion",
+        catalog_key: "notion",
+      }),
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  };
+  mockFetch(routes);
+  const { unmount } = render(<CustomizeIntegrationsPage />);
+
+  const builtin = await screen.findByRole("region", { name: sections.builtin });
+  expect(within(builtin).getByText("Team Notion")).toBeInTheDocument();
+  expect(
+    within(builtin).getByRole("button", { name: "Set up Notion" })
+  ).toBeInTheDocument();
+  expect(screen.queryByText("My Notion")).not.toBeInTheDocument();
+  unmount();
+
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?filter=mine"
+  );
+  mockFetch(routes);
+  render(<CustomizeIntegrationsPage />);
+  expect(await screen.findByText("My Notion")).toBeInTheDocument();
+  for (const name of ["Team Notion", "Notion"])
+    expect(screen.queryByText(name)).not.toBeInTheDocument();
+});
+
+test("a member who cannot add integrations gets no Discover and Created by you filters", async () => {
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const organization = await screen.findByRole("region", {
+    name: sections.organization,
+  });
+  expect(within(organization).getByText("Asana")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: catalogCopy.filters.discover })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: catalogCopy.filters.mine })
+  ).not.toBeInTheDocument();
+});
+
+test("From Onyx holds the integrations from the catalog, each one, and the entry to set up again", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ id: 12, name: "Notion", catalog_key: "notion" }),
+      makeMemberIntegration({
+        id: 13,
+        name: "Notion Support",
+        catalog_key: "notion",
+        access: makeAccess({ state: "not_available", reason: "no_access" }),
+      }),
+      makeMemberIntegration({ id: 14, name: "Docs Server" }),
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const builtin = await screen.findByRole("region", { name: sections.builtin });
+  expect(within(builtin).getAllByText("Notion")).toHaveLength(2);
+  expect(within(builtin).getByText("Notion Support")).toBeInTheDocument();
+  expect(
+    within(builtin).getByRole("button", { name: "Set up Notion" })
+  ).toBeInTheDocument();
+  const organization = screen.getByRole("region", {
+    name: sections.organization,
+  });
+  expect(within(organization).getByText("Docs Server")).toBeInTheDocument();
+  expect(within(organization).queryByText("Notion")).not.toBeInTheDocument();
+});
+
+test("a member who cannot set up gets no catalog entries, only integrations", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ id: 12, name: "Notion", catalog_key: "notion" }),
+    ],
+    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const builtin = await screen.findByRole("region", { name: sections.builtin });
+  expect(within(builtin).getAllByText("Notion")).toHaveLength(1);
+  expect(
+    screen.queryByRole("button", { name: "Set up Notion" })
+  ).not.toBeInTheDocument();
+});
+
+test("Disconnect on a connected card sends one request that turns the integration off and deletes the user's sign-in", async () => {
+  const fetchMock = mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
+    "DELETE /api/integrations/1/connection": integrations[0],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const asana = await findCard("Asana");
+  expect(within(asana).getByText("Connected")).toBeVisible();
+  await user().click(
+    within(asana).getByRole("button", {
+      name: connectionCopy.disconnect.ariaLabel.replace("{name}", "Asana"),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          String(url) === "/api/integrations/1/connection" &&
+          init?.method === "DELETE"
+      )
+    ).toBe(true)
+  );
+  expect(fetchMock).not.toHaveBeenCalledWith(
+    "/api/integrations/1/enabled",
+    expect.anything()
+  );
+});
+
+test("a Required card shows its badge: Connect when not connected, and no Disconnect when connected", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 5,
+        name: "Zendesk",
+        access: makeAccess({ required: true }),
+      }),
+      makeMemberIntegration({
+        id: 6,
+        name: "Jira",
+        status: connected,
+        access: makeAccess({
+          state: "connected",
+          reason: null,
+          required: true,
+        }),
+      }),
+    ],
+    "/api/integrations/catalog": [],
   });
   render(<CustomizeIntegrationsPage />);
 
   const zendesk = await findCard("Zendesk");
   const badge = within(zendesk).getByText(catalogCopy.state.required);
-  const signIn = within(zendesk).getByRole("button", {
-    name: "Sign in to Zendesk",
+  const connect = within(zendesk).getByRole("button", {
+    name: "Connect Zendesk",
   });
   expect(
-    badge.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING
+    badge.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
-  expect(
-    within(zendesk).queryByRole("button", { name: "Install Zendesk" })
-  ).not.toBeInTheDocument();
+  const jira = await findCard("Jira");
+  expect(within(jira).getByText(catalogCopy.state.required)).toBeVisible();
+  expect(within(jira).getByText("Connected")).toBeVisible();
+  expect(within(jira).queryByRole("button")).not.toBeInTheDocument();
 });
 
-test("an integration waiting for setup shows Needs setup to a manager and is hidden from a member", async () => {
+test("an integration that is not available shows the reason to a member and Set up to a manager", async () => {
   const waiting = makeMemberIntegration({
     id: 6,
     name: "Vault Mirror",
     auth_mode: "shared",
     auth_method: "api_key",
-    status: { state: "not_set_up", reason: "Add the organization key." },
     access: makeAccess({
-      state: "turn_on",
+      state: "not_available",
+      reason: "not_set_up",
       user_enabled: false,
-      can_manage: true,
     }),
   });
-  mockFetch({ "/api/integrations": [...integrations, waiting] });
+  mockFetch({
+    "/api/integrations": [waiting],
+    "/api/integrations/catalog": [],
+  });
   const { unmount } = render(<CustomizeIntegrationsPage />);
 
   const card = await findCard("Vault Mirror");
-  expect(within(card).getByText(catalogCopy.state.needsSetup)).toBeVisible();
-  expect(within(card).getByText("Add the organization key.")).toBeVisible();
+  expect(
+    within(card).getByText("Ask your admin to set this up.")
+  ).toBeVisible();
+  expect(within(card).getByText("Not available")).toBeVisible();
+  expect(within(card).queryByRole("button")).not.toBeInTheDocument();
   unmount();
 
   mockFetch({
     "/api/integrations": [
-      ...integrations,
-      {
-        ...waiting,
-        access: makeAccess({
-          state: "turn_on",
-          can_manage: false,
-          user_choice: null,
-        }),
-      },
+      { ...waiting, access: { ...waiting.access, can_manage: true } },
     ],
+    "/api/integrations/catalog": [],
   });
   render(<CustomizeIntegrationsPage />);
-  await findCard("Box");
-  expect(screen.queryByText("Vault Mirror")).not.toBeInTheDocument();
+  const managed = await findCard("Vault Mirror");
+  // A user who can set it up gets only Set up.
+  expect(within(managed).queryByText("Not available")).not.toBeInTheDocument();
+  await user().click(
+    within(managed).getByRole("button", { name: "Set up Vault Mirror" })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/6")
+  );
+  expect(window.location.search).toBe("?tab=configuration");
 });
 
 test("a card without a description shows its ready-made app's, else its kind and host", async () => {
@@ -229,7 +424,7 @@ test("a card without a description shows its ready-made app's, else its kind and
         description: null,
         preset_id: "LINEAR",
         status: connected,
-        access: makeAccess({ state: "on" }),
+        access: makeAccess({ state: "connected", reason: null }),
       }),
       makeMemberIntegration({
         id: 8,
@@ -237,9 +432,10 @@ test("a card without a description shows its ready-made app's, else its kind and
         description: null,
         server_url: "https://mcp.example.com/mcp",
         status: connected,
-        access: makeAccess({ state: "on" }),
+        access: makeAccess({ state: "connected", reason: null }),
       }),
     ],
+    "/api/integrations/catalog": [],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -253,149 +449,86 @@ test("a card without a description shows its ready-made app's, else its kind and
   expect(within(server).getByText("MCP · mcp.example.com")).toBeVisible();
 });
 
-test("a search matches the description that each card shows", async () => {
-  mockGlobalHolder = true;
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 7,
-        name: "Team Linear",
-        description: null,
-        preset_id: "LINEAR",
-        status: connected,
-        access: makeAccess({ state: "on" }),
-      }),
-      makeMemberIntegration({
-        id: 8,
-        name: "Docs Server",
-        description: null,
-        server_url: "https://mcp.example.com/mcp",
-        status: connected,
-        access: makeAccess({ state: "on" }),
-      }),
-    ],
-    "/api/admin/integrations": [],
-    "/api/admin/integrations/presets": [ZENDESK_PRESET],
-  });
-  const user = setupUser();
-  render(<CustomizeIntegrationsPage />);
-  await findCard("Docs Server");
-  const search = screen.getByRole("searchbox");
-
-  await user.type(search, "mcp.example.com");
-  expect(await findCard("Docs Server")).toBeVisible();
-  expect(screen.queryByRole("link", { name: "Team Linear" })).toBeNull();
-
-  for (const [description, name] of [
-    [messages.customize.integrations.presetDescriptions.LINEAR, "Team Linear"],
-    [messages.customize.integrations.presetDescriptions.ZENDESK, "Zendesk"],
-  ] as const) {
-    await user.clear(search);
-    await user.type(search, description);
-    expect(await findCard(name)).toBeVisible();
-  }
-});
-
-test("a ready-made app to set up shows the app's description", async () => {
-  mockGlobalHolder = true;
-  mockFetch({
-    "/api/integrations": integrations,
-    "/api/admin/integrations": [],
-    "/api/admin/integrations/presets": [ZENDESK_PRESET],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  const card = await findCard("Zendesk");
-  expect(
-    within(card).getByText(
-      messages.customize.integrations.presetDescriptions.ZENDESK
-    )
-  ).toBeVisible();
-});
-
-test("+ on an integration that needs no sign-in installs it in one click", async () => {
+test("Connect on an integration that needs no sign-in turns it on in one click", async () => {
   const fetchMock = mockFetch({
     "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
     "PUT /api/integrations/2/enabled": integrations[1],
   });
   render(<CustomizeIntegrationsPage />);
 
-  await setupUser().click(
-    await screen.findByRole("button", { name: "Install Box" })
+  await user().click(
+    await screen.findByRole("button", { name: "Connect Box" })
   );
 
-  expect(fetchMock).toHaveBeenCalledWith(
-    "/api/integrations/2/enabled",
-    expect.objectContaining({ method: "PUT" })
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", "/api/integrations/2/enabled")
+    ).toEqual({ enabled: true })
   );
   expect(window.location.pathname).toBe("/app/customize/integrations");
 });
 
-test("a sign-in from the catalog returns to the catalog's filter and search", async () => {
-  window.history.replaceState(
-    null,
-    "",
-    "/app/customize/integrations?filter=mine&q=notion&utm_source=docs"
-  );
-  jest.spyOn(window, "open").mockReturnValue({
-    closed: false,
-    close: jest.fn(),
-    location: { href: "" },
-  } as never);
-  const notion = makeMemberIntegration({
-    id: 9,
-    name: "Notion",
-    access: makeAccess({
-      state: "turn_on",
-      is_owner: true,
-      user_choice: null,
-      user_enabled: false,
-    }),
-  });
-  const fetchMock = mockFetch({
-    "/api/integrations": [notion],
-    "PUT /api/integrations/9/enabled": notion,
-    "POST /api/integrations/9/oauth/start": {
-      authorization_url: "https://auth.example.com",
-    },
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  await setupUser().click(
-    await screen.findByRole("button", { name: "Install Notion" })
-  );
-
-  await waitFor(() =>
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/integrations/9/oauth/start",
-      expect.objectContaining({ method: "POST" })
-    )
-  );
-  const start = fetchMock.mock.calls.find(
-    ([url]) => url === "/api/integrations/9/oauth/start"
-  );
-  expect(JSON.parse(String(start?.[1]?.body))).toMatchObject({
-    return_path:
-      "/app/customize/integrations?filter=mine&q=notion&utm_source=docs",
-  });
-});
-
-test("an integration the user cannot use is not shown", async () => {
-  mockFetch({ "/api/integrations": integrations });
-  render(<CustomizeIntegrationsPage />);
-  await findCard("Box");
-
-  expect(screen.queryByText("Drive")).not.toBeInTheDocument();
-});
-
-test("a catalog that fails to load says so, not that nothing exists", async () => {
+test("Set up on a catalog entry opens its setup page", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": integrations,
-    "/api/admin/integrations": [],
-    "/api/admin/integrations/presets": () => {
+    "/api/integrations/catalog": [SALESFORCE_ENTRY],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const card = await findCard("Salesforce");
+  expect(within(card).getByText("Accounts and deals")).toBeVisible();
+  expect(within(card).queryByText("Not available")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("link", {
+      name: "Manage integrations for your organization",
+    })
+  ).toHaveAttribute("href", "/admin/integrations");
+  await user().click(
+    within(card).getByRole("button", { name: "Set up Salesforce" })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/new")
+  );
+  expect(window.location.search).toBe("?catalog=salesforce");
+});
+
+test.each([
+  [
+    "fails to load",
+    () => {
       throw new Error("boom");
     },
+  ],
+  ["is still loading", () => new Promise<never>(() => {})],
+])(
+  "a catalog that %s leaves out only its setup cards",
+  async (_, catalogRoute) => {
+    mockGlobalHolder = true;
+    mockFetch({
+      "/api/integrations": integrations,
+      "/api/integrations/catalog": catalogRoute,
+    });
+    render(<CustomizeIntegrationsPage />);
+
+    for (const name of ["Asana", "Box", "Canva"])
+      expect(await findCard(name)).toBeVisible();
+    expect(
+      screen.queryByText(messages.customize.integrations.loadFailed)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: sections.builtin })
+    ).not.toBeInTheDocument();
+  }
+);
+
+test("integrations that fail to load show the load error", async () => {
+  mockFetch({
+    "/api/integrations": () => {
+      throw new Error("boom");
+    },
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -404,72 +537,60 @@ test("a catalog that fails to load says so, not that nothing exists", async () =
   ).toBeVisible();
 });
 
-test("a link to a preset that is already added says it is not available", async () => {
-  mockGlobalHolder = true;
-  window.history.replaceState(
-    null,
-    "",
-    "/app/customize/integrations/new?preset=ZENDESK"
-  );
-  mockFetch({
-    "/api/integrations": integrations,
-    "/api/admin/integrations": [
-      { id: 9, name: "Zendesk", preset_id: "ZENDESK" },
-    ],
-    "/api/admin/integrations/presets": [ZENDESK_PRESET],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  expect(
-    await screen.findByText(messages.customize.integrationPage.loadFailed)
-  ).toBeVisible();
-});
-
-test("a manager sees the apps to set up and a link to the admin page", async () => {
-  mockGlobalHolder = true;
-  mockFetch({
-    "/api/integrations": integrations,
-    "/api/admin/integrations": [],
-    "/api/admin/integrations/presets": [ZENDESK_PRESET],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  // Apps that nobody added yet are From Onyx, with Set up.
-  const builtins = await screen.findByRole("region", {
-    name: sections.builtin,
-  });
-  expect(
-    within(builtins).getByRole("button", { name: "Set up Zendesk" })
-  ).toBeVisible();
-  expect(
-    screen.getByRole("link", {
-      name: "Manage integrations for your organization",
-    })
-  ).toHaveAttribute("href", "/admin/integrations");
-});
-
-test("a member without manage:actions sees no apps to set up", async () => {
-  mockFetch({ "/api/integrations": integrations });
-  render(<CustomizeIntegrationsPage />);
-  await findCard("Box");
-
-  expect(
-    screen.queryByRole("button", { name: "Set up Zendesk" })
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("region", { name: sections.builtin })
-  ).not.toBeInTheDocument();
-});
-
 test("a search with no match says so and can be cleared", async () => {
-  mockFetch({ "/api/integrations": integrations });
-  const user = setupUser();
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
+  });
+  const u = user();
   render(<CustomizeIntegrationsPage />);
   await findCard("Box");
 
-  await user.type(screen.getByRole("searchbox"), "zzzz");
+  await u.type(screen.getByRole("searchbox"), "zzzz");
   expect(screen.getByText("No matching integrations")).toBeVisible();
 
-  await user.click(screen.getByRole("button", { name: "Clear search" }));
+  await u.click(screen.getByRole("button", { name: "Clear search" }));
   expect(await findCard("Box")).toBeVisible();
+});
+
+test("an integration that an installed plugin needs says Used by and has no Disconnect", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 1,
+        name: "Asana",
+        status: connected,
+        access: makeAccess({ state: "connected", reason: null }),
+        used_by_plugins: ["tracker"],
+      }),
+      makeMemberIntegration({
+        id: 2,
+        name: "Box",
+        status: connected,
+        access: makeAccess({
+          state: "connected",
+          reason: null,
+          required: true,
+        }),
+        used_by_plugins: ["tracker"],
+      }),
+    ],
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const asana = within(await findCard("Asana"));
+  expect(asana.getByText("Used by tracker")).toBeInTheDocument();
+  expect(
+    asana.getByLabelText("Uninstall tracker to disconnect this integration.")
+  ).toBeInTheDocument();
+  expect(
+    asana.queryByRole("button", { name: "Disconnect Asana" })
+  ).not.toBeInTheDocument();
+  // Required keeps its own rule: its badge, and no Used by.
+  const box = within(await findCard("Box"));
+  expect(box.queryByText("Used by tracker")).not.toBeInTheDocument();
+  expect(
+    box.queryByRole("button", { name: "Disconnect Box" })
+  ).not.toBeInTheDocument();
 });

@@ -6,8 +6,15 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
-import type { MemberIntegration } from "@/lib/integrations/types";
-import type { PluginNeed, PluginNeedState } from "@/lib/plugins/types";
+import type {
+  IntegrationAccess,
+  MemberIntegration,
+} from "@/lib/integrations/types";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
+import type { PluginNeed } from "@/lib/plugins/types";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 
 const authority = { isGlobalHolder: false, isScopedManager: false };
@@ -37,78 +44,126 @@ afterEach(() => {
   authority.isScopedManager = false;
 });
 
-function need(
-  name: string,
-  state: PluginNeedState,
-  integrationId: number | null = null
-): PluginNeed {
+function need(name: string, overrides: Partial<PluginNeed> = {}): PluginNeed {
   return {
     kind: "mcp",
     name,
-    url: state === "not_supported" ? null : `https://example.com/${name}`,
-    transport: state === "not_supported" ? "stdio" : "http",
+    url: `https://example.com/${name}`,
+    transport: "http",
     url_problem: null,
-    supported: state !== "not_supported",
-    state,
-    integration_id: integrationId,
+    supported: true,
+    state: "not_available",
+    reason: "not_set_up",
+    integration_id: null,
+    catalog_key: null,
+    can_set_up: false,
+    ...overrides,
   };
 }
+
+const LOCAL_SERVER = {
+  url: null,
+  transport: "stdio",
+  supported: false,
+  reason: "not_supported",
+} as const;
 
 function integration(
   id: number,
-  state: MemberIntegration["access"]["state"]
+  access: Partial<IntegrationAccess>
 ): MemberIntegration {
-  return {
+  return makeMemberIntegration({
     id,
-    kind: "mcp",
-    shape: "mcp_server",
     name: `Integration ${id}`,
-    description: null,
-    preset_id: null,
     auth_mode: "none",
     auth_method: null,
-    credential_fields: [],
     status: { state: "connected", reason: null },
-    access: {
-      state,
-      installation_policy: "AVAILABLE",
-      user_choice: null,
-      user_enabled: state === "on",
-      owner_email: null,
-      is_owner: false,
-      can_manage: false,
-      shared_with_everyone: true,
-    },
-    users_can_save_always_allow: false,
-    credential_values: {},
-    external_app_id: null,
-    service_urls: [],
-    mcp_server_id: null,
-    server_url: null,
-  };
+    access: makeAccess(access),
+  });
 }
 
+const NOT_CONNECTED = {
+  state: "not_connected",
+  reason: "never_connected",
+} as const;
+
 test("each need shows its state and the one action the member can take", async () => {
-  mockFetch({ "/api/integrations": [integration(7, "no_access")] });
+  mockFetch({
+    "/api/integrations": [
+      integration(7, { state: "not_available", reason: "no_access" }),
+      integration(8, { reason: "turned_off", user_enabled: false }),
+    ],
+  });
   render(
     <PluginNeedList
       interactive
       needs={[
-        need("github", "no_access", 7),
-        need("linear", "not_added"),
-        need("local", "not_supported"),
+        need("github", {
+          integration_id: 7,
+          state: "not_available",
+          reason: "no_access",
+        }),
+        need("linear"),
+        need("local", LOCAL_SERVER),
+        need("docs", { integration_id: 8, ...NOT_CONNECTED }),
+        need("Notion", { catalog_key: "notion" }),
       ]}
     />
   );
-  const github = await screen.findByRole("row", { name: /^github / });
-  expect(within(github).getByText("No access")).toBeInTheDocument();
-  expect(within(github).getByText("Ask an admin")).toBeInTheDocument();
+  expect(
+    await screen.findByRole("columnheader", { name: "State" })
+  ).toBeInTheDocument();
+  const github = screen.getByRole("row", { name: /^github / });
+  expect(within(github).getByText("Not available")).toBeInTheDocument();
+  expect(
+    await within(github).findByText("Ask your admin for access.")
+  ).toBeInTheDocument();
+  expect(within(github).queryByRole("button")).not.toBeInTheDocument();
   const linear = screen.getByRole("row", { name: /^linear / });
-  expect(within(linear).getByText("Not added")).toBeInTheDocument();
-  expect(within(linear).getByText("Ask an admin")).toBeInTheDocument();
+  expect(within(linear).getByText("Not available")).toBeInTheDocument();
+  expect(
+    within(linear).getByText("Ask your admin to set this up.")
+  ).toBeInTheDocument();
+  expect(within(linear).queryByRole("button")).not.toBeInTheDocument();
   const local = screen.getByRole("row", { name: /^local / });
-  expect(within(local).getByText("Not supported")).toBeInTheDocument();
-  expect(within(local).queryByText("Ask an admin")).not.toBeInTheDocument();
+  expect(within(local).getByText("Not available")).toBeInTheDocument();
+  expect(
+    within(local).getByText("Onyx cannot use this server.")
+  ).toBeInTheDocument();
+  const docs = screen.getByRole("row", { name: /^docs / });
+  expect(await within(docs).findByText("Not connected")).toBeInTheDocument();
+  expect(
+    within(docs).getByRole("button", { name: "Connect Integration 8" })
+  ).toBeInTheDocument();
+  const notion = screen.getByRole("row", { name: /^Notion / });
+  expect(within(notion).getByText("Not available")).toBeInTheDocument();
+  expect(
+    within(notion).getByText("Ask your admin to set this up.")
+  ).toBeInTheDocument();
+  expect(within(notion).queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("a need on a product that is off in its integration says so under its name", async () => {
+  mockFetch({
+    "/api/integrations": [integration(3, { state: "connected", reason: null })],
+  });
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("Google", {
+          integration_id: 3,
+          state: "connected",
+          reason: "product_off",
+        }),
+      ]}
+    />
+  );
+  const row = await screen.findByRole("row", { name: /^Google / });
+  expect(
+    await within(row).findByText("A product that this plugin uses is off.")
+  ).toBeInTheDocument();
+  expect(within(row).getByText("Connected")).toBeInTheDocument();
 });
 
 test("a need whose URL Onyx dropped gives the reason", async () => {
@@ -117,16 +172,16 @@ test("a need whose URL Onyx dropped gives the reason", async () => {
     <PluginNeedList
       interactive={false}
       needs={[
-        {
-          ...need("vars", "not_supported"),
+        need("vars", {
+          ...LOCAL_SERVER,
           transport: "http",
           url_problem: "variable",
-        },
-        {
-          ...need("keyed", "not_supported"),
+        }),
+        need("keyed", {
+          ...LOCAL_SERVER,
           transport: "http",
           url_problem: "credential",
-        },
+        }),
       ]}
     />
   );
@@ -146,53 +201,144 @@ test("a cut integration URL shows in full in a tooltip", async () => {
   mockFetch({ "/api/integrations": [] });
   const url = "https://mcp.example.com/a/very/long/path/to/the/server";
   render(
-    <PluginNeedList
-      interactive={false}
-      needs={[{ ...need("long", "not_added"), url }]}
-    />
+    <PluginNeedList interactive={false} needs={[need("long", { url })]} />
   );
 
   await setupUser().hover(await screen.findByText(url));
   expect(await screen.findByRole("tooltip")).toHaveTextContent(url);
 });
 
-test("a user who manages integrations adds a missing one with its name and URL", async () => {
+test("a user who manages integrations sets up a missing server with its name and URL", async () => {
   authority.isGlobalHolder = true;
   mockFetch({ "/api/integrations": [] });
   const user = setupUser();
-  render(<PluginNeedList interactive needs={[need("linear", "not_added")]} />);
+  render(
+    <PluginNeedList
+      interactive
+      needs={[need("linear", { can_set_up: true })]}
+    />
+  );
   await user.click(
-    await screen.findByRole("button", { name: "Add the linear integration" })
+    await screen.findByRole("button", { name: "Set up linear" })
   );
   await waitFor(() =>
     expect(window.location.pathname).toBe("/admin/integrations/new")
   );
   const params = new URLSearchParams(window.location.search);
   expect(params.get("server_url")).toBe("https://example.com/linear");
-  expect(params.get("owner")).toBe("organization");
+  expect(params.get("owner")).toBeNull();
 });
 
-test("a group manager adds a missing integration on the member page", async () => {
+test("a group manager sets up a missing server on the admin page too", async () => {
   authority.isScopedManager = true;
   mockFetch({ "/api/integrations": [] });
   const user = setupUser();
-  render(<PluginNeedList interactive needs={[need("linear", "not_added")]} />);
+  render(
+    <PluginNeedList
+      interactive
+      needs={[need("linear", { can_set_up: true })]}
+    />
+  );
   await user.click(
-    await screen.findByRole("button", { name: "Add the linear integration" })
+    await screen.findByRole("button", { name: "Set up linear" })
   );
   await waitFor(() =>
-    expect(window.location.pathname).toBe("/app/customize/integrations/new")
+    expect(window.location.pathname).toBe("/admin/integrations/new")
   );
-  expect(new URLSearchParams(window.location.search).get("owner")).toBeNull();
 });
 
-test("Turn on switches the matching integration on and the row reads On", async () => {
+test("Set up of a need on an integration that the member list leaves out opens that integration", async () => {
+  authority.isGlobalHolder = true;
+  mockFetch({ "/api/integrations": [] });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("linear", {
+          integration_id: 4,
+          state: "not_available",
+          reason: "missing_client",
+          can_set_up: true,
+        }),
+      ]}
+    />
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Set up linear" })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/4")
+  );
+});
+
+test("a need on an integration that the member list leaves out offers Set up only when it needs setup", async () => {
+  authority.isGlobalHolder = true;
+  mockFetch({ "/api/integrations": [] });
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("linear", {
+          integration_id: 4,
+          state: "connected",
+          reason: null,
+          can_set_up: true,
+        }),
+        need("jira", {
+          integration_id: 5,
+          state: "not_available",
+          reason: "no_access",
+          can_set_up: true,
+        }),
+      ]}
+    />
+  );
+  const linear = await screen.findByRole("row", { name: /^linear / });
+  expect(within(linear).getByText("Connected")).toBeInTheDocument();
+  expect(within(linear).queryByRole("button")).not.toBeInTheDocument();
+  const jira = screen.getByRole("row", { name: /^jira / });
+  expect(
+    within(jira).getByText("Ask your admin for access.")
+  ).toBeInTheDocument();
+  expect(within(jira).queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("a user who can set it up sets up a catalog entry that no integration serves", async () => {
+  authority.isGlobalHolder = true;
+  mockFetch({ "/api/integrations": [] });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      needs={[need("Slack", { catalog_key: "slack", can_set_up: true })]}
+    />
+  );
+  const row = await screen.findByRole("row", { name: /^Slack / });
+  expect(within(row).getByText("Not available")).toBeInTheDocument();
+  await user.click(within(row).getByRole("button", { name: "Set up Slack" }));
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/new")
+  );
+  expect(new URLSearchParams(window.location.search).get("catalog")).toBe(
+    "slack"
+  );
+});
+
+test("Connect turns the matching integration on and the row reads Connected", async () => {
   let enabled = false;
   const fetchMock = mockFetch({
-    "/api/integrations": () => [integration(3, enabled ? "on" : "turn_on")],
+    "/api/integrations": () => [
+      integration(
+        3,
+        enabled
+          ? { state: "connected", reason: null }
+          : { reason: "turned_off", user_enabled: false }
+      ),
+    ],
     "PUT /api/integrations/3/enabled": () => {
       enabled = true;
-      return integration(3, "on");
+      return integration(3, { state: "connected", reason: null });
     },
   });
   const onChanged = jest.fn();
@@ -200,15 +346,18 @@ test("Turn on switches the matching integration on and the row reads On", async 
   render(
     <PluginNeedList
       interactive
-      needs={[need("search", "turn_on", 3)]}
+      needs={[need("search", { integration_id: 3, ...NOT_CONNECTED })]}
       onChanged={onChanged}
     />
   );
   await user.click(
-    await screen.findByRole("button", { name: "Turn on search" })
+    await screen.findByRole("button", { name: "Connect Integration 3" })
   );
   const row = screen.getByRole("row", { name: /^search / });
-  await waitFor(() => expect(within(row).getByText("On")).toBeInTheDocument());
+  await waitFor(() =>
+    expect(within(row).getByText("Connected")).toBeInTheDocument()
+  );
+  expect(within(row).queryByRole("button")).not.toBeInTheDocument();
   expect(requestBody(fetchMock, "PUT", "/api/integrations/3/enabled")).toEqual({
     enabled: true,
   });
@@ -219,7 +368,7 @@ test("a sign-in that connects tells the plugin to refresh", async () => {
   mockFetch({
     "/api/integrations": [
       {
-        ...integration(5, "sign_in"),
+        ...integration(5, {}),
         auth_mode: "individual",
         auth_method: "oauth2",
         status: { state: "not_connected", reason: null },
@@ -231,7 +380,7 @@ test("a sign-in that connects tells the plugin to refresh", async () => {
   render(
     <PluginNeedList
       interactive
-      needs={[need("drive", "sign_in", 5)]}
+      needs={[need("drive", { integration_id: 5, ...NOT_CONNECTED })]}
       onChanged={onChanged}
     />
   );
@@ -251,7 +400,7 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
   mockFetch({
     "/api/integrations": [
       {
-        ...integration(5, "sign_in"),
+        ...integration(5, NOT_CONNECTED),
         auth_mode: "individual",
         auth_method: "oauth2",
         status: { state: "not_connected", reason: null },
@@ -261,7 +410,7 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
   render(
     <PluginNeedList
       interactive
-      needs={[need("drive", "sign_in", 5)]}
+      needs={[need("drive", { ...NOT_CONNECTED, integration_id: 5 })]}
       onChanged={jest.fn()}
     />
   );

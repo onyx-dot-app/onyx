@@ -41,7 +41,7 @@ export function sortIntegrations(
 ): AdminIntegration[] {
   return [...integrations].sort(
     (a, b) =>
-      Number(b.needs_setup) - Number(a.needs_setup) ||
+      Number(b.setup_reason !== null) - Number(a.setup_reason !== null) ||
       a.name.localeCompare(b.name, locale)
   );
 }

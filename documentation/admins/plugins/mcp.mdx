@@ -58,7 +58,7 @@ when you run your own server, or when no built-in [App](/admins/plugins/apps) ex
   </Step>
 </Steps>
 
-Choose who gets the server with **Share** on its page: **Off**, **Available**, or **Required**, for everyone,
+Choose who gets the server on the **Overview** tab of its page: **Off**, **Available**, or **Required**, for everyone,
 for groups, or for specific people. **Available** lets each person connect the server.
 **Required** turns it on for each person, so default Chat uses it. If you manage actions for some groups only,
 Onyx adds the server off and gives it to you. You can then give it only to the groups that you manage and their members.
@@ -87,10 +87,10 @@ Under **OAuth Client**, select one of these options:
 
 | Option | Effect |
 | --- | --- |
-| **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. |
-| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Add a **Client Secret** only if the provider requires it. |
+| **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. At sign-in, Onyx asks for the scopes that the server publishes. |
+| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Add a **Client Secret** only if the provider requires it. Add **Scopes** if the provider needs them. |
 
-Add **Scopes** if the provider needs them. If you create your own OAuth client, set its redirect URI to:
+If you create your own OAuth client, set its redirect URI to:
 
 ```text
 https://<your-onyx-domain>/mcp/oauth/callback
@@ -372,10 +372,11 @@ Where the images go depends on the provider API that the model uses:
 
 | Setting | Effect |
 | --- | --- |
+| **Name** | The name that users see. It cannot be empty. |
 | **Server URL** | The URL of the MCP server. |
 | **Sign-in** | The sign-in mode and method. See [Sign-in](#sign-in). |
 | **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, users cannot change **Ask** to **Allow** or **Auto**. Users can still set an action to **Ask** or **Blocked** for themselves. |
-| **Organization Connection** | Shows only for one account for the organization. Click **Connect** to connect the account. For [client credentials](#client-credentials), click **Get new token** to replace the token now. |
+| **Organization Connection** | Shows only for one account for the organization. Click **Connect** to connect the account. For [client credentials](#client-credentials), click **Get new token** to replace the token now. You cannot disconnect the account while the integration is **Required** for everyone or for a group. Change the access first. |
 
 If you change the server URL, the sign-in method, the client, the URLs, or the scopes,
 each connection needs a reconnect. A new placeholder in the header template has the same effect.
@@ -386,10 +387,10 @@ Onyx fills it with the first line of the `instructions` that the server sends wh
 Onyx does this when it loads the tools on create, on **Refresh**, and after a change to the server,
 but not in the hourly refresh from chat.
 
-Click **Uninstall** in the page header to uninstall the server.
+Click **Delete** in the page header to delete the server.
 
-To uninstall several integrations, select them in the table on **Admin Panel → Integrations**.
-Then open the **…** menu next to the search and select **Uninstall**.
+To delete several integrations, select them in the table on **Admin Panel → Integrations**.
+Then open the **…** menu next to the search and select **Delete**.
 
 ## Give MCP servers the files of a chat
 
