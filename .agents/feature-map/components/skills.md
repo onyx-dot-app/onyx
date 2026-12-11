@@ -1142,7 +1142,7 @@ the app from the same rule
     `integrations/service.py:_no_access_views` fills the server URLs and linked URLs
     of each no-access integration for the match only (`_match_urls`), so a
     group-limited integration is `no_access`; the member list never shows that
-    URL. `_match_urls` puts a product of the integration's catalog app that has
+    URL. `_match_urls` puts a product of the integration's catalog entry that has
     no server row in `off_server_urls` at its catalog URL, so it counts as off. A need takes the member state of its match; with several
     matches, the one closest to usable (on, turn on, sign in, turned off,
     no access; `integrations/plugin_needs.py:_STATE_RANK`); among matches

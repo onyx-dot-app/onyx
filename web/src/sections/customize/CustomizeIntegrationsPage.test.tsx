@@ -12,7 +12,7 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationsPage from "@/sections/customize/CustomizeIntegrationsPage";
-import type { McpApp } from "@/lib/integrations/types";
+import type { CatalogEntry } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 
 const catalogCopy = messages.customize.catalog;
@@ -60,7 +60,7 @@ const integrations = [
   makeMemberIntegration({ id: 3, name: "Canva" }),
 ];
 
-const NOTION_APP: McpApp = {
+const NOTION_ENTRY: CatalogEntry = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
@@ -71,9 +71,7 @@ const NOTION_APP: McpApp = {
   setup_steps: [],
   apis_to_enable: [],
   enable_command: null,
-  access: { state: "not_connected", reason: "never_connected" },
-  can_set_up: false,
-  integration_id: null,
+  can_set_up: true,
   products: [
     {
       key: "notion",
@@ -86,13 +84,12 @@ const NOTION_APP: McpApp = {
   ],
 };
 
-const SALESFORCE_APP: McpApp = {
-  ...NOTION_APP,
+const SALESFORCE_ENTRY: CatalogEntry = {
+  ...NOTION_ENTRY,
   key: "salesforce",
   name: "Salesforce",
   description: "Accounts and deals",
   needs_oauth_client: true,
-  access: { state: "not_available", reason: "not_set_up" },
 };
 
 function user() {
@@ -129,7 +126,7 @@ test("Discover lists From your organization, then From Onyx; Created by you list
         created_by_you: true,
       }),
     ],
-    "/api/integrations/mcp-apps": [NOTION_APP],
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -163,7 +160,7 @@ test("Created by you lists only the integrations that the user added", async () 
       ...integrations,
       makeMemberIntegration({ id: 8, name: "My Server", created_by_you: true }),
     ],
-    "/api/integrations/mcp-apps": [NOTION_APP],
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -175,7 +172,7 @@ test("Created by you lists only the integrations that the user added", async () 
 test("a member who cannot add integrations gets no Discover and Created by you filters", async () => {
   mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": [NOTION_APP],
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -191,24 +188,56 @@ test("a member who cannot add integrations gets no Discover and Created by you f
   ).not.toBeInTheDocument();
 });
 
-test("an integration that is an app of the catalog stays in From Onyx", async () => {
+test("From Onyx holds the integrations from the catalog, each one, and the entry to set up again", async () => {
+  mockGlobalHolder = true;
   mockFetch({
-    "/api/integrations": [makeMemberIntegration({ id: 12, name: "Notion" })],
-    "/api/integrations/mcp-apps": [{ ...NOTION_APP, integration_id: 12 }],
+    "/api/integrations": [
+      makeMemberIntegration({ id: 12, name: "Notion", catalog_key: "notion" }),
+      makeMemberIntegration({
+        id: 13,
+        name: "Notion Support",
+        catalog_key: "notion",
+        access: makeAccess({ state: "not_available", reason: "no_access" }),
+      }),
+      makeMemberIntegration({ id: 14, name: "Docs Server" }),
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
   const builtin = await screen.findByRole("region", { name: sections.builtin });
-  expect(within(builtin).getByText("Notion")).toBeInTheDocument();
+  expect(within(builtin).getAllByText("Notion")).toHaveLength(2);
+  expect(within(builtin).getByText("Notion Support")).toBeInTheDocument();
   expect(
-    screen.queryByRole("region", { name: sections.mine })
+    within(builtin).getByRole("button", { name: "Set up Notion" })
+  ).toBeInTheDocument();
+  const organization = screen.getByRole("region", {
+    name: sections.organization,
+  });
+  expect(within(organization).getByText("Docs Server")).toBeInTheDocument();
+  expect(within(organization).queryByText("Notion")).not.toBeInTheDocument();
+});
+
+test("a member who cannot set up gets no catalog entries, only integrations", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ id: 12, name: "Notion", catalog_key: "notion" }),
+    ],
+    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const builtin = await screen.findByRole("region", { name: sections.builtin });
+  expect(within(builtin).getAllByText("Notion")).toHaveLength(1);
+  expect(
+    screen.queryByRole("button", { name: "Set up Notion" })
   ).not.toBeInTheDocument();
 });
 
 test("Disconnect on a connected card sends one request that turns the integration off and deletes the user's sign-in", async () => {
   const fetchMock = mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
     "DELETE /api/integrations/1/connection": integrations[0],
   });
   render(<CustomizeIntegrationsPage />);
@@ -254,7 +283,7 @@ test("a Required card shows its badge: Connect when not connected, and no Discon
         }),
       }),
     ],
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -286,7 +315,7 @@ test("an integration that is not available shows the reason to a member and Set 
   });
   mockFetch({
     "/api/integrations": [waiting],
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   const { unmount } = render(<CustomizeIntegrationsPage />);
 
@@ -302,7 +331,7 @@ test("an integration that is not available shows the reason to a member and Set 
     "/api/integrations": [
       { ...waiting, access: { ...waiting.access, can_manage: true } },
     ],
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   render(<CustomizeIntegrationsPage />);
   const managed = await findCard("Vault Mirror");
@@ -337,7 +366,7 @@ test("a card without a description shows its ready-made app's, else its kind and
         access: makeAccess({ state: "connected", reason: null }),
       }),
     ],
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   render(<CustomizeIntegrationsPage />);
 
@@ -354,7 +383,7 @@ test("a card without a description shows its ready-made app's, else its kind and
 test("Connect on an integration that needs no sign-in turns it on in one click", async () => {
   const fetchMock = mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
     "PUT /api/integrations/2/enabled": integrations[1],
   });
   render(<CustomizeIntegrationsPage />);
@@ -371,78 +400,35 @@ test("Connect on an integration that needs no sign-in turns it on in one click",
   expect(window.location.pathname).toBe("/app/customize/integrations");
 });
 
-test("an app that needs setup is Not available to a member and offers Set up to a manager", async () => {
-  mockFetch({
-    "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": [SALESFORCE_APP],
-  });
-  const { unmount } = render(<CustomizeIntegrationsPage />);
-
-  const card = await findCard("Salesforce");
-  expect(
-    within(card).getByText("Ask your admin to set this up.")
-  ).toBeVisible();
-  expect(within(card).getByText("Not available")).toBeVisible();
-  expect(within(card).queryByRole("button")).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("link", {
-      name: "Manage integrations for your organization",
-    })
-  ).not.toBeInTheDocument();
-  unmount();
-
+test("Set up on a catalog entry opens its setup page", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": [{ ...SALESFORCE_APP, can_set_up: true }],
+    "/api/integrations/catalog": [SALESFORCE_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
-  const managed = await findCard("Salesforce");
-  expect(within(managed).queryByText("Not available")).not.toBeInTheDocument();
+
+  const card = await findCard("Salesforce");
+  expect(within(card).getByText("Accounts and deals")).toBeVisible();
+  expect(within(card).queryByText("Not available")).not.toBeInTheDocument();
   expect(
     screen.getByRole("link", {
       name: "Manage integrations for your organization",
     })
   ).toHaveAttribute("href", "/admin/integrations");
   await user().click(
-    within(managed).getByRole("button", { name: "Set up Salesforce" })
+    within(card).getByRole("button", { name: "Set up Salesforce" })
   );
   await waitFor(() =>
     expect(window.location.pathname).toBe("/admin/integrations/new")
   );
-  expect(window.location.search).toBe("?app=salesforce");
-});
-
-test("an app that is set up only for another group shows once, as its No access integration", async () => {
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 8,
-        name: "Notion",
-        access: makeAccess({ state: "not_available", reason: "no_access" }),
-      }),
-    ],
-    "/api/integrations/mcp-apps": [
-      {
-        ...NOTION_APP,
-        access: { state: "not_available", reason: "no_access" },
-      },
-      SALESFORCE_APP,
-    ],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  await findCard("Salesforce");
-  expect(screen.getAllByText("Notion")).toHaveLength(1);
-  expect(
-    within(await findCard("Notion")).getByText("Ask your admin for access.")
-  ).toBeVisible();
+  expect(window.location.search).toBe("?catalog=salesforce");
 });
 
 test("a catalog that fails to load says so, not that nothing exists", async () => {
   mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": () => {
+    "/api/integrations/catalog": () => {
       throw new Error("boom");
     },
   });
@@ -456,7 +442,7 @@ test("a catalog that fails to load says so, not that nothing exists", async () =
 test("a search with no match says so and can be cleared", async () => {
   mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   const u = user();
   render(<CustomizeIntegrationsPage />);
@@ -491,7 +477,7 @@ test("an integration that an installed plugin needs says Used by and has no Disc
         used_by_plugins: ["tracker"],
       }),
     ],
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   render(<CustomizeIntegrationsPage />);
 

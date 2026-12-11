@@ -1,10 +1,10 @@
 name: onyx
 
 services:
-  # A mock vendor of MCP apps for the Playwright specs: one OAuth server with a
-  # pre-registered client and two MCP servers (mail and files). /authorize
-  # redirects back at once, so the browser signs in with no login page. The
-  # API server and the host-run browser both reach it at
+  # A mock vendor of catalog integrations for the Playwright specs: one OAuth
+  # server with a pre-registered client and two MCP servers (mail and files).
+  # /authorize redirects back at once, so the browser signs in with no login
+  # page. The API server and the host-run browser both reach it at
   # host.docker.internal (the workflow adds the /etc/hosts entry).
   mock_mcp_vendor:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:latest}

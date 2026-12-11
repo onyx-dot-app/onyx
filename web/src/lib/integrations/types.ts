@@ -142,6 +142,9 @@ export interface AdminIntegration {
   message: string | null;
   organization_status: IntegrationStatus | null;
   can_manage: boolean;
+  /** The key of the catalog entry that the integration was set up from, or
+   * null for an integration that is not from the Onyx catalog. */
+  catalog_key: string | null;
   /** False when the user cannot manage it, or when Onyx provides the app. */
   can_delete: boolean;
 }
@@ -194,26 +197,26 @@ export interface EndpointLineError {
   message: string;
 }
 
-/** One product of an MCP app to change. A product left out keeps its
+/** One product of a catalog integration to change. A product left out keeps its
  * setting; on a create, its default. */
-export interface McpAppProductInput {
+export interface CatalogProductInput {
   key: string;
   enabled?: boolean;
   /** Left out, the stored URL stays, or the catalog URL on a create. */
   url?: string;
 }
 
-/** An MCP server at its URL, or an MCP app of the catalog. */
+/** An MCP server at its URL, or an integration from the Onyx catalog. */
 export type McpServerConfigInput =
   | { shape: "mcp_server"; server_url: string; transport: McpTransport }
   | {
       shape: "mcp_server";
-      mcp_app: string;
-      products?: McpAppProductInput[];
+      catalog_key: string;
+      products?: CatalogProductInput[];
     };
 
-/** One product of an MCP app integration: its MCP server. */
-export interface McpAppProductView {
+/** One product of a catalog integration: its MCP server. */
+export interface CatalogProductView {
   key: string;
   name: string;
   url: string;
@@ -229,9 +232,9 @@ export interface McpServerConfigView {
   server_url: string;
   transport: McpTransport;
   sends_chat_file_ids: boolean;
-  /** The key of the MCP app, or null for a plain MCP server. */
-  mcp_app: string | null;
-  products: McpAppProductView[];
+  /** The key of the catalog entry, or null for a plain MCP server. */
+  catalog_key: string | null;
+  products: CatalogProductView[];
   /** The integration signs in with Onyx's own OAuth client. */
   uses_onyx_client: boolean;
 }
@@ -305,13 +308,13 @@ export interface IntegrationPreset {
   scopes: string[];
 }
 
-export interface McpAppSetupStep {
+export interface CatalogSetupStep {
   text: string;
   url: string | null;
 }
 
-/** One product of an app of the catalog. */
-export interface McpAppCatalogProduct {
+/** One product of a catalog entry. */
+export interface CatalogEntryProduct {
   key: string;
   name: string;
   url: string;
@@ -322,8 +325,9 @@ export interface McpAppCatalogProduct {
   reason: IntegrationStateReason | null;
 }
 
-/** One MCP app of the catalog (`GET /integrations/mcp-apps`). */
-export interface McpApp {
+/** One entry of the Onyx integration catalog (`GET /integrations/catalog`).
+ * An entry is a suggestion: an organization can set it up many times. */
+export interface CatalogEntry {
   key: string;
   name: string;
   description: string;
@@ -334,17 +338,12 @@ export interface McpApp {
   onyx_client_available: boolean;
   redirect_uri: string;
   console_url: string | null;
-  setup_steps: McpAppSetupStep[];
+  setup_steps: CatalogSetupStep[];
   apis_to_enable: string[];
   enable_command: string | null;
-  /** The caller's member state of an app that the caller does not have
-   * yet: Not connected when the caller can add and connect it. */
-  access: Pick<IntegrationAccess, "state" | "reason">;
-  /** The caller can set the app up for the organization. */
+  /** The caller can add integrations, so it can set up the entry. */
   can_set_up: boolean;
-  /** The integration of this app that the caller has, if any. */
-  integration_id: number | null;
-  products: McpAppCatalogProduct[];
+  products: CatalogEntryProduct[];
 }
 
 export interface IntegrationCreate {
@@ -401,8 +400,11 @@ export interface MemberIntegration {
   credential_values: Record<string, string>;
   external_app_id: number | null;
   service_urls: string[];
-  /** Null for an app of the catalog, which has a server for each product. */
+  /** Null for a catalog integration, which has a server for each product. */
   server_url: string | null;
+  /** The key of the catalog entry that the integration was set up from, or
+   * null for an integration that is not from the Onyx catalog. */
+  catalog_key: string | null;
   /** The user added this integration. */
   created_by_you: boolean;
   /** The user's installed plugins that need this integration. The user

@@ -37,19 +37,22 @@ import type {
   GraphQLConfig,
   IntegrationConfig,
   IntegrationUpdate,
-  McpAppProductView,
+  CatalogProductView,
 } from "@/lib/integrations/types";
-import { useIntegrationPresets, useMcpApps } from "@/lib/integrations/hooks";
+import {
+  useIntegrationCatalog,
+  useIntegrationPresets,
+} from "@/lib/integrations/hooks";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import IntegrationSignInFields, {
   SignInModeField,
 } from "@/sections/integrations/IntegrationSignInFields";
-import McpAppClientFields, {
+import CatalogClientFields, {
   ownClientRequired,
   productAllowed,
-} from "@/sections/integrations/McpAppClientFields";
+} from "@/sections/integrations/CatalogClientFields";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import GraphQLFields from "@/sections/integrations/GraphQLFields";
@@ -78,7 +81,7 @@ export default function IntegrationConfigurationTab({
   onChanged,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
-  const productsCopy = useTranslations("admin.integrations.mcpApps.products");
+  const productsCopy = useTranslations("admin.integrations.catalog.products");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const readOnly = !integration.can_manage;
@@ -90,7 +93,7 @@ export default function IntegrationConfigurationTab({
       ? integration.config.server_url
       : ""
   );
-  // The products of an MCP app that the admin turned on or off.
+  // The products of a catalog integration that the admin turned on or off.
   const [products, setProducts] = useState<Record<string, boolean>>({});
   const savedRest =
     integration.config.shape === "openapi"
@@ -119,32 +122,32 @@ export default function IntegrationConfigurationTab({
   const preset = presets.data?.find(
     (option) => option.id === integration.preset_id
   );
-  const appKey =
+  const catalogKey =
     integration.config.shape === "mcp_server"
-      ? integration.config.mcp_app
+      ? integration.config.catalog_key
       : null;
-  const apps = useMcpApps("admin", appKey !== null);
-  const app = apps.data?.find((candidate) => candidate.key === appKey);
-  // An app of the catalog signs in with OAuth discovery: with Onyx's own
+  const catalog = useIntegrationCatalog(catalogKey !== null);
+  const entry = catalog.data?.find((candidate) => candidate.key === catalogKey);
+  // A catalog integration signs in with OAuth discovery: with Onyx's own
   // client, a client that the sign-in registers, or the organization's own.
   const [ownClientDraft, setOwnClientDraft] = useState(
     () => !!integration.oauth_client?.client_id
   );
-  const ownClient = (!!app && ownClientRequired(app)) || ownClientDraft;
+  const ownClient = (!!entry && ownClientRequired(entry)) || ownClientDraft;
   // The saved products tell what the saved client serves; the catalog tells
   // what the default client serves.
-  const allowed = (product: McpAppProductView) =>
+  const allowed = (product: CatalogProductView) =>
     productAllowed(
-      app?.products.find((candidate) => candidate.key === product.key) ??
+      entry?.products.find((candidate) => candidate.key === product.key) ??
         product,
       ownClient
     );
-  const productOn = (product: McpAppProductView) =>
+  const productOn = (product: CatalogProductView) =>
     (products[product.key] ?? product.enabled) && allowed(product);
   const missingClientId =
-    !!app?.needs_oauth_client && ownClient && !signIn.clientId.trim();
+    !!entry?.needs_oauth_client && ownClient && !signIn.clientId.trim();
   const methods: readonly AuthMethod[] =
-    appKey !== null
+    catalogKey !== null
       ? ["oauth2"]
       : integration.shape === "preset"
         ? preset
@@ -158,7 +161,7 @@ export default function IntegrationConfigurationTab({
 
   function nextConfig(): IntegrationConfig | null | undefined {
     const config = integration.config;
-    if (config.shape === "mcp_server" && config.mcp_app !== null) {
+    if (config.shape === "mcp_server" && config.catalog_key !== null) {
       const changed = config.products.filter(
         (product) => productOn(product) !== product.enabled
       );
@@ -166,7 +169,7 @@ export default function IntegrationConfigurationTab({
       if (!config.products.some(productOn)) return null;
       return {
         shape: "mcp_server",
-        mcp_app: config.mcp_app,
+        catalog_key: config.catalog_key,
         products: changed.map((product) => ({
           key: product.key,
           enabled: !product.enabled,
@@ -370,19 +373,19 @@ export default function IntegrationConfigurationTab({
                 font="main-ui-action"
                 title={
                   integration.config.shape === "mcp_server" &&
-                  integration.config.mcp_app !== null
+                  integration.config.catalog_key !== null
                     ? productsCopy("title")
                     : t("connection.title")
                 }
                 description={
                   integration.config.shape === "mcp_server" &&
-                  integration.config.mcp_app !== null
+                  integration.config.catalog_key !== null
                     ? productsCopy("description")
                     : undefined
                 }
               />
               {integration.config.shape === "mcp_server" &&
-              integration.config.mcp_app !== null ? (
+              integration.config.catalog_key !== null ? (
                 <>
                   {integration.config.products.map((product) => (
                     <InputHorizontal
@@ -477,7 +480,7 @@ export default function IntegrationConfigurationTab({
                   : t("signIn.description")
             }
           />
-          {appKey === null ? (
+          {catalogKey === null ? (
             <IntegrationSignInFields
               draft={signIn}
               onChange={setSignIn}
@@ -497,9 +500,9 @@ export default function IntegrationConfigurationTab({
               requiresSignIn
             />
           )}
-          {app && (
-            <McpAppClientFields
-              app={app}
+          {entry && (
+            <CatalogClientFields
+              entry={entry}
               ownClient={ownClient}
               onOwnClientChange={(checked) => {
                 setOwnClientDraft(checked);

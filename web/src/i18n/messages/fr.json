@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "Vous ne pouvez supprimer que les intégrations que vous gérez.",
         "onyxProvided": "Onyx fournit cette app, vous ne pouvez donc pas la supprimer.",
-        "notSetUp": "Cette app n'est pas configurée."
+        "notSetUp": "Ceci est une entrée du catalogue Onyx, pas une intégration."
       },
       "access": {
         "title": "Accès",
@@ -10358,12 +10358,13 @@
         "save": "Enregistrer",
         "saving": "Enregistrement..."
       },
-      "mcpApps": {
+      "catalog": {
         "setUp": "Configurer",
         "setUpLabel": "Configurer {name}",
         "title": "Configurer {name}",
-        "loadFailed": "Impossible de charger les apps.",
-        "notFound": "Cette app n'est pas dans le catalogue.",
+        "loadFailed": "Impossible de charger le catalogue Onyx.",
+        "notFound": "Le catalogue Onyx ne contient pas cette intégration.",
+        "cannotSetUp": "Vous ne pouvez pas configurer d'intégrations depuis le catalogue Onyx.",
         "products": {
           "title": "Produits",
           "description": "Le chat peut utiliser les outils de chaque produit que vous activez.",
@@ -10385,7 +10386,7 @@
         },
         "access": {
           "title": "Accès",
-          "description": "Qui dans l'organisation peut connecter cette app."
+          "description": "Qui dans l'organisation peut connecter cette intégration."
         },
         "advanced": "Avancé",
         "ownClient": {

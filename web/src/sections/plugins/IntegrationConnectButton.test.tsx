@@ -138,7 +138,7 @@ test("Connect shows a loader until the integration is on", async () => {
           );
       }),
     "/api/integrations": [],
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   render(
     <IntegrationConnectButton
@@ -201,7 +201,7 @@ test("a turn-on that leaves the integration not connected fails with its reason"
       access: makeAccess({ reason: "sign_in_expired" }),
     }),
     "/api/integrations": [],
-    "/api/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
   });
   const onConnected = jest.fn();
   const onConnectFailed = jest.fn();

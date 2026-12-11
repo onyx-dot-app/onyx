@@ -157,8 +157,10 @@ def app_need_views(
 ) -> list[PluginNeedView]:
     """The need views that a user sees, each with the user's member state and
     its reason: one for each integration, which signs in once for all of its
-    servers, and one for each app of the catalog that no integration serves
-    yet. The view takes the name of the integration or the app. A need on a
+    servers, and one for each catalog entry that no integration serves yet.
+    When several integrations from one catalog entry serve a need, the need
+    joins the one closest to usable. The view takes the name of the
+    integration or the catalog entry. A need on a
     product that is off in its integration joins that integration's view
     with the reason product_off. Other needs keep a view each, as Not
     available. A need on an integration that the user cannot see
@@ -190,7 +192,7 @@ def app_need_views(
             else None
         )
         product_off = off_match is not None
-        app = (
+        entry = (
             CATALOG.get(_CATALOG_KEY_BY_SERVER.get(server, ""))
             if added and not product_off and server is not None
             else None
@@ -220,11 +222,11 @@ def app_need_views(
                 "reason": integration.access.reason,
                 "can_set_up": integration.access.can_manage,
             }
-        elif app is not None:
-            group = ("app", app.key)
+        elif entry is not None:
+            group = ("catalog", entry.key)
             update = {
-                "name": app.name,
-                "mcp_app": app.key,
+                "name": entry.name,
+                "catalog_key": entry.key,
                 "state": PluginNeedState.NOT_AVAILABLE,
                 "reason": IntegrationStateReason.NOT_SET_UP,
                 "can_set_up": can_set_up,

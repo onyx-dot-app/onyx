@@ -191,8 +191,8 @@ def test_every_integration_that_shares_a_need_url_gets_its_server_name(
 
 
 def test_the_servers_of_one_integration_are_one_view() -> None:
-    """An app such as Google Workspace has a server for each product and one
-    sign-in, so the user sees one row for it, with the user's state."""
+    """An integration from the catalog, such as Google Workspace, has a server
+    for each product and one sign-in, so the user sees one row for it, with the user's state."""
     integration = _integration(7, IntegrationKind.MCP, "https://mail.example.com/mcp")
     integration = integration.model_copy(
         update={
@@ -251,12 +251,12 @@ def test_a_need_on_a_product_that_is_off_joins_its_integration() -> None:
 
 
 def test_a_product_that_was_never_on_is_off_in_its_integration() -> None:
-    """An admin can add an app with a product unchecked: that product has no
+    """An admin can set up a catalog entry with a product unchecked: that product has no
     server row, and a plugin that needs it still finds the integration."""
-    app = CATALOG["google_workspace"]
-    on_product, off_product = app.products[:2]
+    entry = CATALOG["google_workspace"]
+    on_product, off_product = entry.products[:2]
     on_urls, off_urls = service._match_urls(
-        Integration(catalog_key=app.key),
+        Integration(catalog_key=entry.key),
         [
             MCPServer(
                 product_key=on_product.key, server_url=on_product.url, enabled=True
@@ -270,7 +270,7 @@ def test_a_product_that_was_never_on_is_off_in_its_integration() -> None:
 
     [view] = app_need_views([need], [integration], can_set_up=True)
 
-    assert (view.integration_id, view.mcp_app, view.reason) == (
+    assert (view.integration_id, view.catalog_key, view.reason) == (
         7,
         None,
         IntegrationStateReason.PRODUCT_OFF,
@@ -325,32 +325,32 @@ def test_the_chat_names_an_integration_whose_needed_product_is_off(
     assert names == ["integration-7"]
 
 
-def test_the_servers_of_an_app_that_no_one_added_are_one_view() -> None:
-    app = CATALOG["google_workspace"]
+def test_the_servers_of_a_catalog_entry_that_no_one_set_up_are_one_view() -> None:
+    entry = CATALOG["google_workspace"]
     needs = [
         PluginNeed(name=product.key, url=product.url, transport="http")
-        for product in app.products[:2]
+        for product in entry.products[:2]
     ]
 
     [member] = app_need_views(needs, [], can_set_up=False)
     [manager] = app_need_views(needs, [], can_set_up=True)
 
-    assert (member.name, member.mcp_app, member.state, member.reason) == (
-        app.name,
-        app.key,
+    assert (member.name, member.catalog_key, member.state, member.reason) == (
+        entry.name,
+        entry.key,
         PluginNeedState.NOT_AVAILABLE,
         IntegrationStateReason.NOT_SET_UP,
     )
     assert (member.can_set_up, manager.can_set_up) == (False, True)
 
 
-def test_an_app_that_registers_its_own_client_still_needs_an_admin_setup() -> None:
-    app = CATALOG["linear"]
-    need = PluginNeed(name="linear", url=app.products[0].url, transport="http")
+def test_a_catalog_entry_that_registers_its_own_client_needs_an_admin_setup() -> None:
+    entry = CATALOG["linear"]
+    need = PluginNeed(name="linear", url=entry.products[0].url, transport="http")
 
     [view] = app_need_views([need], [], can_set_up=False)
 
-    assert (view.mcp_app, view.state, view.reason) == (
+    assert (view.catalog_key, view.state, view.reason) == (
         "linear",
         PluginNeedState.NOT_AVAILABLE,
         IntegrationStateReason.NOT_SET_UP,
@@ -504,7 +504,7 @@ def test_a_need_on_an_integration_the_user_cannot_see_hides_the_integration() ->
 
 
 def test_of_two_integrations_with_a_product_off_the_visible_one_wins() -> None:
-    """An organization can set up one app of the catalog more than once."""
+    """An organization can set up one catalog entry more than once."""
     files = "https://files.example.com/mcp"
     need = PluginNeed(name="files", url=files, transport="http")
     visible = _integration(7, IntegrationKind.MCP, None).model_copy(

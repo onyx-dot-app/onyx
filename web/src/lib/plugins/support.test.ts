@@ -26,7 +26,7 @@ function need(transport: string): PluginNeed {
     state: transport === "stdio" ? "not_available" : "connected",
     reason: transport === "stdio" ? "not_supported" : null,
     integration_id: null,
-    mcp_app: null,
+    catalog_key: null,
     can_set_up: false,
   };
 }

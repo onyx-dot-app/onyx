@@ -1984,17 +1984,18 @@ def test_a_no_access_row_marks_the_integration_that_the_user_added(
     assert row.created_by_you
 
 
-def test_a_product_that_was_never_on_meets_no_need_but_names_its_app(
+def test_a_product_that_was_never_on_meets_no_need_but_names_its_integration(
     db_session: Session, member: User, created: Created
 ) -> None:
     """A plugin that needs a product that the admin left unchecked sees the
-    app's integration with the product off, and not a second app to add. A
-    member without access sees only that the need is not available."""
-    app = CATALOG["google_workspace"]
-    on_product, off_product = app.products[:2]
+    integration from the catalog with the product off, and not the catalog
+    entry to set up. A member without access sees only that the need is not
+    available."""
+    entry = CATALOG["google_workspace"]
+    on_product, off_product = entry.products[:2]
     integration, server = make_mcp_integration(db_session, server_url=on_product.url)
     created.add(integration.id)
-    integration.catalog_key = app.key
+    integration.catalog_key = entry.key
     server.product_key = on_product.key
     db_session.commit()
     need = PluginNeed(name=off_product.key, url=off_product.url, transport="http")
@@ -2009,7 +2010,7 @@ def test_a_product_that_was_never_on_meets_no_need_but_names_its_app(
             can_set_up=True,
         )
 
-        assert (view.integration_id, view.mcp_app, view.reason) == (
+        assert (view.integration_id, view.catalog_key, view.reason) == (
             (integration.id, None, IntegrationStateReason.PRODUCT_OFF)
             if can_see
             else (None, None, IntegrationStateReason.NO_ACCESS)

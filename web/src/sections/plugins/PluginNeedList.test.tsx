@@ -55,7 +55,7 @@ function need(name: string, overrides: Partial<PluginNeed> = {}): PluginNeed {
     state: "not_available",
     reason: "not_set_up",
     integration_id: null,
-    mcp_app: null,
+    catalog_key: null,
     can_set_up: false,
     ...overrides,
   };
@@ -106,7 +106,7 @@ test("each need shows its state and the one action the member can take", async (
         need("linear"),
         need("local", LOCAL_SERVER),
         need("docs", { integration_id: 8, ...NOT_CONNECTED }),
-        need("Notion", { mcp_app: "notion" }),
+        need("Notion", { catalog_key: "notion" }),
       ]}
     />
   );
@@ -272,14 +272,14 @@ test("Set up of a need on an integration that the member list leaves out opens t
   );
 });
 
-test("a user who can set it up sets up a missing app of the catalog", async () => {
+test("a user who can set it up sets up a catalog entry that no integration serves", async () => {
   authority.isGlobalHolder = true;
   mockFetch({ "/api/integrations": [] });
   const user = setupUser();
   render(
     <PluginNeedList
       interactive
-      needs={[need("Slack", { mcp_app: "slack", can_set_up: true })]}
+      needs={[need("Slack", { catalog_key: "slack", can_set_up: true })]}
     />
   );
   const row = await screen.findByRole("row", { name: /^Slack / });
@@ -288,7 +288,26 @@ test("a user who can set it up sets up a missing app of the catalog", async () =
   await waitFor(() =>
     expect(window.location.pathname).toBe("/admin/integrations/new")
   );
-  expect(new URLSearchParams(window.location.search).get("app")).toBe("slack");
+  expect(new URLSearchParams(window.location.search).get("catalog")).toBe(
+    "slack"
+  );
+});
+
+test("two integrations from one catalog entry are two rows", async () => {
+  mockFetch({ "/api/integrations": [] });
+  render(
+    <PluginNeedList
+      interactive={false}
+      needs={[
+        need("Google Workspace", { integration_id: 7, ...NOT_CONNECTED }),
+        need("Google Workspace", { integration_id: 8, ...NOT_CONNECTED }),
+      ]}
+    />
+  );
+
+  expect(
+    await screen.findAllByRole("row", { name: /^Google Workspace / })
+  ).toHaveLength(2);
 });
 
 test("Connect turns the matching integration on and the row reads Connected", async () => {

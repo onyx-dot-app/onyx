@@ -62,7 +62,7 @@ export default function RequestedIntegrations({
 }: RequestedIntegrationsProps) {
   const t = useTranslations("admin.integrations.requested");
   const columnCopy = useTranslations("admin.integrations.columns");
-  const setUpCopy = useTranslations("admin.integrations.mcpApps");
+  const setUpCopy = useTranslations("admin.integrations.catalog");
   const menuCopy = useTranslations("skills.adminTable");
   const navigation = useNavigation();
 

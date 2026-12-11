@@ -40,6 +40,7 @@ export function makeMemberIntegration(
     external_app_id: null,
     service_urls: [],
     server_url: "https://mcp.linear.app/mcp",
+    catalog_key: null,
     created_by_you: false,
     used_by_plugins: [],
     ...overrides,

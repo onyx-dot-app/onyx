@@ -135,15 +135,15 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** Opens the setup page of an app of the catalog from the Needs setup
-   * control of its row. */
-  async openAppSetup(name: string): Promise<void> {
+  /** Opens the setup page of a catalog entry from the Needs setup control
+   * of its row. */
+  async openCatalogSetup(name: string): Promise<void> {
     await (
       await this.find(name)
     )
       .getByRole("button", { name: "Needs setup", exact: true })
       .click();
-    await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?app=/);
+    await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?catalog=/);
   }
 
   /** Opens the Advanced section of step 2 when it is closed. */
@@ -250,6 +250,11 @@ export class AdminIntegrationsPage {
 
   async expectIntegrationVisible(name: string): Promise<void> {
     await expect(await this.find(name)).toBeVisible();
+  }
+
+  /** The rows with the name: integrations and catalog entries. */
+  async expectRowCount(name: string, count: number): Promise<void> {
+    await expect(await this.find(name)).toHaveCount(count);
   }
 
   async expectIntegrationAbsent(name: string | RegExp): Promise<void> {

@@ -9,7 +9,7 @@ import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
 import { useSWRConfig } from "swr";
-import { setUpMcpAppHref } from "@/lib/customize/paths";
+import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
   connectStep,
   connectWithOAuth,
@@ -20,24 +20,28 @@ import {
   setIntegrationEnabled,
   startUserOAuth,
 } from "@/lib/integrations/svc";
-import type { McpApp, MemberIntegration } from "@/lib/integrations/types";
+import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
 
-/** An app of the catalog that nobody set up yet. */
-export type ConnectableApp = Pick<
-  McpApp,
-  "key" | "name" | "access" | "can_set_up"
+/** A catalog entry to set up. */
+export type CatalogEntryTarget = Pick<
+  CatalogEntry,
+  "key" | "name" | "can_set_up"
 >;
 
-/** What the control shows: an integration, or an app of the catalog that a
+/** What the control shows: an integration, or a catalog entry that a
  * manager sets up first. */
 type ConnectTarget =
-  | { integration: MemberIntegration; app?: never }
-  | { app: ConnectableApp; integration?: never };
+  | { integration: MemberIntegration; entry?: never }
+  | { entry: CatalogEntryTarget; integration?: never };
+
+/** The member state of a catalog entry: nobody gets anything from it until
+ * a manager sets it up. */
+const NOT_SET_UP = { state: "not_available", reason: "not_set_up" } as const;
 
 interface ConnectOptions {
   /** Where the OAuth callback returns when no waiting tab closes it. */
@@ -69,10 +73,7 @@ export function useIntegrationConnect(
   const name = integration?.name ?? "";
 
   async function refresh() {
-    await Promise.all([
-      mutate(SWR_KEYS.integrations),
-      mutate(SWR_KEYS.mcpApps),
-    ]);
+    await mutate(SWR_KEYS.integrations);
   }
 
   async function connected() {
@@ -194,12 +195,12 @@ type IntegrationConnectButtonProps = ConnectTarget &
     iconOnly?: boolean;
   };
 
-/** The one member control of an integration or an app on every surface,
- * from its member state: Connect when it is not connected and Connect can
- * fix it, else the server's reason; Disconnect when
- * it is connected and not Required, or "Used by" while an installed plugin
- * needs it; else the reason line, or Set up for a user who can set it up
- * where a member would ask an admin. */
+/** The one member control of an integration or a catalog entry on every
+ * surface, from its member state: Connect when it is not connected and
+ * Connect can fix it, else the server's reason; Disconnect when it is
+ * connected and not Required, or "Used by" while an installed plugin needs
+ * it; else the reason line, or Set up for a user who can set it up where a
+ * member would ask an admin. */
 export default function IntegrationConnectButton({
   allowDisconnect = false,
   hideReason = false,
@@ -210,7 +211,7 @@ export default function IntegrationConnectButton({
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
   const format = useFormatter();
-  const setUpCopy = useTranslations("admin.integrations.mcpApps");
+  const setUpCopy = useTranslations("admin.integrations.catalog");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const { returnPath, onConnected, onConnectFailed, onRedirect } = props;
@@ -220,18 +221,16 @@ export default function IntegrationConnectButton({
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
   const disconnect = useIntegrationDisconnect(integration);
-  const access = props.integration
-    ? props.integration.access
-    : props.app.access;
-  const name = props.integration ? props.integration.name : props.app.name;
+  const access = props.integration ? props.integration.access : NOT_SET_UP;
+  const name = props.integration ? props.integration.name : props.entry.name;
   const canSetUp = props.integration
     ? props.integration.access.can_manage
-    : props.app.can_set_up;
+    : props.entry.can_set_up;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : setUpMcpAppHref(props.app.key);
+    : setUpCatalogEntryHref(props.entry.key);
 
-  // An app with no integration has only Set up or its reason. Connect cannot
+  // A catalog entry has only Set up or its reason. Connect cannot
   // fix every connection, so such a row has only its reason too.
   if (
     access.state === "not_available" ||

@@ -44,7 +44,7 @@ import {
 import { tintedIcon } from "@opal/components";
 import type { IconFunctionComponent } from "@opal/types";
 import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
-import type { IntegrationShape, McpApp } from "@/lib/integrations/types";
+import type { IntegrationShape, CatalogEntry } from "@/lib/integrations/types";
 import { stableTint } from "@/sections/customize/skillIcon";
 import { INTEGRATION_SHAPE_ICONS } from "@/sections/integrations/integrationLabels";
 
@@ -181,14 +181,14 @@ export function integrationLogo(
   );
 }
 
-/** The logo of an app of the catalog: its brand, from its name or the URL
- * of its first product. */
-export function mcpAppLogo(
-  app: Pick<McpApp, "name" | "products">
+/** The logo of a catalog entry: its brand, from its name or the URL of its
+ * first product. */
+export function catalogLogo(
+  entry: Pick<CatalogEntry, "name" | "products">
 ): IconFunctionComponent {
   return (
-    brandIcon(app.name, [app.products[0]?.url]) ??
-    tintedIcon(INTEGRATION_SHAPE_ICONS.mcp_server, stableTint(app.name))
+    brandIcon(entry.name, [entry.products[0]?.url]) ??
+    tintedIcon(INTEGRATION_SHAPE_ICONS.mcp_server, stableTint(entry.name))
   );
 }
 

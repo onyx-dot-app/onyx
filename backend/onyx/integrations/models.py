@@ -370,11 +370,12 @@ class PluginNeedView(PluginNeed):
 
     state: PluginNeedState
     integration_id: int | None
-    # The app of the catalog that serves the need, when no integration does.
-    mcp_app: str | None = None
+    # The catalog entry that serves the need, when no integration does.
+    catalog_key: str | None = None
     # Why the state is not connected; set on the views that users see.
     reason: IntegrationStateReason | None = None
-    # The user can set the need up: the app, the integration or the server.
+    # The user can set the need up: the catalog entry, the integration or the
+    # server.
     can_set_up: bool = False
 
 

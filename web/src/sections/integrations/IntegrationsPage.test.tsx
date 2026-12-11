@@ -7,7 +7,7 @@ import {
 } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import IntegrationsPage from "@/sections/integrations/IntegrationsPage";
-import McpAppSetupPage from "@/sections/integrations/McpAppSetupPage";
+import CatalogSetupPage from "@/sections/integrations/CatalogSetupPage";
 import messages from "@/i18n/messages/en.json";
 import {
   makeDetail,
@@ -16,27 +16,24 @@ import {
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
-import type { McpApp } from "@/lib/integrations/types";
+import type { CatalogEntry } from "@/lib/integrations/types";
 
 const copy = messages.admin.integrations;
 const kindCopy = messages.customize.integrations.kind;
-const appCopy = copy.mcpApps;
+const catalogCopy = copy.catalog;
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockGlobalHolder = true;
 let mockScopedManager = false;
 let mockPlayground = false;
 const mockProbe = jest.fn();
-// Next's usePathname follows a navigation later, in a transition. Null: it
-// follows at once.
-let mockPathname: string | null = null;
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  usePathname: () => mockPathname ?? window.location.pathname,
+  usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 jest.mock("@/lib/permissions/hooks", () => ({
@@ -79,7 +76,7 @@ function mockList(extra: Parameters<typeof mockFetch>[0] = {}) {
   return mockFetch({
     "/api/admin/integrations": [linear, reports],
     "/api/admin/integrations/requested": [],
-    "/api/admin/integrations/mcp-apps": [],
+    "/api/integrations/catalog": [],
     "/api/integrations": [],
     ...extra,
   });
@@ -90,14 +87,13 @@ beforeEach(() => {
   mockPush.mockClear();
   mockReplace.mockClear();
   mockProbe.mockReset();
-  mockPathname = null;
   mockGlobalHolder = true;
   mockScopedManager = false;
   mockPlayground = false;
 });
 afterEach(() => jest.restoreAllMocks());
 
-const NOTION_APP: McpApp = {
+const NOTION_ENTRY: CatalogEntry = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
@@ -108,9 +104,7 @@ const NOTION_APP: McpApp = {
   setup_steps: [],
   apis_to_enable: [],
   enable_command: null,
-  access: { state: "not_connected", reason: null },
   can_set_up: true,
-  integration_id: null,
   products: [
     {
       key: "notion",
@@ -130,12 +124,22 @@ const AIRTABLE = {
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
-test("one table lists the integrations and the apps that can be set up, with Needs setup alone", async () => {
+test("one table lists the integrations and the catalog entries that can be set up, with Needs setup alone", async () => {
   mockList({
-    "/api/admin/integrations/mcp-apps": [
-      NOTION_APP,
-      { ...NOTION_APP, key: "jira", name: "Jira", can_set_up: false },
-      { ...NOTION_APP, key: "slack", name: "Slack", integration_id: 1 },
+    "/api/admin/integrations": [
+      { ...linear, catalog_key: "linear" },
+      { ...linear, id: 3, name: "Linear Support", catalog_key: "linear" },
+      reports,
+    ],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      { ...NOTION_ENTRY, key: "jira", name: "Jira", can_set_up: false },
+      {
+        ...NOTION_ENTRY,
+        key: "linear",
+        name: "Linear",
+        description: "Issues and projects",
+      },
     ],
   });
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
@@ -143,9 +147,15 @@ test("one table lists the integrations and the apps that can be set up, with Nee
 
   const table = await screen.findByRole("table", { name: copy.title });
   expect(screen.getAllByRole("table")).toHaveLength(1);
-  expect(within(table).getByText("Linear")).toBeInTheDocument();
   expect(within(table).queryByText("Jira")).not.toBeInTheDocument();
-  expect(within(table).queryByText("Slack")).not.toBeInTheDocument();
+  // Two integrations from one catalog entry, and the entry, which stays.
+  expect(
+    within(table).getByRole("row", { name: "Open Linear Support" })
+  ).toBeInTheDocument();
+  expect(
+    within(table).getAllByRole("row", { name: "Open Linear" })
+  ).toHaveLength(2);
+  expect(within(table).getByText("Issues and projects")).toBeInTheDocument();
 
   const notion = within(
     within(table).getByRole("row", { name: "Open Notion" })
@@ -167,14 +177,14 @@ test("one table lists the integrations and the apps that can be set up, with Nee
   await user.click(notion.getByRole("button", { name: "Needs setup" }));
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
-      "/admin/integrations/new?app=notion"
+      "/admin/integrations/new?catalog=notion"
     )
   );
 });
 
-test("the apps that can be set up follow the search and the type filter", async () => {
+test("the catalog entries follow the search and the type filter", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  mockList({ "/api/admin/integrations/mcp-apps": [NOTION_APP] });
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
   render(<IntegrationsPage />);
   expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
 
@@ -193,10 +203,10 @@ test("the apps that can be set up follow the search and the type filter", async 
   expect(screen.queryByText("Notion")).not.toBeInTheDocument();
 });
 
-test("with no integrations, the apps that can be set up fill the table", async () => {
+test("with no integrations, the catalog entries fill the table", async () => {
   mockList({
     "/api/admin/integrations": [],
-    "/api/admin/integrations/mcp-apps": [NOTION_APP],
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<IntegrationsPage />);
 
@@ -205,9 +215,13 @@ test("with no integrations, the apps that can be set up fill the table", async (
   expect(screen.queryByText(copy.empty.noResults)).not.toBeInTheDocument();
 });
 
-test("a link to an app of the catalog opens its setup page", async () => {
-  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
-  mockList({ "/api/admin/integrations/mcp-apps": [NOTION_APP] });
+test("a link to a catalog entry opens its setup page", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
   render(<IntegrationsPage />);
 
   expect(
@@ -215,22 +229,26 @@ test("a link to an app of the catalog opens its setup page", async () => {
   ).toBeVisible();
 });
 
-test("a scoped manager sets up an app with no access for everyone, and the server starts it Off", async () => {
+test("a scoped manager sets up a catalog entry with no access for everyone, and the server starts it Off", async () => {
   mockGlobalHolder = false;
   mockScopedManager = true;
-  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
   const fetchMock = mockList({
-    "/api/admin/integrations/mcp-apps": [NOTION_APP],
+    "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": makeDetail({ id: 9 }),
   });
   render(<IntegrationsPage />);
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
   expect(
-    screen.queryByRole("combobox", { name: appCopy.access.title })
+    screen.queryByRole("combobox", { name: catalogCopy.access.title })
   ).not.toBeInTheDocument();
   await setupUser().click(
-    screen.getByRole("button", { name: new RegExp(`^${appCopy.submit}$`) })
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
   );
   await waitFor(() =>
     expect(
@@ -239,77 +257,84 @@ test("a scoped manager sets up an app with no access for everyone, and the serve
   );
 });
 
-test("the setup link of an app that is set up opens its integration", async () => {
-  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
-  mockList({
-    "/api/admin/integrations/mcp-apps": [
-      { ...NOTION_APP, can_set_up: false, integration_id: 7 },
+test("the setup link opens the create form also when an integration from the entry exists", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/admin/integrations": [
+      makeIntegration({ id: 7, name: "Notion", catalog_key: "notion" }),
     ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
   render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  await setupUser().click(
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
+  );
 
   await waitFor(() =>
-    expect(window.location.pathname).toBe("/admin/integrations/7")
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({ config: { catalog_key: "notion" } })
   );
-  expect(
-    screen.queryByRole("button", { name: new RegExp(`^${appCopy.submit}$`) })
-  ).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/admin/integrations/9?tab=actions"
+    )
+  );
 });
 
-test("an app that the user cannot set up says why and has no setup form", async () => {
-  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
+test("a user who cannot set up a catalog entry reads why and gets no setup form", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
   mockList({
-    "/api/admin/integrations/mcp-apps": [
-      {
-        ...NOTION_APP,
-        can_set_up: false,
-        access: { state: "not_available", reason: "no_access" },
-      },
-    ],
+    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
   });
   render(<IntegrationsPage />);
 
-  expect(await screen.findByText("Ask your admin for access.")).toBeVisible();
+  expect(await screen.findByText(catalogCopy.cannotSetUp)).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: new RegExp(`^${appCopy.submit}$`) })
+    screen.queryByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
   ).not.toBeInTheDocument();
   expect(window.location.pathname).toBe("/admin/integrations/new");
 });
 
 test("a setup opens the new integration on the tab that it needs", async () => {
-  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
-  let created = false;
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
   mockList({
-    "/api/admin/integrations/mcp-apps": () => [
-      {
-        ...NOTION_APP,
-        can_set_up: !created,
-        integration_id: created ? 9 : null,
-      },
-    ],
-    "POST /api/admin/integrations": () => {
-      created = true;
-      return makeDetail({ id: 9, setup_reason: null });
-    },
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
-  // The page stays while the router renders the next one, and the pathname
-  // has not followed the navigation when the refreshed app arrives.
-  mockPathname = "/admin/integrations/new";
-  render(<McpAppSetupPage appKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" />);
   const submit = await screen.findByRole("button", {
-    name: new RegExp(`^${appCopy.submit}$`),
+    name: new RegExp(`^${catalogCopy.submit}$`),
   });
 
   await setupUser().click(submit);
 
-  await waitFor(() => expect(submit).not.toBeInTheDocument());
-  expect(`${window.location.pathname}${window.location.search}`).toBe(
-    "/admin/integrations/9?tab=actions"
+  await waitFor(() =>
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/admin/integrations/9?tab=actions"
+    )
   );
 });
 
-const GOOGLE_APP: McpApp = {
-  ...NOTION_APP,
+const GOOGLE_ENTRY: CatalogEntry = {
+  ...NOTION_ENTRY,
   key: "google_workspace",
   name: "Google Workspace",
   description: "Gmail, Docs and more",
@@ -338,15 +363,15 @@ const GOOGLE_APP: McpApp = {
 test.each([
   ["without Onyx's client, asks for the organization's client", false],
   ["with Onyx's client, offers the own OAuth app under Advanced", true],
-])("an app that needs a client %s", async (_name, onyxClient) => {
+])("a catalog entry that needs a client %s", async (_name, onyxClient) => {
   window.history.replaceState(
     null,
     "",
-    "/admin/integrations/new?app=google_workspace"
+    "/admin/integrations/new?catalog=google_workspace"
   );
   mockList({
-    "/api/admin/integrations/mcp-apps": [
-      { ...GOOGLE_APP, onyx_client_available: onyxClient },
+    "/api/integrations/catalog": [
+      { ...GOOGLE_ENTRY, onyx_client_available: onyxClient },
     ],
   });
   render(<IntegrationsPage />);
@@ -355,10 +380,10 @@ test.each([
     level: 1,
     name: "Set up Google Workspace",
   });
-  await setupUser().click(screen.getByText(appCopy.advanced));
-  expect(!!screen.queryByText(appCopy.steps.title)).toBe(!onyxClient);
-  expect(!!screen.queryByLabelText(appCopy.client.id)).toBe(!onyxClient);
-  expect(!!screen.queryByText(appCopy.ownClient.title)).toBe(onyxClient);
+  await setupUser().click(screen.getByText(catalogCopy.advanced));
+  expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
+  expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
+  expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
   for (const product of ["Gmail", "Docs"]) {
     const checkbox = screen.getByRole("checkbox", { name: product });
     expect(checkbox).toBeChecked();
@@ -687,7 +712,7 @@ test("each row has a menu with View details and Delete", async () => {
 test("Select all and Delete removes every selected integration", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
-    "/api/admin/integrations/mcp-apps": [NOTION_APP],
+    "/api/integrations/catalog": [NOTION_ENTRY],
     "DELETE /api/admin/integrations/1": null,
     "DELETE /api/admin/integrations/2": null,
   });

@@ -111,7 +111,7 @@ export function previewFixture(
             reason: "not_set_up",
             integration_id: null,
             url_problem: null,
-            mcp_app: null,
+            catalog_key: null,
             can_set_up: false,
           },
         ],

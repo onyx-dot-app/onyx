@@ -4,27 +4,30 @@ import { useTranslations } from "next-intl";
 import { Button, Code, CopyButton, InputSwitch, Text } from "@opal/components";
 import { Content, InputHorizontal, Section } from "@opal/layouts";
 import { SvgExternalLink } from "@opal/icons";
-import type { McpApp, McpAppCatalogProduct } from "@/lib/integrations/types";
+import type {
+  CatalogEntry,
+  CatalogEntryProduct,
+} from "@/lib/integrations/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 
-/** Without Onyx's own client, an app that needs a client asks for the
- * organization's own. */
-export function ownClientRequired(app: McpApp): boolean {
-  return app.needs_oauth_client && !app.onyx_client_available;
+/** Without Onyx's own client, a catalog entry that needs a client asks for
+ * the organization's own. */
+export function ownClientRequired(entry: CatalogEntry): boolean {
+  return entry.needs_oauth_client && !entry.onyx_client_available;
 }
 
-/** Whether a product of the app can be on. The organization's own client
- * serves each product; the default client serves the products that the
- * catalog allows. */
+/** Whether a product of the catalog entry can be on. The organization's
+ * own client serves each product; the default client serves the products
+ * that the catalog allows. */
 export function productAllowed(
-  product: Pick<McpAppCatalogProduct, "allowed">,
+  product: Pick<CatalogEntryProduct, "allowed">,
   ownClient: boolean
 ): boolean {
   return ownClient || product.allowed;
 }
 
-interface McpAppClientFieldsProps {
-  app: McpApp;
+interface CatalogClientFieldsProps {
+  entry: CatalogEntry;
   /** The organization's own client signs in. */
   ownClient: boolean;
   onOwnClientChange: (ownClient: boolean) => void;
@@ -38,10 +41,10 @@ interface McpAppClientFieldsProps {
   hasClientSecret?: boolean;
 }
 
-/** The choice of the organization's own OAuth client for an app of the
- * catalog, the vendor console steps and the fields of that client. */
-export default function McpAppClientFields({
-  app,
+/** The choice of the organization's own OAuth client for a catalog
+ * integration, the vendor console steps and the fields of that client. */
+export default function CatalogClientFields({
+  entry,
   ownClient,
   onOwnClientChange,
   values,
@@ -49,13 +52,13 @@ export default function McpAppClientFields({
   disabled,
   missingClientId,
   hasClientSecret = false,
-}: McpAppClientFieldsProps) {
-  const t = useTranslations("admin.integrations.mcpApps");
+}: CatalogClientFieldsProps) {
+  const t = useTranslations("admin.integrations.catalog");
   const savedSecret = useTranslations("admin.integrations.signIn.oauth")(
     "clientSecretSaved"
   );
-  if (!app.needs_oauth_client) return null;
-  const required = ownClientRequired(app);
+  if (!entry.needs_oauth_client) return null;
+  const required = ownClientRequired(entry);
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       {required ? (
@@ -81,9 +84,9 @@ export default function McpAppClientFields({
       )}
       {(required || ownClient) && (
         <>
-          {app.setup_steps.length > 0 && (
+          {entry.setup_steps.length > 0 && (
             <ol className="list-decimal ps-5 space-y-2 font-secondary-body marker:text-text-03">
-              {app.setup_steps.map((step) => (
+              {entry.setup_steps.map((step) => (
                 <li key={step.text}>
                   <Section
                     flexDirection="row"
@@ -114,13 +117,13 @@ export default function McpAppClientFields({
           <CopyField
             label={t("steps.redirectUri")}
             copyLabel={t("steps.copyRedirectUri")}
-            value={app.redirect_uri}
+            value={entry.redirect_uri}
           />
-          {app.enable_command && (
+          {entry.enable_command && (
             <CopyField
               label={t("steps.enableCommand")}
               copyLabel={t("steps.copyEnableCommand")}
-              value={app.enable_command}
+              value={entry.enable_command}
             />
           )}
           <CredentialFieldInputs

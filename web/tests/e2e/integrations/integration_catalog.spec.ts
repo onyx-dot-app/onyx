@@ -16,13 +16,13 @@ import { expectScreenshot } from "@tests/e2e/utils/visualRegression";
 import { deleteSkill, uniqueSkillName } from "@tests/e2e/utils/skills";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
-import { McpAppSetupPage } from "@tests/e2e/pages/McpAppSetupPage";
+import { CatalogSetupPage } from "@tests/e2e/pages/CatalogSetupPage";
 import { PluginInstallModal } from "@tests/e2e/pages/PluginInstallModal";
 import { CustomizePluginPage } from "@tests/e2e/pages/CustomizePluginPage";
-import type { McpApp } from "@/lib/integrations/types";
+import type { AdminIntegration } from "@/lib/integrations/types";
 
-const APP = "Google Workspace";
-// An app that needs an OAuth client that no admin enters here.
+const ENTRY = "Google Workspace";
+// A catalog entry that needs an OAuth client that no admin enters here.
 const NOT_SET_UP = "Slack";
 
 async function withAdmin<T>(
@@ -37,19 +37,19 @@ async function withAdmin<T>(
   }
 }
 
-/** The integration of each app of the catalog, so a run starts from apps
- * that no one set up. */
-async function deleteAppIntegrations(
+/** Deletes each integration from the catalog entries, so a run starts from
+ * entries that no one set up. */
+async function deleteCatalogIntegrations(
   browser: Browser,
   keys: string[]
 ): Promise<void> {
   await withAdmin(browser, async (client, request) => {
-    const apps: McpApp[] = await (
-      await request.get("/api/admin/integrations/mcp-apps")
+    const integrations: AdminIntegration[] = await (
+      await request.get("/api/admin/integrations")
     ).json();
-    for (const app of apps)
-      if (keys.includes(app.key) && app.integration_id !== null)
-        await client.deleteIntegration(app.integration_id);
+    for (const integration of integrations)
+      if (integration.catalog_key && keys.includes(integration.catalog_key))
+        await client.deleteIntegration(integration.id);
   });
 }
 
@@ -59,24 +59,26 @@ async function finishSignIn(tab: Page): Promise<void> {
   if (!tab.isClosed()) await tab.waitForEvent("close");
 }
 
-// An organization has one integration of an app, so the spec runs alone.
-test.describe("MCP apps @exclusive", () => {
+// The spec deletes each integration from its catalog entries, so it runs
+// alone.
+test.describe("Integration catalog @exclusive", () => {
   test.describe.configure({ mode: "serial" });
 
   let vendor: MockMcpVendor;
-  let appId: number | null = null;
+  let integrationId: number | null = null;
   const pluginIds: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
     vendor = await startMockMcpVendor();
     // Only this spec sets up Google Workspace; a stopped run can leave one.
-    await deleteAppIntegrations(browser, ["google_workspace"]);
+    await deleteCatalogIntegrations(browser, ["google_workspace"]);
   });
 
   test.afterAll(async ({ browser }) => {
     try {
       await withAdmin(browser, async (client, request) => {
-        if (appId !== null) await client.deleteIntegration(appId);
+        if (integrationId !== null)
+          await client.deleteIntegration(integrationId);
         for (const id of pluginIds) await deleteSkill(request, id);
       });
     } finally {
@@ -84,28 +86,30 @@ test.describe("MCP apps @exclusive", () => {
     }
   });
 
-  test("an admin sets up an app from its Needs setup row", async ({ page }) => {
+  test("an admin sets up a catalog entry from its Needs setup row", async ({
+    page,
+  }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin2");
     const integrations = new AdminIntegrationsPage(page);
     await integrations.goto();
     await expectScreenshot(page, {
-      name: "mcp-apps-admin-integrations",
+      name: "integration-catalog-admin-integrations",
       fullPage: true,
     });
     await integrations.expectNeedsSetup(
-      APP,
+      ENTRY,
       "Gmail, Drive, Docs, Sheets, Slides, Calendar, Tasks and Chat."
     );
 
-    await integrations.openAppSetup(APP);
-    const setup = new McpAppSetupPage(page);
-    await setup.expectLoaded(APP);
+    await integrations.openCatalogSetup(ENTRY);
+    const setup = new CatalogSetupPage(page);
+    await setup.expectLoaded(ENTRY);
     // Each product is on by default.
     await expect(setup.product("Gmail")).toBeChecked();
     await expect(setup.product("Calendar")).toBeChecked();
     await expectScreenshot(page, {
-      name: "mcp-apps-admin-setup-page",
+      name: "integration-catalog-admin-setup-page",
       fullPage: true,
     });
 
@@ -122,23 +126,24 @@ test.describe("MCP apps @exclusive", () => {
     await setup.setProductUrl("Gmail", vendor.url("mail"));
     await setup.setProductUrl("Drive", vendor.url("files"));
     await setup.chooseAccess("Available");
-    appId = await setup.submit();
+    integrationId = await setup.submit();
 
     await integrations.goto();
-    await integrations.expectIntegrationVisible(APP);
-    await expect(integrations.accessSetting(APP)).toHaveText("Available");
+    // The entry stays beside its integration: an admin can set it up again.
+    await integrations.expectRowCount(ENTRY, 2);
+    await expect(integrations.accessSetting(ENTRY)).toHaveText("Available");
     await expectScreenshot(page, {
-      name: "mcp-apps-admin-state-available",
+      name: "integration-catalog-admin-state-available",
       fullPage: true,
     });
     for (const access of ["Required", "Off"] as const) {
-      await integrations.setAccess(APP, access);
+      await integrations.setAccess(ENTRY, access);
       await expectScreenshot(page, {
-        name: `mcp-apps-admin-state-${access.toLowerCase()}`,
+        name: `integration-catalog-admin-state-${access.toLowerCase()}`,
         fullPage: true,
       });
     }
-    await integrations.setAccess(APP, "Available");
+    await integrations.setAccess(ENTRY, "Available");
   });
 
   test("an integration whose organization account is not connected needs setup", async ({
@@ -173,7 +178,7 @@ test.describe("MCP apps @exclusive", () => {
         "Connect the organization account."
       );
       await expectScreenshot(page, {
-        name: "mcp-apps-admin-state-needs-setup",
+        name: "integration-catalog-admin-state-needs-setup",
         fullPage: true,
       });
     } finally {
@@ -183,7 +188,7 @@ test.describe("MCP apps @exclusive", () => {
     }
   });
 
-  test("a user who can set up an app gets Set up where a member asks an admin", async ({
+  test("a user who can set up integrations gets Set up on a catalog entry", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -192,12 +197,12 @@ test.describe("MCP apps @exclusive", () => {
     await customize.goto("Integrations");
     await customize.expectIntegrationState(NOT_SET_UP, "set_up");
     await expectScreenshot(page, {
-      name: "mcp-apps-manager-set-up-on-customize",
+      name: "integration-catalog-manager-set-up-on-customize",
       fullPage: true,
     });
   });
 
-  test("a member sees Not available, Not connected and Connected", async ({
+  test("a member sees the integrations, not the catalog entries", async ({
     page,
   }, testInfo) => {
     await page.context().clearCookies();
@@ -205,34 +210,30 @@ test.describe("MCP apps @exclusive", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
 
-    await customize.expectIntegrationState(
-      NOT_SET_UP,
-      "not_available",
-      "Ask your admin to set this up."
-    );
-    await customize.expectIntegrationState(APP, "not_connected");
+    await customize.expectIntegrationState(ENTRY, "not_connected");
+    await customize.expectIntegrationState(NOT_SET_UP, "absent");
     await expectScreenshot(page, {
-      name: "mcp-apps-member-not-available-and-not-connected",
+      name: "integration-catalog-member-not-connected",
       fullPage: true,
     });
 
-    await finishSignIn(await customize.startOAuthConnect(APP));
-    await customize.expectIntegrationState(APP, "connected");
+    await finishSignIn(await customize.startOAuthConnect(ENTRY));
+    await customize.expectIntegrationState(ENTRY, "connected");
     await expectScreenshot(page, {
-      name: "mcp-apps-member-connected",
+      name: "integration-catalog-member-connected",
       fullPage: true,
     });
 
-    await customize.disconnectIntegration(APP);
-    await customize.expectIntegrationState(APP, "not_connected");
+    await customize.disconnectIntegration(ENTRY);
+    await customize.expectIntegrationState(ENTRY, "not_connected");
   });
 
-  test("Install of a plugin lists its app once and connects it", async ({
+  test("Install of a plugin lists its integration once and connects it", async ({
     page,
   }, testInfo) => {
     await page.context().clearCookies();
     await loginAsWorkerUser(page, testInfo.workerIndex);
-    const plugin = uniqueSkillName("pw-mcp-app");
+    const plugin = uniqueSkillName("pw-catalog");
     pluginIds.push(
       await uploadPlugin(
         page.request,
@@ -254,36 +255,36 @@ test.describe("MCP apps @exclusive", () => {
     await customize.installPlugin(plugin);
 
     const modal = new PluginInstallModal(page, plugin);
-    // Two servers of one app are one row with one Connect.
+    // Two servers of one integration are one row with one Connect.
     await expect(modal.rows()).toHaveCount(1);
-    await modal.expectApp(APP, "Not connected");
+    await modal.expectApp(ENTRY, "Not connected");
     await expectScreenshot(page, {
-      name: "mcp-apps-plugin-install-not-connected",
+      name: "integration-catalog-plugin-install-not-connected",
       fullPage: true,
     });
 
-    await finishSignIn(await modal.startConnect(APP));
-    await modal.expectApp(APP, "Connected");
+    await finishSignIn(await modal.startConnect(ENTRY));
+    await modal.expectApp(ENTRY, "Connected");
     await expectScreenshot(page, {
-      name: "mcp-apps-plugin-install-connected",
+      name: "integration-catalog-plugin-install-connected",
       fullPage: true,
     });
     await modal.close();
   });
 
-  test("a needed product that is off is a reason on the app's one row", async ({
+  test("a needed product that is off is a reason on the integration's one row", async ({
     page,
     browser,
   }, testInfo) => {
     const setProduct = (enabled: boolean) =>
       withAdmin(browser, async (_client, request) => {
         const response = await request.patch(
-          `/api/admin/integrations/${appId}`,
+          `/api/admin/integrations/${integrationId}`,
           {
             data: {
               config: {
                 shape: "mcp_server",
-                mcp_app: "google_workspace",
+                catalog_key: "google_workspace",
                 products: [{ key: "drive", enabled }],
               },
             },
@@ -298,13 +299,13 @@ test.describe("MCP apps @exclusive", () => {
       const plugins = new CustomizePluginPage(page);
       await plugins.goto(pluginIds[0] ?? "", "integrations");
       await plugins.expectNeed(
-        APP,
+        ENTRY,
         "Connected",
         "A product that this plugin uses is off."
       );
-      await expect(plugins.needRow(APP)).toHaveCount(1);
+      await expect(plugins.needRow(ENTRY)).toHaveCount(1);
       await expectScreenshot(page, {
-        name: "mcp-apps-plugin-needs-product-off",
+        name: "integration-catalog-plugin-needs-product-off",
         fullPage: true,
       });
     } finally {

@@ -15,7 +15,7 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import type { McpApp, MemberIntegration } from "@/lib/integrations/types";
+import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 
 const copy = messages.customize.integrationPage;
@@ -285,36 +285,42 @@ test("Overview of a custom integration with no description shows its kind and ho
   expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
 });
 
-test("Overview of an app of the catalog lists its products, not a server URL", async () => {
+test("Overview of a catalog integration lists its products, not a server URL", async () => {
   const product = {
     url: "https://mcp.example.com/mcp",
     default_on: true,
     allowed: true,
     reason: null,
   };
-  open(makeMemberIntegration({ id: 4, name: "Google", server_url: null }), {
-    "/api/integrations/mcp-apps": [
-      {
-        key: "google",
-        name: "Google",
-        description: "",
-        needs_oauth_client: true,
-        onyx_client_available: false,
-        redirect_uri: "https://onyx.example.com/oauth/callback",
-        console_url: null,
-        setup_steps: [],
-        apis_to_enable: [],
-        enable_command: null,
-        access: { state: "not_connected", reason: "never_connected" },
-        can_set_up: false,
-        integration_id: 4,
-        products: [
-          { ...product, key: "drive", name: "Google Drive" },
-          { ...product, key: "gmail", name: "Gmail" },
-        ],
-      } satisfies McpApp,
-    ],
-  });
+  open(
+    makeMemberIntegration({
+      id: 4,
+      name: "Google",
+      server_url: null,
+      catalog_key: "google",
+    }),
+    {
+      "/api/integrations/catalog": [
+        {
+          key: "google",
+          name: "Google",
+          description: "",
+          needs_oauth_client: true,
+          onyx_client_available: false,
+          redirect_uri: "https://onyx.example.com/oauth/callback",
+          console_url: null,
+          setup_steps: [],
+          apis_to_enable: [],
+          enable_command: null,
+          can_set_up: false,
+          products: [
+            { ...product, key: "drive", name: "Google Drive" },
+            { ...product, key: "gmail", name: "Gmail" },
+          ],
+        } satisfies CatalogEntry,
+      ],
+    }
+  );
 
   expect(await screen.findByText(copy.overview.products)).toBeVisible();
   expect(screen.getByText("Google Drive and Gmail")).toBeVisible();

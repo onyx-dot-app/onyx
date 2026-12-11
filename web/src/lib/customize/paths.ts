@@ -153,11 +153,12 @@ export function addIntegrationHref(
   return start.kind === "mcp_server" ? path : `${path}?kind=api`;
 }
 
-/** The admin setup page of an app of the catalog. */
-export function setUpMcpAppHref(
+/** The admin setup page of a catalog entry. Each visit sets up a new
+ * integration from the entry. */
+export function setUpCatalogEntryHref(
   key: string
 ): `/admin/integrations/new?${string}` {
-  return `${ADMIN_NEW_INTEGRATION_PATH}?${new URLSearchParams({ app: key })}`;
+  return `${ADMIN_NEW_INTEGRATION_PATH}?${new URLSearchParams({ catalog: key })}`;
 }
 
 export type PluginPagePath =

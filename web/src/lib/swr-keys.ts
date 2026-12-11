@@ -280,8 +280,7 @@ export const SWR_KEYS = {
   adminIntegrations: "/api/admin/integrations",
   adminIntegrationPresets: "/api/admin/integrations/presets",
   adminRequestedIntegrations: "/api/admin/integrations/requested",
-  adminMcpApps: "/api/admin/integrations/mcp-apps",
-  mcpApps: "/api/integrations/mcp-apps",
+  integrationCatalog: "/api/integrations/catalog",
   adminIntegration: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>

@@ -370,8 +370,8 @@ export async function startMcpGoogleOAuthServer(
   return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
-/** The mock vendor of MCP apps: an OAuth server with one pre-registered
- * client and two MCP servers, mail (`/mail/mcp`) and files
+/** The mock vendor of catalog integrations: an OAuth server with one
+ * pre-registered client and two MCP servers, mail (`/mail/mcp`) and files
  * (`/files/mcp`). Its `/authorize` redirects back at once with a code. */
 export class MockMcpVendor {
   readonly baseUrl: string;

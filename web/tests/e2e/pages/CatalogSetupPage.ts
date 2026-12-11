@@ -1,8 +1,8 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 
-/** The admin setup page of an app of the catalog,
- * /admin/integrations/new?app=<key>. */
-export class McpAppSetupPage {
+/** The admin setup page of a catalog entry,
+ * /admin/integrations/new?catalog=<key>. */
+export class CatalogSetupPage {
   readonly page: Page;
   readonly form: Locator;
 
@@ -11,10 +11,10 @@ export class McpAppSetupPage {
     this.form = page.locator("[data-main-container]");
   }
 
-  async expectLoaded(app: string): Promise<void> {
-    await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?app=/);
+  async expectLoaded(entry: string): Promise<void> {
+    await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?catalog=/);
     await expect(
-      this.form.getByText(`Set up ${app}`, { exact: true })
+      this.form.getByText(`Set up ${entry}`, { exact: true })
     ).toBeVisible();
   }
 
@@ -61,7 +61,7 @@ export class McpAppSetupPage {
       .click();
   }
 
-  /** Sets the app up and returns the new integration id. */
+  /** Sets up an integration from the entry and returns its id. */
   async submit(): Promise<number> {
     const response = this.page.waitForResponse(
       (candidate) =>

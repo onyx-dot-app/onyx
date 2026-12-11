@@ -15,9 +15,10 @@ Group or user restriction needs EE.
 - **An admin** opens the Agents & Plugins sidebar section. Admin >
   Integrations (`/admin/integrations`, the same `CustomizeLayout` header as
   Customize) has one table: the integrations from
-  `GET /admin/integrations`, then each app of the catalog that the organization
-  can set up and does not have yet (`GET /admin/integrations/mcp-apps`; a
-  scoped action manager sees it too), as a row with Needs setup: Name (the setup
+  `GET /admin/integrations`, then each catalog entry that the user can set up
+  (`GET /integrations/catalog`, `can_set_up`; a scoped action manager sees
+  them too), as a row with Needs setup. An organization can set up one entry
+  many times, so the entry row stays next to the integrations from it. Name (the setup
   reason when `setup_reason` is set, else the description) with
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
   State and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
@@ -31,8 +32,8 @@ Group or user restriction needs EE.
   no brand logo gets its type icon tinted by
   `sections/customize/skillIcon.tsx:stableTint`). The State cell is one
   control: Needs setup (a button, no badge) while the server reports a
-  `AdminIntegration.setup_reason` or for an app nobody set up, which opens the
-  Configuration tab or the app's setup page; for a user who cannot set it up,
+  `AdminIntegration.setup_reason` or for a catalog entry, which opens the
+  Configuration tab or the entry's setup page; for a user who cannot set it up,
   the Needs setup badge; else the access select of `AdminIntegration.state`
   (`sections/integrations/IntegrationAccessSetting.tsx`: Off, Available or
   Required; a global action manager changes it through
@@ -56,17 +57,20 @@ Group or user restriction needs EE.
   `lib/customize/paths.ts:addIntegrationHref`). Both lists render
   `sections/integrations/AddIntegrationPage.tsx`, which parses the URL with
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
-  `/admin/integrations/new?app=<key>` (`lib/customize/paths.ts:setUpMcpAppHref`)
-  is the setup page of an app (`sections/integrations/McpAppSetupPage.tsx`):
-  the product checklist, all on by default (a product that the client in use
+  `/admin/integrations/new?catalog=<key>`
+  (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
+  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). It always
+  opens the create form for a user with `can_set_up`, also when integrations
+  from the entry exist; other users read why they cannot set it up. The form
+  has the product checklist, all on by default (a product that the client in use
   cannot serve is off with its reason); the numbered vendor console steps with
   links, and the redirect URI and the enable command with copy buttons; the
-  client ID and secret when the app needs a client and Onyx has none; on cloud,
+  client ID and secret when the entry needs a client and Onyx has none; on cloud,
   "Use your own OAuth app" under Advanced; the server URL of each product under
   Advanced; and, for a global action manager, the access select (a scoped
   manager's integration starts Off, given to that manager). Set up posts
   `POST /admin/integrations`
-  with `config.mcp_app` and `config.products` and opens the Actions tab. The
+  with `config.catalog_key` and `config.products` and opens the Actions tab. The
   admin integration page (`sections/integrations/IntegrationDetailPage.tsx`)
   is a subpage that `sections/integrations/IntegrationsPage.tsx` renders in
   place of the list; `web/src/app/admin/integrations/layout.tsx` keeps that
@@ -91,19 +95,19 @@ Group or user restriction needs EE.
   stay on: the server refuses only a change that gives more access than now,
   and its error says why. The detail page `/admin/integrations/[id]` has Overview (name,
   description, added by, access, switch),
-  Configuration (the products of an app with their on/off checkboxes, which
+  Configuration (the products of a catalog integration with their on/off checkboxes, which
   `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes), the preset
-  account settings and the organization connection; an app keeps its
+  account settings and the organization connection; a catalog integration keeps its
   DISCOVERY sign-in and shows who signs in and, when it needs a client, the
   vendor steps and the client ID and secret of the setup page
-  (`sections/integrations/McpAppClientFields.tsx`), behind "Use your own
+  (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
   OAuth app" when Onyx has its own client; `productAllowed` in that module
   decides which product checkboxes can be on on both pages, from the catalog
   product flag, so a switch back to Onyx's client turns off the products
   that it cannot use) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Auto, Ask or Blocked; an app lists
+  Read-only and Write actions, each Allow, Auto, Ask or Blocked; a catalog integration lists
   the tools of each product under the product). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   sign-in fields only when they changed, because the backend replaces each
@@ -185,8 +189,8 @@ Group or user restriction needs EE.
   Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
   page); Required is only the header badge. A needed integration that is
-  not added links a user who can set it up to the app's setup page
-  (`/admin/integrations/new?app=<key>`) for an app of the catalog, else to
+  not added links a user who can set it up to the setup page of its catalog
+  entry (`/admin/integrations/new?catalog=<key>`) when one serves it, else to
   `/admin/integrations/new` with the name, URL and `return_to` the plugin page.
   Admin Panel → Plugins (`/admin/plugins`, full admin panel access) renders the
   same page (`CustomizePluginsPage`): the Customize header
@@ -220,8 +224,11 @@ Group or user restriction needs EE.
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
   `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns, in the organization's
-  section (or Created by you for the user's own), and in From Onyx the apps
-  of the catalog, set up or not (`GET /integrations/mcp-apps`). Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
+  section (or Created by you for the user's own). Every integration shows: From
+  Onyx holds the integrations with a `catalog_key` (several can come from one
+  catalog entry), and for a user with `can_set_up` each entry of
+  `GET /integrations/catalog` as a card with Set up; From your organization
+  holds the integrations whose `catalog_key` is null. Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
   surface (cards, pages, the chat connect card and prompt, the composer menu
   and plugin needs). Each card shows the member state that the server computes
   (`access.state`, drawn by
@@ -239,7 +246,7 @@ Group or user restriction needs EE.
   `GET /integrations` and `GET /integrations/{id}`); uninstalling the plugin
   does not disconnect; on a card both are icons named in a tooltip (`iconOnly`);
   where a member would read "Ask your admin to set this up", a user who can set
-  it up gets Set up (the integration's configuration or the app's setup page). The copy of each state and reason code comes from
+  it up gets Set up (the integration's configuration or the entry's setup page). The copy of each state and reason code comes from
   `sections/integrations/integrationLabels.ts:useIntegrationStateCopy`, the
   same words on every surface; a code the client does not know shows the
   service's `message`. Connect (`sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`)
@@ -249,12 +256,11 @@ Group or user restriction needs EE.
   on when the sign-in completes. For a shared or no sign-in it is
   `PUT /integrations/{id}/enabled`, which refuses an individual sign-in.
   Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
-  which turns it off and deletes the user's own connection. An app of the
-  catalog that nobody set up shows the member state of `McpApp.access`: Not
-  available for a member, Set up for a manager. An app that is set up stays
-  in From Onyx. The member page of an app names its products
-  in place of a server URL. Logos of apps come from
-  `sections/integrations/integrationLogo.ts:mcpAppLogo`.
+  which turns it off and deletes the user's own connection. A catalog entry
+  has no member state: its card shows only Set up. The member page of a
+  catalog integration names its products in place of a server URL. Logos of
+  catalog entries and of the integrations from them come from
+  `sections/integrations/integrationLogo.ts:catalogLogo`.
   The integration page's status line (`IntegrationStatus`) shows the state
   and the reason line; the Overview's Sign-in fact (`AccessMode`) names
   Shared or Personal access, with a tooltip; a migrated custom app in
@@ -379,9 +385,13 @@ and does not redirect to the skill page. A skill row sets
 SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
-shows each app that a plugin needs, one row for each integration or app of
-the catalog (`integrations/plugin_needs.py:app_need_views`; an app such as
-Google Workspace has many servers and one sign-in), with the same state words
+shows each integration that a plugin needs, one row for each integration or
+for each catalog entry that no integration serves
+(`integrations/plugin_needs.py:app_need_views`; an integration from the
+catalog such as Google Workspace has many servers and one sign-in; when
+several integrations from one entry serve a need, the need joins the one
+closest to usable; `lib/plugins/needs.ts:needKey` is `integration:<id>` or
+`catalog:<key>`), with the same state words
 as every surface: `lib/plugins/needs.ts:liveNeedAccess` reads the state of the
 matched integration from `GET /integrations`, so a row follows a connect at
 once. The server sends each view's member state, reason and `can_set_up`; a
@@ -392,7 +402,7 @@ that integration's row. A match on an integration that the user cannot see
 `available_count` and `unavailable_need_names`; "used by" counts off products
 (`with_plugin_users` calls `need_integration_ids(off_products=True)`), but hook
 matching does not. Each row has the one member control, or for a server
-that no app serves, Set up (the prefilled add form) or the reason line. The add form
+that no integration or catalog entry serves, Set up (the prefilled add form) or the reason line. The add form
 opened from a need (`start.kind: "prefill"`) shows
 `sections/integrations/UseExistingSuggestion.tsx` when an integration the user
 manages has the same brand logo as the server

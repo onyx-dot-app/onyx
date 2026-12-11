@@ -54,7 +54,7 @@ function integrationNeed(
     state,
     reason,
     integration_id: integrationId,
-    mcp_app: null,
+    catalog_key: null,
     can_set_up: false,
   };
 }
@@ -116,7 +116,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not co
       state: "not_available",
       reason: "not_set_up",
       integration_id: null,
-      mcp_app: null,
+      catalog_key: null,
       can_set_up: false,
     },
     {
@@ -129,7 +129,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not co
       state: "not_available",
       reason: "not_supported",
       integration_id: null,
-      mcp_app: null,
+      catalog_key: null,
       can_set_up: false,
     },
   ];
@@ -202,7 +202,7 @@ test("turning on a plugin refreshes the states of its integration rows", async (
     state,
     reason: null,
     integration_id: 3,
-    mcp_app: null,
+    catalog_key: null,
     can_set_up: false,
   });
   const plugin = customFixture({
@@ -273,7 +273,7 @@ test("the turn-on dialog lists only the integrations that are not connected", as
     state,
     reason: null,
     integration_id: null,
-    mcp_app: null,
+    catalog_key: null,
     can_set_up: false,
   });
   const plugin = customFixture({

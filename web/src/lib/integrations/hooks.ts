@@ -13,7 +13,7 @@ import type {
   AgentCatalogIntegration,
   IntegrationActionsResponse,
   IntegrationPreset,
-  McpApp,
+  CatalogEntry,
   MemberActionPolicies,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -47,8 +47,6 @@ export function useRefreshIntegrationLists(
       mutate(SWR_KEYS.adminIntegrations),
       mutate(SWR_KEYS.adminRequestedIntegrations),
       mutate(SWR_KEYS.integrations),
-      mutate(SWR_KEYS.adminMcpApps),
-      mutate(SWR_KEYS.mcpApps),
       mutate(SWR_KEYS.playgroundCaps),
       withSkills && refreshSkillLists(mutate),
     ]);
@@ -117,16 +115,11 @@ export function useMemberActionPolicies(id: number | null) {
   );
 }
 
-/** The MCP apps of the catalog with what the caller can do with each: the
- * admin catalog lists what the organization can set up, the member catalog
- * what the user can add. */
-export function useMcpApps(panel: "admin" | "member", enabled = true) {
-  return useSWR<McpApp[], Error>(
-    enabled
-      ? panel === "admin"
-        ? SWR_KEYS.adminMcpApps
-        : SWR_KEYS.mcpApps
-      : null,
+/** The entries of the Onyx integration catalog. A caller who can add
+ * integrations can set up each entry, as many times as needed. */
+export function useIntegrationCatalog(enabled = true) {
+  return useSWR<CatalogEntry[], Error>(
+    enabled ? SWR_KEYS.integrationCatalog : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );

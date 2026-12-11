@@ -40,15 +40,14 @@ export interface PluginNeed {
   transport: string | null;
   url_problem: PluginNeedUrlProblem | null;
   supported: boolean;
-  /** The user's member state of the app that serves the need. */
+  /** The user's member state of the integration that serves the need. */
   state: MemberIntegrationState;
   reason: IntegrationStateReason | null;
   integration_id: number | null;
-  /** The app of the catalog that serves the need, when no integration
-   * does. */
-  mcp_app: string | null;
-  /** The user can set the need up: the app, the integration or the
-   * server. */
+  /** The catalog entry that serves the need, when no integration does. */
+  catalog_key: string | null;
+  /** The user can set the need up: the catalog entry, the integration or
+   * the server. */
   can_set_up: boolean;
 }
 

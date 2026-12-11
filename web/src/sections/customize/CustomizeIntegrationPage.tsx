@@ -5,7 +5,7 @@ import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { integrationHref } from "@/lib/customize/paths";
 import {
-  useMcpApps,
+  useIntegrationCatalog,
   useMemberActionPolicies,
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
@@ -113,11 +113,11 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
   const format = useFormatter();
-  // An app of the catalog has a server for each product: the Overview names
+  // A catalog integration has a server for each product: the Overview names
   // the products, not one server.
-  const app = useMcpApps("member").data?.find(
-    (candidate) => candidate.integration_id === integration.id
-  );
+  const entry = useIntegrationCatalog(
+    integration.catalog_key !== null
+  ).data?.find((candidate) => candidate.key === integration.catalog_key);
 
   return (
     <>
@@ -129,13 +129,11 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
           },
-          !!app && {
+          !!entry && {
             label: t("overview.products"),
-            value: format.list(
-              (app?.products ?? []).map((product) => product.name)
-            ),
+            value: format.list(entry.products.map((product) => product.name)),
           },
-          !app &&
+          !entry &&
             !!integration.server_url && {
               label: t("overview.url"),
               value: integration.server_url,

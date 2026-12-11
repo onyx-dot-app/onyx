@@ -72,7 +72,7 @@ env:
   MCP_PER_USER_KEY_SERVER_HOST: 0.0.0.0
   MCP_PER_USER_KEY_SERVER_PUBLIC_HOST: host.docker.internal
 
-  # for MCP app tests (the mock vendor of docker-compose.mock-mcp-vendor-test.yml)
+  # for integration catalog tests (the mock vendor of docker-compose.mock-mcp-vendor-test.yml)
   MOCK_MCP_VENDOR_PORT: 8096
   MOCK_MCP_VENDOR_URL: http://host.docker.internal:8096
 

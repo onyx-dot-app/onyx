@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   BasicModalFooter,
@@ -19,14 +19,17 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { useNavigation, usePathname } from "@opal/navigation";
+import { useNavigation } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
-  useMcpApps,
+  useIntegrationCatalog,
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
 import { createIntegration } from "@/lib/integrations/svc";
-import type { IntegrationAvailability, McpApp } from "@/lib/integrations/types";
+import type {
+  CatalogEntry,
+  IntegrationAvailability,
+} from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
@@ -34,10 +37,10 @@ import CustomizePanel, {
   CreatePage,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
-import McpAppClientFields, {
+import CatalogClientFields, {
   ownClientRequired,
   productAllowed,
-} from "@/sections/integrations/McpAppClientFields";
+} from "@/sections/integrations/CatalogClientFields";
 import {
   AVAILABILITIES,
   useIntegrationPolicyOptions,
@@ -45,69 +48,51 @@ import {
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import { DEFAULT_SIGN_IN, signInPayload } from "@/sections/integrations/signIn";
 
-interface McpAppSetupPageProps {
-  appKey: string;
+interface CatalogSetupPageProps {
+  catalogKey: string;
 }
 
-/** The admin setup page of an app of the catalog. */
-export default function McpAppSetupPage({ appKey }: McpAppSetupPageProps) {
-  const t = useTranslations("admin.integrations.mcpApps");
-  const stateCopy = useIntegrationStateCopy();
-  const navigation = useNavigation();
-  const pathname = usePathname();
+/** The admin setup page of a catalog entry. Each visit sets up a new
+ * integration from the entry, also when the organization has one already. */
+export default function CatalogSetupPage({
+  catalogKey,
+}: CatalogSetupPageProps) {
+  const t = useTranslations("admin.integrations.catalog");
   const listCrumb = useListCrumb("integrations");
-  const { data, error, isLoading } = useMcpApps("admin");
-  const app = data?.find((candidate) => candidate.key === appKey);
-  const integrationId = app?.integration_id ?? null;
-  // The integration that the form created. The form opens it on the tab that
-  // it needs, and the pathname follows that navigation later.
-  const [createdId, setCreatedId] = useState<number | null>(null);
-  // An app is set up once: its setup link opens the integration.
-  useEffect(() => {
-    if (integrationId === null || integrationId === createdId) return;
-    const href = integrationDetailHref(integrationId);
-    if (pathname !== href) navigation.go(href, { replace: true });
-  }, [integrationId, createdId, pathname, navigation]);
-  if (app && integrationId === null && app.can_set_up)
-    return <McpAppSetupForm app={app} onCreated={setCreatedId} />;
+  const { data, error, isLoading } = useIntegrationCatalog();
+  const entry = data?.find((candidate) => candidate.key === catalogKey);
+  if (entry?.can_set_up) return <CatalogSetupForm entry={entry} />;
   return (
     <CustomizePanel
       trail={[listCrumb]}
-      title={t("title", { name: app?.name ?? appKey })}
-      loading={isLoading || integrationId !== null}
-      error={
-        error
-          ? t("loadFailed")
-          : app
-            ? (stateCopy.memberReason(app.access) ?? t("notFound"))
-            : false
-      }
-      notFound={data && !app && t("notFound")}
+      title={t("title", { name: entry?.name ?? catalogKey })}
+      loading={isLoading}
+      error={error ? t("loadFailed") : entry ? t("cannotSetUp") : false}
+      notFound={data && !entry && t("notFound")}
     />
   );
 }
 
-interface McpAppSetupFormProps {
-  app: McpApp;
-  onCreated: (integrationId: number) => void;
+interface CatalogSetupFormProps {
+  entry: CatalogEntry;
 }
 
 /** The products, the vendor console steps, the OAuth client and the access
- * of one app. On a deployment with Onyx's own client, the client is under
- * Advanced; without it, an app that needs a client asks for one. */
-function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
-  const t = useTranslations("admin.integrations.mcpApps");
+ * of one entry. On a deployment with Onyx's own client, the client is under
+ * Advanced; without it, an entry that needs a client asks for one. */
+function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
+  const t = useTranslations("admin.integrations.catalog");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const accessOptions = useIntegrationPolicyOptions();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const [ownClient, setOwnClient] = useState(() => ownClientRequired(app));
+  const [ownClient, setOwnClient] = useState(() => ownClientRequired(entry));
   const [client, setClient] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
-      app.products.map((product) => [
+      entry.products.map((product) => [
         product.key,
         product.default_on && product.allowed,
       ])
@@ -121,7 +106,7 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
 
   const clientId = client.client_id?.trim() ?? "";
   const missingClient = ownClient && !clientId;
-  const noProduct = !app.products.some(
+  const noProduct = !entry.products.some(
     (product) => enabled[product.key] && productAllowed(product, ownClient)
   );
 
@@ -141,16 +126,16 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
       const created = await createIntegration({
         // A scoped manager's integration starts Off, given to the manager.
         state: isGlobalHolder ? access : undefined,
-        name: app.name,
-        description: app.description,
+        name: entry.name,
+        description: entry.description,
         ...signIn,
         // No client: Onyx's own client, or a client that the sign-in
         // registers.
         oauth_client: ownClient ? signIn.oauth_client : null,
         config: {
           shape: "mcp_server",
-          mcp_app: app.key,
-          products: app.products.map((product) => ({
+          catalog_key: entry.key,
+          products: entry.products.map((product) => ({
             key: product.key,
             enabled:
               !!enabled[product.key] && productAllowed(product, ownClient),
@@ -159,7 +144,6 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
         },
       });
       toast.success(t("created", { name: created.name }));
-      onCreated(created.id);
       navigation.go(
         integrationDetailHref(
           created.id,
@@ -171,15 +155,15 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
       toast.error(
         error instanceof Error && error.message
           ? error.message
-          : t("createFailed", { name: app.name })
+          : t("createFailed", { name: entry.name })
       );
       setBusy(false);
     }
   }
 
   const clientFields = (
-    <McpAppClientFields
-      app={app}
+    <CatalogClientFields
+      entry={entry}
       ownClient={ownClient}
       onOwnClientChange={setOwnClient}
       values={client}
@@ -191,7 +175,7 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
 
   const body = (
     <>
-      {app.products.length > 1 && (
+      {entry.products.length > 1 && (
         <Card padding={4}>
           <Section gap={3} alignItems="stretch" height="auto">
             <Content
@@ -199,7 +183,7 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
               title={t("products.title")}
               description={t("products.description")}
             />
-            {app.products.map((product) => (
+            {entry.products.map((product) => (
               <InputHorizontal
                 key={product.key}
                 withLabel
@@ -234,7 +218,7 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
           </Section>
         </Card>
       )}
-      {ownClientRequired(app) && <Card padding={4}>{clientFields}</Card>}
+      {ownClientRequired(entry) && <Card padding={4}>{clientFields}</Card>}
       {isGlobalHolder && (
         <Card padding={4}>
           <InputVertical
@@ -257,13 +241,13 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
       )}
       <Collapsible title={t("advanced")}>
         <Section gap={4} alignItems="stretch" height="auto">
-          {!ownClientRequired(app) && clientFields}
+          {!ownClientRequired(entry) && clientFields}
           <Content
             font="main-ui-action"
             title={t("urls.title")}
             description={t("urls.description")}
           />
-          {app.products.map((product) => (
+          {entry.products.map((product) => (
             <InputVertical key={product.key} title={product.name}>
               <InputTypeIn
                 aria-label={t("urls.label", { name: product.name })}
@@ -289,8 +273,8 @@ function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
       trail={[listCrumb]}
       canLeave={() => !busy}
       parts={{
-        title: t("title", { name: app.name }),
-        description: app.description,
+        title: t("title", { name: entry.name }),
+        description: entry.description,
         body,
         footer: (
           <BasicModalFooter

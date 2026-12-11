@@ -75,7 +75,7 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
         state: "not_available",
         reason: "not_set_up",
         integration_id: null,
-        mcp_app: null,
+        catalog_key: null,
         can_set_up: false,
       },
     ],

@@ -121,7 +121,7 @@ test("an app lists the tools of each product under the product's name", async ()
           server_url: "https://gmail.example.com/mcp",
           transport: "STREAMABLE_HTTP",
           sends_chat_file_ids: false,
-          mcp_app: "google_workspace",
+          catalog_key: "google_workspace",
           products: [product("gmail", "Gmail"), product("drive", "Drive")],
           uses_onyx_client: false,
         },

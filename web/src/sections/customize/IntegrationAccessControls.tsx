@@ -7,15 +7,15 @@ import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import IntegrationConnectButton, {
-  type ConnectableApp,
+  type CatalogEntryTarget,
 } from "@/sections/plugins/IntegrationConnectButton";
 import { integrationHref } from "@/lib/customize/paths";
 
 interface IntegrationCardControlProps {
-  /** An integration, or an app of the catalog that the user does not have. */
+  /** An integration, or a catalog entry that the user can set up. */
   target:
-    | { integration: MemberIntegration; app?: never }
-    | { app: ConnectableApp; integration?: never };
+    | { integration: MemberIntegration; entry?: never }
+    | { entry: CatalogEntryTarget; integration?: never };
   returnPath: string;
 }
 
@@ -27,17 +27,15 @@ export function IntegrationCardControl({
   returnPath,
 }: IntegrationCardControlProps) {
   const stateCopy = useIntegrationStateCopy();
-  const access = target.integration
-    ? target.integration.access
-    : target.app.access;
   const requiredBadge = useRequiredBadge(
     target.integration?.access.required ?? false
   );
+  const access = target.integration?.access;
   // A user who can set it up gets only Set up, with no state beside it.
-  const setUp =
-    (target.integration
-      ? target.integration.access.can_manage
-      : target.app.can_set_up) && stateCopy.needsSetup(access);
+  const setUp = target.integration
+    ? target.integration.access.can_manage &&
+      stateCopy.needsSetup(target.integration.access)
+    : target.entry.can_set_up;
   return (
     <Section
       flexDirection="row"
@@ -48,7 +46,7 @@ export function IntegrationCardControl({
       gap={0.5}
     >
       {requiredBadge && <Badge {...requiredBadge} />}
-      {access.state !== "not_connected" && !setUp && (
+      {access && access.state !== "not_connected" && !setUp && (
         <Text
           font="secondary-action"
           color={stateCopy.memberColor(access.state)}

@@ -25,6 +25,7 @@ export function makeIntegration(
     message: null,
     organization_status: null,
     can_manage: true,
+    catalog_key: null,
     can_delete: true,
     ...overrides,
   };
@@ -40,7 +41,7 @@ export function makeDetail(
       server_url: "https://mcp.linear.app/mcp",
       transport: "STREAMABLE_HTTP",
       sends_chat_file_ids: false,
-      mcp_app: null,
+      catalog_key: null,
       products: [],
       uses_onyx_client: false,
     },

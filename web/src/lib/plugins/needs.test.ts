@@ -1,6 +1,6 @@
 import { needKey } from "@/lib/plugins/needs";
 
-const unmatched = { integration_id: null, mcp_app: null };
+const unmatched = { integration_id: null, catalog_key: null };
 
 test("two unmatched needs with one URL have different keys", () => {
   const url = "https://mcp.example.com/mcp";
@@ -10,20 +10,41 @@ test("two unmatched needs with one URL have different keys", () => {
   );
 });
 
-test("the needs of one integration or one app have one key", () => {
+test("the needs of one integration or one catalog entry have one key", () => {
   expect(
-    needKey({ integration_id: 7, mcp_app: null, url: "a", name: "mail" })
+    needKey({ integration_id: 7, catalog_key: null, url: "a", name: "mail" })
   ).toBe(
-    needKey({ integration_id: 7, mcp_app: null, url: "b", name: "files" })
+    needKey({ integration_id: 7, catalog_key: null, url: "b", name: "files" })
   );
   expect(
-    needKey({ integration_id: null, mcp_app: "google", url: "a", name: "mail" })
+    needKey({
+      integration_id: null,
+      catalog_key: "google",
+      url: "a",
+      name: "mail",
+    })
   ).toBe(
     needKey({
       integration_id: null,
-      mcp_app: "google",
+      catalog_key: "google",
       url: "b",
       name: "files",
     })
   );
+});
+
+test("two integrations from one catalog entry have different keys", () => {
+  expect(
+    needKey({ integration_id: 7, catalog_key: null, url: "a", name: "mail" })
+  ).not.toBe(
+    needKey({ integration_id: 8, catalog_key: null, url: "a", name: "mail" })
+  );
+  expect(
+    needKey({
+      integration_id: null,
+      catalog_key: "google",
+      url: "a",
+      name: "x",
+    })
+  ).toBe("catalog:google");
 });

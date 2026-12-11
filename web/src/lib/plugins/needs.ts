@@ -19,13 +19,14 @@ export function liveNeedAccess(
 }
 
 /** The identity of a need view. Names of integrations are not unique. The
- * server groups the needs of one integration or one app into one view;
- * other needs keep a view each, also two needs with one URL. */
+ * server groups the needs of one integration, or of one catalog entry that
+ * no integration serves, into one view; other needs keep a view each, also
+ * two needs with one URL. */
 export function needKey(
-  need: Pick<PluginNeed, "integration_id" | "mcp_app" | "url" | "name">
+  need: Pick<PluginNeed, "integration_id" | "catalog_key" | "url" | "name">
 ): string {
   if (need.integration_id !== null) return `integration:${need.integration_id}`;
-  if (need.mcp_app !== null) return `app:${need.mcp_app}`;
+  if (need.catalog_key !== null) return `catalog:${need.catalog_key}`;
   return `need:${JSON.stringify([need.name, need.url])}`;
 }
 

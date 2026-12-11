@@ -11,15 +11,18 @@ import {
   sortByName,
 } from "@/lib/customize/catalog";
 import { integrationHref, customizeTabHref } from "@/lib/customize/paths";
-import { useMcpApps, useMemberIntegrations } from "@/lib/integrations/hooks";
-import type { McpApp, MemberIntegration } from "@/lib/integrations/types";
+import {
+  useIntegrationCatalog,
+  useMemberIntegrations,
+} from "@/lib/integrations/hooks";
+import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import {
   integrationLogo,
-  mcpAppLogo,
+  catalogLogo,
 } from "@/sections/integrations/integrationLogo";
 import { integrationSearchText } from "@/lib/customize/integrations";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
@@ -33,11 +36,11 @@ import {
   type CatalogCard,
 } from "@/sections/customize/CustomizeList";
 
-/** A card of the Integrations catalog: an integration, or an app of the
- * catalog that the user does not have yet. */
+/** A card of the Integrations list: an integration, or a catalog entry that
+ * the user can set up. */
 type IntegrationCatalogItem =
   | { type: "integration"; integration: MemberIntegration }
-  | { type: "app"; app: McpApp };
+  | { type: "entry"; entry: CatalogEntry };
 
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
@@ -49,7 +52,7 @@ export default function CustomizeIntegrationsPage() {
   const openAdd = pathname.endsWith("/new");
   const selected = Number(params.integrationId);
   const { data, error, isLoading } = useMemberIntegrations();
-  const apps = useMcpApps("member");
+  const catalog = useIntegrationCatalog();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
@@ -61,20 +64,14 @@ export default function CustomizeIntegrationsPage() {
     useSearchParams()
   );
 
-  // The app of each integration that is an app of the catalog.
-  const appOf = useMemo(
-    () =>
-      new Map(
-        (apps.data ?? []).flatMap((app): [number, McpApp][] =>
-          app.integration_id === null ? [] : [[app.integration_id, app]]
-        )
-      ),
-    [apps.data]
+  const entries = useMemo(
+    () => new Map((catalog.data ?? []).map((entry) => [entry.key, entry])),
+    [catalog.data]
   );
 
-  // The integrations the member sees and the apps that nobody set up yet, by
-  // name. An app that is set up for other people only comes as its
-  // integration's No access row, so it shows once.
+  // Every integration that the member sees, and each catalog entry that the
+  // user can set up, by name. An organization can set up one entry many
+  // times, so an entry stays beside its integrations.
   const items = useMemo(
     () =>
       sortByName<IntegrationCatalogItem>(
@@ -83,17 +80,15 @@ export default function CustomizeIntegrationsPage() {
             type: "integration" as const,
             integration,
           })),
-          ...(apps.data ?? [])
-            .filter(
-              (app) =>
-                app.integration_id === null && app.access.reason !== "no_access"
-            )
-            .map((app) => ({ type: "app" as const, app })),
+          ...(catalog.data ?? [])
+            .filter((entry) => entry.can_set_up)
+            .map((entry) => ({ type: "entry" as const, entry })),
         ],
-        (item) => (item.type === "app" ? item.app.name : item.integration.name),
+        (item) =>
+          item.type === "entry" ? item.entry.name : item.integration.name,
         locale
       ),
-    [data, apps.data, locale]
+    [data, catalog.data, locale]
   );
 
   // An integration and the add form are subpages in place of the catalog.
@@ -103,12 +98,7 @@ export default function CustomizeIntegrationsPage() {
 
   // A user who gets Set up reads what the item is, not "Ask your admin".
   function description(item: IntegrationCatalogItem): string | undefined {
-    if (item.type === "app")
-      return (
-        (item.app.can_set_up && stateCopy.needsSetup(item.app.access)
-          ? null
-          : stateCopy.memberReason(item.app.access)) ?? item.app.description
-      );
+    if (item.type === "entry") return item.entry.description;
     const { access } = item.integration;
     return (
       (access.can_manage && stateCopy.needsSetup(access)
@@ -119,23 +109,26 @@ export default function CustomizeIntegrationsPage() {
   }
 
   function card(item: IntegrationCatalogItem): CatalogCard {
-    if (item.type === "app") {
-      const { app } = item;
+    if (item.type === "entry") {
+      const { entry } = item;
       return {
-        id: `app:${app.key}`,
-        icon: mcpAppLogo(app),
-        title: app.name,
+        id: `catalog:${entry.key}`,
+        icon: catalogLogo(entry),
+        title: entry.name,
         description: description(item),
         control: (
-          <IntegrationCardControl target={{ app }} returnPath={returnPath} />
+          <IntegrationCardControl target={{ entry }} returnPath={returnPath} />
         ),
       };
     }
     const { integration } = item;
-    const app = appOf.get(integration.id);
+    const entry =
+      integration.catalog_key === null
+        ? undefined
+        : entries.get(integration.catalog_key);
     return {
       id: String(integration.id),
-      icon: app ? mcpAppLogo(app) : integrationLogo(integration),
+      icon: entry ? catalogLogo(entry) : integrationLogo(integration),
       title: integration.name,
       description: description(item),
       href: integrationHref(integration.id),
@@ -149,14 +142,14 @@ export default function CustomizeIntegrationsPage() {
   }
   const sections = groupBySection(
     searchItems(items, query, locale, (item) =>
-      item.type === "app"
-        ? `${item.app.name}\n${description(item) ?? ""}`
+      item.type === "entry"
+        ? `${item.entry.name}\n${description(item) ?? ""}`
         : integrationSearchText(item.integration, description(item))
     ),
     (item) => ({
-      // An app of the catalog stays From Onyx, also once it is set up.
+      // From Onyx: the catalog entries and the integrations from them.
       category:
-        item.type === "app" || appOf.has(item.integration.id)
+        item.type === "entry" || item.integration.catalog_key !== null
           ? "builtin"
           : item.integration.created_by_you
             ? "mine"
@@ -184,8 +177,8 @@ export default function CustomizeIntegrationsPage() {
           }
         />
       }
-      loading={isLoading || apps.isLoading}
-      error={error || apps.error ? t("loadFailed") : false}
+      loading={isLoading || catalog.isLoading}
+      error={error || catalog.error ? t("loadFailed") : false}
       adminLink={canAdd}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
     />

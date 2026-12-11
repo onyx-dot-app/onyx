@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "削除できるのは、自分が管理する連携だけです。",
         "onyxProvided": "このアプリは Onyx が提供しているため、削除できません。",
-        "notSetUp": "このアプリはセットアップされていません。"
+        "notSetUp": "これは Onyx カタログのエントリで、連携ではありません。"
       },
       "access": {
         "title": "アクセス",
@@ -10358,12 +10358,13 @@
         "save": "保存",
         "saving": "保存中..."
       },
-      "mcpApps": {
+      "catalog": {
         "setUp": "セットアップ",
         "setUpLabel": "{name} をセットアップ",
         "title": "{name} をセットアップ",
-        "loadFailed": "アプリを読み込めませんでした。",
-        "notFound": "このアプリはカタログにありません。",
+        "loadFailed": "Onyx カタログを読み込めませんでした。",
+        "notFound": "Onyx カタログにこの連携はありません。",
+        "cannotSetUp": "Onyx カタログから連携をセットアップすることはできません。",
         "products": {
           "title": "プロダクト",
           "description": "オンにした各プロダクトのツールをチャットで使えます。",
@@ -10385,7 +10386,7 @@
         },
         "access": {
           "title": "アクセス",
-          "description": "組織内でこのアプリを接続できるユーザー。"
+          "description": "組織内でこの連携を接続できるユーザー。"
         },
         "advanced": "詳細設定",
         "ownClient": {

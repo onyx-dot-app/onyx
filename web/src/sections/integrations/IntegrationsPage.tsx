@@ -20,12 +20,12 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import {
   useAdminIntegrations,
-  useMcpApps,
+  useIntegrationCatalog,
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
 import { deleteIntegration } from "@/lib/integrations/svc";
-import type { AdminIntegration, McpApp } from "@/lib/integrations/types";
-import { setUpMcpAppHref } from "@/lib/customize/paths";
+import type { AdminIntegration, CatalogEntry } from "@/lib/integrations/types";
+import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
   integrationDetailHref,
   parsePositiveId,
@@ -33,7 +33,7 @@ import {
 } from "@/lib/integrations/utils";
 import {
   integrationLogo,
-  mcpAppLogo,
+  catalogLogo,
 } from "@/sections/integrations/integrationLogo";
 import {
   useIntegrationStateCopy,
@@ -52,21 +52,21 @@ import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import { AdminSourceFilter } from "@/sections/customize/AdminTable";
 
-/** A row of the admin table: an integration, or an app of the catalog that
- * the organization can set up and does not have yet. */
+/** A row of the admin table: an integration, or a catalog entry that the
+ * user can set up. */
 type Row =
-  | { integration: AdminIntegration; app?: never }
-  | { app: McpApp; integration?: never };
+  | { integration: AdminIntegration; entry?: never }
+  | { entry: CatalogEntry; integration?: never };
 
 /** Where a row's Needs setup goes: the configuration of an integration, or
- * the setup page of an app. */
+ * the setup page of a catalog entry. */
 function setUpHref(row: Row) {
   return row.integration
     ? integrationDetailHref(
         row.integration.id,
         row.integration.setup_reason !== null ? "configuration" : undefined
       )
-    : setUpMcpAppHref(row.app.key);
+    : setUpCatalogEntryHref(row.entry.key);
 }
 
 /** The admin list of integrations. An integration and the add form are
@@ -84,7 +84,7 @@ export default function IntegrationsPage() {
   const canCreate = isGlobalHolder || isScopedManager;
   const { caps } = usePlaygroundCaps();
   const { data, error, isLoading } = useAdminIntegrations();
-  const apps = useMcpApps("admin", canCreate);
+  const catalog = useIntegrationCatalog(canCreate);
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set()
@@ -126,19 +126,20 @@ export default function IntegrationsPage() {
   const selected = integrations.filter((row) =>
     selectedIds.has(String(row.id))
   );
-  // One table: the integrations, then each app of the catalog that the
-  // organization can set up and does not have yet, as Needs setup.
+  // One table: every integration, then each catalog entry as Needs setup.
+  // An organization can set up one entry many times, so an entry stays.
   const rows: Row[] = [
     ...integrations.map((integration) => ({ integration })),
-    ...(apps.data ?? [])
+    ...(catalog.data ?? [])
       .filter(
-        (app) =>
-          app.integration_id === null &&
-          app.can_set_up &&
+        (entry) =>
+          entry.can_set_up &&
           (kind === null || kind === "mcp") &&
-          `${app.name} ${app.description}`.toLocaleLowerCase().includes(search)
+          `${entry.name} ${entry.description}`
+            .toLocaleLowerCase()
+            .includes(search)
       )
-      .map((app) => ({ app })),
+      .map((entry) => ({ entry })),
   ];
   const hasAny = rows.length > 0 || search !== "" || kind !== null;
 
@@ -163,7 +164,7 @@ export default function IntegrationsPage() {
       kind: "qualifier",
       selectLabel: (row) =>
         t("select", {
-          name: row.integration ? row.integration.name : row.app.name,
+          name: row.integration ? row.integration.name : row.entry.name,
         }),
       // The only bulk action is delete.
       selectDisabledReason: (row) =>
@@ -185,10 +186,10 @@ export default function IntegrationsPage() {
           <IntegrationName integration={row.integration} />
         ) : (
           <AdminNameCell
-            icon={mcpAppLogo(row.app)}
-            title={row.app.name}
+            icon={catalogLogo(row.entry)}
+            title={row.entry.name}
             badge={kindBadge}
-            description={row.app.description}
+            description={row.entry.description}
           />
         ),
     },
@@ -208,7 +209,7 @@ export default function IntegrationsPage() {
               >
                 {row.integration && row.integration.setup_reason === null ? (
                   <IntegrationAccessSetting integration={row.integration} />
-                ) : row.app || row.integration?.can_manage ? (
+                ) : row.entry || row.integration?.can_manage ? (
                   <Section
                     flexDirection="row"
                     justifyContent="start"
@@ -332,11 +333,11 @@ export default function IntegrationsPage() {
             getRowId={(row) =>
               row.integration
                 ? String(row.integration.id)
-                : `app:${row.app.key}`
+                : `catalog:${row.entry.key}`
             }
             getRowLabel={(row) =>
               t("open", {
-                name: row.integration ? row.integration.name : row.app.name,
+                name: row.integration ? row.integration.name : row.entry.name,
               })
             }
             onRowClick={(row) => navigation.go(setUpHref(row))}

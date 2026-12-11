@@ -33,27 +33,27 @@ interface NeedControlProps {
 }
 
 /** The action of one row: the one member control of the integration or the
- * app, or for a server that no app serves, Set up or the reason line. A
- * component of its own keeps the table's columns stable between renders. */
+ * catalog entry, or for a server that no catalog entry serves, Set up or the
+ * reason line. A component of its own keeps the table's columns stable
+ * between renders. */
 function NeedControl({
   row: { need, integration, access },
   onChanged,
 }: NeedControlProps) {
-  const setUpCopy = useTranslations("admin.integrations.mcpApps");
+  const setUpCopy = useTranslations("admin.integrations.catalog");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const pathname = usePathname();
   // A sign-in that continues in this tab returns to the page as it shows.
   const returnPath = locationKey(pathname, useSearchParams());
-  return integration || need.mcp_app !== null ? (
+  return integration || need.catalog_key !== null ? (
     <IntegrationConnectButton
       {...(integration
         ? { integration }
         : {
-            app: {
-              key: need.mcp_app ?? "",
+            entry: {
+              key: need.catalog_key ?? "",
               name: need.name,
-              access,
               can_set_up: need.can_set_up,
             },
           })}
@@ -101,9 +101,10 @@ interface PluginNeedListProps {
   onChanged?: () => void;
 }
 
-/** The apps that a plugin needs, one row for each, with the member state
- * that the server computes and the one member control. A server that no
- * app serves offers Set up to a user who can add it. */
+/** The integrations that a plugin needs, one row for each, with the member
+ * state that the server computes and the one member control. A catalog
+ * entry or a server that no integration serves offers Set up to a user who
+ * can add it. */
 export default function PluginNeedList({
   needs,
   interactive,
@@ -146,12 +147,12 @@ export default function PluginNeedList({
                 : (need.url && serverBrandLogo(need.name, need.url)) || SvgPlug
             }
             title={need.name}
-            // An integration or an app has a server for each product, so only
-            // a server that no app serves shows its URL.
+            // An integration or a catalog entry has a server for each
+            // product, so only a server that neither serves shows its URL.
             description={
               access.reason === "product_off"
                 ? (stateCopy.memberReason(access) ?? undefined)
-                : need.integration_id !== null || need.mcp_app !== null
+                : need.integration_id !== null || need.catalog_key !== null
                   ? undefined
                   : (need.url ??
                     (need.url_problem

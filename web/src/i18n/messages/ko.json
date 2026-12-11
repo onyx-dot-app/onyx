@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "관리하는 통합만 삭제할 수 있습니다.",
         "onyxProvided": "Onyx에서 제공하는 앱이므로 삭제할 수 없습니다.",
-        "notSetUp": "이 앱은 설정되지 않았습니다."
+        "notSetUp": "Onyx 카탈로그의 항목이며 연동이 아닙니다."
       },
       "access": {
         "title": "액세스",
@@ -10358,12 +10358,13 @@
         "save": "저장",
         "saving": "저장 중..."
       },
-      "mcpApps": {
+      "catalog": {
         "setUp": "설정",
         "setUpLabel": "{name} 설정",
         "title": "{name} 설정",
-        "loadFailed": "앱을 불러올 수 없습니다.",
-        "notFound": "이 앱은 카탈로그에 없습니다.",
+        "loadFailed": "Onyx 카탈로그를 불러올 수 없습니다.",
+        "notFound": "Onyx 카탈로그에 이 연동이 없습니다.",
+        "cannotSetUp": "Onyx 카탈로그에서 연동을 설정할 수 없습니다.",
         "products": {
           "title": "제품",
           "description": "켜는 각 제품의 도구를 채팅에서 사용할 수 있습니다.",
@@ -10385,7 +10386,7 @@
         },
         "access": {
           "title": "액세스",
-          "description": "조직에서 이 앱을 연결할 수 있는 사람."
+          "description": "조직에서 이 연동을 연결할 수 있는 사람."
         },
         "advanced": "고급",
         "ownClient": {
