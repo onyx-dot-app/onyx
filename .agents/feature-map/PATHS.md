@@ -35,7 +35,7 @@ covers new files that match it.
 | `backend/onyx/chat/README.md` | core-chat-loop, context-assembly |
 | `backend/onyx/chat/models.py` | core-chat-loop, streaming-protocol |
 | `backend/onyx/chat/mention_models.py` | skills, streaming-protocol, chat-persistence |
-| `backend/onyx/chat/COMPRESSION.md`, `backend/onyx/chat/prompt_utils.py`, `backend/onyx/chat/prompt_formatting.py`, `backend/onyx/llm/token_budget.py` | context-assembly |
+| `backend/onyx/chat/COMPRESSION.md`, `backend/onyx/chat/prompt_utils.py`, `backend/onyx/chat/prompt_formatting.py`, `backend/onyx/chat/tool_images.py`, `backend/onyx/llm/token_budget.py` | context-assembly |
 | `backend/onyx/chat/chat_utils.py` | context-assembly, chat-persistence |
 | `backend/onyx/chat/cache_expiry.py`, `backend/onyx/background/celery/tasks/chat_compaction/` | context-assembly, background-jobs |
 | `backend/onyx/background/celery/tasks/memory_dreaming/`, `backend/onyx/secondary_llm_flows/memory_dreaming.py`, `backend/onyx/secondary_llm_flows/models.py`, `backend/onyx/prompts/memory_dreaming.py` | chat-preferences, background-jobs |
@@ -178,6 +178,7 @@ covers new files that match it.
 | `backend/ee/onyx/server/tenants/`, `backend/ee/onyx/db/user_tenant_mapping.py`, `backend/ee/onyx/db/tenant_snapshot.py`, `backend/ee/onyx/db/tenant_provisioning.py`, `backend/ee/onyx/db/tenant_catalog.py`, `backend/ee/onyx/background/celery/tasks/tenant_provisioning/`, `backend/ee/onyx/background/celery/tasks/tenant_delete/`, `backend/ee/onyx/db/tenant_decommission.py`, `backend/ee/onyx/background/celery/tasks/tenant_decommission/`, `backend/ee/onyx/server/metrics/tenant_decommission_metrics.py`, `backend/scripts/tenant_cleanup/` | multi-tenancy |
 | `backend/shared_configs/contextvars.py`, `backend/alembic/run_multitenant_migrations.py`, `backend/alembic/env.py`, `backend/alembic_tenants/`, `backend/onyx/redis/tenant_redis_client.py`, `backend/onyx/redis/redis_pool.py` | multi-tenancy |
 | `backend/onyx/utils/threadpool_concurrency.py`, `backend/onyx/utils/middleware.py` | multi-tenancy |
+| `backend/onyx/server/features/playground_onboarding/`, `backend/onyx/db/playground_checklist.py` | multi-tenancy |
 | `backend/ee/onyx/server/middleware/tenant_tracking.py` | multi-tenancy, billing |
 | `backend/onyx/server/middleware/rate_limiting.py` | rate-and-usage-limits |
 | `backend/onyx/server/middleware/latency_logging.py` | observability |
@@ -306,7 +307,7 @@ covers new files that match it.
 | `web/src/app/nrf/`, `web/src/app/components/nrf/`, `web/src/lib/extension/` | desktop-widget-extensions, chat-frontend |
 | `mobile/` | mobile-app |
 | `mobile/src/chat/streamingModels.ts`, `mobile/src/chat/ndjson.ts` | mobile-app, streaming-protocol |
-| `desktop/`, `widget/`, `extensions/` | desktop-widget-extensions |
+| `desktop/`, `widget/`, `extensions/`, `examples/widget-proxy/` | desktop-widget-extensions |
 
 ## Frontend: Craft
 
@@ -324,6 +325,7 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `web/src/sections/modals/NewTeamModal.tsx`, `web/src/sections/modals/NewTenantModal.tsx` | multi-tenancy |
+| `web/src/lib/playground-onboarding/`, `web/src/sections/playground-onboarding/` | multi-tenancy |
 | `web/src/app/admin/connector/`, `web/src/app/admin/connectors/`, `web/src/app/admin/indexing-status/` | cc-pairs-and-creds |
 | `web/src/app/admin/document-processing/` | file-store-and-user-files |
 | `web/src/lib/connectors/`, `web/src/views/admin/connectors/`, `web/src/lib/connector.ts`, `web/src/lib/fileConnector.ts`, `web/src/lib/googleDrive.ts`, `web/src/lib/gmail.ts` | connectors, cc-pairs-and-creds |
@@ -341,7 +343,7 @@ covers new files that match it.
 | `web/src/app/admin/scim/`, `web/src/app/admin/users/`, `web/src/app/admin/service-accounts/`, `web/src/app/ee/admin/scim/`, `web/src/app/ee/admin/service-accounts/`, `web/src/views/admin/ScimPage/`, `web/src/views/admin/ServiceAccountsPage/`, `web/src/views/admin/UsersPage/` | auth-and-identity |
 | `web/src/hooks/useScimToken.ts`, `web/src/hooks/useAdminUsers.ts`, `web/src/hooks/useUsers.ts`, `web/src/hooks/useUserCounts.ts`, `web/src/providers/UserProvider.tsx`, `web/src/lib/hooks/useCaptcha.ts` | auth-and-identity |
 | `web/src/app/admin/sso-providers/`, `web/src/app/admin/security/`, `web/src/app/admin/oauth-test/`, `web/src/views/admin/SSOProvidersPage.tsx`, `web/src/views/admin/SecurityHardeningPage.tsx`, `web/src/views/admin/RetentionField.tsx`, `web/src/sections/modals/sso/` | auth-and-identity |
-| `web/src/app/auth/`, `web/src/app/oauth-config/`, `web/src/app/oauth/`, `web/src/lib/oauth/`, `web/src/app/anonymous/` | auth-and-identity |
+| `web/src/app/auth/`, `web/src/sections/auth/`, `web/src/app/oauth-config/`, `web/src/app/oauth/`, `web/src/lib/oauth/`, `web/src/app/anonymous/` | auth-and-identity |
 | `web/src/app/oauth-provider/`, `web/src/sections/oauth-provider/`, `web/src/lib/oauth-provider/`, `web/src/lib/sso/`, `web/src/lib/users/`, `web/src/lib/auth/` | auth-and-identity |
 | `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/admin/AgentsPage.tsx`, `web/src/views/admin/AgentsPage/`, `web/src/app/ee/agents/stats/` | agents-personas |
 | `web/src/sections/modals/AddPeoplePicker.tsx`, `web/src/sections/modals/TransferOwnershipView.tsx`, `web/src/sections/modals/ShareAccessRow.tsx`, `web/src/sections/modals/ShareModalPermissionControls.tsx` | agents-personas, skills |
@@ -383,6 +385,7 @@ the admin routes and check that each has a row above, run
 
 | Path | Reason |
 |---|---|
+| `backend/onyx/server/features/suggested_questions/` | The playground's suggested questions on the chat page. No component documents them yet. |
 | `backend/onyx/kg/`, `backend/onyx/db/entities.py`, `backend/onyx/db/entity_type.py`, `backend/onyx/db/relationships.py`, `backend/onyx/db/kg_config.py`, `backend/onyx/db/kg_temp_view.py`, `backend/onyx/configs/kg_configs.py`, `backend/onyx/server/kg/` | The knowledge graph is an incomplete feature. Its tables, config and `/admin/kg` API exist, but no pipeline fills the tables and no admin page uses them. The tool cannot run (Known issues of [[tools-framework]]). Keep the code when you clean up nearby code. |
 | `backend/onyx/db/models.py`, `backend/onyx/db/enums.py` | Models and enums for every table. Look up the components that own the tables the diff touches. |
 | `backend/onyx/db/dal.py`, `backend/onyx/db/utils.py`, `backend/onyx/db/constants.py`, `backend/onyx/db/pydantic_type.py`, `backend/onyx/db/README.md`, `backend/onyx/db/_deprecated/` | Database helpers that every component uses. |
@@ -390,6 +393,7 @@ the admin routes and check that each has a row above, run
 | `backend/alembic/` | Migrations. Read the component that owns the table being migrated. |
 | `backend/supervisord.conf` | The process list of the background container in Docker Compose. Read the component of the worker you change; [[background-jobs]] has the queue rules. |
 | `web/src/lib/types.ts` | Shared API types for many components. Look up the component that owns the type the diff touches. |
+| `web/src/lib/constants.ts` | Shared URLs and environment-derived constants for many components. Look up the component that reads the constant the diff touches. |
 | `documentation/` | Customer docs (Mintlify). `documentation/AGENTS.md` sets their rules, and `documentation/audit/` maps each page to the components it describes. A code change updates the page that covers it. |
 | `backend/onyx/db/seeding/`, `backend/onyx/seeding/`, `backend/ee/onyx/server/seeding.py` | Seed data for rows that several components own. The default agent and the built-in tool rows come from migrations. |
 | `backend/onyx/evals/`, `backend/onyx/server/evals/`, `backend/ee/onyx/server/evals/` | The eval harness. Read the component being evaluated. A prompt or retrieval change needs an eval, not only a unit test. |

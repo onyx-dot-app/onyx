@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Section } from "@opal/layouts";
+import { ResponseInset } from "@/lib/timeline/components/ResponseInset";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useCurrentMessageTree } from "@/app/app/stores/useChatSessionStore";
@@ -40,23 +41,25 @@ export default function ToolApprovalsRegion({
   if (waiting.length === 0) return null;
   return (
     <div data-testid="tool-approvals-region" className={className}>
-      <Section gap={0.75} alignItems="stretch" height="auto">
-        {waiting.map(({ turnIndex, request, response, multiModel }) => (
-          <ToolApprovalCard
-            key={request.approval_id}
-            approval={{
-              turnIndex,
-              request,
-              status: localStatuses.get(request.approval_id) ?? "pending",
-            }}
-            model={
-              multiModel
-                ? getMultiModelLabel(response, modelProviderLookup)
-                : undefined
-            }
-          />
-        ))}
-      </Section>
+      <ResponseInset flush>
+        <Section gap={0.75} alignItems="stretch" height="auto">
+          {waiting.map(({ turnIndex, request, response, multiModel }) => (
+            <ToolApprovalCard
+              key={request.approval_id}
+              approval={{
+                turnIndex,
+                request,
+                status: localStatuses.get(request.approval_id) ?? "pending",
+              }}
+              model={
+                multiModel
+                  ? getMultiModelLabel(response, modelProviderLookup)
+                  : undefined
+              }
+            />
+          ))}
+        </Section>
+      </ResponseInset>
     </div>
   );
 }

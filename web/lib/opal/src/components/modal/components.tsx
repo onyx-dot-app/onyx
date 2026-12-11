@@ -11,7 +11,7 @@ import type {
   WithoutStyles,
 } from "@opal/types";
 import type { ContentColor } from "@opal/layouts/content/components";
-import { Button, ShadowDiv, Tooltip } from "@opal/components";
+import { Button, ShadowDiv, Tooltip, type TextColor } from "@opal/components";
 import { Content, Section, type SectionProps } from "@opal/layouts";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgX } from "@opal/icons";
@@ -103,7 +103,9 @@ const useModalContext = () => {
   return context;
 };
 
-type ModalWidth = Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
+type ModalWidth =
+  | Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">
+  | "viewport";
 type ModalHeight = Extract<SizeVariants, "fit" | "sm" | "lg" | "full">;
 
 interface ModalContentProps extends WithoutStyles<
@@ -261,7 +263,8 @@ function ModalContent({
   // area beside the sidebar) instead of the viewport.
   const { centerX, hasContainerCenter } = useContainerCenter();
 
-  const containerStyle: React.CSSProperties | undefined = hasContainerCenter
+  const centerOnContainer = hasContainerCenter && width !== "viewport";
+  const containerStyle: React.CSSProperties | undefined = centerOnContainer
     ? ({
         left: centerX,
         "--tw-enter-translate-x": "-50%",
@@ -288,7 +291,7 @@ function ModalContent({
     "data-width": width,
     ...(depth > 0 && { "data-nested": "" }),
     ...(covered && { "data-covered": "" }),
-    ...(!hasContainerCenter && { "data-viewport-centered": "" }),
+    ...(!centerOnContainer && { "data-viewport-centered": "" }),
   };
 
   // Internal handlers are defined after the props spread so callers cannot
@@ -402,6 +405,8 @@ interface ModalHeaderProps extends Omit<WithoutStyles<SectionProps>, "title"> {
   moreIcon2?: IconFunctionComponent;
   /** Colour of the icon and title, as on `Content`. */
   color?: ContentColor;
+  /** Overrides the title colour only; the icon keeps `color`'s. */
+  titleColor?: Exclude<TextColor, "inherit">;
   title: string | RichStr;
   description?: string | RichStr;
   onClose?: () => void;
@@ -413,6 +418,7 @@ function ModalHeader({
   moreIcon1,
   moreIcon2,
   color,
+  titleColor,
   title,
   description,
   onClose,
@@ -483,6 +489,7 @@ function ModalHeader({
                 moreIcon1={moreIcon1}
                 moreIcon2={moreIcon2}
                 color={color}
+                titleColor={titleColor}
                 title={title}
                 description={description}
               />

@@ -154,3 +154,36 @@ export function claimSsoRestart(): boolean {
     return false;
   }
 }
+
+/** The playground's sign-in card offers only Google and the email link, so it
+ * shows on the multi-tenant playground with the link on. */
+export function showsPlaygroundCard(
+  authTypeMetadata: AuthTypeMetadata | null
+): boolean {
+  return (
+    authTypeMetadata?.multiTenant === true &&
+    authTypeMetadata.isPlayground &&
+    authTypeMetadata.magicLinkEnabled
+  );
+}
+
+interface SignupCodeNoticeInput {
+  /** The page was opened from a sign-up link, now or earlier. */
+  hasSignupCode: boolean;
+  /** The address an invitation link names. */
+  invitedEmail: string | null;
+}
+
+/** Cloud's sign-up page says that a new workspace needs a sign-up link. An
+ * invited user needs no code, so an invitation link keeps the usual page. */
+export function showsSignupCodeNotice(
+  authTypeMetadata: AuthTypeMetadata | null,
+  { hasSignupCode, invitedEmail }: SignupCodeNoticeInput
+): boolean {
+  return (
+    authTypeMetadata?.multiTenant === true &&
+    authTypeMetadata.signupCodeRequired &&
+    !hasSignupCode &&
+    !invitedEmail
+  );
+}

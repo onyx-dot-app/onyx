@@ -14,6 +14,7 @@ from fastapi import Request
 from mcp.client.auth import OAuthClientProvider
 from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata
 from pydantic import AnyHttpUrl
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import WEB_DOMAIN
@@ -30,7 +31,7 @@ from onyx.db.integration import (
     get_mcp_server_for_integration,
 )
 from onyx.db.integration_connection import get_connection, get_oauth_client
-from onyx.db.models import Integration
+from onyx.db.models import Integration, User, UserIntegrationPreference
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import (
@@ -99,6 +100,18 @@ def manual_token_post() -> Generator[MagicMock, None, None]:
         yield post
 
 
+def _saved_choice(
+    db_session: Session, integration: Integration, user: User
+) -> bool | None:
+    """The user's saved on/off choice. A sign-in saves On."""
+    return db_session.scalar(
+        select(UserIntegrationPreference.enabled).where(
+            UserIntegrationPreference.user_id == user.id,
+            UserIntegrationPreference.integration_id == integration.id,
+        )
+    )
+
+
 def _manual(db_session: Session, mode: IntegrationAuthMode) -> Integration:
     return make_app_integration(
         db_session,
@@ -147,6 +160,7 @@ def test_individual_manual_sign_in_stores_user_connection(
     assert connection.granted_scopes == ["read", "write"]
     assert connection.expires_at is not None
     assert get_connection(db_session, integration.id, None) is None
+    assert _saved_choice(db_session, integration, user) is True
 
     with pytest.raises(OnyxError):
         complete_integration_oauth("the-code", query["state"], user, db_session)
@@ -274,6 +288,7 @@ def test_preset_sign_in_uses_provider(
     connection = get_connection(db_session, integration.id, user.id)
     assert connection is not None
     assert read_connection_secret(connection).access_token == "linear-token"
+    assert _saved_choice(db_session, integration, user) is True
 
 
 def test_preset_host_values_come_from_the_oauth_client(
@@ -355,6 +370,7 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
     sent = parse_qs(seen[0].content.decode())
     assert sent["code"] == ["mcp-code"]
     assert sent["code_verifier"][0]
+    assert _saved_choice(db_session, integration, user) is True
     connection = get_connection(db_session, integration.id, user.id)
     assert connection is not None
     secret = read_connection_secret(connection)

@@ -104,7 +104,10 @@ test("names the integration, not the tool, once the list loads", async () => {
   const fetchMock = jest
     .spyOn(global, "fetch")
     .mockImplementation(
-      async () => new Response(JSON.stringify([{ id: 4, name: "GitHub" }]))
+      async () =>
+        new Response(
+          JSON.stringify([makeMemberIntegration({ id: 4, name: "GitHub" })])
+        )
     );
   render(
     <CustomToolAuthCard toolName="get_me" toolId={1} integrationId={null} />

@@ -7,7 +7,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import CHAT_OUTPUT_FILE_ORIGINS, FileOrigin
+from onyx.configs.constants import (
+    CHAT_OUTPUT_FILE_ORIGINS,
+    CHAT_SESSION_ID_FILE_METADATA_KEY,
+    FileOrigin,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -122,6 +126,22 @@ def get_chat_output_file_row(
         .tuples()
         .first()
     )
+
+
+def is_chat_output_file_of_session(
+    db_session: Session, file_id: str, chat_session_id: UUID
+) -> bool:
+    """Whether `file_id` is a tool output file stamped with exactly this chat
+    session. An unstamped file and a file of another session are not."""
+    metadata = db_session.scalar(
+        select(FileRecord.file_metadata).where(
+            FileRecord.file_id == file_id,
+            FileRecord.file_origin == FileOrigin.CHAT_IMAGE_GEN,
+        )
+    )
+    return isinstance(metadata, dict) and metadata.get(
+        CHAT_SESSION_ID_FILE_METADATA_KEY
+    ) == str(chat_session_id)
 
 
 def user_can_read_chat_session(

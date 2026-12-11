@@ -8,6 +8,7 @@ import pytest
 from onyx.chat.files import place_chat_files
 from onyx.chat.models import ContextUserFiles
 from onyx.db.models import UserFile
+from onyx.file_store.models import ChatFileType, FileDescriptor
 from onyx.server.features.sandbox.harness_base import chat_file_name
 
 _FILE_ID = "3f2a9c1e-0b4d-4e5f-8a6b-7c8d9e0f1a2b"
@@ -19,7 +20,7 @@ def _user_file(name: str | None, file_id: str = _FILE_ID) -> UserFile:
 
 def _upload_path(name: str | None, file_id: str = _FILE_ID) -> str:
     [chat_file] = place_chat_files(
-        [_user_file(name, file_id)], ContextUserFiles(project=[], agent=[])
+        [_user_file(name, file_id)], ContextUserFiles(project=[], agent=[]), []
     ).files
     assert chat_file.file_id == file_id
     return chat_file.path
@@ -97,9 +98,9 @@ def test_paths_depend_on_the_file_alone() -> None:
     whatever else the chat has."""
     other_id = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
     first, other = _user_file("plan.md"), _user_file("plan.md", other_id)
-    alone = place_chat_files([first], ContextUserFiles(project=[], agent=[])).files
+    alone = place_chat_files([first], ContextUserFiles(project=[], agent=[]), []).files
     both = place_chat_files(
-        [other, first], ContextUserFiles(project=[], agent=[])
+        [other, first], ContextUserFiles(project=[], agent=[]), []
     ).files
     assert [(each.file_id, each.path) for each in both] == [
         (other_id, "attachments/9a8b7c6d-plan.md"),
@@ -108,18 +109,34 @@ def test_paths_depend_on_the_file_alone() -> None:
     assert alone == both[1:]
 
 
-def test_project_and_agent_files_get_their_directories() -> None:
+def test_project_agent_and_tool_files_get_their_directories() -> None:
     upload, project, agent = (
         _user_file("a.txt", f"{index:08x}-0000-4000-8000-000000000000")
         for index in range(3)
     )
+    tool_file_id = "00000003-0000-4000-8000-000000000000"
     placed = place_chat_files(
-        [upload], ContextUserFiles(project=[project], agent=[agent])
+        [upload],
+        ContextUserFiles(project=[project], agent=[agent]),
+        [
+            # An upload's descriptor, and a tool file listed on two messages.
+            FileDescriptor(id=upload.file_id, type=ChatFileType.PLAIN_TEXT),
+            *[
+                FileDescriptor(
+                    id=tool_file_id,
+                    type=ChatFileType.TABULAR,
+                    name="rows.csv",
+                    tool_output=True,
+                )
+            ]
+            * 2,
+        ],
     )
     assert [(each.file_id, each.path) for each in placed.files] == [
         (upload.file_id, "attachments/00000000-a.txt"),
         (project.file_id, "attachments/project/00000001-a.txt"),
         (agent.file_id, "attachments/agent/00000002-a.txt"),
+        (tool_file_id, "attachments/tools/00000003-rows.csv"),
     ]
     assert placed.upload_paths == {upload.file_id: "attachments/00000000-a.txt"}
 

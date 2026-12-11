@@ -5540,11 +5540,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "Cancelling will revert to the previous embedding model and all re-indexing progress will be lost.",
-        "submit": {
-          "label": "Cancel"
+        "cancel": {
+          "label": "Continue Re-indexing"
         },
-        "title": "Cancel Re-index"
+        "description": "Re-indexing will stop and settings will revert to their previous values.",
+        "submit": {
+          "label": "Cancel & Revert"
+        },
+        "title": "Cancel Re-indexing",
+        "warning": "Newly re-indexed documents will be discarded, and previously deleted indexes cannot be recovered."
       },
       "captioningModel": {
         "description": "This model will be used to analyze images during indexing.",
@@ -10163,7 +10167,6 @@
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
       "status": {
         "needsSetup": "Needs setup",
-        "off": "Off",
         "needsReconnect": "Needs reconnect",
         "ready": "Ready"
       },
@@ -10257,7 +10260,6 @@
             "title": "This app uses URL patterns",
             "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
           },
-          "turnOn": "Turn on",
           "linkedUrls": {
             "title": "Linked plugin servers",
             "remove": "Remove {url}",
@@ -10293,7 +10295,8 @@
             "connected": "Connected the organization account.",
             "disconnected": "Disconnected the organization account.",
             "failed": "Could not change the organization connection.",
-            "newToken": "Get new token"
+            "newToken": "Get new token",
+            "disconnectBlocked": "This integration is Required. Lower its install setting before you disconnect the organization account."
           },
           "preset": {
             "title": "Account settings",
@@ -10343,7 +10346,7 @@
         "description": "Who in the organization gets this integration.",
         "notAvailable": "Private. Only the owner and the people it is shared with use it.",
         "required": "Members who sign in with their own account must connect it before they can use chat.",
-        "needsSetup": "Not available until its setup is finished."
+        "needsSetup": "Finish the setup before you give this integration to more people. You can lower the setting."
       },
       "ownedBy": "Owned by {owner}",
       "groupAccess": {
@@ -11171,11 +11174,15 @@
       "accessRestrictionIssue": {
         "description": "Account access restrictions or permissions"
       },
+      "cloudSignupHeading": {
+        "title": "New workspaces need a sign-up link"
+      },
       "cloudSupportPrompt": {
         "text": "If you continue to experience problems, please reach out to the Onyx team at <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Access was denied by your identity provider.",
+        "cloudSignupCodeRequired": "This email address is not in an Onyx Cloud workspace. To create a workspace, open the sign-up link from the Onyx team. To join your team's workspace, ask your admin to invite you.",
         "consentRequired": "Your identity provider requires consent before continuing.",
         "interactionRequired": "Additional interaction with your identity provider is required.",
         "invalidScope": "The requested permissions are not available.",
@@ -11408,6 +11415,61 @@
         "label": "Contains uppercase letter."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Cited answers from your company's data"
+          },
+          "models": {
+            "text": "Models included, nothing to set up"
+          },
+          "people": {
+            "text": "Up to 5 people from your company"
+          },
+          "trial": {
+            "text": "14-day trial, no card needed"
+          }
+        },
+        "heading": {
+          "title": "What's in the playground"
+        },
+        "limits": {
+          "text": "The playground has limits and ends after the trial, then stays read-only for 7 days. It can't become your long-term workspace, but we can add a few days if you need them."
+        }
+      },
+      "factsLine": {
+        "text": "14-day trial · No card needed · Up to 5 people"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business or Enterprise, talk to us",
+          "title": "Onyx for your company"
+        },
+        "compare": {
+          "text": "[Compare editions]({url})"
+        },
+        "heading": {
+          "title": "Need Onyx long term?"
+        },
+        "note": {
+          "text": "The playground ends after the trial and can't become your long-term workspace."
+        },
+        "selfHost": {
+          "description": "Community Edition, free and open source",
+          "title": "Host it yourself"
+        }
+      },
+      "subtitle": {
+        "text": "Sign in with your work email to start your 14-day trial."
+      },
+      "terms": {
+        "text": "By continuing with Google or email, you agree to the [playground terms]({url}). Your workspace and its data are deleted 21 days after sign-up."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Back to Login](/auth/login)"
@@ -11524,6 +11586,10 @@
       },
       "referralQuestion": {
         "label": "How did you hear about us?"
+      },
+      "signupCodeNotice": {
+        "description": "To create a workspace, open the sign-up link from the Onyx team, or [talk to sales]({salesUrl}). To join your team's workspace, sign up with the email address that your admin invited.",
+        "title": "New workspaces need a sign-up link"
       },
       "subtitle": {
         "text": "Get started with {appName}"
@@ -12136,6 +12202,11 @@
           "title": "Validation Error"
         }
       },
+      "navigation": {
+        "user": "User message",
+        "assistant": "Assistant reply",
+        "actions": "Jump to message actions"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Edit"
@@ -12168,9 +12239,21 @@
           "withAlt": "{alt} · Image unavailable"
         }
       },
+      "scrollableEquation": {
+        "label": "Scrollable equation"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Scrollable table"
+        },
         "copyButton": {
           "label": "Copy table"
+        },
+        "expandButton": {
+          "label": "Expand table"
+        },
+        "expandedDialog": {
+          "title": "Expanded Table"
         }
       },
       "memoizedLink": {
@@ -13017,6 +13100,9 @@
         },
         "makePrivateErrorToast": {
           "message": "Failed to make chat private"
+        },
+        "manualCopyToast": {
+          "message": "Chat shared. Select the link and copy it manually."
         },
         "nowPrivateToast": {
           "message": "Chat is now private"
@@ -14804,6 +14890,223 @@
       },
       "title": "Connect your LLM models"
     },
+    "playground": {
+      "back": {
+        "label": "Back"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "Add another source"
+        },
+        "description": "You can chat now. Answers get better as more documents come in.",
+        "done": "Your first source is indexed.",
+        "goToChat": {
+          "label": "Go to chat"
+        },
+        "inProgress": "Indexing your first source…",
+        "title": "Indexing started"
+      },
+      "industry": {
+        "choices": {
+          "software": "Software",
+          "financial_services": "Financial services",
+          "healthcare": "Healthcare",
+          "manufacturing": "Manufacturing",
+          "retail": "Retail",
+          "education": "Education",
+          "professional_services": "Professional services",
+          "other": "Something else"
+        },
+        "confirm": {
+          "description": "We found this from your email domain.",
+          "detail": "{industry} · {size} people",
+          "no": "No, let me pick",
+          "size": "{size} people",
+          "title": "Is this your company?",
+          "yes": "Yes, that's right"
+        },
+        "lookingUp": "Looking up your company from your email domain…",
+        "notFoundDescription": "We could not find it from your email domain.",
+        "pickDescription": "Pick the one closest to your company.",
+        "title": "What industry is your company in?"
+      },
+      "progress": {
+        "text": "Step {step} of {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Head of IT, engineering or knowledge",
+          "manager_or_team_lead": "Manager or team lead",
+          "individual_contributor": "Individual contributor",
+          "other": "Something else"
+        },
+        "description": "So we can show you the parts that matter to you.",
+        "title": "What is your role?"
+      },
+      "saveFailed": {
+        "error": "Could not save your answer. Try again."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "See all 50+ connectors"
+        },
+        "continue": {
+          "label": "Continue"
+        },
+        "description": {
+          "engineering": "Onyx answers from what you connect. For engineering docs, start where they live.",
+          "hr": "Onyx answers from what you connect. For policies and HR, start with your handbook.",
+          "other": "Onyx answers from what you connect. Start with one source; add more later.",
+          "sales": "Onyx answers from what you connect. For sales, start with your CRM.",
+          "support": "Onyx answers from what you connect. For support, start with your help desk."
+        },
+        "fastest": {
+          "label": "Fastest"
+        },
+        "skip": {
+          "label": "I'll do this later"
+        },
+        "title": "Connect your first source",
+        "upload": {
+          "connectorName": "Uploaded files",
+          "files": {
+            "label": "Files"
+          },
+          "start": {
+            "label": "Start indexing"
+          },
+          "title": "Upload files"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Just me",
+          "two_to_ten": "2 to 10",
+          "eleven_to_fifty": "11 to 50",
+          "fifty_one_to_two_hundred": "51 to 200",
+          "more_than_two_hundred": "More than 200"
+        },
+        "description": "The people who would use Onyx with you.",
+        "title": "How big is your team?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“What's our policy on parental leave?”",
+            "title": "Policies and HR"
+          },
+          "engineering": {
+            "example": "“How does the billing service retry?”",
+            "title": "Engineering docs"
+          },
+          "support": {
+            "example": "“How did we handle refunds for Globex?”",
+            "title": "Customer support"
+          },
+          "sales": {
+            "example": "“What did we promise Initech on pricing?”",
+            "title": "Sales"
+          },
+          "other": {
+            "example": "Start from any source.",
+            "title": "Something else"
+          }
+        },
+        "description": "We set up your first source for this. You can add anything later.",
+        "title": "What do you want Onyx to answer?"
+      },
+      "checklist": {
+        "title": "Get started",
+        "progressShort": "{done}/{total}",
+        "stepDone": "Done",
+        "collapse": {
+          "ariaLabel": "Collapse the checklist"
+        },
+        "expand": {
+          "ariaLabel": "Expand the checklist"
+        },
+        "steps": {
+          "source": {
+            "title": "Connect a source",
+            "hint": "Upload a file or connect a tool"
+          },
+          "question": {
+            "title": "Ask a question",
+            "hint": {
+              "hr": "Try: What is our parental leave policy?",
+              "engineering": "Try: How do I run the tests locally?",
+              "support": "Try: How does a customer reset their password?",
+              "sales": "Try: What did we promise our newest customer?",
+              "other": "Try: What are these documents about?"
+            }
+          },
+          "file": {
+            "title": "Make a file from your documents",
+            "hint": {
+              "hr": "A one-page PDF of the leave policy",
+              "engineering": "A one-page architecture overview",
+              "support": "A one-page FAQ from the help articles",
+              "sales": "A one-page brief on your largest account",
+              "other": "A one-page summary of your documents"
+            },
+            "prompt": {
+              "hr": "Make a one-page PDF of our leave policy from the handbook.",
+              "engineering": "Make a one-page PDF overview of our architecture from the engineering docs.",
+              "support": "Make a one-page FAQ PDF from our most common help articles.",
+              "sales": "Make a one-page PDF brief on our largest account from the notes.",
+              "other": "Make a one-page PDF summary of the main topics in my documents."
+            }
+          },
+          "agent": {
+            "title": "Build an agent",
+            "hint": {
+              "hr": "An HR helper that answers from your handbook",
+              "engineering": "An engineering helper that answers from your docs",
+              "support": "A support helper that answers from your help articles",
+              "sales": "A deal assistant that answers from your account notes",
+              "other": "A knowledge assistant that answers from your documents"
+            }
+          },
+          "scheduledTask": {
+            "title": "Schedule a weekly task",
+            "hint": {
+              "hr": "A Friday update on what the team did",
+              "engineering": "A Friday update on what shipped",
+              "support": "A Friday digest of customer feedback",
+              "sales": "A Friday update on what the team did",
+              "other": "A Friday update on what the team did"
+            }
+          },
+          "invite": {
+            "title": "Invite a teammate",
+            "hint": "Colleagues with an @{domain} email"
+          }
+        },
+        "agentName": {
+          "hr": "HR helper",
+          "engineering": "Engineering helper",
+          "support": "Support helper",
+          "sales": "Deal assistant",
+          "other": "Knowledge assistant"
+        },
+        "indexing": {
+          "note": "Still indexing. Build your {agent} while you wait.",
+          "build": {
+            "label": "Build {agent}"
+          }
+        },
+        "done": {
+          "title": "You are all set",
+          "description": "You have seen the core of Onyx. Talk to us when you want it for your company.",
+          "hide": {
+            "label": "Hide"
+          }
+        },
+        "rail": {
+          "label": "Get started: {done} of {total}"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Connect a model to start chatting."
@@ -15128,6 +15431,7 @@
         "placeholder": "Select a width"
       },
       "responseFont": {
+        "serif": "Serif (IBM Plex Serif)",
         "default": "Default",
         "match": "Match interface",
         "title": "Response Font",
@@ -16590,7 +16894,6 @@
         "turn_on": "Off",
         "sign_in": "Not signed in",
         "no_access": "No access",
-        "turned_off": "Turned off",
         "not_added": "Not added",
         "not_supported": "Not supported"
       },
@@ -16928,10 +17231,6 @@
         "label": "No access",
         "reason": "No access: this integration is not shared with you.",
         "reasonOwner": "No access: {owner} has not shared it with you."
-      },
-      "turned_off": {
-        "label": "Turned off",
-        "reason": "Turned off by an admin."
       }
     },
     "menu": {
@@ -16956,11 +17255,10 @@
     "requiredGate": {
       "title": "Connect your work tools",
       "description": "Your admin requires these integrations. Connect each one to continue.",
-      "adminDescription": "Members must connect these integrations before they can use Onyx. You can continue without them because you are an admin.",
+      "adminDescription": "You must connect these integrations before you can use Onyx. To change which integrations are Required, open the Admin Panel.",
+      "adminPanel": "Open Admin Panel",
       "connected": "Connected",
       "progress": "{connected} of {total} connected",
-      "askAdmin": "Can't connect {name}? Ask your admin for help. You can skip it for now.",
-      "skip": "Skip for now",
       "continue": "Continue",
       "signOut": "Sign out",
       "signOutFailed": "Could not sign out. Try again."
@@ -17492,7 +17790,6 @@
       "kind": {
         "needs_sign_in": "{name} needs sign-in.",
         "needs_admin": "{name} needs an admin to reconnect it.",
-        "disabled": "An admin turned off {name}.",
         "no_access": "{name} is no longer available to you.",
         "removed": "{name} was deleted."
       },

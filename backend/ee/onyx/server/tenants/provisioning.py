@@ -1,4 +1,5 @@
 import asyncio
+import secrets
 import uuid
 
 import aiohttp
@@ -23,6 +24,7 @@ from ee.onyx.db.user_tenant_mapping import (
 )
 from ee.onyx.server.tenants.access import generate_data_plane_token
 from ee.onyx.server.tenants.models import (
+    CompanyInfoResponse,
     SignUpDomainState,
     TenantByDomainResponse,
     TenantCreationPayload,
@@ -38,6 +40,7 @@ from onyx.auth.free_mail_email_validator import is_free_mail_email
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
     AUTO_PROVISION_DEFAULT_LLM_PROVIDERS,
+    CLOUD_SIGNUP_CODES,
     COHERE_DEFAULT_API_KEY,
     CONTROL_PLANE_API_BASE_URL,
     DEV_MODE,
@@ -83,6 +86,7 @@ from onyx.llm.well_known_providers.llm_provider_options import (
     get_recommendations,
     model_configurations_for_provider,
 )
+from onyx.server.features.playground_onboarding.models import CompanyInfo
 from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRequest
 from onyx.server.manage.llm.models import (
     ImageModelRequest,
@@ -114,6 +118,7 @@ async def get_or_provision_tenant(
     oauth_name: str | None = None,
     account_id: str | None = None,
     start_new_team: bool = False,
+    signup_code: str | None = None,
 ) -> str:
     """
     Get existing tenant ID for an email or create a new tenant if none exists.
@@ -125,6 +130,9 @@ async def get_or_provision_tenant(
 
     On the playground `start_new_team` says the person chose to start a new team
     although a team from their domain has a running trial.
+
+    `signup_code` is the code from a sign-up link. A new tenant needs one when
+    `CLOUD_SIGNUP_CODES` is set.
     """
     if not MULTI_TENANT:
         return POSTGRES_DEFAULT_SCHEMA
@@ -137,6 +145,7 @@ async def get_or_provision_tenant(
         return tenant_id
 
     # Before the try below: a refusal must reach the person, not become a 500.
+    check_cloud_signup_code(signup_code)
     if IS_PLAYGROUND:
         await check_playground_sign_up(email, start_new_team)
 
@@ -230,6 +239,34 @@ async def register_tenant_with_control_plane(
     )
 
 
+# No code, or a code that is not in CLOUD_SIGNUP_CODES. The web shows a page.
+CLOUD_SIGNUP_CODE_REQUIRED_CODE = "CLOUD_SIGNUP_CODE_REQUIRED"
+
+
+def check_cloud_signup_code(signup_code: str | None) -> None:
+    """Refuses a new tenant unless the sign-up carries a code from
+    `CLOUD_SIGNUP_CODES`. Passes when no codes are set.
+
+    Runs only after the address resolved to no tenant, so members and invited
+    users of a tenant never need a code.
+    """
+    if not CLOUD_SIGNUP_CODES:
+        return
+    given = (signup_code or "").strip().encode("utf-8")
+    if given and any(
+        secrets.compare_digest(given, code.encode("utf-8"))
+        for code in CLOUD_SIGNUP_CODES
+    ):
+        return
+    logger.info(
+        "Cloud sign-up refused: %s sign-up code",
+        "unknown" if given else "no",
+    )
+    raise OnyxError(
+        OnyxErrorCode.REGISTRATION_DISABLED, CLOUD_SIGNUP_CODE_REQUIRED_CODE
+    )
+
+
 PLAYGROUND_REFUSAL_CODES = {
     SignUpDomainState.EMAIL_USED: "PLAYGROUND_EMAIL_USED",
     SignUpDomainState.LIMIT_REACHED: "PLAYGROUND_LIMIT_REACHED",
@@ -258,6 +295,30 @@ async def fetch_sign_up_domain_state(email: str) -> SignUpDomainState:
         )
     response.raise_for_status()
     return SignUpDomainState(response.json()["state"])
+
+
+# The onboarding step waits for this answer, so it gives up quickly.
+_COMPANY_LOOKUP_TIMEOUT_S = 5
+
+
+def fetch_company_info(email: str) -> CompanyInfo | None:
+    """The company behind a work email, from the control plane. None when it
+    has none or cannot answer: onboarding then asks for the industry."""
+    try:
+        response = httpx.post(
+            f"{CONTROL_PLANE_API_BASE_URL}/company-info",
+            headers={"Authorization": f"Bearer {generate_data_plane_token()}"},
+            json={"email": email},
+            timeout=_COMPANY_LOOKUP_TIMEOUT_S,
+        )
+        response.raise_for_status()
+        answer = CompanyInfoResponse.model_validate(response.json())
+    except (httpx.HTTPError, ValueError) as e:
+        logger.info("Company lookup failed: %s", e)
+        return None
+    if not answer.found or not answer.company_name:
+        return None
+    return CompanyInfo.model_validate(answer.model_dump(exclude={"found"}))
 
 
 def check_playground_address(email: str) -> None:

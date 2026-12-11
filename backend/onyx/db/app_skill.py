@@ -15,7 +15,7 @@ def built_in_app_skills(user_id: UUID, db_session: Session) -> dict[str, int]:
     on = [
         state.integration_id
         for state in load_user_integration_states([user_id], db_session)
-        if state.on
+        if state.turned_on
     ]
     if not on:
         return {}

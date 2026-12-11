@@ -48,6 +48,9 @@ NEXT_LOCALE_COOKIE_NAME = "NEXT_LOCALE"
 # PATCH /user/appearance and GET /me set it. Name must match
 # web/src/lib/appearance/preferences.ts.
 APPEARANCE_COOKIE_NAME = "onyx_appearance"
+# Holds the code from a Cloud sign-up link (`?signup_code=`) until the sign-up
+# ends. The Next proxy sets it. Name must match web/src/lib/auth/paths.ts.
+SIGNUP_CODE_COOKIE_NAME = "onyx_signup_code"
 
 # ID used in UserInfo API responses for anonymous users (not a UUID, just a string identifier)
 ANONYMOUS_USER_INFO_ID = "__anonymous_user__"
@@ -133,6 +136,7 @@ KV_CC_PAIR_IDS_BACKFILL_PROGRESS_KEY = "opensearch_cc_pair_ids_backfill_progress
 KV_TABULAR_RECHUNK_PROGRESS_KEY = "tabular_rechunk_progress"
 KV_SUGGESTED_QUESTIONS_POOL_KEY = "suggested_questions_pool"
 KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
+KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation

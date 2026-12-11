@@ -65,6 +65,7 @@ from onyx.db.scoped_permissions import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ActionSettings, LinkValue, PersonaIntegrationLink
+from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
@@ -1019,6 +1020,18 @@ def _build_persona_filters(
     if not include_deleted:
         stmt = stmt.where(Persona.deleted.is_(False))
     return stmt
+
+
+def has_custom_personas(db_session: Session) -> bool:
+    """An agent someone in the workspace made: not built in, not a Slack bot's,
+    not deleted."""
+    stmt = _build_persona_filters(
+        select(Persona),
+        include_default=False,
+        include_slack_bot_personas=False,
+        include_deleted=False,
+    )
+    return bool(db_session.scalar(select(stmt.exists())))
 
 
 def _user_may_view_persona_owner_email(user: User, persona: Persona) -> bool:
@@ -2286,7 +2299,9 @@ def update_default_assistant_configuration(
     persona = lock_default_assistant__no_commit(db_session)
 
     if update_system_prompt:
-        persona.system_prompt = system_prompt
+        persona.system_prompt = (
+            None if system_prompt == DEFAULT_SYSTEM_PROMPT else system_prompt
+        )
 
     if tool_ids is not None:
         tools = _get_selectable_tools(db_session, tool_ids)

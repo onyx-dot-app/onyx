@@ -53,6 +53,8 @@ class MagicLinkRecord(BaseModel):
     start_new_team: bool = False
     next_url: str | None = None
     referral_source: str | None = None
+    # The code from a Cloud sign-up link, held by the requesting browser.
+    signup_code: str | None = None
     # SHA-256 of the secret in the requesting browser's cookie.
     browser_hash: str | None = None
     # The holder already proved the link: a token the redeem route returned to

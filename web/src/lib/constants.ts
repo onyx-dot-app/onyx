@@ -6,8 +6,14 @@ export const INTERNAL_URL = process.env.INTERNAL_URL || "http://localhost:8080";
 
 export const DOCS_BASE_URL = "https://docs.onyx.app";
 export const DOCS_ADMINS_PATH = `${DOCS_BASE_URL}/admins`;
+export const DOCS_SELF_HOST_URL = `${DOCS_BASE_URL}/deployment/getting_started/quickstart`;
+export const DOCS_EDITIONS_URL = `${DOCS_BASE_URL}/deployment/enterprise_edition`;
 
 export const CONTACT_SALES_URL = "https://www.onyx.app/contact-sales";
+
+// Placeholder: the playground terms page does not exist yet.
+export const PLAYGROUND_TERMS_URL =
+  "https://www.onyx.app/legal/playground-terms";
 
 export const MCP_INTERNAL_URL =
   process.env.MCP_INTERNAL_URL || "http://127.0.0.1:8090";
@@ -21,6 +27,16 @@ export const SERVER_SIDE_ONLY__AUTH_COOKIE_NAME =
 
 export const SEARCH_TYPE_COOKIE_NAME = "search_type";
 export const AGENTIC_SEARCH_TYPE_COOKIE_NAME = "agentic_type";
+
+/** The query parameter that names the page an add-connector page goes back
+ * to once the connector is added. */
+export const CONNECTOR_RETURN_PARAM = "return_to";
+/** Holds that page across a Google sign-in, whose callback has no query of
+ * ours. One per sign-in route (`gmail`, `google-drive`), as the backend keeps
+ * one credential cookie per source. */
+export function connectorReturnCookieName(connector: string): string {
+  return `connector_return_to_${connector}`;
+}
 
 export const LOGOUT_DISABLED =
   process.env.NEXT_PUBLIC_DISABLE_LOGOUT?.toLowerCase() === "true";

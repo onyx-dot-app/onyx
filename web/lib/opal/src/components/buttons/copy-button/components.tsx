@@ -20,13 +20,20 @@ export type CopyButtonProps = DistributiveOmit<
   ButtonProps,
   "icon" | "onClick" | "rightIcon" | "children"
 > & {
-  /** Returns the text to copy to clipboard. */
-  getCopyText: () => string;
-  /** Returns HTML content for rich copy (falls back to plain text). */
-  getHtmlContent?: () => string;
   /** Optional label. When provided, renders a text button. When omitted, renders icon-only. */
   children?: string;
-};
+} & (
+    | {
+        getCopyText: () => string;
+        getHtmlContent?: () => string;
+        getCopyContent?: never;
+      }
+    | {
+        getCopyContent: () => { text: string; html: string };
+        getCopyText?: never;
+        getHtmlContent?: never;
+      }
+  );
 
 /**
  * Button that copies text to the clipboard on click.
@@ -41,6 +48,7 @@ export type CopyButtonProps = DistributiveOmit<
 export function CopyButton({
   getCopyText,
   getHtmlContent,
+  getCopyContent,
   tooltip,
   children,
   prominence = "tertiary",
@@ -51,29 +59,18 @@ export function CopyButton({
   const strings = useOpalStrings();
 
   async function handleCopy() {
-    const text = getCopyText();
-
-    if (copyTimeoutRef.current) {
-      clearTimeout(copyTimeoutRef.current);
-    }
-
     try {
-      if (navigator.clipboard && getHtmlContent) {
-        const htmlContent = getHtmlContent();
-        const clipboardItem = new ClipboardItem({
-          "text/html": new Blob([htmlContent], { type: "text/html" }),
-          "text/plain": new Blob([text], { type: "text/plain" }),
-        });
-        await navigator.clipboard.write([clipboardItem]);
-      } else {
-        await copyText(text);
-      }
+      const { text, html } = getCopyContent
+        ? getCopyContent()
+        : { text: getCopyText(), html: getHtmlContent?.() };
+      await copyText(text, html);
       setCopyState("copied");
     } catch (err) {
       console.error("Failed to copy:", err);
       setCopyState("error");
     }
 
+    if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
     copyTimeoutRef.current = setTimeout(() => {
       setCopyState("idle");
     }, 3000);
@@ -100,6 +97,12 @@ export function CopyButton({
 
   const resolvedProps = {
     prominence,
+    "aria-label":
+      children === undefined
+        ? typeof tooltip === "string"
+          ? tooltip
+          : strings.copy
+        : undefined,
     ...buttonProps,
     children,
     icon: getIcon(),

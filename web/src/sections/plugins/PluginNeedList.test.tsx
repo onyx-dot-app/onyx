@@ -97,7 +97,6 @@ test("each need shows its state and the one action the member can take", async (
         need("github", "no_access", 7),
         need("linear", "not_added"),
         need("local", "not_supported"),
-        need("docs", "turned_off"),
       ]}
     />
   );
@@ -110,9 +109,6 @@ test("each need shows its state and the one action the member can take", async (
   const local = screen.getByRole("row", { name: /^local / });
   expect(within(local).getByText("Not supported")).toBeInTheDocument();
   expect(within(local).queryByText("Ask an admin")).not.toBeInTheDocument();
-  const docs = screen.getByRole("row", { name: /^docs / });
-  expect(within(docs).getByText("Turned off")).toBeInTheDocument();
-  expect(within(docs).queryByText("Ask an admin")).not.toBeInTheDocument();
 });
 
 test("a need whose URL Onyx dropped gives the reason", async () => {

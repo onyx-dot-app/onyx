@@ -259,6 +259,18 @@ describe("findChatMatches", () => {
     expect(findChatMatches(texts, "@lint").total).toBe(0);
   });
 
+  it("keeps a literal code token and finds the recorded mention in prose", () => {
+    const question = message({
+      nodeId: 1,
+      message: ["```", "/lint", "```", "use /lint now"].join("\n"),
+      mentions: [{ type: "skill", name: "lint" }],
+    });
+    const texts = chatFindTexts([question], null);
+    expect(findChatMatches(texts, "/lint").total).toBe(1);
+    expect(findChatMatches(texts, "use /lint").total).toBe(0);
+    expect(findChatMatches(texts, "lint").total).toBe(2);
+  });
+
   it("searches every answer of a multi-model turn in the question's row", () => {
     const question = message({
       nodeId: 1,

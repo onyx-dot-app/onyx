@@ -142,7 +142,7 @@ def resolve_fresh_call_credentials(
     ``credentials``: the call still sends to the old one."""
     with get_session_with_current_tenant() as db_session:
         integration = get_integration_by_id(credentials.integration_id, db_session)
-        if integration is None or not integration.enabled:
+        if integration is None:
             return ConnectionProblem(
                 code=ConnectionState.NOT_SET_UP,
                 reason="The integration is no longer available.",

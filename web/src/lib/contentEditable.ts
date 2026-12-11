@@ -355,13 +355,14 @@ export function selectedTileText(root: HTMLElement): string | null {
     return null;
   const range = selection.getRangeAt(0);
   if (!root.contains(range.commonAncestorContainer)) return null;
+  const tiles = Array.from(root.querySelectorAll("[data-rich-tile]")).filter(
+    (tile) => range.intersectsNode(tile)
+  );
+  if (!tiles.length) return null;
   const selected = document.createElement("div");
   selected.appendChild(range.cloneContents());
   // The clone holds one copy of each tile the range touches, in order.
   const clones = selected.querySelectorAll("[data-rich-tile]");
-  const tiles = Array.from(root.querySelectorAll("[data-rich-tile]")).filter(
-    (tile) => range.intersectsNode(tile)
-  );
   const tileRange = document.createRange();
   tiles.forEach((tile, i) => {
     tileRange.selectNodeContents(tile);
