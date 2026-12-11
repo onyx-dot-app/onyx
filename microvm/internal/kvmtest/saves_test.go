@@ -171,20 +171,15 @@ func (s *savesEnv) capture(ctx context.Context, v *savesVM, session string) *pb.
 
 var savesDataKey = bytes.Repeat([]byte{7}, 32)
 
-func (s *savesEnv) restoreReq(v *savesVM, session, key string, size int64, sha string) *pb.RestoreSessionRequest {
-	return &pb.RestoreSessionRequest{SandboxId: v.id, Attempt: 1, Generation: v.vm.GetGeneration(),
-		SandboxdKey: v.key, SessionId: session, Request: presign(s.t, "get", s.bucket, key), SizeBytes: size, Sha256: sha}
-}
-
 func (s *savesEnv) restore(ctx context.Context, v *savesVM, session, key string, size int64, sha string) (*pb.RestoreSessionResponse, error) {
-	return s.ha.RestoreSession(ctx, s.restoreReq(v, session, key, size, sha))
+	return s.ha.RestoreSession(ctx, &pb.RestoreSessionRequest{SandboxId: v.id, Attempt: 1, Generation: v.vm.GetGeneration(),
+		SandboxdKey: v.key, SessionId: session, Request: presign(s.t, "get", s.bucket, key), SizeBytes: size, Sha256: sha})
 }
 
-// restoreCapture restores an encrypted capture.
 func (s *savesEnv) restoreCapture(ctx context.Context, v *savesVM, session, key string, cr *pb.CaptureSessionResponse) (*pb.RestoreSessionResponse, error) {
-	r := s.restoreReq(v, session, key, cr.GetSizeBytes(), cr.GetSha256())
-	r.DataKey, r.PlainSizeBytes, r.PlainSha256 = savesDataKey, cr.GetPlainSizeBytes(), cr.GetPlainSha256()
-	return s.ha.RestoreSession(ctx, r)
+	return s.ha.RestoreSession(ctx, &pb.RestoreSessionRequest{SandboxId: v.id, Attempt: 1, Generation: v.vm.GetGeneration(),
+		SandboxdKey: v.key, SessionId: session, Request: presign(s.t, "get", s.bucket, key), SizeBytes: cr.GetSizeBytes(), Sha256: cr.GetSha256(),
+		DataKey: savesDataKey, PlainSizeBytes: cr.GetPlainSizeBytes(), PlainSha256: cr.GetPlainSha256()})
 }
 
 const manifestScript = `cd /home/onyx/workspaces/%s && P='( -name node_modules -o -name .venv -o -name .next ) -prune -o' && \

@@ -251,28 +251,10 @@ func TestSaveEncrypted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spool, err := os.ReadFile(filepath.Join(e.a.saves.Dir, cr.GetCaptureId()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s := sha256.Sum256(spool); hex.EncodeToString(s[:]) != cr.GetSha256() || int64(len(spool)) != cr.GetSizeBytes() {
-		t.Fatal("spool does not match the returned size and sha256")
-	}
+	// The restore below checks the spool against both sizes and SHA-256s.
 	if cr.GetSizeBytes() != archivecrypt.SealedSize(cr.GetPlainSizeBytes()) || cr.GetSha256() == cr.GetPlainSha256() {
 		t.Fatalf("capture = %v", cr)
 	}
-	r, err := archivecrypt.NewReader(bytes.NewReader(spool), key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s := sha256.Sum256(plain); hex.EncodeToString(s[:]) != cr.GetPlainSha256() || int64(len(plain)) != cr.GetPlainSizeBytes() {
-		t.Fatal("the decrypted spool does not match the plaintext size and sha256")
-	}
-
 	if _, err := c.UploadCapture(ctx, &pb.UploadCaptureRequest{CaptureId: cr.GetCaptureId(),
 		Request: e.presignPut("enc", cr.GetSizeBytes(), cr.GetSha256())}); err != nil {
 		t.Fatal(err)
