@@ -415,6 +415,55 @@ def test_embedded_comment_total_backfill(cloud_site_url: MagicMock) -> None:
 
 
 @patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_comment_backfill_404_falls_back_to_embedded(
+    cloud_site_url: MagicMock,
+) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(_method: str, url: str, **_kwargs: Any) -> MagicMock:
+        if re.search(r"/rest/servicemanager/3.0/project/SMA/request$", url):
+            return _json_response(
+                200,
+                {
+                    "issues": [{"key": "SMA-1"}],
+                    "total": 1,
+                    "startAt": 0,
+                    "maxResults": 50,
+                },
+            )
+        if re.search(r"/rest/api/3/issue/SMA-1/comment$", url):
+            # The request was deleted between the detail fetch and the
+            # backfill; the detail embedded one of two comments.
+            return _json_response(404, "issue not found")
+        if re.match(r".*/rest/api/3/issue/SMA-1$", url):
+            return _json_response(
+                200,
+                _issue(
+                    "SMA-1",
+                    comments=[
+                        {
+                            "id": "1",
+                            "body": "First comment",
+                            "author": {"emailAddress": "jane@example.com"},
+                        },
+                    ],
+                    comment_total=2,
+                ),
+            )
+        raise AssertionError(f"unexpected request {_method} {url}")
+
+    session.request.side_effect = fake_request
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
+
+    docs = _load_all(connector)
+
+    text = docs[0].sections[0].text
+    assert text is not None
+    assert "First comment" in text
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
 def test_missing_credentials(cloud_site_url: MagicMock) -> None:
     cloud_site_url.return_value = None
     connector = JiraServiceManagementConnector(

@@ -270,7 +270,18 @@ class JiraServiceManagementConnector(LoadConnector):
         if isinstance(total, int) and total > len(comments):
             # Cloud responses embed a capped comment list; page the full
             # set from the comment endpoint so no comment is dropped.
-            comments = self._fetch_all_comments(str(issue.get("key", "")))
+            try:
+                comments = self._fetch_all_comments(str(issue.get("key", "")))
+            except requests.HTTPError as e:
+                if e.response is None or e.response.status_code != 404:
+                    raise
+                # The issue vanished between the detail fetch and the
+                # backfill; index the comments the detail embedded.
+                logger.warning(
+                    "Comments for JSM request %s are gone; "
+                    "using the embedded comment set.",
+                    issue.get("key", ""),
+                )
         return get_comment_strs_from_list(comments, tuple(self.comment_email_blacklist))
 
     def _fetch_all_comments(self, key: str) -> list[dict[str, Any]]:
