@@ -96,26 +96,49 @@ const realPathOf = (handle: NodeFSP.FileHandle) => NodeFSP.realpath(`/proc/self/
  * its folder and can put a link where a checked path was, so each file is opened once, checked
  * where it really is, and read only through that handle. Chrome reads an upload later, from the copy.
  */
+const bytesIn = async (dir: string): Promise<number> => {
+  let total = 0;
+  for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true, recursive: true }))
+    if (entry.isFile()) total += (await NodeFSP.stat(NodePath.join(entry.parentPath, entry.name))).size;
+  return total;
+};
+
 export const copyChatFiles = async (
   root: string,
   chat: string,
   relatives: ReadonlyArray<string>,
   dir: string,
+  options: { readonly maxBytes: number; readonly signal: AbortSignal },
 ): Promise<Array<string>> => {
   const realBase = await NodeFSP.realpath(chatDir(root, chat));
+  let used = await bytesIn(dir);
   const copies: Array<string> = [];
   for (const relative of relatives) {
     const full = await resolveInChat(root, chat, relative);
     // O_NONBLOCK: a FIFO in place of the file must not block the open.
     const source = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK);
+    let folder: string | null = null;
     try {
-      if (!isWithin(realBase, await realPathOf(source)) || !(await source.stat()).isFile()) throw outside(relative);
-      const copy = NodePath.join(await NodeFSP.mkdtemp(NodePath.join(dir, "upload-")), NodePath.basename(full));
+      const stat = await source.stat();
+      if (!isWithin(realBase, await realPathOf(source)) || !stat.isFile()) throw outside(relative);
+      if (used + stat.size > options.maxBytes)
+        throw new OperationError(
+          "invalid_argument",
+          `The files that this tab uploads may hold ${options.maxBytes / (1 << 20)} MiB in all. Open a new tab for more.`,
+        );
+      folder = await NodeFSP.mkdtemp(NodePath.join(dir, "upload-"));
+      const copy = NodePath.join(folder, NodePath.basename(full));
+      // At most the size checked above: a file that grows meanwhile is cut, not copied on.
       await NodeStream.pipeline(
-        source.createReadStream({ autoClose: false }),
+        source.createReadStream({ autoClose: false, start: 0, end: Math.max(0, stat.size - 1) }),
         NodeFS.createWriteStream(copy, { flags: "wx", mode: 0o600 }),
+        { signal: options.signal },
       );
+      used += stat.size;
       copies.push(copy);
+    } catch (error) {
+      if (folder !== null) await NodeFSP.rm(folder, { recursive: true, force: true }).catch(() => {});
+      throw error;
     } finally {
       await source.close().catch(() => {});
     }

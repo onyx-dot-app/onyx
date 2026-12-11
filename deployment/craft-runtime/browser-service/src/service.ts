@@ -75,6 +75,9 @@ const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 // with the chat session (archive limit 1 GiB), and a failed save keeps the VM from idle stop.
 // The budget counts saved bytes and the bytes of all downloads that still run.
 const DOWNLOAD_MAX_BYTES = 256 * 1024 * 1024;
+// The private copies of a tab's uploads, which Chrome reads until the tab closes.
+const UPLOAD_MAX_BYTES = 256 * 1024 * 1024;
+const UPLOAD_COPY_MS = 60_000;
 const CHAT_DOWNLOAD_LIMIT = 20;
 const VIEWER_QUALITY = 70;
 const MAX_TAB_URL_CHARS = 2048;
@@ -1018,7 +1021,10 @@ export class BrowserService {
       case "upload": {
         const paths = optStrings(params, "paths");
         if (paths === undefined) throw invalid("upload needs paths.");
-        const copies = await copyChatFiles(this.sessionsRoot, tab.chat.id, paths, await this.uploadDir(tab));
+        const copies = await copyChatFiles(this.sessionsRoot, tab.chat.id, paths, await this.uploadDir(tab), {
+          maxBytes: UPLOAD_MAX_BYTES,
+          signal: AbortSignal.timeout(remainingMs(deadlineMs)),
+        });
         await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs });
         return `Uploaded ${copies.length} file${copies.length === 1 ? "" : "s"}.`;
       }
@@ -1586,7 +1592,10 @@ export class BrowserService {
           open.offeredTo === viewer.id &&
           tab.control.controller === viewer.id;
         if (!offered()) throw new OperationError("failed", "That file picker is no longer open.");
-        const files = await copyChatFiles(this.sessionsRoot, chat.id, paths, await this.uploadDir(tab));
+        const files = await copyChatFiles(this.sessionsRoot, chat.id, paths, await this.uploadDir(tab), {
+          maxBytes: UPLOAD_MAX_BYTES,
+          signal: AbortSignal.timeout(UPLOAD_COPY_MS),
+        });
         if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
         if (files.length > 0)
           await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1));
