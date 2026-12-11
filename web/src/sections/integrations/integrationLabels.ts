@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { BadgeProps } from "@opal/components";
 import { SvgBlocks, SvgCodeFile, SvgServer } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
+import { connectStep } from "@/lib/integrations/connect";
 import {
   INTEGRATION_STATE_REASONS,
   type AdminIntegration,
@@ -12,7 +13,9 @@ import {
   type IntegrationAccess,
   type IntegrationShape,
   type IntegrationStateReason,
+  type MemberIntegration,
 } from "@/lib/integrations/types";
+import { needUnmet } from "@/lib/plugins/needs";
 
 export const INTEGRATION_SHAPE_ICONS: Record<
   IntegrationShape,
@@ -66,8 +69,24 @@ export function useIntegrationStateCopy() {
     reason !== null && INTEGRATION_STATE_REASONS.includes(reason)
       ? reason
       : "other";
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    /** One sentence on why the user is not connected, or null. Not available
+     * always says what to ask the admin. */
+    const memberReason = (
+      access: Pick<IntegrationAccess, "state" | "reason"> & {
+        message?: string | null;
+      }
+    ): string | null => {
+      if (!needUnmet(access)) return null;
+      const reason = known(access.reason);
+      const text = t("memberReason", { reason });
+      if (text) return text;
+      if (reason === "other" && access.message) return access.message;
+      return access.state === "not_available"
+        ? t("memberReason", { reason: "not_set_up" })
+        : null;
+    };
+    return {
       memberLabel: (state: IntegrationAccess["state"]) =>
         t("member", { state }),
       /** The one text color of a member state on every surface. */
@@ -80,23 +99,20 @@ export function useIntegrationStateCopy() {
       needsSetup: (access: Pick<IntegrationAccess, "state" | "reason">) =>
         access.state === "not_available" &&
         (access.reason === null || SETUP_REASONS.includes(access.reason)),
-      /** One sentence on why the user is not connected, or null. Not available
-       * always says what to ask the admin. */
-      memberReason: (
-        access: Pick<IntegrationAccess, "state" | "reason"> & {
-          message?: string | null;
-        }
-      ): string | null => {
-        if (access.state === "connected" && access.reason !== "product_off")
-          return null;
-        const reason = known(access.reason);
-        const text = t("memberReason", { reason });
-        if (text) return text;
-        if (reason === "other" && access.message) return access.message;
-        return access.state === "not_available"
-          ? t("memberReason", { reason: "not_set_up" })
-          : null;
-      },
+      memberReason,
+      /** The reason line of an integration on every surface. For a
+       * connection that Connect cannot fix, the server's words say how to fix
+       * it. */
+      integrationReason: (
+        integration: Pick<
+          MemberIntegration,
+          "access" | "status" | "auth_method" | "auth_mode"
+        >
+      ): string | null =>
+        (integration.access.state === "not_connected" &&
+        connectStep(integration) === null
+          ? integration.status.reason
+          : null) ?? memberReason(integration.access),
       adminLabel: (state: AdminState) => t("admin", { state }),
       adminBadge: (state: AdminState): BadgeProps => ({
         title: t("admin", { state }),
@@ -128,9 +144,8 @@ export function useIntegrationStateCopy() {
         reason === null
           ? null
           : t("adminReason", { reason: known(reason) }) || null,
-    }),
-    [t]
-  );
+    };
+  }, [t]);
 }
 
 export function useIntegrationLabels() {

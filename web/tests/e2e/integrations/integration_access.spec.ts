@@ -163,7 +163,7 @@ test.describe("Integration access", () => {
     page,
   }) => {
     await page.context().clearCookies();
-    await loginAs(page, "admin");
+    await loginAs(page, "admin2");
     const admin = new AdminIntegrationsPage(page);
     await admin.goto();
     await admin.giveToUser(givenName, member.email);
@@ -180,7 +180,7 @@ test.describe("Integration access", () => {
     page,
   }) => {
     await page.context().clearCookies();
-    await loginAs(page, "admin");
+    await loginAs(page, "admin2");
     const admin = new AdminIntegrationsPage(page);
     await admin.goto();
     await admin.setAccess(availableName, "Required");

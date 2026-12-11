@@ -5,6 +5,7 @@ import { Button, Modal } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgBlocks } from "@opal/icons";
 import { usePluginDetail } from "@/lib/plugins/hooks";
+import { needKey, needUnmet } from "@/lib/plugins/needs";
 import { useRefreshPluginLists } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
@@ -23,13 +24,11 @@ export default function PluginTurnOnModal({
   const detail = usePluginDetail(plugin.id, plugin);
   // The apps that were not connected at install stay listed while the
   // member connects them.
-  const notConnected = new Set(
-    (plugin.plugin?.needs ?? [])
-      .filter((need) => need.state !== "connected")
-      .map((need) => need.name)
+  const unmet = new Set(
+    (plugin.plugin?.needs ?? []).filter(needUnmet).map(needKey)
   );
   const needs = (detail.data?.plugin?.needs ?? []).filter((need) =>
-    notConnected.has(need.name)
+    unmet.has(needKey(need))
   );
 
   return (

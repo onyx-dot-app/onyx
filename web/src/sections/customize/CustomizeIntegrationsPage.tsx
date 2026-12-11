@@ -72,8 +72,9 @@ export default function CustomizeIntegrationsPage() {
     [apps.data]
   );
 
-  // The integrations the member sees and the apps the member does not have
-  // yet, by name.
+  // The integrations the member sees and the apps that nobody set up yet, by
+  // name. An app that is set up for other people only comes as its
+  // integration's No access row, so it shows once.
   const items = useMemo(
     () =>
       sortByName<IntegrationCatalogItem>(
@@ -83,7 +84,10 @@ export default function CustomizeIntegrationsPage() {
             integration,
           })),
           ...(apps.data ?? [])
-            .filter((app) => app.integration_id === null)
+            .filter(
+              (app) =>
+                app.integration_id === null && app.access.reason !== "no_access"
+            )
             .map((app) => ({ type: "app" as const, app })),
         ],
         (item) => (item.type === "app" ? item.app.name : item.integration.name),
@@ -109,7 +113,8 @@ export default function CustomizeIntegrationsPage() {
     return (
       (access.can_manage && stateCopy.needsSetup(access)
         ? null
-        : stateCopy.memberReason(access)) ?? describe(item.integration)
+        : stateCopy.integrationReason(item.integration)) ??
+      describe(item.integration)
     );
   }
 

@@ -30,7 +30,8 @@ from onyx.db.plugin import (
 )
 from onyx.db.plugin_access import load_user_plugin_states
 from onyx.file_store.file_store import get_default_file_store
-from onyx.integrations.plugin_needs import integrations_for_needs, need_integration_ids
+from onyx.integrations.plugin_needs import need_integration_ids
+from onyx.integrations.service import list_member_integrations
 from onyx.llm.cancellation import check_cancelled
 from onyx.server.features.sandbox.harness_base import HarnessSandbox
 from onyx.server.features.sandbox.models import (
@@ -362,7 +363,7 @@ def plugin_servers(
     needs = get_versions_needs({hook.version_id for hook in hooks}, db_session)
     if not any(needs.values()):
         return PluginServers()
-    integrations = integrations_for_needs(user, db_session)
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     by_version: dict[UUID, dict[str, frozenset[int]]] = {}
     for version_id, version_needs in needs.items():
         servers = by_version.setdefault(version_id, {})

@@ -1,6 +1,6 @@
 import {
   connectWithOAuth,
-  needsUserSignIn,
+  connectStep,
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
@@ -19,44 +19,56 @@ test.each([
     auth_method: "oauth2",
     auth_mode: "individual",
     state: "not_connected",
-    signIn: true,
+    step: "sign_in",
   },
   {
     auth_method: "api_key",
     auth_mode: "individual",
     state: "needs_reconnect",
-    signIn: true,
+    step: "sign_in",
   },
   {
     auth_method: "oauth2",
     auth_mode: "individual",
     state: "connected",
-    signIn: false,
+    step: "turn_on",
   },
   {
     auth_method: "oauth2",
     auth_mode: "shared",
     state: "not_connected",
-    signIn: false,
+    step: "turn_on",
+  },
+  {
+    auth_method: "onyx_login",
+    auth_mode: "individual",
+    state: "connected",
+    step: "turn_on",
   },
   {
     auth_method: "onyx_login",
     auth_mode: "individual",
     state: "not_connected",
-    signIn: false,
+    step: null,
+  },
+  {
+    auth_method: "onyx_login",
+    auth_mode: "individual",
+    state: "needs_reconnect",
+    step: null,
   },
 ] as const)(
-  "Connect of a $auth_mode $auth_method integration that is $state needs the user's sign-in: $signIn",
-  ({ auth_method, auth_mode, state, signIn }) => {
+  "Connect of a $auth_mode $auth_method integration that is $state: $step",
+  ({ auth_method, auth_mode, state, step }) => {
     expect(
-      needsUserSignIn(
+      connectStep(
         makeMemberIntegration({
           auth_method,
           auth_mode,
           status: { state, reason: null },
         })
       )
-    ).toBe(signIn);
+    ).toBe(step);
   }
 );
 

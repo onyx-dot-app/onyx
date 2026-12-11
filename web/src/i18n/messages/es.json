@@ -16985,7 +16985,7 @@
     },
     "turnOn": {
       "title": "Conectar apps para {name}",
-      "note": "{name} funciona sin ellas. Al conectar se usa tu propia cuenta.",
+      "note": "{name} funciona sin ellas. Conéctalas para que {name} pueda usar sus herramientas.",
       "done": "Listo"
     },
     "marketplaces": {

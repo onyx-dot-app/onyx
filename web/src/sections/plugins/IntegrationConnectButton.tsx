@@ -11,8 +11,8 @@ import type { ContainerSizeVariants } from "@opal/types";
 import { useSWRConfig } from "swr";
 import { setUpMcpAppHref } from "@/lib/customize/paths";
 import {
+  connectStep,
   connectWithOAuth,
-  needsUserSignIn,
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
 import {
@@ -53,13 +53,15 @@ interface ConnectOptions {
 
 /** Connect: the user's own sign-in when the integration needs one (OAuth in
  * a new tab, or the API key form), which also turns it on for the user;
- * else it turns the integration on. Render `dialog`, and put `focusRef` on the element around the
+ * else it turns the integration on. A turn-on that leaves the integration
+ * not connected takes the failed path with the server's reason. Render `dialog`, and put `focusRef` on the element around the
  * button that calls `connect`; focus returns to it when the form closes. */
 export function useIntegrationConnect(
   integration: MemberIntegration | undefined,
   { returnPath, onConnected, onConnectFailed, onRedirect }: ConnectOptions
 ) {
   const t = useTranslations("plugins.member.connection");
+  const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const [busy, setBusy] = useState(false);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
@@ -85,12 +87,17 @@ export function useIntegrationConnect(
   }
 
   async function connect() {
-    if (!integration) return;
+    const step = integration && connectStep(integration);
+    if (!integration || !step) return;
     setBusy(true);
     try {
-      if (!needsUserSignIn(integration)) {
-        await setIntegrationEnabled(integration.id, true);
-        await connected();
+      if (step === "turn_on") {
+        const updated = await setIntegrationEnabled(integration.id, true);
+        if (updated.access.state === "connected") await connected();
+        else {
+          toast.error(stateCopy.integrationReason(updated) ?? t("failed"));
+          await failed();
+        }
       } else if (integration.auth_method === "api_key") {
         setCredentialsOpen(true);
       } else {
@@ -188,7 +195,8 @@ type IntegrationConnectButtonProps = ConnectTarget &
   };
 
 /** The one member control of an integration or an app on every surface,
- * from its member state: Connect when it is not connected; Disconnect when
+ * from its member state: Connect when it is not connected and Connect can
+ * fix it, else the server's reason; Disconnect when
  * it is connected and not Required, or "Used by" while an installed plugin
  * needs it; else the reason line, or Set up for a user who can set it up
  * where a member would ask an admin. */
@@ -223,8 +231,13 @@ export default function IntegrationConnectButton({
     ? integrationDetailHref(props.integration.id, "configuration")
     : setUpMcpAppHref(props.app.key);
 
-  // An app with no integration has only Set up or its reason.
-  if (access.state === "not_available" || !integration) {
+  // An app with no integration has only Set up or its reason. Connect cannot
+  // fix every connection, so such a row has only its reason too.
+  if (
+    access.state === "not_available" ||
+    !integration ||
+    (access.state === "not_connected" && connectStep(integration) === null)
+  ) {
     if (canSetUp && stateCopy.needsSetup(access))
       return (
         <Button
@@ -242,7 +255,9 @@ export default function IntegrationConnectButton({
       );
     return hideReason ? null : (
       <Text font="secondary-body" color="text-03">
-        {stateCopy.memberReason(access) ?? ""}
+        {(integration
+          ? stateCopy.integrationReason(integration)
+          : stateCopy.memberReason(access)) ?? ""}
       </Text>
     );
   }

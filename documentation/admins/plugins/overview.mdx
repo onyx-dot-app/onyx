@@ -135,7 +135,8 @@ The same rule applies to admins: an admin cannot continue without a connection. 
 the page has an **Open Admin Panel** button, and the page does not cover the Admin Panel,
 so an admin can always change the install setting. If a connection fails or the user cancels it, the page stays.
 The user can try again. A Required integration that only an admin can connect, such as one with an organization account,
-does not block users. The page is a prompt in the Onyx web and desktop apps.
+does not block users. A Required integration with **Onyx login** also does not block a user whose Onyx sign-in expired.
+That user signs in to Onyx again with single sign-on. The page is a prompt in the Onyx web and desktop apps.
 The Onyx API and the mobile app do not check it. If Onyx cannot read the list of integrations when a page loads,
 it does not show the page.
 

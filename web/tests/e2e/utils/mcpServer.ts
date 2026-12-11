@@ -51,6 +51,8 @@ export class McpServerProcess {
   async stop(signal: NodeJS.Signals = "SIGTERM"): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    if (this.process.exitCode !== null || this.process.signalCode !== null)
+      return;
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
         if (!this.process.killed) {
@@ -97,17 +99,21 @@ function serverPort(host: string, port: number | undefined): Promise<number> {
   });
 }
 
-function waitForPort(
-  host: string,
-  port: number,
+/** The server once it listens on `port`. A server that does not get ready
+ * is stopped, so a failed start leaves no process behind. */
+async function readyServer(
   proc: ChildProcessWithoutNullStreams,
+  bindHost: string,
+  publicHost: string,
+  port: number,
   timeoutMs: number
-): Promise<void> {
-  return new Promise((resolve, reject) => {
+): Promise<McpServerProcess> {
+  const server = new McpServerProcess(proc, bindHost, publicHost, port);
+  const ready = new Promise<void>((resolve, reject) => {
     const start = Date.now();
 
     const connectHost =
-      host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+      bindHost === "0.0.0.0" || bindHost === "::" ? "127.0.0.1" : bindHost;
 
     const check = () => {
       if (proc.exitCode !== null) {
@@ -131,7 +137,7 @@ function waitForPort(
         if (Date.now() - start >= timeoutMs) {
           reject(
             new Error(
-              `Timed out waiting for MCP OAuth test server to listen on ${host}:${port}`
+              `Timed out waiting for MCP OAuth test server to listen on ${bindHost}:${port}`
             )
           );
         } else {
@@ -142,6 +148,13 @@ function waitForPort(
 
     check();
   });
+  try {
+    await ready;
+  } catch (error) {
+    await server.stop();
+    throw error;
+  }
+  return server;
 }
 
 export async function startMcpOauthServer(
@@ -186,9 +199,7 @@ export async function startMcpOauthServer(
     console.error("[mcp-oauth-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 export async function startMcpApiKeyServer(
@@ -234,9 +245,7 @@ export async function startMcpApiKeyServer(
     console.error("[mcp-api-key-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 /**
@@ -302,9 +311,7 @@ export async function startMcpPerUserKeyServer(
     console.error("[mcp-per-user-key-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 /**
@@ -360,9 +367,7 @@ export async function startMcpGoogleOAuthServer(
     console.error("[mcp-google-oauth-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 /** The mock vendor of MCP apps: an OAuth server with one pre-registered
@@ -412,11 +417,12 @@ export async function startMockMcpVendor(
       "backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py"
     );
 
-  const proc = spawn(pythonBinary, [scriptPath, port.toString()], {
+  const proc = spawn(pythonBinary, [scriptPath], {
     cwd: path.dirname(scriptPath),
     stdio: ["pipe", "pipe", "pipe"],
     env: {
       ...process.env,
+      MOCK_MCP_VENDOR_PORT: port.toString(),
       MOCK_MCP_VENDOR_BIND_HOST: bindHost,
       MOCK_MCP_VENDOR_PUBLIC_URL: baseUrl,
     },
@@ -431,9 +437,8 @@ export async function startMockMcpVendor(
     console.error("[mock-mcp-vendor] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
   return new MockMcpVendor(
     baseUrl,
-    new McpServerProcess(proc, bindHost, publicHost, port)
+    await readyServer(proc, bindHost, publicHost, port, readyTimeout)
   );
 }

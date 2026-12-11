@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
@@ -128,7 +129,13 @@ test("Connect shows a loader until the integration is on", async () => {
   mockFetch({
     "PUT /api/integrations/1/enabled": () =>
       new Promise((resolve) => {
-        finish = () => resolve(makeMemberIntegration());
+        finish = () =>
+          resolve(
+            makeMemberIntegration({
+              status: { state: "connected", reason: null },
+              access: makeAccess({ state: "connected", reason: null }),
+            })
+          );
       }),
     "/api/integrations": [],
     "/api/integrations/mcp-apps": [],
@@ -154,6 +161,69 @@ test("Connect shows a loader until the integration is on", async () => {
   await waitFor(() =>
     expect(within(connect).queryByRole("status")).not.toBeInTheDocument()
   );
+});
+
+test("an Onyx login that needs a new Onyx sign-in shows the server's reason, not Connect", () => {
+  const reason = "Sign in to Onyx with single sign-on to use Linear.";
+  const integration = makeMemberIntegration({
+    auth_method: "onyx_login",
+    status: { state: "not_connected", reason },
+  });
+  const { rerender } = render(
+    <IntegrationConnectButton
+      integration={integration}
+      returnPath="/app/customize/integrations/1"
+    />
+  );
+  expect(screen.getByText(reason)).toBeVisible();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
+  // A surface that shows the reason itself hides it here.
+  rerender(
+    <IntegrationConnectButton
+      integration={integration}
+      returnPath="/app/customize/integrations/1"
+      hideReason
+    />
+  );
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("a turn-on that leaves the integration not connected fails with its reason", async () => {
+  const reason = "Sign in to Onyx again to use Linear.";
+  const error = jest.spyOn(toast, "error");
+  const success = jest.spyOn(toast, "success");
+  mockFetch({
+    "PUT /api/integrations/1/enabled": makeMemberIntegration({
+      auth_method: "onyx_login",
+      status: { state: "needs_reconnect", reason },
+      access: makeAccess({ reason: "sign_in_expired" }),
+    }),
+    "/api/integrations": [],
+    "/api/integrations/mcp-apps": [],
+  });
+  const onConnected = jest.fn();
+  const onConnectFailed = jest.fn();
+  render(
+    <IntegrationConnectButton
+      integration={makeMemberIntegration({
+        auth_method: "onyx_login",
+        status: { state: "connected", reason: null },
+        access: makeAccess({ reason: "turned_off", user_enabled: false }),
+      })}
+      returnPath="/app/customize/integrations/1"
+      onConnected={onConnected}
+      onConnectFailed={onConnectFailed}
+    />
+  );
+
+  await user().click(screen.getByRole("button", { name: "Connect Linear" }));
+
+  await waitFor(() => expect(onConnectFailed).toHaveBeenCalled());
+  expect(error).toHaveBeenCalledWith(reason);
+  expect(success).not.toHaveBeenCalled();
+  expect(onConnected).not.toHaveBeenCalled();
 });
 
 test("Disconnect sends one request that turns the integration off and deletes the user's sign-in", async () => {

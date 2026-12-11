@@ -6,11 +6,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_permission
-from onyx.db.enums import IntegrationKind, Permission, PermissionAuthority
-from onyx.db.integration import (
-    get_extra_server_urls,
-    list_mcp_servers_by_integration,
-)
+from onyx.db.enums import Permission, PermissionAuthority
 from onyx.db.integration_access import (
     load_user_integration_states,
     set_integration_preferences__no_commit,
@@ -44,11 +40,15 @@ _STATE_RANK: dict[MemberIntegrationState, int] = {
 
 
 def _integrations_by_url(
-    integrations: Sequence[MemberIntegration],
+    integrations: Sequence[MemberIntegration], *, off_products: bool = False
 ) -> dict[str, list[MemberIntegration]]:
     by_url: dict[str, list[MemberIntegration]] = {}
     for integration in integrations:
-        urls = [*integration.extra_server_urls, *integration.mcp_server_urls]
+        urls = [
+            *integration.extra_server_urls,
+            *integration.mcp_server_urls,
+            *(integration.off_server_urls if off_products else ()),
+        ]
         keys = {mcp_server_match_key(url) for url in urls}
         for key in keys:
             if key is not None:
@@ -72,12 +72,17 @@ def _url_matches(
 
 
 def need_integration_ids(
-    needs: Iterable[PluginNeed], integrations: Sequence[MemberIntegration]
+    needs: Iterable[PluginNeed],
+    integrations: Sequence[MemberIntegration],
+    *,
+    off_products: bool = False,
 ) -> list[tuple[str, frozenset[int]]]:
     """Each need's server name, with the integrations whose server it is:
     none for an unsupported need. Unlike ``need_views``, every integration
-    that shares a need's URL matches, not only the one closest to usable."""
-    by_url = _integrations_by_url(integrations)
+    that shares a need's URL matches, not only the one closest to usable.
+    ``off_products``: a product that is off in an integration matches too.
+    Tools never match it, because an off product has no tools."""
+    by_url = _integrations_by_url(integrations, off_products=off_products)
     matches: list[tuple[str, frozenset[int]]] = []
     for need in needs:
         need = _checked_need(need)
@@ -223,66 +228,13 @@ def can_set_up_integrations(user: User) -> bool:
     )
 
 
-def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegration]:
-    """The member integrations, and a no-access row for each other
-    integration, with the server URL of each no-access MCP integration for
-    matching only. Never return these rows to the user."""
-    integrations = list_member_integrations(user, db_session, each_integration=True)
-    servers = list_mcp_servers_by_integration(
-        [
-            integration.id
-            for integration in integrations
-            if integration.kind is IntegrationKind.MCP
-        ],
-        db_session,
-    )
-    # A no-access row carries no linked URLs either; load them to match. Other
-    # rows that are not available load the URLs that they carry.
-    linked = get_extra_server_urls(
-        [
-            integration.id
-            for integration in integrations
-            if integration.access.state is MemberIntegrationState.NOT_AVAILABLE
-        ],
-        db_session,
-    )
-    return [
-        integration.model_copy(
-            update={
-                **(
-                    {
-                        "mcp_server_urls": [
-                            server.server_url
-                            for server in servers[integration.id]
-                            if server.enabled
-                        ],
-                        "off_server_urls": [
-                            server.server_url
-                            for server in servers[integration.id]
-                            if not server.enabled
-                        ],
-                    }
-                    if integration.id in servers
-                    else {}
-                ),
-                **(
-                    {"extra_server_urls": linked[integration.id]}
-                    if integration.id in linked
-                    else {}
-                ),
-            }
-        )
-        for integration in integrations
-    ]
-
-
 def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
     plugins = list_organization_plugin_versions(user.id, db_session)
     needs = get_versions_needs([plugin.version_id for plugin in plugins], db_session)
     if not needs:
         return []
     # Any integration of the server meets a request, also one that is Off.
-    integrations = integrations_for_needs(user, db_session)
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     servers: dict[str, RequestedServer] = {}
     for plugin in plugins:
         for view in need_views(needs.get(plugin.version_id, []), integrations):
@@ -316,12 +268,19 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
     )
 
 
+def _need_met(view: PluginNeedView) -> bool:
+    # A view of a connected integration holds the needs on its products that
+    # are off too: the plugin cannot use those.
+    return (
+        view.state is PluginNeedState.CONNECTED
+        and view.reason is not IntegrationStateReason.PRODUCT_OFF
+    )
+
+
 def need_counts(views: Sequence[PluginNeedView]) -> NeedCounts:
     supported = [view for view in views if view.supported]
     return NeedCounts(
-        available_count=sum(
-            view.state is PluginNeedState.CONNECTED for view in supported
-        ),
+        available_count=sum(_need_met(view) for view in supported),
         needed_count=len(supported),
         integration_ids=sorted(
             {view.integration_id for view in views if view.integration_id is not None}
@@ -341,7 +300,7 @@ def needs_of_versions(
     }
     if not needs:
         return {}
-    integrations = integrations_for_needs(user, db_session)
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     return {
         version_id: app_need_views(
             version_needs, integrations, can_set_up_integrations(user)
@@ -355,7 +314,7 @@ def turn_on_needed_integrations__no_commit(
 ) -> bool:
     if not needs:
         return False
-    integrations = integrations_for_needs(user, db_session)
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     connected = {
         integration.id
         for integration in integrations
@@ -385,7 +344,7 @@ def unavailable_need_names(
             view.name
             for views in needs_of_versions(user, version_ids, db_session).values()
             for view in views
-            if view.state is not PluginNeedState.CONNECTED
+            if not _need_met(view)
         }
     )
 
@@ -409,7 +368,7 @@ def with_plugin_users(
     users: dict[int, set[str]] = {}
     for plugin in plugins:
         for _server, integration_ids in need_integration_ids(
-            needs.get(plugin.version_id, []), integrations
+            needs.get(plugin.version_id, []), integrations, off_products=True
         ):
             for integration_id in integration_ids:
                 users.setdefault(integration_id, set()).add(plugin.plugin_name)

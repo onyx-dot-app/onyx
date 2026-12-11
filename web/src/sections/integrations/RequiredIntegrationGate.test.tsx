@@ -131,6 +131,28 @@ test("the app shows while no integration blocks", async () => {
   expect(screen.getByText(APP)).toBeInTheDocument();
 });
 
+test("a required Onyx login that only a new Onyx sign-in fixes does not block the app", async () => {
+  const fetchMock = mockFetch({
+    "/api/integrations": [
+      {
+        ...required,
+        auth_method: "onyx_login",
+        status: {
+          state: "needs_reconnect",
+          reason: "Sign in to Onyx again to use Reports API.",
+        },
+        access: { ...required.access, reason: "sign_in_expired" },
+      },
+    ],
+  });
+
+  render(<Gate />);
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(screen.queryByRole("main")).not.toBeInTheDocument();
+  expect(screen.getByText(APP)).toBeInTheDocument();
+});
+
 test("a member continues only after each required integration connects", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   let list = [required];

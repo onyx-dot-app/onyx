@@ -167,8 +167,18 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 | --- | --- |
 | **Connected** | Nothing to do. The agent can use the integration. |
 | **Not connected** | **Connect** turns the integration on for you in default Chat, and signs you in if it needs your own account. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
-| **Not available** | The reason, for example **Ask your admin for access.** when your admin did not give the integration to you, or **Ask your admin to set this up.** when no integration has the URL. If you can add integrations, a URL that no integration has shows **Set up** instead. It opens the **Add an Integration** page with the name and the URL filled in. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. |
+| **Not available** | The reason, for example **Ask your admin for access.** when your admin did not give the integration to you, or **Ask your admin to set this up.** when nobody set up the integration. If you can set up the integration, you see **Set up** instead. |
 | **Not available** with **Onyx cannot use this server.** | The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
+
+**Set up** opens one of these pages:
+
+- For an app from the Onyx catalog, the setup page of the app. After you click **Set up** on that page,
+  Onyx opens the **Actions** tab of the new integration, or its **Configuration** tab if the setup is not complete.
+- For an integration that needs setup, the **Configuration** tab of the integration.
+- For a URL that no integration has, the **Add an Integration** page with the name and the URL filled in.
+  After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service,
+  the page offers it instead: for the GitHub MCP server of a plugin,
+  click **Use GitHub** to link the URL to the GitHub app.
 
 A link applies to all plugins with that server URL, for all users of the integration. To remove a link,
 an admin opens the integration in **Admin Panel → Integrations** and clicks **x** next to the URL under **Linked plugin
@@ -470,15 +480,20 @@ Each card shows your state and one action:
 | --- | --- |
 | **+** | Not connected. Click **+** to connect the integration. If it needs your own account, **+** also signs you in. |
 | **Connected** and the remove icon | Connected. Click the remove icon to disconnect. |
+| **Connected** and **Used by** with plugin names | Connected, and an installed plugin needs the integration. To disconnect the integration, uninstall those plugins first. |
 | **Required** | Your admin requires the integration. You cannot disconnect it. |
 | **Not available** | Only an admin can fix this. The card says what to ask your admin. |
 
-Integrations that your admin did not give to you do not show.
+An integration that your admin gave only to groups that you are not in shows **Not available** and **Ask your admin for
+access.** Other integrations that your admin did not give to you do not show.
 
 Click an integration to open its page. The page shows your state under the name, and **Connect** or **Disconnect**.
-The **Overview** tab shows the description, the type, the sign-in, the server URL, and the plugins that use it.
-The **Actions** tab lists the actions, and shows when the integration has actions. If the actions do not load,
-the tab shows an error and **Retry**. Click **Integrations** in the path at the top to go back.
+If an installed plugin needs the connected integration,
+the page shows **Used by** and the plugin names in place of **Disconnect**. Uninstall those plugins first,
+then disconnect the integration. The **Overview** tab shows the description, the type, the sign-in, the server URL,
+and the plugins that use it. The **Actions** tab lists the actions, and shows when the integration has actions.
+If the actions do not load, the tab shows an error and **Retry**.
+Click **Integrations** in the path at the top to go back.
 
 On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account,
 so the integration can do what that account can do. **Your own account** means that you sign in with your own account,
@@ -488,6 +503,8 @@ so the integration can do only what you can do.
   For an OAuth sign-in, sign in with the service in the new tab. If your browser blocks the new tab,
   the sign-in continues in the same tab. For an API key, enter the values that the form asks for.
   If you cancel the sign-in, the integration stays not connected.
+- An integration with Onyx login shows why it is not connected in place of **Connect**.
+  Sign in to Onyx again to connect it.
 - **Disconnect** turns the integration off and removes your own sign-in. To use it again, connect it again.
   If your sign-in expires or the service revokes it, the integration shows **Not connected** with the reason.
   Click **Connect** to sign in again.

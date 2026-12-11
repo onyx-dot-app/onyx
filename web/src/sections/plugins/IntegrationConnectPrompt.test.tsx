@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import IntegrationConnectModal from "@/sections/plugins/IntegrationConnectModal";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
 import messages from "@/i18n/messages/en.json";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -163,4 +164,38 @@ test("reads the statuses again when the user opens it, not on each render", asyn
     screen.getByRole("button", { name: "2 integrations not connected" })
   );
   expect(mockRefresh).toHaveBeenCalledTimes(1);
+});
+
+test("a row that only an admin can fix says why once", () => {
+  render(
+    <IntegrationConnectModal
+      integrations={[shared]}
+      returnPath="/app"
+      onClose={() => {}}
+    />
+  );
+  expect(screen.getAllByText("Ask your admin to set this up.")).toHaveLength(1);
+});
+
+test("a row that only a new Onyx sign-in fixes gives the server's words once", () => {
+  const reason = "Sign in to Onyx again to use Wiki.";
+  render(
+    <IntegrationConnectModal
+      integrations={[
+        makeMemberIntegration({
+          name: "Wiki",
+          auth_method: "onyx_login",
+          status: { state: "needs_reconnect", reason },
+          access: makeAccess({ reason: "sign_in_expired", message: reason }),
+        }),
+      ]}
+      returnPath="/app"
+      onClose={() => {}}
+    />
+  );
+  expect(screen.getAllByText(reason)).toHaveLength(1);
+  expect(screen.queryByText("Your sign-in expired.")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Connect Wiki" })
+  ).not.toBeInTheDocument();
 });

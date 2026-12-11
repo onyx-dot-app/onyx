@@ -84,7 +84,10 @@ export default function IntegrationAccessSection({
       choice: POLICY_OF[setting.state],
     })
   );
-  const [policy, setPolicy] = useState(integration.state);
+  // Null until the user picks, so a refetch shows another admin's change.
+  const [policyDraft, setPolicyDraft] =
+    useState<IntegrationAvailability | null>(null);
+  const policy = policyDraft ?? integration.state;
   const [groupDraft, setGroupDraft] = useState<GroupSettingRow[] | null>(null);
   const [userDraft, setUserDraft] = useState<UserGrant[] | null>(null);
   const groupRows = groupDraft ?? storedGroups;
@@ -138,6 +141,7 @@ export default function IntegrationAccessSection({
         user_ids: usersChanged ? userIds : null,
       });
       toast.success(t("saved", { name: integration.name }));
+      setPolicyDraft(null);
       setGroupDraft(null);
       setUserDraft(null);
       setStagedUsers([]);
@@ -173,7 +177,7 @@ export default function IntegrationAccessSection({
                 disabled={locked}
                 options={policyOptions}
                 onValueChange={(picked) =>
-                  setPolicy(
+                  setPolicyDraft(
                     AVAILABILITIES.find((option) => option === picked) ?? policy
                   )
                 }

@@ -8,11 +8,16 @@ from onyx.db.enums import (
     IntegrationKind,
     PluginInstallationPolicy,
 )
-from onyx.integrations import plugin_needs
+from onyx.db.models import Integration, MCPServer
+from onyx.integrations import plugin_needs, service
 from onyx.integrations.connection_models import ConnectionState, IntegrationStatus
 from onyx.integrations.integration_catalog import CATALOG
-from onyx.integrations.models import IntegrationStateReason, PluginNeedState
-from onyx.integrations.plugin_needs import app_need_views, need_views
+from onyx.integrations.models import (
+    IntegrationStateReason,
+    PluginNeedState,
+    PluginNeedView,
+)
+from onyx.integrations.plugin_needs import app_need_views, need_counts, need_views
 from onyx.server.features.integrations.models import (
     IntegrationAccess,
     IntegrationShape,
@@ -175,8 +180,8 @@ def test_every_integration_that_shares_a_need_url_gets_its_server_name(
     )
     monkeypatch.setattr(
         hook_runtime,
-        "integrations_for_needs",
-        lambda user, db_session: integrations,  # noqa: ARG005
+        "list_member_integrations",
+        lambda user, db_session, each_integration: integrations,  # noqa: ARG005
     )
     hook = MagicMock(version_id=version_id)
 
@@ -243,6 +248,81 @@ def test_a_need_on_a_product_that_is_off_joins_its_integration() -> None:
         PluginNeedState.CONNECTED,
         IntegrationStateReason.PRODUCT_OFF,
     )
+
+
+def test_a_product_that_was_never_on_is_off_in_its_integration() -> None:
+    """An admin can add an app with a product unchecked: that product has no
+    server row, and a plugin that needs it still finds the integration."""
+    app = CATALOG["google_workspace"]
+    on_product, off_product = app.products[:2]
+    on_urls, off_urls = service._match_urls(
+        Integration(catalog_key=app.key),
+        [
+            MCPServer(
+                product_key=on_product.key, server_url=on_product.url, enabled=True
+            )
+        ],
+    )
+    integration = _integration(7, IntegrationKind.MCP, None).model_copy(
+        update={"mcp_server_urls": on_urls, "off_server_urls": off_urls}
+    )
+    need = PluginNeed(name=off_product.key, url=off_product.url, transport="http")
+
+    [view] = app_need_views([need], [integration], can_set_up=True)
+
+    assert (view.integration_id, view.mcp_app, view.reason) == (
+        7,
+        None,
+        IntegrationStateReason.PRODUCT_OFF,
+    )
+
+
+def _mail_and_files(off: list[str]) -> list[PluginNeedView]:
+    integration = _integration(7, IntegrationKind.MCP, None).model_copy(
+        update={
+            "mcp_server_urls": [
+                url
+                for url in [
+                    "https://mail.example.com/mcp",
+                    "https://files.example.com/mcp",
+                ]
+                if url not in off
+            ],
+            "off_server_urls": off,
+        }
+    )
+    needs = [
+        PluginNeed(name="mail", url="https://mail.example.com/mcp", transport="http"),
+        PluginNeed(name="files", url="https://files.example.com/mcp", transport="http"),
+    ]
+    return app_need_views(needs, [integration], can_set_up=False)
+
+
+def test_a_need_on_a_product_that_is_off_is_not_met() -> None:
+    off = _mail_and_files(["https://files.example.com/mcp"])
+    on = _mail_and_files([])
+
+    assert (need_counts(off).available_count, need_counts(off).needed_count) == (
+        0,
+        1,
+    )
+    assert (need_counts(on).available_count, need_counts(on).needed_count) == (1, 1)
+
+
+def test_the_chat_names_an_integration_whose_needed_product_is_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    views = {
+        uuid4(): _mail_and_files(["https://files.example.com/mcp"]),
+        uuid4(): _mail_and_files([]),
+    }
+    monkeypatch.setattr(
+        plugin_needs, "needs_of_versions", lambda *_args, **_kwargs: views
+    )
+
+    names = plugin_needs.unavailable_need_names(MagicMock(), views, MagicMock())
+
+    assert names == ["integration-7"]
 
 
 def test_the_servers_of_an_app_that_no_one_added_are_one_view() -> None:
@@ -322,3 +402,37 @@ def test_an_integration_lists_the_installed_plugins_that_need_it(
 
     # An uninstalled plugin does not hold the integration.
     assert [view.used_by_plugins for view in views] == [["tracker"], []]
+
+
+def test_a_plugin_that_needs_only_an_off_product_uses_the_integration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    integration = _integration(
+        7, IntegrationKind.MCP, "https://mail.example.com/mcp"
+    ).model_copy(update={"off_server_urls": ["https://files.example.com/mcp"]})
+    version = uuid4()
+    need = PluginNeed(
+        name="files", url="https://files.example.com/mcp", transport="http"
+    )
+    monkeypatch.setattr(
+        plugin_needs,
+        "load_user_plugin_states",
+        lambda *_args, **_kwargs: [
+            MagicMock(enabled=True, version_id=version, plugin_name="drive")
+        ],
+    )
+    monkeypatch.setattr(
+        plugin_needs,
+        "get_versions_needs",
+        lambda *_args, **_kwargs: {version: [need]},
+    )
+
+    [view] = plugin_needs.with_plugin_users(
+        MagicMock(id=uuid4()), [integration], MagicMock()
+    )
+
+    assert view.used_by_plugins == ["drive"]
+    # The hooks match tools: an off product has none.
+    assert plugin_needs.need_integration_ids([need], [integration]) == [
+        ("files", frozenset())
+    ]

@@ -170,8 +170,9 @@ Group or user restriction needs EE.
   Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
   page); Required is only the header badge. A needed integration that is
-  not added links an organization-wide manager to `/admin/integrations/new`
-  with the owner set to the organization and `return_to` the plugin page.
+  not added links a user who can set it up to the app's setup page
+  (`/admin/integrations/new?app=<key>`) for an app of the catalog, else to
+  `/admin/integrations/new` with the name, URL and `return_to` the plugin page.
   Admin Panel → Plugins (`/admin/plugins`, full admin panel access) renders the
   same page (`CustomizePluginsPage`): the Customize header
   (`sections/customize/CustomizeLayout.tsx`) with Add and Manage marketplaces,
@@ -228,7 +229,7 @@ Group or user restriction needs EE.
   same words on every surface; a code the client does not know shows the
   service's `message`. Connect (`sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`)
   is the user's own sign-in when the integration needs one
-  (`lib/integrations/connect.ts:needsUserSignIn`: OAuth in a tab opened
+  (`lib/integrations/connect.ts:connectStep` is "sign_in": OAuth in a tab opened
   inside the click, or the API key form); the server turns the integration
   on when the sign-in completes. For a shared or no sign-in it is
   `PUT /integrations/{id}/enabled`, which refuses an individual sign-in.
@@ -256,15 +257,16 @@ Group or user restriction needs EE.
   icon), also on the admin list and detail page.
   `GET /integrations` returns the integrations the user can use, then each
   one an admin made available only to groups the user is not in. Those come
-  as `not_available` rows with no configuration, connection or owner
-  (`integrations/service.py:_no_access_views`); the member page does not
-  show them. An Off integration that is not given to the user stays hidden.
+  as `not_available` rows with no configuration or connection, and of the
+  owner only `created_by_you` (`integrations/service.py:_no_access_views`); the member page shows them
+  as Not available cards with "Ask your admin for access." and no control.
+  An Off integration that is not given to the user stays hidden.
   Members share nothing. A row opens
   `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
   as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the name,
-  the Required badge and the status line (`IntegrationPanelStatus`), then one
-  control (`IntegrationActions`: Install, Sign in for a Required one, or
-  Uninstall). Actions
+  the Required badge and the status line (`IntegrationStatus`), then one
+  control (`IntegrationActions`: `IntegrationConnectButton` with Connect,
+  Disconnect, or "Used by {plugins}" while an installed plugin needs it). Actions
   (`sections/plugins/AlwaysAllowList.tsx`:
   read then write actions in cards, each with the admin's Allow, Auto, Ask or
   Blocked, as an Allow/Auto/Ask/Blocked icon toggle
@@ -336,8 +338,8 @@ schema) stops detection with an error. An import
 `VALIDATION_ERROR` (a spec that Onyx cannot add) stops there and shows under
 the URL. Step 2 lists the endpoints that the import skipped, and asks for the
 base URL when the spec has no single http(s) server URL. With an upload, the entered
-URL is the base URL, prefilled for the admin to check. A catalog card fills a preset. Step 2 shows the sign-in mode; the method, OAuth
-client, header template, transport and owner are under Advanced. The Actions tab
+URL is the base URL, prefilled for the admin to check. Step 2 shows the sign-in mode; the method, OAuth
+client, header template and transport are under Advanced. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
 `allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
@@ -369,7 +371,10 @@ as every surface: `lib/plugins/needs.ts:liveNeedAccess` reads the state of the
 matched integration from `GET /integrations`, so a row follows a connect at
 once. The server sends each view's member state, reason and `can_set_up`; a
 need on a product that is off in its integration is the reason product_off on
-that integration's row. Each row has the one member control, or for a server
+that integration's row. Such a need is unmet: `plugin_needs._need_met` drives
+`available_count` and `unavailable_need_names`; "used by" counts off products
+(`with_plugin_users` calls `need_integration_ids(off_products=True)`), but hook
+matching does not. Each row has the one member control, or for a server
 that no app serves, Set up (the prefilled add form) or the reason line. The add form
 opened from a need (`start.kind: "prefill"`) shows
 `sections/integrations/UseExistingSuggestion.tsx` when an integration the user
@@ -535,13 +540,14 @@ only the configuration of a chat that does not exist yet.
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
    Only the admin access write (`PUT /admin/integrations/{id}/availability`,
-   from the State select and Share) turns an integration on or off. A query flag alone
+   from the State select and the Overview tab's access section) turns an
+   integration on or off. A query flag alone
    must never enable tools for the whole workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
    `reauth_required`, and null only without a user. Whether Connect shows
    comes from the member state (`access.state`); whether it signs in comes
-   from `web/src/lib/integrations/connect.ts:needsUserSignIn`.
+   from `web/src/lib/integrations/connect.ts:connectStep`.
    An integration with one organization account has no member flow.
 9. `member-directory-no-admin-endpoints` **The member directory must not call
    admin endpoints.** A scoped manager or a member cannot read them. The only
@@ -600,7 +606,7 @@ only the configuration of a chat that does not exist yet.
   `INTEGRATION_SHAPE_ICONS` in `web/src/sections/integrations/integrationLabels.ts`.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
-  `needsUserSignIn` in `web/src/lib/integrations/connect.ts`, and a branch in
+  `connectStep` in `web/src/lib/integrations/connect.ts`, and a branch in
   `web/src/sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a

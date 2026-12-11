@@ -16,6 +16,7 @@ import { loginPath } from "@/lib/auth/paths";
 import { Logo } from "@/lib/app/components/Logo";
 import { LOGOUT_DISABLED } from "@/lib/constants";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { connectStep } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { isOAuthCallbackPath } from "@/lib/oauth/desktopCallback";
@@ -71,9 +72,11 @@ function GateForUser({ onShowing }: GateForUserProps) {
         ? []
         : data
             .filter(
+              // Connect cannot fix every row, so only those block.
               (integration) =>
                 integration.access.required &&
-                integration.access.state === "not_connected"
+                integration.access.state === "not_connected" &&
+                connectStep(integration) !== null
             )
             .map((integration) => integration.id),
     [data]
@@ -254,7 +257,7 @@ function GateRow({ integration, returnPath }: GateRowProps) {
   const connected = integration.access.state === "connected";
   const note = connected
     ? stateCopy.memberLabel("connected")
-    : stateCopy.memberReason(integration.access);
+    : stateCopy.integrationReason(integration);
   return (
     <Section
       role="group"
@@ -291,6 +294,7 @@ function GateRow({ integration, returnPath }: GateRowProps) {
           <IntegrationConnectButton
             integration={integration}
             returnPath={returnPath}
+            hideReason
           />
         </Section>
       )}

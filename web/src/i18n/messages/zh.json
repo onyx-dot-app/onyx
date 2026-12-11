@@ -16985,7 +16985,7 @@
     },
     "turnOn": {
       "title": "为 {name} 连接应用",
-      "note": "{name} 没有它们也能工作。连接会使用你自己的账户。",
+      "note": "{name} 没有它们也能工作。连接后，{name} 就能使用它们的工具。",
       "done": "完成"
     },
     "marketplaces": {

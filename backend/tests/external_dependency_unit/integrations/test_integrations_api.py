@@ -74,13 +74,19 @@ from onyx.integrations.connections import (
     credential_fields_json,
     integration_status,
 )
+from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
     IntegrationActionSpec,
     McpServerActions,
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
-from onyx.integrations.service import check_chat_can_use, load_unloaded_mcp_actions
+from onyx.integrations.plugin_needs import app_need_views, need_counts
+from onyx.integrations.service import (
+    check_chat_can_use,
+    list_member_integrations,
+    load_unloaded_mcp_actions,
+)
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     ActionGrantsUpdate,
@@ -96,6 +102,7 @@ from onyx.server.features.integrations.models import (
     IntegrationStateReason,
     IntegrationUpdate,
     McpServerConfigInput,
+    MemberIntegrationState,
     OAuthClientInput,
     OpenApiConfigInput,
     PresetConfigInput,
@@ -111,6 +118,7 @@ from onyx.server.features.tool.models import (
     Header,
     ToolUserPreferences,
 )
+from onyx.skills.models import PluginNeed
 from onyx.utils.encryption import mask_string
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
@@ -1953,6 +1961,59 @@ def test_the_member_list_marks_the_integrations_that_the_user_added(
 
     assert by_admin[integration_id].created_by_you
     assert not by_member[integration_id].created_by_you
+
+
+def test_a_no_access_row_marks_the_integration_that_the_user_added(
+    db_session: Session, member: User, created: Created
+) -> None:
+    integration, _ = make_mcp_integration(db_session)
+    created.add(integration.id)
+    integration.owner_user_id = member.id
+    integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
+    db_session.commit()
+
+    [row] = [
+        row
+        for row in service.list_member_integrations(
+            member, db_session, each_integration=True
+        )
+        if row.id == integration.id
+    ]
+
+    assert row.access.state is MemberIntegrationState.NOT_AVAILABLE
+    assert row.created_by_you
+
+
+def test_a_product_that_was_never_on_meets_no_need_but_names_its_app(
+    db_session: Session, member: User, created: Created
+) -> None:
+    """A plugin that needs a product that the admin left unchecked sees the
+    app's integration with the product off, and not a second app to add."""
+    app = CATALOG["google_workspace"]
+    on_product, off_product = app.products[:2]
+    integration, server = make_mcp_integration(db_session, server_url=on_product.url)
+    created.add(integration.id)
+    integration.catalog_key = app.key
+    server.product_key = on_product.key
+    db_session.commit()
+    need = PluginNeed(name=off_product.key, url=off_product.url, transport="http")
+
+    for can_see in (False, True):
+        if can_see:
+            give_access(db_session, [integration], turned_on_for=[member.id])
+            db_session.commit()
+        [view] = app_need_views(
+            [need],
+            list_member_integrations(member, db_session, each_integration=True),
+            can_set_up=True,
+        )
+
+        assert (view.integration_id, view.mcp_app, view.reason) == (
+            integration.id,
+            None,
+            IntegrationStateReason.PRODUCT_OFF,
+        )
+        assert need_counts([view]).available_count == 0
 
 
 def test_member_cannot_reach_a_private_integration(

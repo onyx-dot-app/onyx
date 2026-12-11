@@ -12,6 +12,7 @@ import {
   type MockMcpVendor,
 } from "@tests/e2e/utils/mcpServer";
 import { pluginZip, uploadPlugin } from "@tests/e2e/utils/plugins";
+import { expectScreenshot } from "@tests/e2e/utils/visualRegression";
 import { deleteSkill, uniqueSkillName } from "@tests/e2e/utils/skills";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
@@ -23,15 +24,6 @@ import type { McpApp } from "@/lib/integrations/types";
 const APP = "Google Workspace";
 // An app that needs an OAuth client that no admin enters here.
 const NOT_SET_UP = "Slack";
-const SCREENSHOTS = "output/mcp-apps";
-
-async function screenshot(page: Page, name: string): Promise<void> {
-  await page.screenshot({
-    path: `${SCREENSHOTS}/${name}.png`,
-    fullPage: true,
-    animations: "disabled",
-  });
-}
 
 async function withAdmin<T>(
   browser: Browser,
@@ -82,19 +74,25 @@ test.describe("MCP apps @exclusive", () => {
   });
 
   test.afterAll(async ({ browser }) => {
-    await withAdmin(browser, async (client, request) => {
-      if (appId !== null) await client.deleteIntegration(appId);
-      for (const id of pluginIds) await deleteSkill(request, id);
-    });
-    await vendor?.stop();
+    try {
+      await withAdmin(browser, async (client, request) => {
+        if (appId !== null) await client.deleteIntegration(appId);
+        for (const id of pluginIds) await deleteSkill(request, id);
+      });
+    } finally {
+      await vendor?.stop();
+    }
   });
 
   test("an admin sets up an app from its Needs setup row", async ({ page }) => {
     await page.context().clearCookies();
-    await loginAs(page, "admin");
+    await loginAs(page, "admin2");
     const integrations = new AdminIntegrationsPage(page);
     await integrations.goto();
-    await screenshot(page, "admin-integrations");
+    await expectScreenshot(page, {
+      name: "mcp-apps-admin-integrations",
+      fullPage: true,
+    });
     await integrations.expectNeedsSetup(
       APP,
       "Gmail, Drive, Docs, Sheets, Slides, Calendar, Tasks and Chat."
@@ -106,7 +104,10 @@ test.describe("MCP apps @exclusive", () => {
     // Each product is on by default.
     await expect(setup.product("Gmail")).toBeChecked();
     await expect(setup.product("Calendar")).toBeChecked();
-    await screenshot(page, "admin-setup-page");
+    await expectScreenshot(page, {
+      name: "mcp-apps-admin-setup-page",
+      fullPage: true,
+    });
 
     for (const product of [
       "Docs",
@@ -126,10 +127,16 @@ test.describe("MCP apps @exclusive", () => {
     await integrations.goto();
     await integrations.expectIntegrationVisible(APP);
     await expect(integrations.accessSetting(APP)).toHaveText("Available");
-    await screenshot(page, "admin-state-available");
+    await expectScreenshot(page, {
+      name: "mcp-apps-admin-state-available",
+      fullPage: true,
+    });
     for (const access of ["Required", "Off"] as const) {
       await integrations.setAccess(APP, access);
-      await screenshot(page, `admin-state-${access.toLowerCase()}`);
+      await expectScreenshot(page, {
+        name: `mcp-apps-admin-state-${access.toLowerCase()}`,
+        fullPage: true,
+      });
     }
     await integrations.setAccess(APP, "Available");
   });
@@ -165,7 +172,10 @@ test.describe("MCP apps @exclusive", () => {
         name,
         "Connect the organization account."
       );
-      await screenshot(page, "admin-state-needs-setup");
+      await expectScreenshot(page, {
+        name: "mcp-apps-admin-state-needs-setup",
+        fullPage: true,
+      });
     } finally {
       await withAdmin(browser, (client) =>
         client.deleteIntegration(created.id)
@@ -181,7 +191,10 @@ test.describe("MCP apps @exclusive", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.expectIntegrationState(NOT_SET_UP, "set_up");
-    await screenshot(page, "manager-set-up-on-customize");
+    await expectScreenshot(page, {
+      name: "mcp-apps-manager-set-up-on-customize",
+      fullPage: true,
+    });
   });
 
   test("a member sees Not available, Not connected and Connected", async ({
@@ -192,18 +205,23 @@ test.describe("MCP apps @exclusive", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
 
-    await customize.expectIntegrationState(NOT_SET_UP, "not_available");
-    await expect(
-      customize
-        .integrationRow(NOT_SET_UP)
-        .getByText("Ask your admin to set this up.", { exact: true })
-    ).toBeVisible();
+    await customize.expectIntegrationState(
+      NOT_SET_UP,
+      "not_available",
+      "Ask your admin to set this up."
+    );
     await customize.expectIntegrationState(APP, "not_connected");
-    await screenshot(page, "member-not-available-and-not-connected");
+    await expectScreenshot(page, {
+      name: "mcp-apps-member-not-available-and-not-connected",
+      fullPage: true,
+    });
 
     await finishSignIn(await customize.startOAuthConnect(APP));
     await customize.expectIntegrationState(APP, "connected");
-    await screenshot(page, "member-connected");
+    await expectScreenshot(page, {
+      name: "mcp-apps-member-connected",
+      fullPage: true,
+    });
 
     await customize.disconnectIntegration(APP);
     await customize.expectIntegrationState(APP, "not_connected");
@@ -239,11 +257,17 @@ test.describe("MCP apps @exclusive", () => {
     // Two servers of one app are one row with one Connect.
     await expect(modal.rows()).toHaveCount(1);
     await modal.expectApp(APP, "Not connected");
-    await screenshot(page, "plugin-install-not-connected");
+    await expectScreenshot(page, {
+      name: "mcp-apps-plugin-install-not-connected",
+      fullPage: true,
+    });
 
     await finishSignIn(await modal.startConnect(APP));
     await modal.expectApp(APP, "Connected");
-    await screenshot(page, "plugin-install-connected");
+    await expectScreenshot(page, {
+      name: "mcp-apps-plugin-install-connected",
+      fullPage: true,
+    });
     await modal.close();
   });
 
@@ -279,7 +303,10 @@ test.describe("MCP apps @exclusive", () => {
         "A product that this plugin uses is off."
       );
       await expect(plugins.needRow(APP)).toHaveCount(1);
-      await screenshot(page, "plugin-needs-product-off");
+      await expectScreenshot(page, {
+        name: "mcp-apps-plugin-needs-product-off",
+        fullPage: true,
+      });
     } finally {
       await setProduct(true);
     }

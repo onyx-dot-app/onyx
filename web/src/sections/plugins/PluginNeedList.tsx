@@ -10,7 +10,8 @@ import { locationKey } from "@/lib/routes";
 import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { liveNeedAccess, needTransport } from "@/lib/plugins/needs";
+import { integrationDetailHref } from "@/lib/integrations/utils";
+import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeed } from "@/lib/plugins/types";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { AdminNameCell } from "@/sections/customize/AdminTable";
@@ -59,13 +60,21 @@ function NeedControl({
       returnPath={returnPath}
       onConnected={onChanged}
     />
-  ) : need.can_set_up && need.url ? (
+  ) : need.can_set_up && (need.integration_id !== null || need.url) ? (
     <Button
       size="md"
       prominence="secondary"
       icon={SvgSettings}
       aria-label={setUpCopy("setUpLabel", { name: need.name })}
       onClick={() => {
+        // The member list can be pending or leave out an integration that
+        // the user manages: Set up opens that integration.
+        if (need.integration_id !== null) {
+          navigation.go(
+            integrationDetailHref(need.integration_id, "configuration")
+          );
+          return;
+        }
         const returnTo = `${pathname}?tab=integrations`;
         navigation.go(
           newIntegrationHref({
@@ -195,7 +204,7 @@ export default function PluginNeedList({
       pageSize={false}
       items={rows}
       columns={columns}
-      getRowId={(row) => row.need.name}
+      getRowId={(row) => needKey(row.need)}
     />
   );
 }

@@ -18,8 +18,25 @@ export function liveNeedAccess(
     : integration.access;
 }
 
+/** The identity of a need view. Names of integrations are not unique. */
+export function needKey(
+  need: Pick<PluginNeed, "integration_id" | "mcp_app" | "url" | "name">
+): string {
+  if (need.integration_id !== null) return `integration:${need.integration_id}`;
+  if (need.mcp_app !== null) return `app:${need.mcp_app}`;
+  return need.url !== null ? `url:${need.url}` : `name:${need.name}`;
+}
+
+/** The member still has to act on the need or the integration: it is not
+ * connected, or a product that it uses is off in its integration. */
+export function needUnmet(
+  need: Pick<IntegrationAccess, "state" | "reason">
+): boolean {
+  return need.state !== "connected" || need.reason === "product_off";
+}
+
 export function needsAttention(needs: readonly PluginNeed[]): boolean {
-  return needs.some((need) => need.supported && need.state !== "connected");
+  return needs.some((need) => need.supported && needUnmet(need));
 }
 
 export function needTransport(

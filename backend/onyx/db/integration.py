@@ -339,22 +339,6 @@ def list_external_apps_by_integration(
     )
 
 
-def get_extra_server_urls(
-    integration_ids: Collection[int], db_session: Session
-) -> dict[int, list[str]]:
-    if not integration_ids:
-        return {}
-    return {
-        integration_id: list(urls)
-        for integration_id, urls in db_session.execute(
-            select(Integration.id, Integration.extra_server_urls).where(
-                Integration.id.in_(integration_ids),
-                func.cardinality(Integration.extra_server_urls) > 0,
-            )
-        ).tuples()
-    }
-
-
 def list_mcp_servers_by_integration(
     integration_ids: Collection[int], db_session: Session
 ) -> dict[int, list[MCPServer]]:

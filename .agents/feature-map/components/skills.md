@@ -1132,16 +1132,18 @@ the app from the same rule
     UI. `need_views` checks a saved URL again, so a version saved before a
     rule existed does not show it.
     `integrations/plugin_needs.py:need_views` matches it at read time against
-    the integrations of `integrations_for_needs`, which has a no-access row
-    for each integration that the user cannot use, so such a need is
+    the integrations of `list_member_integrations(..., each_integration=True)`,
+    which has a no-access row for each integration that the user cannot use, so such a need is
     `not_available`, and only a server with no integration is `not_added`. The match key
     (`utils/url.py:mcp_server_match_key`) drops the fragment and the `client`
     query parameter and keeps the other parameters, sorted, and
     an integration matches on its MCP `server_url` or on any URL a manager
-    linked (`integration.extra_server_urls`, any kind). `integrations_for_needs` adds the
-    server URL and linked URLs of each no-access integration for the match only, so a
+    linked (`integration.extra_server_urls`, any kind).
+    `integrations/service.py:_no_access_views` fills the server URLs and linked URLs
+    of each no-access integration for the match only (`_match_urls`), so a
     group-limited integration is `no_access`; the member list never shows that
-    URL. A need takes the member state of its match; with several
+    URL. `_match_urls` puts a product of the integration's catalog app that has
+    no server row in `off_server_urls` at its catalog URL, so it counts as off. A need takes the member state of its match; with several
     matches, the one closest to usable (on, turn on, sign in, turned off,
     no access; `integrations/plugin_needs.py:_STATE_RANK`); among matches
     with the same state, one with a connected sign-in wins over one that is

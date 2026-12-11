@@ -38,6 +38,27 @@ jest.mock("@/providers/UserProvider", () => ({
 
 afterEach(() => jest.restoreAllMocks());
 
+function integrationNeed(
+  name: string,
+  integrationId: number,
+  state: PluginNeed["state"],
+  reason: PluginNeed["reason"] = null
+): PluginNeed {
+  return {
+    kind: "mcp",
+    name,
+    url: `https://example.com/${integrationId}`,
+    transport: "http",
+    url_problem: null,
+    supported: true,
+    state,
+    reason,
+    integration_id: integrationId,
+    mcp_app: null,
+    can_set_up: false,
+  };
+}
+
 test("a plugin that is one skill opens the skill page", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   mockFetch({
@@ -151,7 +172,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not co
     )
   ).toBeInTheDocument();
   expect(dialog).toHaveAccessibleDescription(
-    "review-kit works without them. Connecting uses your own account."
+    "review-kit works without them. Connect them so that review-kit can use their tools."
   );
   const linear = within(dialog).getByRole("row", { name: /^linear / });
   expect(within(linear).getByText("Not available")).toBeInTheDocument();
@@ -287,6 +308,79 @@ test("the turn-on dialog lists only the integrations that are not connected", as
   expect(
     within(dialog).queryByRole("row", { name: /^search / })
   ).not.toBeInTheDocument();
+});
+
+test("the turn-on dialog matches needs by integration, not by name, and keeps a product that is off", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    enabled: false,
+    kind: "plugin",
+    plugin: {
+      manifest: null,
+      skills: [
+        { path: "skills/review", name: "review", description: "Review." },
+      ],
+      needs: [
+        integrationNeed("Tracker", 1, "connected"),
+        integrationNeed("Tracker", 2, "not_connected", "never_connected"),
+        integrationNeed("Drive", 3, "connected", "product_off"),
+      ],
+      hooks: [],
+    },
+  });
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    "/api/integrations": [],
+    [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: { ...plugin, enabled: true },
+  });
+  const user = setupUser();
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  await user.click(await screen.findByRole("button", { name: "Install" }));
+
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    await within(dialog).findByRole("row", { name: /^Drive / })
+  ).toBeInTheDocument();
+  const trackers = within(dialog).getAllByRole("row", { name: /^Tracker / });
+  expect(trackers).toHaveLength(1);
+  expect(trackers[0]).toHaveTextContent("Not connected");
+});
+
+test("the turn-on dialog opens when the only need left is a product that is off", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    enabled: false,
+    kind: "plugin",
+    plugin: {
+      manifest: null,
+      skills: [
+        { path: "skills/review", name: "review", description: "Review." },
+      ],
+      needs: [integrationNeed("Drive", 3, "connected", "product_off")],
+      hooks: [],
+    },
+  });
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    "/api/integrations": [],
+    [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: { ...plugin, enabled: true },
+  });
+  const user = setupUser();
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  await user.click(await screen.findByRole("button", { name: "Install" }));
+
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    await within(dialog).findByRole("row", { name: /^Drive / })
+  ).toBeInTheDocument();
 });
 
 test("the owner shares, uploads a new version and deletes the plugin from its page", async () => {

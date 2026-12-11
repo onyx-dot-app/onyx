@@ -247,6 +247,31 @@ test("a group manager sets up a missing server on the admin page too", async () 
   );
 });
 
+test("Set up of a need on an integration that the member list leaves out opens that integration", async () => {
+  authority.isGlobalHolder = true;
+  mockFetch({ "/api/integrations": [] });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("linear", {
+          integration_id: 4,
+          state: "not_connected",
+          reason: "never_connected",
+          can_set_up: true,
+        }),
+      ]}
+    />
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Set up linear" })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/4")
+  );
+});
+
 test("a user who can set it up sets up a missing app of the catalog", async () => {
   authority.isGlobalHolder = true;
   mockFetch({ "/api/integrations": [] });

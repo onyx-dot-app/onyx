@@ -154,7 +154,8 @@ export class CustomizePage {
    * same words as every surface: Connected has Disconnect; Required has the
    * badge and its state and no Disconnect; Not connected has Connect; Not
    * available has its reason and no action, or Set up for a user who can
-   * set it up; an integration the user cannot see is absent. */
+   * set it up; an integration the user cannot see is absent. `reason` is
+   * the card's line of a Not available card. */
   async expectIntegrationState(
     name: string,
     state:
@@ -163,7 +164,8 @@ export class CustomizePage {
       | "not_connected"
       | "not_available"
       | "set_up"
-      | "absent"
+      | "absent",
+    reason?: string
   ): Promise<void> {
     const row = this.integrationRow(name);
     if (state === "absent") {
@@ -202,6 +204,8 @@ export class CustomizePage {
       await expect(
         row.getByRole("button", { name: `Set up ${name}`, exact: true })
       ).toHaveCount(0);
+      if (reason !== undefined)
+        await expect(row.getByText(reason, { exact: true })).toBeVisible();
       return;
     }
     if (state === "connected") {

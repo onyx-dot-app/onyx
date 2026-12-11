@@ -76,10 +76,10 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
     app_need_views,
     can_set_up_integrations,
-    integrations_for_needs,
     needs_of_versions,
     turn_on_needed_integrations__no_commit,
 )
+from onyx.integrations.service import list_member_integrations
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.skill.models import (
     GitHubImportedSkill,
@@ -723,7 +723,7 @@ def inspect_plugin_upload(
         ],
         needs=app_need_views(
             plugin_bundle.needs,
-            integrations_for_needs(user, db_session),
+            list_member_integrations(user, db_session, each_integration=True),
             can_set_up_integrations(user),
         ),
         hooks=plugin_bundle.hooks,

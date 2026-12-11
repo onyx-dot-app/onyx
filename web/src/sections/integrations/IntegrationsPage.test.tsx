@@ -7,6 +7,7 @@ import {
 } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import IntegrationsPage from "@/sections/integrations/IntegrationsPage";
+import McpAppSetupPage from "@/sections/integrations/McpAppSetupPage";
 import messages from "@/i18n/messages/en.json";
 import {
   makeDetail,
@@ -26,13 +27,16 @@ let mockGlobalHolder = true;
 let mockScopedManager = false;
 let mockPlayground = false;
 const mockProbe = jest.fn();
+// Next's usePathname follows a navigation later, in a transition. Null: it
+// follows at once.
+let mockPathname: string | null = null;
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  usePathname: () => window.location.pathname,
+  usePathname: () => mockPathname ?? window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 jest.mock("@/lib/permissions/hooks", () => ({
@@ -86,6 +90,7 @@ beforeEach(() => {
   mockPush.mockClear();
   mockReplace.mockClear();
   mockProbe.mockReset();
+  mockPathname = null;
   mockGlobalHolder = true;
   mockScopedManager = false;
   mockPlayground = false;
@@ -231,6 +236,75 @@ test("a scoped manager sets up an app with no access for everyone, and the serve
     expect(
       requestBody(fetchMock, "POST", "/api/admin/integrations")
     ).not.toHaveProperty("state")
+  );
+});
+
+test("the setup link of an app that is set up opens its integration", async () => {
+  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
+  mockList({
+    "/api/admin/integrations/mcp-apps": [
+      { ...NOTION_APP, can_set_up: false, integration_id: 7 },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/7")
+  );
+  expect(
+    screen.queryByRole("button", { name: new RegExp(`^${appCopy.submit}$`) })
+  ).not.toBeInTheDocument();
+});
+
+test("an app that the user cannot set up says why and has no setup form", async () => {
+  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
+  mockList({
+    "/api/admin/integrations/mcp-apps": [
+      {
+        ...NOTION_APP,
+        can_set_up: false,
+        access: { state: "not_available", reason: "no_access" },
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText("Ask your admin for access.")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: new RegExp(`^${appCopy.submit}$`) })
+  ).not.toBeInTheDocument();
+  expect(window.location.pathname).toBe("/admin/integrations/new");
+});
+
+test("a setup opens the new integration on the tab that it needs", async () => {
+  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
+  let created = false;
+  mockList({
+    "/api/admin/integrations/mcp-apps": () => [
+      {
+        ...NOTION_APP,
+        can_set_up: !created,
+        integration_id: created ? 9 : null,
+      },
+    ],
+    "POST /api/admin/integrations": () => {
+      created = true;
+      return makeDetail({ id: 9, setup_reason: null });
+    },
+  });
+  // The page stays while the router renders the next one, and the pathname
+  // has not followed the navigation when the refreshed app arrives.
+  mockPathname = "/admin/integrations/new";
+  render(<McpAppSetupPage appKey="notion" />);
+  const submit = await screen.findByRole("button", {
+    name: new RegExp(`^${appCopy.submit}$`),
+  });
+
+  await setupUser().click(submit);
+
+  await waitFor(() => expect(submit).not.toBeInTheDocument());
+  expect(`${window.location.pathname}${window.location.search}`).toBe(
+    "/admin/integrations/9?tab=actions"
   );
 });
 

@@ -124,7 +124,7 @@ interface IntegrationStatusProps {
 export function IntegrationStatus({ integration }: IntegrationStatusProps) {
   const stateCopy = useIntegrationStateCopy();
   const { access } = integration;
-  const reason = stateCopy.memberReason(access);
+  const reason = stateCopy.integrationReason(integration);
   const serviceMessage = stateCopy.serviceMessage(access);
   return (
     <Section gap={0.5} alignItems="start" height="auto">

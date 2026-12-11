@@ -56,24 +56,34 @@ Admins set an approval policy for each action. See [Set action policies](#set-ac
 ## Add a built-in App
 
 <Steps>
+  <Step title="Open the setup page of the App">
+    Go to **Admin Panel → Integrations**.
+    Each App that nobody set up has a row with **Needs setup** in the **State** column.
+    Click **Needs setup** to open the setup page of the App.
+    You can also click **Set up** on the card of the App under **From Onyx** in **Customize → Integrations**.
+  </Step>
+
   <Step title="Create an OAuth application with the provider">
-    On self-hosted Onyx, create an OAuth application in the provider. Use this redirect URI, with your Onyx domain:
+    If the setup page shows **Create the OAuth App**, create an OAuth application in the provider.
+    Follow the steps in that section. Click **Open** next to a step to open that page of the provider.
+    Copy the **Redirect URI** from the setup page into the OAuth application. It has this form:
 
     ```text
-    https://<your-onyx-domain>/craft/v1/apps/oauth/callback
+    https://<your-onyx-domain>/mcp/oauth/callback
     ```
 
     The scheme, host, and path must match exactly. Onyx builds the URI from `WEB_DOMAIN`.
-    See [Provider setup](#provider-setup) for each provider.
+    Then enter the **Client ID** and the **Client Secret** of the OAuth application.
+    Onyx does not ask for a user's access token. Each user signs in later. See [Provider setup](#provider-setup)
+    for each provider.
   </Step>
 
-  <Step title="Add the App">
-    Go to **Admin Panel → Integrations**, click **Add**, select **From catalog**, then select the App.
-    You can also open **Customize → Integrations** and click the App under **Onyx**.
-    Follow the steps in the **Set Up** panel next to the fields, and enter the account settings,
-    such as the client ID and client secret. Onyx does not ask for a user's access token. Each user signs in later.
-    Under **Advanced → Owner**, select **For the organization** to make the App available to the organization.
-    The default is **For me**, which makes a private App that only you can use until you share it. Click **Add**.
+  <Step title="Set the access and set up the App">
+    For an App with more than one product, select the products under **Products**. Under **Access**,
+    select who can connect the App: **Off**, **Available**, or **Required**. The default is **Available**.
+    Only a user with the organization-wide **Manage Actions** permission sees **Access**. Click **Set up**.
+    Onyx opens the **Actions** tab of the App. If the setup is not complete,
+    Onyx opens the **Configuration** tab instead.
   </Step>
 
   <Step title="Review action policies">
@@ -90,10 +100,11 @@ Admins set an approval policy for each action. See [Set action policies](#set-ac
 To replace the account settings or the OAuth client later,
 enter new values under **Account settings** on the **Configuration** tab, then click **Save**.
 
-On Onyx Cloud, Onyx manages the OAuth applications for built-in Apps. You do not enter client credentials,
-and you cannot add or delete these Apps or change their sign-in.
+On Onyx Cloud, Onyx has its own OAuth application for some Apps, so the setup page does not ask for a client.
+To use the OAuth application of your organization,
+turn on **Use Your Own OAuth App** under **Advanced** on the setup page.
 
-You can add one instance of each built-in provider.
+You can set up each App one time.
 
 ### Provider setup
 

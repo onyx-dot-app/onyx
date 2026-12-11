@@ -182,7 +182,13 @@ test("Connect turns on an integration that needs no sign-in", async () => {
       status: connected,
       access: makeAccess({ user_choice: null, user_enabled: false }),
     }),
-    { "PUT /api/integrations/1/enabled": makeMemberIntegration() }
+    {
+      "PUT /api/integrations/1/enabled": makeMemberIntegration({
+        auth_mode: "shared",
+        status: connected,
+        access: makeAccess({ state: "connected", reason: null }),
+      }),
+    }
   );
   const success = jest.spyOn(toast, "success");
   await user().click(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   BasicModalFooter,
@@ -23,7 +23,7 @@ import {
   toast,
 } from "@opal/layouts";
 import { SvgExternalLink } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
+import { useNavigation, usePathname } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
   useMcpApps,
@@ -53,29 +53,50 @@ interface McpAppSetupPageProps {
 /** The admin setup page of an app of the catalog. */
 export default function McpAppSetupPage({ appKey }: McpAppSetupPageProps) {
   const t = useTranslations("admin.integrations.mcpApps");
+  const stateCopy = useIntegrationStateCopy();
+  const navigation = useNavigation();
+  const pathname = usePathname();
   const listCrumb = useListCrumb("integrations");
   const { data, error, isLoading } = useMcpApps("admin");
   const app = data?.find((candidate) => candidate.key === appKey);
-  if (app) return <McpAppSetupForm app={app} />;
+  const integrationId = app?.integration_id ?? null;
+  // The integration that the form created. The form opens it on the tab that
+  // it needs, and the pathname follows that navigation later.
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  // An app is set up once: its setup link opens the integration.
+  useEffect(() => {
+    if (integrationId === null || integrationId === createdId) return;
+    const href = integrationDetailHref(integrationId);
+    if (pathname !== href) navigation.go(href, { replace: true });
+  }, [integrationId, createdId, pathname, navigation]);
+  if (app && integrationId === null && app.can_set_up)
+    return <McpAppSetupForm app={app} onCreated={setCreatedId} />;
   return (
     <CustomizePanel
       trail={[listCrumb]}
-      title={t("title", { name: appKey })}
-      loading={isLoading}
-      error={error ? t("loadFailed") : false}
-      notFound={data && t("notFound")}
+      title={t("title", { name: app?.name ?? appKey })}
+      loading={isLoading || integrationId !== null}
+      error={
+        error
+          ? t("loadFailed")
+          : app
+            ? (stateCopy.memberReason(app.access) ?? t("notFound"))
+            : false
+      }
+      notFound={data && !app && t("notFound")}
     />
   );
 }
 
 interface McpAppSetupFormProps {
   app: McpApp;
+  onCreated: (integrationId: number) => void;
 }
 
 /** The products, the vendor console steps, the OAuth client and the access
  * of one app. On a deployment with Onyx's own client, the client is under
  * Advanced; without it, an app that needs a client asks for one. */
-function McpAppSetupForm({ app }: McpAppSetupFormProps) {
+function McpAppSetupForm({ app, onCreated }: McpAppSetupFormProps) {
   const t = useTranslations("admin.integrations.mcpApps");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
@@ -143,13 +164,14 @@ function McpAppSetupForm({ app }: McpAppSetupFormProps) {
         },
       });
       toast.success(t("created", { name: created.name }));
-      await refreshIntegrationLists();
+      onCreated(created.id);
       navigation.go(
         integrationDetailHref(
           created.id,
           created.setup_reason !== null ? "configuration" : "actions"
         )
       );
+      await refreshIntegrationLists();
     } catch (error) {
       toast.error(
         error instanceof Error && error.message

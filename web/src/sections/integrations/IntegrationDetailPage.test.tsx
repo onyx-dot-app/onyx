@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
 import messages from "@/i18n/messages/en.json";
 import {
@@ -227,6 +228,50 @@ test("a scoped manager changes only the groups and users in scope, with no acces
   await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
   await u.click(view.getByRole("button", { name: copy.access.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "off",
+        group_settings: [{ group_id: 3, state: "available" }],
+        user_ids: null,
+      }
+    )
+  );
+});
+
+test("a group-only Save keeps the access for everyone that another admin changed", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  const fetchMock = mockFetch({
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  const u = user();
+  const { rerender } = render(
+    <IntegrationAccessSection
+      integration={makeDetail({ state: "available" })}
+    />
+  );
+  // A refetch brings the change of another admin.
+  rerender(
+    <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
+  );
+  expect(
+    screen.getByRole("combobox", { name: "Access of Linear" })
+  ).toHaveValue("Off");
+
+  await u.click(
+    screen.getByRole("combobox", {
+      name: messages.skills.modals.share.groupAccess.add,
+    })
+  );
+  await u.click(await screen.findByRole("option", { name: "Sales" }));
+  await u.click(screen.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await u.click(screen.getByRole("button", { name: copy.access.save }));
 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(

@@ -50,7 +50,7 @@ export default function IntegrationConnectModal({
                     color={connected ? "success" : "default"}
                     title={integration.name}
                     description={
-                      stateCopy.memberReason(access) ??
+                      stateCopy.integrationReason(integration) ??
                       stateCopy.memberLabel(access.state)
                     }
                     padding={0}
@@ -58,6 +58,7 @@ export default function IntegrationConnectModal({
                       <IntegrationConnectButton
                         integration={integration}
                         returnPath={returnPath}
+                        hideReason
                       />
                     }
                   />

@@ -832,8 +832,8 @@ def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
 
     with (
         patch(
-            "onyx.integrations.plugin_needs.integrations_for_needs",
-            wraps=plugin_needs.integrations_for_needs,
+            "onyx.integrations.plugin_needs.list_member_integrations",
+            wraps=plugin_needs.list_member_integrations,
         ) as load_integrations,
         patch(
             "onyx.server.features.skill.api.get_versions_needs",
@@ -900,16 +900,18 @@ def test_bulk_enable_skips_an_integration_the_user_lost_mid_request(
     )
     db_session.commit()
 
-    load = plugin_needs.integrations_for_needs
+    load = plugin_needs.list_member_integrations
 
-    def load_then_revoke(user: User, session: Session) -> list[MemberIntegration]:
-        loaded = load(user, session)
+    def load_then_revoke(
+        user: User, session: Session, *, each_integration: bool
+    ) -> list[MemberIntegration]:
+        loaded = load(user, session, each_integration=each_integration)
         give_access(session, [lost], for_everyone=False)
         return loaded
 
     with (
         patch(
-            "onyx.integrations.plugin_needs.integrations_for_needs",
+            "onyx.integrations.plugin_needs.list_member_integrations",
             side_effect=load_then_revoke,
         ),
     ):

@@ -413,6 +413,32 @@ test("an app that needs setup is Not available to a member and offers Set up to 
   expect(window.location.search).toBe("?app=salesforce");
 });
 
+test("an app that is set up only for another group shows once, as its No access integration", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 8,
+        name: "Notion",
+        access: makeAccess({ state: "not_available", reason: "no_access" }),
+      }),
+    ],
+    "/api/integrations/mcp-apps": [
+      {
+        ...NOTION_APP,
+        access: { state: "not_available", reason: "no_access" },
+      },
+      SALESFORCE_APP,
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await findCard("Salesforce");
+  expect(screen.getAllByText("Notion")).toHaveLength(1);
+  expect(
+    within(await findCard("Notion")).getByText("Ask your admin for access.")
+  ).toBeVisible();
+});
+
 test("a catalog that fails to load says so, not that nothing exists", async () => {
   mockFetch({
     "/api/integrations": integrations,

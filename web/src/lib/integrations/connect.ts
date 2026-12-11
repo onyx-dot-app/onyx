@@ -2,16 +2,23 @@ import { loadPage } from "@opal/navigation";
 import { launchOAuth, OAuthLaunchError } from "@/lib/oauth/launch";
 import type { MemberIntegration } from "@/lib/integrations/types";
 
-/** Connect needs the user's own sign-in: OAuth or the API key form. An
- * integration with no sign-in, or with one organization account, connects
- * with the user's choice only. */
-export function needsUserSignIn(integration: MemberIntegration): boolean {
-  return (
-    (integration.auth_method === "oauth2" ||
-      integration.auth_method === "api_key") &&
-    integration.auth_mode === "individual" &&
-    integration.status.state !== "connected"
-  );
+/** What Connect does for an integration that is not connected.
+ * "sign_in": the user's own sign-in, OAuth or the API key form, which also
+ * turns the integration on for the user.
+ * "turn_on": the user's choice only, because the connection works without a
+ * new sign-in.
+ * null: Connect cannot fix the connection. An Onyx login works again only
+ * after the user signs in to Onyx again with single sign-on. */
+export function connectStep(
+  integration: Pick<MemberIntegration, "auth_method" | "auth_mode" | "status">
+): "sign_in" | "turn_on" | null {
+  if (integration.status.state === "connected") return "turn_on";
+  if (integration.auth_method === "onyx_login") return null;
+  return (integration.auth_method === "oauth2" ||
+    integration.auth_method === "api_key") &&
+    integration.auth_mode === "individual"
+    ? "sign_in"
+    : "turn_on";
 }
 
 /** The page could not keep its state, so the sign-in did not leave it. */

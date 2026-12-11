@@ -386,6 +386,11 @@ it.
   these routes; a member can still sign in again when the sign-in expired
   or was revoked. A sign-in of a user with no access raises before the
   credentials are saved.
+  The web decides what Connect does in
+  `web/src/lib/integrations/connect.ts:connectStep`: an `onyx_login`
+  integration whose status is not connected has no Connect, and the Required
+  gate does not block on it. A turn-on whose returned access is not connected
+  takes the failed path.
 - Off is the company setting NOT_AVAILABLE: only the granted users and the
   groups whose own setting is not off keep the integration. No other switch
   turns an integration off. Members share nothing.
@@ -420,7 +425,11 @@ it.
   that no app serves is Not available (`not_set_up`, or `not_supported` for
   a server Onyx cannot run), and a need on a product that is off in its
   integration joins that integration's view with `product_off`
-  (`MemberIntegration.off_server_urls`, for matching only). Hooks and
+  (`MemberIntegration.off_server_urls`, for matching only). Such a need is
+  unmet (`plugin_needs._need_met` drives `available_count` and
+  `unavailable_need_names`); "used by" counts off products
+  (`with_plugin_users` calls `need_integration_ids(off_products=True)`), but
+  hook matching does not. Hooks and
   `requested_servers` keep one view for each need (`need_views`), because
   they map each server name of a plugin.
 - Migration `730bce2814a0` fills the access tables, `persona__integration`,
