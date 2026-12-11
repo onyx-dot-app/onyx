@@ -39,6 +39,10 @@ from onyx.db.connector_credential_pair import (
     verify_user_can_manage_all_cc_pairs,
 )
 from onyx.db.document import mark_cc_pair_documents_for_sync__no_commit
+from onyx.db.document_set import (
+    DOCUMENT_SET_SNAPSHOT_LOADS,
+    DOCUMENT_SET_SUMMARY_LOADS,
+)
 from onyx.db.enums import (
     AccessType,
     AccountType,
@@ -54,9 +58,7 @@ from onyx.db.models import (
     Credential__UserGroup,
     Document,
     DocumentByConnectorCredentialPair,
-    DocumentSet,
     DocumentSet__UserGroup,
-    FederatedConnector__DocumentSet,
     LLMProvider__UserGroup,
     MCPServer__UserGroup,
     PermissionGrant,
@@ -254,16 +256,7 @@ def _add_user_group_snapshot_eager_loads(
                 Credential.user
             ),
         ),
-        selectinload(UserGroup.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).joinedload(
-                ConnectorCredentialPair.connector, innerjoin=True
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).joinedload(
-                FederatedConnector__DocumentSet.federated_connector, innerjoin=True
-            ),
-        ),
+        selectinload(UserGroup.document_sets).options(*DOCUMENT_SET_SNAPSHOT_LOADS),
         selectinload(UserGroup.personas).options(
             selectinload(Persona.tools),
             selectinload(Persona.hierarchy_nodes),
@@ -271,16 +264,7 @@ def _add_user_group_snapshot_eager_loads(
                 Document.parent_hierarchy_node
             ),
             selectinload(Persona.labels),
-            selectinload(Persona.document_sets).options(
-                selectinload(DocumentSet.connector_credential_pairs).joinedload(
-                    ConnectorCredentialPair.connector, innerjoin=True
-                ),
-                selectinload(DocumentSet.users),
-                selectinload(DocumentSet.groups),
-                selectinload(DocumentSet.federated_connectors).joinedload(
-                    FederatedConnector__DocumentSet.federated_connector, innerjoin=True
-                ),
-            ),
+            selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
             selectinload(Persona.user),
             selectinload(Persona.user_files),
             selectinload(Persona.users),
