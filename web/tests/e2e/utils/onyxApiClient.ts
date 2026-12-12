@@ -12,11 +12,11 @@ import type { ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import type { AgentIntegrationLink } from "@/lib/agents/types";
 import type {
   AdminIntegrationDetail,
-  InstallationPolicy,
+  IntegrationAvailability,
   IntegrationActionsResponse,
   IntegrationCreate,
   MemberIntegration,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 
 // type-only import: loading the enum at runtime would pull app modules into the test runner
@@ -1275,8 +1275,8 @@ export class OnyxApiClient {
   /** `actions` is by action id. */
   async setIntegrationActionPolicies(
     integrationId: number,
-    actions: Record<number, PolicyValue | null>,
-    defaultPolicy: PolicyValue | null = null
+    actions: Record<number, EffectivePolicy | null>,
+    defaultPolicy: EffectivePolicy | null = null
   ): Promise<void> {
     const response = await this.put(
       `/admin/integrations/${integrationId}/actions`,
@@ -1288,18 +1288,11 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the company install setting of an integration. */
-  async setIntegrationInstallationPolicy(
+  /** Sets the company access of an integration. */
+  async setIntegrationAvailability(
     integrationId: number,
-    installationPolicy: InstallationPolicy
+    state: IntegrationAvailability
   ): Promise<void> {
-    const state = (
-      {
-        NOT_AVAILABLE: "off",
-        AVAILABLE: "available",
-        REQUIRED: "required",
-      } as const
-    )[installationPolicy];
     const response = await this.put(
       `/admin/integrations/${integrationId}/availability`,
       { state }

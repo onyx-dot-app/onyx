@@ -4,7 +4,10 @@ import { useTranslations } from "next-intl";
 import { Badge, IconTooltip, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
-import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
+import type {
+  IntegrationAuthMode,
+  MemberIntegration,
+} from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton, {
@@ -75,7 +78,7 @@ interface AccessModeProps {
  * mode can call with the organization account. */
 function accessMode(
   integration: Pick<MemberIntegration, "auth_mode" | "status">
-): AuthMode {
+): IntegrationAuthMode {
   return integration.auth_mode === "individual" &&
     integration.status.uses_organization_connection
     ? "shared"

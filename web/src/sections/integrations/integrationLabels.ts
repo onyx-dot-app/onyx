@@ -13,7 +13,10 @@ import {
   type IntegrationShape,
   type IntegrationStateReason,
 } from "@/lib/integrations/types";
-import type { PluginNeedState, PluginNeedView } from "@onyx-ai/shared/api";
+import type {
+  MemberIntegrationState,
+  PluginNeedState,
+} from "@onyx-ai/shared/api";
 import { needUnmet } from "@/lib/plugins/needs";
 
 export const INTEGRATION_SHAPE_ICONS: Record<
@@ -71,11 +74,11 @@ export function useIntegrationStateCopy() {
   return useMemo(() => {
     /** One sentence on why the user is not connected, or null. Not available
      * always says what to ask the admin. */
-    const memberReason = (
-      access: Pick<PluginNeedView, "state" | "reason"> & {
-        message?: string | null;
-      }
-    ): string | null => {
+    const memberReason = (access: {
+      state: MemberIntegrationState | PluginNeedState;
+      reason?: IntegrationStateReason | null;
+      message?: string | null;
+    }): string | null => {
       if (!needUnmet(access)) return null;
       const reason = known(access.reason ?? null);
       const text = t("memberReason", { reason });
@@ -94,7 +97,10 @@ export function useIntegrationStateCopy() {
           : ("text-03" as const),
       /** Only setup fixes this state: a user who can set it up gets Set up in
        * place of the "Ask your admin" line. */
-      needsSetup: (access: Pick<PluginNeedView, "state" | "reason">) =>
+      needsSetup: (access: {
+        state: MemberIntegrationState | PluginNeedState;
+        reason?: IntegrationStateReason | null;
+      }) =>
         access.state === "not_available" &&
         (!access.reason || SETUP_REASONS.includes(access.reason)),
       memberReason,

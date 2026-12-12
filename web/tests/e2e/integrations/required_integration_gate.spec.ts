@@ -66,7 +66,7 @@ test.describe("Required integration gate @exclusive", () => {
     await withAdmin(browser, async (client) => {
       await client.registerUser(member.email, member.password);
       integrationId = (await client.createIntegration(integration)).id;
-      await client.setIntegrationInstallationPolicy(integrationId, "REQUIRED");
+      await client.setIntegrationAvailability(integrationId, "required");
     });
   });
 

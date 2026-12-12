@@ -6,7 +6,7 @@ import type {
   AgentCatalogIntegration,
   IntegrationActionView,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 
@@ -170,7 +170,7 @@ export function canSetAuto(
 type SettingSource = "integration" | "agentDefault" | "agent";
 
 export interface EffectiveSetting {
-  policy: PolicyValue;
+  policy: EffectivePolicy;
   source: SettingSource;
 }
 

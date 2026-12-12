@@ -13,8 +13,8 @@ import { InputVertical, Section } from "@opal/layouts";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import type {
-  AuthMethod,
-  AuthMode,
+  IntegrationAuthMethod,
+  IntegrationAuthMode,
   IntegrationShape,
 } from "@/lib/integrations/types";
 import {
@@ -26,12 +26,16 @@ import {
   type SignInDraft,
 } from "@/sections/integrations/signIn";
 
-const AUTH_MODES: readonly AuthMode[] = ["none", "shared", "individual"];
+const AUTH_MODES: readonly IntegrationAuthMode[] = [
+  "none",
+  "shared",
+  "individual",
+];
 
 interface IntegrationSignInFieldsProps {
   draft: SignInDraft;
   onChange: (draft: SignInDraft) => void;
-  methods: readonly AuthMethod[];
+  methods: readonly IntegrationAuthMethod[];
   shape: IntegrationShape;
   showErrors: boolean;
   disabled: boolean;
@@ -42,9 +46,9 @@ interface IntegrationSignInFieldsProps {
 /** The server lets only an organization-wide action manager pick Onyx
  * login. A saved Onyx login stays so the form shows it. */
 function useAllowedMethods(
-  methods: readonly AuthMethod[],
-  current: AuthMethod | null
-): readonly AuthMethod[] {
+  methods: readonly IntegrationAuthMethod[],
+  current: IntegrationAuthMethod | null
+): readonly IntegrationAuthMethod[] {
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   return isGlobalHolder || current === "onyx_login"
     ? methods
@@ -145,7 +149,7 @@ export function SignInMethodFields({
     return errors.includes(field) ? message : undefined;
   }
 
-  const methodLabels: Record<AuthMethod, string> = {
+  const methodLabels: Record<IntegrationAuthMethod, string> = {
     oauth2: t("method.oauth2"),
     api_key: t("method.apiKey"),
     onyx_login: t("method.onyxLogin"),

@@ -10,21 +10,21 @@ import {
   SvgSparkle,
 } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
-import type { PolicyValue } from "@/lib/integrations/types";
+import type { EffectivePolicy } from "@/lib/integrations/types";
 import { cn } from "@opal/utils";
 
 interface PolicyToggleProps {
   /** `null` presses no button, for a value that is not set. */
-  value: PolicyValue | null;
+  value: EffectivePolicy | null;
   disabled?: boolean;
   /** Values that stay unavailable while the other values can change. */
-  disabledValues?: readonly PolicyValue[];
+  disabledValues?: readonly EffectivePolicy[];
   label?: string;
-  onChange: (value: PolicyValue) => void;
+  onChange: (value: EffectivePolicy) => void;
 }
 
 export interface PolicyOption {
-  value: PolicyValue;
+  value: EffectivePolicy;
   label: string;
   icon: IconFunctionComponent;
 }

@@ -9,8 +9,8 @@ import { CustomizePluginPage } from "@tests/e2e/pages/CustomizePluginPage";
 import { pluginZip, zipFile } from "@tests/e2e/utils/plugins";
 import { deleteSkill, uniqueSkillName } from "@tests/e2e/utils/skills";
 import type {
-  AuthMode,
-  InstallationPolicy,
+  IntegrationAuthMode,
+  IntegrationAvailability,
   IntegrationCreate,
 } from "@/lib/integrations/types";
 
@@ -25,7 +25,7 @@ test.describe("Plugin upload", () => {
   function mcpIntegration(
     name: string,
     serverUrl: string,
-    authMode: AuthMode
+    authMode: IntegrationAuthMode
   ): IntegrationCreate {
     return {
       name,
@@ -72,10 +72,15 @@ test.describe("Plugin upload", () => {
 
   test.beforeAll(async ({ browser }) => {
     await withAdmin(browser, async (admin, request) => {
-      const shared: [string, string, AuthMode, InstallationPolicy][] = [
-        ["pw-on", `${base}/on`, "shared", "AVAILABLE"],
-        ["pw-off", `${base}/off`, "shared", "AVAILABLE"],
-        ["pw-sign-in", `${base}/sign-in`, "individual", "AVAILABLE"],
+      const shared: [
+        string,
+        string,
+        IntegrationAuthMode,
+        IntegrationAvailability,
+      ][] = [
+        ["pw-on", `${base}/on`, "shared", "available"],
+        ["pw-off", `${base}/off`, "shared", "available"],
+        ["pw-sign-in", `${base}/sign-in`, "individual", "available"],
       ];
       for (const [need, url, authMode, policy] of shared) {
         const created = await admin.createIntegration(
@@ -90,7 +95,7 @@ test.describe("Plugin upload", () => {
           );
           expect(connect.ok(), await connect.text()).toBeTruthy();
         }
-        await admin.setIntegrationInstallationPolicy(created.id, policy);
+        await admin.setIntegrationAvailability(created.id, policy);
       }
     });
   });

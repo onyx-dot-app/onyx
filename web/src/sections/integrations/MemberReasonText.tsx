@@ -1,11 +1,17 @@
 "use client";
 
 import { Text } from "@opal/components";
-import type { PluginNeedView } from "@onyx-ai/shared/api";
+import type {
+  IntegrationStateReason,
+  MemberIntegrationState,
+  PluginNeedState,
+} from "@onyx-ai/shared/api";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 
 interface MemberReasonTextProps {
-  access: Pick<PluginNeedView, "state" | "reason"> & {
+  access: {
+    state: MemberIntegrationState | PluginNeedState;
+    reason?: IntegrationStateReason | null;
     message?: string | null;
   };
 }

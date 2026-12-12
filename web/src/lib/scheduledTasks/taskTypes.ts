@@ -4,7 +4,7 @@ import type {
   ConnectionState,
   IntegrationKind,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 /**
  * Shared types for the Scheduled Tasks feature.
