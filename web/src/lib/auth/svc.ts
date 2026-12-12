@@ -1,7 +1,7 @@
 import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 import { AuthTypeMetadata, type MagicLinkRedeemed } from "@/lib/auth/types";
 import { authTypeMetadataFromResponse } from "@/lib/auth/utils";
-import { OAUTH_CALLBACK_PATH } from "@/lib/auth/paths";
+import { OAUTH_ATTEMPT_PARAM, OAUTH_CALLBACK_PATH } from "@/lib/auth/paths";
 import {
   type ErrorResponseBody,
   FetchError,
@@ -195,8 +195,9 @@ export async function redeemMagicLink(
 
 /** Runs the Google callback from the browser and returns where to go next.
  * The answer sets the session cookie. */
-export async function finishOAuthSignIn(): Promise<string> {
-  const response = await fetch(OAUTH_CALLBACK_PATH, {
+export async function finishOAuthSignIn(attempt: string): Promise<string> {
+  const query = new URLSearchParams({ [OAUTH_ATTEMPT_PARAM]: attempt });
+  const response = await fetch(`${OAUTH_CALLBACK_PATH}?${query}`, {
     headers: { Accept: "application/json" },
   });
   if (!response.ok) await throwWithDetail(response);

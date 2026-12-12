@@ -184,12 +184,14 @@ function signedState(payload: object): string {
   return `header.${body}.signature`;
 }
 
-const QUERY_COOKIE = "onyx_oauth_callback_query";
+const ATTEMPT = "123e4567-e89b-42d3-a456-426614174000";
+const QUERY_COOKIE = `onyx_oauth_query_${ATTEMPT}`;
 const CLEARED_QUERY_COOKIE = `${QUERY_COOKIE}=; Path=/auth/oauth/callback; Max-Age=0; HttpOnly; SameSite=Lax; Secure`;
 
 describe("oauth callback for a playground sign-in", () => {
   it("keeps the query in a cookie and sends the browser to the progress page", async () => {
     const fetchMock = jest.spyOn(global, "fetch");
+    jest.spyOn(crypto, "randomUUID").mockReturnValue(ATTEMPT);
     const query = `?state=${signedState({ progress_page: "true" })}&code=auth-code`;
 
     const result = await oauthCallback(
@@ -198,7 +200,7 @@ describe("oauth callback for a playground sign-in", () => {
 
     // The page URL carries no code or state, so analytics never records them.
     expect(result.headers.get("location")).toBe(
-      `${APP_DOMAIN}/auth/oauth/finishing`
+      `${APP_DOMAIN}/auth/oauth/finishing?attempt=${ATTEMPT}`
     );
     expect(result.headers.getSetCookie()).toEqual([
       `${QUERY_COOKIE}=${encodeURIComponent(query)}; Path=/auth/oauth/callback; Max-Age=300; HttpOnly; SameSite=Lax; Secure`,
@@ -218,14 +220,41 @@ describe("oauth callback for a playground sign-in", () => {
       `${APP_DOMAIN}/app?new_team=true`
     );
   });
+
+  it("finishes at once when the query is too long for a cookie", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(loginSucceeded());
+    const state = signedState({
+      progress_page: "true",
+      next_url: `/app?user-prompt=${"a".repeat(4000)}`,
+    });
+    const request = new NextRequest(
+      `${APP_DOMAIN}/auth/oauth/callback?state=${state}&code=auth-code`
+    );
+
+    const result = await oauthCallback(request);
+
+    expect(result.headers.get("location")).toBe(
+      `${APP_DOMAIN}/app?new_team=true`
+    );
+  });
 });
 
-function progressPageCall(query: string | null): NextRequest {
+function progressPageCall(
+  query: string | null,
+  attempt: string = ATTEMPT
+): NextRequest {
   const headers: Record<string, string> = { accept: "application/json" };
   if (query !== null) {
     headers.cookie = `${QUERY_COOKIE}=${encodeURIComponent(query)}`;
   }
-  return new NextRequest(`${APP_DOMAIN}/auth/oauth/callback`, { headers });
+  return new NextRequest(
+    `${APP_DOMAIN}/auth/oauth/callback?attempt=${attempt}`,
+    { headers }
+  );
+}
+
+function backendFailure(code: string): TypeError {
+  return new TypeError("fetch failed", { cause: { code } });
 }
 
 describe("oauth callback called by the progress page", () => {
@@ -271,10 +300,16 @@ describe("oauth callback called by the progress page", () => {
     ]);
   });
 
-  it("answers the error page when the stored query is gone", async () => {
+  it.each([
+    ["the stored query is gone", progressPageCall(null)],
+    [
+      "the attempt is not one the route made",
+      progressPageCall("?state=state-value&code=auth-code", "../other"),
+    ],
+  ])("answers the error page when %s", async (_label, request) => {
     const fetchMock = jest.spyOn(global, "fetch");
 
-    const result = await oauthCallback(progressPageCall(null));
+    const result = await oauthCallback(request);
 
     expect(await result.json()).toEqual({
       location: `${APP_DOMAIN}/auth/error`,
@@ -282,15 +317,18 @@ describe("oauth callback called by the progress page", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("answers 504 when the backend does not answer", async () => {
+  it.each([
+    ["a backend that stops answering", "UND_ERR_HEADERS_TIMEOUT", 504],
+    ["a backend that refuses the connection", "ECONNREFUSED", 502],
+  ])("answers %s with %s", async (_label, code, status) => {
     jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("timeout"));
+    jest.spyOn(global, "fetch").mockRejectedValue(backendFailure(code));
 
     const result = await oauthCallback(
       progressPageCall("?state=state-value&code=auth-code")
     );
 
-    expect(result.status).toBe(504);
+    expect(result.status).toBe(status);
   });
 });
 

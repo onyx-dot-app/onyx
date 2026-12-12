@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useNavigation } from "@opal/navigation";
+import { useNavigation, useSearchParams } from "@opal/navigation";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
-import { authErrorPath } from "@/lib/auth/paths";
+import { authErrorPath, OAUTH_ATTEMPT_PARAM } from "@/lib/auth/paths";
 import { finishOAuthSignIn } from "@/lib/auth/svc";
 import { signInFailureCode } from "@/lib/auth/utils";
 import SignInProgress from "@/sections/auth/SignInProgress";
@@ -12,19 +12,20 @@ import SignInProgress from "@/sections/auth/SignInProgress";
  * sign-ins reach this page. */
 export default function OAuthFinishing() {
   const navigation = useNavigation();
+  const attempt = useSearchParams().get(OAUTH_ATTEMPT_PARAM) ?? "";
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    finishOAuthSignIn().then(
+    finishOAuthSignIn(attempt).then(
       (location) => navigation.load(location, { replace: true }),
       (error: unknown) =>
         navigation.go(authErrorPath(signInFailureCode(error, true)), {
           replace: true,
         })
     );
-  }, [navigation]);
+  }, [attempt, navigation]);
 
   return (
     <AuthFlowContainer>

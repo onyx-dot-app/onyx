@@ -10,6 +10,7 @@ const mockLoad = jest.fn();
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
   useNavigation: () => ({ go: mockGo, load: mockLoad }),
+  useSearchParams: () => new URLSearchParams({ attempt: "attempt-1" }),
 }));
 
 jest.mock("@/components/auth/AuthFlowContainer", () => ({
@@ -52,7 +53,7 @@ describe("OAuthFinishing", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe("/auth/oauth/callback");
+    expect(url).toBe("/auth/oauth/callback?attempt=attempt-1");
     expect(new Headers(init?.headers).get("accept")).toBe("application/json");
   });
 

@@ -15,6 +15,9 @@ export const OAUTH_CALLBACK_PATH = "/auth/oauth/callback";
 /** Playground: runs the Google callback from the browser and shows progress. */
 export const OAUTH_FINISHING_PATH = "/auth/oauth/finishing";
 
+/** Names the sign-in attempt whose Google query the callback route kept. */
+export const OAUTH_ATTEMPT_PARAM = "attempt";
+
 /** Playground: the person chose to start a new team on /auth/error. */
 export const START_NEW_TEAM_PARAM = "start_new_team";
 
