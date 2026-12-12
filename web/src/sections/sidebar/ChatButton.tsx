@@ -2,7 +2,8 @@
 
 import React, { useState, memo, useMemo, useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { useDraggable } from "@dnd-kit/core";
+import { DragOverlay, useDraggable } from "@dnd-kit/core";
+import { createPortal } from "react-dom";
 import useChatSessions from "@/hooks/useChatSessions";
 import { deleteChatSession, renameChatSession } from "@/app/app/services/lib";
 import { ChatSession } from "@/app/app/types";
@@ -173,7 +174,9 @@ const ChatButton = memo(
     // `attributes` is intentionally dropped: it turns the wrapper into a
     // focusable role="button", which adds a second tab stop per row and lets
     // Enter/Space start a keyboard drag that looks like the chat is disabled.
-    const { listeners, setNodeRef, transform, isDragging } = useDraggable({
+    // The row stays in place while dragged; the sidebar's drag overlay draws
+    // the copy that follows the pointer.
+    const { listeners, setNodeRef, isDragging } = useDraggable({
       id: dragId,
       data: {
         type: DRAG_TYPES.CHAT,
@@ -723,15 +726,21 @@ const ChatButton = memo(
         {draggable ? (
           <div
             ref={setNodeRef}
-            style={{
-              transform: transform
-                ? `translate3d(0px, ${transform.y}px, 0)`
-                : undefined,
-              opacity: isDragging ? 0.5 : 1,
-            }}
+            style={{ opacity: isDragging ? 0.5 : 1 }}
             {...(mounted ? listeners : {})}
           >
             {popover}
+            {/* The copy that follows the pointer, in a portal so no later
+                sidebar tab paints over it and no fold clips it. Only while
+                dragged, which is only in the browser. */}
+            {isDragging &&
+              typeof document !== "undefined" &&
+              createPortal(
+                <DragOverlay dropAnimation={null}>
+                  <ChatButton chatSession={chatSession} project={project} />
+                </DragOverlay>,
+                document.body
+              )}
           </div>
         ) : (
           popover
