@@ -42,8 +42,8 @@ function authError(
 describe("useAuthErrors", () => {
   it("reports one card for two tools of one integration", () => {
     const packets = [
-      ...authError(0, "mcp__3__github__create_issue", "Create issue", null, 12),
-      ...authError(1, "mcp__3__github__get_me", "Get me", null, 12),
+      ...authError(0, "mcp__github__create_issue", "Create issue", null, 12),
+      ...authError(1, "mcp__github__get_me", "Get me", null, 12),
     ];
 
     const { result } = renderHook(() => useAuthErrors(packets));
@@ -60,9 +60,9 @@ describe("useAuthErrors", () => {
 
   it("reports each tool without an ID once, keyed by its qualified name", () => {
     const packets = [
-      ...authError(0, "mcp__3__github__create_issue", "Create issue", null),
-      ...authError(1, "mcp__3__github__create_issue", "Create issue", null),
-      ...authError(2, "mcp__4__gitlab__create_issue", "New issue", null),
+      ...authError(0, "mcp__github__create_issue", "Create issue", null),
+      ...authError(1, "mcp__github__create_issue", "Create issue", null),
+      ...authError(2, "mcp__gitlab__create_issue", "New issue", null),
     ];
 
     const { result } = renderHook(() => useAuthErrors(packets));
@@ -85,8 +85,8 @@ describe("useAuthErrors", () => {
 
   it("reports each tool ID once", () => {
     const packets = [
-      ...authError(0, "custom__7__get_user", "Get user", 7),
-      ...authError(1, "custom__7__get_user", "Get user", 7),
+      ...authError(0, "mcp__Api7__get_user", "Get user", 7),
+      ...authError(1, "mcp__Api7__get_user", "Get user", 7),
     ];
 
     const { result } = renderHook(() => useAuthErrors(packets));
@@ -98,7 +98,7 @@ describe("useAuthErrors", () => {
 
   it("reports a tool again after an accepted user message", () => {
     const packets: Packet[] = [
-      ...authError(0, "custom__7__get_user", "Get user", 7),
+      ...authError(0, "mcp__Api7__get_user", "Get user", 7),
       {
         placement: { turn_index: 1 },
         obj: {
@@ -108,8 +108,8 @@ describe("useAuthErrors", () => {
           mentions: [],
         },
       },
-      ...authError(2, "custom__7__get_user", "Get user", 7),
-      ...authError(2, "custom__7__get_user", "Get user", 7),
+      ...authError(2, "mcp__Api7__get_user", "Get user", 7),
+      ...authError(2, "mcp__Api7__get_user", "Get user", 7),
     ];
 
     const { result } = renderHook(() => useAuthErrors(packets));
@@ -123,7 +123,7 @@ describe("useAuthErrors", () => {
   it("reports errors appended to the same packet array", () => {
     const packets: Packet[] = authError(
       0,
-      "custom__7__get_user",
+      "mcp__Api7__get_user",
       "Get user",
       7
     );
@@ -140,7 +140,7 @@ describe("useAuthErrors", () => {
           mentions: [],
         },
       },
-      ...authError(2, "custom__7__get_user", "Get user", 7)
+      ...authError(2, "mcp__Api7__get_user", "Get user", 7)
     );
     rerender();
 
@@ -152,8 +152,8 @@ describe("useAuthErrors", () => {
 
   it("reports one card for an app, which has a tool for each action", () => {
     const packets = [
-      ...authError(0, "app__9__connect", "GitHub", null, 9),
-      ...authError(1, "app__9__github_issues_read", "GitHub: Read", null, 9),
+      ...authError(0, "mcp__App9__connect", "GitHub", null, 9),
+      ...authError(1, "mcp__App9__github_issues_read", "GitHub: Read", null, 9),
     ];
 
     const { result } = renderHook(() => useAuthErrors(packets));

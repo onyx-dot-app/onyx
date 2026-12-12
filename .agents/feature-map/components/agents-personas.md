@@ -32,8 +32,10 @@ adds group shares, group ownership and per-agent usage stats.
   already stored. Each action shows the value that applies
   (`effectiveSetting`, the backend policy order without the user's grant).
   An agent gives no access: when the agent is shared and an integration is
-  not shared with everyone (`access.shared_with_everyone`), the card shows a
-  warning; the agent viewer marks an integration the viewer cannot use. Save
+  not given to everyone, the card shows a warning (the web reads
+  `access.shared_with_everyone`, which the API no longer sends; see
+  [[mcp-and-custom-tools]] Known issues); the agent viewer marks an
+  integration the viewer cannot use. Save
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.

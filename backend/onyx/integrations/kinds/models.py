@@ -8,7 +8,7 @@ from onyx.integrations.models import CallCredentials, IntegrationConfig
 from onyx.tools.models import ToolApprovalScope
 
 
-def _no_approval(_action_key: str) -> ToolApprovalScope | None:
+def _no_approval(_action_id: int) -> ToolApprovalScope | None:
     return None
 
 
@@ -28,4 +28,5 @@ class ChatToolContext(BaseModel):
     config: IntegrationConfig | None = None
     additional_headers: dict[str, str] = {}
     mcp_headers: dict[str, str] | None = None
-    approval_for: Callable[[str], ToolApprovalScope | None] = _no_approval
+    # The approval scope of a call of the action with this id.
+    approval_for: Callable[[int], ToolApprovalScope | None] = _no_approval

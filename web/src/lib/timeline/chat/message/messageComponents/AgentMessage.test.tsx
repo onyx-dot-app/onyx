@@ -848,7 +848,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
       placement: nested,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
       },
     },
@@ -858,7 +858,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: "approval",
         tool_call_id: "program-call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: { title: "Fix login" },
         agent_name: null,
@@ -985,7 +985,7 @@ test("a background agent's request leaves the step of the call that started it a
       placement: call,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -995,7 +995,7 @@ test("a background agent's request leaves the step of the call that started it a
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: "agent-approval",
         tool_call_id: "call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: {},
         agent_name: "Researcher",
@@ -1037,7 +1037,7 @@ test.each([
           type: PacketType.TOOL_APPROVAL_REQUEST,
           approval_id: "approval",
           tool_call_id: "program:0",
-          tool_name: "custom__43__getAuthenticatedUser",
+          tool_name: "mcp__Api43__getAuthenticatedUser",
           display_name: "Get the authenticated GitHub user",
           arguments: {},
           agent_name: null,
@@ -1055,7 +1055,7 @@ test.each([
         placement: call,
         obj: {
           type: PacketType.CUSTOM_TOOL_START,
-          tool_name: "custom__43__getAuthenticatedUser",
+          tool_name: "mcp__Api43__getAuthenticatedUser",
           display_name: "Get the authenticated GitHub user",
         },
       },
@@ -1138,7 +1138,7 @@ test("a program call that a wait call reports keeps the approval from the progra
     placement: { ...at, sub_turn_index: 1 },
     obj: {
       type: PacketType.CUSTOM_TOOL_START,
-      tool_name: "mcp__3__github__close_issue",
+      tool_name: "mcp__github__close_issue",
       display_name: "Close issue",
     },
   });
@@ -1252,7 +1252,7 @@ function approvalPackets(
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: approvalId,
         tool_call_id: approvalId,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: displayName,
         arguments: { issue: 12 },
         agent_name: null,
@@ -1284,7 +1284,7 @@ test("a decided approval leaves no record, and the steps keep their order", asyn
       placement: first,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -1318,7 +1318,7 @@ test("a decided approval leaves no record, and the steps keep their order", asyn
 
 const closeIssueStart: Packet["obj"] = {
   type: PacketType.CUSTOM_TOOL_START,
-  tool_name: "mcp__3__github__close_issue",
+  tool_name: "mcp__github__close_issue",
   display_name: "Close issue",
 };
 
@@ -1503,7 +1503,7 @@ test("a pending connect request says it waits once, on its step", async () => {
       placement: { turn_index: 0, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "app__9__post_message",
+        tool_name: "mcp__App9__post_message",
         display_name: "post_message",
       },
     },
@@ -1695,7 +1695,7 @@ test("the cursor waits under an approved call that ends the run", async () => {
       placement: call,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -2401,7 +2401,7 @@ test("an auth error after an accepted user message shows its card without an ans
       placement: { turn_index, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "custom__7__get_user",
+        tool_name: "mcp__Api7__get_user",
         display_name: "Get user",
         tool_id: 7,
       },
@@ -2410,7 +2410,7 @@ test("an auth error after an accepted user message shows its card without an ans
       placement: { turn_index, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_DELTA,
-        tool_name: "custom__7__get_user",
+        tool_name: "mcp__Api7__get_user",
         tool_id: 7,
         response_type: "text",
         error: {

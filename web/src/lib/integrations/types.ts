@@ -95,6 +95,8 @@ export interface IntegrationAction {
   always_asks: boolean;
   /** The top-level argument names of the action's input schema, sorted. */
   argument_names: string[];
+  /** The MCP server of an MCP tool; null for another action. */
+  mcp_server_id?: number | null;
 }
 
 /** One integration in `GET /integrations/agent-catalog`. */

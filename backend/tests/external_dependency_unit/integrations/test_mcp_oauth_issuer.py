@@ -44,7 +44,10 @@ from onyx.server.features.mcp.oauth import (
 )
 from onyx.server.security.models import SSRFProtectionLevel, outbound_ssrf_params
 from tests.external_dependency_unit.conftest import MakeTestUser
-from tests.external_dependency_unit.integration_helpers import make_mcp_integration
+from tests.external_dependency_unit.integration_helpers import (
+    give_access,
+    make_mcp_integration,
+)
 from tests.external_dependency_unit.integrations.conftest import new_oauth_client
 
 CallbackIss = Literal["correct", "missing", "other"]
@@ -183,13 +186,15 @@ def _integration(
         registration=registration,
     )
     oauth_client.cimd_enabled = cimd_enabled
-    return make_mcp_integration(
+    integration, _ = make_mcp_integration(
         db_session,
         server_url=f"{server.base_url}/mcp",
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
         oauth_client=oauth_client,
-    )[0]
+    )
+    give_access(db_session, [integration])
+    return integration
 
 
 def _start(integration: Integration, user: User, db_session: Session) -> dict:

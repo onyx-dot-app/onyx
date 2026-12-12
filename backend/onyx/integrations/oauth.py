@@ -27,19 +27,18 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import (
     get_integration_by_id,
-    get_mcp_server_for_integration,
     lock_integration__no_commit,
 )
-from onyx.db.integration_access import keep_on_after_sign_in__no_commit
 from onyx.db.integration_connection import (
     get_oauth_client,
     upsert_connection__no_commit,
 )
-from onyx.db.models import Integration, IntegrationOAuthClient, MCPServer, User
+from onyx.db.models import Integration, IntegrationOAuthClient, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.oauth_exchange import exchange_preset_code
 from onyx.external_apps.providers.base import OAuthExternalAppProvider, OAuthFlowSpec
+from onyx.integrations.access import set_member_on__no_commit
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     IntegrationMCPAttempt,
@@ -49,13 +48,19 @@ from onyx.integrations.connection_models import (
     read_oauth_client,
 )
 from onyx.integrations.connections import (
+    integration_catalog_entry,
     literal_headers,
+    mcp_sign_in_scopes,
     not_set_up_reason,
+    oauth_client_configured,
+    onyx_client_entry_of,
     preset_host_values,
     preset_provider_for,
     sign_in_host,
     sign_in_settings_for,
 )
+from onyx.integrations.integration_catalog import load_mcp_server_config
+from onyx.integrations.models import McpEndpoint, McpServerConfig
 from onyx.integrations.presets import PRESET_OAUTH_REDIRECT_URI
 from onyx.integrations.service import manages_integration
 from onyx.oauth.authorization_attempt import (
@@ -119,8 +124,9 @@ def _configuration_fingerprint(
     settings = sign_in_settings_for(
         integration, oauth_client, sign_in_host(integration, db_session)
     )
-    if oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY:
-        settings = settings.model_copy(update={"client_id": None})
+    if oauth_client.provider_mode.discovers:
+        # The sign-in itself registers the client and stores the scopes.
+        settings = settings.model_copy(update={"client_id": None, "scopes": None})
     return canonical_json_fingerprint(
         {
             "integration_id": integration.id,
@@ -134,7 +140,7 @@ def _configuration_fingerprint(
 
 
 def _check_may_connect(
-    integration: Integration, user: User, token_may_manage: bool
+    integration: Integration, user: User, token_may_manage: bool, db_session: Session
 ) -> bool:
     """Returns whether the connection is the organization connection.
     ``token_may_manage`` is False when the token of the request does not
@@ -147,7 +153,9 @@ def _check_may_connect(
             f"{integration.name} does not use OAuth sign-in.",
         )
     if integration.auth_mode is IntegrationAuthMode.SHARED:
-        if not token_may_manage or not manages_integration(user, integration):
+        if not token_may_manage or not manages_integration(
+            user, integration, db_session
+        ):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 f"Only an admin can connect {integration.name} for the organization.",
@@ -243,13 +251,16 @@ def _store_attempt(
     )
 
 
-def _mcp_server_or_raise(integration: Integration, db_session: Session) -> MCPServer:
-    mcp_server = get_mcp_server_for_integration(integration.id, db_session)
-    if mcp_server is None:
+def _mcp_config_or_raise(
+    integration: Integration, db_session: Session
+) -> tuple[McpServerConfig, McpEndpoint]:
+    config = load_mcp_server_config(integration, db_session)
+    endpoint = config.sign_in_endpoint
+    if endpoint is None:
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"{integration.name} has no MCP server."
         )
-    return mcp_server
+    return config, endpoint
 
 
 def _owner_id(user: User, for_organization: bool) -> UUID | None:
@@ -264,8 +275,14 @@ def start_integration_oauth(
     *,
     token_may_manage: bool = True,
 ) -> str:
-    for_organization = _check_may_connect(integration, user, token_may_manage)
+    for_organization = _check_may_connect(
+        integration, user, token_may_manage, db_session
+    )
     oauth_client = _oauth_client_or_raise(integration, db_session)
+    if not oauth_client_configured(
+        integration, oauth_client, integration_catalog_entry(integration, db_session)
+    ):
+        raise _not_set_up_error(integration)
     attempt = IntegrationOAuthAttemptPayload(
         integration_id=integration.id,
         for_organization=for_organization,
@@ -329,23 +346,24 @@ def _start_mcp(
     attempt: IntegrationOAuthAttemptPayload,
     db_session: Session,
 ) -> str:
-    mcp_server = _mcp_server_or_raise(integration, db_session)
-    server = integration_mcp_server_connection(mcp_server, integration, oauth_client)
+    config, endpoint = _mcp_config_or_raise(integration, db_session)
+    server = integration_mcp_server_connection(endpoint, integration, oauth_client)
     owner_id = _owner_id(user, attempt.for_organization)
+    cimd_enabled = oauth_client.cimd_enabled
 
     def storage() -> IntegrationTokenStorage:
         return IntegrationTokenStorage(
             integration.id,
             owner_id,
             load_stored_tokens=False,
-            cimd_enabled=oauth_client.cimd_enabled,
+            cimd_enabled=cimd_enabled,
             check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
                 integration.id, attempt, session
             ),
             replace_client_on_issuer_change=True,
         )
 
-    if oauth_client.provider_mode is not IntegrationOAuthProviderMode.DISCOVERY:
+    if not oauth_client.provider_mode.discovers:
         client_information = run_async_sync_no_cancel(storage().get_client_info())
         if client_information is None or not client_information.client_id:
             raise _not_set_up_error(integration)
@@ -374,6 +392,7 @@ def _start_mcp(
                 client_information_fingerprint=(
                     mcp_oauth_client_information_fingerprint(client_information)
                 ),
+                scope=" ".join(oauth_client.scopes) if oauth_client.scopes else None,
                 resource=AnyUrl(server.server_url),
             ),
         )
@@ -397,6 +416,17 @@ def _start_mcp(
                 OnyxErrorCode.INVALID_INPUT,
                 "MCP OAuth discovery did not produce a redirect URI.",
             )
+        if onyx_entry is not None and (
+            context.oauth_metadata is None
+            or str(context.oauth_metadata.issuer).rstrip("/")
+            != (onyx_entry.authorization_server or "").rstrip("/")
+        ):
+            # Onyx's client secret goes only to the vendor's own server.
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"{integration_name} sent the sign-in to an authorization server "
+                "that Onyx's client does not use.",
+            )
         _store_attempt(
             user,
             authorization.state,
@@ -415,20 +445,34 @@ def _start_mcp(
             ),
         )
 
+    onyx_entry = onyx_client_entry_of(config, oauth_client)
+    integration_name = integration.name
+    discovery_headers = {
+        name: value
+        for name, value in literal_headers(integration.header_template).items()
+        if name.lower() != "authorization"
+    }
+    # The rest calls the servers: no transaction stays open meanwhile.
+    db_session.commit()
+    # One consent covers every server that is on.
+    requested_scopes = mcp_sign_in_scopes(
+        [endpoint.url for endpoint in config.enabled_endpoints], onyx_entry
+    )
+
     async def discover() -> str:
         provider = make_integration_oauth_provider(
-            server, storage(), authorization_request_handler=persist_attempt
+            server,
+            storage(),
+            authorization_request_handler=persist_attempt,
+            requested_scopes=requested_scopes,
+            allowed_scopes=(
+                onyx_entry.onyx_client_scopes if onyx_entry is not None else None
+            ),
         )
-        if oauth_client.scopes:
-            provider.context.client_metadata.scope = " ".join(oauth_client.scopes)
         result = await run_oauth_discovery(
             oauth_provider=provider,
             server_url=server.server_url,
-            connection_headers={
-                name: value
-                for name, value in literal_headers(integration.header_template).items()
-                if name.lower() != "authorization"
-            },
+            connection_headers=discovery_headers,
             transport=MCPTransport.STREAMABLE_HTTP,
         )
         if not isinstance(result, OAuthAuthorizationRedirect):
@@ -474,14 +518,16 @@ def complete_integration_oauth(
     integration = get_integration_by_id(payload.integration_id, db_session)
     if integration is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "The integration no longer exists.")
-    for_organization = _check_may_connect(integration, user, token_may_manage)
+    for_organization = _check_may_connect(
+        integration, user, token_may_manage, db_session
+    )
     if for_organization != payload.for_organization:
         _raise_settings_changed()
     oauth_client = _check_settings_unchanged(integration, payload, db_session)
     if (
         payload.mcp is not None
         and payload.mcp.oauth_metadata is not None
-        and oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+        and oauth_client.provider_mode.discovers
     ):
         _check_response_issuer(integration, payload.mcp.oauth_metadata, iss)
     if error:
@@ -511,21 +557,14 @@ def complete_integration_oauth(
             _complete_manual(
                 integration, oauth_client, payload, owner_id, code, db_session
             )
-        _keep_on_after_sign_in__no_commit(integration.id, owner_id, db_session)
+        if owner_id is not None:
+            set_member_on__no_commit(owner_id, integration, True, db_session)
         db_session.commit()
     return IntegrationOAuthCallbackResult(
         integration_id=integration.id,
         for_organization=for_organization,
         return_path=payload.return_path,
     )
-
-
-def _keep_on_after_sign_in__no_commit(
-    integration_id: int, owner_id: UUID | None, db_session: Session
-) -> None:
-    """The organization connection has no owner and saves no choice."""
-    if owner_id is not None:
-        keep_on_after_sign_in__no_commit(owner_id, integration_id, db_session)
 
 
 def _single_line(text: str) -> str:
@@ -698,8 +737,8 @@ def _complete_mcp(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "The sign-in attempt is not an MCP sign-in."
         )
-    mcp_server = _mcp_server_or_raise(integration, db_session)
-    server = integration_mcp_server_connection(mcp_server, integration, oauth_client)
+    _, endpoint = _mcp_config_or_raise(integration, db_session)
+    server = integration_mcp_server_connection(endpoint, integration, oauth_client)
     storage = IntegrationTokenStorage(
         integration.id,
         owner_id,
@@ -709,8 +748,14 @@ def _complete_mcp(
         check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
             integration.id, payload, session
         ),
-        before_authorization_saved=lambda session: _keep_on_after_sign_in__no_commit(
-            integration.id, owner_id, session
+        after_authorization=(
+            (
+                lambda session: set_member_on__no_commit(
+                    owner_id, integration, True, session
+                )
+            )
+            if owner_id is not None
+            else None
         ),
     )
     provider: OnyxOAuthClientProvider = make_integration_oauth_provider(server, storage)
@@ -727,7 +772,7 @@ def _complete_mcp(
             "MCP OAuth client registration changed while authorization was pending.",
         )
     context = provider.context
-    if oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY:
+    if oauth_client.provider_mode.discovers:
         context.protected_resource_metadata = mcp.protected_resource_metadata
         context.oauth_metadata = mcp.oauth_metadata
         context.auth_server_url = mcp.authorization_server_url

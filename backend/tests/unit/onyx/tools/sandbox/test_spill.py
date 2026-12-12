@@ -335,7 +335,7 @@ def test_a_spilled_mcp_result_keeps_its_files(turn: _FakeVMTurn) -> None:
     files = [ToolResultFile(file_id="file-1", name="chart.png", mime_type="image/png")]
     text = "x" * 60_000
     details = CustomToolCallSummary(
-        tool_name="mcp__1__charts",
+        tool_name="mcp__charts",
         response_type="json",
         tool_result={"tool_result": text},
         files=files,

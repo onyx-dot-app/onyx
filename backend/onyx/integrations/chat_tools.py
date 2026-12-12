@@ -37,8 +37,8 @@ from onyx.db.question_request import answered_connect_integration_ids
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
+from onyx.integrations.integration_catalog import mcp_server_config
 from onyx.integrations.kinds.api import ApiKindHandler
-from onyx.integrations.kinds.mcp_server import McpServerKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     ActionSettings,
@@ -65,6 +65,7 @@ from onyx.tools.models import (
     ToolApprovalScope,
 )
 from onyx.tools.tool_implementations.api_app.connect_tool import AppConnectTool
+from onyx.tools.tool_name import model_tool_names
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -157,12 +158,12 @@ def _integration_tools(
     if connect_only:
         return []
 
-    by_key = {action.key: action for action in offered}
+    by_id = {action.id: action for action in offered}
 
-    def approval_for(action_key: str) -> ToolApprovalScope | None:
+    def approval_for(action_id: int) -> ToolApprovalScope | None:
         # Ask is left only in an interactive run. Auto is also left in a run
         # with no approver, which refuses each call that is not safe.
-        action = by_key.get(action_key)
+        action = by_id.get(action_id)
         policy = policies.get(action.id) if action is not None else None
         if action is None or policy is None or not policy.needs_approval:
             return None
@@ -304,9 +305,7 @@ def build_integration_chat_tools(
             elif integration_id in apps:
                 config = ApiKindHandler.config_from_external_app(apps[integration_id])
             elif integration_id in servers:
-                config = McpServerKindHandler.config_from_server(
-                    servers[integration_id]
-                )
+                config = mcp_server_config(servers[integration_id])
             integration_tools = _integration_tools(
                 db_session,
                 integration,
@@ -337,9 +336,27 @@ def build_integration_chat_tools(
             logger.exception(
                 "Could not build the chat tools of integration %s", integration_id
             )
-    return tools + _unavailable_task_integration_tools(
-        db_session, request, selected, asked
+    tools += _unavailable_task_integration_tools(db_session, request, selected, asked)
+    give_unique_model_names(tools)
+    return tools
+
+
+def give_unique_model_names(tools: Sequence[Tool]) -> None:
+    """Rename each integration tool of a turn whose model name another tool
+    of the turn has (``model_tool_names``), as two integrations with a server
+    named Gmail give."""
+    named = [
+        (tool, source)
+        for tool in tools
+        if (source := tool.model_name_source) is not None
+    ]
+    names = model_tool_names(
+        [(namespace, name) for _, (namespace, name, _) in named],
+        [identity for _, (_, _, identity) in named],
     )
+    for (tool, _), name in zip(named, names, strict=True):
+        if name != tool.name:
+            tool.rename(name)
 
 
 def _unavailable_task_integration_tools(

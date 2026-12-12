@@ -27,6 +27,7 @@ from onyx.chat.response import response_record
 from onyx.configs.constants import DocumentSource, MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc, SearchDocsResponse
 from onyx.db.chat import translate_db_search_doc_to_saved_search_doc
+from onyx.db.enums import IntegrationKind
 from onyx.db.models import ChatMessage, StoredToolResult, Tool, ToolCall
 from onyx.db.models import SearchDoc as DbSearchDoc
 from onyx.llm.models import AssistantMessage, ToolResultMessage
@@ -174,7 +175,10 @@ def test_custom_result_file_type_survives_storage(
         tool_name=call.name,
         content="model output",
         details=CustomToolCallSummary(
-            tool_name=call.name, response_type=response_type, tool_result=payload
+            tool_name=call.name,
+            integration_kind=IntegrationKind.MCP,
+            response_type=response_type,
+            tool_result=payload,
         ),
     )
     stored = StoredToolResult.model_validate_json(result.model_dump_json())

@@ -16,6 +16,7 @@ from onyx.db.models import (
     Integration,
     IntegrationAction,
     IntegrationActionPolicy,
+    MCPServer,
     Persona__Integration,
     Persona__IntegrationAction,
     ScheduledTask,
@@ -330,34 +331,41 @@ def legacy_tool_integration_links(
     custom_tool_ids = [tool.id for tool in tools if tool.openapi_schema is not None]
     if not custom_tool_ids and not mcp_tool_names:
         return []
-    links: list[PersonaIntegrationLink] = []
-    for integration_id, tool_id, server_id in db_session.execute(
-        select(Integration.id, Integration.tool_id, Integration.mcp_server_id)
-        .where(
-            Integration.tool_id.in_(custom_tool_ids)
-            | Integration.mcp_server_id.in_(mcp_tool_names)
+    links = [
+        PersonaIntegrationLink(integration_id=integration_id)
+        for integration_id in db_session.scalars(
+            select(Integration.id).where(Integration.tool_id.in_(custom_tool_ids))
         )
-        .order_by(Integration.id)
+    ]
+    # Tools of two servers of one integration give one link with the actions
+    # of both.
+    selected: dict[int, set[int]] = {
+        integration_id: set()
+        for integration_id in db_session.scalars(
+            select(MCPServer.integration_id).where(MCPServer.id.in_(mcp_tool_names))
+        )
+    }
+    for integration_id, action_id, server_id, key in db_session.execute(
+        select(
+            IntegrationAction.integration_id,
+            IntegrationAction.id,
+            IntegrationAction.mcp_server_id,
+            IntegrationAction.key,
+        ).where(IntegrationAction.mcp_server_id.in_(mcp_tool_names))
     ).tuples():
-        if tool_id is not None:
-            links.append(PersonaIntegrationLink(integration_id=integration_id))
-        elif server_id is not None:
-            action_ids = db_session.scalars(
-                select(IntegrationAction.id).where(
-                    IntegrationAction.integration_id == integration_id,
-                    IntegrationAction.key.in_(mcp_tool_names[server_id]),
-                )
-            )
-            links.append(
-                PersonaIntegrationLink(
-                    integration_id=integration_id,
-                    action_settings=ActionSettings(
-                        default=LinkValue.BLOCKED,
-                        actions=dict.fromkeys(sorted(action_ids), LinkValue.INHERIT),
-                    ),
-                )
-            )
-    return links
+        if server_id is not None and key in mcp_tool_names[server_id]:
+            selected.setdefault(integration_id, set()).add(action_id)
+    links += [
+        PersonaIntegrationLink(
+            integration_id=integration_id,
+            action_settings=ActionSettings(
+                default=LinkValue.BLOCKED,
+                actions=dict.fromkeys(sorted(action_ids), LinkValue.INHERIT),
+            ),
+        )
+        for integration_id, action_ids in selected.items()
+    ]
+    return sorted(links, key=lambda link: link.integration_id)
 
 
 def list_persona_openapi_tools(
@@ -398,11 +406,15 @@ def list_persona_mcp_tools(
         )
         for integration_id, tool, action_id in db_session.execute(
             select(Persona__Integration.integration_id, Tool, IntegrationAction.id)
-            .join(Integration, Integration.id == Persona__Integration.integration_id)
-            .join(Tool, Tool.mcp_server_id == Integration.mcp_server_id)
+            .join(
+                MCPServer,
+                MCPServer.integration_id == Persona__Integration.integration_id,
+            )
+            .join(Tool, Tool.mcp_server_id == MCPServer.id)
             .outerjoin(
                 IntegrationAction,
-                (IntegrationAction.integration_id == Integration.id)
+                (IntegrationAction.integration_id == MCPServer.integration_id)
+                & (IntegrationAction.mcp_server_id == MCPServer.id)
                 & (IntegrationAction.key == Tool.name),
             )
             .where(Persona__Integration.persona_id == persona_id)

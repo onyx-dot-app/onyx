@@ -63,7 +63,6 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_name import normalize_external_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
@@ -83,6 +82,7 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
     make_mcp_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.external_dependency_unit.mock_image_provider import (
     use_mock_image_generation_provider,
@@ -205,7 +205,7 @@ def _persona_with_mcp_tool(
     tool_names: Sequence[str] = ("hello",),
     output_schema: dict[str, JsonValue] | None = GREETING_SCHEMA,
 ) -> tuple[Persona, str]:
-    integration, _ = make_mcp_integration(
+    integration, server = make_mcp_integration(
         db_session,
         server_url=server_url,
         name=MCP_SERVER,
@@ -235,9 +235,14 @@ def _persona_with_mcp_tool(
     link_persona(db_session, persona.id, integration.id)
     # These tests run programs, not approvals, so the tools run without asking.
     for name in tool_names:
-        set_policy(db_session, integration.id, name, IntegrationActionPolicyValue.ALLOW)
+        set_policy(
+            db_session,
+            integration.id,
+            stored_action_id(db_session, integration.id, name, mcp_server_id=server.id),
+            IntegrationActionPolicyValue.ALLOW,
+        )
     db_session.refresh(persona)
-    return persona, f"mcp__{integration.id}__{MCP_SERVER}"
+    return persona, f"mcp__{integration.name}"
 
 
 def _code_mode_packets(packets: Sequence[object]) -> list[Packet]:
@@ -372,7 +377,7 @@ def test_saved_mcp_calls_replay_the_tool_display_name(
         user=user,
         db_session=db_session,
     )
-    tool_name = normalize_external_tool_name(f"{namespace}__hello")
+    tool_name = f"{namespace}__hello"
     llm = ChatLLM(
         [tool_step(tool_name, "call", {"name": "alpha"}), Delta(content="Done.")]
     )
@@ -1170,7 +1175,7 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
 
     text = last_tool_text(llm, "find")
     assert f"Output:\n{namespace}__hello\n" in text
-    assert f"-> Mcp{namespace.split('__')[1]}AcmeHelloResult" in text
+    assert "-> McpAcmeHelloResult" in text
     assert text.rstrip().endswith("Hello, alpha!")
 
 

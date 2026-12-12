@@ -8,9 +8,15 @@ from onyx.db.enums import (
     IntegrationKind,
     PluginInstallationPolicy,
 )
+from onyx.db.models import Integration
 from onyx.integrations.connection_models import ConnectionState, IntegrationStatus
+from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import PluginNeedState
-from onyx.integrations.plugin_needs import need_views
+from onyx.integrations.plugin_needs import need_server_keys, need_views
+from onyx.integrations.service import (
+    link_server_url__no_commit,
+    unlink_server_url__no_commit,
+)
 from onyx.server.features.integrations.models import (
     IntegrationAccess,
     IntegrationShape,
@@ -58,22 +64,24 @@ def _integration(
         credential_fields=[],
         status=IntegrationStatus(state=ConnectionState.CONNECTED, reason=None),
         access=IntegrationAccess(
-            state=MemberIntegrationState.ON,
+            state=MemberIntegrationState.CONNECTED,
             installation_policy=PluginInstallationPolicy.AVAILABLE,
             user_choice=True,
             user_enabled=True,
-            owner_email=None,
-            is_owner=False,
             can_manage=False,
-            shared_with_everyone=True,
         ),
         users_can_save_always_allow=True,
         credential_values={},
         external_app_id=None,
         service_urls=[],
-        mcp_server_id=None,
         server_url=server_url,
+        catalog_key=None,
         extra_server_urls=extra_server_urls or [],
+        mcp_servers=(
+            {integration_id * 10: server_url}
+            if kind is IntegrationKind.MCP and server_url is not None
+            else {}
+        ),
     )
 
 
@@ -87,7 +95,7 @@ def test_a_query_in_the_plugin_url_still_matches() -> None:
 
     [view] = need_views([need], [integration])
 
-    assert (view.state, view.integration_id) == (PluginNeedState.ON, 1)
+    assert (view.state, view.integration_id) == (PluginNeedState.CONNECTED, 1)
 
 
 def test_a_linked_url_matches_an_app() -> None:
@@ -103,7 +111,7 @@ def test_a_linked_url_matches_an_app() -> None:
 
     [view] = need_views([need], [app])
 
-    assert (view.state, view.integration_id) == (PluginNeedState.ON, 2)
+    assert (view.state, view.integration_id) == (PluginNeedState.CONNECTED, 2)
 
 
 def test_two_integrations_with_one_url_use_the_one_closest_to_usable() -> None:
@@ -112,7 +120,7 @@ def test_two_integrations_with_one_url_use_the_one_closest_to_usable() -> None:
     off = off.model_copy(
         update={
             "access": off.access.model_copy(
-                update={"state": MemberIntegrationState.TURN_ON}
+                update={"state": MemberIntegrationState.NOT_CONNECTED}
             )
         }
     )
@@ -120,7 +128,35 @@ def test_two_integrations_with_one_url_use_the_one_closest_to_usable() -> None:
 
     [view] = need_views([need], [off, on])
 
-    assert (view.state, view.integration_id) == (PluginNeedState.ON, 2)
+    assert (view.state, view.integration_id) == (PluginNeedState.CONNECTED, 2)
+
+
+def test_of_two_integrations_that_are_off_the_one_with_a_sign_in_wins() -> None:
+    need = PluginNeed(name="tickets", url="https://tickets.test/mcp", transport="http")
+    needs_sign_in, off = (
+        integration.model_copy(
+            update={
+                "access": integration.access.model_copy(
+                    update={"state": MemberIntegrationState.NOT_CONNECTED}
+                ),
+                "status": IntegrationStatus(state=state, reason=None),
+            }
+        )
+        for integration, state in (
+            (
+                _integration(1, IntegrationKind.MCP, "https://tickets.test/mcp"),
+                ConnectionState.NEEDS_RECONNECT,
+            ),
+            (
+                _integration(2, IntegrationKind.MCP, "https://tickets.test/mcp"),
+                ConnectionState.CONNECTED,
+            ),
+        )
+    )
+
+    [view] = need_views([need], [needs_sign_in, off])
+
+    assert (view.state, view.integration_id) == (PluginNeedState.NOT_CONNECTED, 2)
 
 
 def test_every_integration_that_shares_a_need_url_gets_its_server_name(
@@ -149,5 +185,39 @@ def test_every_integration_that_shares_a_need_url_gets_its_server_name(
     hook = MagicMock(version_id=version_id)
 
     servers = hook_runtime.plugin_servers(MagicMock(), MagicMock(), [hook])
-    assert servers.names == {7: {"linear"}, 8: {"linear"}}
-    assert servers.by_version == {version_id: {"linear": {7, 8}, "local": frozenset()}}
+    assert servers.names == {(7, 70): {"linear"}, (8, 80): {"linear"}}
+    assert servers.by_version == {
+        version_id: {"linear": {(7, 70), (8, 80)}, "local": frozenset()}
+    }
+
+
+@pytest.mark.parametrize("canonical_need", [True, False])
+def test_a_need_and_a_server_at_two_urls_of_one_catalog_product_match(
+    canonical_need: bool,
+) -> None:
+    """A need at Gmail's catalog URL matches a server stored at a former
+    URL of Gmail, and the reverse."""
+    gmail = next(p for p in CATALOG["google_workspace"].products if p.key == "gmail")
+    (former,) = gmail.former_urls
+    need_url, server_url = (
+        (gmail.url, former) if canonical_need else (former, gmail.url)
+    )
+    need = PluginNeed(name="gmail", url=need_url, transport="http")
+    integration = _integration(7, IntegrationKind.MCP, server_url)
+
+    [view] = need_views([need], [integration])
+    assert (view.state, view.integration_id) == (PluginNeedState.CONNECTED, 7)
+    assert need_server_keys([need], [integration]) == [("gmail", frozenset({(7, 70)}))]
+
+
+def test_a_linked_url_and_a_former_url_of_its_catalog_product_are_one_link() -> None:
+    gmail = next(p for p in CATALOG["google_workspace"].products if p.key == "gmail")
+    (former,) = gmail.former_urls
+    integration = Integration(extra_server_urls=[gmail.url])
+
+    assert link_server_url__no_commit(integration, former) == [gmail.url]
+    for url in (gmail.url, former):
+        integration.extra_server_urls = [gmail.url]
+        assert unlink_server_url__no_commit(integration, url) == []
+    integration.extra_server_urls = [former]
+    assert unlink_server_url__no_commit(integration, gmail.url) == []

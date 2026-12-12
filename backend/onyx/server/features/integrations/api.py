@@ -1,7 +1,7 @@
 """Member routes of integrations: the list with status, the user's on/off
 choice, connect and disconnect, the Always allow choices, the agent catalog
-and the integrations of an agent. The share routes are here too; they need
-Manage actions. To publish, set the install setting to Available."""
+and the integrations of an agent. An admin gives an organization integration
+to people through PUT /admin/integrations/{id}/availability."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -9,14 +9,10 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
 from onyx.integrations.access import (
     agent_integration_ids_for_user,
-    check_private,
-    integration_shares_view,
-    set_integration_enabled__no_commit,
-    share_integration__no_commit,
+    set_member_switch__no_commit,
 )
 from onyx.integrations.connections import (
     IntegrationStatus,
@@ -25,7 +21,7 @@ from onyx.integrations.connections import (
 from onyx.integrations.service import (
     action_grants,
     agent_catalog,
-    get_manageable_integration,
+    catalog_views,
     get_member_integration,
     list_member_integrations,
     load_unloaded_mcp_actions,
@@ -38,10 +34,9 @@ from onyx.server.features.integrations.models import (
     ActionGrantsResponse,
     ActionGrantsUpdate,
     AgentIntegrationOption,
+    CatalogIntegrationView,
     ConnectionFieldsRequest,
     IntegrationEnableRequest,
-    IntegrationSharesUpdate,
-    IntegrationSharesView,
     MemberIntegration,
     MemberIntegrationDetail,
 )
@@ -60,6 +55,15 @@ def list_integrations_for_member(
     db_session: Session = Depends(get_session),
 ) -> list[MemberIntegration]:
     return list_member_integrations(user, db_session)
+
+
+@router.get("/catalog")
+def list_catalog_for_member(
+    user: User = Depends(_member),
+) -> list[CatalogIntegrationView]:
+    """The entries of the Onyx integration catalog. An action manager sets
+    up an entry through POST /admin/integrations, as many times as needed."""
+    return catalog_views(user)
 
 
 @router.get("/agent-catalog")
@@ -117,42 +121,11 @@ def set_integration_enabled(
     user: User = Depends(_member),
     db_session: Session = Depends(get_session),
 ) -> MemberIntegration:
-    set_integration_enabled__no_commit(
-        user, integration_id, request.enabled, db_session
-    )
+    """Connect or Disconnect an integration."""
+    integration = get_member_integration(user, integration_id, db_session)
+    set_member_switch__no_commit(user, integration, request.enabled, db_session)
     db_session.commit()
-    return member_view(
-        user, get_member_integration(user, integration_id, db_session), db_session
-    )
-
-
-@router.get("/{integration_id}/access")
-def get_integration_shares(
-    integration_id: int,
-    user: User = Depends(_manager),
-    db_session: Session = Depends(get_session),
-) -> IntegrationSharesView:
-    integration = get_manageable_integration(user, integration_id, db_session)
-    check_private(integration)
-    return integration_shares_view(integration, db_session)
-
-
-@router.put("/{integration_id}/access")
-def set_integration_shares(
-    integration_id: int,
-    request: IntegrationSharesUpdate,
-    user: User = Depends(_manager),
-    db_session: Session = Depends(get_session),
-) -> IntegrationSharesView:
-    integration = get_manageable_integration(
-        user, integration_id, db_session, lock=True
-    )
-    check_private(integration)
-    share_integration__no_commit(
-        user, integration, request.user_ids, request.group_ids, db_session
-    )
-    db_session.commit()
-    return integration_shares_view(integration, db_session)
+    return member_view(user, integration, db_session)
 
 
 @router.put("/{integration_id}/connection")
@@ -174,11 +147,12 @@ def delete_member_connection(
     integration_id: int,
     user: User = Depends(_member),
     db_session: Session = Depends(get_session),
-) -> IntegrationStatus:
+) -> MemberIntegration:
+    """Disconnect."""
     integration = get_member_integration(user, integration_id, db_session)
-    delete_connection__no_commit(db_session, integration.id, user.id)
+    set_member_switch__no_commit(user, integration, False, db_session)
     db_session.commit()
-    return integration_status(integration, user, db_session)
+    return member_view(user, integration, db_session)
 
 
 @action_policies_router.get("/integration/{integration_id}")

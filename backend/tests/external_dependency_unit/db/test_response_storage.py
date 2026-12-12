@@ -145,7 +145,7 @@ from onyx.db.chat_subagents import (
     lookup_session_agent,
     read_agent_completions,
 )
-from onyx.db.enums import IncognitoRecordMode
+from onyx.db.enums import IncognitoRecordMode, IntegrationKind
 from onyx.db.models import (
     ChatInput,
     ChatMessage,
@@ -184,6 +184,7 @@ from onyx.server.query_and_chat.session_loading import (
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
     CitationInfo,
+    CustomToolDelta,
     ImageGenerationFinal,
     MemoryToolDelta,
     Packet,
@@ -219,6 +220,10 @@ from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_mcp_integration,
+)
 
 
 def _steps(
@@ -4201,6 +4206,55 @@ def test_replay_sources_include_tool_documents_and_preserve_root_versions(
             (reference.message_id, reference.tool_call_id)
         ].search_docs
     ] == ["tool version", "tool-only source"]
+
+
+def test_replay_gives_an_old_mcp_result_its_stored_integration_kind(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    integration, _ = make_mcp_integration(db_session)
+    try:
+        response = _response(db_session, conversation)
+        record = _record(response)
+        record.steps = _steps(
+            record.run_id,
+            [
+                AssistantMessage(
+                    content=[ToolCall(id="call", name="mcp__x__hello", arguments={})]
+                ),
+                ToolResultMessage(
+                    tool_call_id="call",
+                    tool_name="mcp__x__hello",
+                    content="Hello",
+                    details=CustomToolCallSummary(
+                        tool_name="mcp__x__hello",
+                        response_type="json",
+                        tool_result={"greeting": "hello"},
+                        integration_id=integration.id,
+                    ),
+                ),
+                AssistantMessage(content=[TextContent(text="Answer")]),
+            ],
+        )
+        record.answer_step_index = 1
+        _save(db_session, response, record)
+        db_session.expire_all()
+
+        read = read_chat_execution(
+            response, load_child_responses(db_session, [response])
+        )
+        assert read is not None
+        execution, tool_calls = read
+        replay = read_response_replay_data(execution, tool_calls, response, db_session)
+        packets = replay_response(
+            execution.response, replay.tools, execution.presentation, replay.documents
+        )
+        [delta] = [
+            packet.obj for packet in packets if isinstance(packet.obj, CustomToolDelta)
+        ]
+        assert delta.integration_id == integration.id
+        assert delta.integration_kind is IntegrationKind.MCP
+    finally:
+        delete_integrations(db_session, [integration.id])
 
 
 @pytest.mark.parametrize("existing_checkpoint", [False, True])

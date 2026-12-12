@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from onyx.auth.permissions import has_global_permission, require_permission
+from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
@@ -28,12 +28,12 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import (
     count_integration_actions,
-    get_integration_by_kind_row,
-    get_mcp_server_for_integration,
+    get_integration_of_mcp_server,
+    list_mcp_servers,
 )
 from onyx.db.integration_access import (
     load_integration_group_settings,
-    load_integration_shares,
+    load_integration_user_grants,
 )
 from onyx.db.integration_connection import get_connection
 from onyx.db.mcp import get_mcp_server_by_id
@@ -41,12 +41,6 @@ from onyx.db.models import Integration, User
 from onyx.db.models import MCPServer as DbMCPServer
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.access import (
-    publish_integration__no_commit,
-    set_company_policy__no_commit,
-    set_group_settings__no_commit,
-    share_integration__no_commit,
-)
 from onyx.integrations.connection_models import read_connection_secret
 from onyx.integrations.connections import (
     header_field_keys,
@@ -56,13 +50,18 @@ from onyx.integrations.service import (
     delete_integration_for_user__no_commit,
     get_manageable_integration,
     get_viewable_integration,
-    is_private,
+    is_off,
     masked_header_template,
     save_connection_fields__no_commit,
+    set_availability__no_commit,
     update_integration__no_commit,
 )
 from onyx.server.features.integrations.models import (
+    AVAILABILITY_OF_POLICY,
+    IntegrationAvailability,
+    IntegrationAvailabilityUpdate,
     IntegrationCreate,
+    IntegrationGroupSettingChange,
     IntegrationUpdate,
     McpServerConfigInput,
 )
@@ -126,12 +125,7 @@ def _get_authorized_discovery_url(server_id: int, user: User) -> str:
             server = get_mcp_server_by_id(server_id, db_session)
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "MCP server not found") from error
-        integration = get_integration_by_kind_row(
-            Integration.mcp_server_id, server.id, db_session
-        )
-        if integration is None:
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, "MCP server not found")
-        get_manageable_integration(user, integration.id, db_session)
+        get_manageable_integration(user, server.integration_id, db_session)
         return server.server_url
 
 
@@ -140,19 +134,17 @@ _manager = require_permission(Permission.MANAGE_ACTIONS, allow_scope=True)
 
 
 def _alias_integration(server_id: int, db_session: Session) -> Integration:
-    integration = get_integration_by_kind_row(
-        Integration.mcp_server_id, server_id, db_session
-    )
+    integration = get_integration_of_mcp_server(server_id, db_session)
     if integration is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "MCP server not found")
     return integration
 
 
 def _server_row(integration: Integration, db_session: Session) -> DbMCPServer:
-    server = get_mcp_server_for_integration(integration.id, db_session)
-    if server is None:
+    servers = list_mcp_servers(integration.id, db_session)
+    if len(servers) != 1:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "MCP server not found")
-    return server
+    return servers[0]
 
 
 def _legacy_auth(
@@ -264,74 +256,70 @@ def _apply_access(
     user_ids: list[UUID] | None,
     db_session: Session,
 ) -> None:
-    """Public is Available to the organization, with no shares. Private has
-    the users and groups as its shares. ``group_ids`` is the full set of
-    groups with access; ``None`` keeps the groups. The caller locked the
-    integration and checked that the user manages it."""
+    """Public is Available to the organization; a private server that turns
+    public loses its user grants. Private is Off, with the groups and the
+    users as the ones it is given to.
+    ``group_ids`` and ``user_ids`` are the full sets; ``None`` keeps them.
+    The caller locked the integration and checked that the user manages
+    it."""
     if is_public is None and group_ids is None and user_ids is None:
         return
-    public = is_public if is_public is not None else not is_private(integration)
-    if public:
-        if is_private(integration):
-            share_integration__no_commit(user, integration, [], [], db_session)
-            publish_integration__no_commit(user, integration, db_session)
-        return
-    if not is_private(integration):
-        set_company_policy__no_commit(
-            integration, PluginInstallationPolicy.NOT_AVAILABLE, db_session
-        )
-    if group_ids is not None:
-        # The legacy groups are each group with access (_admin_view). A
-        # group left out loses the setting that gives it access, too.
-        dropped = {
-            setting.group_id: None
-            for setting in load_integration_group_settings(integration.id, db_session)
-            if setting.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
-            and setting.group_id not in group_ids
-        }
-        if dropped:
-            set_group_settings__no_commit(user, integration, dropped, db_session)
-    users, groups = _shares(integration, db_session)
-    share_integration__no_commit(
+    was_public = not is_off(integration)
+    public = is_public if is_public is not None else was_public
+    groups = {
+        setting.group_id
+        for setting in load_integration_group_settings(integration.id, db_session)
+        if setting.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
+    }
+    set_availability__no_commit(
         user,
         integration,
-        user_ids if user_ids is not None else users,
-        group_ids if group_ids is not None else groups,
+        IntegrationAvailabilityUpdate(
+            state=(
+                AVAILABILITY_OF_POLICY[integration.installation_policy]
+                if public == was_public
+                else IntegrationAvailability.AVAILABLE
+                if public
+                else IntegrationAvailability.OFF
+            ),
+            group_settings=(
+                [
+                    IntegrationGroupSettingChange(
+                        group_id=group_id, state=IntegrationAvailability.AVAILABLE
+                    )
+                    for group_id in sorted(set(group_ids) - groups)
+                ]
+                + [
+                    IntegrationGroupSettingChange(group_id=group_id, state=None)
+                    for group_id in sorted(groups - set(group_ids))
+                ]
+                if group_ids is not None and not public
+                else []
+            ),
+            user_ids=user_ids if not public else None if was_public else [],
+        ),
         db_session,
-    )
-
-
-def _shares(
-    integration: Integration, db_session: Session
-) -> tuple[list[UUID], list[int]]:
-    shares = load_integration_shares(integration.id, db_session)
-    return (
-        [share.user_id for share in shares.user_shares],
-        [share.group_id for share in shares.group_shares],
     )
 
 
 def _private_access(
     integration: Integration, db_session: Session
 ) -> tuple[list[UUID], list[int]]:
-    """The users and groups of a private server in the legacy view. A group
-    with its own setting above Not available also has access, and the legacy
-    view has no group settings, so it lists such a group too. A public server
-    lists none: each user has access."""
-    users, groups = _shares(integration, db_session)
-    return users, sorted(
-        set(groups)
-        | {
-            setting.group_id
-            for setting in load_integration_group_settings(integration.id, db_session)
-            if setting.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
-        }
+    """The users and groups that an Off organization server is given to, in
+    the legacy view. A public server lists none: each user has access."""
+    return [
+        grant.user_id
+        for grant in load_integration_user_grants(integration.id, db_session)
+    ], sorted(
+        setting.group_id
+        for setting in load_integration_group_settings(integration.id, db_session)
+        if setting.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
     )
 
 
 def _admin_view(integration: Integration, db_session: Session) -> MCPServerAdminView:
     server = _server_row(integration, db_session)
-    is_public = not is_private(integration)
+    is_public = not is_off(integration)
     users, groups = ([], []) if is_public else _private_access(integration, db_session)
     auth_type, auth_performer = _legacy_auth(integration)
     template = masked_header_template(integration.header_template)
@@ -387,10 +375,12 @@ def upsert_mcp_server_alias(
         integration = create_integration__no_commit(
             user,
             IntegrationCreate(
-                for_organization=(
-                    request.is_public
-                    if request.is_public is not None
-                    else has_global_permission(user, Permission.MANAGE_ACTIONS)
+                state=(
+                    None
+                    if request.is_public is None
+                    else IntegrationAvailability.AVAILABLE
+                    if request.is_public
+                    else IntegrationAvailability.OFF
                 ),
                 name=request.name,
                 description=request.description,
@@ -428,7 +418,14 @@ def upsert_mcp_server_alias(
             user, integration.id, update, db_session
         )
         is_new = False
-    _save_credentials(integration, request, user, is_new=is_new, db_session=db_session)
+    # A shared sign-in saves the organization credentials first, so the
+    # server is set up when it gets more access. The admin's own sign-in of
+    # a per-user server needs the access first.
+    individual = integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+    if not individual:
+        _save_credentials(
+            integration, request, user, is_new=is_new, db_session=db_session
+        )
     _apply_access(
         user,
         integration,
@@ -437,6 +434,10 @@ def upsert_mcp_server_alias(
         user_ids=request.users,
         db_session=db_session,
     )
+    if individual:
+        _save_credentials(
+            integration, request, user, is_new=is_new, db_session=db_session
+        )
     db_session.commit()
     server = _server_row(integration, db_session)
     auth_type, auth_performer = _legacy_auth(integration)
@@ -508,7 +509,16 @@ def delete_mcp_server_alias(
     db_session: Session = Depends(get_session),
     user: User = Depends(_manager),
 ) -> MCPServerDeleteResponse:
-    integration_id = _alias_integration(server_id, db_session).id
-    delete_integration_for_user__no_commit(user, integration_id, db_session)
+    integration = get_manageable_integration(
+        user, _alias_integration(server_id, db_session).id, db_session, lock=True
+    )
+    # A delete would take the other servers of the integration with it.
+    if len(list_mcp_servers(integration.id, db_session)) > 1:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "This server belongs to an integration with more than one server; "
+            "delete it from the integration.",
+        )
+    delete_integration_for_user__no_commit(user, integration.id, db_session)
     db_session.commit()
     return MCPServerDeleteResponse(success=True)

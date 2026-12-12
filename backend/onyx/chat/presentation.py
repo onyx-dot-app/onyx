@@ -697,6 +697,21 @@ def replay_response(
                     },
                 )
                 result = result.model_copy(update={"details": restored})
+            details = result.details if result is not None else None
+            if (
+                result is not None
+                and isinstance(details, CustomToolCallSummary)
+                and details.integration_kind is None
+                and record is not None
+                and record.integration_kind is not None
+            ):
+                result = result.model_copy(
+                    update={
+                        "details": details.model_copy(
+                            update={"integration_kind": record.integration_kind}
+                        )
+                    }
+                )
             renderer_of_call = tool_renderer(
                 executed_call(call, execution),
                 tool_placement,

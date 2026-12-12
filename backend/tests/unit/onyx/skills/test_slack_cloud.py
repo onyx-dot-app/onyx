@@ -103,7 +103,7 @@ def test_rendered_cloud_file_names_the_configured_cloud(
     monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
     monkeypatch.setattr(
         "onyx.skills.rendering.get_integration_by_kind_row",
-        lambda *_: SimpleNamespace(id=1),
+        lambda *_: SimpleNamespace(id=1, name="GitHub"),
     )
     monkeypatch.setattr(
         "onyx.skills.rendering.preset_organization_values",

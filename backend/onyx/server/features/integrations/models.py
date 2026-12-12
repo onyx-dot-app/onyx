@@ -15,7 +15,7 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import IntegrationStatus
-from onyx.integrations.models import EffectivePolicy
+from onyx.integrations.models import CatalogSetupStep, EffectivePolicy
 from onyx.oauth.models import SafeOAuthReturnPath
 from onyx.server.features.mcp.models import HeaderTemplate
 
@@ -34,34 +34,87 @@ class CredentialField(BaseModel):
     secret: bool
 
 
-class MemberIntegrationState(str, Enum):
-    """What one user gets from an integration. The first that applies, in
-    this order."""
+class IntegrationStateReason(str, Enum):
+    """Why a member state, an admin state or a product is not fully usable.
+    ``message`` next to it may give the service's own words."""
 
-    # The user has no access. Only a user who manages the integration gets
-    # such a row.
+    # Member: not_available.
     NO_ACCESS = "no_access"
-    TURN_ON = "turn_on"
-    # On for the user, with no working connection: the user must sign in,
-    # or an admin must finish the setup (``status`` gives which).
-    SIGN_IN = "sign_in"
-    ON = "on"
+    # Member not_available, and the admin's setup_reason.
+    NOT_SET_UP = "not_set_up"
+    MISSING_CLIENT = "missing_client"
+    MISSING_HEADER_TEMPLATE = "missing_header_template"
+    ORGANIZATION_NOT_CONNECTED = "organization_not_connected"
+    # Member: not_connected.
+    TURNED_OFF = "turned_off"
+    NEVER_CONNECTED = "never_connected"
+    SIGN_IN_EXPIRED = "sign_in_expired"
+    SIGN_IN_REVOKED = "sign_in_revoked"
+    SIGN_IN_SETTINGS_CHANGED = "sign_in_settings_changed"
+    NEEDS_MORE_ACCESS = "needs_more_access"
+    # An Onyx login integration has no token that works: the user signs in to
+    # Onyx with single sign-on to fix it.
+    ONYX_LOGIN_UNAVAILABLE = "onyx_login_unavailable"
+    # The admin's setup_reason, and a product that is not allowed: Onyx's own client
+    # cannot serve the product.
+    NEEDS_OWN_CLIENT = "needs_own_client"
+    # A product that is on, whose tools did not load: they load after a
+    # sign-in.
+    TOOLS_NOT_LOADED = "tools_not_loaded"
+
+
+class MemberIntegrationState(str, Enum):
+    """What one user gets from an integration. ``IntegrationAccess.reason``
+    says why it is not connected."""
+
+    # Only an admin can change it: the user has no access, its setup is not
+    # done, or it is broken for everyone.
+    NOT_AVAILABLE = "not_available"
+    # The user can connect it: the user never connected or turned it off,
+    # or the sign-in expired, was revoked or needs more access.
+    NOT_CONNECTED = "not_connected"
+    # Chat uses it for the user. An integration with no sign-in of its own
+    # (none, or one organization account) needs only access and the user's
+    # choice.
+    CONNECTED = "connected"
+
+
+class IntegrationAvailability(str, Enum):
+    """The admin's choice of who gets an integration, for the company or for
+    one group. Off: only the users and the groups whose own
+    setting is not off keep it. Available: each member with access can
+    connect it. Required: it is on for each member with access."""
+
+    OFF = "off"
+    AVAILABLE = "available"
+    REQUIRED = "required"
+
+
+POLICY_OF_AVAILABILITY: dict[IntegrationAvailability, PluginInstallationPolicy] = {
+    IntegrationAvailability.OFF: PluginInstallationPolicy.NOT_AVAILABLE,
+    IntegrationAvailability.AVAILABLE: PluginInstallationPolicy.AVAILABLE,
+    IntegrationAvailability.REQUIRED: PluginInstallationPolicy.REQUIRED,
+}
+AVAILABILITY_OF_POLICY = {
+    policy: availability for availability, policy in POLICY_OF_AVAILABILITY.items()
+}
 
 
 class IntegrationAccess(BaseModel):
     """The access facts of one integration for the user who reads it."""
 
     state: MemberIntegrationState
+    # Why the state is not connected.
+    reason: IntegrationStateReason | None = None
+    # The service's own words, when it gave some.
+    message: str | None = None
+    # On for the user whatever the user's choice.
+    required: bool = False
     installation_policy: PluginInstallationPolicy
     user_choice: bool | None
-    # The choice under the install setting. A Required integration is on,
-    # and a Default one is on until the user turns it off.
+    # On for the user: Required, or the user connected it.
     user_enabled: bool
-    owner_email: str | None
-    is_owner: bool
     can_manage: bool
-    # The company setting is above Not available, so each user has access.
-    shared_with_everyone: bool
 
 
 class IntegrationActionView(BaseModel):
@@ -83,11 +136,20 @@ class IntegrationActionView(BaseModel):
     always_asks: bool
     # The top-level arguments of the action, which an agent can override.
     argument_names: list[str] = []
+    # The MCP server of an MCP tool; None for another action.
+    mcp_server_id: int | None = None
 
 
 class MemberAction(IntegrationActionView):
     # The user's own setting; None follows the admin.
     user_policy: EffectivePolicy | None
+
+
+class MemberProductView(BaseModel):
+    """A product of a catalog integration that is on."""
+
+    key: str
+    name: str
 
 
 class MemberIntegration(BaseModel):
@@ -106,10 +168,19 @@ class MemberIntegration(BaseModel):
     credential_values: dict[str, str]
     external_app_id: int | None
     service_urls: list[str]
-    mcp_server_id: int | None
+    # The URL of an MCP server added by URL. None for a catalog integration:
+    # its products are its servers.
     server_url: str | None
+    # The catalog entry whose products all servers of the integration are,
+    # also when an admin added them by URL. None for another integration.
+    catalog_key: str | None
+    # The products of a catalog integration that are on. Empty for an
+    # integration that is not from the Onyx catalog.
+    products: list[MemberProductView] = []
     # For matching plugin servers on the server only; members never see it.
     extra_server_urls: list[str] = Field(default=[], exclude=True)
+    # The ID and the URL of each MCP server that is on, for matching only.
+    mcp_servers: dict[int, str] = Field(default={}, exclude=True)
 
 
 class MemberIntegrationDetail(MemberIntegration):
@@ -117,6 +188,8 @@ class MemberIntegrationDetail(MemberIntegration):
 
 
 class OAuthClientInput(BaseModel):
+    # onyx picks Onyx's own client, for a catalog integration where
+    # onyx_client_available is true; it takes no client ID or secret.
     provider_mode: IntegrationOAuthProviderMode
     authorization_url: str | None = None
     token_url: str | None = None
@@ -139,13 +212,67 @@ class OAuthClientView(BaseModel):
     has_client_secret: bool
 
 
+class CatalogProductInput(BaseModel):
+    """One product of a catalog integration: its MCP server, at the URL that
+    the catalog gives."""
+
+    key: str
+    enabled: bool = True
+
+
 class McpServerConfigInput(BaseModel):
+    """An MCP server at ``server_url``, or an integration from the Onyx
+    catalog (``catalog_key``), which has one MCP server for each product."""
+
     shape: Literal[IntegrationShape.MCP_SERVER] = IntegrationShape.MCP_SERVER
-    server_url: str
+    server_url: str | None = None
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP
     # Send the chat session ID and the chat's file IDs in the MCP _meta of
     # each tool call. None keeps the stored value (off for a new server).
     sends_chat_file_ids: bool | None = None
+    # The key of an entry in GET /integrations/catalog, to set up or change
+    # its products. A server URL of a catalog product is that product.
+    catalog_key: str | None = None
+    # The products to change. A product left out keeps its setting. On a
+    # create, each product that is on by default and that the OAuth client
+    # can use is on.
+    products: list[CatalogProductInput] | None = None
+
+    @model_validator(mode="after")
+    def _server_url_or_catalog_key(self) -> "McpServerConfigInput":
+        if (self.server_url is None) == (self.catalog_key is None):
+            raise ValueError("Send a server URL or a catalog key.")
+        if self.products is not None and self.catalog_key is None:
+            raise ValueError("Only a catalog integration has products.")
+        return self
+
+
+class CatalogProductView(BaseModel):
+    key: str
+    name: str
+    url: str
+    enabled: bool
+    # The server row of the product; None for a product with no row yet.
+    mcp_server_id: int | None = None
+    # False: the sign-in client of the integration cannot serve the product
+    # (reason needs_own_client).
+    allowed: bool
+    # needs_own_client, or tools_not_loaded for a product that is on.
+    reason: IntegrationStateReason | None = None
+
+
+class McpServerConfigView(BaseModel):
+    shape: Literal[IntegrationShape.MCP_SERVER] = IntegrationShape.MCP_SERVER
+    # The URL of the server that a sign-in discovers OAuth from.
+    server_url: str
+    transport: MCPTransport
+    sends_chat_file_ids: bool
+    # The catalog entry whose products its servers are.
+    catalog_key: str | None = None
+    products: list[CatalogProductView] = []
+    # The admin picked Onyx's own OAuth client (the onyx provider mode), and
+    # this deployment has one for the catalog entry.
+    uses_onyx_client: bool = False
 
 
 class OpenApiConfigInput(BaseModel):
@@ -225,7 +352,7 @@ class PresetConfigView(BaseModel):
 
 
 IntegrationConfigView = Annotated[
-    McpServerConfigInput
+    McpServerConfigView
     | OpenApiConfigView
     | GraphQLConfigInput
     | PresetConfigView
@@ -243,42 +370,62 @@ class AdminIntegration(BaseModel):
     preset_id: str | None
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
-    installation_policy: PluginInstallationPolicy
     access: IntegrationAccess
     created_by_email: str | None
     action_count: int
-    needs_setup: bool
-    setup_reason: str | None
+    # The company setting. It applies when the setup is done.
+    state: IntegrationAvailability
+    # What the setup needs. None when the setup is done.
+    setup_reason: IntegrationStateReason | None
+    message: str | None
     organization_status: IntegrationStatus | None
     can_manage: bool
+    # The catalog entry whose products all servers of the integration are,
+    # also when an admin added them by URL. None for another integration.
+    catalog_key: str | None
     # False when the user cannot manage it, or when Onyx provides the app.
     can_delete: bool
 
 
-class IntegrationGroupShare(BaseModel):
-    group_id: int
-    group_name: str
+class IntegrationUserGrantView(BaseModel):
+    user_id: UUID
+    email: str
+
+
+class IntegrationAccessScope(BaseModel):
+    """What the caller may change of who gets an integration, so that a
+    client does not derive it."""
+
+    # The company setting (off, available or required).
+    can_set_company_access: bool
+    # None: each group and each user. Else only the settings of these groups
+    # and the grants of their members.
+    group_ids: list[int] | None
 
 
 class IntegrationGroupSettingView(BaseModel):
     group_id: int
     group_name: str
-    installation_policy: PluginInstallationPolicy
+    state: IntegrationAvailability
 
 
 class IntegrationGroupSettingChange(BaseModel):
     group_id: int
     # None removes the setting; the group then gets the company setting.
-    installation_policy: PluginInstallationPolicy | None
+    state: IntegrationAvailability | None
 
 
-class IntegrationGroupSettingsUpdate(BaseModel):
-    """The groups to change. A group left out keeps its setting.
-    ``installation_policy``: a company setting to save in the same
-    transaction, so the two are checked against the stored settings."""
+class IntegrationAvailabilityUpdate(BaseModel):
+    """Who gets an integration, in one write: the company setting
+    (``state``), the groups to change (a group left out keeps its setting),
+    and the users that an admin gives it to. A scoped manager changes only
+    what ``IntegrationAccessScope`` allows."""
 
-    group_settings: list[IntegrationGroupSettingChange]
-    installation_policy: PluginInstallationPolicy | None = None
+    state: IntegrationAvailability
+    group_settings: list[IntegrationGroupSettingChange] = []
+    # The users that get the integration as Available, whatever the company
+    # setting. None keeps the users.
+    user_ids: list[UUID] | None = None
 
     @field_validator("group_settings")
     @classmethod
@@ -298,9 +445,46 @@ class AdminIntegrationDetail(AdminIntegration):
     users_can_save_always_allow: bool
     oauth_client: OAuthClientView | None
     group_settings: list[IntegrationGroupSettingView]
-    # The groups with a share. A shared group cannot be Not available.
-    group_shares: list[IntegrationGroupShare]
+    # The users that an admin gave the integration to, as Available.
+    user_grants: list[IntegrationUserGrantView]
+    access_scope: IntegrationAccessScope
     extra_server_urls: list[str]
+
+
+class CatalogEntryProduct(BaseModel):
+    key: str
+    name: str
+    url: str
+    default_on: bool
+    # False: the default client of this deployment (Onyx's own, on cloud)
+    # cannot serve the product (reason needs_own_client). The
+    # organization's own client can.
+    allowed: bool
+    reason: IntegrationStateReason | None = None
+
+
+class CatalogIntegrationView(BaseModel):
+    """One entry of the Onyx integration catalog, for the setup page. An
+    entry is a suggestion: an organization can set it up many times."""
+
+    key: str
+    name: str
+    description: str
+    # The admin creates an OAuth client in the vendor's console and enters
+    # its ID and secret (``oauth_client`` with provider_mode "discovery").
+    # Otherwise the sign-in registers a client by itself.
+    needs_oauth_client: bool
+    # Onyx's own client can sign in, so the admin can leave the client out.
+    onyx_client_available: bool
+    # The caller can add integrations, so it can set up the entry.
+    can_set_up: bool
+    # The redirect URI to register with the vendor's OAuth client.
+    redirect_uri: str
+    console_url: str | None
+    setup_steps: list[CatalogSetupStep]
+    apis_to_enable: list[str]
+    enable_command: str | None
+    products: list[CatalogEntryProduct]
 
 
 class PresetView(BaseModel):
@@ -317,8 +501,9 @@ class PresetView(BaseModel):
 
 
 class IntegrationCreate(BaseModel):
-    for_organization: bool = False
-    installation_policy: PluginInstallationPolicy | None = None
+    # The company setting; available when left out. A scoped manager adds an
+    # integration that is off, given to the manager.
+    state: IntegrationAvailability | None = None
     name: str
     description: str | None = None
     auth_mode: IntegrationAuthMode
@@ -391,29 +576,6 @@ class AgentIntegrationOption(BaseModel):
 
 class IntegrationEnableRequest(BaseModel):
     enabled: bool
-
-
-class IntegrationInstallationPolicy(BaseModel):
-    installation_policy: PluginInstallationPolicy
-
-
-class IntegrationSharesUpdate(BaseModel):
-    """The new set of shares. A share that is not in the lists is removed.
-    A share gives use of the integration only."""
-
-    user_ids: list[UUID]
-    group_ids: list[int]
-
-
-class IntegrationUserShare(BaseModel):
-    user_id: UUID
-    email: str
-
-
-class IntegrationSharesView(BaseModel):
-    integration_id: int
-    user_shares: list[IntegrationUserShare]
-    group_shares: list[IntegrationGroupShare]
 
 
 class IntegrationOAuthStartRequest(BaseModel):

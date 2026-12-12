@@ -28,6 +28,7 @@ from httpx2 import (
 from mcp import Client, ClientSession
 from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.auth.utils import extract_field_from_www_auth
 from mcp.client.client import ConnectMode
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
@@ -421,6 +422,26 @@ def _transport_error(
     return None
 
 
+def is_insufficient_scope_response(response: Response) -> bool:
+    """A 403 whose WWW-Authenticate challenge says ``insufficient_scope``:
+    the token lacks a scope that only the user can grant."""
+    return (
+        response.status_code == 403
+        and extract_field_from_www_auth(response, "error") == "insufficient_scope"
+    )
+
+
+def has_insufficient_scope_response(error: BaseException) -> bool:
+    """Whether the server refused the call for a missing scope
+    (``is_insufficient_scope_response``), as a call with no OAuth provider,
+    such as over SSE, sees it."""
+    return any(
+        isinstance(current, HTTPStatusError)
+        and is_insufficient_scope_response(current.response)
+        for current in _chained_errors(error)
+    )
+
+
 def has_unauthorized_response(error: BaseException) -> bool:
     """Inspect transport exceptions without treating error messages as auth evidence."""
     return _has_status_response(error, frozenset({401}))
@@ -664,6 +685,9 @@ async def connect_mcp_client(
 # Code mode shows the first line, so a longer text is cut here, before it is
 # stored.
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
+# A server's own name starts the model names of its tools, which stop at 64
+# characters.
+MAX_SERVER_NAME_CHARS = 48
 
 
 # A server that pages its tool list longer than this is broken or hostile.
@@ -721,10 +745,16 @@ async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     )
     pages = await _list_all_tools(session)
     instructions = (session.instructions or "").strip()
+    info = session.server_info
     return MCPToolListing(
         tools=[tool for page in pages for tool in page.tools],
         instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
         refresh_ttl_seconds=_listing_ttl_seconds(pages),
+        server_name=(
+            (info.title or info.name).strip()[:MAX_SERVER_NAME_CHARS] or None
+            if info
+            else None
+        ),
     )
 
 

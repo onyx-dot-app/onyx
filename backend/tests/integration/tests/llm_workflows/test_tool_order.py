@@ -16,6 +16,7 @@ from onyx.integrations.models import ActionSettings
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.constants import OPEN_URL_TOOL_ID, SEARCH_TOOL_ID
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.integration_rows import link_persona
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -133,7 +134,6 @@ def test_the_model_reads_the_tools_in_rank_order(
         }
         integration_id = IntegrationManager.create(
             {
-                "for_organization": True,
                 "name": f"ping-{nonce}",
                 "description": "Ping a service",
                 "auth_mode": "none",
@@ -187,7 +187,7 @@ def test_the_model_reads_the_tools_in_rank_order(
         [recorded] = mock_llm.requests_in(nonce)
         definitions = [tool["function"] for tool in recorded.body["tools"]]
         offered = [definition["name"] for definition in definitions]
-        custom_name = f"custom__{integration_id}__"
+        custom_name = model_tool_name(f"ping-{nonce}", "")
         if not CODE_MODE_ENABLED:
             # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [

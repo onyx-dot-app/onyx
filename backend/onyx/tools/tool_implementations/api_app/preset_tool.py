@@ -51,7 +51,7 @@ from onyx.tools.tool_implementations.http_request import (
     send_tool_request,
     tool_request_ssrf_params,
 )
-from onyx.tools.tool_name import preset_tool_name
+from onyx.tools.tool_name import model_tool_name
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -122,6 +122,12 @@ def _path_problem(path: str) -> str | None:
     return None
 
 
+def preset_tool_name_parts(app_name: str, action_key: str) -> tuple[str, str]:
+    """The namespace and the name of the chat tool of one action of a preset.
+    The other-request action is ``request``."""
+    return app_name, "request" if action_key == OTHER_REQUEST_ACTION_KEY else action_key
+
+
 class PresetActionTool(Tool):
     """One action of a preset app. The action ``unspecified`` is
     the other-request action: each request in the URL scope that is no other
@@ -150,7 +156,9 @@ class PresetActionTool(Tool):
         self._credentials = settings.credentials
         self._action_key = action_key
         self._display_name = display_name
-        self._name = preset_tool_name(settings.integration_id, action_key)
+        name_parts = preset_tool_name_parts(settings.integration_name, action_key)
+        self.model_name_source = (*name_parts, f"action:{action_id}")
+        self._name = model_tool_name(*name_parts)
         scope = ", ".join(_shown_url_scope(regex) for regex in settings.url_regexes)
         if action_key == OTHER_REQUEST_ACTION_KEY:
             accepts = (
@@ -176,6 +184,9 @@ class PresetActionTool(Tool):
     @property
     def name(self) -> str:
         return self._name
+
+    def rename(self, name: str) -> None:
+        self._name = name
 
     @property
     def description(self) -> str:
@@ -243,7 +254,9 @@ class PresetActionTool(Tool):
         """Which tools the request is for. An action with no tool is not
         available in this chat."""
         tools = [
-            preset_tool_name(self._settings.integration_id, key)
+            model_tool_name(
+                *preset_tool_name_parts(self._settings.integration_name, key)
+            )
             if key in self._settings.offered_keys
             else "a tool that is not available"
             for key in sorted(matched)

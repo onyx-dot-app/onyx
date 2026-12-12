@@ -45,12 +45,12 @@ NewChat = Callable[[dict[str, dict[str, str]]], UUID]
 
 def _create_agent(
     admin_user: DATestUser,
-    integration_id: int,
+    server: ConnectedMCPServer,
     overrides: dict[str, dict[str, str]],
 ) -> httpx.Response:
     """Save an agent with the overrides (by action key), as the agent editor
     does."""
-    ids = action_ids(integration_id)
+    ids = action_ids(server.integration_id)
     name = f"test-persona-{uuid4()}"
     body = PersonaUpsertRequest(
         name=name,
@@ -67,7 +67,7 @@ def _create_agent(
         user_file_ids=[],
         integrations=[
             PersonaIntegrationLink(
-                integration_id=integration_id,
+                integration_id=server.integration_id,
                 action_settings=ActionSettings(
                     default=LinkValue.BLOCKED,
                     actions={
@@ -115,9 +115,7 @@ def new_chat(
     chats: list[DATestChatSession] = []
 
     def create(overrides: dict[str, dict[str, str]]) -> UUID:
-        response = _create_agent(
-            admin_user, connected_mcp_server.integration_id, overrides
-        )
+        response = _create_agent(admin_user, connected_mcp_server, overrides)
         response.raise_for_status()
         persona_id = response.json()["id"]
         created_agents.append(persona_id)
@@ -135,7 +133,10 @@ def new_chat(
 
 
 def _allow(server: ConnectedMCPServer, policy: IntegrationActionPolicyValue) -> None:
-    set_admin_policies(server.integration_id, {"hello": policy, "get_ticket": policy})
+    set_admin_policies(
+        server.integration_id,
+        {"hello": policy, "get_ticket": policy},
+    )
 
 
 def _with_header(user: DATestUser, value: str) -> DATestUser:
@@ -348,7 +349,7 @@ def test_an_unsupported_placeholder_is_rejected(
     otherwise reach the tool as literal text."""
     response = _create_agent(
         admin_user,
-        connected_mcp_server.integration_id,
+        connected_mcp_server,
         {"hello": {"name": "{{user.email}}"}},
     )
     if response.is_success:

@@ -59,11 +59,6 @@ export function integrationLogo(
   return type === "CUSTOM" ? null : getAppTypeLogo(type);
 }
 
-/** Whether a qualified chat tool name is an MCP server's tool. */
-export function isMcpToolName(toolName: string): boolean {
-  return toolName.startsWith("mcp__");
-}
-
 // Keep in sync with backend Pydantic models in
 // `backend/onyx/external_apps/models.py`.
 
