@@ -9,6 +9,7 @@ import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 
 from ee.onyx.server.tenants.models import PlaygroundEmail
 from ee.onyx.server.tenants.playground_emails import (
@@ -29,8 +30,9 @@ logger = setup_logger()
 # Today's sign-ups are full. The web shows a page for it.
 PLAYGROUND_SIGNUP_FULL_CODE = "PLAYGROUND_SIGNUP_FULL"
 
-# The days before today whose refused addresses the pool task tells.
-_DAYS_TO_TELL = (1, 2)
+# The days before today whose refused addresses the pool task tells, oldest
+# first, since those addresses drop out of the window soonest.
+_DAYS_TO_TELL = (2, 1)
 _KEY_TTL_SECONDS = (max(_DAYS_TO_TELL) + 1) * 24 * 60 * 60
 # Keeps one pool-task run short, since it holds the provisioning lock.
 _MAX_EMAILS_PER_RUN = 200
@@ -40,8 +42,17 @@ def _utc_day(now: datetime) -> str:
     return now.astimezone(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _daily_cap() -> int:
+    # Unset or invalid counts as no room; the playground does not start then.
+    return PLAYGROUND_DAILY_SIGNUP_CAP or 0
+
+
 def _admissions_key(day: str) -> str:
     return f"playground_admissions:{day}"
+
+
+def _admitted_today(cache: CacheBackend) -> int:
+    return int(cache.get(_admissions_key(_utc_day(datetime.now(timezone.utc)))) or 0)
 
 
 def _refused_key(day: str) -> str:
@@ -104,7 +115,7 @@ async def playground_signup_slot(user_email: str) -> AsyncIterator[None]:
         logger.exception("Playground sign-up cap: cache error, letting the sign-up in")
         taken = None
 
-    if taken is not None and taken > PLAYGROUND_DAILY_SIGNUP_CAP:
+    if taken is not None and taken > _daily_cap():
         await _give_back(cache, day)
         try:
             first_refusal = await asyncio.to_thread(
@@ -127,26 +138,27 @@ async def playground_signup_slot(user_email: str) -> AsyncIterator[None]:
         raise
 
 
-def tell_refused_signups() -> tuple[int, int]:
+def tell_refused_signups(deadline: float) -> tuple[int, int]:
     """Emails the addresses the cap refused on the days before today that
-    workspaces are available, and forgets each one it told. Tells no more
-    people than today's sign-ups have room for.
+    workspaces are available, and forgets each one it told.
 
-    Returns the counts sent and failed. A failed address stays for the next run.
+    Stops once the people told fill today's room, or at ``deadline`` (a
+    ``time.monotonic()`` value). Returns the counts sent and failed. A failed
+    address stays for the next run.
     """
     if not EMAIL_CONFIGURED:
         return 0, 0
     cache = get_shared_cache_backend()
     now = datetime.now(timezone.utc)
-    admitted_today = int(cache.get(_admissions_key(_utc_day(now))) or 0)
-    limit = min(PLAYGROUND_DAILY_SIGNUP_CAP - admitted_today, _MAX_EMAILS_PER_RUN)
     sent = failed = 0
-    if limit <= 0:
-        return sent, failed
     for days_back in _DAYS_TO_TELL:
         key = _refused_key(_utc_day(now - timedelta(days=days_back)))
-        for member in cache.set_members(key, limit=limit):
-            if sent + failed >= limit:
+        for member in cache.set_members(key, limit=_MAX_EMAILS_PER_RUN):
+            if (
+                sent + failed >= _MAX_EMAILS_PER_RUN
+                or monotonic() > deadline
+                or sent >= _daily_cap() - _admitted_today(cache)
+            ):
                 return sent, failed
             try:
                 send_playground_email(member.decode(), PLAYGROUND_SIGNUPS_OPEN_EMAIL)

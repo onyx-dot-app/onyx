@@ -279,7 +279,7 @@ class TestTellRefusedSignups:
             acquire=MagicMock(return_value=True),
             release=MagicMock(side_effect=lambda: order.append(f"release {name}")),
         )
-        mock_tell.side_effect = lambda: order.append("tell") or (0, 0)
+        mock_tell.side_effect = lambda **_: order.append("tell") or (0, 0)
         monkeypatch.setattr(f"{_TASKS}.IS_PLAYGROUND", True)
         monkeypatch.setattr(f"{_TASKS}.TARGET_AVAILABLE_TENANTS", 1)
         _mock_available_count(monkeypatch, 1)

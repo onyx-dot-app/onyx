@@ -4,6 +4,7 @@ Periodic tasks for tenant pre-provisioning.
 
 import asyncio
 import datetime
+import time
 import uuid
 
 from celery import Task, shared_task
@@ -39,8 +40,10 @@ _MAX_TENANTS_PER_RUN = 15
 _TENANT_PROVISIONING_SOFT_TIME_LIMIT = 60 * 40  # 40 minutes
 _TENANT_PROVISIONING_TIME_LIMIT = 60 * 45  # 45 minutes
 
-# One run sends at most a few hundred emails, each with a send timeout.
 _SIGNUPS_OPEN_EMAIL_LOCK_TIMEOUT = 60 * 30
+# The batch stops this long before the lock expires, so its last send ends
+# while the lock still holds.
+_SIGNUPS_OPEN_EMAIL_MARGIN = 60 * 5
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -148,7 +151,11 @@ def _tell_refused_signups(r: TenantRedisClient) -> None:
     if not lock.acquire(blocking=False):
         return
     try:
-        sent, failed = tell_refused_signups()
+        sent, failed = tell_refused_signups(
+            deadline=time.monotonic()
+            + _SIGNUPS_OPEN_EMAIL_LOCK_TIMEOUT
+            - _SIGNUPS_OPEN_EMAIL_MARGIN
+        )
         if sent or failed:
             task_logger.info(
                 "Playground sign-ups-open email: sent=%d failed=%d", sent, failed

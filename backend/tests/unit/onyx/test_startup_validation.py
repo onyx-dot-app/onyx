@@ -38,12 +38,13 @@ class TestValidatePlaygroundSettings:
         [
             (True, 0, True),
             (True, -1, True),
+            (True, None, True),
             (True, 10, False),
             (False, 0, False),
         ],
     )
     def test_the_playground_needs_a_positive_cap(
-        self, playground: bool, cap: int, refuses: bool
+        self, playground: bool, cap: int | None, refuses: bool
     ) -> None:
         from onyx.main import validate_playground_settings
 

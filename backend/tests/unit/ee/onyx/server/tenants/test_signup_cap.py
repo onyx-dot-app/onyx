@@ -2,6 +2,7 @@
 past the cap is refused, and the emails around both."""
 
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 
 import pytest
 
@@ -68,6 +69,10 @@ def failing_sender(monkeypatch: pytest.MonkeyPatch) -> None:
         raise ConnectionError("smtp down")
 
     monkeypatch.setattr(signup_cap, "send_playground_email", broken)
+
+
+def _tell() -> tuple[int, int]:
+    return tell_refused_signups(deadline=monotonic() + 60)
 
 
 async def _sign_up(user_email: str) -> None:
@@ -189,7 +194,7 @@ class TestTellRefusedSignups:
         ):
             _refuse_on(cache, days_back, user_email)
 
-        assert tell_refused_signups() == (2, 0)
+        assert _tell() == (2, 0)
 
         assert sorted(sent) == [
             ("one@acme.com", PLAYGROUND_SIGNUPS_OPEN_EMAIL.subject),
@@ -198,13 +203,13 @@ class TestTellRefusedSignups:
         assert _refused(cache, 1) == set()
         assert _refused(cache, 2) == set()
         assert _refused(cache, 0) == {b"today@acme.com"}
-        assert tell_refused_signups() == (0, 0)
+        assert _tell() == (0, 0)
 
     @pytest.mark.usefixtures("failing_sender")
     def test_a_failed_send_stays_for_the_next_run(self, cache: FakeCache) -> None:
         _refuse_on(cache, 1, "one@acme.com")
 
-        assert tell_refused_signups() == (0, 1)
+        assert _tell() == (0, 1)
         assert _refused(cache, 1) == {b"one@acme.com"}
 
     def test_one_run_sends_a_bounded_number(
@@ -217,9 +222,9 @@ class TestTellRefusedSignups:
         for user_email in ["a@acme.com", "b@acme.com", "c@acme.com"]:
             _refuse_on(cache, 1, user_email)
 
-        assert tell_refused_signups() == (2, 0)
+        assert _tell() == (2, 0)
         assert len(_refused(cache, 1)) == 1
-        assert tell_refused_signups() == (1, 0)
+        assert _tell() == (1, 0)
         assert len(sent) == 3
 
     def test_tells_nobody_while_today_is_full(
@@ -228,7 +233,7 @@ class TestTellRefusedSignups:
         cache.set(signup_cap._admissions_key(_day()), CAP)
         _refuse_on(cache, 1, "one@acme.com")
 
-        assert tell_refused_signups() == (0, 0)
+        assert _tell() == (0, 0)
         assert sent == []
         assert _refused(cache, 1) == {b"one@acme.com"}
 
@@ -239,9 +244,43 @@ class TestTellRefusedSignups:
         for user_email in ["a@acme.com", "b@acme.com"]:
             _refuse_on(cache, 1, user_email)
 
-        assert tell_refused_signups() == (1, 0)
+        assert _tell() == (1, 0)
         assert len(sent) == 1
         assert len(_refused(cache, 1)) == 1
+
+    def test_stops_when_sign_ups_fill_today_during_the_batch(
+        self, cache: FakeCache, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def record_then_fill(_user_email: str, _email: PlaygroundEmail) -> None:
+            cache.set(signup_cap._admissions_key(_day()), CAP)
+
+        monkeypatch.setattr(signup_cap, "send_playground_email", record_then_fill)
+        for user_email in ["a@acme.com", "b@acme.com"]:
+            _refuse_on(cache, 1, user_email)
+
+        assert _tell() == (1, 0)
+        assert len(_refused(cache, 1)) == 1
+
+    def test_stops_at_the_deadline(
+        self, cache: FakeCache, sent: list[tuple[str, str]]
+    ) -> None:
+        _refuse_on(cache, 1, "one@acme.com")
+
+        assert tell_refused_signups(deadline=monotonic() - 1) == (0, 0)
+        assert sent == []
+
+    def test_tells_the_older_day_first(
+        self,
+        cache: FakeCache,
+        sent: list[tuple[str, str]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(signup_cap, "_MAX_EMAILS_PER_RUN", 1)
+        _refuse_on(cache, 1, "yesterday@acme.com")
+        _refuse_on(cache, 2, "older@acme.com")
+
+        assert _tell() == (1, 0)
+        assert sent == [("older@acme.com", PLAYGROUND_SIGNUPS_OPEN_EMAIL.subject)]
 
     def test_without_an_email_sender_nothing_is_sent(
         self,
@@ -252,7 +291,7 @@ class TestTellRefusedSignups:
         monkeypatch.setattr(signup_cap, "EMAIL_CONFIGURED", False)
         _refuse_on(cache, 1, "one@acme.com")
 
-        assert tell_refused_signups() == (0, 0)
+        assert _tell() == (0, 0)
         assert sent == []
         assert _refused(cache, 1) == {b"one@acme.com"}
 

@@ -28,7 +28,7 @@ def day(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     yield test_day
     cache = get_shared_cache_backend()
     cache.delete(signup_cap._admissions_key(test_day))
-    cache.delete(signup_cap._refused_key(test_day))
+    cache.set_replace(signup_cap._refused_key(test_day), [])
     cache.delete_prefix(f"playground_refusal_emailed:{test_day}:")
 
 
