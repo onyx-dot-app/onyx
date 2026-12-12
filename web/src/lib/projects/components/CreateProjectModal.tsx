@@ -2,7 +2,7 @@
 
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -18,6 +18,7 @@ export default function CreateProjectModal() {
   const { createProject } = useProjectsContext();
   const appPosition = useAppPosition();
   const modal = useModal();
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const validationSchema = useMemo(
     () =>
       Yup.object({
@@ -30,7 +31,13 @@ export default function CreateProjectModal() {
 
   return (
     <Modal open={modal.isOpen} onOpenChange={modal.toggle}>
-      <Modal.Content width="sm">
+      <Modal.Content
+        width="sm"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          nameInputRef.current?.focus();
+        }}
+      >
         <Modal.Header
           icon={SvgFolderPlus}
           title={t("projects.createModal.title")}
@@ -64,6 +71,7 @@ export default function CreateProjectModal() {
                   withLabel="projectName"
                 >
                   <InputTypeInField
+                    ref={nameInputRef}
                     name="projectName"
                     placeholder={t("projects.createModal.name.placeholder")}
                     clearButton
