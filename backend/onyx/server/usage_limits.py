@@ -859,7 +859,7 @@ def _playground_refusal_detail(
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
             "people, pending invites included. Your own Onyx has no such limit. "
-            "Remove a user or cancel an invite, or talk to sales to raise it."
+            "Remove a user or cancel an invite to add another."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
@@ -1119,14 +1119,14 @@ def check_team_invites(
                 OnyxErrorCode.PLAYGROUND_RESTRICTED,
                 f"{email} is a personal address. On the playground, invites go "
                 f"only to work addresses on {team_domain}. Your own Onyx has no "
-                "such limit. Talk to sales to invite anyone.",
+                "such limit.",
             )
         if _email_domain(email) != team_domain:
             raise OnyxError(
                 OnyxErrorCode.PLAYGROUND_RESTRICTED,
                 f"{email} is not on {team_domain}. On the playground, a team is "
                 f"one company, so invites go only to {team_domain}. Your own Onyx "
-                "has no such limit. Talk to sales to invite anyone.",
+                "has no such limit.",
             )
     new_people = {email.lower() for email in emails} - _team_people(
         db_session, tenant_id

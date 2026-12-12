@@ -127,7 +127,8 @@ def test_an_address_off_the_team_domain_is_refused(
 
     assert refused.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
     assert phrase in refused.value.detail
-    assert "talk to sales" in refused.value.detail.lower()
+    # The server states the fact; the web adds the way to sales.
+    assert "sales" not in refused.value.detail.lower()
     # The whole batch is refused.
     assert teammate not in get_invited_users()
 
