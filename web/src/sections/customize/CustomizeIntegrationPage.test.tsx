@@ -163,6 +163,26 @@ test.each([
   }
 );
 
+test("Disconnect and Delete in the header have one size and different styles", async () => {
+  open(
+    makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: true,
+      status: connected,
+      access: makeAccess({ state: "connected", reason: null }),
+    })
+  );
+  const disconnect = await screen.findByRole("button", {
+    name: "Disconnect Linear",
+  });
+  const remove = screen.getByRole("button", { name: "Delete" });
+  const height = (button: HTMLElement) =>
+    Array.from(button.classList).filter((name) => name.startsWith("h-"));
+  expect(height(disconnect)).toEqual(height(remove));
+  expect(disconnect).toHaveAttribute("data-interactive-variant", "default");
+  expect(remove).toHaveAttribute("data-interactive-variant", "danger");
+});
+
 test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
   window.history.replaceState(null, "", "/app/customize/integrations/9");
   mockFetch({ "/api/integrations": [makeMemberIntegration()] });

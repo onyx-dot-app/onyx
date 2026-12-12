@@ -338,10 +338,21 @@ test("Disconnect on a connected card sends one request that turns the integratio
 
   const asana = await findCard("Asana");
   expect(within(asana).getByText("Connected")).toBeVisible();
-  await user().click(
-    within(asana).getByRole("button", {
+  // As on a plugin card, Disconnect is in the card's "…" menu.
+  expect(
+    within(asana).queryByRole("button", {
       name: connectionCopy.disconnect.ariaLabel.replace("{name}", "Asana"),
     })
+  ).not.toBeInTheDocument();
+  const u = user();
+  await u.click(
+    within(asana).getByRole("button", { name: "More actions for Asana" })
+  );
+  expect(
+    screen.queryByRole("menuitem", { name: "Delete" })
+  ).not.toBeInTheDocument();
+  await u.click(
+    screen.getByRole("menuitem", { name: connectionCopy.disconnect.label })
   );
   await waitFor(() =>
     expect(
@@ -590,18 +601,75 @@ test("an integration that an installed plugin needs says Used by and has no Disc
   });
   render(<CustomizeIntegrationsPage />);
 
-  const asana = within(await findCard("Asana"));
-  expect(asana.getByText("Used by tracker")).toBeInTheDocument();
+  await user().click(
+    within(await findCard("Asana")).getByRole("button", {
+      name: "More actions for Asana",
+    })
+  );
   expect(
-    asana.getByLabelText("Uninstall tracker to disconnect this integration.")
-  ).toBeInTheDocument();
-  expect(
-    asana.queryByRole("button", { name: "Disconnect Asana" })
-  ).not.toBeInTheDocument();
-  // Required keeps its own rule: its badge, and no Used by.
+    screen.getByRole("menuitem", { name: connectionCopy.disconnect.label })
+  ).toHaveAttribute("aria-disabled", "true");
+  // Required keeps its own rule: no Disconnect, so no menu.
   const box = within(await findCard("Box"));
-  expect(box.queryByText("Used by tracker")).not.toBeInTheDocument();
-  expect(
-    box.queryByRole("button", { name: "Disconnect Box" })
-  ).not.toBeInTheDocument();
+  expect(box.getByText("Connected")).toBeVisible();
+  expect(box.queryByRole("button")).not.toBeInTheDocument();
 });
+
+test.each([
+  ["connected", true],
+  ["not connected", false],
+])(
+  "the user's own private %s integration has Delete in its card menu",
+  async (_label, isConnected) => {
+    mockCreateOnly = true;
+    window.history.replaceState(
+      null,
+      "",
+      "/app/customize/integrations?filter=mine"
+    );
+    const fetchMock = mockFetch({
+      "/api/integrations": [
+        makeMemberIntegration({
+          id: 4,
+          name: "Reports",
+          created_by_you: true,
+          private_to_you: true,
+          ...(isConnected && {
+            status: connected,
+            access: makeAccess({ state: "connected", reason: null }),
+          }),
+        }),
+      ],
+      "/api/integrations/catalog": [],
+      "DELETE /api/integrations/4": null,
+    });
+    render(<CustomizeIntegrationsPage />);
+
+    const card = within(await findCard("Reports"));
+    // A card that is not connected keeps its main action.
+    expect(
+      card.queryByRole("button", { name: "Connect Reports" }) !== null
+    ).toBe(!isConnected);
+    expect(card.queryByText("Connected") !== null).toBe(isConnected);
+    const u = user();
+    await u.click(
+      card.getByRole("button", { name: "More actions for Reports" })
+    );
+    expect(
+      screen.queryByRole("menuitem", {
+        name: connectionCopy.disconnect.label,
+      }) !== null
+    ).toBe(isConnected);
+    await u.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await u.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url) === "/api/integrations/4" && init?.method === "DELETE"
+        )
+      ).toBe(true)
+    );
+  }
+);

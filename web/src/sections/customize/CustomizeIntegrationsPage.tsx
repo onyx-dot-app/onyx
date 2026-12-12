@@ -136,6 +136,13 @@ export default function CustomizeIntegrationsPage() {
       id: String(integration.id),
       icon: entry ? catalogLogo(entry) : integrationLogo(integration),
       title: integration.name,
+      badge:
+        integration.access.state === "connected"
+          ? {
+              title: stateCopy.memberLabel("connected"),
+              color: "success",
+            }
+          : undefined,
       description:
         text === stateCopy.memberReason(integration.access)
           ? richNodes(<MemberReasonText access={integration.access} />)

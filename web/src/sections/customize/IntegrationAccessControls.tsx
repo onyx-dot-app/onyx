@@ -1,14 +1,20 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Badge, IconTooltip, Text } from "@opal/components";
+import { SvgUnplug } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
+import { integrationHref } from "@/lib/customize/paths";
+import { useCanDeleteIntegration } from "@/lib/integrations/hooks";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton, {
   type CatalogEntryTarget,
+  useIntegrationDisconnect,
 } from "@/sections/plugins/IntegrationConnectButton";
 
 interface IntegrationCardControlProps {
@@ -20,8 +26,9 @@ interface IntegrationCardControlProps {
 }
 
 /** The control of a catalog card, from the member state: the Required
- * badge, the state, and the one member control (Connect, Disconnect or Set
- * up). The card's line holds the reason. */
+ * badge, the main action while the integration is not connected (Connect or
+ * Set up), and the "…" menu with Disconnect and Delete. The card shows
+ * Connected beside the name, and its line holds the reason. */
 export function IntegrationCardControl({
   target,
   returnPath,
@@ -46,7 +53,7 @@ export function IntegrationCardControl({
       gap={0.5}
     >
       {requiredBadge && <Badge {...requiredBadge} />}
-      {access && access.state !== "not_connected" && !setUp && (
+      {access?.state === "not_available" && !setUp && (
         <Text
           font="secondary-action"
           color={stateCopy.memberColor(access.state)}
@@ -55,15 +62,66 @@ export function IntegrationCardControl({
           {stateCopy.memberLabel(access.state)}
         </Text>
       )}
-      <IntegrationConnectButton
-        {...target}
-        returnPath={returnPath}
-        size="sm"
-        iconOnly
-        allowDisconnect
-        hideReason
-      />
+      {access?.state !== "connected" && (
+        <IntegrationConnectButton
+          {...target}
+          returnPath={returnPath}
+          size="sm"
+          iconOnly
+          hideReason
+        />
+      )}
+      {target.integration && (
+        <IntegrationCardMenu integration={target.integration} />
+      )}
     </Section>
+  );
+}
+
+/** The "…" menu of an integration card, as on a plugin card: Disconnect
+ * while connected and not Required, and Delete with the detail page's
+ * rules. A card with neither gets no menu. */
+function IntegrationCardMenu({
+  integration,
+}: {
+  integration: MemberIntegration;
+}) {
+  const t = useTranslations("plugins.member.connection");
+  const format = useFormatter();
+  const navigation = useNavigation();
+  const canDelete = useCanDeleteIntegration(integration);
+  const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
+  const { access } = integration;
+  const canDisconnect = access.state === "connected" && !access.required;
+  if (!canDisconnect && !canDelete) return null;
+  // An installed plugin that needs the integration keeps it connected.
+  const usedBy =
+    integration.used_by_plugins.length > 0
+      ? t("usedByTooltip", {
+          plugins: format.list(integration.used_by_plugins),
+        })
+      : undefined;
+  return (
+    <IntegrationAdminMenu
+      integration={{ ...integration, can_delete: canDelete }}
+      own={!access.can_manage}
+      onOpen={() => navigation.go(integrationHref(integration.id))}
+      extraItems={
+        canDisconnect
+          ? [
+              {
+                kind: "action",
+                id: "disconnect",
+                icon: SvgUnplug,
+                title: t("disconnect.label"),
+                disabled: disconnecting || usedBy !== undefined,
+                tooltip: usedBy,
+                onSelect: disconnect,
+              },
+            ]
+          : []
+      }
+    />
   );
 }
 

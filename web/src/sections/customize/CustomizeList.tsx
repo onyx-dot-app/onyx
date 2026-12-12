@@ -215,8 +215,9 @@ export interface CatalogCard {
   description?: string | RichNodes;
   /** A muted line under the name: the plugin of a plugin's skill. */
   note?: string;
-  /** A short status after the name, such as "Partly supported". */
-  badge?: string;
+  /** A short status after the name: a gray tag such as "Partly supported",
+   * or a coloured badge such as a green "Connected". */
+  badge?: string | BadgeProps;
   /** The item's page, or the admin page of an integration that waits for
    * setup: the name links to it, and a click anywhere on the card opens
    * it. An app that the user has not added has no page. */
@@ -302,7 +303,11 @@ function CatalogItem({
                   {title}
                 </Text>
               )}
-              {badge && <Tag title={badge} />}
+              {typeof badge === "string" ? (
+                <Tag title={badge} />
+              ) : (
+                badge && <Badge {...badge} />
+              )}
             </Section>
             {note && (
               <Text as="p" font="secondary-body" color="text-03" maxLines={1}>

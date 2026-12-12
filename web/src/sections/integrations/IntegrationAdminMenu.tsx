@@ -20,6 +20,8 @@ interface IntegrationAdminMenuProps {
   placement?: "row" | "header";
   /** Opens the integration's page; a table row passes it for View details. */
   onOpen?: () => void;
+  /** Rows between View details and Delete, such as Disconnect on a card. */
+  extraItems?: DropdownMenuItem[];
 }
 
 export default function IntegrationAdminMenu({
@@ -28,6 +30,7 @@ export default function IntegrationAdminMenu({
   onDeleted,
   placement = "row",
   onOpen,
+  extraItems = [],
 }: IntegrationAdminMenuProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const tableCopy = useTranslations("skills.adminTable");
@@ -60,6 +63,7 @@ export default function IntegrationAdminMenu({
       title: tableCopy("viewDetails"),
       onSelect: onOpen,
     },
+    ...extraItems,
     integration.can_delete && {
       kind: "action",
       id: "delete",

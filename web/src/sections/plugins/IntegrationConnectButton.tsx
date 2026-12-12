@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Button, IconTooltip, Text, type ButtonProps } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
+import { SvgPlus, SvgSettings, SvgUnplug, SvgXCircle } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
 import { useSWRConfig } from "swr";
@@ -150,51 +150,14 @@ export function useIntegrationConnect(
   };
 }
 
-type IntegrationConnectButtonProps = ConnectTarget &
-  ConnectOptions & {
-    /** Show Disconnect for a connected integration that is not Required. */
-    allowDisconnect?: boolean;
-    /** Show nothing, not the reason line, when only an admin can help: the
-     * surface shows the reason elsewhere. */
-    hideReason?: boolean;
-    /** Size of each button. Default: "md". */
-    size?: ContainerSizeVariants;
-    /** Prominence of Connect. Default: "secondary". */
-    prominence?: ButtonProps["prominence"];
-    /** Connect and Disconnect as icons with the label in a tooltip, as the
-     * install and remove actions of the Skills and Plugins cards. */
-    iconOnly?: boolean;
-  };
-
-/** The one member control of an integration or a catalog entry on every
- * surface, from its member state: Connect when it is not connected and
- * Connect can fix it, else the server's reason; Disconnect when it is
- * connected and not Required, or "Used by" while an installed plugin needs
- * it; else the reason line, or Set up for a user who can set it up where a
- * member would ask an admin. */
-export default function IntegrationConnectButton({
-  allowDisconnect = false,
-  hideReason = false,
-  size = "md",
-  prominence = "secondary",
-  iconOnly = false,
-  ...props
-}: IntegrationConnectButtonProps) {
+/** Disconnect: the server turns the integration off for the user and
+ * deletes the user's own sign-in. */
+export function useIntegrationDisconnect(
+  integration: MemberIntegration | undefined
+) {
   const t = useTranslations("plugins.member.connection");
-  const format = useFormatter();
-  const setUpCopy = useTranslations("admin.integrations.catalog");
-  const stateCopy = useIntegrationStateCopy();
-  const navigation = useNavigation();
-  const { returnPath, onConnected, onConnectFailed, onRedirect } = props;
-  const { integration } = props;
-  const { busy, connect, focusRef, dialog } = useIntegrationConnect(
-    integration,
-    { returnPath, onConnected, onConnectFailed, onRedirect }
-  );
   const { mutate } = useSWRConfig();
   const [disconnecting, setDisconnecting] = useState(false);
-  // The server turns the integration off for the user and deletes the
-  // user's own sign-in.
   async function disconnect() {
     if (!integration) return;
     setDisconnecting(true);
@@ -210,6 +173,56 @@ export default function IntegrationConnectButton({
       setDisconnecting(false);
     }
   }
+  return { disconnecting, disconnect: () => void disconnect() };
+}
+
+type IntegrationConnectButtonProps = ConnectTarget &
+  ConnectOptions & {
+    /** Show Disconnect for a connected integration that is not Required. */
+    allowDisconnect?: boolean;
+    /** Show nothing, not the reason line, when only an admin can help: the
+     * surface shows the reason elsewhere. */
+    hideReason?: boolean;
+    /** Size of each button. Default: "md". */
+    size?: ContainerSizeVariants;
+    /** In a page header: the header's default button size, and a neutral
+     * Disconnect beside the red Delete. */
+    header?: boolean;
+    /** Prominence of Connect. Default: "secondary". */
+    prominence?: ButtonProps["prominence"];
+    /** Connect as an icon with the label in a tooltip, as the install
+     * action of the Skills and Plugins cards. */
+    iconOnly?: boolean;
+  };
+
+/** The one member control of an integration or a catalog entry on every
+ * surface, from its member state: Connect when it is not connected and
+ * Connect can fix it, else the server's reason; Disconnect when it is
+ * connected and not Required, or "Used by" while an installed plugin needs
+ * it; else the reason line, or Set up for a user who can set it up where a
+ * member would ask an admin. */
+export default function IntegrationConnectButton({
+  allowDisconnect = false,
+  hideReason = false,
+  size: sizeProp = "md",
+  header = false,
+  prominence = "secondary",
+  iconOnly = false,
+  ...props
+}: IntegrationConnectButtonProps) {
+  const size = header ? undefined : sizeProp;
+  const t = useTranslations("plugins.member.connection");
+  const format = useFormatter();
+  const setUpCopy = useTranslations("admin.integrations.catalog");
+  const stateCopy = useIntegrationStateCopy();
+  const navigation = useNavigation();
+  const { returnPath, onConnected, onConnectFailed, onRedirect } = props;
+  const { integration } = props;
+  const { busy, connect, focusRef, dialog } = useIntegrationConnect(
+    integration,
+    { returnPath, onConnected, onConnectFailed, onRedirect }
+  );
+  const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
@@ -279,18 +292,17 @@ export default function IntegrationConnectButton({
     return (
       <Button
         size={size}
-        variant="danger"
-        prominence={iconOnly ? "tertiary" : "secondary"}
-        icon={disconnecting ? IconLoader : SvgXCircle}
+        variant={header ? "default" : "danger"}
+        prominence="secondary"
+        icon={disconnecting ? IconLoader : header ? SvgUnplug : SvgXCircle}
         disabled={disconnecting}
         aria-label={t("disconnect.ariaLabel", { name })}
-        tooltip={iconOnly ? t("disconnect.ariaLabel", { name }) : undefined}
         onClick={(event) => {
           event.stopPropagation();
-          void disconnect();
+          disconnect();
         }}
       >
-        {iconOnly ? undefined : t("disconnect.label")}
+        {t("disconnect.label")}
       </Button>
     );
   }

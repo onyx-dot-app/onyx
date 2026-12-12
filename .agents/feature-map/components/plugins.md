@@ -253,18 +253,23 @@ Group or user restriction needs EE.
   and plugin needs). Each card shows the member state that the server computes
   (`access.state`, drawn by
   `sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`):
-  the Required badge, the state, then the one member control
+  the Required badge, then the one member control
   (`sections/plugins/IntegrationConnectButton.tsx`, also on the page header,
   the chat connect card, the required gate and plugin needs): Connect (the
   plus icon of the Skills and Plugins install action) when Not connected,
-  Disconnect (their red remove icon) when Connected and not Required, else
-  the reason line. While an installed plugin of the user needs a connected
-  integration that is not Required, "Used by {plugins}" (tooltip: uninstall
-  the plugin to disconnect it) takes Disconnect's place on the Integrations
-  card and page (`MemberIntegration.used_by_plugins`, which
+  Disconnect when Connected and not Required, else the reason line. A
+  connected card shows a green Connected badge after the name and keeps
+  Disconnect in its "…" menu, as a plugin card keeps Uninstall; the menu also
+  holds Delete for the user's own private integration (`useCanDeleteIntegration`,
+  the detail page's rule). In the page header Disconnect is a neutral button
+  of the header size beside the red Delete (`header`). While an installed
+  plugin of the user needs a connected integration that is not Required,
+  "Used by {plugins}" (tooltip: uninstall the plugin to disconnect it) takes
+  Disconnect's place on the page, and the card menu's Disconnect is disabled
+  with that tooltip (`MemberIntegration.used_by_plugins`, which
   `integrations/plugin_needs.py:with_plugin_users` fills for
   `GET /integrations` and `GET /integrations/{id}`); uninstalling the plugin
-  does not disconnect; on a card both are icons named in a tooltip (`iconOnly`);
+  does not disconnect; on a card Connect is an icon named in a tooltip (`iconOnly`);
   where a member would read "Ask your admin to set this up", a user who can set
   it up gets Set up (the integration's configuration or the entry's setup page). The copy of each state and reason code comes from
   `sections/integrations/integrationLabels.ts:useIntegrationStateCopy`, the
