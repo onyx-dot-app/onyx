@@ -27,12 +27,16 @@ ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
 
 
 def default_action_policy(
-    read_only: bool | None, confirms_actions: bool = False
+    read_only: bool | None,
+    confirms_actions: bool = False,
+    stored: IntegrationActionPolicyValue | None = None,
 ) -> IntegrationActionPolicyValue:
-    """The default policy of an action with none stored: a tool that its
-    server marks read-only runs, and so does each tool of a server that asks
-    the user to confirm its actions itself (``CatalogProduct.confirms_actions``);
-    each other action asks."""
+    """The default policy of an action: its ``stored`` one, else a tool that
+    its server marks read-only runs, and so does each tool of a server that
+    asks the user to confirm its actions itself
+    (``CatalogProduct.confirms_actions``); each other action asks."""
+    if stored is not None:
+        return stored
     return (
         IntegrationActionPolicyValue.ALLOW
         if read_only or confirms_actions
@@ -58,6 +62,9 @@ class IntegrationActionSpec(BaseModel):
     path_template: str | None = None
     # The server of an MCP tool.
     mcp_server_id: int | None = None
+    # The server asks the user to confirm its actions itself, so a stored row
+    # of the tool with no default is Allow (``default_action_policy``).
+    confirms_actions: bool = False
 
 
 class MatchedIntegrationAction(BaseModel):

@@ -109,7 +109,11 @@ def _use_openapi_tool(
     monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
     integration = _integration(api_app_id=app.id, external_app_id=None)
     rows = [
-        IntegrationAction(id=action_id, available=True, **action.model_dump())
+        IntegrationAction(
+            id=action_id,
+            available=True,
+            **action.model_dump(exclude={"confirms_actions"}),
+        )
         for action_id, action in enumerate(
             HANDLER.discover_actions(integration, DB), start=1
         )

@@ -136,12 +136,11 @@ def stored_default_policy(
     (``default_action_policy``)."""
     if action is None or action.available is False:
         return IntegrationActionPolicyValue.ASK
-    if action.default_policy is not None:
-        return action.default_policy
-    server = action.mcp_server
+    server = action.mcp_server if action.default_policy is None else None
     return default_action_policy(
         action.read_only,
         server is not None and confirms_actions(server.server_url),
+        stored=action.default_policy,
     )
 
 

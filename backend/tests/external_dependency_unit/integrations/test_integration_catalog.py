@@ -1818,6 +1818,20 @@ def test_a_url_only_save_keeps_a_product_that_is_off_off(
 
     assert [s.enabled for s in list_mcp_servers(integration.id, db_session)] == [False]
 
+    # A custom server has no product to turn on, so a move there turns it on.
+    custom_url = f"{vendor}/no-such-server/mcp"
+    update_integration__no_commit(
+        admin,
+        integration.id,
+        IntegrationUpdate(config=McpServerConfigInput(server_url=custom_url)),
+        db_session,
+    )
+    db_session.commit()
+
+    assert [
+        (s.server_url, s.enabled) for s in list_mcp_servers(integration.id, db_session)
+    ] == [(custom_url, True)]
+
 
 def test_a_new_token_saves_at_an_unchanged_catalog_url(
     db_session: Session, admin: User, vendor: str
@@ -1909,3 +1923,23 @@ def test_a_product_whose_tools_are_all_unavailable_shows_tools_not_loaded(
     reasons = {product.key: product.reason for product in config.products}
     assert reasons["drive"] is IntegrationStateReason.TOOLS_NOT_LOADED
     assert reasons["gmail"] is None
+
+
+def test_a_new_sign_in_method_at_a_catalog_url_needs_the_catalog_sign_in(
+    db_session: Session, admin: User
+) -> None:
+    integration = _add_from_catalog(db_session, admin, "linear")
+
+    with pytest.raises(OnyxError, match="signs in with OAuth"):
+        update_integration__no_commit(
+            admin,
+            integration.id,
+            IntegrationUpdate(
+                auth_method=IntegrationAuthMethod.API_KEY,
+                header_template={"Authorization": "Bearer {api_key}"},
+            ),
+            db_session,
+        )
+    db_session.rollback()
+    db_session.refresh(integration)
+    assert integration.auth_method is IntegrationAuthMethod.OAUTH2

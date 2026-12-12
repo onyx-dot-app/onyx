@@ -91,6 +91,7 @@ def mcp_tool_action_spec(
         description=tool.description,
         read_only=read_only,
         default_policy=default_action_policy(read_only, confirms),
+        confirms_actions=confirms,
         input_schema=tool.input_schema,
         output_schema=tool.output_schema,
     )
