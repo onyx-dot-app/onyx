@@ -4,6 +4,7 @@ import socket
 
 import pytest
 
+from onyx.sandbox_proxy import destination_policy
 from onyx.sandbox_proxy.destination_policy import (
     parse_destination_policy,
     resolve_destination,
@@ -208,8 +209,9 @@ def test_api_exception_supports_default_and_explicit_ports(url: str, port: int) 
     ],
 )
 def test_onyx_web_host_is_blocked_in_its_ascii_form(
-    host: str, host_header: str | None
+    host: str, host_header: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _mock_dns(monkeypatch, ["1.1.1.1"], expected_host="onyx.xn--bcher-kva.de")
     config = parse_destination_policy("", (), ["https://onyx.bücher.de"])
     assert resolve_destination(config, host, 443, host_header=host_header) is None
     assert resolve_destination(config, "8.8.8.8", 443, host_header="[") is not None
@@ -228,3 +230,95 @@ def test_onyx_web_ip_address_is_blocked(host: str, host_header: str | None) -> N
         "", (), ["http://[2600:ffff:ffff::99]", "https://203.0.113.7:8443"]
     )
     assert resolve_destination(config, host, 443, host_header=host_header) is None
+
+
+@pytest.mark.parametrize(
+    "host,pinned",
+    [
+        ("8.8.8.8", ()),
+        ("::ffff:8.8.8.8", ()),
+        ("alias.example", ()),
+        ("alias.example", ("1.1.1.1", "8.8.8.8")),
+    ],
+)
+def test_onyx_dns_addresses_are_blocked(
+    monkeypatch: pytest.MonkeyPatch, host: str, pinned: tuple[str, ...]
+) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [(2, 1, 6, "", ("8.8.8.8", 443))],
+    )
+    config = parse_destination_policy("", onyx_urls=["https://protected.example"])
+    assert resolve_destination(config, host, 443, upstream_addresses=pinned) is None
+    assert resolve_destination(config, "1.1.1.1", 443) == ("1.1.1.1",)
+
+
+def test_onyx_dns_refresh_keeps_the_last_good_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = 0.0
+    monkeypatch.setattr(
+        destination_policy,
+        "onyx_addresses",
+        destination_policy.OnyxAddresses(30.0, timer=lambda: now),
+    )
+    onyx_ip: str | None = "8.8.8.8"
+
+    def resolve(
+        *_args: object, **_kwargs: object
+    ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
+        if onyx_ip is None:
+            raise socket.gaierror("unavailable")
+        return [(2, 1, 6, "", (onyx_ip, 443))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    config = parse_destination_policy("", onyx_urls=["https://refresh.example"])
+
+    assert resolve_destination(config, "8.8.8.8", 443) is None
+    onyx_ip = "1.1.1.1"
+    assert resolve_destination(config, "8.8.8.8", 443) is None
+    now += 30
+    assert resolve_destination(config, "1.1.1.1", 443) is None
+    assert resolve_destination(config, "8.8.8.8", 443) == ("8.8.8.8",)
+
+    onyx_ip = None
+    now += 30
+    assert resolve_destination(config, "1.1.1.1", 443) is None
+    assert resolve_destination(config, "9.9.9.9", 443) == ("9.9.9.9",)
+
+
+def test_onyx_hosts_that_never_resolve_block_egress_but_not_the_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def resolve(
+        host: str, *_args: object, **_kwargs: object
+    ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
+        if host == "api.example":
+            return [(2, 1, 6, "", ("8.8.4.4", 443))]
+        raise socket.gaierror("unavailable")
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    config = parse_destination_policy(
+        "https://api.example", onyx_urls=["https://unresolved.example"]
+    )
+
+    assert resolve_destination(config, "9.9.9.9", 443) is None
+    assert resolve_destination(config, "api.example", 443) == ("8.8.4.4",)
+
+
+def test_an_api_host_that_shares_the_onyx_address_is_allowed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [(2, 1, 6, "", ("8.8.8.8", 443))],
+    )
+    config = parse_destination_policy(
+        "https://api.example", onyx_urls=["https://onyx.example"]
+    )
+
+    assert resolve_destination(config, "api.example", 443) == ("8.8.8.8",)
+    assert resolve_destination(config, "api.example", 8443) is None
+    assert resolve_destination(config, "other.example", 443) is None
