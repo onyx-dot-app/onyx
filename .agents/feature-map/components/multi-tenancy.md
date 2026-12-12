@@ -131,6 +131,23 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Playground daily cap.** After the rules, a new playground tenant takes one of
+the day's slots (`ee/onyx/server/tenants/signup_cap.py:playground_signup_slot`):
+an atomic increment of a per-UTC-day counter in the shared cache, taken before
+the pool step so a tenant still being built counts. Past
+`PLAYGROUND_DAILY_SIGNUP_CAP` the sign-up is refused with
+`PLAYGROUND_SIGNUP_FULL`, the address goes into the day's refused set and gets
+one email a day. A sign-up that fails after taking a slot gives it back. The API
+server does not start on the playground without a positive cap
+(`onyx/main.py:validate_playground_settings`). A cache that does not answer lets
+the sign-up in. When the pool is empty the tenant is built inside the request;
+the build is logged when it passes 120 s, and the person gets an email that the
+workspace is ready, because the page may be closed by then. At the end of each
+run, while the pool has tenants, the pool task emails the addresses refused on
+the two days before today that workspaces are available, up to 200 a run, and
+removes each address it told. The emails are in
+`ee/onyx/server/tenants/playground_emails.py`.
+
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
 one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
 with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in

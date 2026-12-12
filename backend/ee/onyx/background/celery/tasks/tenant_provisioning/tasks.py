@@ -27,7 +27,7 @@ from onyx.db.engine.shard_routing import get_shard_for_new_tenant
 from onyx.db.engine.sql_engine import get_session_with_shared_schema
 from onyx.db.tenant_shard import record_tenant_placement
 from onyx.redis.redis_pool import get_redis_client
-from shared_configs.configs import MULTI_TENANT, TENANT_ID_PREFIX
+from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT, TENANT_ID_PREFIX
 
 # Maximum tenants to provision in a single task run.
 # Each tenant takes ~80s (alembic migrations), so 15 tenants ≈ 20 minutes.
@@ -112,6 +112,15 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
 
         # Migrate any pool tenants that were provisioned before a new migration was deployed
         _migrate_stale_pool_tenants()
+
+        if IS_PLAYGROUND and num_available_tenants + provisioned > 0:
+            from ee.onyx.server.tenants.signup_cap import tell_refused_signups
+
+            sent, failed = tell_refused_signups()
+            if sent or failed:
+                task_logger.info(
+                    "Playground sign-ups-open email: sent=%d failed=%d", sent, failed
+                )
 
     except Exception:
         task_logger.exception("Error in check_available_tenants task")
