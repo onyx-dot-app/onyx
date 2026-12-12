@@ -33,6 +33,12 @@ import type {
   MemberAction,
   OAuthClientView,
   RequestedServer,
+  IntegrationActionsUpdate,
+  IntegrationCreate,
+  IntegrationUpdate,
+  OAuthClientInput,
+  OpenApiConfigInput,
+  OpenApiConfigView,
 } from "@onyx-ai/shared/api";
 
 export type {
@@ -70,6 +76,12 @@ export type {
   MemberAction,
   OAuthClientView,
   RequestedServer,
+  IntegrationActionsUpdate,
+  IntegrationCreate,
+  IntegrationUpdate,
+  OAuthClientInput,
+  OpenApiConfigInput,
+  OpenApiConfigView,
 };
 /** An integration server is remote, so it never uses the local STDIO transport. */
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
@@ -111,37 +123,6 @@ export interface AgentCatalogIntegration {
   actions: IntegrationActionView[];
 }
 
-export interface OAuthClientInput {
-  provider_mode: IntegrationOAuthProviderMode;
-  authorization_url: string;
-  token_url: string;
-  scopes: string[] | null;
-  additional_params: Record<string, string> | null;
-  pkce: boolean | null;
-  client_id: string | null;
-  client_secret: string | null;
-}
-
-/** A full OpenAPI document (JSON or YAML text), or a base URL and endpoint
- * lines. With both, the lines edit the given document. */
-export interface OpenApiConfigInput {
-  shape: "openapi";
-  openapi_document?: string | null;
-  base_url?: string | null;
-  endpoints?: string[] | null;
-}
-
-export interface OpenApiConfigView {
-  shape: "openapi";
-  openapi_document: string;
-  base_url: string;
-  /** One `METHOD /path?query Name` line per operation. */
-  endpoints: string[];
-  /** On import, one `METHOD /path: reason` line per operation that no tool
-   * can call. The document leaves them out. */
-  skipped: string[];
-}
-
 /** A GraphQL endpoint and its schema as SDL. */
 export interface GraphQLConfig {
   shape: "graphql";
@@ -155,15 +136,7 @@ export interface EndpointLineError {
   message: string;
 }
 
-export type IntegrationConfig =
-  | McpServerConfigInput
-  | OpenApiConfigInput
-  | GraphQLConfig
-  | {
-      shape: "preset";
-      preset_id: string;
-      organization_credentials: Record<string, string> | null;
-    };
+export type IntegrationConfig = IntegrationCreate["config"];
 
 export type IntegrationConfigView =
   | McpServerConfigView
@@ -183,39 +156,6 @@ export interface IntegrationPreset {
   /** The redirect URI to register with the service. Null without OAuth. */
   callback_url: string | null;
   scopes: string[];
-}
-
-export interface IntegrationCreate {
-  /** The company setting; Available when left out. A scoped manager's
-   * integration starts Off, given to the manager. */
-  state?: IntegrationAvailability;
-  name: string;
-  description: string | null;
-  auth_mode: IntegrationAuthMode;
-  auth_method: IntegrationAuthMethod | null;
-  credential_fields?: CredentialField[] | null;
-  header_template: Record<string, string> | null;
-  oauth_client: OAuthClientInput | null;
-  config: IntegrationConfig;
-}
-
-export interface IntegrationUpdate {
-  name?: string;
-  description?: string | null;
-  auth_mode?: IntegrationAuthMode;
-  auth_method?: IntegrationAuthMethod | null;
-  credential_fields?: CredentialField[] | null;
-  header_template?: Record<string, string> | null;
-  users_can_save_always_allow?: boolean;
-  oauth_client?: OAuthClientInput | null;
-  config?: IntegrationConfig;
-}
-
-export interface IntegrationActionsUpdate {
-  /** Left out, the default row stays as it is. */
-  default_policy?: EffectivePolicy | null;
-  /** By action id. */
-  actions: Record<number, EffectivePolicy | null>;
 }
 
 export interface MemberActionPolicies {

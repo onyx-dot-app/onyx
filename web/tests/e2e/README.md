@@ -109,7 +109,12 @@ cd deployment/docker_compose
 docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mock-llm-test.yml up -d
 ```
 
-The integration catalog spec also needs `-f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-vendor-catalog-test.yml` and `MOCK_MCP_VENDOR_URL=http://host.docker.internal:8096`; without that URL, the spec starts the vendor on the host at port 8096.
+The integration catalog spec also needs the mock MCP vendor. Run it in one of two ways:
+
+- In Compose: add `-f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-vendor-catalog-test.yml`, and set
+  `MOCK_MCP_VENDOR_URL=http://host.docker.internal:8096` when you run the spec.
+- On the host: add only `-f docker-compose.mock-vendor-catalog-test.yml`, and leave `MOCK_MCP_VENDOR_URL` unset. The
+  spec starts the vendor on the host at port 8096.
 
 You can also run it on the host with
 `cd backend && MOCK_LLM_SERVER_PORT=8095 python -m tests.integration.mock_services.mock_llm_server.server`.

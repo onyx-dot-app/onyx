@@ -130,6 +130,17 @@ export default function IntegrationConfigurationTab({
       : null;
   const catalog = useIntegrationCatalog(catalogKey !== null);
   const entry = catalog.data?.find((candidate) => candidate.key === catalogKey);
+  // The catalog sign-in edits Onyx's own client and a discovered or own
+  // client. Another saved sign-in, such as a manual OAuth client on a server
+  // that matches the catalog, keeps the regular sign-in fields.
+  const savedClient = integration.oauth_client;
+  const catalogSignIn =
+    catalogKey !== null &&
+    (integration.auth_method === null ||
+      integration.auth_method === "oauth2") &&
+    (savedClient === null ||
+      savedClient.provider_mode === "onyx" ||
+      savedClient.provider_mode === "discovery");
   // A catalog integration signs in with Onyx's own client (the onyx provider
   // mode), or with OAuth discovery: a client that the sign-in registers, or
   // the organization's own.
@@ -146,17 +157,19 @@ export default function IntegrationConfigurationTab({
   const productOn = (product: CatalogProductView) =>
     (products[product.key] ?? product.enabled) && allowed(product);
   const missingClientId =
-    !!entry?.needs_oauth_client && ownClient && !signIn.clientId.trim();
-  const methods: readonly IntegrationAuthMethod[] =
-    catalogKey !== null
-      ? ["oauth2"]
-      : integration.shape === "preset"
-        ? preset
-          ? presetAuthMethods(preset)
-          : integration.auth_method
-            ? [integration.auth_method]
-            : []
-        : SIGN_IN_METHODS[integration.shape];
+    catalogSignIn &&
+    !!entry?.needs_oauth_client &&
+    ownClient &&
+    !signIn.clientId.trim();
+  const methods: readonly IntegrationAuthMethod[] = catalogSignIn
+    ? ["oauth2"]
+    : integration.shape === "preset"
+      ? preset
+        ? presetAuthMethods(preset)
+        : integration.auth_method
+          ? [integration.auth_method]
+          : []
+      : SIGN_IN_METHODS[integration.shape];
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
   // A sign-in change on a catalog integration that is saved on Onyx's own
   // client, which is no longer available, saves the organization's client.
@@ -497,16 +510,7 @@ export default function IntegrationConfigurationTab({
                   : t("signIn.description")
             }
           />
-          {catalogKey === null ? (
-            <IntegrationSignInFields
-              draft={signIn}
-              onChange={setSignIn}
-              methods={methods}
-              shape={integration.shape}
-              showErrors={showErrors}
-              disabled={disabled}
-            />
-          ) : (
+          {catalogSignIn ? (
             <SignInModeField
               draft={signIn}
               onChange={setSignIn}
@@ -516,8 +520,17 @@ export default function IntegrationConfigurationTab({
               disabled={disabled}
               requiresSignIn
             />
+          ) : (
+            <IntegrationSignInFields
+              draft={signIn}
+              onChange={setSignIn}
+              methods={methods}
+              shape={integration.shape}
+              showErrors={showErrors}
+              disabled={disabled}
+            />
           )}
-          {entry && (
+          {catalogSignIn && entry && (
             <CatalogClientFields
               entry={entry}
               ownClient={ownClient}

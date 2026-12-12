@@ -82,9 +82,12 @@ export interface SignInDraft {
   pkce: boolean | null;
 }
 
-export type SignInPayload = Pick<
-  IntegrationCreate,
-  "auth_mode" | "auth_method" | "header_template" | "oauth_client"
+/** Each sign-in field, so a save replaces all of the stored ones. */
+export type SignInPayload = Required<
+  Pick<
+    IntegrationCreate,
+    "auth_mode" | "auth_method" | "header_template" | "oauth_client"
+  >
 >;
 
 export type SignInError =

@@ -461,8 +461,13 @@ it.
   integration that serves needs, named after it, and one for each catalog
   entry that no integration serves yet (`PluginNeedView.catalog_key`). When
   several integrations from one catalog entry serve a need, the need joins
-  the one closest to usable. An integration with the product on wins, unless
-  the user can use or see only an integration with the product off. Each view
+  the one closest to usable. An integration with the product on wins over one
+  with the product off, unless the one with the product off is closer to
+  usable: the member access state ranks first, then visibility. So a usable
+  integration with the product off wins over a visible integration with the
+  product on that the user cannot use
+  (`backend/tests/unit/onyx/integrations/test_plugin_need_views.py:test_a_usable_integration_with_the_product_off_wins_over_one_without_access`).
+  Each view
   carries the viewer's member state, its `reason` and `can_set_up`: a need
   that no integration or catalog entry serves is Not available (`not_set_up`, or `not_supported` for
   a server Onyx cannot run), and a need on a product that is off in its
