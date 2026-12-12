@@ -72,7 +72,10 @@ from onyx.db.connector_credential_pair import (
     update_connector_credential_pair,
 )
 from onyx.db.constants import CONNECTOR_VALIDATION_ERROR_MESSAGE_PREFIX
-from onyx.db.document import get_unchanged_document_ids
+from onyx.db.document import (
+    get_unchanged_document_ids,
+    mark_cc_pair_documents_for_sync__no_commit,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
@@ -857,6 +860,12 @@ def connector_document_extraction(
                 window_end = most_recent_attempt.poll_range_end
             else:
                 window_end = datetime.now(tz=timezone.utc)
+
+        # The pipeline skips a document that did not change, so a full run
+        # does not rewrite its access. Metadata sync does. A run for a new
+        # index writes every document, access included.
+        if from_beginning and is_primary:
+            mark_cc_pair_documents_for_sync__no_commit(db_session, [cc_pair_id])
 
         index_attempt.poll_range_start = window_start
         index_attempt.poll_range_end = window_end
