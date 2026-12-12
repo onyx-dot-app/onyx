@@ -69,6 +69,7 @@ test.describe("Integration catalog @exclusive", () => {
   const pluginIds: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
+    // The test catalog of the backend points Gmail and Drive at this vendor.
     vendor = await startMockMcpVendor();
     // Only this spec sets up Google Workspace; a stopped run can leave one.
     await deleteCatalogIntegrations(browser, ["google_workspace"]);
@@ -123,8 +124,6 @@ test.describe("Integration catalog @exclusive", () => {
     ])
       await setup.setProduct(product, false);
     await setup.fillClient(vendor.clientId, vendor.clientSecret);
-    await setup.setProductUrl("Gmail", vendor.url("mail"));
-    await setup.setProductUrl("Drive", vendor.url("files"));
     await setup.chooseAccess("Available");
     integrationId = await setup.submit();
 

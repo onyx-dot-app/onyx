@@ -35,23 +35,6 @@ export class CatalogSetupPage {
       .fill(clientSecret);
   }
 
-  async openAdvanced(): Promise<void> {
-    const toggle = this.form.getByRole("button", {
-      name: /^(Expand|Fold) Advanced$/,
-    });
-    if ((await toggle.getAttribute("aria-expanded")) !== "true")
-      await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  }
-
-  /** Points a product at another server, under Advanced. */
-  async setProductUrl(name: string, url: string): Promise<void> {
-    await this.openAdvanced();
-    await this.form
-      .getByRole("textbox", { name: `Server URL of ${name}`, exact: true })
-      .fill(url);
-  }
-
   async chooseAccess(access: "Off" | "Available" | "Required"): Promise<void> {
     await this.form
       .getByRole("combobox", { name: "Access", exact: true })
