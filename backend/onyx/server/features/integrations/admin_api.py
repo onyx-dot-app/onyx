@@ -131,9 +131,10 @@ def create_and_commit(
             "setup, then make it Required.",
         )
     db_session.commit()
-    if integration_catalog_entry(integration, db_session) is not None:
-        # No one signed in yet: the MCP servers that list their tools with
-        # no sign-in, as Google's do, give them now.
+    if personal or integration_catalog_entry(integration, db_session) is not None:
+        # A catalog app: the MCP servers that list their tools with no
+        # sign-in, as Google's do, give them now. A personal integration gets
+        # no connection test after Add, so its actions load here.
         load_unloaded_mcp_actions(integration.id, user, db_session)
     return admin_detail(user, integration, db_session)
 

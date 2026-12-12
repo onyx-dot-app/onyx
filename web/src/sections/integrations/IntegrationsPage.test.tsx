@@ -127,7 +127,7 @@ const AIRTABLE = {
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
-test("one table lists the integrations and the catalog entries that can be set up, with Needs setup alone", async () => {
+test("one table lists the integrations and the catalog entries that the organization has not set up, with Needs setup alone", async () => {
   mockList({
     "/api/admin/integrations": [
       { ...linear, catalog_key: "linear" },
@@ -151,14 +151,17 @@ test("one table lists the integrations and the catalog entries that can be set u
   const table = await screen.findByRole("table", { name: copy.title });
   expect(screen.getAllByRole("table")).toHaveLength(1);
   expect(within(table).queryByText("Jira")).not.toBeInTheDocument();
-  // Two integrations from one catalog entry, and the entry, which stays.
+  // Two shared integrations from one catalog entry, and no Needs setup row
+  // for that entry.
   expect(
     within(table).getByRole("row", { name: "Open Linear Support" })
   ).toBeInTheDocument();
   expect(
     within(table).getAllByRole("row", { name: "Open Linear" })
-  ).toHaveLength(2);
-  expect(within(table).getByText("Issues and projects")).toBeInTheDocument();
+  ).toHaveLength(1);
+  expect(
+    within(table).queryByText("Issues and projects")
+  ).not.toBeInTheDocument();
 
   const notion = within(
     within(table).getByRole("row", { name: "Open Notion" })
@@ -1285,4 +1288,19 @@ test("Browse apps lists the catalog by category and search, and Set up opens an 
   );
   await user.click(setUp);
   await waitFor(() => expect(window.location.search).toBe("?catalog=notion"));
+});
+
+test("a private integration from a catalog entry keeps the entry's Needs setup row", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      { ...linear, name: "Notion", catalog_key: "notion", state: "off" },
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<IntegrationsPage />);
+
+  const table = await screen.findByRole("table", { name: copy.title });
+  const rows = within(table).getAllByRole("row", { name: "Open Notion" });
+  expect(rows).toHaveLength(2);
+  expect(within(table).getByText("Pages and databases")).toBeInTheDocument();
 });

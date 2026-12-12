@@ -848,7 +848,9 @@ because they are the user's only way to make an agent's Allow stricter again.
   [[#sync-upserts-by-key]]. A sign-in to a server that has no available action
   also loads the actions
   (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
-  callback, a member's key and the organization key. That listing only adds
+  callback, a member's key, the organization key, and the add of a catalog app
+  or of a member's own integration, which gets no connection test after Add.
+  That listing only adds
   and updates. Until then the chat offers such a server's connect tool unless
   its default policy is Blocked. No code reads MCP
   `tool` rows.

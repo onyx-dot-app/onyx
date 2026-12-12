@@ -16,8 +16,8 @@ Group or user restriction needs EE.
   Customize, with the kind filter All, MCP servers, Apps) has one table: the integrations from
   `GET /admin/integrations`, then each catalog entry that the user can set up
   (`GET /integrations/catalog`, `can_set_up`; a scoped action manager sees
-  them too), as a row with Needs setup. An organization can set up one entry
-  many times, so the entry row stays next to the integrations from it. Name (the setup
+  them too), as a row with Needs setup, unless an integration from the entry
+  is shared (state not `off`); Browse apps sets an entry up again. Name (the setup
   reason when `setup_reason` is set, else the description) with
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
   State and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
