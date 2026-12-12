@@ -146,7 +146,7 @@ RUN PW_VERSION=$(npm view "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" dependenci
   && npx --yes "playwright@${PW_VERSION}" install chromium \
   && chmod -R 777 /opt/ms-playwright
 
-# Install the Go toolchain. Every Go module in the repo pins `go 1.27.4` in its go.mod.
+# Install the Go toolchain. It must be at least the highest Go version in a go.mod (microvm: 1.27.5).
 # The golangci-lint pre-commit hook builds them against this version — keep it in
 # sync with the hook and with GO_VERSION in .github/workflows/pr-golang-tests.yml.
 #
@@ -159,13 +159,13 @@ RUN PW_VERSION=$(npm view "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" dependenci
 #
 # Module and build caches are not baked in; they live in the dev user's home
 # (see .devcontainer/zshrc).
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 RUN set -eux; \
   case "$(dpkg --print-architecture)" in \
     amd64) GO_ARCH=amd64; \
-           GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;; \
+           GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;; \
     arm64) GO_ARCH=arm64; \
-           GO_SHA256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;; \
+           GO_SHA256=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;; \
     *) echo "unsupported arch for go: $(dpkg --print-architecture)" >&2; exit 1 ;; \
   esac; \
   curl -fsSL -o /tmp/go.tar.gz \

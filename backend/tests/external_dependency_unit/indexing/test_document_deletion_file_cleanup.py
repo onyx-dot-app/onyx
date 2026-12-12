@@ -3,7 +3,7 @@ document deletion across the three deletion paths:
 
     1. `document_batch_by_cc_pair_cleanup_task` (pruning + connector deletion)
     2. `delete_ingestion_doc` (public ingestion API DELETE)
-    3. `delete_all_documents_for_connector_credential_pair` (index swap)
+    3. `delete_all_documents_for_connector_credential_pair__no_commit` (index swap)
 
 Each path captures attached `Document.file_id`s before the row is removed and
 best-effort deletes the underlying files after the DB commit.
@@ -21,11 +21,12 @@ from onyx.background.celery.tasks.shared.tasks import (
 )
 from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.document import (
-    delete_all_documents_for_connector_credential_pair,
+    delete_all_documents_for_connector_credential_pair__no_commit,
     get_document_connector_count,
     upsert_document_by_connector_credential_pair,
 )
 from onyx.db.models import ConnectorCredentialPair
+from onyx.file_store.staging import delete_files_best_effort
 from onyx.indexing.indexing_pipeline import index_doc_batch_prepare
 from onyx.server.onyx_api.ingestion import delete_ingestion_doc
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -113,11 +114,13 @@ class TestDeleteAllDocumentsForCcPair:
         assert get_filerecord(db_session, file_id_a) is not None
         assert get_filerecord(db_session, file_id_b) is not None
 
-        delete_all_documents_for_connector_credential_pair(
+        file_ids = delete_all_documents_for_connector_credential_pair__no_commit(
             db_session=db_session,
             connector_id=cc_pair.connector_id,
             credential_id=cc_pair.credential_id,
         )
+        db_session.commit()
+        delete_files_best_effort(file_ids)
 
         assert get_doc_row(db_session, doc_a.id) is None
         assert get_doc_row(db_session, doc_b.id) is None
@@ -139,11 +142,13 @@ class TestDeleteAllDocumentsForCcPair:
         _index_doc(db_session, doc_with, attempt_metadata)
         _index_doc(db_session, doc_without, attempt_metadata)
 
-        delete_all_documents_for_connector_credential_pair(
+        file_ids = delete_all_documents_for_connector_credential_pair__no_commit(
             db_session=db_session,
             connector_id=cc_pair.connector_id,
             credential_id=cc_pair.credential_id,
         )
+        db_session.commit()
+        delete_files_best_effort(file_ids)
 
         assert get_doc_row(db_session, doc_with.id) is None
         assert get_doc_row(db_session, doc_without.id) is None

@@ -316,6 +316,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=primary@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -340,6 +341,7 @@
       "--prefetch-multiplier=8",
       "--loglevel=INFO",
       "--hostname=light@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -364,6 +366,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=heavy@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -388,6 +391,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=monitoring@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -412,6 +416,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=user_file_processing@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -436,6 +441,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=scheduled_tasks@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -459,6 +465,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docfetching@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -482,6 +489,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docconversion@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -505,6 +513,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docprocessing@%n",
+      "--without-gossip",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {

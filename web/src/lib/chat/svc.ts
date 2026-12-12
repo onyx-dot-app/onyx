@@ -1,9 +1,9 @@
 import { fetchErrorFrom } from "@/lib/fetcher";
 import type {
-  ApprovalDecisionResponse,
-  QuestionAnswersBody,
+  ChatQuestionAnswersRequest,
   QuestionAnswersResponse,
-} from "@/lib/chat/types";
+} from "@onyx-ai/shared/api";
+import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 
 const CHAT_FILE_PREFIX = "/api/chat/file";
@@ -86,7 +86,7 @@ export async function postChatApprovalDecision(
  * approval of the response still waits. */
 export async function postQuestionAnswers(
   questionRequestId: string,
-  body: QuestionAnswersBody
+  body: ChatQuestionAnswersRequest
 ): Promise<QuestionAnswersResponse> {
   const response = await fetch(
     `/api/chat/question-requests/${encodeURIComponent(questionRequestId)}/answers`,

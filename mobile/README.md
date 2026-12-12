@@ -5,10 +5,8 @@ dependencies, lockfile, and tooling). Scaffolded with `create-expo-app` (Expo Ro
 
 ## Stack
 
-- **Expo SDK 56** (managed, New Architecture) · **Expo Router** · React 19.2 / RN 0.85 · **Bun**.
-- **NativeWind v4** for styling.
-  > No design system wired yet — tokens/theme will be imported from the `@onyx-ai/shared`
-  > package later (see the `Subash-Mohan/shared-package-mobile-web` branch).
+- **Expo SDK 57** (managed, New Architecture) · **Expo Router** · React 19.2 / RN 0.86 · **Bun**.
+- **NativeWind v4** for styling, with design tokens from `@onyx-ai/shared`.
 - **TanStack Query** (MMKV-persisted) · **Zustand** · **react-native-mmkv** · **@shopify/flash-list**.
 
 ## Prerequisites
@@ -27,7 +25,7 @@ dependencies, lockfile, and tooling). Scaffolded with `create-expo-app` (Expo Ro
 
 ```bash
 bun install
-bunx expo install --fix      # reconcile any deps to SDK 56
+bunx expo install --fix      # reconcile any deps to the installed SDK
 ```
 
 ## Run (iOS simulator)
@@ -37,8 +35,8 @@ bun run prebuild -- -p ios   # or: bunx expo prebuild --clean -p ios  (generates
 bun run run:ios              # or: bunx expo run:ios --port 8082
 ```
 
-> The first iOS build compiles React Native **from source (~15 min)** — RN 0.85 has no prebuilt
-> CocoaPods artifact; this is expected, not a hang. Subsequent builds are incremental.
+> The first iOS build compiles React Native **from source (~15 min)** because `app.json` sets
+> `buildReactNativeFromSource` to `true`; this is expected, not a hang. Subsequent builds are incremental.
 > Metro runs on **port 8082** (8081 is commonly taken by Docker).
 >
 > **Android** (`bun run run:android`): the build must compile with **JDK 17** — point `JAVA_HOME`
@@ -67,9 +65,9 @@ src/global.css  Tailwind entry stylesheet (NativeWind)
 
 ## Design system
 
-Not wired yet. Tokens, theme, and shared utilities will be imported from the `@onyx-ai/shared`
-package once it lands (see the `Subash-Mohan/shared-package-mobile-web` branch). Nothing is
-vendored locally — the package owns the Style Dictionary build and the design tokens.
+Tokens, theme, and shared utilities come from `@onyx-ai/shared` (`web/lib/shared`). Nothing is
+vendored locally — the package owns the Style Dictionary build and the design tokens. See the
+shared package notes in `AGENTS.md`.
 
 > The splash logo (`assets/images/splash-icon.png`) is a placeholder on the Onyx-blue background
 > (`#208AEF`) — replace it with the real Onyx logo art.

@@ -83,7 +83,9 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     host:port, or a Craft MCP origin the user can reach with
                     tenant SSRF settings that allow it; server_connect pins
                     the validated IPs (no second DNS lookup); a
-                    /microvm/ path on the API host -> 403 (host-agent routes)
+                    /microvm/ path on the API host -> 403 (host-agent routes);
+                    the WEB_DOMAIN and WEBHOOK_PUBLIC_URL hosts, as target
+                    or Host header, -> 403 on any port
  3 identity         signed `Proxy-Authorization: Bearer` on the connection's
                     first request -> SignedIdentityVerifier, bound to the
                     client connection; else IdentityResolver.resolve_sandbox
@@ -93,8 +95,8 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     candidates by host or URL pattern, then match_request of
                     each candidate the user runs; API before MCP
                     None -> no gate; host-claiming resolvers may still inject
- 6 session          verified `<chat>.<command>` tag required for any
-                    matched request
+ 6 session          verified `<chat>.<command>.<secret>` tag required for
+                    any matched request; a matched Upgrade -> 403
  7 policy           the agent policies of the chat; strictest action governs
                     DENY -> 403   ASK -> command grant, or approval wait
                     while a call waits on the command, else 403
@@ -243,12 +245,15 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    (`sandbox_proxy/relay_tls.py`, Helm `craft.hostAgent.relayTls`); it pipes
    to the plain listener on loopback, so relay flows log a loopback source IP
    and the token check stays the identity check.
-   Each chat sandbox command (VM or container) sends `<chat session>.<command ID>` as the proxy URL
+   Each chat sandbox command (VM or container) sends `<chat session>.<command ID>.<secret>` as the proxy URL
    user (`server/features/sandbox/daemon_harness.py:command_proxy_user`,
    parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`; a tag with no
-   command fails closed), and `IdentityResolver.resolve_chat_session` accepts
-   only a chat of the IP-resolved user that is not deleted. A forged tag can
-   only move an approval to another chat of the same user. Keep the user
+   command or no secret fails closed; the relay forwards only the user). The
+   API server registers each command's chat and secret
+   (`sandbox_proxy/approval_cache.py:register_command`, 4-hour TTL), and the
+   gate accepts a tag only with a match, so knowing another chat's ID is not
+   enough. `IdentityResolver.resolve_chat_session` then accepts
+   only a chat of the IP-resolved user that is not deleted. Keep the user
    check. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
    with no chat grant and no run mode. Allow goes out, and Blocked is denied.
@@ -269,8 +274,8 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    refused with `approval_needs_tool`, which names the chat tool
    (`integrations/kinds/api.py:chat_tool_name`: `custom__<id>__<action key>` for a REST or GraphQL app,
    `app__<id>__<action>` for a preset), or says that the app has no tool for
-   the request, as for a request that matches only `unspecified`. The command ID is a same-user hint like
-   the session tag: a process of the VM can send another command's ID. The initial IP listing fails loudly when
+   the request, as for a request that matches only `unspecified`. A process of the VM that can read the
+   environment of another command (the same Unix user) can send that command's tag. The initial IP listing fails loudly when
    two sandboxes share an IP
    (`backend/onyx/sandbox_proxy/sandbox_identity/kubernetes.py:K8sInformerLookup._initial_list`,
    `backend/onyx/sandbox_proxy/sandbox_identity/docker.py:DockerEventsLookup._initial_sync`).
@@ -291,7 +296,8 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    `IntegrationResolver` claims each host of an enabled MCP integration: with
    no gate verdict it refuses a non-protocol request, and it blocks a request
    outside every server URL that the user can use. The resolver injects for the
-   integration the gate evaluated, never a re-match.
+   integration the gate evaluated, never a re-match. The gate refuses an
+   `Upgrade` on any matched request: later frames would skip the policy check.
 6. `body-cap-all-requests` **The body cap applies to every request, matched or
    not.** The check runs before recognition.
    `sandbox_proxy/addons/gate.py:PARSER_MAX_BODY_BYTES` is 32 MiB,

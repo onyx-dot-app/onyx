@@ -101,6 +101,8 @@ Use the **Browser** and **Memory** cards to set these options for your workspace
   watch the browser live, open pages, and take control of a tab.
   Sign-ins stay in the user's browser across all of that user's chats. Only the chat's owner can see it,
   and only where chat sandboxes run.
+  The sandbox browser and sandbox commands cannot open the web address of your Onyx deployment (`WEB_DOMAIN`),
+  so the agent cannot sign in to Onyx as the user.
 - **Use the User's Chrome**: Lets a chat use the user's own Chrome with the
   [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome).
   The agent acts as the user, with the user's sign-ins. Onyx asks the user before the agent uses each site.
@@ -108,8 +110,7 @@ Use the **Browser** and **Memory** cards to set these options for your workspace
   page URLs and form values go to Onyx and to the model provider. This switch is off by default.
   It shows only when **Browser** is on. It does not need chat sandboxes.
   Users choose their default browser in their own settings, and turn Chrome on or off for each chat.
-  Chats in the extension side panel use Chrome, except incognito, multi-model and Deep Research chats,
-  which get no browser.
+  Chats in the extension side panel use Chrome, except incognito and multi-model chats, which get no browser.
 - **Memory**: Lets the agent remember facts about each user across chats.
   Users can see their memory and turn it off for themselves. With this off, chats do not read or update memory,
   and users do not see their memory settings. **Search Past Chats** stays on: it is each user's own setting,

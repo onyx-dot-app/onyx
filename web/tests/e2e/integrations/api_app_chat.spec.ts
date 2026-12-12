@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@tests/e2e/fixtures/base";
 import { apiLogin } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
@@ -162,7 +162,7 @@ test.describe("REST app actions in chat @code-mode", () => {
     expect(upstream.apiRequestsWith(nonce)).toHaveLength(0);
 
     await card.approve();
-    await card.expectApproved(headline);
+    await card.expectApproved();
     const chat = new ChatPage(page);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(answer)).toBeVisible();
@@ -187,7 +187,7 @@ test.describe("REST app actions in chat @code-mode", () => {
     await card.expectPending(headline);
 
     await card.reject();
-    await card.expectNotApproved(headline);
+    await card.expectNotRun();
     const chat = new ChatPage(page);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(answer)).toBeVisible();

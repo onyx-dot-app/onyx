@@ -18,6 +18,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
 from onyx.tools.tool_implementations.question.models import (
+    ElicitationPrompt,
     ToolQuestion,
     ToolQuestionAnswer,
 )
@@ -603,6 +604,13 @@ class ToolQuestionRequest(BaseObj):
     question_request_id: str
     tool_call_id: str
     questions: list[ToolQuestion]
+    # The background agent that asks; its questions show in the reply's call
+    # that started the agent and wait whether or not the reply ended. None for
+    # the reply's own runs.
+    agent_name: str | None = None
+    # The MCP server that asks with its form, and the form's Markdown
+    # message; None for the other questions.
+    elicitation: ElicitationPrompt | None = None
 
 
 # How a question call ended: answered on its card (`answers`) or by a message
@@ -612,7 +620,7 @@ class ToolQuestionResolved(BaseObj):
     type: Literal["tool_question_resolved"] = StreamingType.TOOL_QUESTION_RESOLVED.value
 
     question_request_id: str
-    outcome: Literal["answered", "cancelled"]
+    outcome: Literal["answered", "declined", "cancelled"]
     answered_via: Literal["card", "message"] | None = None
     answers: list[ToolQuestionAnswer] | None = None
     message: str | None = None

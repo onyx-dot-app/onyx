@@ -1,6 +1,5 @@
 import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
-import type { ToolQuestionAnswer } from "@/app/app/services/streamingModels";
 import type { ProjectFile } from "@/lib/projects/types";
 import type { IntegrationKind } from "@/lib/integrations/types";
 
@@ -77,7 +76,6 @@ export interface MessageEdit extends ComposedMessage {
 
 /** Composer choices that a queued or interrupting message's turn starts with. */
 export interface PendingTurnSettings {
-  deepResearch: boolean;
   /** Null uses the chat's saved model. */
   llmOverride: LLMOverride | null;
 }
@@ -87,7 +85,6 @@ export interface PendingChatMessage {
   message: string;
   delivery: "send" | "queue" | "interrupt";
   target_response_id: number | null;
-  deep_research: boolean;
   llm_override: LLMOverride | null;
   mentions: Mention[];
 }
@@ -159,10 +156,9 @@ export interface ChatSessionQueue {
   busy: boolean;
   needsResponseSelection: boolean;
   /**
-   * A queued or interrupting message's turn starts as Deep Research when
-   * `deepResearch` is set, with `llmOverride` as its model and the SKILL.md
-   * files of its mentioned skills after its question. A `send` gives its
-   * mentions to the running response.
+   * A queued or interrupting message's turn has `llmOverride` as its model
+   * and the SKILL.md files of its mentioned skills after its question. A
+   * `send` gives its mentions to the running response.
    */
   submit: (
     composed: ComposedMessage,
@@ -171,19 +167,6 @@ export interface ChatSessionQueue {
   ) => Promise<boolean>;
   withdraw: (id: string) => Promise<PendingChatMessage | null>;
   interrupt: (id: string) => Promise<void>;
-}
-
-/** The card's answers to a question request's questions, or text that the
- * user typed in the chat instead, which answers every question of the
- * response that waits. */
-export type QuestionAnswersBody =
-  | { answers: ToolQuestionAnswer[] }
-  | { message: string };
-
-export interface QuestionAnswersResponse {
-  question_request_id: string;
-  /** The stream that continues the response, when it runs. */
-  continuation: ChatStream | null;
 }
 
 export interface ApprovalDecisionResponse {

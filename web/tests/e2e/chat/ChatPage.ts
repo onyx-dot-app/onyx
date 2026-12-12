@@ -305,7 +305,7 @@ export class ChatPage {
   /** Opens an answer's sources in the right panel from its toolbar. */
   async openSources(index = 0): Promise<void> {
     await this.aiMessage(index)
-      .getByTestId("AgentMessage/toolbar")
+      .getByTestId("AgentMessage/footer")
       .getByRole("button", { name: "Sources" })
       .click();
   }
@@ -649,6 +649,19 @@ export class ChatPage {
     await this.page.goto(sessionId ? `/app?chatId=${sessionId}` : "/app");
     await this.inputBar.textbox.waitFor({ state: "visible", timeout: 15000 });
     if (skills) await this.waitForChatSkills();
+  }
+
+  /** Shares the open chat with the organization and opens its shared view,
+   *  where the viewer only reads the chat. */
+  async openSharedView(): Promise<void> {
+    const sessionId = new URL(this.page.url()).searchParams.get("chatId");
+    if (!sessionId) throw new Error("No chat is open");
+    const shared = await this.page.request.patch(
+      `/api/chat/chat-session/${sessionId}`,
+      { data: { sharing_status: "public" } }
+    );
+    expect(shared.ok()).toBe(true);
+    await this.page.goto(`/app/shared/${sessionId}`);
   }
 
   /** Opens a new chat with an agent and waits until the chat uses it. A

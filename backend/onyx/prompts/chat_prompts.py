@@ -172,14 +172,15 @@ IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POS
 
 
 CHAT_NAMING_REMINDER = """
-Provide a short name for the conversation. Refer to other messages in the conversation (not including this one) to determine the language of the name.
+Provide a short name for what the user asks you to do, in the words the user used to ask. Do not translate.
 
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
 # ruff: noqa: E501, W605 end
 
 
-SUBAGENT_INSTRUCTIONS = """You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent.
+SUBAGENT_ROLE = "You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent."
+SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
 
 

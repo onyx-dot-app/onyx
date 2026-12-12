@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import grpc
 import pytest
 
+from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.configs.constants import FileOrigin
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -41,6 +42,7 @@ from onyx.microvm.models import (
 from onyx.microvm.models import ExecEvent as DaemonExecEvent
 from onyx.microvm.registry import get_sandbox_placement
 from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.addons.gate import parse_session_tag
 from onyx.server.features.sandbox import (
     daemon_harness,
     harness_base,
@@ -348,17 +350,23 @@ def test_exec_command_returns_the_exit_and_output_of_a_short_command(
     assert command.argv == ["bash", "-c", "echo hi there"]
     assert command.session_id == str(ref.session_id)
     assert command.cwd == ""
-    # The proxy URL of the command carries the chat session, so the egress
-    # proxy applies the app policies of that chat, and the command, which the
-    # call began before the start.
+    # The proxy URL of the command carries the chat session, the command that
+    # the call began before the start, and the secret the proxy checks.
     assert len(hold.begun) == 1
-    proxy_url = f"http://{ref.session_id}.{hold.begun[0].hex}:x@127.0.0.1:3128"
-    assert command.env == {
-        "HTTP_PROXY": proxy_url,
-        "HTTPS_PROXY": proxy_url,
-        "http_proxy": proxy_url,
-        "https_proxy": proxy_url,
-    }
+    proxy_url = command.env["HTTP_PROXY"]
+    assert command.env == dict.fromkeys(
+        ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), proxy_url
+    )
+    tag, _, address = proxy_url.removeprefix("http://").partition(":x@")
+    session_id, command_id, secret = parse_session_tag(tag)
+    assert (session_id, command_id, address) == (
+        ref.session_id,
+        hold.begun[0],
+        "127.0.0.1:3128",
+    )
+    assert approval_cache.command_is_registered(
+        command_id, session_id, secret, get_cache_backend(tenant_id=ref.tenant_id)
+    )
 
 
 def test_exec_command_reports_a_failed_command_and_relative_workdir(

@@ -14,10 +14,10 @@ from pathlib import Path
 import httpx2
 import pytest
 
+from tests.common.models import CI_OPENAI_MODEL
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestPAT
 from tests.integration.tests.gateway_clients.conftest import (
-    OPENAI_MODEL_NAME,
     cli_path,
     parse_jsonl,
     run_cli,
@@ -30,7 +30,7 @@ _PROVIDER_KEY = "onyx_gateway"
 
 
 def _write_codex_config(codex_home: str, provider: DATestLLMProvider) -> None:
-    model = f"{provider.id}/{OPENAI_MODEL_NAME}"
+    model = f"{provider.id}/{CI_OPENAI_MODEL}"
     config_path = Path(codex_home) / "config.toml"
     config_path.write_text(
         f"""
@@ -98,7 +98,7 @@ def test_encrypted_reasoning_statelessness(
     """The gateway never stores responses (store is always forced false), so
     a second turn must carry the prior turn's encrypted reasoning item back
     in `input` rather than referencing it by id."""
-    model = f"{openai_provider.id}/{OPENAI_MODEL_NAME}"
+    model = f"{openai_provider.id}/{CI_OPENAI_MODEL}"
     headers = {"Authorization": f"Bearer {gateway_pat.token}"}
 
     first = httpx2.post(
@@ -152,7 +152,7 @@ def test_previous_response_id_refused(
         f"{API_SERVER_URL}/gateway/v1/responses",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={
-            "model": f"{openai_provider.id}/{OPENAI_MODEL_NAME}",
+            "model": f"{openai_provider.id}/{CI_OPENAI_MODEL}",
             "input": [{"role": "user", "content": "hi"}],
             "previous_response_id": "resp_does_not_exist",
         },
@@ -169,7 +169,7 @@ def test_mcp_tool_refused(
         f"{API_SERVER_URL}/gateway/v1/responses",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={
-            "model": f"{openai_provider.id}/{OPENAI_MODEL_NAME}",
+            "model": f"{openai_provider.id}/{CI_OPENAI_MODEL}",
             "input": [{"role": "user", "content": "hi"}],
             "tools": [
                 {

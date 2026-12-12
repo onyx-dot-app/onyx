@@ -1,5 +1,5 @@
 // Deleting the open chat from the sidebar must not leave the user on it.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";

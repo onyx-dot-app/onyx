@@ -6,11 +6,12 @@ and handles connection initialization, session management, and protocol communic
 """
 
 import re
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from enum import Enum
 from types import TracebackType
-from typing import Any, Dict, Self, TypeVar, cast
+from typing import Annotated, Any, Dict, Self, TypeVar, cast
 
 import anyio
 import mcp.client.sse as mcp_sse
@@ -39,13 +40,20 @@ from mcp.types import (
     REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
+    ClientCapabilities,
+    DiscoverResult,
+    ElicitationCapability,
+    FormElicitationCapability,
     Implementation,
+    InputRequiredResult,
+    InputResponses,
     JSONRPCResponse,
     ListToolsResult,
     PaginatedRequestParams,
     RequestParamsMeta,
 )
-from pydantic import BaseModel, JsonValue
+from mcp.types.version import MODERN_PROTOCOL_VERSIONS
+from pydantic import BaseModel, Discriminator, JsonValue, Tag, TypeAdapter
 
 from onyx import __version__
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -186,6 +194,33 @@ class _StructuredContentStash(ReadStream[SessionMessage | Exception]):
         return await self._inner.__aexit__(exc_type, exc_val, exc_tb)
 
 
+class _FormElicitationSession(ClientSession):
+    """Declares form elicitation on 2026-07-28 connections only. There a
+    tool call returns its form (InputRequiredResult) and MCPTool asks the
+    user; an older server keeps the session requests that it gets today.
+    The SDK declares URL elicitation too with its callback, so the
+    declaration is made here."""
+
+    def _build_capabilities(self, version: str) -> ClientCapabilities:
+        capabilities = super()._build_capabilities(version)
+        if version in MODERN_PROTOCOL_VERSIONS:
+            capabilities.elicitation = ElicitationCapability(
+                form=FormElicitationCapability()
+            )
+        return capabilities
+
+
+class _FormElicitationClient(Client):
+    """The SDK Client with `_FormElicitationSession` sessions."""
+
+    async def _build_session(self, exit_stack: AsyncExitStack) -> ClientSession:
+        session = await super()._build_session(exit_stack)
+        # The SDK builds a plain ClientSession; this subclass only adds the
+        # form elicitation declaration.
+        session.__class__ = _FormElicitationSession
+        return session
+
+
 def _create_mcp_client_function_runner(
     function: Callable[[ClientSession], Coroutine[Any, Any, T]],
     server_url: str,
@@ -248,12 +283,15 @@ def _create_mcp_client_function_runner(
         ) as streams:
             yield streams
 
-    def new_client(mode: ConnectMode) -> Client:
+    def new_client(
+        mode: ConnectMode, prior_discover: DiscoverResult | None = None
+    ) -> Client:
         # Onyx caches tool listings in its database, so the SDK response cache
         # is off.
-        return Client(
+        return _FormElicitationClient(
             open_transport(),
             mode=mode,
+            prior_discover=prior_discover,
             read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS,
             client_info=ONYX_MCP_CLIENT_INFO,
             cache=None,
@@ -271,11 +309,32 @@ def _create_mcp_client_function_runner(
                 # connection.
                 _LEGACY_SERVERS.discard(server_key)
                 last_rpc_response.clear()
+        discovered = _DISCOVERED_SERVERS.get(server_key)
+        if discovered is not None and discovered.expires_at > time.monotonic():
+            # The server's public answer to server/discover still holds, so the
+            # session adopts it with no round trip.
+            return await stack.enter_async_context(
+                new_client(discovered.version, discovered.result)
+            )
         # mode="auto" sends server/discover (2026-07-28) and falls back to the
         # initialize handshake on older servers.
         mcp_client = await stack.enter_async_context(new_client("auto"))
-        if mcp_client.session.initialize_result is not None:
+        session = mcp_client.session
+        if session.initialize_result is not None:
             _LEGACY_SERVERS.add(server_key)
+        elif (
+            (result := session.discover_result) is not None
+            and session.protocol_version is not None
+            and result.cache_scope == "public"
+            and result.ttl_ms > 0
+        ):
+            if len(_DISCOVERED_SERVERS) >= _MAX_DISCOVERED_SERVERS:
+                _DISCOVERED_SERVERS.clear()
+            _DISCOVERED_SERVERS[server_key] = _DiscoveredServer(
+                result=result,
+                version=session.protocol_version,
+                expires_at=time.monotonic() + result.ttl_ms / 1000,
+            )
         return mcp_client
 
     async def run_client_function() -> T:
@@ -298,6 +357,22 @@ def _create_mcp_client_function_runner(
 # Only the legacy verdict is kept: a 2026-07-28 connection needs the discover
 # result for the server's capabilities and instructions.
 _LEGACY_SERVERS: set[tuple[MCPTransport, str]] = set()
+
+
+class _DiscoveredServer(BaseModel):
+    """A 2026-07-28 server's public answer to server/discover, the version
+    that the session chose from it, and when the answer expires
+    (`time.monotonic()`)."""
+
+    result: DiscoverResult
+    version: str
+    expires_at: float
+
+
+# A 2026-07-28 server is probed once while its public discover answer lasts
+# (its ttlMs). A private answer can differ by credential, so it is not kept.
+_DISCOVERED_SERVERS: dict[tuple[MCPTransport, str], _DiscoveredServer] = {}
+_MAX_DISCOVERED_SERVERS = 1024
 
 
 def _handshake_rejected(
@@ -489,30 +564,53 @@ async def call_mcp_client_function_async(
     return await run_client_function()
 
 
+def _call_result_type(value: Any) -> str:
+    if isinstance(value, InputRequiredResult) or (
+        isinstance(value, dict) and value.get("resultType") == "input_required"
+    ):
+        return "input_required"
+    return "complete"
+
+
+# A tools/call answer: the result, or a form that needs the user's input
+# (2026-07-28).
+_CALL_RESULT: TypeAdapter[MCPCallResult | InputRequiredResult] = TypeAdapter(
+    Annotated[
+        Annotated[MCPCallResult, Tag("complete")]
+        | Annotated[InputRequiredResult, Tag("input_required")],
+        Discriminator(_call_result_type),
+    ]
+)
+
+
 def _call_mcp_tool(
     tool_name: str,
     arguments: dict[str, Any],
     meta: dict[str, JsonValue] | None = None,
-) -> MCPClientFunction[MCPCallResult]:
-    async def call_tool(session: ClientSession) -> MCPCallResult:
+    input_responses: InputResponses | None = None,
+    request_state: str | None = None,
+) -> MCPClientFunction[MCPCallResult | InputRequiredResult]:
+    async def call_tool(session: ClientSession) -> MCPCallResult | InputRequiredResult:
         # Not `session.call_tool`: its output check fetches tools/list for a
         # tool that this session did not list (python-sdk#3513).
         request = CallToolRequest(
             params=CallToolRequestParams(
                 name=tool_name,
                 arguments=arguments,
+                input_responses=input_responses,
+                request_state=request_state,
                 meta=None if meta is None else cast(RequestParamsMeta, meta),
             )
         )
         try:
-            return await session.send_request(request, MCPCallResult)
+            return await session.send_request(request, _CALL_RESULT)
         except MCPError as error:
             if error.code != HEADER_MISMATCH:
                 raise
             # A 2026-07-28 tool can mirror arguments in Mcp-Param-* headers.
             # The session learns them from tools/list, as the SDK Client does.
             await _list_all_tools(session)
-            return await session.send_request(request, MCPCallResult)
+            return await session.send_request(request, _CALL_RESULT)
 
     return call_tool
 
@@ -526,11 +624,15 @@ def call_mcp_tool(
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
     meta: dict[str, JsonValue] | None = None,
-) -> MCPCallResult:
-    """Call a tool until it completes or the caller cancels the request.
-    `meta` is the request's MCP _meta."""
+    input_responses: InputResponses | None = None,
+    request_state: str | None = None,
+) -> MCPCallResult | InputRequiredResult:
+    """Call a tool until it completes, needs the user's input, or the caller
+    cancels the request. `meta` is the request's MCP _meta. A call that
+    gives the user's input to a form sends the form's `request_state`
+    back with `input_responses`."""
     return _call_mcp_client_function_sync(
-        _call_mcp_tool(tool_name, arguments, meta),
+        _call_mcp_tool(tool_name, arguments, meta, input_responses, request_state),
         server_url,
         connection_headers,
         transport,

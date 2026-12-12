@@ -10004,6 +10004,10 @@
           "placeholder": "Add a name",
           "required": "Add a name."
         },
+        "description": {
+          "title": "Description",
+          "placeholder": "Describe what this integration does and when to use it"
+        },
         "mcp": {
           "url": {
             "title": "Server URL",
@@ -10052,10 +10056,22 @@
           },
           "endpoints": {
             "title": "Endpoints",
-            "description": "Put one endpoint on each line: the method, the path, optional query parameters and a name. Each endpoint becomes an action.",
+            "description": "Each endpoint becomes an action. Add path parameters like '{id}' and optional query parameters like ?status&limit.",
             "placeholder": "GET /tickets?status&limit List tickets",
             "required": "Add at least one endpoint.",
-            "lineError": "Line {line} ({text}): {message}"
+            "lineError": "Line {line} ({text}): {message}",
+            "methodLabel": "Method",
+            "pathLabel": "Path",
+            "nameLabel": "Action Name",
+            "method": "Method for endpoint {index}",
+            "path": "Path for endpoint {index}",
+            "name": "Name for endpoint {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "List tickets",
+            "add": "Add endpoint",
+            "remove": "Remove endpoint {index}",
+            "editAsText": "Edit as text",
+            "structuredView": "Structured view"
           }
         },
         "graphql": {
@@ -10248,7 +10264,7 @@
           "delete": {
             "label": "Uninstall",
             "confirmTitle": "Uninstall {name}?",
-            "confirmDescription": "Onyx removes the integration with its connections and action settings, and removes it from each agent and task. You cannot undo this.",
+            "confirmDescription": "Onyx removes the integration with its connections and action settings, and removes it from each agent and automation. You cannot undo this.",
             "confirm": "Uninstall"
           },
           "deleted": "Uninstalled {name}.",
@@ -10265,7 +10281,9 @@
             "remove": "Remove {url}",
             "removeFailed": "Could not remove the link."
           },
-          "menuFor": "More actions for {name}"
+          "menuFor": "More actions for {name}",
+          "descriptionPlaceholder": "Describe what this integration does and when to use it",
+          "descriptionSaved": "Saved the description."
         },
         "configuration": {
           "readOnly": "You can see this integration. You cannot change it.",
@@ -11843,11 +11861,6 @@
         "attachFilesButton": {
           "tooltip": "Attach Files"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "Deep Research is disabled in multi-model mode",
-          "incognitoTooltip": "Deep Research isn't available in incognito mode",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "This chat won't appear in your history or be used for memory."
         },
@@ -12900,19 +12913,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {Creating a scheduled task} failed {Could not create the scheduled task} canceled {Canceled} other {Created a scheduled task}}"
+            "status": "{phase, select, running {Creating an automation} failed {Could not create the automation} canceled {Canceled} other {Created an automation}}"
           },
           "update": {
-            "status": "{phase, select, running {Updating the scheduled task} failed {Could not update the scheduled task} canceled {Canceled} other {Updated the scheduled task}}"
+            "status": "{phase, select, running {Updating the automation} failed {Could not update the automation} canceled {Canceled} other {Updated the automation}}"
           },
           "delete": {
-            "status": "{phase, select, running {Deleting the scheduled task} failed {Could not delete the scheduled task} canceled {Canceled} other {Deleted the scheduled task}}"
+            "status": "{phase, select, running {Deleting the automation} failed {Could not delete the automation} canceled {Canceled} other {Deleted the automation}}"
           },
           "list": {
-            "status": "{phase, select, running {Checking scheduled tasks} failed {Could not check scheduled tasks} canceled {Canceled} other {Checked scheduled tasks}}"
+            "status": "{phase, select, running {Checking automations} failed {Could not check automations} canceled {Canceled} other {Checked automations}}"
           },
           "runNow": {
-            "status": "{phase, select, running {Starting a run of the scheduled task} failed {Could not start the scheduled task} canceled {Canceled} other {Started a run of the scheduled task}}"
+            "status": "{phase, select, running {Starting a run of the automation} failed {Could not start the automation} canceled {Canceled} other {Started a run of the automation}}"
           },
           "task": {
             "nextRun": "{schedule} · Next run {time} · {timeZone}",
@@ -12920,11 +12933,18 @@
             "paused": "{schedule} · Paused",
             "open": "Open"
           }
+        },
+        "request": {
+          "waitingForApproval": "Waiting for your approval",
+          "waitingForAnswer": "Waiting for your answer",
+          "waitingForOwnerApproval": "Waiting for the owner's approval",
+          "waitingForOwnerAnswer": "Waiting for the owner's answer",
+          "notRun": {
+            "rejected": "Not run: rejected",
+            "disabled": "Not run: blocked by policy",
+            "cancelled": "Not run: cancelled"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent} wants to run {tool}",
-        "autoApprovedReason": "Auto Approve Model: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12935,9 +12955,8 @@
           "label": "Continue"
         },
         "card": {
-          "title": "Connect {name} to continue",
+          "title": "{requester} wants to connect {name}",
           "description": "The response continues when you connect.",
-          "adminTitle": "{name} needs an admin",
           "adminDescription": "An admin must set it up, turn it on, or give you access. Then continue here, or select Not now."
         },
         "notNow": {
@@ -12952,7 +12971,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {The agent has a question} other {The agent has # questions}}",
+        "agentRequest": "{agent} wants your answer",
         "other": {
           "placeholder": "Other: type your own answer",
           "ariaLabel": "Other answer to {header}"
@@ -12967,12 +12986,20 @@
           "unanswered": "{count, plural, one {Answer question {numbers} to submit.} other {Answer questions {numbers} to submit.}}"
         },
         "submitError": "Could not send your answers. Try again.",
+        "elicitation": {
+          "header": "{server} asks for your input",
+          "decline": "Decline",
+          "skippedTime": "This time does not exist in your time zone. Enter another time."
+        },
         "record": {
           "answeredCount": "{count, plural, one {Answered # question} other {Answered # questions}}",
           "answeredInChat": "Answered in the chat",
           "cancelled": "Not answered",
-          "closed": "No longer waiting",
+          "declined": "Declined",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {Question} other {# questions}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13964,14 @@
         "year": "Past year"
       },
       "noMatch": "No sources match."
+    },
+    "requestsDock": {
+      "label": "Requests waiting for you",
+      "resolvedElsewhere": {
+        "toast": "This request was already answered elsewhere."
+      },
+      "announce": "New request: {name}",
+      "questionName": "A question"
     }
   },
   "common": {
@@ -14613,19 +14648,10 @@
         "ariaLabel": "Reject this action",
         "button": "Reject"
       },
-      "record": {
-        "approved": "Approved: {headline}",
-        "closed": "No longer waiting: {headline}",
-        "disabled": "Disabled: {headline}",
-        "expired": "Timed out: {headline}",
-        "rejected": "Not approved: {headline}",
-        "approvedForChat": "Approved for this chat: {headline}",
-        "approvedForCommand": "Approved for this command: {headline}",
-        "approvedForSession": "Approved for this session: {headline}",
-        "autoApproved": "Auto-approved: {headline}"
-      },
       "submitError": "Could not submit your decision. Try again.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} wants to run {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -15068,7 +15094,7 @@
             }
           },
           "scheduledTask": {
-            "title": "Schedule a weekly task",
+            "title": "Schedule a weekly automation",
             "hint": {
               "hr": "A Friday update on what the team did",
               "engineering": "A Friday update on what shipped",
@@ -15487,7 +15513,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Your Chrome",
-        "description": "The browser that new chats start with; each chat keeps its own Your Chrome switch. Side panel chats use your Chrome when it is connected. Your Chrome needs the Onyx extension. In other chats, if Chrome is not connected, the agent asks you to connect it. Multi-model and Deep Research turns use no browser.",
+        "description": "The browser that new chats start with; each chat keeps its own Your Chrome switch. Side panel chats use your Chrome when it is connected. Your Chrome needs the Onyx extension. In other chats, if Chrome is not connected, the agent asks you to connect it. Multi-model turns use no browser.",
         "sandboxOption": "Sandbox Browser",
         "title": "Default Browser"
       },
@@ -16007,7 +16033,7 @@
         "label": "Chats"
       },
       "scheduled": {
-        "label": "Scheduled"
+        "label": "Automations"
       }
     },
     "appSidebar": {
@@ -16765,7 +16791,9 @@
           "notUsed": "Not used in Onyx",
           "localServers": "Local MCP servers ({count})",
           "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
-          "skippedHooks": "Hooks Onyx skips ({count})"
+          "skippedHooks": "Hooks Onyx skips ({count})",
+          "inChat": "Use in chat",
+          "copyChatName": "Copy {name}"
         },
         "skills": {
           "readAriaLabel": "Read the {name} skill",
@@ -16774,7 +16802,10 @@
           "sourceSynced": "Part of {plugin} · Synced from GitHub",
           "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
           "editSynced": "Synced from {repository} on GitHub. Change it there.",
-          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin."
+          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin.",
+          "sourceBuiltIn": "Part of {plugin} · Built into Onyx",
+          "editBuiltIn": "Part of {plugin}, which is built into Onyx. You cannot change it.",
+          "inChat": "In chat: {name}"
         },
         "actions": {
           "share": "Share",
@@ -17400,7 +17431,12 @@
         "title": "Problem",
         "unavailable": "{kind, select, plugin {You cannot turn this plugin on or off.} other {You cannot turn this skill on or off.}}",
         "invalid": "{kind, select, plugin {This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.} other {This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.}}"
-      }
+      },
+      "editDescription": "Edit",
+      "addDescription": "Add description",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel"
     },
     "skillPage": {
       "title": "Skill",
@@ -17536,7 +17572,7 @@
       "weekly": "{days} at {time}"
     },
     "list": {
-      "new": "New Task"
+      "new": "New Automation"
     },
     "actions": {
       "runNow": "Run once",
@@ -17548,16 +17584,16 @@
       "toasts": {
         "runQueued": "Started a run of \"{name}\".",
         "runFailed": "Could not start the run.",
-        "resumed": "Task resumed.",
-        "paused": "Task paused.",
-        "completed": "This task has no more runs, so it is completed.",
-        "statusFailed": "Could not change the task status.",
+        "resumed": "Automation resumed.",
+        "paused": "Automation paused.",
+        "completed": "This automation has no more runs, so it is completed.",
+        "statusFailed": "Could not change the automation status.",
         "deleted": "Deleted \"{name}\".",
-        "deleteFailed": "Could not delete the task."
+        "deleteFailed": "Could not delete the automation."
       },
       "confirmDelete": {
         "title": "Delete \"{name}\"?",
-        "description": "The task stops running. Chats of its past runs are kept.",
+        "description": "The automation stops running. Chats of its past runs are kept.",
         "submit": "Delete"
       }
     },
@@ -17570,10 +17606,11 @@
       "markAllViewed": "Mark all viewed",
       "markAllViewedFailed": "Could not mark the runs as viewed. Try again.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Run once} other {Schedule}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one.} approval_timeout {Cancelled: nobody answered the approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval.} agent_exception {Failed: the run hit an error.} stuck {Failed: the run did not start in time.} timeout {Failed: the run reached the one-hour limit.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat, so the task is paused.} rate_limited {Failed: the usage limit was reached.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the task was paused.} other {Failed: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one.} approval_timeout {Cancelled: nobody answered the approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval.} agent_exception {Failed: the run hit an error.} stuck {Failed: the run did not start in time.} timeout {Failed: the run reached the one-hour limit.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat, so the automation is paused.} rate_limited {Failed: the usage limit was reached.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the automation was paused.} needs_integration {Failed: an integration needs sign-in.} other {Failed: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {Skipped: an earlier run waits for an integration.} prior_in_flight {Skipped: the previous run was still running.} other {Skipped.}}",
       "retiredDetail": "No longer available",
       "errorDetail": "Failed: {detail}",
+      "needsIntegration": "Failed: connect {names} in the run chat to finish this run.",
       "columns": {
         "started": "Started",
         "status": "Status",
@@ -17584,19 +17621,19 @@
       "closed": {
         "queued": "This run has not started yet, so there is no chat to open.",
         "skipped": "This run was skipped, so there is no chat to open.",
-        "noChat": "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.",
+        "noChat": "This run has no chat to open. It ended before its chat started, or it is from before automations moved to chat.",
         "deleted": "This run's chat was deleted, so there is no chat to open.",
-        "retired": "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened."
+        "retired": "This run is no longer available. Runs from before automations moved to chat cannot be opened."
       },
       "empty": {
         "title": "No runs yet",
-        "description": "The task adds a run each time it fires. Use Run once to start one now."
+        "description": "The automation adds a run each time it fires. Use Run once to start one now."
       }
     },
     "detail": {
-      "title": "Task",
-      "back": "Scheduled",
-      "loadFailed": "Could not load this scheduled task.",
+      "title": "Automation",
+      "back": "Automations",
+      "loadFailed": "Could not load this automation.",
       "tabs": {
         "runs": "Runs",
         "overview": "Overview"
@@ -17612,14 +17649,14 @@
         "never": "Never"
       },
       "menu": "More actions",
-      "notFound": "This scheduled task was deleted, or it belongs to another user."
+      "notFound": "This automation was deleted, or it belongs to another user."
     },
     "editor": {
-      "newTitle": "New Task",
+      "newTitle": "New Automation",
       "userLoadFailed": "Could not load your account. Reload the page to try again.",
-      "editTitle": "Edit Task",
+      "editTitle": "Edit Automation",
       "description": "Each run sends the prompt to a new chat with the default agent.",
-      "loadFailed": "Could not load this scheduled task.",
+      "loadFailed": "Could not load this automation.",
       "save": "Save",
       "saveAndRun": "Save and run now",
       "errors": {
@@ -17628,10 +17665,10 @@
         "tooLong": "Use {max, number} characters or fewer."
       },
       "toasts": {
-        "created": "Scheduled task created.",
-        "createdAndRun": "Scheduled task created. The first run started.",
-        "updated": "Scheduled task updated.",
-        "saveFailed": "Could not save the scheduled task."
+        "created": "Automation created.",
+        "createdAndRun": "Automation created. The first run started.",
+        "updated": "Automation updated.",
+        "saveFailed": "Could not save the automation."
       },
       "fields": {
         "name": {
@@ -17646,9 +17683,9 @@
         "schedule": {
           "label": "Schedule",
           "timeZone": "Time zone: {timeZone}",
-          "timeZoneChange": "This task runs in {taskTimeZone}. A save changes it to your time zone, {timeZone}.",
+          "timeZoneChange": "This automation runs in {taskTimeZone}. A save changes it to your time zone, {timeZone}.",
           "readOnly": "The editor cannot show this schedule. A save keeps it.",
-          "completed": "This task is completed. Its schedule has no more runs.",
+          "completed": "This automation is completed. Its schedule has no more runs.",
           "nextRuns": "Next runs in {timeZone}: {runs}"
         }
       }
@@ -17657,24 +17694,24 @@
       "title": "Scheduled run of {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {This run waits for you below.} other {This run is in progress.}}",
       "startedAt": "Started {time}",
-      "viewTask": "View task"
+      "viewTask": "View automation"
     },
     "home": {
-      "title": "Scheduled",
-      "explore": "Explore Tasks",
-      "search": "Search tasks",
-      "empty": "tasks",
+      "title": "Automations",
+      "explore": "Explore Automations",
+      "search": "Search automations",
+      "empty": "automations",
       "sections": {
-        "mine": "Your Tasks",
+        "mine": "Your Automations",
         "suggested": "Suggested"
       },
       "row": {
         "nextRun": "{schedule} · Next run {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "Tasks",
-      "noTasks": "No scheduled tasks",
-      "loadFailed": "Could not load your tasks.",
+      "sidebarTitle": "Automations",
+      "noTasks": "No automations",
+      "loadFailed": "Could not load your automations.",
       "retry": "Try again"
     },
     "templates": {
@@ -17759,8 +17796,8 @@
     },
     "approval": {
       "headline": {
-        "create": "Create scheduled task",
-        "resume": "Resume scheduled task"
+        "create": "Create automation",
+        "resume": "Resume automation"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17768,7 +17805,7 @@
         "count": "{count, plural, one {# integration} other {# integrations}}",
         "countNeedsSignIn": "{count, plural, one {# integration, needs sign-in} other {# integrations, some need sign-in}}",
         "loadFailed": "Could not load the integrations",
-        "removeHint": "{count, plural, one {This task can use # integration.} other {This task can use # integrations.}} Remove any it doesn't need from the task page."
+        "removeHint": "{count, plural, one {This automation can use # integration.} other {This automation can use # integrations.}} Remove any it doesn't need from the automation page."
       },
       "skills": {
         "count": "{count, plural, one {# skill} other {# skills}}",
@@ -17777,14 +17814,18 @@
       "approve": {
         "create": {
           "button": "Create",
-          "ariaLabel": "Create this scheduled task"
+          "ariaLabel": "Create this automation"
         },
         "resume": {
           "button": "Resume",
-          "ariaLabel": "Resume this scheduled task"
+          "ariaLabel": "Resume this automation"
         }
       },
-      "openTask": "Open task"
+      "openTask": "Open automation",
+      "title": {
+        "create": "{requester} wants to create an automation",
+        "resume": "{requester} wants to resume an automation"
+      }
     },
     "integrationProblems": {
       "kind": {
@@ -17793,18 +17834,13 @@
         "no_access": "{name} is no longer available to you.",
         "removed": "{name} was deleted."
       },
-      "title": {
-        "waits": "A run that uses these integrations waits until they work",
-        "without": "Runs go on without these integrations"
-      },
-      "fix": "Fix in editor",
-      "removeFromTask": "Remove from task",
-      "removeLabel": "Remove {name} from this task",
+      "removeFromTask": "Remove from automation",
+      "removeLabel": "Remove {name} from this automation",
       "removeFailed": "Could not remove. Try again."
     },
     "connectIntegrations": {
       "title": "Connect an Integration",
-      "description": "Turn on or sign in to an integration. It is added to this task, and your edits stay.",
+      "description": "Turn on or sign in to an integration. It is added to this automation, and your edits stay.",
       "loading": "Loading integrations…",
       "empty": "No other integrations are available to connect.",
       "browse": "Browse all in Customize",
@@ -17865,7 +17901,7 @@
   "actionPolicies": {
     "appTitle": "{name} Approval settings",
     "title": "Approval settings",
-    "taskDescription": "Choose the integrations this task can use and how each action runs. Changes apply only to this task.",
+    "taskDescription": "Choose the integrations this automation can use and how each action runs. Changes apply only to this automation.",
     "userManagement": "Let users manage approval settings",
     "userManagementDescription": "Users can change approval settings for available actions.",
     "loading": "Loading approval settings…",
@@ -17874,14 +17910,14 @@
     "saving": "Saving…",
     "cancel": "Cancel",
     "emptyActions": "No known actions. Unknown actions require approval.",
-    "agentPermissionRequired": "This run stopped because an action needed approval. Review approval settings, then run the task again.",
-    "enableAppForTask": "Enable {app} for this task",
-    "disabledForTask": "Disabled for this task",
+    "agentPermissionRequired": "This run stopped because an action needed approval. Review approval settings, then run the automation again.",
+    "enableAppForTask": "Enable {app} for this automation",
+    "disabledForTask": "Disabled for this automation",
     "taskAppsTitle": "Integrations",
     "taskAccessTitle": "Integration Access",
-    "noEnabledApps": "No integrations turned on for this task.",
+    "noEnabledApps": "No integrations turned on for this automation.",
     "actionPolicies": "Approval settings",
-    "taskModalDescription": "Changes apply when you save the task. Workspace restrictions always apply.",
+    "taskModalDescription": "Changes apply when you save the automation. Workspace restrictions always apply.",
     "searchActions": "Search actions",
     "setPermissions": "Set permissions",
     "applyMatching": "{count} matching editable actions",
@@ -17893,7 +17929,7 @@
     "actionSetting": "Setting for {action}",
     "lockedAllow": "Workspace settings apply to this action, so Allow has no effect.",
     "lockedAuto": "Workspace settings apply to this action, so Auto has no effect.",
-    "newTaskIntegrationsDescription": "Choose the connected integrations this task can use. Each action uses your integration setting until you change it.",
+    "newTaskIntegrationsDescription": "Choose the connected integrations this automation can use. Each action uses your integration setting until you change it.",
     "emptyIntegrations": "You have no connected integrations.",
     "notRunnable": "{name} cannot run now. A run that uses it waits until it works.",
     "moreIntegrations": {

@@ -23,6 +23,7 @@ import {
   setIntegrationInstallationPolicy,
 } from "@/lib/integrations/svc";
 import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
+import { useRefreshIntegration } from "@/lib/integrations/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
@@ -95,7 +96,7 @@ interface IntegrationMenuProps {
 
 function IntegrationMenu({ integration }: IntegrationMenuProps) {
   const t = useTranslations("integrations.menu");
-  const { mutate } = useSWRConfig();
+  const refreshIntegration = useRefreshIntegration(integration.id);
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [sharing, setSharing] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -111,10 +112,7 @@ function IntegrationMenu({ integration }: IntegrationMenuProps) {
     try {
       await setIntegrationInstallationPolicy(integration.id, "AVAILABLE");
       toast.success(t("publish.done", { name: integration.name }));
-      await Promise.all([
-        mutate(SWR_KEYS.integrations),
-        mutate(SWR_KEYS.adminIntegrations),
-      ]);
+      await refreshIntegration();
     } catch (failure) {
       toast.error(
         failure instanceof Error ? failure.message : t("publish.failed")

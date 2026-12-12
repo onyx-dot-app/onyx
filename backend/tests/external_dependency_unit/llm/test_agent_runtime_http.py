@@ -25,7 +25,11 @@ from onyx.llm.models import (
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.prompts.compression_prompts import AGENT_COMPACTION_BATCH_PROMPT
 from onyx.tracing.flows import LLMFlow
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MOCK_LLM_API_KEY,
+    MOCK_LLM_MODEL_NAME,
+    MockLLMScript,
+)
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
     RequestConditions,
@@ -50,9 +54,9 @@ def script() -> Generator[MockLLMScript, None, None]:
 
 def model(script: MockLLMScript, input_limit: int = 20000) -> LitellmLLM:
     return LitellmLLM(
-        api_key="sk-mock-llm-server",
+        api_key=MOCK_LLM_API_KEY,
         model_provider=LlmProviderNames.OPENAI_COMPATIBLE,
-        model_name="mock-model",
+        model_name=MOCK_LLM_MODEL_NAME,
         max_input_tokens=input_limit,
         api_base=script.api_base,
     )
@@ -205,7 +209,7 @@ def test_reused_agent_keeps_http_history_with_a_fresh_budget(
         options=GenerationOptions(
             reasoning_effort=ReasoningEffort.LOW, max_tokens=1024
         ),
-        generation_context=GenerationContext(flow=LLMFlow.DEEP_RESEARCH),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
     )
     runs = [
         agent.start(max_steps=1, messages=[UserMessage(content=text)], background=False)

@@ -1,6 +1,6 @@
 # Shared Agent Runtime
 
-> A Python engine that runs chat and research agents
+> A Python engine that runs chat agents
 > through model steps and parallel tools, with child agents, cancellation,
 > compaction and suspension. This document is the one record of which chat
 > adapters implement its interfaces, and which runtime features no product path
@@ -24,21 +24,42 @@ document does not repeat it.
 
 **Who calls it.**
 - [[core-chat-loop]]: `chat/execution.py:create_chat_agent` builds a
-  `ChatFeature` or a `DeepResearchFeature` for each new response and, with
+  `ChatFeature` for each new response and, with
   its `agent()`, the `Agent` that runs it. The response thread starts that
   agent with `background=False` ([[#context-captured-at-start]]).
-- **Child agents.** The deep research step starts the agent of a
-  `deep_research/research_agent.py:ResearchFeature` through
-  `ToolInvocation.agents.spawn_agent`. The tool returns a `ChildRunWait` and
-  sets `result_from_children` instead of blocking, and the parent run suspends
-  until the child ends.
+- **Foreground children.** A tool can start a child through
+  `ToolInvocation.agents.spawn_agent`, return a `ChildRunWait` and set
+  `result_from_children` instead of blocking. The parent run then suspends
+  until the child ends. No product tool does this ([[#wire-module]]).
 - **Independent children.** Chat agents and their children expose controls from
-  `tools/tool_implementations/subagents/subagent_tools.py` to spawn, list, message, and interrupt children. Incognito chats have no child agents: they omit these controls,
-  and deep research. Children survive
+  `tools/tool_implementations/subagents/subagent_tools.py` to spawn, list, message, and interrupt children. Incognito chats have no child agents: they omit these controls. Children survive
   the root response. A subagent must incorporate the results of children it spawns before
   completing; `RunOwnership.delegated_runs` lists the unread ones. `WAIT_CHILDREN` releases its execution thread while results are pending and reserves
   the last model step for synthesis. Dependencies belong to the current run, not the
   agent's entire history. Failure and cancellation remain terminal outcomes.
+- **Typed children.** A chat's spawn tool can name an agent definition
+  (`skills/models.py:AgentDefinition`), which a built-in ships as
+  `agents/<name>.md` ([[skills]]). The turn's definitions are
+  `ChatTurnSetup.agent_definitions`. The spawn call names one by its address
+  (`agent_type`, or `subagent_type` in the Claude shape), and the tool lists
+  them only in a chat that has some. The child's `ChatFeature` gets the
+  definition: it keeps only the tools the definition offers, also among the
+  agent and skill tools, takes the definition's body as its role prompt, and
+  binds `RunHooks.step_limit` from `maxTurns`, which lowers `max_steps` when
+  each run of the child starts. The limit acts as `max_steps` does: a run can
+  take the one extra answer step, and a resumed run keeps the limit it
+  started with. As in the Claude Code subagent format, a definition bounds
+  only its own agent: a child of a typed agent is built from the chat's
+  tools, with its own definition when the spawn call names a type. A
+  definition keeps its agent from starting agents by leaving the spawn tool
+  out of `tools`. The
+  address is saved in the child's `chat_session.agent_type` column, not in
+  `restoration_config`: `ChatConfiguration.agent_type` only carries it to the
+  row and is never serialized, so a release from before the column still
+  reads the chat and treats the child as untyped. A
+  suspended run saves the address in its `ChatFeatureState`. Both restore
+  paths rebuild the agent from the definition that the code ships now
+  (`skills/built_in.py:built_in_agent_definition`).
   Later turns use the branch-scoped directory and run store to access children. Before a model
   call the runtime reads submitted messages and finished child results through
   `RunOwnership.receive_inputs`; chat reads both with one query and formats results with
@@ -203,11 +224,11 @@ Agent (history, checkpoint, tools, feature, on_drained)
 | `RunOwnership` | `ChatRunStore`, with cache leases that the turn's control thread renews. It also owns the inbox: received inputs, unread results, withdrawn results and submitted messages. A `FULL_HISTORY` incognito run also has it; a `USAGE_ONLY` incognito run has no run ownership. |
 | `AgentDirectory` | `chat/run_store.py:ChatRunStore`, limited to the selected branch of a chat that keeps content, including a `FULL_HISTORY` incognito chat. It lists the branch's agent tree and accepts messages for any agent in it; lookup, restore, and run reads go through each agent's spawner. A `USAGE_ONLY` incognito run has no directory. |
 | Event listener | `chat/presentation.py:ResponsePresenter`. |
-| `AgentFeature` | `ChatFeature`, `DeepResearchFeature` and `ResearchFeature`. Each builds its agent with `agent()`; `bind()` gives each run its `RunHooks`, and the run calls `RunHooks.capture_state` at each suspension. `chat/restoration.py:restore_chat_agent` rebuilds them for `ChatRunStore.resume`, and `Agent.resume` calls `restore_state` before the run starts. |
+| `AgentFeature` | `ChatFeature`. It builds its agent with `agent()`; `bind()` gives each run its `RunHooks`, and the run calls `RunHooks.capture_state` at each suspension. `chat/restoration.py:restore_chat_agent` rebuilds it for `ChatRunStore.resume`, and `Agent.resume` calls `restore_state` before the run starts. A checkpoint whose feature state is not `ChatFeatureState`, such as a parked run of the retired deep research agents, raises `CheckpointVersionError`. The resume then saves the response as failed with `RESUME_UPDATED_MESSAGE` (`chat/run_store.py:resume_failure`). |
 | `AgentTool` | `tools/interface.py:Tool.bind`. |
 
-**Live paths.** Deep research suspends the parent on `ChildRunWait`. The parent continues in the same
-process. Checkpoint transfer is live for chat tool approvals and the root's
+**Live paths.** No product tool returns `ChildRunWait`, so no parent waits on a foreground child.
+Checkpoint transfer is live for chat tool approvals and the root's
 questions: the runtime gates calls of `AgentTool.approval_required` through
 the coordinator's `ToolApprovals`
 (`chat/run_store.py:ChatRunStore.request_approval`), the question tool returns
@@ -216,7 +237,12 @@ integration call that needs a sign-in returns a connect request, a question
 row the server writes (`chat/tool_questions.py:open_connect_request`, reached
 through `ToolContext.ask_to_connect`), whose answer always arrives through a
 park and resume and never to the live run
-(`chat/run_store.py:_is_connect_request`), and any run
+(`chat/run_store.py:_is_connect_request`), an MCP server's form is a `FORM`
+request that a call opens while it runs (`ToolInvocation.input_requests`,
+`ToolApprovals.request_input`), held in a `NestedInputWait`, whose answer
+continues the tool's call (`AgentTool.resume_with_input`; a background
+agent's form shows on the root's call that started the agent,
+[[mcp-and-custom-tools#chat-approval-records-replay]]), and any run
 whose waits are all on people hands off in one park pass of
 `ChatRunStore.poll_control` after `ChatRunStore.may_park`, the root included;
 the root reports its park to its turn through the store's `on_root_parked`
@@ -233,7 +259,11 @@ call waits in a saved `NestedInputWait`
 cancels its saved rejections and question cancellations, then cancels it,
 under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
-rebuilds it with the current request's tools and settings. Product saves lock
+rebuilds it with the current request's tools and settings. It rebuilds chat
+children only, and raises `ValueError` for a research agent of a saved deep
+research response, and for a child whose agent type the code no longer
+ships. A suspended run of such a child ends with the message that Onyx was
+updated (`restore_chat_agent`). Product saves lock
 the response, check the checkpoint owner and delete any row at a terminal
 status.
 To check again, run
@@ -276,7 +306,7 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    order and phases can differ. Saved execution permissions are separate from
    advertised definitions; restoration must not enable a tool merely because it
    was advertised, and it drops permitted names that the agent lacks.
-   The chat and research features rebuild their prompt, files, memory and
+   The chat feature rebuilds its prompt, files, memory and
    settings from the saved feature state (`chat/restoration.py:restore_chat_agent`),
    so `restore_state` only restores the accumulated state.
 4. `context-captured-at-start` **A run copies the caller's context when it
@@ -284,9 +314,8 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    and the run's worker threads use that copy. So set the tenant and open the
    root trace before `Agent.start` or `Agent.resume`. A trace that opens later,
    or a tenant that a tool sets, does not reach the run. `start(background=False)`
-   returns at the first suspension. In a deep research turn, chat's `with trace(...)` block in
-   `chat/execution.py:ChatTurnExecution._run_response` closes while children
-   and later parent steps still run on copied context. A Celery task or a
+   returns at the first suspension. Children and later parent steps still run on
+   the copied context. A Celery task or a
    process that resumes a checkpoint ([[#restored-tools-must-match]]) must do
    both first ([[multi-tenancy#threads-copy-context]],
    [[observability#root-trace-required]]).
@@ -390,17 +419,16 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   latency, peak memory, garbage collection time and what stays alive.
 - `new-feature` **Build a new feature on the runtime.** Start from
   [[#run-by-hand]], then settle these:
-  - For a child inside chat, see `deep_research/agent.py:DeepResearchFeature` and
-    the `ResearchFeature` it starts.
+  - For a foreground child inside chat, no product feature is an example. The
+    package README shows the tool.
     Return `ChildRunWait` and set `result_from_children`. The chat adapters then
     save and own the child for one run. Incognito chats have no children. To
     rerun it, add a `restoration_config` and a branch in
     `chat/restoration.py:restore_subagent`. `ChatRunStore` authorizes and
-    loads saved history; this factory rebuilds Chat and Research children with
+    loads saved history; this factory rebuilds Chat children with
     the current request's authorized resources. For suspended execution, add
     an `AgentFeature` whose `RunHooks.capture_state` saves its state, and a
-    branch in `restore_chat_agent`, which rebuilds Chat, Research and
-    DeepResearch agents.
+    branch in `restore_chat_agent`, which rebuilds Chat agents only.
   - Outside chat, only tests implement `RunStore`, `RunOwnership` and
     `AgentDirectory` without chat storage
     (`backend/tests/unit/onyx/agents/fakes.py`). Children and durable completion

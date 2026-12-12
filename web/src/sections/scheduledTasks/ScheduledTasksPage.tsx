@@ -2,18 +2,12 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  IconTooltip,
-  InputTypeIn,
-  LineItemButton,
-} from "@opal/components";
+import { Button, InputTypeIn, LineItemButton } from "@opal/components";
 import { Section, SettingsLayouts } from "@opal/layouts";
-import { SvgAlertTriangle, SvgClock, SvgPlus } from "@opal/icons";
+import { SvgClock, SvgPlus } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { SearchableListBody } from "@/lib/common/components";
 import {
-  useIntegrationProblemText,
   useScheduledTaskFormat,
   useScheduledTasks,
 } from "@/lib/scheduledTasks/hooks";
@@ -36,7 +30,6 @@ export default function ScheduledTasksPage() {
   const t = useTranslations("scheduledTasks");
   const navigation = useNavigation();
   const fmt = useScheduledTaskFormat();
-  const problemText = useIntegrationProblemText();
   const { data, error, isLoading } = useScheduledTasks();
   const [searchQuery, setSearchQuery] = useState("");
   const query = searchQuery.trim().toLowerCase();
@@ -112,18 +105,6 @@ export default function ScheduledTasksPage() {
                     height="auto"
                     gap={0.5}
                   >
-                    {task.integration_problems.length > 0 && (
-                      <IconTooltip
-                        icon={SvgAlertTriangle}
-                        status="warning"
-                        tooltip={task.integration_problems
-                          .map(problemText)
-                          .join(" ")}
-                        aria-label={task.integration_problems
-                          .map(problemText)
-                          .join(" ")}
-                      />
-                    )}
                     {task.status !== "ACTIVE" && (
                       <TaskStatusBadge status={task.status} />
                     )}

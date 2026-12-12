@@ -1,4 +1,4 @@
-import { expect, Page, test } from "@playwright/test";
+import { expect, Page, test } from "@tests/e2e/fixtures/base";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { FilePreviewPanelPage } from "@tests/e2e/pages/FilePreviewPanelPage";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
@@ -422,14 +422,11 @@ for (const theme of THEMES) {
           });
         }
 
-        // Sources tag is located by role+name since SourceTag has no testid.
-        const sourcesButton = toolbar.getByRole("button", { name: "Sources" });
-        if (await sourcesButton.isVisible()) {
-          await sourcesButton.hover();
-          await expectElementScreenshot(toolbar, {
-            name: `${namePrefix}-toolbar-sources-hover-${theme}`,
-          });
-        }
+        const footer = aiMessage.getByTestId("AgentMessage/footer");
+        await footer.getByRole("button", { name: "Sources" }).hover();
+        await expectElementScreenshot(footer, {
+          name: `${namePrefix}-footer-sources-hover-${theme}`,
+        });
 
         // Regenerate renders only where the answer has a question to resend.
         const regenerateButton = chat.regenerateButton();

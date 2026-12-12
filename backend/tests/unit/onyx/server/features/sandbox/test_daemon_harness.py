@@ -25,6 +25,8 @@ from onyx.microvm.models import (
     ExecResult,
     ExecStarted,
 )
+from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.addons.gate import parse_session_tag
 from onyx.server.features.sandbox import daemon_harness
 from onyx.server.features.sandbox.daemon_harness import (
     DaemonHarnessSandbox,
@@ -277,7 +279,7 @@ def test_a_sandbox_purge_forgets_the_sandbox_when_its_stop_fails(
 
 
 def test_a_command_uses_the_backends_egress_proxy(
-    cache: FakeCache,  # noqa: ARG001
+    cache: FakeCache,
     ref: HarnessSandboxRef,
 ) -> None:
     backend = _Backend(None)
@@ -290,6 +292,10 @@ def test_a_command_uses_the_backends_egress_proxy(
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
         assert env[name].startswith(f"http://{ref.session_id}.")
         assert env[name].endswith(":x@egress.test:8080")
+    tag = env["HTTP_PROXY"].removeprefix("http://").split(":")[0]
+    session_id, command_id, secret = parse_session_tag(tag)
+    assert session_id == ref.session_id
+    assert approval_cache.command_is_registered(command_id, session_id, secret, cache)
 
 
 def _broken_stream(

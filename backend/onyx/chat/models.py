@@ -39,6 +39,7 @@ from onyx.chat.mention_models import (
     RecordedMention,
     RecordedSkillMention,
 )
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -51,7 +52,6 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES, SavedToolResultDetails, UserFile
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.file_store.models import (
     ChatLoadedFile,
     ExtractedContextFiles,
@@ -84,6 +84,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolQuestionRequest,
 )
+from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles, SavedLoadedFile
 from onyx.tools.models import (
     ChatFile,
@@ -96,10 +97,12 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultType
 from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
     CodeModeExecutionResult,
     SavedCodeCell,
 )
 from onyx.tools.tool_implementations.question.models import (
+    SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
 )
@@ -483,6 +486,9 @@ class ResponseAncestry(BaseModel):
     parent_response_id: int | None
     # For a child run, the agent's previous run; it can belong to a later turn.
     previous_response_id: int | None = None
+    # A run with a result row works in the background: its invoker does not
+    # wait for it.
+    delivers_result: bool
 
 
 class AgentResultState(BaseModel):
@@ -701,6 +707,8 @@ class SavedAgentContext(BaseModel):
 
     agent_id: str
     configuration: ResearchConfiguration | ChatConfiguration | None
+    # The name of the agent definition that the agent was started with.
+    agent_type: str | None = None
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None
@@ -713,7 +721,7 @@ class ChatMessageMetadata(BaseModel):
     # The citation numbers and gathered documents that are new since the
     # run's earlier steps, or new copies; together the run's steps hold them
     # all (see RunDocuments). Every chat step, the answer too, holds only
-    # these; a research report step holds its full map (new_sources).
+    # these. A saved research report step holds its full map.
     sources: dict[int, SearchDoc] = Field(default_factory=dict)
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
@@ -1056,6 +1064,8 @@ class ChatFeatureState(BaseModel):
     has_called_search_tool: bool
     search_context: SearchContext
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
+    # As `SavedAgentContext.agent_type`.
+    agent_type: str | None = None
 
 
 class ReservedChatResponse(BaseModel):
@@ -1091,7 +1101,6 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
-    research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
     mentions: list[RecordedMention]
@@ -1130,7 +1139,9 @@ class ChatTurnSetup(BaseModel):
     # The turn offers the skill authoring tools, which create and change the
     # user's skills (tools/tool_implementations/skills/authoring_tools.py).
     skill_authoring: bool = False
-    skip_clarification: bool
+    # The agent definitions the turn's agents can start, by name: those of
+    # the built-ins whose skills the user had as the turn started.
+    agent_definitions: tuple[AgentDefinition, ...] = ()
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None
@@ -1147,12 +1158,6 @@ class ChatTurnSetup(BaseModel):
     # Prepared only to rebuild the next turn's request (`prepare_chat_turn`'s
     # `request_rebuild`): its tools declare themselves and run nothing.
     request_rebuild: bool = False
-
-    @property
-    def is_deep_research(self) -> bool:
-        """Whether the turn runs deep research: one model with the request's
-        deep research option."""
-        return len(self.responses) == 1 and self.new_msg_req.deep_research
 
 
 class ResponseOwner(BaseModel):
@@ -1252,6 +1257,14 @@ class SavedToolApproval(BaseModel):
     integration_kind: IntegrationKind | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
+    # The program's call that waits for the request, from the code cells of a
+    # parked response's checkpoint. A suspended program has saved no result
+    # that names the call, so the replay shows this call with the request, as
+    # the live stream did. None for any other request.
+    waiting_call: CodeModeCall | None = None
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
 
 
 class SavedToolQuestion(BaseModel):
@@ -1265,18 +1278,16 @@ class SavedToolQuestion(BaseModel):
     questions: list[ToolQuestion]
     answers: list[ToolQuestionAnswer] | None
     message: str | None
+    elicitation: SavedElicitation | None = None
     outcome: QuestionOutcome | None
     answered_via: QuestionAnsweredVia | None
     created_at: datetime
     resolved_at: datetime | None
-
-
-class AgentToolApproval(BaseModel):
-    """A background agent's approval request, shown at the root response's
-    call that started the agent."""
-
-    approval: SavedToolApproval
-    agent_name: str
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
+    # The program's call that waits for the question, as on SavedToolApproval.
+    waiting_call: CodeModeCall | None = None
 
 
 class ChatApprovals(BaseModel):
@@ -1288,8 +1299,8 @@ class ChatApprovals(BaseModel):
     requests: dict[int, list[SavedToolApproval]] = Field(default_factory=dict)
     agent_names: dict[int, str] = Field(default_factory=dict)
     started_runs: dict[int, list[tuple[int, str]]] = Field(default_factory=dict)
-    # The questions of the responses, by response, in the order they were
-    # asked. Only root responses ask.
+    # The questions of the responses and of the runs that they started, by
+    # response, in the order they were asked.
     questions: dict[int, list[SavedToolQuestion]] = Field(default_factory=dict)
 
 
@@ -1300,9 +1311,12 @@ class ResponseReplayData(BaseModel):
     tools: dict[tuple[str, str], ToolReplayData]
     documents: dict[str, SearchDoc]
     # The approval requests of an ended or suspended response, in the order
-    # they were made, by response run ID and tool call ID.
+    # they were made, by response run ID and tool call ID, and those of the
+    # background agents that its calls started, by the starting call.
     approvals: dict[tuple[str, str], list[SavedToolApproval]]
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = Field(
+    # The questions of an ended or suspended response, in the order they were
+    # asked, by response run ID and tool call ID, and those of the background
+    # agents that its calls started, by the starting call.
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )
-    questions: dict[tuple[str, str], SavedToolQuestion] = Field(default_factory=dict)

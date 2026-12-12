@@ -66,7 +66,7 @@ export function skillSearchText(item: SkillListItem): string {
 /** The rows of the Skills tab, by shown name (`useSkillName`): the
  * standalone skills that the member lists show, the built-ins that chat
  * offers (`useChatBuiltInSkillIds`), and the skills of the installed
- * plugins. */
+ * plugins. A built-in plugin gives one row for each of its skills. */
 export function listSkills(
   list: SkillsList,
   chatBuiltInIds: ReadonlySet<string>,
@@ -90,14 +90,20 @@ export function listSkills(
     } else if (catalogShows(skill, state))
       items.push({ type: "skill", skill, state, name: skillName(skill) });
   }
-  for (const skill of list.builtins)
-    if (chatBuiltInIds.has(skill.id))
-      items.push({
-        type: "skill",
-        skill,
-        state: skillInstallState(skill),
-        name: skillName(skill),
-      });
+  for (const skill of list.builtins) {
+    if (!chatBuiltInIds.has(skill.id)) continue;
+    const state = skillInstallState(skill);
+    if (skill.kind === "plugin")
+      for (const entry of skill.plugin?.skills ?? [])
+        items.push({
+          type: "pluginSkill",
+          plugin: skill,
+          entry,
+          state,
+          name: entry.name,
+        });
+    else items.push({ type: "skill", skill, state, name: skillName(skill) });
+  }
   return sortByName(items, (item) => item.name, locale);
 }
 

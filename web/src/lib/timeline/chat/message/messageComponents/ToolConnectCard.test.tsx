@@ -13,10 +13,6 @@ import { requestBody } from "@tests/setup/integrationTestUtils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import {
-  PENDING_QUESTION,
-  type ToolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
-import {
   PacketType,
   type ConnectTarget,
   type ToolQuestionRequest,
@@ -65,6 +61,7 @@ jest.mock("swr", () => ({
 
 const request: ToolQuestionRequest = {
   type: PacketType.TOOL_QUESTION_REQUEST,
+  agent_name: null,
   question_request_id: "connect-1",
   tool_call_id: "call-1",
   questions: [
@@ -82,27 +79,20 @@ const request: ToolQuestionRequest = {
   ],
 };
 
-function Harness({
-  ended,
-  connect,
-}: {
-  ended?: ToolQuestionStatus;
-  connect?: ConnectTarget;
-}) {
-  const status = useToolRequestUi((state) =>
-    state.localAnswers.get(request.question_request_id)
+/** The card as the dock shows it: an answered request leaves the dock. */
+function Harness({ connect }: { connect?: ConnectTarget }) {
+  const answered = useToolRequestUi((state) =>
+    state.localAnswers.has(request.question_request_id)
   );
   const [question] = request.questions;
+  if (answered) return null;
   return (
     <ToolQuestionCard
-      question={{
-        turnIndex: 1,
-        request:
-          connect && question
-            ? { ...request, questions: [{ ...question, connect }] }
-            : request,
-        status: ended ?? status ?? PENDING_QUESTION,
-      }}
+      request={
+        connect && question
+          ? { ...request, questions: [{ ...question, connect }] }
+          : request
+      }
     />
   );
 }
@@ -145,13 +135,27 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+/** The card's visible title. */
+function cardTitle(text: string): HTMLElement {
+  return screen.getByText(text, { selector: "[data-request-title] *" });
+}
+
 test("a connect request shows the connect card, not the agent's options", async () => {
   render(<Harness />);
-  expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
+  expect(cardTitle("Onyx wants to connect Linear")).toBeVisible();
+  expect(
+    screen.getByText("The response continues when you connect.")
+  ).toBeInTheDocument();
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("a multi-model answer's request names its model", async () => {
+  render(<ToolQuestionCard request={request} requester="GPT-5" />);
+  expect(cardTitle("GPT-5 wants to connect Linear")).toBeVisible();
+  await screen.findByRole("button", { name: "Connect Linear" });
 });
 
 test("a request that only an admin can fix offers no sign-in", async () => {
@@ -163,7 +167,10 @@ test("a request that only an admin can fix offers no sign-in", async () => {
       connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
     />
   );
-  expect(screen.getByText("Linear needs an admin")).toBeInTheDocument();
+  expect(cardTitle("Onyx wants to connect Linear")).toBeVisible();
+  expect(
+    screen.getByText(/^An admin must set it up, turn it on, or give you access/)
+  ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
   // The status read that would show the sign-in button.
   await act(async () => {});
@@ -229,7 +236,7 @@ test("Not now answers the request and follows the response", async () => {
       { question_id: "connect", option_labels: ["Not now"], user_note: null },
     ],
   });
-  // The step says how the request ended, so the card shows nothing.
+  // The request leaves the dock; the step says how it ended.
   expect(screen.queryByTestId("tool-connect-card")).not.toBeInTheDocument();
 });
 
@@ -394,13 +401,4 @@ test("a sign-in that lands while Not now is sent does not send Connect", async (
       )
     )
   );
-});
-
-test("a request that ended shows no card and reads no integration statuses", async () => {
-  const read = jest.fn(async () => mockIntegrations.current);
-  mockRead.current = read;
-  const { container } = render(<Harness ended={{ kind: "cancelled" }} />);
-  expect(container).toBeEmptyDOMElement();
-  await act(async () => {});
-  expect(read).not.toHaveBeenCalled();
 });

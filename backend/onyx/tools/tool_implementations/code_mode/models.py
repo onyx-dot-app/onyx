@@ -92,6 +92,10 @@ class CodeModeCall(BaseModel):
     # call asked for approval. Replay places the request's packets on the call
     # by it.
     approval_id: str | None = None
+    # The IDs of the call's question requests (`question_request.id`), such
+    # as the forms of its MCP server, which replay places on the call the same
+    # way.
+    question_request_ids: list[str] = Field(default_factory=list)
     # Saved calls keep a bounded copy of the text; the program received all of it.
     content: str = ""
     state: CodeModeCallState

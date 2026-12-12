@@ -692,7 +692,7 @@ class ScimDAL(DAL):
             )
         )
 
-    def replace_group_members(self, group_id: int, user_ids: list[UUID]) -> None:
+    def replace_group_members(self, group_id: int, user_ids: list[UUID]) -> list[UUID]:
         """Replace all members of a group, leaving retained members' rows untouched.
 
         Diffs rather than delete-all-then-reinsert: the membership row carries
@@ -711,26 +711,41 @@ class ScimDAL(DAL):
             )
             if uid is not None
         }
-        self.remove_group_members(group_id, list(current - requested))
+        removed = self.remove_group_members(group_id, list(current - requested))
         self.upsert_group_members(group_id, list(requested - current))
+        return removed
 
-    def remove_group_members(self, group_id: int, user_ids: list[UUID]) -> None:
-        """Remove specific members from a group."""
+    def remove_group_members(self, group_id: int, user_ids: list[UUID]) -> list[UUID]:
+        """Remove specific members from a group. Returns the ids it removed."""
         if not user_ids:
-            return
-        self._session.execute(
-            sa_delete(User__UserGroup).where(
-                User__UserGroup.user_group_id == group_id,
-                User__UserGroup.user_id.in_(user_ids),
+            return []
+        return [
+            user_id
+            for user_id in self._session.scalars(
+                sa_delete(User__UserGroup)
+                .where(
+                    User__UserGroup.user_group_id == group_id,
+                    User__UserGroup.user_id.in_(user_ids),
+                )
+                .returning(User__UserGroup.user_id)
             )
-        )
+            if user_id is not None
+        ]
 
-    def delete_group_with_members(self, group: UserGroup) -> None:
-        """Remove all member relationships and delete the group."""
-        self._session.execute(
-            sa_delete(User__UserGroup).where(User__UserGroup.user_group_id == group.id)
-        )
+    def delete_group_with_members(self, group: UserGroup) -> list[UUID]:
+        """Remove all member relationships and delete the group. Returns the ids
+        of the members it removed."""
+        removed = [
+            user_id
+            for user_id in self._session.scalars(
+                sa_delete(User__UserGroup)
+                .where(User__UserGroup.user_group_id == group.id)
+                .returning(User__UserGroup.user_id)
+            )
+            if user_id is not None
+        ]
         self._session.delete(group)
+        return removed
 
     def sync_group_external_id(
         self, group_id: int, new_external_id: str | None

@@ -1,7 +1,7 @@
 /** The Indexing tab and the activity panel: a never-run pair's tab stays disabled,
  * failed syncs open their error, and the chart and run list share one window. */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import type { Page } from "@playwright/test";
 
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";

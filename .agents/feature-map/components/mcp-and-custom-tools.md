@@ -51,8 +51,10 @@
   Allow, Auto, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
   (see "Policy order" under Chat approvals). When no row sets it, a read-only
   MCP tool and an OpenAPI GET are Allow, and each other action is Ask. A
-  Blocked action is not offered to the model. For an Ask tool the chat shows an approval
-  card with the call's arguments, and when nothing but such
+  Blocked action is not offered to the model. For an Ask tool the web chat
+  shows an approval card with the call's arguments in the requests dock
+  above the input bar, and the call's step reads "Waiting for your
+  approval"; when nothing but such
   requests remains, the response stops: its stream ends with the stop reason
   `awaiting_user`, and the response waits, saved, with no server holding
   it and no time limit. The user picks Approve once, Approve for this chat, or
@@ -65,7 +67,8 @@
   has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
   approval as a single one. Reject gives the
-  model a "did not run" result. Once no request of the response waits, the
+  model a "did not run" result, and the call's step reads "Not run:
+  rejected". The transcript keeps no record of the approval. Once no request of the response waits, the
   response continues in a new stream, on any server, and the answer continues.
   A policy change applies from the next message.
   Web, mobile, the widget, the CLI and API callers all show requests; a
@@ -110,7 +113,8 @@ Its neighbours own:
 - [[auth-and-identity]]: the OAuth attempt store.
 - [[craft-external-apps]]: action policy storage and precedence, and the
   sandbox proxy gate.
-- [[chat-frontend]]: the approval card.
+- [[chat-frontend]]: the requests dock, its approval and question cards, and
+  the step states of a call that waits or did not run.
 - [[mcp-server]]: the opposite direction, Onyx as an MCP server. Check who
   connects to whom before you change "MCP" code.
 
@@ -183,6 +187,12 @@ uses up the attempt. `_complete_mcp` then rejects the sign-in before the
 exchange when the stored client is not the client of the attempt (fingerprint
 compare), so a code never goes to an old server with a replacement client.
 Provider error text is cut to one line before it is shown or logged.
+
+The metadata of the authorization server must name the issuer that the
+protected resource metadata lists. `OnyxOAuthClientProvider._select_authorization_server`
+lets a root issuer match with or without its trailing slash: Google lists
+`https://accounts.google.com/`, and its metadata names
+`https://accounts.google.com`. Each other issuer must match exactly.
 
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
 stores, refreshes and applies the credentials of every integration (MCP server,
@@ -417,8 +427,47 @@ person and a shared sign-in get the auth error and the sign-in card
 links to the integration's page where only that page can fix the sign-in. In
 code mode an `AppConnectTool` that the user can connect is a DIRECT tool, so
 its call is the model's own and waits.
-The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
-connects in place and answers "Connect" once the integration, seen not
+**MCP forms (elicitation).** The client declares form elicitation only on
+2026-07-28 connections (`server/features/mcp/client.py:_FormElicitationSession`,
+which `_FormElicitationClient` gives each SDK `Client`).
+A server that needs the user's input answers a tool call with an
+`InputRequiredResult`. `MCPTool` turns its one form into questions
+(`tools/tool_implementations/mcp/elicitation.py`, which checks the schema) and
+asks through `ToolInvocation.input_requests`; the run's `ToolApprovals`
+(`ChatRunStore.request_input`) opens a `question_request` row with
+`elicitation` on any run that can wait for an approval (root, subagents,
+background agents), and a run with no approver gets a tool error. A
+background agent's form shows on the root's call that started the agent,
+named by the agent, as its approvals do ([[#chat-approval-records-replay]]). The call
+returns the open request in a `NestedInputWait`; the answer continues it
+(`MCPTool.resume_with_input`), which checks the values and sends the same call
+again with accept or decline. Onyx does not run the server's `pattern`
+checks on the values; the server checks them. A form with
+`patternProperties`, `$ref` or `$dynamicRef`, or with a part that names its own
+`$schema`, fails the call. A Stop or a
+typed message sends nothing and gives an error result. Before an answer
+continues the call, the tool rechecks the action policy
+(`action_now_blocked`); a Blocked action sends nothing and gets
+`disabled_result`. The saved form keeps the integration and the server's
+tool name of the call (`SavedElicitation.integration_id`, `tool_key`); an
+answer that reaches another tool under the call's name sends nothing and
+gets `UNAVAILABLE_CALL_MESSAGE`. The saved form also keeps a sha256 of the
+arguments that the server got (`SavedElicitation.arguments_digest`); an
+answer whose arguments changed while the form waited sends nothing and gets
+a tool error. A required multi-select
+field that allows zero items shows as optional, and an empty choice sends
+`[]`. A required text field with no `format` and no `minLength` also shows
+as optional, and an empty answer sends `""`. A text field without a format
+takes its value as typed; an integer value is read as an exact decimal, so a
+value such as `1.0000000000000001` is refused. In a program, the cell keeps the request
+(`InputKind.FORM`) and continues the nested call (`Tool.resume`) only while
+the call's tool is unchanged (`_take_answers`). The call keeps its question
+IDs (`CodeModeCall.question_request_ids`), so the form shows on the
+program's call, live and on replay, as its approval requests do
+(`chat/presentation.py:_request_placement`). Field values
+travel as `ToolQuestionAnswer.value` and skip the query hook.
+The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`,
+shown in the requests dock) connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
 works when the card shows gets a Continue button. When the answers route
 refuses "Connect", the card reads the status again, so a sign-in that stopped
@@ -629,7 +678,10 @@ keeps each server that negotiated `initialize` in the process-local
 `_LEGACY_SERVERS` set (by transport and URL) and opens later connections with
 `mode="legacy"`. When that handshake fails with a protocol error (not 401,
 403, 429 or a timeout), it forgets the server and connects once more with
-`mode="auto"`. Client functions get the
+`mode="auto"`. A 2026-07-28 server's public `server/discover` answer is kept
+in `_DISCOVERED_SERVERS` for its `ttlMs`, and later connections adopt it
+(`Client(mode=<version>, prior_discover=...)`) with no probe; a private
+answer is not kept. Client functions get the
 negotiated `ClientSession` and must not call `initialize()`. Read the server
 name and instructions from `session.server_info` and `session.instructions`;
 a 2026-07-28 server can leave out its name. Discovery reads every
@@ -728,10 +780,17 @@ every turn and agent host, at its end: hands its admission to the resume of a
 POST /chat/approvals/{id}/decision (public)   db/approval_request.py:record_approval_decision__no_commit
 POST /chat/question-requests/{id}/answers (public)
   db/question_request.py:resolve_question_requests__no_commit (card: the row;
-  a typed message: every open question of the response, whatever the named
-  row's state, 409 while an approval of its parked tree waits; the query
-  hook processes typed text and card notes first; a repeat of the saved
-  answer is 200, and a request that ends no question is otherwise 409)
+  a typed message: every open question of the nearest turn root or
+  background agent of the named row and of its foreground agents; the named
+  row must be among them, else 409 and nothing is saved; `answered_question_request_ids` in the response
+  names them, and the clients show only those as answered; 409 while an
+  approval of those responses waits; the query hook processes typed text
+  and card notes first; a repeat of the saved
+  answer is 200;
+  an MCP form's values must pass its schema, except its `pattern` checks,
+  which the server runs, with the formats date, date-time with an offset,
+  email and uri, else 400; `decline` declines
+  an MCP form: outcome DECLINED)
   -> chat/process_message.py:dispatch_pending_chat_messages(mcp_headers,
      decided_response_id)   the decided response's resume starts first, inline
   -> response continuation {stream_id, response_ids} when a resume turn
@@ -759,8 +818,9 @@ user Stop: chat/execution.py:ChatTurnExecution._poll_control
      questions CANCELLED where outcome IS NULL; each run takes its answers
      through Run.submit and cancels, under its execution lock
 a program call that stops waiting while its run goes on
-  -> ToolApprovals.withdraw_approval = ChatRunStore.withdraw_approval
-     -> EXPIRED if it still waits
+  -> ToolApprovals.withdraw_input = ChatRunStore.withdraw_input
+     -> an approval EXPIRED if it still waits; a question or form CANCELLED
+        if it has no outcome
   -> input_ended (the answer the run recorded, or none -> "cancelled")
 a run that ends: input_ended for each wait, with its recorded answer; a direct
   call whose answer denies it or supplies its result keeps that result
@@ -1061,7 +1121,7 @@ default agent, is Blocked.
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
     signed-in user's single-model turn that keeps content, asks for approval
-    and is not deep research (`chat/process_message.py:prepare_chat_turn`,
+    (`chat/process_message.py:prepare_chat_turn`,
     `ChatTurnSetup.question_tool`). A question parks and resumes through the
     same flow, and its rows are `question_request`
     (`chat/tool_questions.py`). Turns the server starts (queued messages,
@@ -1256,11 +1316,13 @@ default agent, is Blocked.
     outcome `approved_for_chat` (`HumanToolAnswer.standing`).
 16. `chat-approval-records-replay` **A saved response shows the records its
     stream showed.** `db/chat_response.py:read_response_replay_data` loads the
-    `approval_request` rows of an ended or suspended response and the child
-    runs it shows, and the rows of the background agents that its
+    `approval_request` and `question_request` rows of an ended or suspended
+    response and the child runs it shows, and the rows of the background agents that its
     spawn tool (`spawn_agent` or `agent`) and `send_message` calls started, directly or through
     their agents, at any status; those show in that call's card, with the
-    agent's name (`ToolApprovalRequest.agent_name`). Every request shows the
+    agent's name (`agent_name` on `ToolApprovalRequest` and
+    `ToolQuestionRequest`, set on `SavedToolApproval` and `SavedToolQuestion`
+    from `ChatApprovals.agent_names`). Every request shows the
     arguments saved on its row, and the kind of its integration
     (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`;
     none for a built-in action) decides Approve for this chat by
@@ -1280,7 +1342,9 @@ default agent, is Blocked.
     it ends with `awaiting_user`, as its stream did, so a reload shows
     decidable cards. A running response replays no records; its stream,
     through resume-stream, shows them. A program's request has the program
-    call's ID. A stream that continues a suspended response replays its
+    call's ID; while the program is parked, the parked cell in the checkpoint
+    records the call that waits, and the reload starts that call and shows the
+    request on it, as the live stream did. A stream that continues a suspended response replays its
     records, the resolutions of its waiting requests and its background
     agents' requests included, then `replay_end`; the run's live events send
     a waiting request's resolution again, and the later requests of a call,

@@ -17,6 +17,7 @@ class DestinationPolicyConfig(BaseModel):
     api_host: str | None
     api_port: int | None
     internal_networks: tuple[IPNetwork, ...]
+    onyx_hosts: frozenset[str] = frozenset()
 
 
 class InjectionContext(BaseModel):

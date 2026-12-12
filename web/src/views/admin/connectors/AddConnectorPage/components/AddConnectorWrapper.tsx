@@ -89,7 +89,6 @@ import {
 } from "@/lib/connectors/connectors";
 import type {
   ConnectionConfiguration,
-  Connector,
   ConnectorBase,
 } from "@/lib/connectors/types";
 import { useSettings } from "@/lib/settings/hooks";
@@ -109,7 +108,6 @@ import {
   typedDraft,
   type NewAccountSchema,
 } from "@/views/admin/connectors/AddConnectorPage/newAccount";
-import { deleteConnector } from "@/lib/connector";
 import { type FormikErrorTree, firstFormikError } from "@/lib/formikErrors";
 import {
   SYNC_RESTRICTED_ACCESS_TYPE,
@@ -151,7 +149,6 @@ import {
 import EditPlanModal from "@/views/admin/connectors/EditConnectorPage/EditPlanModal";
 import FailedChecksAdvisoryModal from "@/views/admin/connectors/AddConnectorPage/components/FailedChecksAdvisoryModal";
 
-const BASE_CONNECTOR_URL = "/api/manage/admin/connector";
 const CONNECTOR_CREATION_TIMEOUT_MS = 10000;
 
 interface ConnectorChecksGates {
@@ -207,68 +204,6 @@ function ConnectorChecksGate({
       {children({ createReady, optionalFailedCount, hasNamedChecks })}
     </ConnectorCheckActionsProvider>
   );
-}
-
-async function submitConnector<T>(
-  connector: ConnectorBase<T>,
-  connectorId?: number,
-  fakeCredential?: boolean
-): Promise<{
-  errorDetail?: string;
-  isSuccess: boolean;
-  response?: Connector<T>;
-  /** The pair the mock-credential create made, when it reports one. */
-  ccPairId?: number | null;
-}> {
-  const isUpdate = connectorId !== undefined;
-  if (!connector.connector_specific_config) {
-    connector.connector_specific_config = {} as T;
-  }
-
-  try {
-    if (fakeCredential) {
-      const response = await fetch(
-        "/api/manage/admin/connector-with-mock-credential",
-        {
-          method: isUpdate ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ ...connector }),
-        }
-      );
-      if (response.ok) {
-        return {
-          isSuccess: true,
-          ccPairId: await readCreatedCCPairId(response),
-        };
-      } else {
-        const errorData = await response.json();
-        return { errorDetail: String(errorData.detail), isSuccess: false };
-      }
-    } else {
-      const response = await fetch(
-        BASE_CONNECTOR_URL + (isUpdate ? `/${connectorId}` : ""),
-        {
-          method: isUpdate ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(connector),
-        }
-      );
-
-      if (response.ok) {
-        const responseJson = await response.json();
-        return { isSuccess: true, response: responseJson };
-      } else {
-        const errorData = await response.json();
-        return { errorDetail: String(errorData.detail), isSuccess: false };
-      }
-    }
-  } catch (error) {
-    return { errorDetail: String(error), isSuccess: false };
-  }
 }
 
 export interface AddConnectorFormProps {
@@ -396,16 +331,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
     );
   };
 
-  // Connector creation timeout management
   const timeoutErrorHappenedRef = useRef<boolean>(false);
-  const connectorIdRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      timeoutErrorHappenedRef.current = false;
-      connectorIdRef.current = null;
-    };
-  }, []);
 
   // Sources without a credential spec skip the credential section.
   const noCredentials = credentialSpec == null;
@@ -646,17 +572,25 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
       const connectorCreationPromise = (async () => {
         const credential = noCredentials ? null : accountFor(values);
         if (!credential) {
-          const { errorDetail, isSuccess, response, ccPairId } =
-            await submitConnector<any>(connectorData, undefined, true);
-
-          // Store the connector id immediately for potential timeout
-          if (response?.id) {
-            connectorIdRef.current = response.id;
-          }
-          if (isSuccess) {
-            onSuccess(ccPairId ?? null);
-          } else {
-            toast.error(t("add.error.toast", { detail: errorDetail ?? "" }));
+          try {
+            const response = await fetch(
+              "/api/manage/admin/connector-with-mock-credential",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(connectorData),
+              }
+            );
+            if (response.ok) {
+              onSuccess(await readCreatedCCPairId(response));
+            } else {
+              const errorData = await response.json();
+              toast.error(
+                t("add.error.toast", { detail: String(errorData.detail) })
+              );
+            }
+          } catch (error) {
+            toast.error(t("add.error.toast", { detail: String(error) }));
           }
           timeoutErrorHappenedRef.current = false;
           return;
@@ -717,11 +651,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
             seconds: CONNECTOR_CREATION_TIMEOUT_MS / 1000,
           })
         );
-
-        if (connectorIdRef.current) {
-          await deleteConnector(connectorIdRef.current);
-          connectorIdRef.current = null;
-        }
       }
       return;
     } finally {

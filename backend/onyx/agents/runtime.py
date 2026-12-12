@@ -356,8 +356,10 @@ class Agent:
         `max_steps` bounds the steps, with one exception; see "Preparing and
         completing steps" in the agents README.
         """
-        AgentStep(index=0, limit=max_steps)
         hooks, tools = self._bind()
+        if hooks.step_limit is not None:
+            max_steps = min(max_steps, hooks.step_limit)
+        AgentStep(index=0, limit=max_steps)
         with self._lock:
             previous = self._latest_run
             if previous is not None:
@@ -1014,14 +1016,14 @@ class Run:
                     )
                 )
         approvals = self.approvals
-        if request.request.approval and approvals is not None:
+        if approvals is not None:
             try:
                 # The gate saves how the request ended; a gate that fails is
                 # logged, so the call still ends.
-                approvals.withdraw_approval(request_id)
+                approvals.withdraw_input(request.request)
             except Exception:
                 logger.exception(
-                    "Run %s could not withdraw approval request %s", self.id, request_id
+                    "Run %s could not withdraw input request %s", self.id, request_id
                 )
 
     def _input_waits(

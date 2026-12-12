@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel
+
 # no-direct-redis: allow names the Redis error in the retry tuple
 from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
@@ -50,6 +52,7 @@ from onyx.agents.runtime import (
 from onyx.agents.tool_execution import cannot_ask_result
 from onyx.agents.tools import (
     HumanToolAnswer,
+    InputKind,
     InputMode,
     PendingToolInput,
     ToolProgress,
@@ -91,7 +94,11 @@ from onyx.chat.tool_approvals import (
     record_auto_approval,
     tool_answer,
 )
-from onyx.chat.tool_questions import question_answer
+from onyx.chat.tool_questions import (
+    open_tool_question,
+    question_answer,
+    unanswerable_form_result,
+)
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import MessageType
 from onyx.db.approval_request import (
@@ -100,6 +107,7 @@ from onyx.db.approval_request import (
 )
 from onyx.db.chat import (
     agent_path_from_ancestors,
+    foreground_tree_response_ids,
     get_selected_branch,
     session_ancestors,
 )
@@ -107,7 +115,6 @@ from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     claim_checkpoint__no_commit,
     interrupt_response__no_commit,
-    parked_tree_approval_ids,
     publish_checkpoint__no_commit,
     release_checkpoint_claim__no_commit,
 )
@@ -159,6 +166,7 @@ from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolApprovalScope, ToolOptions
+from onyx.tools.tool_implementations.question.models import FormRequest
 from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -396,9 +404,9 @@ def _waits_on_user(request: PendingToolInput) -> bool:
 
 def _is_connect_request(request: PendingToolInput) -> bool:
     """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Only such a
-    question carries what it shows."""
-    return _is_question(request) and request.display_arguments is not None
+    integration (tool_questions.py:open_connect_request). Such a question
+    carries what it shows."""
+    return _is_question(request) and request.input_kind is InputKind.CONNECT
 
 
 def _saved_answers(
@@ -554,6 +562,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # opened here, or a resumed run's from an earlier process. Without
         # one, releasing a run closes none.
         self._approval_opened = False
+        self._form_opened = False
         # Result follow-ups use the step limit of this store's chat agent.
         self._follow_up_steps = follow_up_steps
         # Every run counts against the chat owner's token rate limits.
@@ -1445,8 +1454,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         with owned.lease.lock:
             owned.lease.released = True
         # Only the root asks, and only a run that called the question tool,
-        # or a tool that can ask the user to connect, can leave a question open.
-        asked = (
+        # or a tool that can ask the user to connect, can leave a question
+        # open; any run can leave a form open (request_input).
+        asked = self._form_opened or (
             owned.run.status.is_terminal
             and not is_child
             and any(
@@ -1716,18 +1726,52 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             self._approval_opened = True
         return pending
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def request_input(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,  # noqa: ARG002
+        request: BaseModel,
+    ) -> PendingToolInput | ToolResult:
+        """The form's row is the call's of the run's step, so a replay shows
+        it on that call, also for a program's call."""
+        if not isinstance(request, FormRequest):
+            raise TypeError(f"Unknown input request: {type(request).__name__}")
+        if self._approval_mode is not ApprovalMode.INTERACTIVE:
+            return unanswerable_form_result(request.form)
+        pending = open_tool_question(
+            tenant_id=self.tenant_id,
+            chat_session_id=self.chat_session_id,
+            response_id=int(run.id),
+            tool_call_id=tool_call.id,
+            display_name=request.form.server_name,
+            questions=request.questions,
+            input_kind=InputKind.FORM,
+            shown=True,
+            elicitation=request.form,
+        )
+        self._form_opened = True
+        return pending
+
+    def withdraw_input(self, request: PendingToolInput) -> None:
         try:
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                close_pending_approval_requests__no_commit(
-                    session,
-                    ApprovalDecision.EXPIRED,
-                    None,
-                    approval_ids=[UUID(request_id)],
-                )
+                if request.approval:
+                    close_pending_approval_requests__no_commit(
+                        session,
+                        ApprovalDecision.EXPIRED,
+                        None,
+                        approval_ids=[UUID(request.request_id)],
+                    )
+                elif _is_question(request):
+                    resolve_question_requests__no_commit(
+                        session,
+                        QuestionOutcome.CANCELLED,
+                        question_request_ids=[UUID(request.request_id)],
+                    )
                 session.commit()
         except Exception:
-            logger.exception("Could not end a tool approval request")
+            logger.exception("Could not end a tool input request")
 
     def reject_waiting_inputs(self) -> None:
         """Save the user's Stop as the rejection of the approval requests that
@@ -1770,13 +1814,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         ApprovalDecision.REJECTED,
                         ApprovalDecidedVia.USER,
                         approval_ids=[
-                            *(
-                                UUID(request.request_id)
-                                for request in requests
-                                if request.approval
-                            ),
-                            *parked_tree_approval_ids(session, parked),
+                            UUID(request.request_id)
+                            for request in requests
+                            if request.approval
                         ],
+                        chat_message_ids=foreground_tree_response_ids(session, parked),
                     )
                     resolve_question_requests__no_commit(
                         session,
@@ -1935,6 +1977,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             return None
         saved = self._load(response_id)
         self._approval_opened = True
+        self._form_opened = True
         if saved.agent.parent_id is not None:
             context = self._child_context(saved.agent.id, response_id)
         if context is None:

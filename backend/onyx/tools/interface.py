@@ -360,13 +360,6 @@ class Tool(abc.ABC):
     def display_name(self) -> str:
         raise NotImplementedError
 
-    @property
-    def summary(self) -> str:
-        """What the tool does, without the usage guidance that its description
-        can carry. A caller that writes its own guidance, as deep research
-        does, shows the summary instead."""
-        return self.description
-
     def describe(self, called_name: Callable[[str], str]) -> str | None:  # noqa: ARG002
         """The description, naming each other tool by the name that
         `called_name` gives for its tool name, such as its code mode
@@ -554,15 +547,35 @@ class Tool(abc.ABC):
             observation.tool_failed(kind)
         return result
 
-    def bind(
-        self, get_context: Callable[[], ToolContext], *, summary_only: bool = False
-    ) -> AgentTool:
+    @final
+    def resume(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        """Continue a call that waited for input with `resume_with_input`,
+        with tracing and error results as `run` has."""
+        continue_with_input = self.resume_with_input
+        if continue_with_input is None:
+            raise ValueError(f"{self.name} does not continue after input")
+        # A call that waited for nested input, such as an approval, completes
+        # here, so its post hooks run here too.
+        return _invoke_tool(
+            self.name,
+            invocation,
+            lambda: _after_call(
+                self,
+                invocation,
+                invocation.arguments,
+                continue_with_input(invocation, context, answers),
+            ),
+        )
+
+    def bind(self, get_context: Callable[[], ToolContext]) -> AgentTool:
         """Bind runtime callbacks; resolve application context only when they
-        execute. With `summary_only`, the definition describes the tool by its
-        `summary`."""
+        execute."""
         definition = self.model_tool_definition()
-        if summary_only:
-            definition = definition.model_copy(update={"description": self.summary})
         convert_child_results = self.result_from_children
         result_from_children = None
         if convert_child_results is not None:
@@ -577,26 +590,13 @@ class Tool(abc.ABC):
                     lambda: convert_child_results(invocation, context, children),
                 )
 
-        continue_with_input = self.resume_with_input
         resume_with_input = None
-        if continue_with_input is not None:
+        if self.resume_with_input is not None:
 
             def resume_with_input(
                 invocation: ToolInvocation, answers: list[NestedInputAnswer]
             ) -> ToolOutcome:
-                context = get_context()
-                # A call that waited for nested input, such as an approval,
-                # completes here, so its post hooks run here too.
-                return _invoke_tool(
-                    self.name,
-                    invocation,
-                    lambda: _after_call(
-                        self,
-                        invocation,
-                        invocation.arguments,
-                        continue_with_input(invocation, context, answers),
-                    ),
-                )
+                return self.resume(invocation, get_context(), answers)
 
         take_open_input = self.continue_open_input
         continue_open_input = None

@@ -262,6 +262,32 @@ type ToolQuestion struct {
 	Header   string               `json:"header"`
 	Question string               `json:"question"`
 	Options  []ToolQuestionOption `json:"options"`
+	// MultiSelect lets the user choose several options; otherwise one.
+	MultiSelect bool `json:"multi_select,omitempty"`
+	// Input is set on a typed field of an MCP server's form; its text is
+	// the answer's Value.
+	Input    *ToolQuestionInput `json:"input,omitempty"`
+	Optional bool               `json:"optional,omitempty"`
+	// Defaults are the option labels, or the one text of Input, that the
+	// question starts with.
+	Defaults []string `json:"defaults,omitempty"`
+	// Description is a form field's description, when it says more than its
+	// title (Question).
+	Description *string `json:"description,omitempty"`
+}
+
+// ToolQuestionInput is the type of a form field: string, number or integer,
+// and the format of a string: email, uri, date or date-time.
+type ToolQuestionInput struct {
+	Type   string `json:"type"`
+	Format string `json:"format,omitempty"`
+}
+
+// ElicitationPrompt names the MCP server that asks with its form, and the
+// form's Markdown message. It comes from the server and is untrusted.
+type ElicitationPrompt struct {
+	ServerName string `json:"server_name"`
+	Message    string `json:"message"`
 }
 
 // ToolQuestionRequestEvent asks the user the agent's questions. The response
@@ -272,6 +298,12 @@ type ToolQuestionRequestEvent struct {
 	QuestionRequestID string         `json:"question_request_id"`
 	ToolCallID        string         `json:"tool_call_id"`
 	Questions         []ToolQuestion `json:"questions"`
+	// AgentName names the background agent that asks; empty for the chat's
+	// own agent.
+	AgentName string `json:"agent_name,omitempty"`
+	// Elicitation is set on the form of an MCP server, which can be
+	// declined.
+	Elicitation *ElicitationPrompt `json:"elicitation,omitempty"`
 }
 
 func (e ToolQuestionRequestEvent) EventType() string { return EventToolQuestionRequest }
@@ -280,7 +312,9 @@ func (e ToolQuestionRequestEvent) EventType() string { return EventToolQuestionR
 const (
 	QuestionOutcomeAnswered = "answered"
 	// QuestionOutcomeCancelled: the response stopped before the answer.
-	QuestionOutcomeCancelled   = "cancelled"
+	QuestionOutcomeCancelled = "cancelled"
+	// QuestionOutcomeDeclined: the user declined an MCP server's form.
+	QuestionOutcomeDeclined    = "declined"
 	QuestionAnsweredViaCard    = "card"
 	QuestionAnsweredViaMessage = "message"
 )

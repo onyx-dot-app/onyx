@@ -5,17 +5,18 @@ import {
   Packet,
   PacketType,
   StopReason,
-  ToolApprovalRequest,
 } from "@/app/app/services/streamingModels";
 import {
+  useAnswerWithMessage,
   useChatSessionQueue,
   useChatSessionStatus,
   useChatSubagents,
   useJumpToLatestReason,
   useOpenArtifactFromUrl,
   usePublishedFiles,
+  useAwaitingUser,
   useSendChatMessageFromURL,
-  useToolRequests,
+  useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
 import type { Message } from "@/app/app/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
@@ -29,8 +30,14 @@ import { endedRunStatus } from "@/lib/chat/runStatus";
 import { refreshChatSession } from "@/lib/chat/settleChatSession";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { postQuestionAnswers } from "@/lib/chat/svc";
+import { FetchError } from "@/lib/fetcher";
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+jest.mock("@/lib/chat/svc", () => ({
+  ...jest.requireActual("@/lib/chat/svc"),
+  postQuestionAnswers: jest.fn(),
+}));
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   refreshChatSession: jest.fn(async () => {}),
@@ -88,11 +95,16 @@ function resolved(approvalId: string, turnIndex: number): Packet {
   };
 }
 
-function question(questionRequestId: string, turnIndex: number): Packet {
+function question(
+  questionRequestId: string,
+  turnIndex: number,
+  agentName: string | null = null
+): Packet {
   return {
     placement: { turn_index: turnIndex, tab_index: 0 },
     obj: {
       type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: agentName,
       question_request_id: questionRequestId,
       tool_call_id: `call-${questionRequestId}`,
       questions: [
@@ -111,13 +123,6 @@ function question(questionRequestId: string, turnIndex: number): Packet {
   };
 }
 
-function requestObj(packet: Packet): ToolApprovalRequest {
-  if (packet.obj.type !== PacketType.TOOL_APPROVAL_REQUEST) {
-    throw new Error("not a request");
-  }
-  return packet.obj;
-}
-
 beforeEach(() =>
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -126,52 +131,54 @@ beforeEach(() =>
   })
 );
 
-describe("useToolRequests", () => {
-  it("keeps records of decided requests and leaves waiting ones out", () => {
-    const first = request("first", 1);
-    const packets = [first, request("second", 2), resolved("first", 1)];
+describe("useAwaitingUser", () => {
+  it("waits for the reply's open request until its resolution arrives", () => {
+    const packets = [
+      request("first", 1),
+      request("second", 2),
+      resolved("first", 1),
+    ];
 
-    const { result } = renderHook(() => useToolRequests(packets));
+    const { result } = renderHook(() => useAwaitingUser(packets));
 
-    expect(result.current).toEqual({
-      records: [
-        {
-          kind: "approval",
-          turnIndex: 1,
-          tabIndex: 0,
-          subTurnIndex: null,
-          request: requestObj(first),
-          status: "approved",
-        },
-      ],
-      awaiting: "approval",
-    });
+    expect(result.current).toBe("approval");
   });
 
   it("follows packets appended to the same array", () => {
     const packets: Packet[] = [request("first", 1)];
-    const { result, rerender } = renderHook(() => useToolRequests(packets));
-    expect(result.current.records).toEqual([]);
+    const { result, rerender } = renderHook(() => useAwaitingUser(packets));
+    expect(result.current).toBe("approval");
 
     packets.push(resolved("first", 1));
     rerender();
 
-    expect(result.current.records[0]?.status).toBe("approved");
-    expect(result.current.awaiting).toBeNull();
+    expect(result.current).toBeNull();
   });
 
-  it("does not wait on a background agent's request", () => {
-    const packets = [request("agent", 1, "Researcher")];
+  it("stops waiting once this client decided the request", () => {
+    const packets = [request("first", 1)];
+    const { result } = renderHook(() => useAwaitingUser(packets));
 
-    const { result } = renderHook(() => useToolRequests(packets));
+    act(() => useToolRequestUi.getState().recordStatus("first", "approved"));
 
-    expect(result.current).toEqual({ records: [], awaiting: null });
+    expect(result.current).toBeNull();
   });
 
-  it("waits for answers, then records how the user answered", () => {
+  it.each([
+    ["request", request("agent", 1, "Researcher")],
+    ["question", question("agent", 1, "Researcher")],
+  ])("does not wait on a background agent's %s", (_, packet) => {
+    const packets = [packet];
+
+    const { result } = renderHook(() => useAwaitingUser(packets));
+
+    expect(result.current).toBeNull();
+  });
+
+  it("waits for answers until the question is resolved", () => {
     const packets: Packet[] = [question("q", 1)];
-    const { result, rerender } = renderHook(() => useToolRequests(packets));
-    expect(result.current).toEqual({ records: [], awaiting: "answer" });
+    const { result, rerender } = renderHook(() => useAwaitingUser(packets));
+    expect(result.current).toBe("answer");
 
     packets.push({
       placement: { turn_index: 1, tab_index: 0 },
@@ -186,22 +193,11 @@ describe("useToolRequests", () => {
     });
     rerender();
 
-    expect(result.current.awaiting).toBeNull();
-    expect(result.current.records).toMatchObject([
-      {
-        kind: "question",
-        turnIndex: 1,
-        status: {
-          kind: "answered",
-          answers: null,
-          message: "Only the docs folder",
-        },
-      },
-    ]);
+    expect(result.current).toBeNull();
   });
 });
 
-describe("useToolRequests in a chat that the viewer only reads", () => {
+describe("useAwaitingUser in a chat that the viewer only reads", () => {
   function readOnly({ children }: { children: React.ReactNode }) {
     return (
       <ToolRequestDeciderContext.Provider value={false}>
@@ -213,21 +209,82 @@ describe("useToolRequests in a chat that the viewer only reads", () => {
   it("waits for the owner's approval, not the viewer's", () => {
     const packets = [request("a", 1)];
 
-    const { result } = renderHook(() => useToolRequests(packets), {
+    const { result } = renderHook(() => useAwaitingUser(packets), {
       wrapper: readOnly,
     });
 
-    expect(result.current.awaiting).toBe("ownerApproval");
+    expect(result.current).toBe("ownerApproval");
   });
 
   it("waits for the owner's answer, not the viewer's", () => {
     const packets = [question("q", 1)];
 
-    const { result } = renderHook(() => useToolRequests(packets), {
+    const { result } = renderHook(() => useAwaitingUser(packets), {
       wrapper: readOnly,
     });
 
-    expect(result.current.awaiting).toBe("ownerAnswer");
+    expect(result.current).toBe("ownerAnswer");
+  });
+});
+
+describe("useAnswerWithMessage", () => {
+  beforeEach(() => {
+    jest.mocked(postQuestionAnswers).mockReset();
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "answer-session",
+    });
+  });
+
+  it("shows as answered only the questions that the server answered", async () => {
+    jest.mocked(postQuestionAnswers).mockResolvedValue({
+      question_request_id: "root",
+      answered_question_request_ids: ["root", "foreground"],
+      continuation: null,
+    });
+    const { result } = renderHook(() => useAnswerWithMessage());
+
+    await act(async () => {
+      expect(
+        await result.current(["root", "foreground", "background"], "Only Ana")
+      ).toBe(true);
+    });
+
+    expect(postQuestionAnswers).toHaveBeenCalledWith("root", {
+      message: "Only Ana",
+    });
+    expect(
+      Object.fromEntries(useToolRequestUi.getState().localAnswers)
+    ).toEqual({
+      root: { kind: "answered", answers: null, message: "Only Ana" },
+      foreground: { kind: "answered", answers: null, message: "Only Ana" },
+    });
+  });
+
+  it("closes only the question that the server refused", async () => {
+    jest
+      .mocked(postQuestionAnswers)
+      .mockRejectedValue(new FetchError("Conflict", 409, null));
+    const statusRead = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ is_processing: false, current_stream: null })
+        )
+      );
+    const { result } = renderHook(() => useAnswerWithMessage());
+
+    await act(async () => {
+      expect(await result.current(["root", "background"], "Only Ana")).toBe(
+        false
+      );
+    });
+
+    expect(
+      Object.fromEntries(useToolRequestUi.getState().localAnswers)
+    ).toEqual({ root: { kind: "closed" } });
+    await waitFor(() => expect(statusRead).toHaveBeenCalled());
+    statusRead.mockRestore();
   });
 });
 
@@ -577,7 +634,6 @@ describe("useSendChatMessageFromURL", () => {
     renderHook(() =>
       useSendChatMessageFromURL({
         onSubmit,
-        deepResearch: false,
         toolConfiguration,
       })
     );
@@ -620,7 +676,6 @@ describe("useSendChatMessageFromURL", () => {
       renderHook(() =>
         useSendChatMessageFromURL({
           onSubmit,
-          deepResearch: false,
           toolConfiguration,
         })
       );
@@ -767,6 +822,12 @@ describe("useJumpToLatestReason", () => {
     act(() => useToolRequestUi.getState().recordStatus("a", "approved"));
     rerender();
     expect(result.current).toBe("question");
+  });
+
+  it("leaves a background agent's question out of typed input", () => {
+    setReply([question("agent", 1, "Researcher"), question("root", 2)]);
+    const { result } = renderHook(() => useWaitingQuestionIds());
+    expect(result.current).toEqual(["root"]);
   });
 
   it("names a new answer once the run ends with output after the scroll", () => {
