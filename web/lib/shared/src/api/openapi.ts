@@ -11672,7 +11672,7 @@ export interface paths {
         put?: never;
         /**
          * Push Usage Limit Overrides
-         * @description Store a playground tenant's trial start and overrides, for example after
+         * @description Store a playground tenant's trial dates and overrides, for example after
          *     sales raise a limit, so the change applies at once. Each override replaces
          *     the plan's amount. It is not added to it.
          */
@@ -21563,7 +21563,7 @@ export interface components {
          *     is decided by PLAYGROUND_RESTRICTIONS, not by being listed here.
          * @enum {string}
          */
-        PlaygroundRestrictedFeature: "llm_providers" | "sso" | "scim" | "whitelabel" | "hooks" | "log_export" | "standard_answers" | "anonymous_access" | "llm_gateway" | "service_account_keys" | "embedding" | "recursive_crawl";
+        PlaygroundRestrictedFeature: "llm_providers" | "sso" | "scim" | "whitelabel" | "hooks" | "log_export" | "standard_answers" | "spending_limits" | "anonymous_access" | "llm_gateway" | "service_account_keys" | "embedding" | "recursive_crawl";
         /** PluginAuthor */
         PluginAuthor: {
             /** Name */
@@ -26326,6 +26326,8 @@ export interface components {
         UsageLimitOverridesPushRequest: {
             /** Trial Start */
             trial_start?: string | null;
+            /** Trial End */
+            trial_end?: string | null;
             /**
              * Limits
              * @default {}
@@ -27048,6 +27050,15 @@ export interface components {
             is_playground: boolean;
             /** Playground Restrictions */
             playground_restrictions?: components["schemas"]["PlaygroundRestrictedFeature"][];
+            /** Playground Trial End */
+            playground_trial_end?: string | null;
+            /** Playground Sales Cal Link */
+            playground_sales_cal_link?: string | null;
+            /**
+             * Playground Sales Email Enabled
+             * @default false
+             */
+            playground_sales_email_enabled: boolean;
             /** Version */
             version?: string | null;
             /** Commit */
