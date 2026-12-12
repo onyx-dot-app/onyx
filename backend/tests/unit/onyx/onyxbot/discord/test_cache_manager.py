@@ -369,7 +369,7 @@ class TestGatedTenantHandling:
 
     @pytest.mark.asyncio
     async def test_refresh_skips_gated_tenants(self) -> None:
-        """Gated tenant's guilds are not loaded."""
+        """A gated or read-only tenant's guilds are not loaded."""
         cache = DiscordCacheManager()
 
         gated_tenants = {"tenant2"}
@@ -393,7 +393,7 @@ class TestGatedTenantHandling:
             patch(
                 "onyx.onyxbot.discord.cache.fetch_ee_implementation_or_noop",
                 return_value=lambda: gated_tenants,
-            ),
+            ) as fetch_ee,
             patch("onyx.onyxbot.discord.cache.get_session_with_tenant") as mock_session,
             patch(
                 "onyx.onyxbot.discord.cache.get_guild_configs",
@@ -409,6 +409,9 @@ class TestGatedTenantHandling:
             mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
+
+        # Gated tenants and playground tenants in their read-only week.
+        assert fetch_ee.call_args.args[1] == "get_paused_tenants"
 
         # Only tenant1 should be loaded (tenant2 is gated)
         assert "tenant1" in cache._api_keys and 111111 in cache._guild_tenants
