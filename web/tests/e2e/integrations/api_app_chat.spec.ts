@@ -46,7 +46,6 @@ test.describe("REST app actions in chat @code-mode", () => {
     try {
       const admin = new OnyxApiClient(context.request);
       const created = await admin.createIntegration({
-        for_organization: true,
         name: appName,
         description: "Ticket API (e2e)",
         auth_mode: "individual",
@@ -127,7 +126,7 @@ test.describe("REST app actions in chat @code-mode", () => {
     const detail = new CustomizeIntegrationPage(page);
     await detail.openApp();
     await detail.goto(integrationId!);
-    await detail.expectInstalled(appName, false);
+    await detail.expectConnected(appName, false);
     await detail.connectWithCredentials(appName, { "API Key": MEMBER_KEY });
   });
 

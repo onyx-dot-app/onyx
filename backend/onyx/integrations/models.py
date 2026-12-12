@@ -320,6 +320,41 @@ class PersonaIntegrationSnapshot(PersonaIntegrationLink):
     integration_name: str
 
 
+class IntegrationStateReason(str, Enum):
+    """Why a member state, an admin state or a product is not fully usable.
+    ``message`` next to it may give the service's own words."""
+
+    # Member: not_available.
+    NO_ACCESS = "no_access"
+    # Member not_available, and the admin's setup_reason.
+    NOT_SET_UP = "not_set_up"
+    MISSING_CLIENT = "missing_client"
+    MISSING_HEADER_TEMPLATE = "missing_header_template"
+    ORGANIZATION_NOT_CONNECTED = "organization_not_connected"
+    # Member: not_connected.
+    TURNED_OFF = "turned_off"
+    NEVER_CONNECTED = "never_connected"
+    SIGN_IN_EXPIRED = "sign_in_expired"
+    SIGN_IN_REVOKED = "sign_in_revoked"
+    SIGN_IN_SETTINGS_CHANGED = "sign_in_settings_changed"
+    NEEDS_MORE_ACCESS = "needs_more_access"
+    # An Onyx login integration has no token that works: the user signs in to
+    # Onyx with single sign-on to fix it.
+    ONYX_LOGIN_UNAVAILABLE = "onyx_login_unavailable"
+    # The admin's setup_reason, and a product that is not allowed: Onyx's own
+    # client cannot serve the product.
+    NEEDS_OWN_CLIENT = "needs_own_client"
+    # A product that is on, whose tools did not load: they load after a
+    # sign-in.
+    TOOLS_NOT_LOADED = "tools_not_loaded"
+    # A plugin need: Onyx cannot run the server (a local server, or a URL
+    # that Onyx refuses).
+    NOT_SUPPORTED = "not_supported"
+    # A plugin need: a product that the plugin uses is off in the
+    # integration.
+    PRODUCT_OFF = "product_off"
+
+
 class PluginNeedState(str, Enum):
     """The member state of the matching integration, or why none matches."""
 
@@ -335,6 +370,13 @@ class PluginNeedView(PluginNeed):
 
     state: PluginNeedState
     integration_id: int | None
+    # The catalog entry that serves the need, when no integration does.
+    catalog_key: str | None = None
+    # Why the state is not connected; set on the views that users see.
+    reason: IntegrationStateReason | None = None
+    # The user can set the need up: the catalog entry, the integration or the
+    # server.
+    can_set_up: bool = False
 
 
 class RequestedPlugin(BaseModel):

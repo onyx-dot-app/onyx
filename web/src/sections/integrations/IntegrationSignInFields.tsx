@@ -13,8 +13,8 @@ import { InputVertical, Section } from "@opal/layouts";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import type {
-  AuthMethod,
-  AuthMode,
+  IntegrationAuthMethod,
+  IntegrationAuthMode,
   IntegrationShape,
 } from "@/lib/integrations/types";
 import {
@@ -26,23 +26,29 @@ import {
   type SignInDraft,
 } from "@/sections/integrations/signIn";
 
-const AUTH_MODES: readonly AuthMode[] = ["none", "shared", "individual"];
+const AUTH_MODES: readonly IntegrationAuthMode[] = [
+  "none",
+  "shared",
+  "individual",
+];
 
 interface IntegrationSignInFieldsProps {
   draft: SignInDraft;
   onChange: (draft: SignInDraft) => void;
-  methods: readonly AuthMethod[];
+  methods: readonly IntegrationAuthMethod[];
   shape: IntegrationShape;
   showErrors: boolean;
   disabled: boolean;
+  /** The integration works only with a sign-in, so "none" is not offered. */
+  requiresSignIn?: boolean;
 }
 
 /** The server lets only an organization-wide action manager pick Onyx
  * login. A saved Onyx login stays so the form shows it. */
 function useAllowedMethods(
-  methods: readonly AuthMethod[],
-  current: AuthMethod | null
-): readonly AuthMethod[] {
+  methods: readonly IntegrationAuthMethod[],
+  current: IntegrationAuthMethod | null
+): readonly IntegrationAuthMethod[] {
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   return isGlobalHolder || current === "onyx_login"
     ? methods
@@ -67,10 +73,12 @@ export function SignInModeField({
   methods: allMethods,
   shape,
   disabled,
+  requiresSignIn = false,
 }: IntegrationSignInFieldsProps) {
   const methods = useAllowedMethods(allMethods, draft.authMethod);
   // A preset with a sign-in method cannot call its API with no sign-in.
-  const allowsNone = shape !== "preset" || allMethods.length === 0;
+  const allowsNone =
+    !requiresSignIn && (shape !== "preset" || allMethods.length === 0);
   const authModes = AUTH_MODES.filter((mode) =>
     mode === "none" ? allowsNone : methodsForMode(methods, mode).length > 0
   );
@@ -141,7 +149,7 @@ export function SignInMethodFields({
     return errors.includes(field) ? message : undefined;
   }
 
-  const methodLabels: Record<AuthMethod, string> = {
+  const methodLabels: Record<IntegrationAuthMethod, string> = {
     oauth2: t("method.oauth2"),
     api_key: t("method.apiKey"),
     onyx_login: t("method.onyxLogin"),
@@ -362,8 +370,8 @@ export function SignInMethodFields({
           </InputVertical>
         </>
       )}
-      {(draft.authMethod === "client_credentials" ||
-        (draft.authMethod === "oauth2" && draft.providerMode !== "preset")) && (
+      {/* A discovery sign-in asks for the scopes that the servers publish. */}
+      {usesClientFields(draft) && (
         <InputVertical
           title={t("oauth.scopes.title")}
           description={t("oauth.scopes.description")}

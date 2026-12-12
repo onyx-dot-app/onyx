@@ -1,18 +1,18 @@
 import type {
   AdminIntegrationDetail,
-  AuthMethod,
-  AuthMode,
+  IntegrationAuthMethod,
+  IntegrationAuthMode,
   IntegrationCreate,
   IntegrationPreset,
   IntegrationShape,
   OAuthClientInput,
-  OAuthProviderMode,
+  IntegrationOAuthProviderMode,
 } from "@/lib/integrations/types";
 
 /** A preset takes its methods from `IntegrationPreset.auth_methods`. */
 export const SIGN_IN_METHODS: Record<
   Exclude<IntegrationShape, "preset">,
-  readonly AuthMethod[]
+  readonly IntegrationAuthMethod[]
 > = {
   mcp_server: ["oauth2", "client_credentials", "api_key", "onyx_login"],
   openapi: ["oauth2", "api_key", "onyx_login"],
@@ -24,11 +24,11 @@ export const SIGN_IN_METHODS: Record<
  * login, so the server accepts it only with `individual`. Client credentials
  * are one Onyx sign-in, so only with `shared`. */
 export function methodsForMode(
-  methods: readonly AuthMethod[],
-  mode: AuthMode
-): AuthMethod[] {
+  methods: readonly IntegrationAuthMethod[],
+  mode: IntegrationAuthMode
+): IntegrationAuthMethod[] {
   if (mode === "none") return [];
-  const other: AuthMethod =
+  const other: IntegrationAuthMethod =
     mode === "individual" ? "client_credentials" : "onyx_login";
   return methods.filter((method) => method !== other);
 }
@@ -42,13 +42,17 @@ export function usesClientFields(draft: SignInDraft): boolean {
   );
 }
 
-export function presetAuthMethods(preset: IntegrationPreset): AuthMethod[] {
+export function presetAuthMethods(
+  preset: IntegrationPreset
+): IntegrationAuthMethod[] {
   return preset.auth_methods.flatMap((method) => (method ? [method] : []));
 }
 
+/** The modes that an admin picks from. Onyx's own client is the choice of
+ * a catalog integration, not of this list. */
 export const PROVIDER_MODES: Record<
   IntegrationShape,
-  readonly OAuthProviderMode[]
+  readonly Exclude<IntegrationOAuthProviderMode, "onyx">[]
 > = {
   mcp_server: ["manual", "discovery"],
   openapi: ["manual"],
@@ -63,11 +67,11 @@ export interface HeaderDraft {
 }
 
 export interface SignInDraft {
-  authMode: AuthMode;
-  authMethod: AuthMethod | null;
+  authMode: IntegrationAuthMode;
+  authMethod: IntegrationAuthMethod | null;
   /** The header template, one row for each header, in the order shown. */
   headers: HeaderDraft[];
-  providerMode: OAuthProviderMode;
+  providerMode: IntegrationOAuthProviderMode;
   authorizationUrl: string;
   tokenUrl: string;
   scopes: string;
@@ -78,9 +82,12 @@ export interface SignInDraft {
   pkce: boolean | null;
 }
 
-export type SignInPayload = Pick<
-  IntegrationCreate,
-  "auth_mode" | "auth_method" | "header_template" | "oauth_client"
+/** Each sign-in field, so a save replaces all of the stored ones. */
+export type SignInPayload = Required<
+  Pick<
+    IntegrationCreate,
+    "auth_mode" | "auth_method" | "header_template" | "oauth_client"
+  >
 >;
 
 export type SignInError =
@@ -214,7 +221,9 @@ export function signInDraftFromDetail(
         ? [{ name: "", value: "" }]
         : DEFAULT_SIGN_IN.headers,
     providerMode:
-      client && providerModes.includes(client.provider_mode)
+      client &&
+      (client.provider_mode === "onyx" ||
+        providerModes.some((mode) => mode === client.provider_mode))
         ? client.provider_mode
         : (providerModes[0] ?? DEFAULT_SIGN_IN.providerMode),
     authorizationUrl: client?.authorization_url ?? "",

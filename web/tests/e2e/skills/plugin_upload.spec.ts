@@ -9,8 +9,8 @@ import { CustomizePluginPage } from "@tests/e2e/pages/CustomizePluginPage";
 import { pluginZip, zipFile } from "@tests/e2e/utils/plugins";
 import { deleteSkill, uniqueSkillName } from "@tests/e2e/utils/skills";
 import type {
-  AuthMode,
-  InstallationPolicy,
+  IntegrationAuthMode,
+  IntegrationAvailability,
   IntegrationCreate,
 } from "@/lib/integrations/types";
 
@@ -25,11 +25,9 @@ test.describe("Plugin upload", () => {
   function mcpIntegration(
     name: string,
     serverUrl: string,
-    forOrganization: boolean,
-    authMode: AuthMode
+    authMode: IntegrationAuthMode
   ): IntegrationCreate {
     return {
-      for_organization: forOrganization,
       name,
       description: "Plugin upload e2e",
       auth_mode: authMode,
@@ -74,14 +72,19 @@ test.describe("Plugin upload", () => {
 
   test.beforeAll(async ({ browser }) => {
     await withAdmin(browser, async (admin, request) => {
-      const shared: [string, string, AuthMode, InstallationPolicy][] = [
-        ["pw-on", `${base}/on`, "shared", "DEFAULT"],
-        ["pw-off", `${base}/off`, "shared", "AVAILABLE"],
-        ["pw-sign-in", `${base}/sign-in`, "individual", "DEFAULT"],
+      const shared: [
+        string,
+        string,
+        IntegrationAuthMode,
+        IntegrationAvailability,
+      ][] = [
+        ["pw-on", `${base}/on`, "shared", "available"],
+        ["pw-off", `${base}/off`, "shared", "available"],
+        ["pw-sign-in", `${base}/sign-in`, "individual", "available"],
       ];
       for (const [need, url, authMode, policy] of shared) {
         const created = await admin.createIntegration(
-          mcpIntegration(`PW Plugin ${need} ${suffix}`, url, true, authMode)
+          mcpIntegration(`PW Plugin ${need} ${suffix}`, url, authMode)
         );
         integrationIds[need] = created.id;
         // The install setting waits until the organization key is set.
@@ -92,7 +95,7 @@ test.describe("Plugin upload", () => {
           );
           expect(connect.ok(), await connect.text()).toBeTruthy();
         }
-        await admin.setIntegrationInstallationPolicy(created.id, policy);
+        await admin.setIntegrationAvailability(created.id, policy);
       }
     });
   });
@@ -186,25 +189,27 @@ test.describe("Plugin upload", () => {
     page,
   }) => {
     const plugins = new CustomizePluginPage(page);
+    // A need that an integration serves shows as that integration.
+    const app = (need: string) => `PW Plugin ${need} ${suffix}`;
     await plugins.goto(pluginIds[0]!, "integrations");
-    await plugins.expectNeed("pw-on", "On");
-    await plugins.expectNeed("pw-sign-in", "Not signed in");
+    await plugins.expectNeed(app("pw-on"), "Connected");
+    await plugins.expectNeed(app("pw-sign-in"), "Not connected");
     await plugins.expectNeedButton(
-      "pw-sign-in",
+      app("pw-sign-in"),
       /^Connect PW Plugin pw-sign-in/
     );
-    await plugins.expectNeed("pw-local", "Not supported");
-    await plugins.expectNeed("pw-missing", "Not added");
+    await plugins.expectNeed("pw-local", "Not available");
+    await plugins.expectNeed("pw-missing", "Not available");
 
-    await plugins.expectNeed("pw-off", "On");
+    await plugins.expectNeed(app("pw-off"), "Connected");
     await new OnyxApiClient(page.request).setIntegrationEnabled(
       integrationIds["pw-off"]!,
       false
     );
     await page.reload();
-    await plugins.expectNeed("pw-off", "Off");
-    await plugins.turnOnNeed("pw-off");
-    await plugins.expectNeed("pw-off", "On");
+    await plugins.expectNeed(app("pw-off"), "Not connected");
+    await plugins.connectNeed(app("pw-off"));
+    await plugins.expectNeed(app("pw-off"), "Connected");
 
     await plugins.addNeedIntegration("pw-missing");
     await plugins.expectIntegrationPrefill("pw-missing", `${base}/missing`);

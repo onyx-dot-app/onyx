@@ -18,6 +18,7 @@ from onyx.integrations.connections import (
     IntegrationStatus,
     integration_status,
 )
+from onyx.integrations.plugin_needs import with_plugin_users
 from onyx.integrations.service import (
     action_grants,
     agent_catalog,
@@ -54,7 +55,9 @@ def list_integrations_for_member(
     user: User = Depends(_member),
     db_session: Session = Depends(get_session),
 ) -> list[MemberIntegration]:
-    return list_member_integrations(user, db_session)
+    return with_plugin_users(
+        user, list_member_integrations(user, db_session), db_session
+    )
 
 
 @router.get("/catalog")
@@ -111,7 +114,10 @@ def get_integration_for_member(
     db_session: Session = Depends(get_session),
 ) -> MemberIntegrationDetail:
     integration = get_member_integration(user, integration_id, db_session)
-    return member_detail(user, integration, db_session)
+    [view] = with_plugin_users(
+        user, [member_view(user, integration, db_session)], db_session
+    )
+    return member_detail(user, integration, view, db_session)
 
 
 @router.put("/{integration_id}/enabled")

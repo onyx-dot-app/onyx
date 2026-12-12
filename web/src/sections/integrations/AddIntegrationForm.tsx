@@ -24,7 +24,6 @@ import {
 import { IconLoader } from "@opal/loaders";
 import { SvgUploadCloud, SvgX } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import {
   integrationHref,
   parseNewIntegrationPrefill,
@@ -34,11 +33,10 @@ import { FetchError } from "@/lib/fetcher";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import { createIntegration } from "@/lib/integrations/svc";
 import type {
-  AuthMethod,
+  IntegrationAuthMethod,
   EndpointLineError,
   IntegrationConfig,
   IntegrationCreate,
-  IntegrationPreset,
   IntegrationShape,
   McpTransport,
 } from "@/lib/integrations/types";
@@ -47,9 +45,6 @@ import { capReached } from "@/lib/playground/caps";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import { streamMCPServerProbe } from "@/lib/mcp/svc";
 import type { MCPSetupProbeResult } from "@/lib/mcp/types";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
-import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import {
   detectApi,
   isNotThisKind,
@@ -63,10 +58,10 @@ import {
   SignInMethodFields,
   SignInModeField,
 } from "@/sections/integrations/IntegrationSignInFields";
-import PresetSetupPanel from "@/sections/integrations/PresetSetupPanel";
 import { CreatePage } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
+import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import {
   EndpointLinesField,
   SkippedOperations,
@@ -74,7 +69,6 @@ import {
 import {
   DEFAULT_SIGN_IN,
   normalizedUrl,
-  presetAuthMethods,
   SIGN_IN_METHODS,
   signInErrors,
   signInPayload,
@@ -84,32 +78,23 @@ import {
 export type AddIntegrationStart =
   | { kind: "mcp_server" }
   | { kind: "api" }
-  | { kind: "preset"; preset: IntegrationPreset }
   | { kind: "prefill"; prefill: NewIntegrationPrefill };
 
 /** The start of the add form from its `/new` URL: the prefill of a link, a
- * custom API, one catalog app, or an MCP server. Null while a catalog app
- * is not found yet. */
+ * custom API, or an MCP server. */
 export function parseAddIntegrationStart(
-  params: Pick<URLSearchParams, "get">,
-  findPreset: (id: string) => IntegrationPreset | undefined = () => undefined
-): AddIntegrationStart | null {
+  params: Pick<URLSearchParams, "get">
+): AddIntegrationStart {
   const prefill = parseNewIntegrationPrefill(params);
   if (prefill) return { kind: "prefill", prefill };
   if (params.get("kind") === "api") return { kind: "api" };
-  const presetId = params.get("preset");
-  if (presetId === null) return { kind: "mcp_server" };
-  const preset = findPreset(presetId);
-  return preset ? { kind: "preset", preset } : null;
+  return { kind: "mcp_server" };
 }
 
-type Flow = "mcp_server" | "api" | "preset";
+type Flow = "mcp_server" | "api";
 type Step = "connect" | "detecting" | "setup";
 type McpProbe = MCPSetupProbeResult | { kind: "forbidden" };
-type Detection =
-  | { shape: "mcp_server"; probe: McpProbe }
-  | { shape: "preset"; preset: IntegrationPreset }
-  | DetectedApi;
+type Detection = { shape: "mcp_server"; probe: McpProbe } | DetectedApi;
 
 /** The URL and spec file that a detection checked. */
 interface DetectionInputs {
@@ -149,16 +134,6 @@ function mcpSignIn(probe: McpProbe): SignInDraft {
   }
 }
 
-function presetSignIn(preset: IntegrationPreset): SignInDraft {
-  const first = presetAuthMethods(preset)[0];
-  return {
-    ...DEFAULT_SIGN_IN,
-    authMode: first ? "individual" : "none",
-    authMethod: first ?? null,
-    providerMode: "preset",
-  };
-}
-
 interface AddIntegrationFormProps {
   /** Admin adds to either library; Customize adds to the user's own. */
   from: "admin" | "customize";
@@ -178,9 +153,6 @@ export default function AddIntegrationForm({
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  // Built-in Apps are added from the Customize catalog too, so a global
-  // action manager can choose the organization from either panel.
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
@@ -192,11 +164,7 @@ export default function AddIntegrationForm({
 
   const badPrefillUrl = prefill !== null && !normalizedUrl(prefill.serverUrl);
   const [step, setStep] = useState<Step>(
-    flow === "preset"
-      ? "setup"
-      : prefill && !badPrefillUrl
-        ? "detecting"
-        : "connect"
+    prefill && !badPrefillUrl ? "detecting" : "connect"
   );
   const [name, setName] = useState(prefill?.name ?? "");
   const [integrationDescription, setIntegrationDescription] = useState("");
@@ -216,12 +184,6 @@ export default function AddIntegrationForm({
   // The base URL of a spec with no single server URL.
   const [baseUrl, setBaseUrl] = useState("");
   const [lineErrors, setLineErrors] = useState<EndpointLineError[]>([]);
-  const [orgCredentials, setOrgCredentials] = useState<Record<string, string>>(
-    {}
-  );
-  // Null until the user picks: the prefill decides.
-  const [ownerChoice, setOwnerChoice] = useState<boolean | null>(null);
-  const forOrganization = ownerChoice ?? prefill?.forOrganization === true;
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showErrors, setShowErrors] = useState(badPrefillUrl);
   const [busy, setBusy] = useState(false);
@@ -248,7 +210,6 @@ export default function AddIntegrationForm({
     // Only the caps can change: the prefill is where this form starts.
   }, [capsLoading, flowAtCap]);
   useEffect(() => {
-    if (start.kind === "preset") pickPreset(start.preset);
     return () => {
       run.current?.abort();
       // An aborted check did not happen: development's Strict Mode replays
@@ -257,18 +218,13 @@ export default function AddIntegrationForm({
     };
   }, []);
 
-  const shape: Exclude<IntegrationShape, "custom"> =
+  const shape: Exclude<IntegrationShape, "custom" | "preset"> =
     detection === null
       ? "mcp_server"
       : detection.shape === "rest"
         ? "openapi"
         : detection.shape;
-  const methods: readonly AuthMethod[] =
-    shape !== "preset"
-      ? SIGN_IN_METHODS[shape]
-      : detection?.shape === "preset"
-        ? presetAuthMethods(detection.preset)
-        : [];
+  const methods: readonly IntegrationAuthMethod[] = SIGN_IN_METHODS[shape];
 
   function newRun(): AbortController {
     run.current?.abort();
@@ -380,12 +336,6 @@ export default function AddIntegrationForm({
     );
   }
 
-  function pickPreset(preset: IntegrationPreset) {
-    setName(preset.name);
-    setOrgCredentials({});
-    enterSetup({ shape: "preset", preset }, presetSignIn(preset), null);
-  }
-
   function next() {
     setShowErrors(true);
     setDetectError(null);
@@ -444,20 +394,6 @@ export default function AddIntegrationForm({
       }
       case "graphql":
         return detection.config;
-      case "preset": {
-        const { preset } = detection;
-        const missing = preset.required_org_credential_fields.some(
-          (field) => !orgCredentials[field.key]?.trim()
-        );
-        if (missing) return null;
-        return {
-          shape: "preset",
-          preset_id: preset.id,
-          organization_credentials: preset.required_org_credential_fields.length
-            ? orgCredentials
-            : null,
-        };
-      }
     }
   }
 
@@ -474,13 +410,11 @@ export default function AddIntegrationForm({
     try {
       const trimmedDescription = integrationDescription.trim();
       const request: IntegrationCreate = {
-        for_organization: isGlobalHolder && forOrganization,
         name: name.trim(),
         description: trimmedDescription || null,
         ...signInPayload(signIn),
         config: body,
       };
-      if (request.for_organization) request.installation_policy = "DEFAULT";
       const created = await createIntegration(request);
       toast.success(t("created", { name: created.name }));
       await refreshIntegrationLists();
@@ -492,7 +426,7 @@ export default function AddIntegrationForm({
         navigation.go(
           integrationDetailHref(
             created.id,
-            created.needs_setup ? "configuration" : "actions"
+            created.setup_reason !== null ? "configuration" : "actions"
           )
         );
       } else {
@@ -525,8 +459,6 @@ export default function AddIntegrationForm({
     switch (found.shape) {
       case "mcp_server":
         return probeSummary(found.probe);
-      case "preset":
-        return t("detected.preset");
       case "openapi":
         return found.view.skipped.length > 0
           ? t("detected.openapiSkipped", {
@@ -548,16 +480,13 @@ export default function AddIntegrationForm({
   }
 
   const title =
-    flow === "preset" || (prefill && step === "setup")
+    prefill && step === "setup"
       ? t("modal.namedTitle", { name })
       : t(`modal.${flow}.title`);
   const showAdvanced =
-    signIn.authMode !== "none" ||
-    detection?.shape === "mcp_server" ||
-    isGlobalHolder;
+    signIn.authMode !== "none" || detection?.shape === "mcp_server";
 
-  const showDescriptionOnSetup =
-    flow === "preset" || (prefill !== null && !badPrefillUrl);
+  const showDescriptionOnSetup = prefill !== null && !badPrefillUrl;
 
   function descriptionField(disabled = false) {
     return (
@@ -588,17 +517,11 @@ export default function AddIntegrationForm({
             : undefined));
     return (
       <Section gap={4} alignItems="stretch" height="auto">
-        <InputVertical
-          title={t("name.title")}
-          error={showErrors && !name.trim() ? t("name.required") : undefined}
-        >
-          <InputTypeIn
-            aria-label={t("name.title")}
-            placeholder={t("name.placeholder")}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </InputVertical>
+        <IntegrationNameField
+          value={name}
+          onChange={setName}
+          showErrors={showErrors}
+        />
         {!showDescriptionOnSetup && descriptionField()}
         <InputVertical
           title={t(`${urlKey}.title`)}
@@ -694,11 +617,7 @@ export default function AddIntegrationForm({
       <Section gap={4} alignItems="stretch" height="auto">
         <Card padding={2} border="solid">
           <Content
-            icon={
-              found.shape === "preset"
-                ? getAppTypeLogo(appType(found.preset.id))
-                : INTEGRATION_SHAPE_ICONS[shape]
-            }
+            icon={INTEGRATION_SHAPE_ICONS[shape]}
             title={name}
             // The warning below asks to check the URL, so the card shows it;
             // Back opens it to change.
@@ -729,19 +648,6 @@ export default function AddIntegrationForm({
               onChange={(event) => setBaseUrl(event.target.value)}
             />
           </InputVertical>
-        )}
-        {found.shape === "preset" && (
-          <CredentialFieldInputs
-            fields={found.preset.required_org_credential_fields}
-            values={orgCredentials}
-            onChange={setOrgCredentials}
-            disabled={busy}
-            error={(field) =>
-              showErrors && !orgCredentials[field.key]?.trim()
-                ? t("preset.credentialRequired")
-                : undefined
-            }
-          />
         )}
         <SignInModeField
           draft={signIn}
@@ -801,33 +707,6 @@ export default function AddIntegrationForm({
                   />
                 </InputVertical>
               )}
-              {isGlobalHolder && (
-                <InputVertical
-                  title={t("owner.title")}
-                  description={
-                    forOrganization
-                      ? t("owner.organizationDescription")
-                      : t("owner.personalDescription")
-                  }
-                >
-                  <InputSingleSelect
-                    placeholder={t("owner.title")}
-                    value={forOrganization ? "organization" : "personal"}
-                    defaultOption="personal"
-                    disabled={busy}
-                    options={[
-                      { value: "personal", title: t("owner.personal") },
-                      {
-                        value: "organization",
-                        title: t("owner.organization"),
-                      },
-                    ]}
-                    onValueChange={(value) =>
-                      setOwnerChoice(value === "organization")
-                    }
-                  />
-                </InputVertical>
-              )}
             </Section>
           </Collapsible>
         )}
@@ -835,7 +714,7 @@ export default function AddIntegrationForm({
     );
   }
 
-  const cancels = step === "connect" || flow === "preset";
+  const cancels = step === "connect";
   const backButton = (
     <Button
       prominence="secondary"
@@ -847,9 +726,7 @@ export default function AddIntegrationForm({
   );
 
   const description =
-    step !== "setup" && flow !== "preset"
-      ? t(`modal.${flow}.description`)
-      : undefined;
+    step !== "setup" ? t(`modal.${flow}.description`) : undefined;
   const body = flowAtCap ? (
     <MessageCard
       variant="warning"
@@ -864,7 +741,6 @@ export default function AddIntegrationForm({
         <UseExistingSuggestion
           serverName={prefill.name}
           serverUrl={prefill.serverUrl}
-          forOrganization={forOrganization}
           onLinked={() =>
             prefill.returnTo ? navigation.go(prefill.returnTo) : onClose()
           }
@@ -884,9 +760,6 @@ export default function AddIntegrationForm({
             {t("detecting")}
           </Text>
         </Section>
-      )}
-      {step === "setup" && detection?.shape === "preset" && (
-        <PresetSetupPanel preset={detection.preset} />
       )}
       {step === "setup" && detection && setupStep(detection)}
     </>

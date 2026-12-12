@@ -12,7 +12,7 @@ import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
 import { isInstalled, searchItems } from "@/lib/customize/catalog";
 import {
-  installedIntegrations,
+  connectedIntegrations,
   integrationSearchText,
 } from "@/lib/customize/integrations";
 import {
@@ -65,12 +65,18 @@ interface InstalledItem {
 interface InstalledListProps {
   loading: boolean;
   items: InstalledItem[];
+  /** The list holds connected integrations, not installed items. */
+  connected?: boolean;
 }
 
 /** Everything the user has on the open tab. A search button in the header
  * opens a field in its place that filters the list as the user types;
  * Escape, or leaving it empty, closes the field. */
-function InstalledList({ loading, items }: InstalledListProps) {
+function InstalledList({
+  loading,
+  items,
+  connected = false,
+}: InstalledListProps) {
   const t = useTranslations("customize.installed");
   const pendingCopy = useTranslations("skills.modals.share.pendingReview");
   const navigation = useNavigation();
@@ -88,17 +94,18 @@ function InstalledList({ loading, items }: InstalledListProps) {
     searchButton.current?.focus();
   }, [searching]);
   if (!loading && items.length === 0) return null;
+  const searchLabel = connected ? t("connectedSearch") : t("search");
   const shown = searchItems(items, query, locale, (item) => item.searchText);
   return (
     <SidebarLayouts.Section
-      title={t("title")}
+      title={connected ? t("connectedTitle") : t("title")}
       action={
         loading
           ? undefined
           : {
               ref: searchButton,
               icon: SvgSearch,
-              "aria-label": t("search"),
+              "aria-label": searchLabel,
               onClick: () => setSearching(true),
             }
       }
@@ -109,8 +116,8 @@ function InstalledList({ loading, items }: InstalledListProps) {
             variant="internal"
             size="md"
             icon="search"
-            placeholder={t("search")}
-            aria-label={t("search")}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -246,25 +253,26 @@ function InstalledPlugins() {
   );
 }
 
-function InstalledIntegrations() {
+function ConnectedIntegrations() {
   const locale = useLocale();
   const describe = useIntegrationDescription();
   const pathname = usePathname();
   const { data, isLoading } = useMemberIntegrations();
-  const installed = useMemo(
-    () => installedIntegrations(data ?? [], locale),
+  const connected = useMemo(
+    () => connectedIntegrations(data ?? [], locale),
     [data, locale]
   );
   return (
     <InstalledList
+      connected
       loading={isLoading}
-      items={installed.map((row) => ({
-        key: String(row.integration.id),
-        icon: integrationLogo(row.integration),
-        name: row.integration.name,
-        searchText: integrationSearchText(row, describe),
-        href: integrationHref(row.integration.id),
-        selected: pathname === integrationHref(row.integration.id),
+      items={connected.map((integration) => ({
+        key: String(integration.id),
+        icon: integrationLogo(integration),
+        name: integration.name,
+        searchText: integrationSearchText(integration, describe(integration)),
+        href: integrationHref(integration.id),
+        selected: pathname === integrationHref(integration.id),
       }))}
     />
   );
@@ -298,7 +306,7 @@ export default function CustomizeSidebarContent() {
       </SidebarLayouts.Section>
       {open === "skills" && <InstalledSkills />}
       {open === "plugins" && <InstalledPlugins />}
-      {open === "integrations" && <InstalledIntegrations />}
+      {open === "integrations" && <ConnectedIntegrations />}
     </SidebarLayouts.Body>
   );
 }

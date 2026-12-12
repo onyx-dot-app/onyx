@@ -1,10 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button, Modal, Text } from "@opal/components";
+import { Button, Modal } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgBlocks } from "@opal/icons";
 import { usePluginDetail } from "@/lib/plugins/hooks";
+import { needKey, needUnmet } from "@/lib/plugins/needs";
 import { useRefreshPluginLists } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
@@ -21,14 +22,13 @@ export default function PluginTurnOnModal({
   const t = useTranslations("plugins.turnOn");
   const refreshLists = useRefreshPluginLists();
   const detail = usePluginDetail(plugin.id, plugin);
-  // The needs that were not on at turn-on stay listed while the member turns them on.
-  const notOn = new Set(
-    (plugin.plugin?.needs ?? [])
-      .filter((need) => need.state !== "on")
-      .map((need) => need.name)
+  // The apps that were not connected at install stay listed while the
+  // member connects them.
+  const unmet = new Set(
+    (plugin.plugin?.needs ?? []).filter(needUnmet).map(needKey)
   );
   const needs = (detail.data?.plugin?.needs ?? []).filter((need) =>
-    notOn.has(need.name)
+    unmet.has(needKey(need))
   );
 
   return (
@@ -37,14 +37,11 @@ export default function PluginTurnOnModal({
         <Modal.Header
           icon={SvgBlocks}
           title={t("title", { name: plugin.name })}
-          description={t("description")}
+          description={t("note", { name: plugin.name })}
           onClose={onClose}
         />
         <Modal.Body>
           <Section gap={2} alignItems="stretch" height="auto">
-            <Text as="p" font="secondary-body" color="text-03">
-              {t("note")}
-            </Text>
             <PluginNeedList
               needs={needs}
               interactive

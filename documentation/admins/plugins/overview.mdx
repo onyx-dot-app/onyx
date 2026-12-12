@@ -55,16 +55,16 @@ Onyx has three plugin types. Each type connects to a different kind of external 
 
     - **MCP server**: a remote MCP server.
     - **Custom API**: any REST or GraphQL API. See [OpenAPI](/admins/plugins/openapi).
-    - **From catalog**: a built-in App, such as GitHub. Search for it and select it. See [Apps](/admins/plugins/apps).
 
-    The catalog does not show a built-in App that you already added.
+    Each built-in App in the Onyx catalog, such as GitHub, has a row with **Needs setup** in the Integrations table.
+    To add a built-in App, click **Needs setup** on its row.
+    See [Add a built-in App](/admins/plugins/apps#add-a-built-in-app). You can set up a built-in App more than once.
     You can also add a built-in App from **Customize → Integrations**: click **Set up** on its card under **From Onyx**.
   </Step>
 
   <Step title="Enter a name and a URL">
     Enter a **Name**, an optional **Description**, and the URL, then click **Continue**.
     Onyx checks the URL and finds the type of server or API. For an MCP server, it also finds how users sign in.
-    A catalog item skips this step and shows **Description** on the setup step instead.
   </Step>
 
   <Step title="Set the sign-in and add">
@@ -85,14 +85,19 @@ and the user get it.
 
 ## The Integrations page
 
-The list shows each integration with its type next to the name, and its **Access**.
-The sign-in shows on the integration's page. If you manage an integration that you do not get,
-the row shows **No access** and the reason. To find an integration,
+The list shows each integration with its type next to the name. The **State** column holds one control:
+
+- The **Access** menu, with **Off**, **Available**, and **Required**.
+  Only users with the organization-wide **Manage Actions** permission can change it.
+- A **Needs setup** button, when the integration is not set up and you can set it up. It opens the setup.
+- A **Needs setup** badge, when the integration is not set up and you cannot set it up.
+
+Under the name, the row shows what the setup needs, for example a missing organization connection or OAuth client.
+Otherwise, it shows the description. An integration that needs setup comes first. After the integrations,
+the list shows each catalog entry that you can set up, with **Needs setup**.
+The sign-in shows on the integration's page. To find an integration,
 use the search field and the type filter in the table bar: **All types**, **MCP servers**, or **Apps**.
-Click **...** on a row to view its details or to uninstall it.
-An integration that needs your attention shows a badge next to its name: **Needs setup**, **Needs reconnect**,
-or **Off**. An integration that needs setup comes first, and the row shows the reason under its name,
-for example a missing organization connection or OAuth client.
+Click **...** on an integration row to view its details or to delete it.
 
 The list shows ten integrations to a page. Use the arrows below it to see the next page.
 
@@ -107,7 +112,7 @@ the page offers it. The integration must be one that you manage and that is avai
 Click **Use GitHub** to link the URL to it instead of adding a second integration.
 Only admins with the organization-wide **Manage Actions** permission see **Requested**.
 
-Uninstalling an integration removes it from each agent and automation, and deletes its connections and action settings.
+Deleting an integration removes it from each agent and automation, and deletes its connections and action settings.
 
 ## Access
 
@@ -133,9 +138,10 @@ Onyx shows a **Connect your work tools** page on the next page load,
 with a **Connect** button for each Required integration. **Continue** stays off until the user connects each one.
 The same rule applies to admins: an admin cannot continue without a connection. For an admin,
 the page has an **Open Admin Panel** button, and the page does not cover the Admin Panel,
-so an admin can always change the install setting. If a connection fails or the user cancels it, the page stays.
+so an admin can always change the **Access**. If a connection fails or the user cancels it, the page stays.
 The user can try again. A Required integration that only an admin can connect, such as one with an organization account,
-does not block users. The page is a prompt in the Onyx web and desktop apps.
+does not block users. A Required integration with **Onyx login** also does not block a user whose Onyx sign-in expired.
+That user signs in to Onyx again with single sign-on. The page is a prompt in the Onyx web and desktop apps.
 The Onyx API and the mobile app do not check it. If Onyx cannot read the list of integrations when a page loads,
 it does not show the page.
 
@@ -177,9 +183,12 @@ Click an integration to open its detail page.
 
 | Tab | Settings |
 | --- | --- |
-| **Overview** | Name, description, type, sign-in, and **Access**: the access for everyone, the group settings, and the users. The page header holds **Uninstall** |
-| **Configuration** | Server URL, **Import a Spec** with the base URL and endpoints, or GraphQL endpoint and schema, sign-in mode and method, OAuth client, header template, **Users Can Save Always Allow**, and the organization connection |
+| **Overview** | Name, description, type, sign-in, and **Access**: the access for everyone, the group settings, and the users. The page header holds **Delete** |
+| **Configuration** | **Name**, server URL, **Import a Spec** with the base URL and endpoints, or GraphQL endpoint and schema, sign-in mode and method, OAuth client, header template, **Users Can Save Always Allow**, and the organization connection |
 | **Actions** | **Default for New Actions**, then the read-only actions and the write actions, each with **Allow**, **Auto**, **Ask**, or **Blocked** |
+
+To rename an integration, change **Name** on the **Configuration** tab and click **Save**. Users see the new name.
+The name cannot be empty.
 
 To change the description, click **Add description** or **Edit** on the **Overview** tab, enter the text,
 and click **Save**. An empty description removes it.

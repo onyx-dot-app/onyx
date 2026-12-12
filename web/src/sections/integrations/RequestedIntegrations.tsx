@@ -13,7 +13,10 @@ import { SvgPlus } from "@opal/icons";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation } from "@opal/navigation";
-import { newIntegrationHref } from "@/lib/customize/paths";
+import {
+  newIntegrationHref,
+  setUpCatalogEntryHref,
+} from "@/lib/customize/paths";
 import { useRequestedIntegrations } from "@/lib/integrations/hooks";
 import type { RequestedServer } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -54,29 +57,28 @@ interface RequestedIntegrationsProps {
 }
 
 /** The Requested pill of the admin Integrations page: each needed server in
- * the same table as the integrations. A row, or its menu, opens the add form
- * filled in for the server. */
+ * the same table as the integrations. A row, or its menu, opens the setup page
+ * of the server's catalog entry, or else the add form filled in for the
+ * server. */
 export default function RequestedIntegrations({
   requested,
   search,
 }: RequestedIntegrationsProps) {
   const t = useTranslations("admin.integrations.requested");
   const columnCopy = useTranslations("admin.integrations.columns");
-  const needCopy = useTranslations("plugins.needs");
+  const setUpCopy = useTranslations("admin.integrations.catalog");
   const menuCopy = useTranslations("skills.adminTable");
   const navigation = useNavigation();
 
-  function add(server: RequestedServer) {
+  function setUp(server: RequestedServer) {
     navigation.go(
-      newIntegrationHref(
-        {
-          name: server.name,
-          serverUrl: server.url,
-          transport: needTransport(server),
-          forOrganization: true,
-        },
-        true
-      )
+      server.catalog_key
+        ? setUpCatalogEntryHref(server.catalog_key)
+        : newIntegrationHref({
+            name: server.name,
+            serverUrl: server.url,
+            transport: needTransport(server),
+          })
     );
   }
 
@@ -126,8 +128,8 @@ export default function RequestedIntegrations({
               kind: "action",
               id: "add",
               icon: SvgPlus,
-              title: needCopy("add.label"),
-              onSelect: () => add(server),
+              title: setUpCopy("setUp"),
+              onSelect: () => setUp(server),
             },
           ]}
         />
@@ -141,8 +143,8 @@ export default function RequestedIntegrations({
       items={requested.servers}
       columns={columns}
       getRowId={(server) => server.url}
-      onRowClick={add}
-      getRowLabel={(server) => needCopy("add.ariaLabel", { name: server.name })}
+      onRowClick={setUp}
+      getRowLabel={(server) => setUpCopy("setUpLabel", { name: server.name })}
       search={search}
       emptyState={
         requested.failed ? (

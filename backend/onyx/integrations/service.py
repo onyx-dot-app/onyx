@@ -2980,6 +2980,30 @@ def _saved_credential_values(
     return values
 
 
+def _match_urls(
+    servers: Sequence[MCPServer],
+) -> tuple[dict[int, str], list[str]]:
+    """What plugin needs match: the ID and the URL of each server that is on,
+    and the URLs of the servers that are off. A product of the integration's
+    catalog entry that was never on has no server row, and is off at its
+    catalog URL."""
+    entry = catalog_entry_of(server.server_url for server in servers)
+    keys = {
+        match.product.key
+        for server in servers
+        if (match := catalog_product_of(server.server_url)) is not None
+    }
+    return (
+        {server.id: server.server_url for server in servers if server.enabled},
+        [server.server_url for server in servers if not server.enabled]
+        + [
+            product.url
+            for product in (entry.products if entry is not None else ())
+            if product.key not in keys
+        ],
+    )
+
+
 def _member_views(
     user: User,
     integrations: Collection[Integration],
@@ -3013,6 +3037,7 @@ def _member_views(
         app = external_apps.get(integration.id)
         servers = mcp_servers.get(integration.id, [])
         entry = catalog_entry_of(server.server_url for server in servers)
+        on_servers, off_urls = _match_urls(servers)
         views.append(
             MemberIntegration(
                 id=integration.id,
@@ -3041,10 +3066,10 @@ def _member_views(
                     and server.enabled
                     and (match := catalog_product_of(server.server_url)) is not None
                 ],
+                created_by_you=integration.owner_user_id == user.id,
                 extra_server_urls=list(integration.extra_server_urls),
-                mcp_servers={
-                    server.id: server.server_url for server in servers if server.enabled
-                },
+                mcp_servers=on_servers,
+                off_server_urls=off_urls,
             )
         )
     return views
@@ -3056,8 +3081,9 @@ def list_member_integrations(
     """Each integration the user has access to, and each one an admin made
     available only to groups the user is not in (``no_access``). With
     ``each_integration``, a ``no_access`` row for each other integration
-    too, for server-side matching only."""
+    too, for server-side matching only: never return these rows to the user."""
     states = _integration_states(user, db_session)
+    listed = group_limited_integration_ids(user.id, db_session)
     return _member_views(
         user,
         list_integrations_by_ids(list(states), db_session),
@@ -3067,34 +3093,49 @@ def list_member_integrations(
     ) + _no_access_views(
         user,
         list_integrations_by_ids(
-            (
-                inaccessible_integration_ids
-                if each_integration
-                else group_limited_integration_ids
-            )(user.id, db_session),
+            inaccessible_integration_ids(user.id, db_session)
+            if each_integration
+            else listed,
             db_session,
         ),
+        set(listed),
         db_session,
     )
 
 
 def _no_access_views(
-    user: User, integrations: Collection[Integration], db_session: Session
+    user: User,
+    integrations: Collection[Integration],
+    listed: Collection[int],
+    db_session: Session,
 ) -> list[MemberIntegration]:
-    """Only what a row shows: no configuration, connection or owner."""
+    """Only what a row shows: no configuration, connection or owner. The
+    creator of an integration has access to it, so no row is the user's own.
+    ``listed``: the integrations that the
+    member list shows. A row is ``MemberIntegration.listed`` also when the
+    user manages the integration."""
     shapes = _shapes(
         integrations, _external_apps(integrations, db_session), skip_unknown=True
     )
     integrations = [i for i in integrations if i.id in shapes]
+    mcp_servers = list_mcp_servers_by_integration(
+        [
+            integration.id
+            for integration in integrations
+            if integration.kind is IntegrationKind.MCP
+        ],
+        db_session,
+    )
+    match_urls = {
+        integration.id: _match_urls(mcp_servers.get(integration.id, []))
+        for integration in integrations
+    }
     status = IntegrationStatus(state=ConnectionState.NOT_CONNECTED, reason=None)
     access = _access_views(
         integrations,
         {},
         {integration.id: status for integration in integrations},
         managed_integration_ids(user, integrations, db_session),
-    )
-    entries = mcp_catalog_entries(
-        [i.id for i in integrations if i.kind is IntegrationKind.MCP], db_session
     )
     return [
         MemberIntegration(
@@ -3116,9 +3157,19 @@ def _no_access_views(
             server_url=None,
             catalog_key=(
                 entry.key
-                if (entry := entries.get(integration.id)) is not None
+                if (
+                    entry := catalog_entry_of(
+                        server.server_url
+                        for server in mcp_servers.get(integration.id, [])
+                    )
+                )
+                is not None
                 else None
             ),
+            listed=integration.id in listed or access[integration.id].can_manage,
+            extra_server_urls=list(integration.extra_server_urls),
+            mcp_servers=match_urls[integration.id][0],
+            off_server_urls=match_urls[integration.id][1],
         )
         for integration in integrations
     ]
@@ -3167,10 +3218,14 @@ def member_actions(
 
 
 def member_detail(
-    user: User, integration: Integration, db_session: Session
+    user: User,
+    integration: Integration,
+    view: MemberIntegration,
+    db_session: Session,
 ) -> MemberIntegrationDetail:
+    """The page of an integration: its member `view` and its actions."""
     return MemberIntegrationDetail(
-        **member_view(user, integration, db_session).model_dump(),
+        **view.model_dump(),
         actions=member_actions(user, integration, db_session),
     )
 

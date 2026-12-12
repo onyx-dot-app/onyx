@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "集成",
-      "description": "连接 MCP 服务器和应用。",
+      "description": "设置 MCP 服务器和应用。",
       "search": "搜索集成",
       "open": "打开 {name}",
       "loadFailed": "无法加载集成。",
@@ -9996,9 +9996,6 @@
         "label": "添加",
         "created": "已添加 {name}。",
         "createFailed": "无法添加集成。",
-        "preset": {
-          "credentialRequired": "请填写此值。"
-        },
         "name": {
           "title": "名称",
           "placeholder": "添加名称",
@@ -10026,13 +10023,6 @@
             "streamableHttp": "可流式 HTTP",
             "sse": "服务器发送事件 (SSE)"
           }
-        },
-        "owner": {
-          "title": "所有者",
-          "personal": "仅供我使用",
-          "organization": "供组织使用",
-          "personalDescription": "只有你可以使用此集成。你可以稍后共享它。",
-          "organizationDescription": "组织中的每个用户都可以开启此集成。"
         },
         "submit": "添加",
         "adding": "正在添加…",
@@ -10094,9 +10084,7 @@
         },
         "menu": {
           "mcpServer": "MCP 服务器",
-          "customApi": "自定义 API",
-          "fromCatalog": "从目录",
-          "searchCatalog": "搜索目录应用"
+          "customApi": "自定义 API"
         },
         "modal": {
           "mcp_server": {
@@ -10135,20 +10123,12 @@
           "rest": "没有规范的 REST API。请在下方添加端点。",
           "restUnreachable": "Onyx 无法访问该 URL：{detail} 你仍然可以将其添加为没有规范的 REST API。请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
-          "graphql": "GraphQL API，{queries, plural, other {# 个查询}}和{mutations, plural, other {# 个变更}}",
-          "preset": "内置应用。Onyx 调用其 API。"
+          "graphql": "GraphQL API，{queries, plural, other {# 个查询}}和{mutations, plural, other {# 个变更}}"
         },
         "continue": "继续",
         "back": "返回",
         "detecting": "正在检查 URL…",
         "advanced": "高级",
-        "setup": {
-          "title": "设置 {name}",
-          "callbackUrl": "回调 URL",
-          "copyCallbackUrl": "复制回调 URL",
-          "scopes": "作用域",
-          "open": "打开 {name}"
-        },
         "useExisting": {
           "title": "您已有 {name}",
           "description": "将其用于此服务器，而不是添加新集成。",
@@ -10165,7 +10145,7 @@
       },
       "columns": {
         "name": "名称",
-        "installation": "安装设置"
+        "state": "状态"
       },
       "empty": {
         "title": "没有集成",
@@ -10181,11 +10161,6 @@
         "graphql": "GraphQL 应用"
       },
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
-      "status": {
-        "needsSetup": "需要设置",
-        "needsReconnect": "需要重新连接",
-        "ready": "就绪"
-      },
       "signIn": {
         "mode": {
           "title": "登录模式",
@@ -10260,18 +10235,16 @@
           "signIn": "登录",
           "createdBy": "添加者",
           "needsSetup": "需要设置",
-          "needsSetupDefault": "请在“配置”选项卡中完成登录设置。",
           "delete": {
-            "label": "卸载",
-            "confirmTitle": "卸载 {name}？",
+            "label": "删除",
+            "confirmTitle": "删除 {name}？",
             "confirmDescription": "Onyx 会移除该集成及其连接和操作设置，并将其从每个智能体和自动化中移除。此操作无法撤销。",
-            "confirm": "卸载"
+            "confirm": "删除"
           },
-          "deleted": "已卸载 {name}。",
-          "deleteFailed": "无法卸载集成。",
+          "deleted": "已删除 {name}。",
+          "deleteFailed": "无法删除集成。",
           "saveFailed": "无法保存更改。",
           "menu": "更多操作",
-          "owner": "所有者",
           "urlPatternApp": {
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
@@ -10314,7 +10287,7 @@
             "disconnected": "已断开组织账户。",
             "failed": "无法更改组织连接。",
             "newToken": "获取新令牌",
-            "disconnectBlocked": "此集成为必需项。请先降低其安装设置，然后再断开组织账户。"
+            "requiredNoDisconnect": "无法断开必需集成的组织账号。请先更改其访问权限。"
           },
           "preset": {
             "title": "账户设置",
@@ -10356,17 +10329,6 @@
           }
         }
       },
-      "installation": {
-        "select": "{name} 的安装设置",
-        "saved": "{name} 现在为 {policy}。",
-        "saveFailed": "无法保存安装设置。",
-        "title": "安装设置",
-        "description": "组织中谁可以使用此集成。",
-        "notAvailable": "私有。只有所有者和共享对象可以使用。",
-        "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。",
-        "needsSetup": "请先完成设置，再将此集成提供给更多人。您可以降低该设置。"
-      },
-      "ownedBy": "所有者：{owner}",
       "groupAccess": {
         "saved": "已保存 {name} 的群组设置。",
         "saveFailed": "无法保存群组设置。"
@@ -10381,14 +10343,79 @@
         "retry": "重试"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, other {卸载 # 个集成？}}",
-        "deleted": "{count, plural, other {已卸载 # 个集成}}",
-        "deleteFailure": "{count, plural, other {# 个集成无法卸载}}"
+        "deleteTitle": "{count, plural, other {删除 # 个集成？}}",
+        "deleted": "{count, plural, other {已删除 # 个集成}}",
+        "deleteFailure": "{count, plural, other {# 个集成无法删除}}"
       },
       "select": "选择 {name}",
       "selectReason": {
-        "notManaged": "你只能删除自己的私有集成。",
-        "onyxProvided": "此应用由 Onyx 提供，因此无法删除。"
+        "notManaged": "您只能删除您管理的集成。",
+        "onyxProvided": "此应用由 Onyx 提供，因此无法删除。",
+        "catalogEntry": "这是 Onyx 目录中的条目，不是集成。"
+      },
+      "access": {
+        "title": "访问权限",
+        "description": "组织中可以连接此集成的人员。",
+        "select": "{name} 的访问权限",
+        "saved": "已保存 {name} 的访问权限。",
+        "saveFailed": "无法保存访问权限。",
+        "off": "成员无法连接它。只有获得它的组和用户才能使用。",
+        "available": "成员可以连接。",
+        "required": "每位成员必须先连接才能使用聊天。",
+        "needsSetup": "设置完成后，您可以授予更多访问权限。",
+        "inherit": "与所有人相同",
+        "inheritDescription": "该组使用所有人的访问权限。",
+        "everyone": "所有人",
+        "users": {
+          "title": "用户",
+          "description": "无论所有人的访问设置如何，这些用户都可以连接该集成。",
+          "empty": "没有用户。",
+          "remove": "移除 {name}",
+          "add": "添加用户"
+        },
+        "save": "保存",
+        "saving": "正在保存..."
+      },
+      "catalog": {
+        "setUp": "设置",
+        "setUpLabel": "设置 {name}",
+        "title": "设置 {name}",
+        "loadFailed": "无法加载 Onyx 目录。",
+        "notFound": "Onyx 目录中没有此条目。",
+        "cannotSetUp": "你无法从 Onyx 目录设置集成。",
+        "products": {
+          "title": "产品",
+          "description": "聊天可以使用你开启的每个产品的工具。",
+          "required": "请至少开启一个产品。"
+        },
+        "steps": {
+          "title": "创建 OAuth 应用",
+          "description": "在供应商控制台中完成这些步骤，然后输入客户端。",
+          "open": "打开",
+          "redirectUri": "重定向 URI",
+          "copyRedirectUri": "复制重定向 URI",
+          "enableCommand": "启用 API 的命令",
+          "copyEnableCommand": "复制命令"
+        },
+        "client": {
+          "id": "客户端 ID",
+          "secret": "客户端密钥",
+          "required": "请输入客户端 ID。"
+        },
+        "access": {
+          "title": "访问权限",
+          "description": "组织中可以连接此集成的人员。"
+        },
+        "advanced": "高级",
+        "ownClient": {
+          "title": "使用你自己的 OAuth 应用",
+          "description": "使用组织的 OAuth 应用登录。需要更多访问权限的产品随即可用。"
+        },
+        "cancel": "取消",
+        "submit": "设置",
+        "submitting": "正在设置...",
+        "created": "{name} 已设置。",
+        "createFailed": "无法设置 {name}。"
       }
     },
     "plugins": {
@@ -10861,8 +10888,7 @@
         },
         "openIntegration": {
           "label": "打开 {integration} 的操作"
-        },
-        "sharedWider": "部分可以使用此智能体的人无法使用 {integration}。他们的对话将在没有该集成的情况下运行。与他们共享 {integration} 以授予访问权限。"
+        }
       }
     },
     "filters": {
@@ -16823,7 +16849,6 @@
         }
       },
       "connection": {
-        "askAdmin": "请询问管理员",
         "connected": "已连接 {name}。",
         "disconnected": "已断开 {name}。",
         "failed": "无法连接。请重试。",
@@ -16832,15 +16857,14 @@
           "label": "连接",
           "ariaLabel": "连接 {name}"
         },
-        "reconnect": {
-          "label": "重新连接",
-          "ariaLabel": "重新连接 {name}"
-        },
         "disconnect": {
           "label": "断开连接",
           "ariaLabel": "断开 {name}"
         },
-        "redirectRefused": "浏览器阻止了 {name} 的登录标签页。请允许此网站的弹出窗口，然后重试。"
+        "menuLabel": "{name} 的更多操作",
+        "redirectRefused": "浏览器阻止了 {name} 的登录标签页。请允许此网站的弹出窗口，然后重试。",
+        "usedBy": "由 {plugins} 使用",
+        "usedByTooltip": "卸载 {plugins} 后即可断开此集成。"
       },
       "credentials": {
         "title": "连接 {name}",
@@ -16906,12 +16930,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "在你连接账户之前，智能体无法使用这些集成。",
+        "tooltip": "在你连接之前，智能体无法使用这些集成。",
         "title": "连接集成",
-        "description": "登录后即可在此聊天中使用这些集成。",
+        "description": "连接这些集成以在此聊天中使用。",
         "hint": "你可以继续聊天。在你连接集成之前，智能体不会使用它。",
         "trigger": {
-          "label": "{count, plural, other {# 个集成需要登录}}"
+          "label": "{count, plural, other {# 个集成未连接}}"
         },
         "done": {
           "label": "完成"
@@ -16919,39 +16943,15 @@
       }
     },
     "needs": {
-      "intro": "插件从不授予集成的访问权限。每一行显示您自己对该集成的状态。即使缺少未开启的集成，插件也能工作。",
-      "state": {
-        "on": "已开启",
-        "turn_on": "已关闭",
-        "sign_in": "未登录",
-        "no_access": "无访问权限",
-        "not_added": "未添加",
-        "not_supported": "不支持"
-      },
-      "note": {
-        "askAdmin": "请询问管理员"
-      },
+      "intro": "没有未连接的应用，{name} 也能工作。",
       "localServer": "本地服务器。Onyx 不运行本地（stdio）MCP 服务器。",
       "noUrl": "无服务器 URL",
-      "turnOn": {
-        "label": "开启",
-        "ariaLabel": "开启 {name}",
-        "failed": "无法开启 {name}。"
-      },
-      "add": {
-        "label": "添加集成",
-        "ariaLabel": "添加 {name} 集成"
-      },
       "urlProblem": {
         "variable": "URL 使用了变量。Onyx 不会填充变量。",
         "credential": "URL 中包含凭据。Onyx 不会保存它。",
         "invalid": "URL 不是有效的 http 或 https URL。"
       },
-      "label": "集成",
-      "columns": {
-        "name": "名称",
-        "status": "状态"
-      }
+      "label": "集成"
     },
     "upload": {
       "title": "上传插件",
@@ -16987,7 +16987,7 @@
         "warnings": "警告",
         "hooks": "钩子 · {count}"
       },
-      "integrationsNote": "保存会开启您已经可以使用的集成。插件从不授予集成的访问权限。",
+      "integrationsNote": "保存会开启你已能使用的应用。",
       "integrationsNoteOff": "保存后插件仍为关闭状态，因此不会开启任何集成。",
       "unusedParts": {
         "commands": "命令",
@@ -17011,9 +17011,8 @@
       }
     },
     "turnOn": {
-      "title": "{name} 已开启",
-      "description": "此插件所需的部分集成对您不可用。",
-      "note": "没有它们插件也能工作。插件从不授予集成的访问权限。",
+      "title": "为 {name} 连接应用",
+      "note": "{name} 没有它们也能工作。连接后，{name} 就能使用它们的工具。",
       "done": "完成"
     },
     "marketplaces": {
@@ -17228,67 +17227,11 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {已连接} not_connected {未连接} needs_reconnect {需要重新连接} not_set_up {未设置} other {未知}}",
-    "share": {
-      "title": "共享 {name}",
-      "description": "授予特定人员使用此集成的权限。共享仅授予使用权限。",
-      "sharedSignIn": "{name} 使用一个账户。有访问权限的人使用你连接的账户。",
-      "loadFailed": "无法加载有访问权限的用户。",
-      "empty": "只有你有访问权限。",
-      "remove": {
-        "label": "移除 {name}"
-      },
-      "cancel": {
-        "label": "取消"
-      },
-      "submit": {
-        "label": "保存",
-        "pendingLabel": "正在保存..."
-      },
-      "saved": "已保存 {name} 的访问权限。",
-      "failed": "无法保存访问权限。"
-    },
-    "memberState": {
-      "on": {
-        "label": "已开启"
-      },
-      "turn_on": {
-        "label": "开启"
-      },
-      "sign_in": {
-        "label": "登录"
-      },
-      "no_access": {
-        "label": "无访问权限",
-        "reason": "无访问权限：此集成未与你共享。",
-        "reasonOwner": "无访问权限：{owner} 未与你共享。"
-      }
-    },
-    "menu": {
-      "label": "{name} 的更多操作",
-      "share": "共享",
-      "publish": {
-        "label": "发布到组织",
-        "blocked": "只有拥有组织范围“管理操作”权限的用户才能发布集成。",
-        "confirmTitle": "将 {name} 发布到组织？",
-        "confirmMessage": "之后组织中的每个用户都可以开启它。管理员设置其安装设置。你共享过的人保留访问权限。",
-        "done": "{name} 现已对组织可用。",
-        "failed": "无法发布集成。"
-      },
-      "toggle": {
-        "off": "卸载",
-        "failed": "无法更改该集成。",
-        "onLabel": "安装 {name}",
-        "offLabel": "卸载 {name}"
-      },
-      "disconnect": "断开连接"
-    },
     "requiredGate": {
       "title": "连接您的工作工具",
       "description": "您的管理员要求使用这些集成。请逐一连接后继续。",
       "adminDescription": "您必须先连接这些集成才能使用 Onyx。要更改必需的集成，请打开管理面板。",
       "adminPanel": "打开管理面板",
-      "connected": "已连接",
       "progress": "已连接 {connected}/{total}",
       "continue": "继续",
       "signOut": "退出登录",
@@ -17304,6 +17247,12 @@
         "tooltip": "每位成员使用自己的账号登录，只能执行该成员有权执行的操作"
       },
       "none": "无需登录"
+    },
+    "state": {
+      "member": "{state, select, not_available {不可用} not_connected {未连接} connected {已连接} other {未知}}",
+      "admin": "{state, select, needs_setup {需要设置} off {关闭} available {可用} required {必需} other {未知}}",
+      "memberReason": "{reason, select, not_set_up {请让管理员进行设置。} no_access {请向管理员申请访问权限。} organization_not_connected {请让管理员修复。} sign_in_expired {你的登录已过期。} sign_in_revoked {你的登录已被撤销。} sign_in_settings_changed {登录设置已更改。} needs_more_access {请重新连接以授予更多访问权限。} onyx_login_unavailable {此集成使用你的单点登录。请退出 Onyx，然后使用 SSO 重新登录以使用它。} not_supported {Onyx 无法使用此服务器。} product_off {此插件使用的一个产品已关闭。} other {}}",
+      "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} other {}}"
     }
   },
   "customize": {
@@ -17364,16 +17313,6 @@
         "title": "没有匹配的集成",
         "description": "请尝试其他搜索。",
         "clear": "清除搜索"
-      },
-      "row": {
-        "status": {
-          "notSetUp": "正在等待管理员",
-          "off": "未安装",
-          "forYou": "已为你安装",
-          "forOrganization": "由管理员安装",
-          "signIn": "<warning>{problem, select, expired {登录已过期} other {未登录}}</warning> · {fix, select, install {安装以登录} signIn {登录后使用} onyxAgain {重新登录 Onyx} onyxSso {使用单点登录登录 Onyx} other {正在等待管理员}}",
-          "why": "{problem, select, expired {登录过期的原因} other {未登录的原因}}"
-        }
       },
       "adminSettings": "管理你所在组织的集成",
       "showAll": "全部显示 ({count})",
@@ -17489,9 +17428,7 @@
         "type": "类型",
         "signIn": "登录",
         "url": "服务器 URL",
-        "owner": "所有者",
-        "you": "你",
-        "organization": "组织"
+        "products": "产品"
       },
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",
@@ -17513,7 +17450,9 @@
     "installed": {
       "title": "已安装",
       "search": "搜索已安装",
-      "skillCount": "{count, plural, other {# 个技能}}"
+      "skillCount": "{count, plural, other {# 个技能}}",
+      "connectedTitle": "已连接",
+      "connectedSearch": "搜索已连接"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name}（个人）} other {{name}}}",
@@ -17535,15 +17474,10 @@
       "state": {
         "installLabel": "安装 {name}",
         "required": "必需",
-        "setUp": "设置",
-        "setUpLabel": "设置 {name}",
         "menuLabel": "{name} 的更多操作",
         "tryInChat": "在聊天中试用",
         "uninstall": "卸载",
-        "needsSetup": "需要设置",
-        "alwaysOn": "始终开启",
-        "signIn": "登录",
-        "signInLabel": "登录 {name}"
+        "alwaysOn": "始终开启"
       },
       "discoverEmpty": "你的组织还没有提供任何内容。",
       "marketplaceFrom": "市场 · {repository}",
@@ -17845,10 +17779,6 @@
       "empty": "没有其他可连接的集成。",
       "browse": "在自定义中浏览全部",
       "done": "完成",
-      "turnOn": "打开",
-      "turnOnLabel": "打开 {name}",
-      "turnOnFailed": "无法打开 {name}。",
-      "askAdmin": "请联系管理员",
       "state": {
         "off": "在自定义中已关闭",
         "signIn": "需要登录"

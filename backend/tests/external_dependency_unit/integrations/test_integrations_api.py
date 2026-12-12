@@ -75,6 +75,7 @@ from onyx.integrations.connections import (
     credential_fields_json,
     integration_status,
 )
+from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
     ActionSettings,
     IntegrationActionSpec,
@@ -82,7 +83,12 @@ from onyx.integrations.models import (
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
-from onyx.integrations.service import check_chat_can_use, load_unloaded_mcp_actions
+from onyx.integrations.plugin_needs import member_need_views, need_counts
+from onyx.integrations.service import (
+    check_chat_can_use,
+    list_member_integrations,
+    load_unloaded_mcp_actions,
+)
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     ActionGrantsUpdate,
@@ -98,6 +104,8 @@ from onyx.server.features.integrations.models import (
     IntegrationStateReason,
     IntegrationUpdate,
     McpServerConfigInput,
+    MemberIntegration,
+    MemberIntegrationState,
     OAuthClientInput,
     OpenApiConfigInput,
     PresetConfigInput,
@@ -113,6 +121,7 @@ from onyx.server.features.tool.models import (
     Header,
     ToolUserPreferences,
 )
+from onyx.skills.models import PluginNeed
 from onyx.utils.encryption import mask_string
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
@@ -2014,6 +2023,83 @@ def test_member_list_carries_the_craft_fields(
     assert listed[mcp.id].server_url == "https://mcp.example.com/mcp"
     mcp_view = listed[mcp.id]
     assert mcp_view.external_app_id is None
+
+
+def test_the_member_list_marks_the_integrations_that_the_user_added(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    integration_id = created.add(_custom_app(db_session, admin, available=True))
+
+    by_admin = {
+        view.id: view for view in api.list_integrations_for_member(admin, db_session)
+    }
+    by_member = {
+        view.id: view for view in api.list_integrations_for_member(member, db_session)
+    }
+
+    assert by_admin[integration_id].created_by_you
+    assert not by_member[integration_id].created_by_you
+
+
+def test_the_creator_of_an_off_integration_gets_it_as_created_by_you(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    """The creator has access to an Off integration. Another user gets a
+    no-access row with no owner."""
+    integration, _ = make_mcp_integration(db_session)
+    created.add(integration.id)
+    integration.owner_user_id = member.id
+    integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
+    db_session.commit()
+
+    def row_for(user: User) -> MemberIntegration:
+        [row] = [
+            row
+            for row in service.list_member_integrations(
+                user, db_session, each_integration=True
+            )
+            if row.id == integration.id
+        ]
+        return row
+
+    creator_row = row_for(member)
+    other_row = row_for(admin)
+
+    assert creator_row.access.state is not MemberIntegrationState.NOT_AVAILABLE
+    assert creator_row.created_by_you
+    assert other_row.access.state is MemberIntegrationState.NOT_AVAILABLE
+    assert not other_row.created_by_you
+
+
+def test_a_product_that_was_never_on_meets_no_need_but_names_its_integration(
+    db_session: Session, member: User, created: Created
+) -> None:
+    """A plugin that needs a product that the admin left unchecked sees the
+    integration from the catalog with the product off, and not the catalog
+    entry to set up. A member without access sees only that the need is not
+    available."""
+    entry = CATALOG["google_workspace"]
+    on_product, off_product = entry.products[:2]
+    integration, _ = make_mcp_integration(db_session, server_url=on_product.url)
+    created.add(integration.id)
+    need = PluginNeed(name=off_product.key, url=off_product.url, transport="http")
+
+    for can_see in (False, True):
+        if can_see:
+            give_access(db_session, [integration], turned_on_for=[member.id])
+            db_session.commit()
+        [view] = member_need_views(
+            [need],
+            list_member_integrations(member, db_session, each_integration=True),
+            can_set_up=True,
+        )
+
+        assert (view.integration_id, view.catalog_key, view.reason) == (
+            (integration.id, None, IntegrationStateReason.PRODUCT_OFF)
+            if can_see
+            else (None, None, IntegrationStateReason.NO_ACCESS)
+        )
+        assert need_counts([view]).available_count == 0
 
 
 def test_member_cannot_reach_a_private_integration(
