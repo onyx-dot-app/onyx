@@ -9,6 +9,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
+from onyx.integrations.connection_test import run_connection_test__no_commit
 from onyx.integrations.connections import (
     IntegrationStatus,
     integration_catalog_entry,
@@ -42,6 +43,7 @@ from onyx.server.features.integrations.models import (
     AdminIntegration,
     AdminIntegrationDetail,
     ConnectionFieldsRequest,
+    ConnectionTestResult,
     GraphQLConfigInput,
     GraphQLIntrospectRequest,
     IntegrationActionsResponse,
@@ -99,6 +101,11 @@ def create_integration(
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
     integration = create_integration__no_commit(user, request, db_session)
+    if request.organization_fields:
+        db_session.flush()
+        save_connection_fields__no_commit(
+            integration, None, request.organization_fields, db_session
+        )
     if integration.installation_policy == PluginInstallationPolicy.REQUIRED:
         # The gate would block each user on an integration nobody can use.
         db_session.flush()
@@ -230,6 +237,19 @@ def unlink_integration_server_url(
     urls = unlink_server_url__no_commit(integration, url)
     db_session.commit()
     return urls
+
+
+@router.post("/{integration_id}/test")
+def test_integration_connection(
+    integration_id: int,
+    action_id: int | None = None,
+    user: User = Depends(_manager),
+    db_session: Session = Depends(get_session),
+) -> ConnectionTestResult:
+    integration = get_manageable_integration(user, integration_id, db_session)
+    result = run_connection_test__no_commit(user, integration, action_id, db_session)
+    db_session.commit()
+    return result
 
 
 @router.put("/{integration_id}/organization-connection")

@@ -143,6 +143,23 @@ class MethodSpec(BaseModel):
             if "schema" in param and "in" in param and param["in"] == "path"
         ]
 
+    def required_argument_names(self) -> list[str]:
+        """The arguments that a call cannot leave out: each path parameter,
+        each required query or header parameter, and a required body."""
+        names = [
+            param["name"]
+            for param in self.spec.get("parameters", [])
+            if isinstance(param, dict)
+            and "name" in param
+            and (
+                param.get("in") == "path"
+                or (param.get("in") in ("query", "header") and param.get("required"))
+            )
+        ]
+        if self.spec.get("requestBody", {}).get("required"):
+            names.append(REQUEST_BODY)
+        return names
+
     def build_url(
         self,
         base_url: str,

@@ -683,6 +683,7 @@ def test_a_url_that_two_products_share_is_refused_at_catalog_load() -> None:
                         "name": "A",
                         "description": "A",
                         "vendor": "a",
+                        "category": "a",
                         "needs_oauth_client": False,
                         "products": [
                             product("one", "https://a.example.com/one/mcp"),

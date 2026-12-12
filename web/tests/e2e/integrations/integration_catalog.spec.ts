@@ -128,7 +128,7 @@ test.describe("Integration catalog @exclusive", () => {
     });
 
     await setup.fillClient(vendor.clientId, vendor.clientSecret);
-    await setup.chooseAccess("Available");
+    await setup.chooseAccess("Everyone in the organization");
     integrationId = await setup.submit();
 
     await integrations.goto();

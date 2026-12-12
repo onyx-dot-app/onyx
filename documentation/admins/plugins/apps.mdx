@@ -55,8 +55,8 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
 
 <Steps>
   <Step title="Open the setup page">
-    Go to **Admin Panel → Integrations**.
-    Each app of the Onyx catalog has a row with **Needs setup** in the **State** column.
+    Go to **Admin Panel → Integrations**, click **Add**, then select **Browse apps**, and click **Set up**.
+    Each app of the Onyx catalog also has a row with **Needs setup** in the **State** column.
     Click **Needs setup** to open the setup page of the app. The row stays after you set up the app,
     so you can set it up again.
     You can also click **Set up** on the app's card under **From Onyx** in **Customize → Integrations**.
@@ -81,8 +81,11 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
   <Step title="Set the access">
     Enter a **Name** for the integration. The default is the name of the app.
     Give each setup of an app a different name, so that users can tell the setups apart. Under **Access**,
-    select who in the organization can connect the app: **Required**, **Available**, or **Off**.
-    The default is **Available**. Only a user with the organization-wide **Manage Actions** permission sees **Access**.
+    select **Everyone in the organization** or **Only me**.
+    **Everyone in the organization** sets the access to **Available**.
+    **Only me** sets the access to **Off** and gives the app only to you. To make the app **Required**,
+    change its access after the setup.
+    Only a user with the organization-wide **Manage Actions** permission sees **Access**.
     See [Access](/admins/plugins/overview#access).
   </Step>
 
@@ -235,7 +238,7 @@ These apps and products need no OAuth app of your organization:
 | **Notion** | Notion | The sign-in registers Onyx with Notion |
 
 Gmail, Drive, and Chat need the Google OAuth client of your organization.
-They show **Needs your own OAuth app.** To use them, open **Advanced** on the setup page of Google Workspace,
+They show **Needs your own OAuth app.** To use them, go to the sign-in of the setup page of Google Workspace,
 turn on **Use Your Own OAuth App**, and do the [Google Workspace steps](#vendor-console-steps).
 
 Slack, GitHub, and HubSpot also need the OAuth app of your organization on Onyx Cloud.
@@ -297,7 +300,7 @@ and deletes its connections and action policies. You can then set up the app aga
   </Accordion>
 
   <Accordion title="The setup shows Needs your own OAuth app">
-    The OAuth app of Onyx does not serve a product of the app. Turn on **Use Your Own OAuth App** under **Advanced**.
+    The OAuth app of Onyx does not serve a product of the app. Turn on **Use Your Own OAuth App** in the sign-in.
     See [Onyx Cloud](#onyx-cloud).
   </Accordion>
 

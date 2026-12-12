@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
+  Badge,
   Button,
   Collapsible,
   InputSingleSelect,
@@ -230,23 +231,6 @@ export default function RestEndpointFields({
   );
 }
 
-/** The spec operations that an import could not turn into endpoints. */
-export function SkippedOperations({ lines }: { lines: string[] }) {
-  const t = useTranslations("admin.integrations.add");
-  if (lines.length === 0) return null;
-  return (
-    <Collapsible title={t("detected.skippedTitle")} defaultOpen={false}>
-      <Section gap={1} alignItems="stretch" height="auto">
-        {lines.map((line) => (
-          <Text key={line} as="p" font="secondary-body" color="text-03">
-            {line}
-          </Text>
-        ))}
-      </Section>
-    </Collapsible>
-  );
-}
-
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
@@ -317,6 +301,97 @@ export function serializeEndpointRow(row: EndpointRow): string {
   // being empty, because the server skips an empty line.
   const words = path ? [row.method, path, name] : [row.method ?? "?"];
   return words.filter(Boolean).join(" ");
+}
+
+export interface ParsedEndpointLine {
+  method: string;
+  /** The path without its query parameter names. */
+  path: string;
+  /** Empty when the operation has no summary. */
+  summary: string;
+}
+
+/** Reads an endpoint line, `METHOD /path?query1&query2 Summary`, as the
+ * server writes it. Null for a line in another shape. */
+export function readEndpointLine(line: string): ParsedEndpointLine | null {
+  const { method, path, name } = parseEndpointLine(line);
+  if (method === null || !path.startsWith("/")) return null;
+  return {
+    method,
+    path: path.split("?")[0] ?? path,
+    summary: name.trim(),
+  };
+}
+
+/** The method tag and the path, on one line. */
+export function EndpointMethodPath({
+  method,
+  path,
+}: {
+  method: string;
+  path: string;
+}) {
+  return (
+    <Section flexDirection="row" justifyContent="start" gap={2} height="auto">
+      {/* A fixed width, so that the paths of a list align. */}
+      <Section width={3.5} shrink={false} alignItems="start" height="auto">
+        <Badge title={method} />
+      </Section>
+      <Text font="secondary-mono" color="text-03" maxLines={1} overflowTooltip>
+        {path}
+      </Text>
+    </Section>
+  );
+}
+
+/** The spec operations that an import could not turn into endpoints: one
+ * folded section, so a large spec does not fill the page with warnings. */
+export function SkippedOperations({ lines }: { lines: string[] }) {
+  const t = useTranslations("admin.integrations.add");
+  if (lines.length === 0) return null;
+  return (
+    <Collapsible
+      title={t("detected.skippedTitle")}
+      defaultOpen={false}
+      rightChildren={
+        <Text font="secondary-body" color="status-warning-05">
+          {t("detected.skipped", { count: lines.length })}
+        </Text>
+      }
+    >
+      <Section gap={0.5} alignItems="stretch" height="auto">
+        {lines.map((line) => {
+          // An import line reads "METHOD /path: reason".
+          const split = line.indexOf(": ");
+          const operation = split < 0 ? line : line.slice(0, split);
+          const reason = split < 0 ? "" : line.slice(split + 2);
+          const parsed = readEndpointLine(operation);
+          return (
+            <Section key={line} gap={0.5} alignItems="stretch" height="auto">
+              {parsed ? (
+                <EndpointMethodPath method={parsed.method} path={parsed.path} />
+              ) : (
+                <Text
+                  as="p"
+                  font="secondary-mono"
+                  color="text-03"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {operation}
+                </Text>
+              )}
+              {reason && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {reason}
+                </Text>
+              )}
+            </Section>
+          );
+        })}
+      </Section>
+    </Collapsible>
+  );
 }
 
 export function parseEndpointLines(value: string): EndpointRow[] {

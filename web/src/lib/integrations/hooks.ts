@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import { updateIntegration } from "@/lib/integrations/svc";
+import {
+  testIntegrationConnection,
+  updateIntegration,
+} from "@/lib/integrations/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import { withChatAccess } from "@/lib/integrations/chat";
@@ -137,6 +140,46 @@ export function useAdminIntegrationActions(id: number) {
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
+}
+
+/** Runs a connection test and shows its result in a toast. `running` holds
+ * the id of the tested action, `"all"` for the whole integration, or null.
+ * A test of an MCP server loads its tools, so the detail and the actions
+ * load again. */
+export function useConnectionTest(integrationId: number) {
+  const t = useTranslations("admin.integrations.detail");
+  const { mutate } = useSWRConfig();
+  const refreshIntegration = useRefreshIntegration(integrationId);
+  const [running, setRunning] = useState<number | "all" | null>(null);
+
+  async function run(actionId?: number): Promise<void> {
+    setRunning(actionId ?? "all");
+    try {
+      const result = await testIntegrationConnection(integrationId, actionId);
+      const message =
+        actionId !== undefined && result.outcome === "passed"
+          ? t("testActionPassed")
+          : t("testResult", {
+              outcome: result.outcome,
+              count: result.action_count,
+              status: result.status_code ?? "none",
+            });
+      if (result.outcome === "passed") toast.success(message);
+      else toast.error(message, { description: result.detail ?? undefined });
+    } catch (testError) {
+      toast.error(
+        testError instanceof Error ? testError.message : t("loadFailed")
+      );
+    } finally {
+      setRunning(null);
+    }
+    await Promise.all([
+      refreshIntegration(),
+      mutate(SWR_KEYS.adminIntegrationActions(integrationId)),
+    ]);
+  }
+
+  return { running, run };
 }
 
 export function useMemberIntegrations() {

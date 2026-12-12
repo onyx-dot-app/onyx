@@ -1,12 +1,17 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { Badge } from "@opal/components";
+import { Badge, Button } from "@opal/components";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
-import { useAdminIntegration } from "@/lib/integrations/hooks";
 import {
+  useAdminIntegration,
+  useConnectionTest,
+} from "@/lib/integrations/hooks";
+import {
+  CONNECTION_TEST_PARAM,
   integrationDetailHref,
   parseIntegrationTab,
   type IntegrationDetailTab,
@@ -38,6 +43,23 @@ export default function IntegrationDetailPage({
   const labels = useIntegrationLabels();
   const stateCopy = useIntegrationStateCopy();
   const { data, error, isLoading } = useAdminIntegration(integrationId);
+  const tab = parseIntegrationTab(searchParams.get("tab"));
+  const connectionTest = useConnectionTest(integrationId);
+
+  // Add opens the page with the test param: the page runs the test once and
+  // drops the param, so a reload does not call the service again.
+  const testRequested = searchParams.get(CONNECTION_TEST_PARAM) !== null;
+  // React runs mount effects twice in development; the ref keeps one test.
+  const testStarted = useRef(false);
+  useEffect(() => {
+    if (!testRequested || testStarted.current) return;
+    testStarted.current = true;
+    navigation.go(integrationDetailHref(integrationId, tab), {
+      replace: true,
+      scroll: false,
+    });
+    void connectionTest.run();
+  }, [testRequested]);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -59,10 +81,7 @@ export default function IntegrationDetailPage({
           label: t("tabs.configuration"),
           keepMounted: true,
           content: (
-            <IntegrationConfigurationTab
-              key={`${data.id}:${data.auth_mode}:${data.auth_method ?? ""}`}
-              integration={data}
-            />
+            <IntegrationConfigurationTab key={data.id} integration={data} />
           ),
         },
         {
@@ -93,7 +112,7 @@ export default function IntegrationDetailPage({
           : false
       }
       tabs={tabs}
-      tab={parseIntegrationTab(searchParams.get("tab"))}
+      tab={tab}
       onTabChange={selectTab}
       actions={
         data && (
@@ -112,6 +131,15 @@ export default function IntegrationDetailPage({
                   undefined
                 }
               />
+            )}
+            {data.can_manage && (
+              <Button
+                prominence="secondary"
+                disabled={connectionTest.running !== null}
+                onClick={() => void connectionTest.run()}
+              >
+                {t("testRun")}
+              </Button>
             )}
             <IntegrationAdminMenu
               placement="header"

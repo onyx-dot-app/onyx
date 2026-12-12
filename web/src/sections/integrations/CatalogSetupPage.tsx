@@ -7,24 +7,36 @@ import {
   Button,
   Card,
   Collapsible,
-  InputSingleSelect,
+  InputChoice,
   Text,
 } from "@opal/components";
-import { InputVertical, toast } from "@opal/layouts";
+import { InputVertical, Section, toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { browseIntegrationCatalogHref } from "@/lib/customize/paths";
+import { connectWithOAuth } from "@/lib/integrations/connect";
 import {
   useIntegrationCatalog,
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
-import { createIntegration } from "@/lib/integrations/svc";
+import {
+  createIntegration,
+  startOrganizationOAuth,
+} from "@/lib/integrations/svc";
 import type {
   CatalogIntegrationView,
+  IntegrationAuthMethod,
   IntegrationAvailability,
 } from "@/lib/integrations/types";
+import {
+  isSilentOAuthOutcome,
+  opensOAuthInSystemBrowser,
+} from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import { integrationDetailHref } from "@/lib/integrations/utils";
+import {
+  integrationDetailHref,
+  withConnectionTest,
+} from "@/lib/integrations/utils";
 import CustomizePanel, {
   CreatePage,
 } from "@/sections/customize/CustomizePanel";
@@ -33,13 +45,19 @@ import CatalogClientFields, {
   ownClientRequired,
   productAllowed,
 } from "@/sections/integrations/CatalogClientFields";
-import {
-  AVAILABILITIES,
-  useIntegrationPolicyOptions,
-} from "@/sections/integrations/IntegrationAccessSetting";
+import { catalogLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
 import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
-import { DEFAULT_SIGN_IN, signInPayload } from "@/sections/integrations/signIn";
+import IntegrationSignInCard from "@/sections/integrations/IntegrationSignInFields";
+import {
+  DEFAULT_SIGN_IN,
+  signInPayload,
+  type SignInDraft,
+} from "@/sections/integrations/signIn";
+
+/** A catalog app signs in with OAuth, by each user or one account. */
+const CATALOG_SIGN_IN_METHODS: readonly IntegrationAuthMethod[] = ["oauth2"];
 
 interface CatalogSetupPageProps {
   catalogKey: string;
@@ -70,24 +88,35 @@ interface CatalogSetupFormProps {
   entry: CatalogIntegrationView;
 }
 
-/** The name, the vendor console steps, the OAuth client and the access
- * of one entry. On a deployment with Onyx's own client, the client is under
- * Advanced; without it, an entry that needs a client asks for one. */
+/** The second screen of the add flow for one entry: the name, the sign-in
+ * with its OAuth client and who can use it. */
 function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
+  const organizationCopy = useTranslations(
+    "admin.integrations.detail.configuration.organization"
+  );
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const accessOptions = useIntegrationPolicyOptions();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [name, setName] = useState(entry.name);
+  const [signIn, setSignIn] = useState<SignInDraft>({
+    ...DEFAULT_SIGN_IN,
+    authMode: "individual",
+    authMethod: "oauth2",
+    providerMode: "discovery",
+  });
   const [ownClient, setOwnClient] = useState(() => ownClientRequired(entry));
   const [client, setClient] = useState<Record<string, string>>({});
-  const [access, setAccess] = useState<IntegrationAvailability>("available");
+  const [access, setAccess] =
+    useState<Extract<IntegrationAvailability, "off" | "available">>(
+      "available"
+    );
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const clientId = client.client_id?.trim() ?? "";
   const missingClient = ownClient && !clientId;
@@ -100,13 +129,18 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
 
   async function submit() {
     setShowErrors(true);
+    setError(null);
     if (!name.trim() || missingClient || noProduct) return;
+    // The vendor's consent opens in a tab from the click, before the awaits.
+    const consent = signIn.authMode === "shared";
+    const popup =
+      consent && !opensOAuthInSystemBrowser()
+        ? window.open("about:blank", "_blank")
+        : null;
     setBusy(true);
     try {
-      const signIn = signInPayload({
-        ...DEFAULT_SIGN_IN,
-        authMode: "individual",
-        authMethod: "oauth2",
+      const payload = signInPayload({
+        ...signIn,
         providerMode: onyxClient ? "onyx" : "discovery",
         clientId,
         clientSecret: client.client_secret ?? "",
@@ -116,9 +150,9 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
         state: isGlobalHolder ? access : undefined,
         name: name.trim(),
         description: entry.description,
-        ...signIn,
+        ...payload,
         // No client: the sign-in registers one.
-        oauth_client: ownClient || onyxClient ? signIn.oauth_client : null,
+        oauth_client: ownClient || onyxClient ? payload.oauth_client : null,
         config: {
           shape: "mcp_server",
           catalog_key: entry.key,
@@ -130,15 +164,33 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
         },
       });
       toast.success(t("created", { name: created.name }));
-      navigation.go(
+      await refreshIntegrationLists();
+      const detail = withConnectionTest(
         integrationDetailHref(
           created.id,
           created.setup_reason !== null ? "configuration" : "actions"
         )
       );
-      await refreshIntegrationLists();
+      if (consent) {
+        try {
+          if (
+            (await connectWithOAuth(
+              (path) => startOrganizationOAuth(created.id, path),
+              detail,
+              undefined,
+              popup
+            )) === "redirected"
+          )
+            return;
+        } catch (error) {
+          if (!isSilentOAuthOutcome(error))
+            toast.error(organizationCopy("failed"));
+        }
+      }
+      navigation.go(detail, { replace: true });
     } catch (error) {
-      toast.error(
+      popup?.close();
+      setError(
         error instanceof Error && error.message
           ? error.message
           : t("createFailed", { name: name.trim() || entry.name })
@@ -147,60 +199,61 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
     }
   }
 
-  const clientFields = (
-    <CatalogClientFields
-      entry={entry}
-      ownClient={ownClient}
-      onOwnClientChange={setOwnClient}
-      values={client}
-      onChange={setClient}
-      disabled={busy}
-      missingClientId={showErrors && missingClient}
-    />
-  );
-
   const body = (
-    <>
+    <Section gap={4} alignItems="stretch" height="auto">
       <Card padding={4}>
         <IntegrationNameField
+          icon={catalogLogo(entry)}
           value={name}
-          onChange={setName}
+          onChange={(value) => {
+            setName(value);
+            setError(null);
+          }}
           showErrors={showErrors}
           disabled={busy}
         />
       </Card>
-      {ownClientRequired(entry) && <Card padding={4}>{clientFields}</Card>}
+      <IntegrationSignInCard
+        draft={signIn}
+        onChange={setSignIn}
+        methods={CATALOG_SIGN_IN_METHODS}
+        shape="mcp_server"
+        showErrors={showErrors}
+        disabled={busy}
+        requiresSignIn
+        oauthClient={
+          entry.needs_oauth_client ? (
+            <CatalogClientFields
+              entry={entry}
+              ownClient={ownClient}
+              onOwnClientChange={setOwnClient}
+              values={client}
+              onChange={(values) => {
+                setClient(values);
+                setError(null);
+              }}
+              disabled={busy}
+              missingClientId={showErrors && missingClient}
+            />
+          ) : null
+        }
+      />
       {showErrors && noProduct && (
         <Text as="p" font="secondary-body" color="status-error-05">
           {stateCopy.productReason("needs_own_client") ?? ""}
         </Text>
       )}
       {isGlobalHolder && (
-        <Card padding={4}>
-          <InputVertical
-            title={t("access.title")}
-            description={t("access.description")}
-          >
-            <InputSingleSelect
-              placeholder={t("access.title")}
-              value={access}
-              defaultOption="available"
-              disabled={busy}
-              options={accessOptions}
-              onValueChange={(value) => {
-                const next = AVAILABILITIES.find((state) => state === value);
-                if (next) setAccess(next);
-              }}
-            />
-          </InputVertical>
-        </Card>
+        <AudienceCard value={access} onChange={setAccess} disabled={busy} />
       )}
-      {!ownClientRequired(entry) && (
-        <Collapsible title={t("advanced")} defaultOpen={false}>
-          {clientFields}
-        </Collapsible>
+      {error && (
+        <Section role="alert" height="auto" alignItems="start">
+          <Text as="p" font="secondary-body" color="status-error-05">
+            {error}
+          </Text>
+        </Section>
       )}
-    </>
+    </Section>
   );
 
   return (
@@ -224,9 +277,9 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
                 <Button
                   prominence="secondary"
                   disabled={busy}
-                  onClick={() => navigation.go(ADMIN_ROUTES.INTEGRATIONS.path)}
+                  onClick={() => navigation.go(browseIntegrationCatalogHref())}
                 >
-                  {addCopy("back")}
+                  {addCopy("cancel")}
                 </Button>
               }
               submit={

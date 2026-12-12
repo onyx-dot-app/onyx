@@ -27,13 +27,14 @@ export class CatalogSetupPage {
       .fill(clientSecret);
   }
 
-  async chooseAccess(access: "Off" | "Available" | "Required"): Promise<void> {
-    await this.form
-      .getByRole("combobox", { name: "Access", exact: true })
-      .click();
-    await this.page
-      .getByRole("option", { name: new RegExp(`^${access}`) })
-      .click();
+  /** Who can use the new integration. "Only me" saves it Off, given to
+   * the admin. */
+  async chooseAccess(
+    access: "Only me" | "Everyone in the organization"
+  ): Promise<void> {
+    const choice = this.form.getByRole("button", { name: access, exact: true });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
   }
 
   /** Sets up an integration from the entry and returns its id. */

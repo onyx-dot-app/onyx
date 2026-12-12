@@ -7,15 +7,19 @@ import { customizeTabHref } from "@/lib/customize/paths";
 import AddIntegrationForm, {
   parseAddIntegrationStart,
 } from "@/sections/integrations/AddIntegrationForm";
+import CatalogBrowsePage from "@/sections/integrations/CatalogBrowsePage";
 import CatalogSetupPage from "@/sections/integrations/CatalogSetupPage";
 
-/** The `/new` subpage: the setup of a catalog entry (`?catalog=`), or
- * the add form, filled from a link, a custom API or an MCP server. */
+/** The `/new` subpage: the apps of the catalog (`?browse=1`), the setup of
+ * a catalog entry (`?catalog=`), or the add form, filled from a link, a
+ * custom API or an MCP server. */
 export default function AddIntegrationPage() {
   const navigation = useNavigation();
   const from = usePanel();
   const searchParams = useSearchParams();
   const catalogKey = searchParams.get("catalog");
+  if (searchParams.get("browse") !== null && from === "admin")
+    return <CatalogBrowsePage />;
   if (catalogKey !== null && from === "admin")
     return <CatalogSetupPage key={catalogKey} catalogKey={catalogKey} />;
   return (

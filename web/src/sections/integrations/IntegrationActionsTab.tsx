@@ -14,7 +14,10 @@ import PolicyEditor, {
   type PolicyEditorItem,
 } from "@/sections/actions/PolicyEditor";
 import PolicyToggle from "@/sections/actions/PolicyToggle";
-import { useAdminIntegrationActions } from "@/lib/integrations/hooks";
+import {
+  useAdminIntegrationActions,
+  useConnectionTest,
+} from "@/lib/integrations/hooks";
 import {
   refreshIntegrationActions,
   updateIntegrationActions,
@@ -103,6 +106,8 @@ export default function IntegrationActionsTab({
   });
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const connectionTest = useConnectionTest(integration.id);
+  const detailCopy = useTranslations("admin.integrations.detail");
   // An edit that newer saved values already match is dropped, so a later
   // change of that row is not covered by it.
   useEffect(() => {
@@ -351,6 +356,7 @@ export default function IntegrationActionsTab({
               )}
               <PolicyToggle
                 label={t("default.title")}
+                showLabels
                 disabled={busy || readOnly}
                 value={current.defaultPolicy}
                 onChange={(value) =>
@@ -418,6 +424,22 @@ export default function IntegrationActionsTab({
                   items={items(group.actions)}
                   policies={policies(group.actions)}
                   onChange={(next) => changeGroup(group.actions, next)}
+                  showLabels
+                  itemAction={(item) => {
+                    const action = group.actions.find(
+                      (candidate) => String(candidate.id) === item.id
+                    );
+                    return action?.can_test && !readOnly ? (
+                      <Button
+                        size="sm"
+                        prominence="tertiary"
+                        disabled={connectionTest.running !== null}
+                        onClick={() => void connectionTest.run(action.id)}
+                      >
+                        {detailCopy("testRun")}
+                      </Button>
+                    ) : null;
+                  }}
                 />
               </Card>
             )
