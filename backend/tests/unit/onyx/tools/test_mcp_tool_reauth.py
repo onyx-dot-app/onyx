@@ -374,3 +374,38 @@ def test_only_an_oauth_sign_in_reads_a_tool_error_as_a_missing_scope(
     assert isinstance(response.details, CustomToolCallSummary)
     assert response.details.call_result is not None
     assert response.details.call_result["isError"] is True
+
+
+@pytest.mark.parametrize("scope_challenge", [True, False])
+def test_a_403_for_a_missing_scope_with_no_oauth_provider_offers_a_reconnect(
+    scope_challenge: bool,
+) -> None:
+    """A call with no OAuth provider, as over SSE, gets the server's 403 as
+    an HTTP error. Its insufficient_scope challenge still asks the user to
+    reconnect; a 403 with no such challenge does not."""
+    url = "https://mcp.example/mcp"
+    error = httpx2.HTTPStatusError(
+        "forbidden",
+        request=httpx2.Request("POST", url),
+        response=httpx2.Response(
+            403,
+            headers=(
+                {"WWW-Authenticate": 'Bearer error="insufficient_scope", scope="a b"'}
+                if scope_challenge
+                else {}
+            ),
+        ),
+    )
+    with (
+        patch(f"{MODULE}.call_mcp_tool", side_effect=error),
+        patch(f"{MODULE}.mark_credential_rejected"),
+        patch(f"{MODULE}.scope_step_up", return_value=True) as step_up,
+        patch(f"{MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        response = _run(_tool(_credentials(IntegrationAuthMethod.OAUTH2)))
+
+    assert step_up.called is scope_challenge
+    assert ("needs more access" in response.text) is scope_challenge
+    assert isinstance(response.details, CustomToolCallSummary)
+    assert response.details.error is not None
+    assert response.details.error.status_code == 403

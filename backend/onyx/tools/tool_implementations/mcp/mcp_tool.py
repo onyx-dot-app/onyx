@@ -40,6 +40,7 @@ from onyx.llm.models import ToolCall, ToolDefinition, ToolResult
 from onyx.server.features.mcp.client import (
     call_mcp_tool,
     has_auth_rejection_response,
+    has_insufficient_scope_response,
     has_unauthorized_response,
     http_status,
     is_unreachable_error,
@@ -655,10 +656,20 @@ class MCPTool(Tool):
             # Only a sign-in that is now marked rejected can be fixed by the
             # user's reconnect, so only that failure waits for one.
             rejected = False
-            if credentials is not None and isinstance(e, MCPInsufficientScope):
+            # With no OAuth provider, as over SSE, the 403 arrives as an
+            # HTTP error, not as MCPInsufficientScope.
+            if credentials is not None and (
+                isinstance(e, MCPInsufficientScope)
+                or has_insufficient_scope_response(e)
+            ):
                 outcome = MCPToolCallStatus.AUTH_ERROR
                 return self._scope_refused(
-                    credentials, e.token_fingerprint, invocation, context
+                    credentials,
+                    e.token_fingerprint
+                    if isinstance(e, MCPInsufficientScope)
+                    else None,
+                    invocation,
+                    context,
                 )
             if credentials is not None and (
                 has_unauthorized_response(e) or rejected_token_fingerprint is not None
