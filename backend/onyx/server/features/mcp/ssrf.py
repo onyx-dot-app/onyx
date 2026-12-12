@@ -91,8 +91,12 @@ class ResponseBudget:
     def attach(self, client: httpx2.AsyncClient) -> httpx2.AsyncClient:
         """The limit counts bytes on the wire, and a small compressed body
         can decode to a very large one. So the client asks for no
-        compression and refuses a compressed body."""
-        client.headers["Accept-Encoding"] = "identity"
+        compression and refuses a compressed body. A request built outside
+        the client, such as an OAuth metadata request of the MCP SDK, does not
+        take the client headers, so a hook sets the header on each request."""
+
+        async def identity(request: httpx2.Request) -> None:
+            request.headers["Accept-Encoding"] = "identity"
 
         async def bound(response: httpx2.Response) -> None:
             encoding = response.headers.get("Content-Encoding", "identity")
@@ -101,6 +105,7 @@ class ResponseBudget:
             if isinstance(response.stream, httpx2.AsyncByteStream):
                 response.stream = _BoundedStream(response.stream, self)
 
+        client.event_hooks["request"].append(identity)
         client.event_hooks["response"].append(bound)
         return client
 

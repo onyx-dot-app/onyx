@@ -54,8 +54,14 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigView,
     OpenApiEndpointsRequest,
 )
+from onyx.server.utils import bounded_body_route
 
-router = APIRouter(prefix="/integrations")
+# A spec, its endpoint lines and their JSON escapes fit. The service checks
+# the 5 MB limit of each one after the parse.
+_MAX_REQUEST_BYTES = 20 * 1024 * 1024
+router = APIRouter(
+    prefix="/integrations", route_class=bounded_body_route(_MAX_REQUEST_BYTES)
+)
 action_policies_router = APIRouter(prefix="/action-policies")
 mobile_plugins_router = APIRouter(prefix="/plugins")
 

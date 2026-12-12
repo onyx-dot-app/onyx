@@ -527,3 +527,28 @@ def test_a_bounded_client_refuses_a_compressed_body() -> None:
     with pytest.raises(ResponseTooLarge):
         asyncio.run(fetch())
     assert seen == ["identity"]
+
+
+def test_a_bounded_client_asks_for_no_compression_on_each_request() -> None:
+    """The MCP SDK sends OAuth metadata requests that it builds itself, and
+    those do not take the client headers."""
+    seen: list[str | None] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.headers.get("accept-encoding"))
+        return httpx2.Response(200, content=b"{}")
+
+    async def fetch() -> None:
+        client = ResponseBudget(1024 * 1024).attach(
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
+        )
+        async with client:
+            await client.send(httpx2.Request("GET", "https://mcp.example/a"))
+            await client.send(
+                httpx2.Request(
+                    "GET", "https://mcp.example/b", headers={"Accept-Encoding": "gzip"}
+                )
+            )
+
+    asyncio.run(fetch())
+    assert seen == ["identity", "identity"]

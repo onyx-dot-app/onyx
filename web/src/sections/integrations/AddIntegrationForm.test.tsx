@@ -1383,7 +1383,7 @@ describe("Custom API", () => {
     const keys = Array.from({ length: 31 }, (_, i) => `GET /items/${i}`);
     let finish: (value: Response) => void = () => {};
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://cloud.example.com/api",

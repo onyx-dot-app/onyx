@@ -56,6 +56,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CachedNodeSigningKeyLookup,
 )
 from onyx.server.features.sandbox.usage_metering import meter_node_report
+from onyx.server.utils import read_bounded_body
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -153,20 +154,6 @@ _node_report_signing_keys = CachedNodeSigningKeyLookup(get_shared_cache_backend)
 _node_report_agents = MtlsHostAgentClientFactory()
 
 
-async def _read_body(request: Request, max_bytes: int) -> bytes:
-    declared = request.headers.get("Content-Length", "")
-    if declared.isdigit() and int(declared) > max_bytes:
-        raise OnyxError(OnyxErrorCode.PAYLOAD_TOO_LARGE, "request body is too large")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > max_bytes:
-            raise OnyxError(
-                OnyxErrorCode.PAYLOAD_TOO_LARGE, "request body is too large"
-            )
-        body.extend(chunk)
-    return bytes(body)
-
-
 def _verify_and_reconcile(token: str, body: bytes) -> NodeStateReportResult:
     shared_cache = get_shared_cache_backend()
     try:
@@ -218,7 +205,7 @@ async def report_sandbox_node_state(request: Request) -> NodeStateReportResult:
     if not auth_header.startswith(BEARER_PREFIX):
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED)
     token = auth_header[len(BEARER_PREFIX) :].strip()
-    body = await _read_body(request, NODE_REPORT_MAX_BODY_BYTES)
+    body = await read_bounded_body(request, NODE_REPORT_MAX_BODY_BYTES)
     return await run_in_threadpool(_verify_and_reconcile, token, body)
 
 
@@ -281,5 +268,5 @@ async def deregister_sandbox_node(request: Request) -> SandboxNodeDeregistration
     if not auth_header.startswith(BEARER_PREFIX):
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED)
     token = auth_header[len(BEARER_PREFIX) :].strip()
-    body = await _read_body(request, _DEREGISTER_MAX_BODY_BYTES)
+    body = await read_bounded_body(request, _DEREGISTER_MAX_BODY_BYTES)
     return await run_in_threadpool(_verify_and_deregister, token, body)

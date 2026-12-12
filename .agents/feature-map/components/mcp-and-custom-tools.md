@@ -145,7 +145,8 @@ OpenAPI kind     -> one RestTool per offered operation (custom__<integration id>
 `POST /mcp/probe` (gated by `create:integrations`) and `POST /admin/mcp/oauth/discover`
 (`server/features/mcp/api.py`). The probe and OAuth discovery read at most
 5 MB of response bodies, tool discovery reads at most 16 MB, and all of
-them refuse a compressed body (`server/features/mcp/ssrf.py:ResponseBudget`). Sign-in uses the one flow in
+them ask for no compression on each request and refuse a compressed body
+(`server/features/mcp/ssrf.py:ResponseBudget`). Sign-in uses the one flow in
 `integrations/oauth.py`. Only an action manager connects the organization
 account (`integrations/oauth.py:_check_may_connect`); the creator of a private
 integration cannot.
@@ -617,7 +618,8 @@ create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
 `/action-policies/integration/{id}` GET/PUT for the user's own Allow, Auto, Ask
-or Blocked). The
+or Blocked). The `/integrations` routes refuse a request body over 20 MB
+before FastAPI parses it (`server/utils.py:bounded_body_route`). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
