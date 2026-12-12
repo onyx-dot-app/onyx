@@ -894,7 +894,7 @@ def test_an_unavailable_mcp_action_keeps_its_settings_and_asks_by_default(
     old Allow default."""
     url = f"https://{_host()}/mcp"
     mcp = _mcp(db_session, created, url)
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     set_policy(db_session, mcp.id, "update", IntegrationActionPolicyValue.BLOCKED)
     set_policy(db_session, mcp.id, None, IntegrationActionPolicyValue.ALLOW)
     db_session.execute(
