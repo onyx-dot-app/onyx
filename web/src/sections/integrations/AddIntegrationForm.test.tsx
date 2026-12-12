@@ -677,9 +677,53 @@ describe("Custom API", () => {
       "https://pets.example.com/openapi.json"
     );
 
-    // Each skipped operation shows apart from the endpoints, as a warning.
+    // The skipped operations fold into one section that shows their count.
     expect(await screen.findByText("1 skipped")).toBeInTheDocument();
-    expect(screen.getByText(skipped)).toBeVisible();
+    expect(screen.queryByText(/octet-stream/)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", {
+        name: `Expand ${add.detected.skippedTitle}`,
+      })
+    );
+    expect(await screen.findByText("/pets/{petId}/photo")).toBeVisible();
+    expect(
+      screen.getByText(
+        "the body is application/octet-stream, and only application/json is supported"
+      )
+    ).toBeVisible();
+  });
+
+  test("shows each endpoint as its summary over the method and path", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "https://pets.example.com",
+        endpoints: ["GET /pets?limit&page List pets", "DELETE /pets/{petId} "],
+        skipped: [],
+      },
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Pets",
+      add.api.url.title,
+      "https://pets.example.com/openapi.json"
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Expand REST API, 2 endpoints",
+      })
+    );
+
+    expect(await screen.findByText("List pets")).toBeVisible();
+    expect(screen.getByText("/pets")).toBeVisible();
+    expect(screen.queryByText(/limit/)).not.toBeInTheDocument();
+    // With no summary, the path is the title too.
+    expect(screen.getAllByText("/pets/{petId}")).toHaveLength(2);
+    expect(
+      screen.queryByText(add.detected.skippedTitle)
+    ).not.toBeInTheDocument();
   });
 
   test("a spec with no actions stops at the connect step", async () => {
@@ -714,7 +758,12 @@ describe("Custom API", () => {
         name: `Expand ${add.detected.skippedTitle}`,
       })
     );
-    expect(await screen.findByText(skipped)).toBeInTheDocument();
+    expect(await screen.findByText("/pets/{petId}/photo")).toBeVisible();
+    expect(
+      screen.getByText(
+        "the body is application/octet-stream, and only application/json is supported"
+      )
+    ).toBeVisible();
   });
 
   test.each([

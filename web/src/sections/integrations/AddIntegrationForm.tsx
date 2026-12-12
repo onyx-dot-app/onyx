@@ -79,6 +79,7 @@ import CatalogSuggestion from "@/sections/integrations/CatalogSuggestion";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
 import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
 import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
+import EndpointLine from "@/sections/integrations/EndpointLine";
 import {
   EndpointLinesField,
   SkippedOperations,
@@ -750,36 +751,17 @@ export default function AddIntegrationForm({
               title={t("detected.openapi", {
                 count: found.view.endpoints.length,
               })}
-              rightChildren={
-                found.view.skipped.length > 0 && (
-                  <Text font="secondary-body" color="status-warning-05">
-                    {t("detected.skipped", {
-                      count: found.view.skipped.length,
-                    })}
-                  </Text>
-                )
-              }
             >
-              <Section gap={1} alignItems="stretch" height="auto">
+              <Section gap={2} alignItems="stretch" height="auto">
                 {found.view.endpoints.map((line) => (
-                  <Text
-                    key={line}
-                    as="p"
-                    font="secondary-mono"
-                    color="text-03"
-                    maxLines={1}
-                    overflowTooltip
-                  >
-                    {line}
-                  </Text>
+                  <EndpointLine key={line} line={line} />
                 ))}
               </Section>
             </Collapsible>
           )}
-          {found.shape === "openapi" &&
-            found.view.skipped.map((line) => (
-              <MessageCard key={line} variant="warning" title={line} />
-            ))}
+          {found.shape === "openapi" && (
+            <SkippedOperations lines={found.view.skipped} />
+          )}
           {found.shape === "rest" && (
             <EndpointLinesField
               value={endpoints}

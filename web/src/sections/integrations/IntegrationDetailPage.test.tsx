@@ -1385,7 +1385,8 @@ test("lists the operations that a reimported spec skipped", async () => {
       name: `Expand ${copy.add.detected.skippedTitle}`,
     })
   );
-  expect(await view.findByText(skipped)).toBeInTheDocument();
+  expect(await view.findByText("/reports")).toBeVisible();
+  expect(view.getByText("the request body is not JSON")).toBeVisible();
 });
 
 const GRAPHQL_CONFIG: GraphQLConfig = {

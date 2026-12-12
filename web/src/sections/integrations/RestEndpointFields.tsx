@@ -23,6 +23,10 @@ import {
   specTextTooLarge,
   specBaseUrl,
 } from "@/sections/integrations/detectApi";
+import {
+  EndpointMethodPath,
+  parseEndpointLine,
+} from "@/sections/integrations/EndpointLine";
 
 /** The REST endpoint form: a base URL and one endpoint per line. */
 export interface RestDraft {
@@ -229,18 +233,51 @@ export default function RestEndpointFields({
   );
 }
 
-/** The spec operations that an import could not turn into endpoints. */
+/** The spec operations that an import could not turn into endpoints: one
+ * folded section, so a large spec does not fill the page with warnings. */
 export function SkippedOperations({ lines }: { lines: string[] }) {
   const t = useTranslations("admin.integrations.add");
   if (lines.length === 0) return null;
   return (
-    <Collapsible title={t("detected.skippedTitle")} defaultOpen={false}>
-      <Section gap={1} alignItems="stretch" height="auto">
-        {lines.map((line) => (
-          <Text key={line} as="p" font="secondary-body" color="text-03">
-            {line}
-          </Text>
-        ))}
+    <Collapsible
+      title={t("detected.skippedTitle")}
+      defaultOpen={false}
+      rightChildren={
+        <Text font="secondary-body" color="status-warning-05">
+          {t("detected.skipped", { count: lines.length })}
+        </Text>
+      }
+    >
+      <Section gap={0.5} alignItems="stretch" height="auto">
+        {lines.map((line) => {
+          // An import line reads "METHOD /path: reason".
+          const split = line.indexOf(": ");
+          const operation = split < 0 ? line : line.slice(0, split);
+          const reason = split < 0 ? "" : line.slice(split + 2);
+          const parsed = parseEndpointLine(operation);
+          return (
+            <Section key={line} gap={0.5} alignItems="stretch" height="auto">
+              {parsed ? (
+                <EndpointMethodPath method={parsed.method} path={parsed.path} />
+              ) : (
+                <Text
+                  as="p"
+                  font="secondary-mono"
+                  color="text-03"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {operation}
+                </Text>
+              )}
+              {reason && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {reason}
+                </Text>
+              )}
+            </Section>
+          );
+        })}
       </Section>
     </Collapsible>
   );
