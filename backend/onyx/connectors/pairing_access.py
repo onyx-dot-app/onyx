@@ -1,6 +1,8 @@
 """The access-type rules a pairing must meet, for any flow that sets a pair's
 access type or data-access groups."""
 
+from collections.abc import Collection
+
 from sqlalchemy.orm import Session
 
 from onyx.auth.scoped_permissions import get_data_access_visible_user_group_ids
@@ -24,6 +26,7 @@ def validate_pairing_access(
     access_type: AccessType,
     data_access_group_ids: list[int] | None,
     current_access_type: AccessType | None = None,
+    current_data_access_group_ids: Collection[int] | None = None,
 ) -> None:
     """Raises ``OnyxError`` if ``user`` cannot pair a ``source`` connector with
     this access type and these data-access groups. These rules do not include
@@ -80,8 +83,11 @@ def validate_pairing_access(
                 "connectors.",
             )
         visible_group_ids = get_data_access_visible_user_group_ids(user, db_session)
+        added_group_ids = set(data_access_group_ids) - set(
+            current_data_access_group_ids or ()
+        )
         if visible_group_ids is not None and not visible_group_ids.issuperset(
-            data_access_group_ids
+            added_group_ids
         ):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
