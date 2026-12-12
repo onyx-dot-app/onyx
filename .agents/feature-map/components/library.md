@@ -174,8 +174,5 @@
 - `backend/tests/integration/tests/library/`: owner-only routes, chat delete,
   the version rule, permanent delete of a file and a folder subtree, user
   delete, the subtree paths after a folder move, and paged listings.
-- `backend/tests/integration/tests/migrations/test_library_migration.py`: the
-  backfill, files of deleted chats placed as normal files, the clashes that adopt
-  places, and the downgrade.
 - `backend/tests/external_dependency_unit/opensearch/test_chat_artifact_search.py`:
   chat deletes keep documents; Searchable off and a delete remove them.
