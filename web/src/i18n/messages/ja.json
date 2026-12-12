@@ -10058,6 +10058,7 @@
             "placeholder": "GET /tickets?status&limit チケットを一覧表示",
             "required": "エンドポイントを 1 つ以上追加してください。",
             "lineError": "{line} 行目 ({text}): {message}",
+            "selectRequired": "エンドポイントを 1 つ以上選択してください。",
             "methodLabel": "メソッド",
             "pathLabel": "パス",
             "nameLabel": "アクション名",

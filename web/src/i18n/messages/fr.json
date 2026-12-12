@@ -10058,6 +10058,7 @@
             "placeholder": "GET /tickets?status&limit Lister les tickets",
             "required": "Ajoutez au moins un endpoint.",
             "lineError": "Ligne {line} ({text}) : {message}",
+            "selectRequired": "Sélectionnez au moins un endpoint.",
             "methodLabel": "Méthode",
             "pathLabel": "Chemin",
             "nameLabel": "Nom de l'action",
