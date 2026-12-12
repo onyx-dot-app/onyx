@@ -3718,10 +3718,12 @@ class ChatSession(Base):
     queue_paused_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The chat's last activity: a new user message sets it
+    # (`update_chat_session_updated_at_timestamp`). No onupdate: a rename or
+    # another write to the row does not make the chat more recent.
     time_updated: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
-        onupdate=func.now(),
     )
     time_created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

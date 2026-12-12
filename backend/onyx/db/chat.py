@@ -2632,6 +2632,10 @@ def create_new_chat_message(
     db_session.flush()
 
     parent_message.latest_child_message_id = new_chat_message.id
+    # A user's message is the chat's activity: the sidebar orders chats by it
+    # (`time_updated`). Other writes to the chat, such as a rename, leave it.
+    if message_type == MessageType.USER:
+        update_chat_session_updated_at_timestamp(chat_session_id, db_session)
     if commit:
         db_session.commit()
 
@@ -2946,8 +2950,8 @@ def update_chat_session_updated_at_timestamp(
     chat_session_id: UUID, db_session: Session
 ) -> None:
     """
-    Explicitly update the timestamp on a chat session without modifying other fields.
-    This is useful when adding messages to a chat session to reflect recent activity.
+    Set a chat session's `time_updated` to now: its last activity, by which the
+    sidebar orders chats. A new user message calls it; nothing else moves it.
     """
 
     # Direct SQL update to avoid loading the entire object if it's not already loaded
