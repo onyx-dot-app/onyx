@@ -43,8 +43,8 @@ from onyx.integrations.models import (
     IntegrationActionSpec,
     MatchedIntegrationAction,
     RequestMatch,
-    default_action_policy,
 )
+from onyx.integrations.policy import stored_default_policy
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     CraftMCPTarget,
     IntegrationMatchTarget,
@@ -189,7 +189,7 @@ def _matched_action(
         action_key=action.key,
         display_name=action.display_name,
         description=action.description or "",
-        default_policy=action.default_policy or default_action_policy(action.read_only),
+        default_policy=stored_default_policy(action),
         action_id=action.id,
     )
 

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, delete, func, select, true, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
 from onyx.db.enums import (
     ApiAppType,
@@ -326,6 +326,7 @@ def list_integration_actions(
     return list(
         db_session.scalars(
             select(IntegrationAction)
+            .options(selectinload(IntegrationAction.mcp_server))
             .where(IntegrationAction.integration_id == integration_id)
             .order_by(IntegrationAction.id)
         ).all()
@@ -358,6 +359,7 @@ def list_integration_actions_by_id(
         return actions
     for action in db_session.scalars(
         select(IntegrationAction)
+        .options(selectinload(IntegrationAction.mcp_server))
         .where(IntegrationAction.integration_id.in_(integration_ids))
         .order_by(IntegrationAction.id)
     ):
@@ -436,18 +438,16 @@ _DEFAULT_POLICY_CAUTION: dict[IntegrationActionPolicyValue, int] = {
 }
 
 
-def _default_policy_caution(
-    read_only: bool | None, default_policy: IntegrationActionPolicyValue | None
-) -> int:
-    return _DEFAULT_POLICY_CAUTION[default_policy or default_action_policy(read_only)]
-
-
 def _more_cautious(spec: IntegrationActionSpec, action: IntegrationAction) -> bool:
     """The spec removes the read-only mark of the action or gives it a
-    stricter default policy."""
+    stricter default policy. Both are of the spec's server."""
     return (action.read_only is True and spec.read_only is not True) or (
-        _default_policy_caution(spec.read_only, spec.default_policy)
-        > _default_policy_caution(action.read_only, action.default_policy)
+        _DEFAULT_POLICY_CAUTION[spec.default_policy]
+        > _DEFAULT_POLICY_CAUTION[
+            default_action_policy(
+                action.read_only, spec.confirms_actions, stored=action.default_policy
+            )
+        ]
     )
 
 

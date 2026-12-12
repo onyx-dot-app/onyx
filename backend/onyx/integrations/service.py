@@ -1325,7 +1325,14 @@ def _plan_mcp_servers(
                 else server_name or integration_name,
                 url=config.server_url,
                 # A request with only a URL keeps a product that is off off.
-                enabled=row.enabled if row is not None else True,
+                # Another server has no product to turn on, so it is on.
+                enabled=row.enabled
+                if row is not None
+                and match is not None
+                and (stored := catalog_product_of(row.server_url)) is not None
+                and (stored.entry.key, stored.product.key)
+                == (match.entry.key, match.product.key)
+                else True,
             )
         ]
         serving = match.entry if match is not None else None
