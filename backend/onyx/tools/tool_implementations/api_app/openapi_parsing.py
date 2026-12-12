@@ -145,7 +145,7 @@ class MethodSpec(BaseModel):
 
     def required_argument_names(self) -> list[str]:
         """The arguments that a call cannot leave out: each path parameter,
-        each required query or header parameter, and a required body."""
+        each required query, header or cookie parameter, and a required body."""
         names = [
             param["name"]
             for param in self.spec.get("parameters", [])
@@ -153,7 +153,10 @@ class MethodSpec(BaseModel):
             and "name" in param
             and (
                 param.get("in") == "path"
-                or (param.get("in") in ("query", "header") and param.get("required"))
+                or (
+                    param.get("in") in ("query", "header", "cookie")
+                    and param.get("required")
+                )
             )
         ]
         if self.spec.get("requestBody", {}).get("required"):

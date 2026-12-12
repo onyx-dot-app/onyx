@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { Button, Dropdown } from "@opal/components";
 import { SvgBookOpen, SvgCodeFile, SvgPlus, SvgServer } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
 import {
   addIntegrationHref,
   browseIntegrationCatalogHref,
@@ -31,11 +30,6 @@ export default function AddIntegrationMenu({
   const { caps } = usePlaygroundCaps();
   const mcpAtCap = capReached(caps.mcp_servers);
   const apiAtCap = capReached(caps.custom_apis);
-  const navigation = useNavigation();
-
-  const go = (start: Parameters<typeof addIntegrationHref>[0]) =>
-    navigation.go(addIntegrationHref(start, from));
-
   const items = [
     ...(from === "admin"
       ? [
@@ -44,7 +38,7 @@ export default function AddIntegrationMenu({
             icon: SvgBookOpen,
             title: t("menu.browse"),
             description: t("menu.browseDescription"),
-            onSelect: () => navigation.go(browseIntegrationCatalogHref()),
+            href: browseIntegrationCatalogHref(),
           },
         ]
       : []),
@@ -55,7 +49,7 @@ export default function AddIntegrationMenu({
       description: t("modal.mcp_server.description"),
       disabled: mcpAtCap,
       tooltip: mcpAtCap ? capTooltips.mcpServers : undefined,
-      onSelect: () => go({ kind: "mcp_server" }),
+      href: addIntegrationHref({ kind: "mcp_server" }, from),
     },
     {
       id: "api",
@@ -64,7 +58,7 @@ export default function AddIntegrationMenu({
       description: t("modal.api.description"),
       disabled: apiAtCap,
       tooltip: apiAtCap ? capTooltips.customApis : undefined,
-      onSelect: () => go({ kind: "api" }),
+      href: addIntegrationHref({ kind: "api" }, from),
     },
   ];
   if (inline)
@@ -74,7 +68,7 @@ export default function AddIntegrationMenu({
         icon={item.icon}
         prominence={index === 0 ? "primary" : "secondary"}
         disabled={item.disabled}
-        onClick={item.onSelect}
+        href={item.href}
       >
         {item.title}
       </Button>

@@ -1895,10 +1895,19 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
 
 def action_can_test(action: IntegrationAction | IntegrationActionSpec) -> bool:
     """A read-only action with no required argument is a safe call. A path
-    parameter is required, also when the schema does not say so."""
+    parameter is required, also when the schema does not say so. A root
+    ``anyOf``/``oneOf`` branch that requires an argument counts as required."""
+    schema = flatten_root_schema(dict(action.input_schema or {}))
+    branches = [
+        branch
+        for keyword in ("anyOf", "oneOf")
+        if isinstance(alternatives := schema.get(keyword), list)
+        for branch in alternatives
+    ]
     return (
         action.read_only is True
-        and not flatten_root_schema(dict(action.input_schema or {})).get("required")
+        and not schema.get("required")
+        and not any(isinstance(b, dict) and b.get("required") for b in branches)
         and "{" not in (action.path_template or "")
     )
 

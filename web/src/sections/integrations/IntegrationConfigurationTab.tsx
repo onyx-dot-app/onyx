@@ -178,6 +178,13 @@ export default function IntegrationConfigurationTab({
     if (isEqual(signInPayload(signIn), lastSavedSignIn))
       replaceSignIn(signInDraftFromDetail(integration));
   }
+  const savedAlwaysAllow = integration.users_can_save_always_allow;
+  const [lastSavedAlwaysAllow, setLastSavedAlwaysAllow] =
+    useState(savedAlwaysAllow);
+  if (savedAlwaysAllow !== lastSavedAlwaysAllow) {
+    setLastSavedAlwaysAllow(savedAlwaysAllow);
+    if (alwaysAllow === lastSavedAlwaysAllow) setAlwaysAllow(savedAlwaysAllow);
+  }
 
   /** The config of the Connection card. */
   function nextConfig(): IntegrationConfig | null | undefined {

@@ -170,6 +170,35 @@ describe("MCP server", () => {
     expect(window.location.search).toBe("?catalog=linear");
   });
 
+  test("a server URL with its own query is not the catalog server", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({
+      "/api/admin/integrations": [],
+      "/api/integrations/catalog": [
+        {
+          key: "linear",
+          name: "Linear",
+          can_set_up: true,
+          products: [{ url: "https://mcp.linear.app/mcp" }],
+        },
+      ],
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await fillConnect(
+      user,
+      "Linear",
+      add.mcp.url.title,
+      "https://MCP.linear.app/mcp?workspace=acme"
+    );
+
+    expect(
+      await screen.findByRole("textbox", { name: add.mcp.url.title })
+    ).toHaveValue("https://mcp.linear.app/mcp?workspace=acme");
+    expect(
+      screen.queryByText(add.useCatalogTitle.replace("{name}", "Linear"))
+    ).toBeNull();
+  });
+
   test("checks the server on Continue and preselects the detected sign-in", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const fetchMock = mockFetch({
@@ -1771,6 +1800,43 @@ describe("Review screen", () => {
     expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-123");
   });
 
+  test("a shared key does not follow an MCP URL edited on review and back", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "unreachable",
+      reason: "connection_failed",
+    });
+    const fetchMock = mockFetch({ "/api/admin/integrations": [] });
+    const { user } = open({ kind: "mcp_server" });
+    await user.click(screen.getByRole("textbox"));
+    await user.paste("https://a.example.com/mcp");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await user.click(
+      await screen.findByRole("radio", { name: /one key for everyone/ })
+    );
+    const key = () => screen.getByLabelText(copy.signIn.keyTitle);
+    const url = screen.getByRole("textbox", { name: add.mcp.url.title });
+    await user.click(key());
+    await user.paste("sk-a");
+    // The same server: the key stays.
+    await user.type(url, " ");
+    expect(key()).toHaveValue("sk-a");
+
+    await user.clear(url);
+    await user.click(url);
+    await user.paste("https://b.example.com/mcp");
+    await user.click(key());
+    await user.paste("sk-b");
+    await user.clear(url);
+    await user.click(url);
+    await user.paste("https://a.example.com/mcp");
+    expect(key()).toHaveValue("");
+    await submit(user);
+    expect(await screen.findByText(copy.signIn.keyRequired)).toBeVisible();
+    expect(() =>
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toThrow();
+  });
+
   test("a shared key does not go to an edited Base URL or a new check", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
     const key = () => screen.getByLabelText(copy.signIn.keyTitle);
@@ -1781,6 +1847,11 @@ describe("Review screen", () => {
     });
     // The same API: the key stays.
     await user.type(baseUrl, " ");
+    expect(key()).toHaveValue("sk-123");
+    await user.type(baseUrl, "{Backspace}/v1");
+    await user.click(key());
+    await user.paste("sk-123");
+    await user.type(baseUrl, "/");
     expect(key()).toHaveValue("sk-123");
     await user.clear(baseUrl);
     await user.click(baseUrl);

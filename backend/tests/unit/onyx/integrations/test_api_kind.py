@@ -169,6 +169,8 @@ def test_only_an_operation_with_no_required_argument_can_be_tested() -> None:
         "optionalQuery": {"parameters": [param("q", "query", False)]},
         "requiredQuery": {"parameters": [param("q", "query", True)]},
         "requiredHeader": {"parameters": [param("X-Account", "header", True)]},
+        "requiredCookie": {"parameters": [param("tenant", "cookie", True)]},
+        "optionalCookie": {"parameters": [param("theme", "cookie", False)]},
         "requiredBody": {"requestBody": {**body, "required": True}},
         "optionalBody": {"requestBody": body},
     }
@@ -190,6 +192,8 @@ def test_only_an_operation_with_no_required_argument_can_be_tested() -> None:
         "optionalQuery": True,
         "requiredQuery": False,
         "requiredHeader": False,
+        "requiredCookie": False,
+        "optionalCookie": True,
         "requiredBody": False,
         "optionalBody": True,
     }
@@ -201,6 +205,8 @@ def test_a_required_argument_in_a_root_all_of_blocks_the_test() -> None:
 
     assert testable({"type": "object", "properties": {}})
     assert not testable({"allOf": [{"required": ["account"]}]})
+    assert not testable({"anyOf": [{"required": ["account"]}]})
+    assert not testable({"oneOf": [{"required": ["a"]}, {"required": ["b"]}]})
 
 
 @pytest.mark.parametrize(

@@ -10143,7 +10143,7 @@
         },
         "foundTitle": "Onyx が見つけたもの",
         "onlyMe": "自分のみ",
-        "useCatalogTitle": "{name} は「アプリを参照」にあります",
+        "useCatalogTitle": "{name} は「アプリを探す」にあります",
         "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。"
       },
       "filters": {

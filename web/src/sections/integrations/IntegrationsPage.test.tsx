@@ -737,6 +737,9 @@ test("the Add menu has MCP server and Custom API", async () => {
     copy.add.menu.mcpServer + copy.add.modal.mcp_server.description,
     copy.add.menu.customApi + copy.add.modal.api.description,
   ]);
+  expect(
+    screen.getByRole("menuitem", { name: new RegExp(copy.add.menu.customApi) })
+  ).toHaveAttribute("href", "/admin/integrations/new?kind=api");
 });
 
 test("Needs setup opens the configuration of an integration that needs setup", async () => {
@@ -1134,8 +1137,8 @@ test("with no integrations, the empty state replaces the table and offers Add", 
   expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: copy.add.menu.browse })
-  ).toBeVisible();
+    screen.getByRole("link", { name: copy.add.menu.browse })
+  ).toHaveAttribute("href", "/admin/integrations/new?browse=1");
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────

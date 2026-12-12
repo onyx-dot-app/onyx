@@ -2594,9 +2594,7 @@ test("a save turns on a product that an older setup left off", async () => {
   open("configuration");
   const view = await inPanel();
 
-  await u.click(
-    await view.findByRole("button", { name: "Save the sign-in" })
-  );
+  await u.click(await view.findByRole("button", { name: "Save the sign-in" }));
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -3030,6 +3028,37 @@ test("a sign-in that another admin saved replaces a sign-in draft with no change
   expect(patchBodies(fetchMock)[1]).toEqual({
     users_can_save_always_allow: false,
   });
+});
+
+test("an always-allow setting that another admin saved replaces a draft with no change", async () => {
+  const detail = (allow: boolean) =>
+    makeDetail({
+      auth_mode: "none",
+      auth_method: null,
+      oauth_client: null,
+      users_can_save_always_allow: allow,
+    });
+  let reads = 0;
+  mockFetch({
+    // Another admin turns on the setting after the first read.
+    [URL_DETAIL]: () => detail(++reads !== 1),
+    [`PATCH ${URL_DETAIL}`]: () => detail(true),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const alwaysAllow = await view.findByRole("switch", {
+    name: detailCopy.configuration.alwaysAllow.title,
+  });
+  expect(alwaysAllow).not.toBeChecked();
+  const name = view.getByRole("textbox", { name: copy.add.name.title });
+  await u.clear(name);
+  await u.type(name, "Linear Issues");
+  await u.click(view.getByRole("button", { name: "Save the name" }));
+
+  await waitFor(() => expect(alwaysAllow).toBeChecked());
 });
 
 test("a sign-in save resets the Send As choice to the saved headers", async () => {

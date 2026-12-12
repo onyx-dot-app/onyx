@@ -8,12 +8,13 @@ import { useIntegrationCatalog } from "@/lib/integrations/hooks";
 import type { CatalogIntegrationView } from "@/lib/integrations/types";
 import { catalogLogo } from "@/sections/integrations/integrationLogo";
 
-/** The origin and path of a URL, without a trailing slash, query or
- * fragment. Null when the value is not a URL. */
+/** The origin, path and query of a URL, without a trailing slash on the
+ * path or a fragment. The query names the server too. Null when the value
+ * is not a URL. */
 function serverKey(value: string): string | null {
   try {
     const url = new URL(value.trim());
-    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`.toLowerCase();
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}${url.search}`;
   } catch {
     return null;
   }

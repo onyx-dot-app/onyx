@@ -10143,7 +10143,7 @@
         },
         "foundTitle": "Onyx가 찾은 항목",
         "onlyMe": "나만",
-        "useCatalogTitle": "{name}은(는) 앱 찾아보기에 있습니다",
+        "useCatalogTitle": "{name}은(는) 앱 둘러보기에 있습니다",
         "useCatalogDescription": "앱 페이지에서 설정하세요. 해당 페이지에 공급업체 단계, 리디렉션 URI, 올바른 로그인 방법이 표시됩니다."
       },
       "filters": {

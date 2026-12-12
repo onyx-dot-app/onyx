@@ -736,11 +736,17 @@ export default function AddIntegrationForm({
               variant={busy ? "disabled" : "primary"}
               onChange={(event) => {
                 const value = event.target.value;
-                if (found.shape === "mcp_server") return setUrl(value);
-                // The key of one API must not go to another.
-                if (normalizedUrl(value) !== normalizedUrl(baseUrl))
+                const mcp = found.shape === "mcp_server";
+                const destination =
+                  found.shape === "openapi" || found.shape === "rest"
+                    ? restBaseUrl
+                    : normalizedUrl;
+                // The key of one server must not go to another, also when
+                // an MCP URL returns to the probed one.
+                if (destination(value) !== destination(mcp ? url : baseUrl))
                   setKeyValues({});
-                setBaseUrl(value);
+                if (mcp) setUrl(value);
+                else setBaseUrl(value);
               }}
             />
           </InputVertical>
