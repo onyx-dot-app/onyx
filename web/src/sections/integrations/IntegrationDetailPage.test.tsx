@@ -2411,6 +2411,36 @@ test("a catalog integration on Onyx's own client switches to the organization's 
   });
 });
 
+test("a products save sends an unsaved client choice that the products need", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail(null),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const catalogCopy = copy.catalog;
+
+  await u.click(
+    await view.findByRole("switch", { name: catalogCopy.ownClient.title })
+  );
+  await u.type(view.getByLabelText(catalogCopy.client.id), "own-id");
+  await u.type(view.getByLabelText(catalogCopy.client.secret), "own-secret");
+  await u.click(view.getByRole("checkbox", { name: "Chat" }));
+  await u.click(view.getByRole("button", { name: "Save the connection" }));
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  const body = patchBodies(fetchMock)[0];
+  expect(body).toMatchObject({
+    oauth_client: { client_id: "own-id", client_secret: "own-secret" },
+    config: { products: [{ key: "chat", enabled: true }] },
+  });
+  expect(body).not.toHaveProperty("users_can_save_always_allow");
+});
+
 test("a catalog integration that goes back to Onyx's own client turns off the products that the client cannot use", async () => {
   const detail = googleDetail("own-id");
   if (detail.config.shape !== "mcp_server")

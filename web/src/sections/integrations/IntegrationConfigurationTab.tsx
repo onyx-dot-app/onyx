@@ -130,7 +130,10 @@ export default function IntegrationConfigurationTab({
   const [ownClientDraft, setOwnClientDraft] = useState(
     () => !!integration.oauth_client?.client_id
   );
-  const ownClient = (!!entry && ownClientRequired(entry)) || ownClientDraft;
+  const clientRequired = !!entry && ownClientRequired(entry);
+  const ownClient = clientRequired || ownClientDraft;
+  const savedOwnClient =
+    clientRequired || !!integration.oauth_client?.client_id;
   // The saved products tell what the saved client serves; the catalog tells
   // what the default client serves.
   const allowed = (product: CatalogProductView) =>
@@ -218,7 +221,8 @@ export default function IntegrationConfigurationTab({
   }
 
   /** Each card saves only its own part. A catalog app's client decides
-   * which products can be on, so a sign-in save sends the products too. */
+   * which products can be on, so a sign-in save sends the products too, and
+   * a products save sends a changed client choice too. */
   async function save(part: "name" | "connection" | "signIn") {
     const config =
       part === "connection"
@@ -226,7 +230,11 @@ export default function IntegrationConfigurationTab({
         : part === "signIn" && catalogKey !== null
           ? nextConfig(false)
           : undefined;
-    const signInPart = part === "signIn";
+    const signInPart =
+      part === "signIn" ||
+      (part === "connection" &&
+        catalogKey !== null &&
+        ownClient !== savedOwnClient);
     if (
       (part === "name" && !name.trim()) ||
       config === null ||
@@ -242,7 +250,7 @@ export default function IntegrationConfigurationTab({
       const update: IntegrationUpdate = {};
       // The sign-in fields replace the stored ones, so send them only on a
       // change.
-      if (signInPart) update.users_can_save_always_allow = alwaysAllow;
+      if (part === "signIn") update.users_can_save_always_allow = alwaysAllow;
       if (signInPart && signInChanged)
         Object.assign(update, signInPayload(signIn));
       if (config) update.config = config;
