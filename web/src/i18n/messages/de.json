@@ -403,6 +403,9 @@
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
+        "jiraServiceManagement": {
+          "description": "ITSM-Service-Desks, Kundenanfragen und Support-Tickets"
+        },
         "productboard": {
           "description": "Produktmanagement"
         },
@@ -3215,6 +3218,35 @@
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management-Connector konfigurieren",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Jira Service Management-URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_keys": {
+              "label": "Projektschlüssel",
+              "description": "Projektschlüssel von Service Desks (z. B. IT, HR) für die Indizierung. Wird mit Service-Desk-IDs kombiniert, wenn beide ausgefüllt sind; lassen Sie beide leer, um alle zugänglichen Service Desks zu indizieren."
+            },
+            "service_desk_ids": {
+              "label": "Service-Desk-IDs",
+              "description": "Optionale numerische Service-Desk-IDs für die Indizierung. Wird mit Projektschlüsseln kombiniert, wenn beide ausgefüllt sind; lassen Sie beide leer, um alle zugänglichen Service Desks zu indizieren."
+            },
+            "request_type_names": {
+              "label": "Namen der Anfragetypen",
+              "description": "Optionale Namen von Anfragetypen (z. B. Get IT help, VPN Access) zum Filtern indizierter Anfragen."
+            },
+            "include_internal_comments": {
+              "label": "Interne Notizen einbeziehen",
+              "description": "Interne Notizen nur für Agenten zusätzlich zu öffentlichen, für Kunden sichtbaren Kommentaren indizieren. Aus Sicherheitsgründen standardmäßig deaktiviert."
+            },
+            "comment_email_blacklist": {
+              "label": "Kommentar-E-Mail-Sperrliste",
+              "description": "E-Mail-Adressen von Benutzern oder Bots, deren Kommentare von der Indizierung ausgeschlossen werden sollen."
             }
           }
         },

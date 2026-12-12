@@ -403,6 +403,9 @@
         "jira": {
           "description": "Atlassian の課題管理"
         },
+        "jiraServiceManagement": {
+          "description": "ITSM サービスデスク、カスタマーリクエスト、サポートチケット"
+        },
         "productboard": {
           "description": "プロダクトマネジメント"
         },
@@ -3215,6 +3218,35 @@
             "comment_email_blacklist": {
               "label": "コメントのメール除外リスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management コネクタの設定",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Jira Service Management URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_keys": {
+              "label": "プロジェクトキー",
+              "description": "インデックス対象とするサービスデスクのプロジェクトキー（例: IT, HR）。サービスデスク ID と両方指定した場合は結合されます。両方空のままにすると、アクセス可能なすべてのサービスデスクをインデックスします。"
+            },
+            "service_desk_ids": {
+              "label": "サービスデスク ID",
+              "description": "インデックス対象とする数値のサービスデスク ID（任意）。プロジェクトキーと両方指定した場合は結合されます。両方空のままにすると、アクセス可能なすべてのサービスデスクをインデックスします。"
+            },
+            "request_type_names": {
+              "label": "リクエストタイプ名",
+              "description": "インデックス対象のリクエストを絞り込むためのリクエストタイプ名（任意、例: Get IT help, VPN Access）。"
+            },
+            "include_internal_comments": {
+              "label": "内部メモを含める",
+              "description": "顧客に公開されるコメントに加えて、エージェント専用の内部メモもインデックスします。安全のためデフォルトでは無効です。"
+            },
+            "comment_email_blacklist": {
+              "label": "コメント除外メールアドレス",
+              "description": "コメントをインデックス対象から除外するユーザーまたはボットのメールアドレス。"
             }
           }
         },

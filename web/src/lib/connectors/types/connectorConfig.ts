@@ -89,6 +89,16 @@ export interface JiraConfig {
   jql_query?: string;
 }
 
+export interface JiraServiceManagementConfig {
+  jsm_base_url: string;
+  scoped_token?: boolean;
+  service_desk_ids?: string[];
+  project_keys?: string[];
+  request_type_names?: string[];
+  include_internal_comments?: boolean;
+  comment_email_blacklist?: string[];
+}
+
 export interface SalesforceConfig {
   requested_objects?: string[];
 }

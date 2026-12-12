@@ -403,6 +403,9 @@
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
+        "jiraServiceManagement": {
+          "description": "ITSM 서비스 데스크, 고객 요청 및 지원 티켓"
+        },
         "productboard": {
           "description": "제품 관리"
         },
@@ -3215,6 +3218,35 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management 커넥터 구성",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Jira Service Management URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_keys": {
+              "label": "프로젝트 키",
+              "description": "인덱싱할 서비스 데스크 프로젝트 키(예: IT, HR). 서비스 데스크 ID와 함께 입력하면 둘 다 합쳐서 적용되며, 둘 다 비워 두면 접근 가능한 모든 서비스 데스크를 인덱싱합니다."
+            },
+            "service_desk_ids": {
+              "label": "서비스 데스크 ID",
+              "description": "인덱싱할 숫자 형식의 서비스 데스크 ID(선택 사항). 프로젝트 키와 함께 입력하면 둘 다 합쳐서 적용되며, 둘 다 비워 두면 접근 가능한 모든 서비스 데스크를 인덱싱합니다."
+            },
+            "request_type_names": {
+              "label": "요청 유형 이름",
+              "description": "인덱싱할 요청을 필터링하기 위한 요청 유형 이름(선택 사항, 예: Get IT help, VPN Access)."
+            },
+            "include_internal_comments": {
+              "label": "내부 메모 포함",
+              "description": "고객에게 공개되는 댓글 외에 에이전트 전용 내부 메모도 함께 인덱싱합니다. 보안을 위해 기본값은 비활성화되어 있습니다."
+            },
+            "comment_email_blacklist": {
+              "label": "댓글 제외 이메일 목록",
+              "description": "인덱싱에서 댓글을 제외할 사용자 또는 봇의 이메일 주소입니다."
             }
           }
         },

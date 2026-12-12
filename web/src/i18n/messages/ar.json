@@ -403,6 +403,9 @@
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "مكاتب خدمة ITSM وطلبات العملاء وتذاكر الدعم"
+        },
         "productboard": {
           "description": "إدارة المنتجات"
         },
@@ -3215,6 +3218,35 @@
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
               "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "تكوين موصل Jira Service Management",
+          "fields": {
+            "jsm_base_url": {
+              "label": "رابط Jira Service Management",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_keys": {
+              "label": "مفاتيح المشاريع",
+              "description": "مفاتيح مشاريع مكاتب الخدمة (مثل IT وHR) المراد فهرستها. تُدمج مع معرفات مكاتب الخدمة عند تعيين كليهما؛ اترك كليهما فارغين لفهرسة جميع مكاتب الخدمة المتاحة."
+            },
+            "service_desk_ids": {
+              "label": "معرفات مكاتب الخدمة",
+              "description": "معرفات رقمية اختيارية لمكاتب الخدمة المراد فهرستها. تُدمج مع مفاتيح المشاريع عند تعيين كليهما؛ اترك كليهما فارغين لفهرسة جميع مكاتب الخدمة المتاحة."
+            },
+            "request_type_names": {
+              "label": "أسماء أنواع الطلبات",
+              "description": "أسماء أنواع طلبات اختيارية (مثل Get IT help وVPN Access) لتصفية الطلبات المفهرسة."
+            },
+            "include_internal_comments": {
+              "label": "تضمين الملاحظات الداخلية",
+              "description": "فهرسة ملاحظات الوكلاء الداخلية بالإضافة إلى تعليقات العملاء العامة. معطّل افتراضيًا للأمان."
+            },
+            "comment_email_blacklist": {
+              "label": "قائمة استبعاد بريد التعليقات",
+              "description": "عناوين البريد الإلكتروني للمستخدمين أو الروبوتات التي يجب استبعاد تعليقاتها من الفهرسة."
             }
           }
         },
