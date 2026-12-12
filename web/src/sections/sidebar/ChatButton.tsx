@@ -734,7 +734,8 @@ const ChatButton = memo(
         {draggable ? (
           <div
             ref={setNodeRef}
-            style={{ opacity: isDragging ? 0.5 : 1 }}
+            // Hidden while dragged: the overlay copy is the chat then.
+            style={{ opacity: isDragging ? 0 : 1 }}
             {...(mounted ? listeners : {})}
           >
             {popover}
