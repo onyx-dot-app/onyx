@@ -23,8 +23,9 @@ def resolve_action_names(options: ToolOptions | None) -> ToolOptions | None:
     """The tool options with the deprecated name form (``allowed[].actions``,
     and ``preferred`` with ``integration_id`` and ``action``) turned into
     action ids, and a preference by id given its integration. A name must
-    name exactly one action of its integration, and an id must be an action
-    of its integration."""
+    name exactly one action of its integration. An id that is no longer an
+    action of its integration (a refresh deleted it) drops out, as does a
+    preference of such an action."""
     if options is None:
         return None
     entries = [
@@ -46,12 +47,10 @@ def resolve_action_names(options: ToolOptions | None) -> ToolOptions | None:
         # preference of an integration that is off.
         with get_session_with_current_tenant() as db_session:
             action = get_integration_action(preferred.action_id, db_session)
-        if action is None:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT, f"Unknown action {preferred.action_id}"
-            )
-        preferred = preferred.model_copy(
-            update={"integration_id": action.integration_id}
+        preferred = (
+            preferred.model_copy(update={"integration_id": action.integration_id})
+            if action is not None
+            else None
         )
         update["preferred"] = preferred
     integration_ids = {entry.integration_id for entry in entries}
@@ -84,22 +83,17 @@ def resolve_action_names(options: ToolOptions | None) -> ToolOptions | None:
             )
         return matches[0]
 
-    def checked(integration_id: int, action_ids: list[int]) -> list[int]:
-        known = {action.id for action in actions.get(integration_id, [])}
-        unknown = sorted(set(action_ids) - known)
-        if unknown:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                f"Unknown actions of integration {integration_id}: "
-                + ", ".join(str(action_id) for action_id in unknown),
-            )
-        return action_ids
+    def known(integration_id: int, action_ids: list[int]) -> list[int]:
+        """The ids that are still actions of the integration: saved options
+        can name an action that a refresh deleted since."""
+        stored = {action.id for action in actions.get(integration_id, [])}
+        return [action_id for action_id in action_ids if action_id in stored]
 
     if entries:
         update["allowed"] = [
             entry.model_copy(
                 update={
-                    "action_ids": checked(
+                    "action_ids": known(
                         entry.integration_id,
                         [
                             *(entry.action_ids or []),
@@ -124,6 +118,8 @@ def resolve_action_names(options: ToolOptions | None) -> ToolOptions | None:
                     preferred.integration_id or 0, preferred.action or ""
                 ),
             )
-        elif preferred.integration_id is not None:
-            checked(preferred.integration_id, [preferred.action_id])
+        elif preferred.integration_id is not None and not known(
+            preferred.integration_id, [preferred.action_id]
+        ):
+            update["preferred"] = None
     return options.model_copy(update=update) if update else options

@@ -53,6 +53,7 @@ In the same list, each MCP or OpenAPI Action has `integration_id`, the ID of its
 To get the Action IDs of an Integration, send `GET /api/integrations/{integration_id}`.
 Each item of `actions` in the response has `id`, the Action ID, and `key`,
 the Action name (the MCP tool name or the OpenAPI `operationId`). An Action ID stays the same while the Action exists.
+An ID of an Action that no longer exists is ignored.
 
 <Note>
   The name form is deprecated: `actions` (a list of Action names) on an integration entry,
