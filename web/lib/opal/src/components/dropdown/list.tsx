@@ -201,6 +201,9 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       styles: React.CSSProperties;
       width: number | null;
     } | null>(null);
+    // Only while closed: the first render of an open still holds the last
+    // snapshot, and its stale rows would paint (and transition) a frame.
+    const shownFrozen = isOpen ? null : frozen;
     const lastCardRef = useRef<{
       key: string;
       props: CardProps;
@@ -309,7 +312,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
           data-keyboard-nav={keyboardNav || undefined}
           onMouseMove={onMouseMove}
           className="opal-dropdown"
-          style={frozen?.styles ?? floatingStyles}
+          style={shownFrozen?.styles ?? floatingStyles}
           onAnimationEnd={presence.onAnimationEnd}
           // A press keeps its default, so text in the list can be selected.
           // Focus then goes back where it was (the trigger or the search
@@ -351,11 +354,11 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
         >
           <div className="opal-dropdown-stage">
             <Card
-              key={frozen?.key ?? viewKey}
+              key={shownFrozen?.key ?? viewKey}
               live
               searchRef={searchRef}
               data-enter={enter ?? undefined}
-              {...(frozen?.props ?? cardProps)}
+              {...(shownFrozen?.props ?? cardProps)}
             />
             {exiting && (
               // The card that just left, rendered after the live one so an
