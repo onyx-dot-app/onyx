@@ -99,6 +99,7 @@ class OnyxErrorCode(Enum):
     TRIAL_INVITE_LIMIT_EXCEEDED = ("TRIAL_INVITE_LIMIT_EXCEEDED", 403)
     FEATURE_NOT_AVAILABLE = ("FEATURE_NOT_AVAILABLE", 402)
     SUBSCRIPTION_INACTIVE = ("SUBSCRIPTION_INACTIVE", 402)
+    TRIAL_READ_ONLY = ("TRIAL_READ_ONLY", 403)
 
     PAYLOAD_TOO_LARGE = ("PAYLOAD_TOO_LARGE", 413)
     # A write that would put the caller past the per-user skill limit. The body's

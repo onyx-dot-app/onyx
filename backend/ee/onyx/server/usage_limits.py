@@ -11,10 +11,11 @@ from ee.onyx.server.billing.models import TenantBillingPlan
 from ee.onyx.server.tenants.models import BillingInformation
 from ee.onyx.server.tenants.usage_limit_cache import (
     cached_tenant_limit_override,
-    cached_tenant_trial_end,
     cached_tenant_trial_start,
+    cached_tenant_usage_limit_state,
 )
 from onyx.db.usage import UsageType
+from onyx.server.models import TrialDates
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
@@ -60,16 +61,19 @@ def tenant_trial_start(tenant_id: str) -> datetime | None:
         return None
 
 
-def tenant_trial_end(tenant_id: str) -> datetime | None:
-    """When the playground tenant's trial ends, from the control plane. None if
-    it is not known."""
+def tenant_trial_dates(tenant_id: str) -> TrialDates:
+    """When the playground tenant's trial ends and when its data is deleted,
+    from the control plane's shared entry, read each time: a sales extension
+    moves both. The tier cache's trial end (tier_management.py) is the billing
+    view of cloud trials. Unknown dates are None."""
     if not MULTI_TENANT:
-        return None
+        return TrialDates()
     try:
-        return cached_tenant_trial_end(tenant_id)
+        state = cached_tenant_usage_limit_state(tenant_id)
     except Exception as e:
-        logger.warning("Failed to read the trial end of tenant %s: %s", tenant_id, e)
-        return None
+        logger.warning("Failed to read the trial dates of tenant %s: %s", tenant_id, e)
+        return TrialDates()
+    return TrialDates(end=state.trial_end, delete_at=state.delete_at)
 
 
 def tenant_limit_override(tenant_id: str, usage_type: UsageType) -> int | None:

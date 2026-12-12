@@ -303,6 +303,8 @@ MARKETING_POSTHOG_API_KEY = os.environ.get("MARKETING_POSTHOG_API_KEY")
 HUBSPOT_TRACKING_URL = os.environ.get("HUBSPOT_TRACKING_URL")
 
 GATED_TENANTS_KEY = "gated_tenants"
+# Playground tenants in the read-only week after their trial.
+READ_ONLY_TENANTS_KEY = "read_only_tenants"
 
 # Cloud deletes a gated tenant only when its last chat message or Craft session
 # is older than this many days, or it has never had one.

@@ -236,12 +236,13 @@ question, a running trial from the domain: the redeem route answers
 question costs no second email.
 
 **Playground trial.** The control plane owns each playground tenant's trial
-dates and sends `trial_start` and `trial_end` in its per-tenant feed
+dates and sends `trial_start`, `trial_end` and `delete_at` (the end of the
+read-only week) in its per-tenant feed
 (`GET /tenants/{id}/usage-limit-overrides`), cached by
 `ee/onyx/server/tenants/usage_limit_cache.py`; the start is kept in memory,
-the end is read from the shared entry each time because a sales extension moves
-it. `/settings` reports the end to every user (None while the control plane
-cannot be read) and which "Talk to sales" choices the deployment offers
+the end and the delete date are read from the shared entry each time because a
+sales extension moves them. `/settings` reports both to every user (None while
+the control plane cannot be read) and which "Talk to sales" choices the deployment offers
 (`PLAYGROUND_SALES_CAL_LINK`, `PLAYGROUND_SALES_EMAIL`), both from
 `onyx/server/features/playground_trial/trial_settings.py`. An admin's "Talk to
 sales" lead (`POST /playground/trial/talk-to-sales`, `onyx/server/features/playground_trial/api.py`,
@@ -268,6 +269,19 @@ ends with the sentence. `usePlaygroundRefusalToast` shows a refused request
 (`policy: "playground"` or `PLAYGROUND_RESTRICTED`) that way. A new surface
 calls the hook with its own `SALES_SOURCES` entry, which the lead email shows as
 "Opened from".
+
+**Read-only week.** For the seven days between the end of a playground trial
+and the deletion of its data, the control plane sends `READ_ONLY`
+(`application_status`, `POST /tenants/product-gating`); the data plane keeps
+such tenants in the `read_only_tenants` Redis set beside `gated_tenants`
+(`ee/onyx/server/tenants/product_gating.py`; a tenant is in at most one).
+`tenant_id_middleware` lets a read-only tenant's `GET`, `HEAD` and `OPTIONS`
+through and refuses every other method with `TRIAL_READ_ONLY` (403,
+`policy: "playground"`), except the paths in `READ_ONLY_ALLOWED_WRITES`
+(`ee/onyx/configs/multi_tenant_gating_config.py`: sign-in, health, Talk to
+sales, the admin document explorer). GET routes that write, the OAuth
+callbacks, are refused too (`READ_ONLY_REFUSED_READS`). The rule is by method,
+so a route added later is covered; reads do no lookup. At day 21 the control plane gates the tenant before the delete.
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key

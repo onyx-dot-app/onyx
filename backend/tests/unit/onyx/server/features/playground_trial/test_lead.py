@@ -15,6 +15,7 @@ from onyx.server.features.playground_onboarding.models import (
 from onyx.server.features.playground_trial import lead
 from onyx.server.features.playground_trial.models import SalesLead, SalesLeadKind
 from onyx.server.features.suggested_questions.models import UseCase
+from onyx.server.models import TrialDates
 
 ADMIN = User(id=uuid4(), email="sam@acme.com", is_active=True)
 NOW = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
@@ -41,7 +42,7 @@ def _workspace(
     trial_end: datetime | None = ENDS,
 ) -> None:
     monkeypatch.setattr(lead, "load_onboarding", lambda: record)
-    monkeypatch.setattr(lead, "trial_end", lambda: trial_end)
+    monkeypatch.setattr(lead, "trial_dates", lambda: TrialDates(end=trial_end))
     monkeypatch.setattr(lead, "get_total_filtered_users_count", lambda *_, **__: 3)
     monkeypatch.setattr(lead, "get_invited_users", lambda: ["a@acme.com"])
     monkeypatch.setattr(lead, "count_connectors", lambda _: 2)

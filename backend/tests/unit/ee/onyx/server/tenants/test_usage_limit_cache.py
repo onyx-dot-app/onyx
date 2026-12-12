@@ -148,19 +148,6 @@ class TestTrialStart:
         assert read.call_count == 2
 
 
-class TestTrialEnd:
-    def test_read_from_the_shared_entry_each_time(self) -> None:
-        ends = datetime(2026, 12, 9, 14, 7, tzinfo=timezone.utc)
-        extended = TenantUsageLimitState(trial_start=_START, trial_end=ends)
-        with patch.object(
-            ulc, "cached_tenant_usage_limit_state", return_value=extended
-        ) as read:
-            assert ulc.cached_tenant_trial_end(_TENANT) == ends
-            assert ulc.cached_tenant_trial_end(_TENANT) == ends
-        # A sales extension moves the end, so it is never kept in memory.
-        assert read.call_count == 2
-
-
 class TestOverride:
     def test_reads_the_override_for_one_usage_type(self) -> None:
         with patch.object(ulc, "cached_tenant_usage_limit_state", return_value=_STATE):

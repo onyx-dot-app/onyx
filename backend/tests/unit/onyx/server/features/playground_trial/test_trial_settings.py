@@ -1,12 +1,13 @@
 import importlib
 from collections.abc import Callable, Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import ModuleType
 
 import pytest
 
 from onyx.configs import app_configs
 from onyx.server.features.playground_trial import trial_settings
+from onyx.server.models import TrialDates
 from shared_configs import configs
 
 Deploy = Callable[..., ModuleType]
@@ -63,26 +64,27 @@ def test_the_email_needs_an_address_and_a_sender(
     assert loaded.SALES_EMAIL_ENABLED is False
 
 
-def test_the_trial_end_is_the_tenants(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_trial_dates_are_the_tenants(monkeypatch: pytest.MonkeyPatch) -> None:
     ends = datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc)
+    dates = TrialDates(end=ends, delete_at=ends + timedelta(days=7))
     asked: list[str] = []
 
-    def read(tenant_id: str) -> datetime | None:
+    def read(tenant_id: str) -> TrialDates:
         asked.append(tenant_id)
-        return ends
+        return dates
 
     monkeypatch.setattr(trial_settings, "IS_PLAYGROUND", True)
     monkeypatch.setattr(trial_settings, "get_current_tenant_id", lambda: "tenant_abc")
-    monkeypatch.setattr(trial_settings, "tenant_trial_end_fn", read)
+    monkeypatch.setattr(trial_settings, "tenant_trial_dates_fn", read)
 
-    assert trial_settings.trial_end() == ends
+    assert trial_settings.trial_dates() == dates
     assert asked == ["tenant_abc"]
 
 
-def test_no_trial_end_off_the_playground(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_no_trial_dates_off_the_playground(monkeypatch: pytest.MonkeyPatch) -> None:
     read: list[str] = []
     monkeypatch.setattr(trial_settings, "IS_PLAYGROUND", False)
-    monkeypatch.setattr(trial_settings, "tenant_trial_end_fn", read.append)
+    monkeypatch.setattr(trial_settings, "tenant_trial_dates_fn", read.append)
 
-    assert trial_settings.trial_end() is None
+    assert trial_settings.trial_dates() == TrialDates()
     assert read == []

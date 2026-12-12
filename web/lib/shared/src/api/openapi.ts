@@ -12722,7 +12722,7 @@ export interface components {
          * ApplicationStatus
          * @enum {string}
          */
-        ApplicationStatus: "active" | "payment_reminder" | "grace_period" | "gated_access" | "seat_limit_exceeded";
+        ApplicationStatus: "active" | "payment_reminder" | "grace_period" | "gated_access" | "seat_limit_exceeded" | "read_only";
         /** ApplyPatchEnd */
         ApplyPatchEnd: {
             /**
@@ -26328,6 +26328,8 @@ export interface components {
             trial_start?: string | null;
             /** Trial End */
             trial_end?: string | null;
+            /** Delete At */
+            delete_at?: string | null;
             /**
              * Limits
              * @default {}
@@ -27052,6 +27054,8 @@ export interface components {
             playground_restrictions?: components["schemas"]["PlaygroundRestrictedFeature"][];
             /** Playground Trial End */
             playground_trial_end?: string | null;
+            /** Playground Delete At */
+            playground_delete_at?: string | null;
             /** Playground Sales Cal Link */
             playground_sales_cal_link?: string | null;
             /**

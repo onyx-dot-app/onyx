@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import sys
+from collections.abc import Callable
 from contextvars import Token
 
 from fastapi import Request
@@ -10,8 +11,13 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from ee.onyx.auth.users import decode_anonymous_user_jwt_token
 from ee.onyx.configs.multi_tenant_gating_config import (
     MULTI_TENANT_GATING_ALLOWED_PREFIXES,
+    READ_ONLY_ALLOWED_WRITES,
+    READ_ONLY_REFUSED_READS,
 )
-from ee.onyx.server.tenants.product_gating import is_tenant_gated
+from ee.onyx.server.tenants.product_gating import (
+    is_tenant_gated,
+    is_tenant_read_only,
+)
 from onyx.auth.utils import extract_tenant_from_auth_header
 from onyx.configs.constants import ANONYMOUS_USER_COOKIE_NAME
 from onyx.db.engine.sql_engine import is_valid_schema_name
@@ -27,7 +33,8 @@ from onyx.redis.redis_pool import (
     retrieve_auth_token_data_from_redis,
 )
 from onyx.server.middleware.api_prefix import strip_api_prefix
-from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
+from onyx.server.models import LimitPolicyName
+from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 # Unauthenticated, non-tenant-scoped endpoints (LB/Prometheus probes, API docs),
@@ -45,6 +52,13 @@ TENANT_RESOLUTION_SKIP_PATHS = frozenset(
         "/oauth-provider/token",
         "/oauth-provider/revoke",
     }
+)
+
+# Methods that only read. A read-only tenant may send these anywhere.
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+_READ_ONLY_DETAIL = (
+    "The trial has ended, so the playground is read-only. Nothing can be changed."
 )
 
 
@@ -84,23 +98,11 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
             # and the round-trip is wasted. Allowlist is the cloud-only
             # `MULTI_TENANT_GATING_ALLOWED_PREFIXES` (auth, /me, /settings,
             # billing endpoints) — see that constant for the exact surface.
-            if (
-                MULTI_TENANT
-                and tenant_id != POSTGRES_DEFAULT_SCHEMA
-                and not _is_path_allowed(request.url.path)
-            ):
-                try:
-                    # `is_tenant_gated` uses the sync Redis client; offload so
-                    # the SISMEMBER round-trip does not block the event loop.
-                    gated = await asyncio.to_thread(is_tenant_gated, tenant_id)
-                except Exception:
-                    # Fail open on Redis errors — don't lock paying tenants out
-                    # because of cache connectivity issues.
-                    logger.warning(
-                        "[tenant_tracking] is_tenant_gated check failed; allowing request"
-                    )
-                    gated = False
-
+            tenant_scoped = MULTI_TENANT and tenant_id != POSTGRES_DEFAULT_SCHEMA
+            if tenant_scoped and not _is_path_allowed(request.url.path):
+                gated = await _in_tenant_set(
+                    is_tenant_gated, "gated", tenant_id, logger
+                )
                 if gated:
                     logger.info(
                         "[tenant_tracking] Blocking gated tenant: tenant=%s path=%s",
@@ -118,6 +120,35 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
 
                     await response(scope, receive, send_with_status)
                     return
+
+            # A playground tenant in the read-only week after its trial reads
+            # everything and writes nothing, whoever calls over HTTP: browser,
+            # API key, PAT or MCP. A route added later is covered on the day it
+            # is added. Reads skip the lookup.
+            if (
+                tenant_scoped
+                and IS_PLAYGROUND
+                and _is_refused_when_read_only(request)
+                and await _in_tenant_set(
+                    is_tenant_read_only, "read-only", tenant_id, logger
+                )
+            ):
+                logger.info(
+                    "[tenant_tracking] Refusing a write from a read-only tenant: "
+                    "tenant=%s method=%s path=%s",
+                    tenant_id,
+                    request.method,
+                    request.url.path,
+                )
+                response = onyx_error_to_json_response(
+                    OnyxError(
+                        OnyxErrorCode.TRIAL_READ_ONLY,
+                        _READ_ONLY_DETAIL,
+                        extra={"policy": LimitPolicyName.PLAYGROUND.value},
+                    )
+                )
+                await response(scope, receive, send_with_status)
+                return
 
             await app(scope, receive, send_with_status)
         except OnyxError as error:
@@ -137,10 +168,38 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
 
 
 def _is_path_allowed(path: str) -> bool:
+    return _path_starts_with(path, MULTI_TENANT_GATING_ALLOWED_PREFIXES)
+
+
+def _path_starts_with(path: str, prefixes: frozenset[str]) -> bool:
     path = strip_api_prefix(path)
-    return any(
-        path.startswith(prefix) for prefix in MULTI_TENANT_GATING_ALLOWED_PREFIXES
-    )
+    return any(path.startswith(prefix) for prefix in prefixes)
+
+
+def _is_refused_when_read_only(request: Request) -> bool:
+    """A write outside `READ_ONLY_ALLOWED_WRITES`, or a GET route that writes
+    (`READ_ONLY_REFUSED_READS`)."""
+    if request.method in _READ_METHODS:
+        return _path_starts_with(request.url.path, READ_ONLY_REFUSED_READS)
+    return not _path_starts_with(request.url.path, READ_ONLY_ALLOWED_WRITES)
+
+
+async def _in_tenant_set(
+    check: Callable[[str], bool],
+    set_name: str,
+    tenant_id: str,
+    logger: logging.LoggerAdapter,
+) -> bool:
+    """Runs a tenant-set lookup off the event loop: the cache client is
+    synchronous. A cache error lets the request through, so a cache outage
+    does not lock tenants out."""
+    try:
+        return await asyncio.to_thread(check, tenant_id)
+    except Exception:
+        logger.warning(
+            "[tenant_tracking] %s tenant check failed; allowing request", set_name
+        )
+        return False
 
 
 async def _get_tenant_id_from_request(
