@@ -868,7 +868,10 @@ def test_a_manager_sets_up_personally_only_what_a_creator_can(
         integration = db_session.get(Integration, detail.id)
         assert integration is not None
         assert integration.owner_user_id == admin.id
-        assert is_member_private(integration, db_session)
+        # Private to its creator; a manager keeps the private-network
+        # allowance, so it is not member-private.
+        assert integration.installation_policy is PluginInstallationPolicy.NOT_AVAILABLE
+        assert not is_member_private(integration, db_session)
     finally:
         delete_integrations(db_session, [detail.id])
 
