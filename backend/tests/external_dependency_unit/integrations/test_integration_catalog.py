@@ -3,16 +3,21 @@ each product, one sign-in for all of them, and the scopes that the servers publi
 The servers are the mock vendor in tests/integration/mock_services."""
 
 import asyncio
+import base64
+import hashlib
+import json
 import os
 import socket
 import subprocess
 import sys
 import time
 from collections.abc import Generator
+from io import BytesIO
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -20,6 +25,15 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.configs.constants import FileOrigin, MessageType
+from onyx.db.access import is_chat_output_file_of_session
+from onyx.db.chat import (
+    create_chat_session,
+    create_new_chat_message,
+    delete_chat_session,
+    get_or_create_root_message,
+)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationActionSource,
@@ -29,6 +43,7 @@ from onyx.db.enums import (
     IntegrationOAuthProviderMode,
     MCPTransport,
 )
+from onyx.db.file_record import get_filerecord_by_file_id
 from onyx.db.integration import (
     list_integration_actions,
     list_mcp_servers,
@@ -43,9 +58,12 @@ from onyx.db.models import (
     IntegrationAction,
     MCPServer,
     User,
+    UserFile,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.file_store import get_default_file_store
+from onyx.file_store.models import ChatFileType
 from onyx.integrations import integration_catalog
 from onyx.integrations.access import set_member_on__no_commit
 from onyx.integrations.call_credentials import resolve_call_credentials
@@ -77,6 +95,7 @@ from onyx.integrations.service import (
     update_integration__no_commit,
 )
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations.models import (
     CatalogIntegrationView,
@@ -92,9 +111,23 @@ from onyx.server.features.integrations.models import (
 )
 from onyx.server.features.mcp import api as mcp_api
 from onyx.server.features.mcp.oauth import IntegrationTokenStorage
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.harness_base import (
+    SandboxFileNotFoundError,
+    SandboxFileTooLargeError,
+)
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.security.models import SSRFProtectionLevel
-from onyx.tools.models import IntegrationActionRef, ToolContext
+from onyx.tools.models import CustomToolCallSummary, IntegrationActionRef, ToolContext
+from onyx.tools.tool_implementations.file_reader.file_reader_tool import (
+    FileReaderTool,
+)
+from onyx.tools.tool_implementations.mcp import file_references
+from onyx.tools.tool_implementations.mcp.file_references import FILE_REFERENCE_SCHEMA
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
@@ -361,7 +394,10 @@ def _sign_in(
 
 
 def _tools(
-    db_session: Session, integration: Integration, user: User
+    db_session: Session,
+    integration: Integration,
+    user: User,
+    chat_session_id: UUID | None = None,
 ) -> dict[str, MCPTool]:
     db_session.refresh(integration)
     credentials = resolve_call_credentials(integration, user, db_session)
@@ -369,7 +405,9 @@ def _tools(
     tools = McpServerKindHandler().build_chat_tools(
         integration,
         list_integration_actions(integration.id, db_session),
-        ChatToolContext(user_id=user.id, credentials=credentials),
+        ChatToolContext(
+            user_id=user.id, chat_session_id=chat_session_id, credentials=credentials
+        ),
         db_session,
     )
     return {
@@ -379,7 +417,9 @@ def _tools(
     }
 
 
-def _run(tool: MCPTool, **arguments: str) -> ToolResult:
+def _run(
+    tool: MCPTool, context: ToolContext | None = None, /, **arguments: Any
+) -> ToolResult:
     result = tool.run(
         ToolInvocation(
             call_id="call",
@@ -387,7 +427,7 @@ def _run(tool: MCPTool, **arguments: str) -> ToolResult:
             cancellation=CancellationSignal(),
             update=lambda _: None,
         ),
-        ToolContext(),
+        context or ToolContext(),
     )
     assert isinstance(result, ToolResult)
     return result
@@ -1942,3 +1982,308 @@ def test_a_new_sign_in_method_at_a_catalog_url_needs_the_catalog_sign_in(
     db_session.rollback()
     db_session.refresh(integration)
     assert integration.auth_method is IntegrationAuthMethod.OAUTH2
+
+
+PDF = b"%PDF-1.4 attachment\x00\xff"
+CHART = b"\x89PNG chart"
+# The file that the mock's download_file_content serves as f1.
+DOWNLOADED = b"%PDF-1.4 mock report\x00\xff"
+
+
+class _FakeVm:
+    """The chat's VM: files by path in the working directory. A call that
+    is not a read fails the test: no tool may start the VM to give it a
+    file."""
+
+    def __init__(self, files: dict[str, bytes]) -> None:
+        self.files = dict(files)
+        self.calls: list[str] = []
+
+    def read_file(self, _ref: HarnessSandboxRef, path: str, *, max_bytes: int) -> bytes:
+        self.calls.append(f"read {path}")
+        if path not in self.files:
+            raise SandboxFileNotFoundError(path)
+        if len(self.files[path]) > max_bytes:
+            raise SandboxFileTooLargeError(path)
+        return self.files[path]
+
+    def begin_turn(self, _ref: HarnessSandboxRef) -> None:
+        self.calls.append("begin_turn")
+
+
+def _sha256(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _chat_with_attachment(
+    db_session: Session, user: User, content: bytes
+) -> tuple[UUID, str]:
+    """A chat of the user with one attached PDF; the chat ID and the
+    attachment's stored file ID."""
+    chat_session = create_chat_session(
+        db_session=db_session, description="files", user_id=user.id, persona_id=None
+    )
+    file_id = get_default_file_store().save_file(
+        content=BytesIO(content),
+        display_name="report.pdf",
+        file_origin=FileOrigin.CHAT_UPLOAD,
+        file_type="application/pdf",
+    )
+    create_new_chat_message(
+        chat_session.id,
+        get_or_create_root_message(chat_session.id, db_session),
+        "Send this",
+        0,
+        MessageType.USER,
+        db_session,
+        files=[{"id": file_id, "type": ChatFileType.DOC, "name": "report.pdf"}],
+    )
+    return chat_session.id, file_id
+
+
+@pytest.fixture
+def chat_with_vm(
+    db_session: Session, admin: User, monkeypatch: pytest.MonkeyPatch
+) -> tuple[UUID, str, _FakeVm, ToolContext]:
+    """A chat of the admin with one attached PDF, and its VM with a chart.
+    Returns the chat ID, the attachment's file ID, the VM and the context of
+    a call in the chat."""
+    chat_session_id, file_id = _chat_with_attachment(db_session, admin, PDF)
+    vm = _FakeVm({"out/chart.png": CHART})
+    monkeypatch.setattr(harness_factory, "get_harness_sandbox", lambda: vm)
+    turn = SandboxTurn(
+        tenant_id=get_current_tenant_id(),
+        user_id=admin.id,
+        chat_session_id=chat_session_id,
+        vm_chat_files=[],
+        copy_vm_chat_files=False,
+        shell=SHELL_SHAPES[ToolFamily.OPENAI],
+        takes_copy_generation=False,
+    )
+    context = ToolContext(sandbox_read_file=turn.read_vm_file)
+    return chat_session_id, file_id, vm, context
+
+
+def _signed_in_tools(
+    db_session: Session, admin: User, vendor: str, chat_session_id: UUID
+) -> dict[str, MCPTool]:
+    integration = _create(db_session, admin, _products())
+    _sign_in(db_session, vendor, integration, admin)
+    return _tools(db_session, integration, admin, chat_session_id)
+
+
+def _send(tool: MCPTool, context: ToolContext, *references: str) -> ToolResult:
+    return _run(
+        tool,
+        context,
+        to="a@example.com",
+        attachments=[
+            {"filename": f"file{index}", "content": reference}
+            for index, reference in enumerate(references)
+        ],
+    )
+
+
+def test_file_references_reach_the_server_as_base64(
+    db_session: Session,
+    admin: User,
+    vendor: str,
+    chat_with_vm: tuple[UUID, str, _FakeVm, ToolContext],
+) -> None:
+    chat_session_id, file_id, _vm, context = chat_with_vm
+    tool = _signed_in_tools(db_session, admin, vendor, chat_session_id)[
+        "Gmail__send_with_attachment"
+    ]
+    user_file = UserFile(
+        id=uuid4(),
+        user_id=admin.id,
+        file_id=file_id,
+        name="report.pdf",
+        file_type="application/pdf",
+    )
+    db_session.add(user_file)
+    db_session.commit()
+
+    properties = cast(dict[str, Any], tool.tool_definition().parameters["properties"])
+    attachment = properties["attachments"]
+    assert attachment["items"]["properties"]["content"] == FILE_REFERENCE_SCHEMA
+    received_before = len(_status(vendor)["received_files"])
+    result = _send(tool, context, file_id, str(user_file.id), "out/chart.png")
+
+    assert not result.is_error, result.content
+    received = _status(vendor)["received_files"][received_before:]
+    assert [f["sha256"] for f in received] == [
+        _sha256(PDF),
+        _sha256(PDF),
+        _sha256(CHART),
+    ]
+
+
+def test_a_file_of_another_chat_or_user_is_refused_before_the_call(
+    db_session: Session,
+    admin: User,
+    vendor: str,
+    make_test_user: MakeTestUser,
+    chat_with_vm: tuple[UUID, str, _FakeVm, ToolContext],
+) -> None:
+    chat_session_id, _file_id, _vm, context = chat_with_vm
+    _other_chat, other_chat_file = _chat_with_attachment(db_session, admin, b"other")
+    _their_chat, their_file = _chat_with_attachment(
+        db_session, make_test_user("catalog-other"), b"theirs"
+    )
+    tool = _signed_in_tools(db_session, admin, vendor, chat_session_id)[
+        "Gmail__send_with_attachment"
+    ]
+    calls_before = len(_status(vendor)["tool_calls"])
+
+    for reference in (other_chat_file, their_file):
+        result = _send(tool, context, reference)
+        assert result.is_error and reference in result.content
+
+    assert len(_status(vendor)["tool_calls"]) == calls_before
+
+
+def test_a_result_file_becomes_a_tool_file_of_the_chat_without_starting_the_vm(
+    db_session: Session,
+    admin: User,
+    vendor: str,
+    chat_with_vm: tuple[UUID, str, _FakeVm, ToolContext],
+) -> None:
+    chat_session_id, _file_id, vm, context = chat_with_vm
+    tools = _signed_in_tools(db_session, admin, vendor, chat_session_id)
+
+    result = _run(tools["Drive__download_file_content"], context, fileId="f1")
+
+    assert not result.is_error, result.content
+    assert base64.b64encode(DOWNLOADED).decode() not in result.content
+    reference = json.loads(result.content)["structured_content"]["content"]
+    assert reference["filename"] == "Q3 report.pdf"
+    assert reference["mime_type"] == "application/pdf"
+    assert reference["size_bytes"] == len(DOWNLOADED)
+    # The file joins the call's files: the chat keeps it with the answer and
+    # copies it into the VM's attachments/tools/ after the step.
+    assert isinstance(result.details, CustomToolCallSummary)
+    assert [file.file_id for file in result.details.files or []] == [
+        reference["file_id"]
+    ]
+    assert vm.calls == []
+    assert get_default_file_store().read_file(reference["file_id"]).read() == DOWNLOADED
+
+
+def test_a_chat_with_no_vm_gets_a_reference_and_sends_it_back(
+    db_session: Session,
+    admin: User,
+    vendor: str,
+    chat_with_vm: tuple[UUID, str, _FakeVm, ToolContext],
+) -> None:
+    chat_session_id, _file_id, _vm, _context = chat_with_vm
+    tools = _signed_in_tools(db_session, admin, vendor, chat_session_id)
+
+    result = _run(tools["Drive__download_file_content"], ToolContext(), fileId="f1")
+
+    assert not result.is_error, result.content
+    reference = json.loads(result.content)["structured_content"]["content"]
+    received_before = len(_status(vendor)["received_files"])
+    sent = _send(
+        tools["Gmail__send_with_attachment"], ToolContext(), reference["file_id"]
+    )
+    assert not sent.is_error, sent.content
+    (received,) = _status(vendor)["received_files"][received_before:]
+    assert received["sha256"] == _sha256(DOWNLOADED)
+    # The saved file is a tool output file of the chat for the chat files
+    # route too.
+    with get_session_with_current_tenant() as session:
+        assert is_chat_output_file_of_session(
+            session, reference["file_id"], chat_session_id
+        )
+
+
+def test_the_file_reader_reads_a_saved_result_file(
+    db_session: Session,
+    admin: User,
+    vendor: str,
+    chat_with_vm: tuple[UUID, str, _FakeVm, ToolContext],
+) -> None:
+    chat_session_id, _file_id, _vm, _context = chat_with_vm
+    tools = _signed_in_tools(db_session, admin, vendor, chat_session_id)
+    result = _run(tools["Drive__download_file_content"], ToolContext(), fileId="f2")
+    file_id = json.loads(result.content)["structured_content"]["content"]["file_id"]
+
+    reader = FileReaderTool(
+        tool_id=0, user_file_ids=[], chat_file_ids=[], chat_session_id=chat_session_id
+    )
+    read = reader.run(
+        ToolInvocation(
+            call_id="read",
+            arguments={"file_id": file_id},
+            cancellation=CancellationSignal(),
+            update=lambda _: None,
+        ),
+        ToolContext(),
+    )
+
+    assert isinstance(read, ToolResult)
+    assert "Ship the deck on Friday." in read.content
+
+
+def test_an_oversized_or_unknown_file_reference_fails_before_the_call(
+    db_session: Session,
+    admin: User,
+    vendor: str,
+    chat_with_vm: tuple[UUID, str, _FakeVm, ToolContext],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat_session_id, file_id, _vm, context = chat_with_vm
+    tool = _signed_in_tools(db_session, admin, vendor, chat_session_id)[
+        "Gmail__send_with_attachment"
+    ]
+    calls_before = len(_status(vendor)["tool_calls"])
+
+    monkeypatch.setattr(file_references, "MCP_FILE_MAX_BYTES", len(PDF) - 1)
+    store_class = type(get_default_file_store())
+    read_file = store_class.read_file
+    reads: list[str] = []
+
+    def counted_read(store: Any, read_id: str, *args: Any, **kwargs: Any) -> Any:
+        reads.append(read_id)
+        return read_file(store, read_id, *args, **kwargs)
+
+    monkeypatch.setattr(store_class, "read_file", counted_read)
+    oversized_chat_file = _send(tool, context, file_id)
+    # The recorded size refuses the file before its content is read; with no
+    # recorded size, the stored object's size does.
+    record = get_filerecord_by_file_id(file_id, db_session)
+    record.file_size = None
+    db_session.commit()
+    no_recorded_size = _send(tool, context, file_id)
+    assert reads == []
+    monkeypatch.setattr(file_references, "MCP_FILE_MAX_BYTES", len(PDF) + 1)
+    oversized = _send(tool, context, file_id, "out/chart.png")
+    unknown = _send(tool, context, "missing/file.pdf")
+
+    assert oversized_chat_file.is_error and "at most" in oversized_chat_file.content
+    assert no_recorded_size.is_error and "at most" in no_recorded_size.content
+    assert oversized.is_error and "at most" in oversized.content
+    assert unknown.is_error and "missing/file.pdf" in unknown.content
+    assert len(_status(vendor)["tool_calls"]) == calls_before
+
+
+def test_a_deleted_chat_gives_a_readable_error(
+    db_session: Session,
+    admin: User,
+    vendor: str,
+    chat_with_vm: tuple[UUID, str, _FakeVm, ToolContext],
+) -> None:
+    chat_session_id, file_id, _vm, context = chat_with_vm
+    tool = _signed_in_tools(db_session, admin, vendor, chat_session_id)[
+        "Gmail__send_with_attachment"
+    ]
+    delete_chat_session(admin.id, chat_session_id, db_session)
+    db_session.commit()
+
+    # A reference too long for a file ID is refused the same way, before the VM.
+    for reference in (file_id, "out/" + "a" * 300 + ".png"):
+        result = _send(tool, context, reference)
+
+        assert result.is_error
+        assert "This chat is deleted, so Onyx cannot read its files." in result.content

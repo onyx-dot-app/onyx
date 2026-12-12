@@ -428,6 +428,18 @@ class CatalogSetup(BaseModel):
     enable_command: str | None = None
 
 
+class McpToolFileFields(BaseModel):
+    """The fields of one tool that carry file content as base64 when the
+    tool's schema does not mark them (`format: byte` or `contentEncoding:
+    base64`). A field is a path of property names joined by `.`, with `[]`
+    after an array: `attachments[].content`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    arguments: tuple[str, ...] = ()
+    result: tuple[str, ...] = ()
+
+
 class CatalogProduct(BaseModel):
     """One MCP server of a catalog entry."""
 
@@ -447,6 +459,8 @@ class CatalogProduct(BaseModel):
     # The server asks the user to confirm its sensitive actions with a form
     # (MCP elicitation), so each of its tools runs without Onyx's approval
     # card by default.
+    # By tool name.
+    file_fields: dict[str, McpToolFileFields] = {}
     confirms_actions: bool = False
 
 

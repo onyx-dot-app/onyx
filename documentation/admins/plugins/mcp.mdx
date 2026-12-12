@@ -395,8 +395,10 @@ Then open the **…** menu next to the search and select **Delete**.
 ## Give MCP servers the files of a chat
 
 An MCP server can work on the files of a chat: the attachments of its messages, the files of its project,
-the files of its agent, and the files that its tools returned. Onyx does not send the file content to the server.
-It gives the server the chat session ID and the file IDs. The server downloads each file from the Onyx API.
+the files of its agent, and the files that its tools returned.
+Onyx gives the server the chat session ID and the file IDs. The server downloads each file from the Onyx API.
+A tool that takes or returns file content as base64 gets the content from Onyx.
+See [File content in tool arguments and results](#file-content-in-tool-arguments-and-results).
 
 ### What the agent sees
 
@@ -480,6 +482,25 @@ For other tokens, Onyx answers `404` when the chat does not exist, when the toke
 or when the file is not a file of that chat.
 When the `file_download` category of the [audit log](/admins/auditing/audit_logs) is on,
 each download event includes the chat session ID.
+
+### File content in tool arguments and results
+
+Some tools take or return file content as base64 text, for example a file upload or an attachment download.
+A field has file content when its JSON Schema has `format: byte` or `contentEncoding: base64`.
+Onyx also knows the file fields of the Google Drive MCP server that Onyx suggests for Google Workspace. In a chat,
+Onyx moves the content of these fields, so the agent does not read or write base64:
+
+- In an argument, the agent gives a file reference: the file ID of a file of the chat, or the path of a file
+  in the chat's sandbox. Onyx reads the file and sends its content to the server.
+- In a result, Onyx saves the content as a file of the chat, the same as the other files that a tool returns.
+  See [Tool results](#tool-results). The agent gets the file ID, the file name, the type, and the size.
+  It can give the file ID to another tool.
+
+The files of the arguments of one call can have at most 25 MB together. A larger file gives the agent an error,
+and the server gets no call. Each file of a result can have at most 25 MB, and the files of one result,
+with its images and other media, can have at most 50 MB and 20 files together. When Onyx cannot save a result file,
+the agent gets the reason in place of the file ID. Outside a chat,
+the base64 content goes to the server and back without change.
 
 ## Use MCP tools in custom agents
 
