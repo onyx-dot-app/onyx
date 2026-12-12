@@ -19,6 +19,9 @@ import {
   GroupLimitCard,
 } from "@/views/admin/SpendingLimitsPage/GroupLimitCards";
 import { withCardModels } from "@/views/admin/SpendingLimitsPage/modelOptions";
+import { usePlaygroundRestriction } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+import { PlaygroundRestrictedNotice } from "@/sections/admin/PlaygroundRestrictedPage";
 
 interface GroupSpendingLimitsSectionProps {
   groupId: number;
@@ -39,13 +42,31 @@ export default function GroupSpendingLimitsSection({
   const { isGlobalHolder: isAdmin } = usePermissionAuthority(
     Permission.FULL_ADMIN_PANEL_ACCESS
   );
-  const { data, error, mutate } = useGroupSpendingLimits(
-    disabled ? null : groupId
+  // On the playground Onyx sets the limits, so the budgets give way to why.
+  // Nothing loads until the settings say whether that applies.
+  const restriction = usePlaygroundRestriction(
+    PlaygroundRestrictedFeature.SPENDING_LIMITS
   );
+  const live = !disabled && restriction.known && !restriction.restricted;
+  const { data, error, mutate } = useGroupSpendingLimits(live ? groupId : null);
   const baseModelOptions = useModelOptions();
 
+  if (restriction.restricted) {
+    return (
+      <Collapsible
+        title={t("groupPage.title")}
+        description={t("groupPage.description")}
+      >
+        <PlaygroundRestrictedNotice
+          title={restriction.title}
+          description={restriction.description}
+        />
+      </Collapsible>
+    );
+  }
+
   function body() {
-    if (disabled) return null;
+    if (!live) return null;
     if (error) {
       return <Text color="status-error-05">{t("page.loadFailed")}</Text>;
     }

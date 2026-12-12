@@ -8930,6 +8930,10 @@
           "ariaLabel": "Benutzer nach E-Mail-Adresse suchen",
           "placeholder": "Benutzer nach E-Mail-Adresse suchen…"
         }
+      },
+      "playgroundNote": {
+        "title": "Onyx bezahlt die Modelle des Playgrounds",
+        "description": "Die Ausgaben zeigen, was die Nutzung Ihres Teams mit diesen Modellen kosten würde. In Ihrem eigenen Onyx legen Sie Budgets pro Person und Gruppe fest."
       }
     },
     "users": {
@@ -14516,6 +14520,9 @@
       "restricted": {
         "enterprise": {
           "description": "Dies ist eine Enterprise-Funktion. Sie ist im Playground nicht verfügbar. Ihr eigenes Onyx hat sie. [Mit dem Vertrieb sprechen]({salesUrl})"
+        },
+        "ownBudgets": {
+          "description": "Onyx legt die Limits des Playgrounds fest. In Ihrem eigenen Onyx legen Sie hier Budgets für den Workspace, Gruppen und Personen fest. [Mit dem Vertrieb sprechen]({salesUrl})"
         },
         "ownKeys": {
           "description": "Wir haben eigene Modellschlüssel eingerichtet, damit Sie die Funktionen ausprobieren können. Ihr eigenes Onyx läuft mit Ihren Schlüsseln. [Mit dem Vertrieb sprechen]({salesUrl})"
