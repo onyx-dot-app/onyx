@@ -10068,7 +10068,9 @@
         },
         "menu": {
           "mcpServer": "Servidor MCP",
-          "customApi": "API personalizada"
+          "customApi": "API personalizada",
+          "browse": "Explorar apps",
+          "browseDescription": "Configura una app que Onyx conoce, como GitHub o Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10102,24 +10104,28 @@
         },
         "detected": {
           "openapi": "API REST, {count, plural, one {# endpoint} other {# endpoints}}",
-          "openapiSkipped": "API REST, {count, plural, one {# endpoint} other {# endpoints}}. Omitidos: {skipped}.",
           "skippedTitle": "Endpoints omitidos",
           "rest": "API REST sin especificación. Agrega los endpoints abajo.",
           "restUnreachable": "Onyx no puede acceder a la URL: {detail} Aún puedes agregarla como una API REST sin especificación. Agrega los endpoints abajo.",
           "restTooLarge": "Onyx no puede comprobar si la URL tiene una especificación: {detail} Aún puedes agregarla como una API REST sin especificación o subir un archivo de especificación más pequeño. Agrega los endpoints abajo.",
-          "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} y {mutations, plural, one {# mutación} other {# mutaciones}}"
+          "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} y {mutations, plural, one {# mutación} other {# mutaciones}}",
+          "skipped": "{count} omitidos"
         },
         "continue": "Continuar",
         "back": "Atrás",
         "detecting": "Comprobando la URL…",
-        "advanced": "Avanzado",
+        "advanced": "Más opciones",
         "useExisting": {
           "title": "Ya tiene {name}",
           "description": "Úselo para este servidor en lugar de añadir una integración nueva.",
           "action": "Usar {name}",
           "done": "Los plugins ahora usan {name} para este servidor.",
           "failed": "No se pudo vincular {name}."
-        }
+        },
+        "foundTitle": "Lo que encontró Onyx",
+        "onlyMe": "Solo yo",
+        "useCatalogTitle": "{name} está en Explorar apps",
+        "useCatalogDescription": "Configúralo desde su página de app. Esa página muestra los pasos del proveedor, el URI de redirección y el inicio de sesión correcto."
       },
       "filters": {
         "mcp": "Servidores MCP",
@@ -10145,20 +10151,8 @@
       },
       "signInSummary": "{mode, select, none {Sin inicio de sesión} shared {{method, select, oauth2 {Cuenta de la organización (OAuth)} api_key {Clave de API de la organización} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cuenta de la organización}}} individual {{method, select, oauth2 {Cada usuario (OAuth)} api_key {Cada usuario (clave de API)} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cada usuario}}} other {Desconocido}}",
       "signIn": {
-        "mode": {
-          "title": "Modo de inicio de sesión",
-          "description": "Elige quién inicia sesión en el servicio.",
-          "none": "Sin inicio de sesión",
-          "shared": "Una cuenta para la organización",
-          "individual": "Cada usuario inicia sesión"
-        },
         "method": {
-          "title": "Método de inicio de sesión",
-          "oauth2": "OAuth",
-          "apiKey": "Clave de API",
-          "onyxLogin": "Inicio de sesión de Onyx",
-          "managed": "Administrado por Onyx",
-          "clientCredentials": "Credenciales de cliente (máquina a máquina)"
+          "title": "Método de inicio de sesión"
         },
         "header": {
           "name": {
@@ -10201,7 +10195,14 @@
         },
         "clientCredentials": {
           "description": "Onyx obtiene su propio token de acceso de la URL del token con el ID y el secreto del cliente, y lo renueva antes de que caduque. Nadie inicia sesión."
-        }
+        },
+        "sendAsTitle": "Enviar como",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (sin prefijo)} header {Encabezado personalizado} other {Plantilla de encabezados personalizada}}",
+        "keyTitle": "Clave de API",
+        "keyRequired": "Agrega la clave.",
+        "optionTitle": "{option, select, none {Sin inicio de sesión} api_shared {Clave de API, una clave para todos} api_individual {Clave de API, cada usuario agrega la suya} oauth_individual {OAuth, cada usuario inicia sesión} oauth_shared {OAuth, una cuenta para la organización} machine {OAuth, máquina a máquina} onyx_login {Inicio de sesión de Onyx} other {}}",
+        "optionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_shared {Pegas una clave ahora. Todos la usan.} api_individual {Cada usuario introduce una clave al conectar.} oauth_individual {Cada usuario conecta su propia cuenta.} oauth_shared {Inicias sesión una vez. Todos usan esa cuenta.} machine {Onyx obtiene su propio token con el ID y el secreto del cliente.} onyx_login {Onyx envía el inicio de sesión de Onyx de cada usuario.} other {}}",
+        "detected": "Detectado"
       },
       "detail": {
         "title": "Integración",
@@ -10264,7 +10265,8 @@
             "failed": "No se pudo cambiar la conexión de la organización.",
             "newToken": "Obtener un token nuevo",
             "requiredNoDisconnect": "No puedes desconectar la cuenta de la organización de una integración obligatoria. Cambia primero su acceso."
-          }
+          },
+          "saveLabel": "{card, select, name {Guardar el nombre} connection {Guardar la conexión} signIn {Guardar el inicio de sesión} urls {Guardar las URL del servidor} other {Guardar}}"
         },
         "actions": {
           "loadFailed": "No se pudieron cargar las acciones.",
@@ -10297,7 +10299,9 @@
             "individualDescription": "Cada usuario inicia sesión en este servidor. Conecta tu propia cuenta en la página de la integración y luego haz clic en Actualizar.",
             "openIntegration": "Abrir Integración"
           }
-        }
+        },
+        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró una llamada segura para probar.}}",
+        "testRun": "Probar"
       },
       "groupAccess": {
         "saved": "Se guardó la configuración de grupo de {name}.",
@@ -10376,7 +10380,6 @@
           "title": "Acceso",
           "description": "Quién de la organización puede conectar esta integración."
         },
-        "advanced": "Avanzado",
         "ownClient": {
           "title": "Usar tu propia app OAuth",
           "description": "Inicia sesión con una app OAuth de tu organización. Así quedan disponibles los productos que necesitan más acceso."
@@ -10389,7 +10392,9 @@
           "title": "URL de servidores",
           "description": "Cambia una URL solo para usar otro servidor del proveedor.",
           "label": "URL del servidor de {name}"
-        }
+        },
+        "category": "{category, select, all {Todas} productivity {Productividad} development {Desarrollo} communication {Comunicación} sales {Ventas} other {Otras}}",
+        "added": "Agregada"
       }
     },
     "plugins": {

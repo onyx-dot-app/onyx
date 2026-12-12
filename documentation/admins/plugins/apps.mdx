@@ -55,8 +55,8 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
 
 <Steps>
   <Step title="Open the setup page">
-    Go to **Admin Panel → Integrations**.
-    Each app of the Onyx catalog has a row with **Needs setup** in the **State** column.
+    Go to **Admin Panel → Integrations**, click **Add**, then select **Browse apps**, and click **Set up**.
+    Each app of the Onyx catalog also has a row with **Needs setup** in the **State** column.
     Click **Needs setup** to open the setup page of the app. The row stays after you set up the app,
     so you can set it up again.
     You can also click **Set up** on the app's card under **From Onyx** in **Customize → Integrations**.
@@ -215,8 +215,8 @@ each user must connect again.
 
 ### Server URLs
 
-Under **Advanced → Server URLs** on the setup page, each product shows the URL of its MCP server.
-Change a URL only to use another server of the same vendor.
+Under **More Options → Server URLs** on the setup page and the **Configuration** tab,
+each product shows the URL of its MCP server. Change a URL only to use another server of the same vendor.
 
 ## Turn products on or off
 
@@ -245,7 +245,7 @@ These apps and products need no OAuth app of your organization:
 | **Notion** | Notion | The sign-in registers Onyx with Notion |
 
 Gmail, Drive, and Chat need the Google OAuth client of your organization.
-They show **Needs your own OAuth app.** To use them, open **Advanced** on the setup page of Google Workspace,
+They show **Needs your own OAuth app.** To use them, go to the sign-in of the setup page of Google Workspace,
 turn on **Use Your Own OAuth App**, and do the [Google Workspace steps](#vendor-console-steps).
 
 Slack, GitHub, and HubSpot also need the OAuth app of your organization on Onyx Cloud.
@@ -303,7 +303,7 @@ and deletes its connections and action policies. You can then set up the app aga
   </Accordion>
 
   <Accordion title="A product shows Needs your own OAuth app">
-    The OAuth app of Onyx does not serve the product. Turn on **Use Your Own OAuth App** under **Advanced**,
+    The OAuth app of Onyx does not serve the product. Turn on **Use Your Own OAuth App** in the sign-in,
     or turn the product off. See [Onyx Cloud](#onyx-cloud).
   </Accordion>
 

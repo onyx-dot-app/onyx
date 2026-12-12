@@ -97,6 +97,8 @@ class IntegrationActionView(BaseModel):
     effective_admin_policy: EffectivePolicy
     # The top-level arguments of the action, which an agent can override.
     argument_names: list[str] = []
+    # A safe call that an admin can run as a test of the sign-in.
+    can_test: bool = False
 
 
 class MemberAction(IntegrationActionView):
@@ -409,6 +411,7 @@ class CatalogIntegrationView(BaseModel):
     key: str
     name: str
     description: str
+    category: str
     # The admin creates an OAuth client in the vendor's console and enters
     # its ID and secret (``oauth_client`` with provider_mode "discovery").
     # Otherwise the sign-in registers a client by itself.
@@ -438,6 +441,8 @@ class IntegrationCreate(BaseModel):
     header_template: HeaderTemplate | None = None
     oauth_client: OAuthClientInput | None = None
     config: IntegrationConfigInput
+    # The shared credential, saved with the integration in one request.
+    organization_fields: dict[str, str] | None = None
 
 
 class IntegrationUpdate(BaseModel):
@@ -452,6 +457,15 @@ class IntegrationUpdate(BaseModel):
     users_can_save_always_allow: bool | None = None
     oauth_client: OAuthClientInput | None = None
     config: IntegrationConfigInput | None = None
+
+
+class ConnectionTestResult(BaseModel):
+    # Onyx made no call when the caller has no sign-in or no safe action.
+    outcome: Literal["passed", "failed", "not_connected", "no_safe_call"]
+    status_code: int | None = None
+    # The start of the answer, or the reason, when the test did not pass.
+    detail: str | None = None
+    action_count: int = 0
 
 
 class IntegrationActionsResponse(BaseModel):

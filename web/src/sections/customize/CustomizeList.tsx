@@ -346,7 +346,7 @@ interface CatalogCardsProps {
   items: readonly CatalogCard[];
 }
 
-function CatalogCards({ items }: CatalogCardsProps) {
+export function CatalogCards({ items }: CatalogCardsProps) {
   return (
     <CardGrid columns="one-to-two" gap={3} equalRows>
       {items.map((item) => (

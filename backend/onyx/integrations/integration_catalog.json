@@ -5,6 +5,7 @@
       "name": "Google Workspace",
       "description": "Gmail, Drive, Docs, Sheets, Slides, Calendar, Tasks and Chat.",
       "vendor": "google",
+      "category": "productivity",
       "needs_oauth_client": true,
       "setup": {
         "console_url": "https://console.cloud.google.com/auth/clients",
@@ -135,6 +136,7 @@
       "name": "GitHub",
       "description": "Repositories, issues, pull requests and code search.",
       "vendor": "github",
+      "category": "development",
       "needs_oauth_client": true,
       "setup": {
         "console_url": "https://github.com/settings/developers",
@@ -167,6 +169,7 @@
       "name": "HubSpot",
       "description": "CRM records, deals, tickets and marketing data.",
       "vendor": "hubspot",
+      "category": "sales",
       "needs_oauth_client": true,
       "setup": {
         "console_url": "https://app.hubspot.com/l/mcp-auth-apps/",
@@ -196,6 +199,7 @@
       "name": "Linear",
       "description": "Issues, projects and cycles.",
       "vendor": "linear",
+      "category": "development",
       "needs_oauth_client": false,
       "products": [
         {
@@ -210,6 +214,7 @@
       "name": "Notion",
       "description": "Pages, databases and search.",
       "vendor": "notion",
+      "category": "productivity",
       "needs_oauth_client": false,
       "products": [
         {
@@ -224,6 +229,7 @@
       "name": "Slack",
       "description": "Messages, channels, canvases and search.",
       "vendor": "slack",
+      "category": "communication",
       "needs_oauth_client": true,
       "setup": {
         "console_url": "https://api.slack.com/apps",

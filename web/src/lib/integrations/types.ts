@@ -103,6 +103,18 @@ export interface IntegrationAction {
   effective_admin_policy: PolicyValue;
   /** The top-level argument names of the action's input schema, sorted. */
   argument_names: string[];
+  /** A read-only action with no required argument, which an admin can run
+   * as a test of the sign-in. */
+  can_test?: boolean;
+}
+
+/** The result of `POST /admin/integrations/{id}/test`. */
+export interface ConnectionTestResult {
+  outcome: "passed" | "failed" | "not_connected" | "no_safe_call";
+  status_code: number | null;
+  /** The start of the answer, or the reason, when the test did not pass. */
+  detail: string | null;
+  action_count: number;
 }
 
 /** One integration in `GET /integrations/agent-catalog`. */
@@ -300,10 +312,20 @@ export interface CatalogEntryProduct {
 
 /** One entry of the Onyx integration catalog (`GET /integrations/catalog`).
  * An entry is a suggestion: an organization can set it up many times. */
+export const CATALOG_CATEGORIES = [
+  "productivity",
+  "development",
+  "communication",
+  "sales",
+] as const;
+export type CatalogCategory = (typeof CATALOG_CATEGORIES)[number];
+
 export interface CatalogEntry {
   key: string;
   name: string;
   description: string;
+  /** The group of the entry on the catalog page. */
+  category: CatalogCategory;
   /** The admin enters the client ID and secret of an OAuth app made in the
    * vendor's console. Otherwise the sign-in registers a client itself. */
   needs_oauth_client: boolean;
@@ -329,6 +351,9 @@ export interface IntegrationCreate {
   header_template: Record<string, string> | null;
   oauth_client: OAuthClientInput | null;
   config: IntegrationConfig;
+  /** The fields of the organization connection, such as the API key of a
+   * shared API key sign-in, saved with the integration. */
+  organization_fields?: Record<string, string> | null;
 }
 
 export interface IntegrationUpdate {

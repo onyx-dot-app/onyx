@@ -8,7 +8,7 @@ import messages from "@/i18n/messages/en.json";
 import type { PlaygroundCaps } from "@/lib/playground/caps";
 import {
   makeDetail,
-  mockFetch,
+  mockFetch as mockFetchRoutes,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import {
@@ -19,6 +19,11 @@ import {
 const copy = messages.admin.integrations;
 const add = copy.add;
 let mockGlobalHolder = true;
+
+/** The MCP setup step loads the catalog to suggest a known server. */
+function mockFetch(routes: Parameters<typeof mockFetchRoutes>[0]) {
+  return mockFetchRoutes({ "/api/integrations/catalog": [], ...routes });
+}
 const mockProbe = jest.fn();
 
 jest.mock("next/navigation", () => ({
@@ -77,6 +82,7 @@ beforeAll(() => {
 beforeEach(() => {
   window.history.replaceState(null, "", "/admin/integrations");
   mockProbe.mockReset();
+  mockFetch({});
   mockCaps = {};
   mockGlobalHolder = true;
 });
@@ -100,20 +106,85 @@ async function fillConnect(
 ): Promise<void> {
   // Waits for the form, and pastes rather than types: each typed key
   // re-renders the form, which under CI load ran past Jest's 5 s limit.
-  await user.click(
-    await screen.findByRole("textbox", { name: add.name.title })
-  );
-  await user.paste(name);
-  await user.click(screen.getByRole("textbox", { name: urlLabel }));
+  await user.click(await screen.findByRole("textbox", { name: urlLabel }));
   await user.paste(url);
   await user.click(screen.getByRole("button", { name: add.continue }));
+  await rename(user, name);
+}
+
+/** The name is on the second screen, filled in from what Onyx found. A
+ * check that stops on the first screen leaves it alone. */
+async function rename(
+  user: ReturnType<typeof setupUser>,
+  name: string
+): Promise<void> {
+  const field = await screen
+    .findByRole("textbox", { name: add.name.title }, { timeout: 1000 })
+    .catch(() => null);
+  if (!field) return;
+  await user.clear(field);
+  await user.click(field);
+  await user.paste(name);
 }
 
 async function submit(user: ReturnType<typeof setupUser>): Promise<void> {
   await user.click(await screen.findByRole("button", { name: /^Add$/ }));
 }
 
+/** A custom API starts on one API key for everyone, which needs the key;
+ * these tests add the API with no sign-in. */
+async function submitWithoutSignIn(
+  user: ReturnType<typeof setupUser>
+): Promise<void> {
+  await user.click(await screen.findByRole("radio", { name: "No sign-in" }));
+  await submit(user);
+}
+
 describe("MCP server", () => {
+  test("a server that the catalog knows links to its catalog setup", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({
+      "/api/admin/integrations": [],
+      "/api/integrations/catalog": [
+        {
+          key: "linear",
+          name: "Linear",
+          description: "Issues, projects and cycles.",
+          category: "development",
+          needs_oauth_client: false,
+          onyx_client_available: true,
+          redirect_uri: "https://onyx.example.com/mcp/oauth/callback",
+          setup_steps: [],
+          enable_command: null,
+          can_set_up: true,
+          products: [
+            {
+              key: "linear",
+              name: "Linear",
+              url: "https://mcp.linear.app/mcp",
+              default_on: true,
+              allowed: true,
+              reason: null,
+            },
+          ],
+        },
+      ],
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await fillConnect(
+      user,
+      "Linear",
+      add.mcp.url.title,
+      "https://mcp.linear.app/mcp/"
+    );
+
+    expect(
+      await screen.findByText(add.useCatalogTitle.replace("{name}", "Linear"))
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Set up Linear" }));
+    expect(window.location.search).toBe("?catalog=linear");
+  });
+
   test("checks the server on Continue and preselects the detected sign-in", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const fetchMock = mockFetch({
@@ -127,11 +198,12 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/mcp"
     );
-
     expect(await screen.findByText(add.mcp.probe.oauth)).toBeInTheDocument();
-    expect(
-      screen.getByRole("combobox", { name: copy.signIn.mode.title })
-    ).toHaveValue(copy.signIn.mode.individual);
+    const detected = screen.getByRole("radio", {
+      name: "OAuth, each user signs in",
+    });
+    expect(detected).toHaveAttribute("aria-checked", "true");
+    expect(detected).toHaveTextContent(copy.signIn.detected);
     await submit(user);
 
     await waitFor(() =>
@@ -155,7 +227,7 @@ describe("MCP server", () => {
     );
   });
 
-  test("re-picking the preselected sign-in closes the list", async () => {
+  test("re-picking the preselected sign-in keeps it", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const { user } = open({ kind: "mcp_server" });
     await fillConnect(
@@ -166,16 +238,16 @@ describe("MCP server", () => {
     );
     await screen.findByText(add.mcp.probe.oauth);
 
-    const mode = screen.getByRole("combobox", { name: copy.signIn.mode.title });
-    await user.click(mode);
-    await user.click(
-      await screen.findByRole("option", { name: copy.signIn.mode.individual })
-    );
-
-    await waitFor(() =>
-      expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
-    );
-    expect(mode).toHaveValue(copy.signIn.mode.individual);
+    const oauth = screen.getByRole("radio", {
+      name: "OAuth, each user signs in",
+    });
+    await user.click(oauth);
+    expect(oauth).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.getByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
+    ).toHaveValue(copy.signIn.oauth.providerMode.discovery);
   });
 
   test("a group-scoped manager cannot pick Onyx login", async () => {
@@ -190,17 +262,11 @@ describe("MCP server", () => {
     );
     await screen.findByText(add.mcp.probe.oauth);
 
-    await user.click(
-      screen.getByRole("button", { name: `Expand ${add.advanced}` })
-    );
-    await user.click(
-      screen.getByRole("combobox", { name: copy.signIn.method.title })
-    );
     expect(
-      await screen.findByRole("option", { name: copy.signIn.method.oauth2 })
+      screen.getByRole("radio", { name: "OAuth, each user signs in" })
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("option", { name: copy.signIn.method.onyxLogin })
+      screen.queryByRole("radio", { name: "Onyx login" })
     ).not.toBeInTheDocument();
   });
 
@@ -218,35 +284,10 @@ describe("MCP server", () => {
       "https://mcp.example.com/mcp"
     );
     await screen.findByText(add.mcp.probe.oauth);
-    await user.click(
-      screen.getByRole("button", { name: `Expand ${add.advanced}` })
-    );
 
-    // Each user signs in on their own, so client credentials do not fit.
+    // Client credentials are one sign-in by Onyx for everyone.
     await user.click(
-      screen.getByRole("combobox", { name: copy.signIn.method.title })
-    );
-    await screen.findByRole("option", { name: copy.signIn.method.oauth2 });
-    expect(
-      screen.queryByRole("option", {
-        name: copy.signIn.method.clientCredentials,
-      })
-    ).not.toBeInTheDocument();
-    await user.keyboard("{Escape}");
-
-    await user.click(
-      screen.getByRole("combobox", { name: copy.signIn.mode.title })
-    );
-    await user.click(
-      await screen.findByRole("option", { name: copy.signIn.mode.shared })
-    );
-    await user.click(
-      screen.getByRole("combobox", { name: copy.signIn.method.title })
-    );
-    await user.click(
-      await screen.findByRole("option", {
-        name: copy.signIn.method.clientCredentials,
-      })
+      screen.getByRole("radio", { name: "OAuth, machine to machine" })
     );
 
     expect(
@@ -309,8 +350,8 @@ describe("MCP server", () => {
 
     await screen.findByText(add.mcp.probe.unreachable);
     expect(
-      screen.getByText("https://lookup.example.com/sse")
-    ).toBeInTheDocument();
+      screen.getByRole("textbox", { name: add.mcp.url.title })
+    ).toHaveValue("https://lookup.example.com/sse");
   });
 
   test("Continue checks an unreachable server again after Back", async () => {
@@ -416,12 +457,7 @@ describe("MCP server", () => {
       "https://mcp.example.com/sse"
     );
     await screen.findByText(add.mcp.probe.oauth);
-    await user.click(
-      screen.getByRole("combobox", { name: copy.signIn.mode.title })
-    );
-    await user.click(
-      await screen.findByRole("option", { name: copy.signIn.mode.none })
-    );
+    await user.click(screen.getByRole("radio", { name: "No sign-in" }));
     await user.click(
       screen.getByRole("button", { name: `Expand ${add.advanced}` })
     );
@@ -434,11 +470,11 @@ describe("MCP server", () => {
       })
     );
 
-    await user.click(screen.getByRole("button", { name: add.back }));
     await user.type(
       screen.getByRole("textbox", { name: add.name.title }),
       " Server"
     );
+    await user.click(screen.getByRole("button", { name: add.back }));
     await user.click(screen.getByRole("button", { name: add.continue }));
     await submit(user);
 
@@ -454,15 +490,18 @@ describe("MCP server", () => {
     expect(mockProbe).toHaveBeenCalledTimes(1);
   });
 
-  test("asks for a name and a URL before the check", async () => {
+  test("the first screen asks only for the URL", async () => {
     const { user } = open({ kind: "mcp_server" });
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(
+      screen.queryByRole("textbox", { name: add.name.title })
+    ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: add.continue }));
-    expect(screen.getByText(add.name.required)).toBeInTheDocument();
     expect(screen.getByText(add.mcp.url.error)).toBeInTheDocument();
     expect(mockProbe).not.toHaveBeenCalled();
   });
 
-  test("has no owner choice: every integration is the organization's", async () => {
+  test("has no owner choice under More options", async () => {
     mockGlobalHolder = true;
     mockProbe.mockResolvedValue({
       kind: "public",
@@ -517,7 +556,7 @@ describe("MCP server", () => {
     await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(1));
   });
 
-  test("a custom API opened at its cap shows the cap and leaves with Back", async () => {
+  test("a custom API opened at its cap shows the cap and leaves with Cancel", async () => {
     mockCaps = { custom_apis: { used: 5, limit: 5 } };
     const { user, onClose } = open({ kind: "api" });
 
@@ -527,7 +566,7 @@ describe("MCP server", () => {
     expect(
       screen.queryByRole("button", { name: add.continue })
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: add.back }));
+    await user.click(screen.getByRole("button", { name: add.cancel }));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -599,7 +638,7 @@ describe("Custom API", () => {
     expect(
       screen.queryByRole("textbox", { name: add.rest.endpoints.title })
     ).not.toBeInTheDocument();
-    await submit(user);
+    await submitWithoutSignIn(user);
 
     await waitFor(() =>
       expect(
@@ -638,16 +677,9 @@ describe("Custom API", () => {
       "https://pets.example.com/openapi.json"
     );
 
-    expect(
-      await screen.findByText("REST API, 1 endpoint. 1 skipped.")
-    ).toBeInTheDocument();
-    expect(screen.queryByText(skipped)).not.toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", {
-        name: `Expand ${add.detected.skippedTitle}`,
-      })
-    );
-    expect(await screen.findByText(skipped)).toBeInTheDocument();
+    // Each skipped operation shows apart from the endpoints, as a warning.
+    expect(await screen.findByText("1 skipped")).toBeInTheDocument();
+    expect(screen.getByText(skipped)).toBeVisible();
   });
 
   test("a spec with no actions stops at the connect step", async () => {
@@ -721,7 +753,7 @@ describe("Custom API", () => {
         name: add.rest.baseUrl.title,
       });
       expect(baseUrl).toHaveValue("https://pets.example.com/api/v2");
-      await submit(user);
+      await submitWithoutSignIn(user);
 
       await waitFor(() =>
         expect(
@@ -759,11 +791,11 @@ describe("Custom API", () => {
     await user.clear(baseUrl);
     await user.type(baseUrl, "https://staging.pets.example.com");
 
-    await user.click(screen.getByRole("button", { name: add.back }));
     await user.type(
       screen.getByRole("textbox", { name: add.name.title }),
       " API"
     );
+    await user.click(screen.getByRole("button", { name: add.back }));
     await user.click(screen.getByRole("button", { name: add.continue }));
 
     expect(
@@ -790,10 +822,6 @@ describe("Custom API", () => {
     await user.upload(screen.getByLabelText(add.api.upload.label), spec);
     await screen.findByText(
       add.api.upload.chosen.replace("{file}", "openapi.json")
-    );
-    await user.type(
-      screen.getByRole("textbox", { name: add.name.title }),
-      "Pets"
     );
     await user.click(screen.getByRole("button", { name: add.continue }));
     await screen.findByRole("button", { name: /^Add$/ });
@@ -836,12 +864,12 @@ describe("Custom API", () => {
     });
     expect(baseUrl).toHaveValue("https://pets.example.com");
     await user.clear(baseUrl);
-    await submit(user);
+    await submitWithoutSignIn(user);
     expect(
       await screen.findByText(add.rest.baseUrl.required)
     ).toBeInTheDocument();
     await user.type(baseUrl, "https://staging.pets.example.com/v1/");
-    await submit(user);
+    await submitWithoutSignIn(user);
 
     await waitFor(() =>
       expect(
@@ -897,7 +925,7 @@ describe("Custom API", () => {
     expect(
       await screen.findByRole("textbox", { name: add.rest.baseUrl.title })
     ).toHaveValue("ftp://files.example.com/api");
-    await submit(user);
+    await submitWithoutSignIn(user);
     expect(
       await screen.findByText(add.rest.baseUrl.required)
     ).toBeInTheDocument();
@@ -957,7 +985,7 @@ describe("Custom API", () => {
       "https://billing.example.com"
     );
     expect(await screen.findByText(add.detected.rest)).toBeInTheDocument();
-    await submit(user);
+    await submitWithoutSignIn(user);
     expect(
       await screen.findByText(add.rest.endpoints.required)
     ).toBeInTheDocument();
@@ -965,7 +993,7 @@ describe("Custom API", () => {
       screen.getByRole("textbox", { name: add.rest.endpoints.title }),
       "GET /invoices?status List invoices{enter}POST /invoices Create an invoice"
     );
-    await submit(user);
+    await submitWithoutSignIn(user);
 
     await waitFor(() =>
       expect(requestBody(fetchMock, "POST", "/api/admin/integrations")).toEqual(
@@ -976,6 +1004,8 @@ describe("Custom API", () => {
           auth_method: null,
           header_template: null,
           oauth_client: null,
+          state: "available",
+          organization_fields: null,
           config: {
             shape: "openapi",
             openapi_document: null,
@@ -1020,7 +1050,7 @@ describe("Custom API", () => {
       screen.getByRole("textbox", { name: add.rest.endpoints.title }),
       "GET /invoices List invoices"
     );
-    await submit(user);
+    await submitWithoutSignIn(user);
     await waitFor(() =>
       expect(
         requestBody(fetchMock, "POST", "/api/admin/integrations")
@@ -1097,11 +1127,11 @@ describe("Custom API", () => {
       "GET /invoices List invoices"
     );
 
-    await user.click(screen.getByRole("button", { name: add.back }));
     await user.type(
       screen.getByRole("textbox", { name: add.name.title }),
       " API"
     );
+    await user.click(screen.getByRole("button", { name: add.back }));
     await user.click(screen.getByRole("button", { name: add.continue }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -1180,12 +1210,7 @@ describe("Custom API", () => {
       add.api.url.title,
       "https://pets.example.com/v1/openapi.json"
     );
-    await user.click(
-      await screen.findByRole("combobox", { name: copy.signIn.mode.title })
-    );
-    await user.click(
-      await screen.findByRole("option", { name: copy.signIn.mode.individual })
-    );
+    await user.click(await screen.findByRole("radio", { name: "No sign-in" }));
 
     // The new spec calls the same server, but it is a new detection.
     await user.click(screen.getByRole("button", { name: add.back }));
@@ -1196,8 +1221,10 @@ describe("Custom API", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(
-      await screen.findByRole("combobox", { name: copy.signIn.mode.title })
-    ).toHaveValue(copy.signIn.mode.none);
+      await screen.findByRole("radio", {
+        name: "API key, one key for everyone",
+      })
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   test("a failed check is an error, not a REST base URL", async () => {
@@ -1357,7 +1384,7 @@ extend type Query { closedTickets: [Ticket!]! }`;
     expect(
       await screen.findByText("GraphQL API, 3 queries and 1 mutation")
     ).toBeInTheDocument();
-    await submit(user);
+    await submitWithoutSignIn(user);
     await waitFor(() =>
       expect(
         requestBody(fetchMock, "POST", "/api/admin/integrations")
@@ -1472,10 +1499,6 @@ type Ticket { id: ID! }`,
   test("asks for a URL or a spec", async () => {
     const fetchMock = mockFetch({});
     const { user } = open({ kind: "api" });
-    await user.type(
-      screen.getByRole("textbox", { name: add.name.title }),
-      "Billing"
-    );
     await user.click(screen.getByRole("button", { name: add.continue }));
     expect(screen.getByText(add.api.url.error)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -1560,5 +1583,83 @@ describe("Use existing", () => {
     mockGitHub();
     openPrefill("context7", "https://mcp.context7.com/mcp");
     await expectNoOffer(/context7/);
+  });
+});
+
+describe("Review screen", () => {
+  const SPEC = {
+    shape: "openapi",
+    openapi_document: '{"info": {"title": "Pet Store"}}',
+    base_url: "https://pets.example.com",
+    endpoints: ["GET /pets List pets"],
+    skipped: [],
+  };
+
+  async function review(kind: "mcp_server" | "api", url: string, spec = true) {
+    mockProbe.mockResolvedValue({
+      ...OAUTH_PROBE,
+      kind: "public",
+      server_name: "Docs Server",
+    });
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": () =>
+        spec ? SPEC : failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+      "POST /api/admin/integrations": makeDetail({ id: 21 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind });
+    await user.click(screen.getByRole("textbox"));
+    await user.paste(url);
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    return { user, fetchMock };
+  }
+
+  test.each([
+    ["api", "https://pets.example.com/o.json", true, "Pet Store"],
+    ["mcp_server", "https://docs.example.com/mcp", true, "Docs Server"],
+    ["api", "https://api.billing.example.com", false, "billing.example.com"],
+  ] as const)(
+    "names a %s from what Onyx found",
+    async (kind, url, spec, name) => {
+      await review(kind, url, spec);
+      expect(
+        await screen.findByRole("textbox", { name: add.name.title })
+      ).toHaveValue(name);
+    }
+  );
+
+  test("Add saves the integration, the shared key and the access in one request", async () => {
+    const { user, fetchMock } = await review(
+      "api",
+      "https://pets.example.com/o.json"
+    );
+    await submit(user);
+    expect(await screen.findByText(copy.signIn.keyRequired)).toBeVisible();
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-123");
+    await user.click(screen.getByRole("button", { name: add.onlyMe }));
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        header_template: { Authorization: "Bearer {api_key}" },
+        state: "off",
+        organization_fields: { api_key: "sk-123" },
+      })
+    );
+  });
+
+  test("OAuth on a custom API shows the redirect URI and every field of its app", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await user.click(
+      await screen.findByRole("radio", { name: "OAuth, each user signs in" })
+    );
+    expect(
+      screen.getByLabelText(copy.catalog.steps.redirectUri)
+    ).toHaveTextContent("/oauth-config/callback");
+    for (const label of ["authorizationUrl", "tokenUrl", "clientId"] as const)
+      expect(screen.getByLabelText(copy.signIn.oauth[label])).toBeVisible();
   });
 });

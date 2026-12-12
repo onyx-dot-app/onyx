@@ -70,8 +70,9 @@ Group or user restriction needs EE.
   cannot serve is off with its reason); the numbered vendor console steps with
   links, and the redirect URI and the enable command with copy buttons; the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
-  "Use your own OAuth app" under Advanced; the server URL of each product under
-  Advanced; and, for a global action manager, the access select (a scoped
+  "Use your own OAuth app" in the sign-in card
+  (`web/src/sections/integrations/IntegrationSignInFields.tsx`); the server URL
+  of each product under More options, also on the Configuration tab; and, for a global action manager, the access select (a scoped
   manager's integration starts Off, given to that manager). Set up posts
   `POST /admin/integrations`
   with `config.catalog_key` and `config.products` and opens the Actions tab. The
@@ -366,7 +367,9 @@ Its neighbours own:
 integrations. `web/src/lib/integrations/hooks.ts`, `web/src/lib/integrations/svc.ts`
 and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 (`sections/integrations/AddIntegrationForm.tsx`, opened by
-`sections/integrations/AddIntegrationMenu.tsx`) asks for a name and a URL, then detects the rest. An
+`sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse apps,
+`web/src/sections/integrations/CatalogBrowsePage.tsx`) asks only for the URL,
+then detects the rest. An
 MCP URL goes through `POST /admin/mcp/probe` for the transport and the
 sign-in. A custom API URL or uploaded spec goes through
 `sections/integrations/detectApi.ts`: `POST /admin/integrations/openapi-import`,
@@ -384,7 +387,12 @@ schema) stops detection with an error. An import
 the URL. Step 2 lists the endpoints that the import skipped, and asks for the
 base URL when the spec has no single http(s) server URL. With an upload, the entered
 URL is the base URL, prefilled for the admin to check. Step 2 shows the sign-in mode; the method, OAuth
-client, header template and transport are under Advanced. The Actions tab
+client and header template show below the sign-in choice, and only the
+transport is under More options. Add sends `organization_fields` (the shared
+key, saved in the same transaction) and opens the page with `?test=1`, which
+runs `POST /admin/integrations/{id}/test` once
+(`backend/onyx/integrations/connection_test.py`). The Configuration tab has
+one card per section, each with its own Save. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
 `allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
@@ -432,7 +440,9 @@ opened from a need (`start.kind: "prefill"`) shows
 manages has the same brand logo as the server
 (`sections/integrations/integrationLogo.ts:serverBrandLogo`, host then name); "Use <name>" links the
 need's URL to it (`PUT /admin/integrations/{id}/server-urls`, stored in
-`integration.extra_server_urls`). `plugin_needs.need_views` matches on
+`integration.extra_server_urls`). On any MCP add, `sections/integrations/CatalogSuggestion.tsx`
+links to the catalog setup when the URL (origin and path, lowercase, no trailing slash) is a
+catalog product URL; the frontend does this match, not `mcp_server_match_key`. `plugin_needs.need_views` matches on
 `utils/url.py:mcp_server_match_key` (the normalized URL without the fragment
 or the `client` parameter; other query parameters stay, sorted) against the URL of each MCP server that is on (`MemberIntegration.mcp_server_urls`, `exclude=True`) and every integration's
 linked URLs. Each `GET /plugins` row carries `integration_ids` (the matched

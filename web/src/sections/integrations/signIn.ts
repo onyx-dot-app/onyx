@@ -15,19 +15,6 @@ export const SIGN_IN_METHODS: Record<IntegrationShape, readonly AuthMethod[]> =
     graphql: ["oauth2", "api_key", "onyx_login"],
   };
 
-/** The methods that fit a sign-in mode. Onyx login sends each user's own
- * login, so the server accepts it only with `individual`. Client credentials
- * are one Onyx sign-in, so only with `shared`. */
-export function methodsForMode(
-  methods: readonly AuthMethod[],
-  mode: AuthMode
-): AuthMethod[] {
-  if (mode === "none") return [];
-  const other: AuthMethod =
-    mode === "individual" ? "client_credentials" : "onyx_login";
-  return methods.filter((method) => method !== other);
-}
-
 /** The method uses the client fields: a manual OAuth client, or client
  * credentials, which have no authorization URL. */
 export function usesClientFields(draft: SignInDraft): boolean {

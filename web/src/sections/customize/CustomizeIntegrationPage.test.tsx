@@ -298,6 +298,7 @@ test("Overview of a catalog integration lists the products that are on, not the 
           key: "google",
           name: "Google",
           description: "",
+          category: "productivity",
           needs_oauth_client: true,
           onyx_client_available: false,
           redirect_uri: "https://onyx.example.com/oauth/callback",

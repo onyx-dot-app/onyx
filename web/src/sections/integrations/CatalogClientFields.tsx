@@ -158,7 +158,7 @@ interface CopyFieldProps {
 }
 
 /** A value to paste into the vendor's console, with its copy button. */
-function CopyField({ label, copyLabel, value }: CopyFieldProps) {
+export function CopyField({ label, copyLabel, value }: CopyFieldProps) {
   return (
     <Section gap={1} alignItems="stretch" height="auto">
       <Text as="p" font="secondary-body" color="text-03">

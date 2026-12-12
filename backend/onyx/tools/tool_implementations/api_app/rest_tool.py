@@ -278,6 +278,7 @@ class ApiTool(Tool):
                 response_type=response_type,
                 tool_result=tool_result,
                 error=error_info,
+                status_code=response.status_code,
             ),
             content=content,
             is_error=not response.ok or self._failed(tool_result),

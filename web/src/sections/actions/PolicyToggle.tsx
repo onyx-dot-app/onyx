@@ -20,6 +20,8 @@ interface PolicyToggleProps {
   /** Values that stay unavailable while the other values can change. */
   disabledValues?: readonly PolicyValue[];
   label?: string;
+  /** Each choice shows its name beside its icon, not only in a tooltip. */
+  showLabels?: boolean;
   onChange: (value: PolicyValue) => void;
 }
 
@@ -45,6 +47,7 @@ export default function PolicyToggle({
   disabled = false,
   disabledValues = [],
   label,
+  showLabels = false,
 }: PolicyToggleProps) {
   const policyOptions = usePolicyOptions();
 
@@ -77,15 +80,17 @@ export default function PolicyToggle({
                 icon={option.icon}
                 disabled={disabled || disabledValues.includes(option.value)}
                 aria-pressed={value === option.value}
-                aria-label={option.label}
-                tooltip={option.label}
+                aria-label={showLabels ? undefined : option.label}
+                tooltip={showLabels ? undefined : option.label}
                 size="sm"
                 // No hover fill, so the chosen option's surface stays
                 // white; hover only darkens the icon.
                 prominence="internal"
                 interaction={value === option.value ? "active" : undefined}
                 onClick={() => onChange(option.value)}
-              />
+              >
+                {showLabels ? option.label : undefined}
+              </Button>
             </span>
           ))}
         </Section>

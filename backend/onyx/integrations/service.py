@@ -401,6 +401,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 key=entry.key,
                 name=entry.name,
                 description=entry.description,
+                category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
                 can_set_up=manages,
@@ -1772,6 +1773,16 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
     return sorted(top_level_argument_schemas(input_schema))
 
 
+def action_can_test(action: IntegrationAction) -> bool:
+    """A read-only action with no required argument is a safe call. A path
+    parameter is required, also when the schema does not say so."""
+    return (
+        action.read_only is True
+        and not (action.input_schema or {}).get("required")
+        and "{" not in (action.path_template or "")
+    )
+
+
 def _action_views(
     actions: list[IntegrationAction],
     admin_rows: Mapping[str, IntegrationActionPolicyValue],
@@ -1790,6 +1801,7 @@ def _action_views(
             ),
             effective_admin_policy=admin_policy(admin_rows, action.key, action),
             argument_names=_argument_names(action.input_schema),
+            can_test=action_can_test(action),
         )
         for action in actions
     ]

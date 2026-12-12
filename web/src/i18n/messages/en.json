@@ -10068,7 +10068,9 @@
         },
         "menu": {
           "mcpServer": "MCP server",
-          "customApi": "Custom API"
+          "customApi": "Custom API",
+          "browse": "Browse apps",
+          "browseDescription": "Set up an app that Onyx knows, such as GitHub or Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10102,24 +10104,28 @@
         },
         "detected": {
           "openapi": "REST API, {count, plural, one {# endpoint} other {# endpoints}}",
-          "openapiSkipped": "REST API, {count, plural, one {# endpoint} other {# endpoints}}. {skipped} skipped.",
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
           "restUnreachable": "Onyx cannot reach the URL: {detail} You can still add it as a REST API with no spec. Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
-          "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}"
+          "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}",
+          "skipped": "{count} skipped"
         },
         "continue": "Continue",
         "back": "Back",
         "detecting": "Checking the URL…",
-        "advanced": "Advanced",
+        "advanced": "More Options",
         "useExisting": {
           "title": "You already have {name}",
           "description": "Use it for this server instead of adding a new integration.",
           "action": "Use {name}",
           "done": "Plugins now use {name} for this server.",
           "failed": "Could not link {name}."
-        }
+        },
+        "foundTitle": "What Onyx Found",
+        "onlyMe": "Only me",
+        "useCatalogTitle": "{name} is in Browse apps",
+        "useCatalogDescription": "Set it up from its app page. That page shows the vendor steps, the redirect URI and the right sign-in."
       },
       "filters": {
         "mcp": "MCP servers",
@@ -10145,20 +10151,8 @@
       },
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
       "signIn": {
-        "mode": {
-          "title": "Sign-in Mode",
-          "description": "Choose who signs in to the service.",
-          "none": "No sign-in",
-          "shared": "One account for the organization",
-          "individual": "Each user signs in"
-        },
         "method": {
-          "title": "Sign-in Method",
-          "oauth2": "OAuth",
-          "apiKey": "API key",
-          "onyxLogin": "Onyx login",
-          "managed": "Managed by Onyx",
-          "clientCredentials": "Client credentials (machine to machine)"
+          "title": "Sign-in Method"
         },
         "header": {
           "name": {
@@ -10201,7 +10195,14 @@
         },
         "clientCredentials": {
           "description": "Onyx gets its own access token from the token URL with the client ID and secret, and renews it before it expires. No one signs in."
-        }
+        },
+        "sendAsTitle": "Send As",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (no prefix)} header {Custom header} other {Custom header template}}",
+        "keyTitle": "API Key",
+        "keyRequired": "Add the key.",
+        "optionTitle": "{option, select, none {No sign-in} api_shared {API key, one key for everyone} api_individual {API key, each user adds their own key} oauth_individual {OAuth, each user signs in} oauth_shared {OAuth, one account for the organization} machine {OAuth, machine to machine} onyx_login {Onyx login} other {}}",
+        "optionDescription": "{option, select, none {Onyx calls the service with no credential.} api_shared {You paste one key now. Everyone uses it.} api_individual {Each user enters a key when they connect.} oauth_individual {Each user connects their own account.} oauth_shared {You sign in once. Everyone uses that account.} machine {Onyx gets its own token with a client ID and secret.} onyx_login {Onyx sends each user's Onyx login.} other {}}",
+        "detected": "Detected"
       },
       "detail": {
         "title": "Integration",
@@ -10264,7 +10265,8 @@
             "failed": "Could not change the organization connection.",
             "newToken": "Get new token",
             "requiredNoDisconnect": "You cannot disconnect the organization account of a Required integration. Change its access first."
-          }
+          },
+          "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} urls {Save the server URLs} other {Save}}"
         },
         "actions": {
           "loadFailed": "Could not load the actions.",
@@ -10297,7 +10299,9 @@
             "individualDescription": "Each user signs in to this server. Connect your own account on the integration page, then click Refresh.",
             "openIntegration": "Open Integration"
           }
-        }
+        },
+        "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no safe call to test.}}",
+        "testRun": "Test"
       },
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
@@ -10376,7 +10380,6 @@
           "title": "Access",
           "description": "Who in the organization can connect this integration."
         },
-        "advanced": "Advanced",
         "ownClient": {
           "title": "Use Your Own OAuth App",
           "description": "Sign in with an OAuth app of your organization. Products that need more access then become available."
@@ -10389,7 +10392,9 @@
           "title": "Server URLs",
           "description": "Change a URL only to use another server of the vendor.",
           "label": "Server URL of {name}"
-        }
+        },
+        "category": "{category, select, all {All} productivity {Productivity} development {Development} communication {Communication} sales {Sales} other {Other}}",
+        "added": "Added"
       }
     },
     "plugins": {

@@ -478,6 +478,9 @@ class CustomToolCallSummary(BaseModel):
         union_mode="left_to_right"
     )
     error: CustomToolErrorInfo | None = None
+    # The HTTP status of an API integration's response. Live only: the admin
+    # connection test reads it.
+    status_code: int | None = Field(default=None, exclude=True)
     # The integration of an app tool, which has no tool row. The chat reads
     # it to open the sign-in of the integration after an auth error.
     integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None

@@ -2,19 +2,27 @@
 
 import { useTranslations } from "next-intl";
 import { Button, Dropdown } from "@opal/components";
-import { SvgCodeFile, SvgPlus, SvgServer } from "@opal/icons";
+import { SvgBookOpen, SvgCodeFile, SvgPlus, SvgServer } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { addIntegrationHref } from "@/lib/customize/paths";
+import {
+  addIntegrationHref,
+  browseIntegrationCatalogHref,
+} from "@/lib/customize/paths";
 import { capReached } from "@/lib/playground/caps";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 
 interface AddIntegrationMenuProps {
   from: "admin" | "customize";
+  /** Each choice as its own button, as an empty state shows them. */
+  inline?: boolean;
 }
 
-/** The Add button of an integrations list: an MCP server or a custom API,
- * each on its add page. The apps of the catalog show in the list itself. */
-export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
+/** The Add button of an integrations list: the apps of the catalog (admin
+ * only), an MCP server or a custom API, each on its own page. */
+export default function AddIntegrationMenu({
+  from,
+  inline = false,
+}: AddIntegrationMenuProps) {
   const t = useTranslations("admin.integrations.add");
   const capsT = useTranslations("common.playground.caps");
   const { caps } = usePlaygroundCaps();
@@ -25,33 +33,58 @@ export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
   const go = (start: Parameters<typeof addIntegrationHref>[0]) =>
     navigation.go(addIntegrationHref(start, from));
 
+  const items = [
+    ...(from === "admin"
+      ? [
+          {
+            id: "catalog",
+            icon: SvgBookOpen,
+            title: t("menu.browse"),
+            description: t("menu.browseDescription"),
+            onSelect: () => navigation.go(browseIntegrationCatalogHref()),
+          },
+        ]
+      : []),
+    {
+      id: "mcp_server",
+      icon: SvgServer,
+      title: t("menu.mcpServer"),
+      description: t("modal.mcp_server.description"),
+      disabled: mcpAtCap,
+      tooltip: mcpAtCap ? capsT("mcpServersTooltip") : undefined,
+      onSelect: () => go({ kind: "mcp_server" }),
+    },
+    {
+      id: "api",
+      icon: SvgCodeFile,
+      title: t("menu.customApi"),
+      description: t("modal.api.description"),
+      disabled: apiAtCap,
+      tooltip: apiAtCap ? capsT("customApisTooltip") : undefined,
+      onSelect: () => go({ kind: "api" }),
+    },
+  ];
+  if (inline)
+    return items.map((item, index) => (
+      <Button
+        key={item.id}
+        icon={item.icon}
+        prominence={index === 0 ? "primary" : "secondary"}
+        disabled={item.disabled}
+        onClick={item.onSelect}
+      >
+        {item.title}
+      </Button>
+    ));
+
   return (
-    <Dropdown align="end" width={60}>
+    <Dropdown align="end" width={80}>
       <Dropdown.Trigger asChild>
         <Button icon={SvgPlus}>{t("label")}</Button>
       </Dropdown.Trigger>
       <Dropdown.Data
         label={t("label")}
-        items={[
-          {
-            kind: "action",
-            id: "mcp_server",
-            icon: SvgServer,
-            title: t("menu.mcpServer"),
-            disabled: mcpAtCap,
-            tooltip: mcpAtCap ? capsT("mcpServersTooltip") : undefined,
-            onSelect: () => go({ kind: "mcp_server" }),
-          },
-          {
-            kind: "action",
-            id: "api",
-            icon: SvgCodeFile,
-            title: t("menu.customApi"),
-            disabled: apiAtCap,
-            tooltip: apiAtCap ? capsT("customApisTooltip") : undefined,
-            onSelect: () => go({ kind: "api" }),
-          },
-        ]}
+        items={items.map((item) => ({ kind: "action" as const, ...item }))}
       />
     </Dropdown>
   );

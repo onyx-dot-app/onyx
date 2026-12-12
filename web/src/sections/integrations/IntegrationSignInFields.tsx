@@ -1,24 +1,23 @@
 "use client";
 
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
+  Card,
   InputPasswordTypeIn,
   InputSingleSelect,
   InputTypeIn,
+  SelectCard,
   Text,
 } from "@opal/components";
 import { SvgPlus, SvgTrash } from "@opal/icons";
-import { InputVertical, Section } from "@opal/layouts";
+import { Content, InputVertical, Section } from "@opal/layouts";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import type {
-  AuthMethod,
-  AuthMode,
-  IntegrationShape,
-} from "@/lib/integrations/types";
+import type { AuthMethod, IntegrationShape } from "@/lib/integrations/types";
+import { CopyField } from "@/sections/integrations/CatalogClientFields";
 import {
-  methodsForMode,
   PROVIDER_MODES,
   signInErrors,
   usesClientFields,
@@ -26,7 +25,63 @@ import {
   type SignInDraft,
 } from "@/sections/integrations/signIn";
 
-const AUTH_MODES: readonly AuthMode[] = ["none", "shared", "individual"];
+/** The sign-in options, in the order the card lists them: each sets one
+ * method and who signs in. */
+const OPTIONS = [
+  { key: "none", method: null, mode: "none" },
+  { key: "api_shared", method: "api_key", mode: "shared" },
+  { key: "api_individual", method: "api_key", mode: "individual" },
+  { key: "oauth_individual", method: "oauth2", mode: "individual" },
+  { key: "oauth_shared", method: "oauth2", mode: "shared" },
+  { key: "machine", method: "client_credentials", mode: "shared" },
+  { key: "onyx_login", method: "onyx_login", mode: "individual" },
+] as const satisfies readonly {
+  key: string;
+  method: AuthMethod | null;
+  mode: SignInDraft["authMode"];
+}[];
+type Option = (typeof OPTIONS)[number];
+export type SignInOption = Option["key"];
+
+function optionOf({ authMode, authMethod }: SignInDraft): Option {
+  return (
+    OPTIONS.find(
+      (option) =>
+        option.mode === authMode &&
+        (authMode === "none" || option.method === authMethod)
+    ) ?? OPTIONS[0]
+  );
+}
+
+export const signInOptionOf = (draft: SignInDraft) => optionOf(draft).key;
+
+const KEY = "{api_key}";
+/** The ways to send an API key, as a header template each. */
+const SEND_AS = {
+  bearer: () => [{ name: "Authorization", value: `Bearer ${KEY}` }],
+  plain: () => [{ name: "Authorization", value: KEY }],
+  header: (name: string) => [{ name, value: KEY }],
+} satisfies Record<string, (name: string) => HeaderDraft[]>;
+type SendAs = keyof typeof SEND_AS | "custom";
+const isSimple = (value: string): value is keyof typeof SEND_AS =>
+  value in SEND_AS;
+
+function sendAsOf({ headers: [only, ...rest] }: SignInDraft): SendAs {
+  if (!only || rest.length > 0) return "custom";
+  const authorization = only.name.trim().toLowerCase() === "authorization";
+  const value = only.value.trim();
+  if (authorization && value === `Bearer ${KEY}`) return "bearer";
+  if (authorization && value === KEY) return "plain";
+  return !authorization && value === KEY ? "header" : "custom";
+}
+
+/** The credentials that the header template asks for, by placeholder. */
+export function keyFieldNames({ headers }: SignInDraft): string[] {
+  const names = headers.flatMap((header) =>
+    [...header.value.matchAll(/\{([^}]+)\}/g)].map((match) => match[1] ?? "")
+  );
+  return [...new Set(names)].filter((name) => name && name !== "user_email");
+}
 
 interface IntegrationSignInFieldsProps {
   draft: SignInDraft;
@@ -37,6 +92,15 @@ interface IntegrationSignInFieldsProps {
   disabled: boolean;
   /** The integration works only with a sign-in, so "none" is not offered. */
   requiresSignIn?: boolean;
+  /** The key of one key for everyone, typed with the add. Left out where
+   * the organization connection has its own card. */
+  keyValues?: Record<string, string>;
+  onKeyValuesChange?: (values: Record<string, string>) => void;
+  /** Replaces the OAuth client fields, as a catalog app does. */
+  oauthClient?: ReactNode;
+  footer?: ReactNode;
+  /** The option that Onyx found, marked Detected. */
+  detected?: SignInOption;
 }
 
 /** The server lets only an organization-wide action manager pick Onyx
@@ -51,73 +115,151 @@ function useAllowedMethods(
     : methods.filter((method) => method !== "onyx_login");
 }
 
-export default function IntegrationSignInFields(
+/** The sign-in card: one radio card for each option that fits the kind,
+ * with the fields of the selected option directly under it. */
+export default function IntegrationSignInCard(
   props: IntegrationSignInFieldsProps
 ) {
-  return (
-    <Section gap={4} alignItems="stretch" height="auto">
-      <SignInModeField {...props} />
-      <SignInMethodFields {...props} />
-    </Section>
-  );
-}
-
-/** Who signs in: no one, one account for the organization, or each user. */
-export function SignInModeField({
-  draft,
-  onChange,
-  methods: allMethods,
-  disabled,
-  requiresSignIn = false,
-}: IntegrationSignInFieldsProps) {
-  const methods = useAllowedMethods(allMethods, draft.authMethod);
-  const authModes = AUTH_MODES.filter((mode) =>
-    mode === "none" ? !requiresSignIn : methodsForMode(methods, mode).length > 0
-  );
+  const { draft, onChange, disabled, showErrors, keyValues } = props;
   const t = useTranslations("admin.integrations.signIn");
+  const methods = useAllowedMethods(props.methods, draft.authMethod);
+  // A template that a simple choice could send stays editable as custom.
+  const [custom, setCustom] = useState(false);
+  const sendAs = custom ? "custom" : sendAsOf(draft);
+  const selected = signInOptionOf(draft);
+  const options = OPTIONS.filter(({ method }) =>
+    method === null ? !props.requiresSignIn : methods.includes(method)
+  );
+  const update = (patch: Partial<SignInDraft>) =>
+    onChange({ ...draft, ...patch });
+
+  const apiKeyFields = (
+    <>
+      <InputVertical title={t("sendAsTitle")}>
+        <InputSingleSelect
+          placeholder={t("sendAsTitle")}
+          value={sendAs}
+          disabled={disabled}
+          options={(["bearer", "plain", "header", "custom"] as const).map(
+            (value) => ({ value, title: t("sendAsOption", { as: value }) })
+          )}
+          onValueChange={(value) => {
+            setCustom(value === "custom");
+            if (isSimple(value)) update({ headers: SEND_AS[value]("") });
+          }}
+        />
+      </InputVertical>
+      {sendAs === "header" && (
+        <InputVertical title={t("header.name.title")}>
+          <InputTypeIn
+            aria-label={t("header.name.title")}
+            placeholder={t("header.name.placeholder")}
+            value={draft.headers[0]?.name ?? ""}
+            variant={disabled ? "disabled" : "primary"}
+            onChange={(event) =>
+              update({ headers: SEND_AS.header(event.target.value) })
+            }
+          />
+        </InputVertical>
+      )}
+      {draft.authMode === "shared" &&
+        keyValues &&
+        keyFieldNames(draft).map((key) => (
+          <InputVertical
+            key={key}
+            title={key === "api_key" ? t("keyTitle") : key}
+            error={
+              showErrors && !keyValues[key]?.trim()
+                ? t("keyRequired")
+                : undefined
+            }
+          >
+            <InputPasswordTypeIn
+              aria-label={key === "api_key" ? t("keyTitle") : key}
+              value={keyValues[key] ?? ""}
+              disabled={disabled}
+              onChange={(event) =>
+                props.onKeyValuesChange?.({
+                  ...keyValues,
+                  [key]: event.target.value,
+                })
+              }
+            />
+          </InputVertical>
+        ))}
+    </>
+  );
+
+  function fieldsOf(option: SignInOption): ReactNode {
+    if (option === "none" || option === "onyx_login") return null;
+    const oauth = option === "oauth_individual" || option === "oauth_shared";
+    return (
+      <Section gap={4} alignItems="stretch" height="auto" padding={4}>
+        {option.startsWith("api_") && apiKeyFields}
+        {oauth && props.oauthClient !== undefined ? (
+          props.oauthClient
+        ) : (
+          <SignInMethodFields {...props} headerTemplate={sendAs === "custom"} />
+        )}
+      </Section>
+    );
+  }
+
   return (
-    <InputVertical title={t("mode.title")} description={t("mode.description")}>
-      <InputSingleSelect
-        placeholder={t("mode.title")}
-        value={draft.authMode}
-        // A default makes a re-pick close the list instead of unselecting.
-        defaultOption={authModes[0]}
-        disabled={disabled}
-        options={authModes.map((mode) => ({
-          value: mode,
-          title: t(`mode.${mode}`),
-        }))}
-        onValueChange={(value) => {
-          const mode = authModes.find((option) => option === value);
-          if (!mode) return;
-          const fitting = methodsForMode(methods, mode);
-          onChange({
-            ...draft,
-            authMode: mode,
-            authMethod:
-              draft.authMethod && fitting.includes(draft.authMethod)
-                ? draft.authMethod
-                : (fitting[0] ?? null),
-          });
-        }}
-      />
-    </InputVertical>
+    <Card padding={4}>
+      <Section gap={2} alignItems="stretch" height="auto">
+        <Content font="main-ui-action" title={t("method.title")} />
+        {options.map(({ key: option, method, mode }) => (
+          <SelectCard
+            key={option}
+            padding={3}
+            state={option === selected ? "selected" : "empty"}
+            disabled={disabled}
+            role="radio"
+            aria-checked={option === selected}
+            aria-label={t("optionTitle", { option })}
+            onClick={() =>
+              option !== selected &&
+              update({ authMethod: method ?? draft.authMethod, authMode: mode })
+            }
+            expandable
+            expanded={option === selected && fieldsOf(option) !== null}
+            expandableContentHeight="full"
+            expandedContent={option === selected ? fieldsOf(option) : null}
+          >
+            <Content
+              font="main-ui-action"
+              title={t("optionTitle", { option })}
+              description={t("optionDescription", { option })}
+              badge={
+                option === props.detected
+                  ? { title: t("detected"), color: "info" }
+                  : undefined
+              }
+            />
+          </SelectCard>
+        ))}
+        {props.footer}
+      </Section>
+    </Card>
   );
 }
 
-/** The sign-in method and its fields: the header template or the OAuth
- * client. Empty with no sign-in. */
-export function SignInMethodFields({
+/** The header template or the OAuth client of the chosen method. Empty
+ * with no sign-in. */
+function SignInMethodFields({
   draft,
   onChange,
-  methods: allMethods,
   shape,
   showErrors,
   disabled,
-}: IntegrationSignInFieldsProps) {
-  const methods = useAllowedMethods(allMethods, draft.authMethod);
+  headerTemplate,
+}: IntegrationSignInFieldsProps & { headerTemplate: boolean }) {
+  const catalogT = useTranslations("admin.integrations.catalog.steps");
+  // Onyx builds the redirect URI from WEB_DOMAIN, the address users open.
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
   const providerModes = PROVIDER_MODES[shape];
-  const fitting = methodsForMode(methods, draft.authMode);
   const t = useTranslations("admin.integrations.signIn");
   const errors = showErrors ? signInErrors(draft) : [];
   const variant = disabled ? "disabled" : "primary";
@@ -141,40 +283,10 @@ export function SignInMethodFields({
     return errors.includes(field) ? message : undefined;
   }
 
-  const methodLabels: Record<AuthMethod, string> = {
-    oauth2: t("method.oauth2"),
-    api_key: t("method.apiKey"),
-    onyx_login: t("method.onyxLogin"),
-    managed: t("method.managed"),
-    client_credentials: t("method.clientCredentials"),
-  };
-
   if (draft.authMode === "none") return null;
-  // A saved method outside the list keeps the selector, so it can be changed.
-  const choosable =
-    fitting.length > 1 ||
-    (draft.authMethod !== null && draft.authMethod !== fitting[0]);
   return (
     <Section gap={4} alignItems="stretch" height="auto">
-      {choosable && (
-        <InputVertical title={t("method.title")}>
-          <InputSingleSelect
-            placeholder={t("method.title")}
-            value={draft.authMethod ?? ""}
-            defaultOption={fitting[0]}
-            disabled={disabled}
-            options={fitting.map((method) => ({
-              value: method,
-              title: methodLabels[method],
-            }))}
-            onValueChange={(value) => {
-              const method = fitting.find((option) => option === value);
-              if (method) update({ authMethod: method });
-            }}
-          />
-        </InputVertical>
-      )}
-      {draft.authMethod === "api_key" && (
+      {draft.authMethod === "api_key" && headerTemplate && (
         <>
           {draft.headers.map((header, index) => {
             const suffix = index === 0 ? "" : ` ${index + 1}`;
@@ -301,6 +413,17 @@ export function SignInMethodFields({
             }}
           />
         </InputVertical>
+      )}
+      {draft.authMethod === "oauth2" && draft.providerMode === "manual" && (
+        <CopyField
+          label={catalogT("redirectUri")}
+          copyLabel={catalogT("copyRedirectUri")}
+          value={`${origin}${
+            shape === "mcp_server"
+              ? "/mcp/oauth/callback"
+              : "/oauth-config/callback"
+          }`}
+        />
       )}
       {draft.authMethod === "oauth2" && draft.providerMode === "manual" && (
         <InputVertical
