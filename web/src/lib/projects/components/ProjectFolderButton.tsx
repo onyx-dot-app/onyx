@@ -15,6 +15,7 @@ import { useDroppable } from "@dnd-kit/core";
 import {
   Button,
   Dropdown,
+  Fold,
   SidebarTab,
   useCreateModal,
   type DropdownMenuItem,
@@ -314,8 +315,8 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
         </Dropdown>
       </FolderIconProvider>
 
-      {open &&
-        project.chat_sessions.map((chatSession) => (
+      <Fold open={open}>
+        {project.chat_sessions.map((chatSession) => (
           <ChatButton
             key={chatSession.id}
             chatSession={chatSession}
@@ -323,6 +324,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
             draggable
           />
         ))}
+      </Fold>
     </div>
   );
 }
