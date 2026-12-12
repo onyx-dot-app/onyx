@@ -357,8 +357,8 @@ SHARED_QUERY = {
 
 @pytest.mark.parametrize("by_lines", [False, True])
 def test_a_kept_operation_keeps_a_parameter_of_a_removed_one(by_lines: bool) -> None:
-    """``GET /a`` uses a parameter of ``POST /b``. Removing ``POST /b`` must
-    not remove the parameter from ``GET /a``."""
+    """``GET /a`` uses a parameter of ``POST /b``, which is a parameter of
+    ``POST /c``. Removing both must not remove the parameter from ``GET /a``."""
     spec = {
         **SPEC,
         "paths": {
@@ -373,6 +373,13 @@ def test_a_kept_operation_keeps_a_parameter_of_a_removed_one(by_lines: bool) -> 
                 "post": {
                     "operationId": "b",
                     "summary": "B",
+                    "parameters": [{"$ref": "#/paths/~1c/post/parameters/0"}],
+                }
+            },
+            "/c": {
+                "post": {
+                    "operationId": "c",
+                    "summary": "C",
                     "parameters": [SHARED_QUERY],
                 }
             },
@@ -385,10 +392,10 @@ def test_a_kept_operation_keeps_a_parameter_of_a_removed_one(by_lines: bool) -> 
         endpoints=lines if by_lines else None,
         operations=None
         if by_lines
-        else [k for k in operation_keys(spec) if k != "POST /b"],
+        else [k for k in operation_keys(spec) if not k.startswith("POST")],
     )
     _, saved = _openapi_document(config, None, title="Onyx", description=None)
-    assert "/b" not in saved["paths"]
+    assert "/b" not in saved["paths"] and "/c" not in saved["paths"]
     item = saved["paths"]["/a"]
     assert operation_parameters(saved, item, item["get"]) == [SHARED_QUERY]
 

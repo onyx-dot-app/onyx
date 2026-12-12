@@ -167,11 +167,13 @@ def _inline_lost_refs(
         else []
     )
     for key, child in list(children):
-        ref = child.get("$ref") if isinstance(child, dict) else None
-        if (
-            isinstance(ref, str)
+        refs = open_refs
+        # A copy can itself be a reference into another removed part.
+        while (
+            isinstance(child, dict)
+            and isinstance(ref := child.get("$ref"), str)
             and ref.startswith("#/paths/")
-            and ref not in open_refs
+            and ref not in refs
             and resolve_ref(spec, child) is child
             and (target := resolve_ref(before, child)) is not child
         ):
@@ -180,9 +182,8 @@ def _inline_lost_refs(
             copied = copy.deepcopy(target)
             child = {**copied, **siblings} if isinstance(copied, dict) else copied
             node[key] = child
-            _inline_lost_refs(child, spec, before, open_refs | {ref}, budget)
-        else:
-            _inline_lost_refs(child, spec, before, open_refs, budget)
+            refs = refs | {ref}
+        _inline_lost_refs(child, spec, before, refs, budget)
 
 
 def _endpoint_line(
