@@ -35,8 +35,9 @@ interface NeedControlProps {
 
 /** The action of one row: the one member control of the integration or the
  * catalog entry, or for a server that no catalog entry serves, Set up or the
- * reason line. A component of its own keeps the table's columns stable
- * between renders. */
+ * reason line. A product that is off in its integration offers Set up to a
+ * user who can turn it on. A component of its own keeps the table's columns
+ * stable between renders. */
 function NeedControl({
   row: { need, integration, access },
   onChanged,
@@ -47,7 +48,8 @@ function NeedControl({
   const pathname = usePathname();
   // A sign-in that continues in this tab returns to the page as it shows.
   const returnPath = locationKey(pathname, useSearchParams());
-  return integration || need.catalog_key ? (
+  const setUpProduct = access.reason === "product_off" && need.can_set_up;
+  return (integration || need.catalog_key) && !setUpProduct ? (
     <IntegrationConnectButton
       {...(integration
         ? { integration }
@@ -63,7 +65,7 @@ function NeedControl({
     />
   ) : need.can_set_up &&
     (need.integration_id !== null
-      ? stateCopy.needsSetup(access)
+      ? setUpProduct || stateCopy.needsSetup(access)
       : Boolean(need.url)) ? (
     <Button
       size="md"

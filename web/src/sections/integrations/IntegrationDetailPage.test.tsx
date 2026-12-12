@@ -2732,6 +2732,61 @@ test("an unrelated save keeps the manual OAuth client of a server that matches t
   });
 });
 
+test("a manual OAuth client on a server that matches the catalog keeps the sign-in fields", async () => {
+  const detail = makeDetail({
+    config: {
+      shape: "mcp_server",
+      server_url: "https://mcp.linear.app/mcp",
+      transport: "STREAMABLE_HTTP",
+      sends_chat_file_ids: false,
+      catalog_key: "linear",
+      products: [],
+      uses_onyx_client: false,
+    },
+  });
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: detail,
+    [`PATCH ${URL_DETAIL}`]: detail,
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        key: "linear",
+        name: "Linear",
+        needs_oauth_client: false,
+        onyx_client_available: false,
+      },
+    ],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  const clientId = await view.findByRole("textbox", {
+    name: copy.signIn.oauth.clientId,
+  });
+  expect(clientId).toHaveValue("client-1");
+  expect(
+    view.getByRole("combobox", { name: copy.signIn.oauth.providerMode.title })
+  ).toBeInTheDocument();
+  await u.clear(clientId);
+  await u.type(clientId, "client-2");
+  await u.click(
+    view.getByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    auth_method: "oauth2",
+    oauth_client: {
+      provider_mode: "manual",
+      authorization_url: "https://linear.app/oauth/authorize",
+      client_id: "client-2",
+    },
+  });
+});
+
 test("a product change keeps the saved transport of a catalog integration", async () => {
   const detail = googleDetail("own-id");
   if (detail.config.shape !== "mcp_server")

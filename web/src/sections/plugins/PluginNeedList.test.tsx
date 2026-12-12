@@ -171,6 +171,36 @@ test("a need on a product that is off in its integration says so under its name"
     await within(row).findByText("A product that this plugin uses is off.")
   ).toBeInTheDocument();
   expect(within(row).getByText("Connected")).toBeInTheDocument();
+  expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("Set up of a product that is off opens the configuration of its integration", async () => {
+  authority.isGlobalHolder = true;
+  mockFetch({
+    "/api/integrations": [integration(3, { state: "connected", reason: null })],
+  });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("Google", {
+          integration_id: 3,
+          state: "connected",
+          reason: "product_off",
+          can_set_up: true,
+        }),
+      ]}
+    />
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Set up Google" })
+  );
+  await waitFor(() =>
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/admin/integrations/3?tab=configuration"
+    )
+  );
 });
 
 test("a need whose URL Onyx dropped gives the reason", async () => {

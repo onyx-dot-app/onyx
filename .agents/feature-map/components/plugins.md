@@ -112,14 +112,15 @@ Group or user restriction needs EE.
   integration is Required for the company or a group: a line says to change
   the access first, and the server refuses the DELETE); a catalog integration keeps its
   saved sign-in on a save that does not change it (a change sends `onyx` for
-  Onyx's client, else `discovery`) and
-  shows who signs in and, when it needs a client, the
+  Onyx's client, else `discovery`) and, when its saved sign-in is Onyx's
+  client, OAuth discovery or none, shows who signs in and, when it needs a client, the
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
   OAuth app" when Onyx has its own client; `productAllowed` in that module
   decides which product checkboxes can be on on both pages, from the catalog
   product flag, so a switch back to Onyx's client turns off the products
-  that it cannot use) and Actions ("Default for new actions", then
+  that it cannot use; a server that matches the catalog with another saved
+  sign-in, such as a manual OAuth client, shows the regular sign-in fields) and Actions ("Default for new actions", then
   Read-only and Write actions, each Allow, Auto, Ask or Blocked; a catalog integration lists
   the tools of each product under the product: the actions whose
   `mcp_server_id` is the product's `mcp_server_id`; the web never parses an
@@ -420,20 +421,27 @@ for each catalog entry that no integration serves
 (`integrations/plugin_needs.py:member_need_views`; an integration from the
 catalog such as Google Workspace has many servers and one sign-in; when
 several integrations from one entry serve a need, the need joins the one
-closest to usable; `lib/plugins/needs.ts:needKey` is `integration:<id>` or
-`catalog:<key>`), with the same state words
+closest to usable; `lib/plugins/needs.ts:needKey` is `integration:<id>`,
+`catalog:<key>`, or `need:${JSON.stringify([name, url])}` for a need that
+neither serves), with the same state words
 as every surface: `lib/plugins/needs.ts:liveNeedAccess` reads the state of the
 matched integration from `GET /integrations`, so a row follows a connect at
 once. The server sends each view's member state, reason and `can_set_up`; a
 need on a product that is off in its integration is the reason product_off on
-that integration's row. An integration with the product on wins, unless the
-user can use or see only an integration with the product off. A match on an integration that the user cannot see
+that integration's row. An integration with the product on wins over one with
+the product off, unless the one with the product off is closer to usable: the
+member access state ranks first, then visibility. So a usable integration with
+the product off wins over a visible integration with the product on that the
+user cannot use
+(`backend/tests/unit/onyx/integrations/test_plugin_need_views.py:test_a_usable_integration_with_the_product_off_wins_over_one_without_access`). A match on an integration that the user cannot see
 (`MemberIntegration.listed` false) keeps the need's own name and no
 `integration_id`, with the reason no_access. Such a need is unmet: `plugin_needs._need_met` drives
 `available_count` and `unavailable_need_names`; "used by" counts off products
 (`with_plugin_users` calls `need_server_keys(..., off_products=True)`), but hook
 matching does not. Each row has the one member control, or for a server
-that no integration or catalog entry serves, Set up (the prefilled add form) or the reason line. The add form
+that no integration or catalog entry serves, Set up (the prefilled add form) or the reason line.
+A product_off row offers a user who can set it up Set up, which opens the
+integration's Configuration tab. The add form
 opened from a need (`start.kind: "prefill"`) shows
 `sections/integrations/UseExistingSuggestion.tsx` when an integration the user
 manages has the same brand logo as the server
