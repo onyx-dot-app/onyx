@@ -7,7 +7,7 @@ pays for both on every row.
 
 A violation is a `select(...)` or `<session>.query(...)` that names the `User`
 entity, alone or with other entities, unless one of these holds:
-  * a `.options(...)` call in the same expression passes `SKIP_USER_PERMISSIONS`
+  * a `.options(...)` call chained on the load passes `SKIP_USER_PERMISSIONS`
   * the statement carries `# user-permissions: needed (<reason>)` on one of its
     lines or directly above it
 A select of `User` columns, such as `select(User.id, User.email)`, loads no
@@ -94,9 +94,27 @@ def _header_nodes(statement: ast.stmt) -> list[ast.AST]:
             item
             for item in values
             if isinstance(item, ast.AST)
-            and not isinstance(item, (ast.stmt, ast.excepthandler))
+            and not isinstance(item, (ast.stmt, ast.excepthandler, ast.match_case))
         )
+        if isinstance(statement, ast.Match):
+            parts.extend(case.guard for case in statement.cases if case.guard)
     return parts
+
+
+def _chain_skips(load: ast.Call, parents: dict[ast.AST, ast.AST]) -> bool:
+    """Whether a `.options(...)` call chained on this load passes
+    SKIP_USER_PERMISSIONS, as in `select(User).where(...).options(...)`."""
+    node: ast.AST = load
+    while True:
+        attribute = parents.get(node)
+        if not isinstance(attribute, ast.Attribute) or attribute.value is not node:
+            return False
+        call = parents.get(attribute)
+        if not isinstance(call, ast.Call) or call.func is not attribute:
+            return False
+        if attribute.attr == "options" and _passes_skip(call):
+            return True
+        node = call
 
 
 class _Finder:
@@ -119,6 +137,11 @@ class _Finder:
         return self._marked_above(first)
 
     def check(self, tree: ast.AST) -> None:
+        parents = {
+            child: parent
+            for parent in ast.walk(tree)
+            for child in ast.iter_child_nodes(parent)
+        }
         for statement in ast.walk(tree):
             if not isinstance(statement, ast.stmt):
                 continue
@@ -127,23 +150,18 @@ class _Finder:
             loads = [
                 node
                 for node in nodes
-                if isinstance(node, ast.Call) and _loads_user_entity(node)
+                if isinstance(node, ast.Call)
+                and _loads_user_entity(node)
+                and not _chain_skips(node, parents)
             ]
             if not loads:
                 continue
-            skipped = any(
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "options"
-                and _passes_skip(node)
-                for node in nodes
-            )
             last = max(
                 node.end_lineno or node.lineno
                 for node in nodes
                 if isinstance(node, ast.expr)
             )
-            if skipped or self._covered(statement.lineno, last):
+            if self._covered(statement.lineno, last):
                 continue
             self.found.extend(load.lineno for load in loads)
 

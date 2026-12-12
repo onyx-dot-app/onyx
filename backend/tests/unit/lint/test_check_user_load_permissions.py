@@ -45,6 +45,25 @@ def test_other_use_is_not_flagged(source: str) -> None:
     assert check_user_load_permissions.find_violations(source) == []
 
 
+def test_a_skip_covers_only_its_own_query_chain() -> None:
+    source = (
+        "pair = (\n"
+        "    session.scalars(select(User).options(*SKIP_USER_PERMISSIONS)).all(),\n"
+        "    session.scalars(select(User)).all(),\n"
+        ")\n"
+    )
+    assert check_user_load_permissions.find_violations(source) == [3]
+
+
+def test_a_load_in_a_match_case_counts_once() -> None:
+    source = (
+        "match mode:\n"
+        "    case _:\n"
+        "        users = session.scalars(select(User)).all()\n"
+    )
+    assert check_user_load_permissions.find_violations(source) == [3]
+
+
 def test_marker_needs_a_reason() -> None:
     source = "user = session.scalar(select(User))  # user-permissions: needed ()\n"
     assert check_user_load_permissions.find_violations(source) == [1]
