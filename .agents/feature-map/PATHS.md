@@ -179,6 +179,7 @@ covers new files that match it.
 | `backend/shared_configs/contextvars.py`, `backend/alembic/run_multitenant_migrations.py`, `backend/alembic/env.py`, `backend/alembic_tenants/`, `backend/onyx/redis/tenant_redis_client.py`, `backend/onyx/redis/redis_pool.py` | multi-tenancy |
 | `backend/onyx/utils/threadpool_concurrency.py`, `backend/onyx/utils/middleware.py` | multi-tenancy |
 | `backend/onyx/server/features/playground_onboarding/`, `backend/onyx/db/playground_checklist.py` | multi-tenancy |
+| `backend/onyx/server/features/playground_trial/` | multi-tenancy |
 | `backend/ee/onyx/server/middleware/tenant_tracking.py` | multi-tenancy, billing |
 | `backend/onyx/server/middleware/rate_limiting.py` | rate-and-usage-limits |
 | `backend/onyx/server/middleware/latency_logging.py` | observability |

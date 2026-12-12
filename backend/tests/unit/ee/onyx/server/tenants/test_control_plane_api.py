@@ -93,6 +93,7 @@ class TestPushUsageLimitOverrides:
         return UsageLimitOverridesPushRequest(
             tenant_id="tenant_abc",
             trial_start=datetime(2026, 11, 25, 14, 7, tzinfo=timezone.utc),
+            trial_end=datetime(2026, 12, 9, 14, 7, tzinfo=timezone.utc),
             limits={"llm_cost_cents": 10000},
         )
 
@@ -109,6 +110,8 @@ class TestPushUsageLimitOverrides:
         assert result.updated is True
         tenant_id, state = store.call_args.args
         assert tenant_id == "tenant_abc"
+        assert state.trial_start == datetime(2026, 11, 25, 14, 7, tzinfo=timezone.utc)
+        assert state.trial_end == datetime(2026, 12, 9, 14, 7, tzinfo=timezone.utc)
         assert state.limits == {UsageType.LLM_COST: 10000}
 
     def test_refused_off_the_playground(self) -> None:

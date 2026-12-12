@@ -235,6 +235,16 @@ question, a running trial from the domain: the redeem route answers
 `team_choice` with a fresh token that carries "start a new team", so the
 question costs no second email.
 
+**Playground trial.** The control plane owns each playground tenant's trial
+dates and sends `trial_start` and `trial_end` in its per-tenant feed
+(`GET /tenants/{id}/usage-limit-overrides`), cached by
+`ee/onyx/server/tenants/usage_limit_cache.py`; the start is kept in memory,
+the end is read from the shared entry each time because a sales extension moves
+it. `/settings` reports the end to every user (None while the control plane
+cannot be read) and which "Talk to sales" choices the deployment offers
+(`PLAYGROUND_SALES_CAL_LINK`, `PLAYGROUND_SALES_EMAIL`), both from
+`onyx/server/features/playground_trial/trial_settings.py`.
+
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key
 `playground_onboarding`), not on the user, since the use case is the company's.

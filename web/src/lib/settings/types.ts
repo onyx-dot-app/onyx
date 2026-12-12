@@ -115,6 +115,12 @@ export interface Settings {
   is_playground?: boolean;
   // The features the playground restricts. Empty off the playground.
   playground_restrictions?: PlaygroundRestrictedFeature[];
+  // The playground trial: when it ends (ISO 8601), the cal.com booking link
+  // for "Talk to sales", and whether a lead can be emailed. Unset off the
+  // playground.
+  playground_trial_end?: string | null;
+  playground_sales_cal_link?: string | null;
+  playground_sales_email_enabled?: boolean;
 
   version?: string | null;
   commit?: string | null;
