@@ -1163,10 +1163,9 @@ def batch_get_last_active(
     `User.updated_at` only moves when the user row itself is written — a profile or
     role change — so it is not a measure of activity.
 
-    `ChatSession.time_updated` alone is not either. It has `onupdate=func.now()`, so
-    it advances when the session row is written — creation, and auto-naming on the
-    first turn — but sending a follow-up message only inserts a `ChatMessage`.
-    (`update_chat_session_updated_at_timestamp` exists for this and has no callers.)
+    `ChatSession.time_updated` alone is not either. A new user message now sets it
+    (`update_chat_session_updated_at_timestamp`), but sessions from before that
+    change kept the time of their last row write, often creation or auto-naming.
     Measured against production, that left 65% of users with a stale value, the worst
     understated by 174 days.
 

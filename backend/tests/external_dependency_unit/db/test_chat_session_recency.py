@@ -1,0 +1,63 @@
+"""A chat's `time_updated` is its last activity, by which the sidebar orders
+chats: a new user message moves it, and a rename does not."""
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import update
+from sqlalchemy.orm import Session
+
+from onyx.configs.constants import MessageType
+from onyx.db.chat import (
+    create_chat_session,
+    create_new_chat_message,
+    get_chat_session_by_id,
+    get_or_create_root_message,
+    update_chat_session,
+)
+from onyx.db.models import ChatSession
+from tests.external_dependency_unit.conftest import MakeTestUser
+
+# A time well before the test, so a write that moves `time_updated` shows.
+_OLD = datetime(2020, 1, 1, tzinfo=UTC)
+
+
+def _time_updated(
+    db_session: Session, chat_session_id: UUID, user_id: UUID
+) -> datetime:
+    db_session.expire_all()
+    return get_chat_session_by_id(
+        chat_session_id=chat_session_id, user_id=user_id, db_session=db_session
+    ).time_updated
+
+
+def test_rename_keeps_recency_and_a_user_message_moves_it(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("chat_recency")
+    chat = create_chat_session(
+        db_session=db_session, description="First", user_id=user.id, persona_id=None
+    )
+    db_session.execute(
+        update(ChatSession).where(ChatSession.id == chat.id).values(time_updated=_OLD)
+    )
+    db_session.commit()
+
+    update_chat_session(
+        db_session=db_session,
+        user_id=user.id,
+        chat_session_id=chat.id,
+        description="Renamed",
+    )
+    assert _time_updated(db_session, chat.id, user.id) == _OLD
+
+    root = get_or_create_root_message(chat_session_id=chat.id, db_session=db_session)
+    create_new_chat_message(
+        chat_session_id=chat.id,
+        parent_message=root,
+        message="A follow-up",
+        token_count=2,
+        message_type=MessageType.USER,
+        db_session=db_session,
+    )
+    assert _time_updated(db_session, chat.id, user.id) > _OLD
