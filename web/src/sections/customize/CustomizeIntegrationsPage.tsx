@@ -90,26 +90,29 @@ export default function CustomizeIntegrationsPage() {
   );
 
   // Every integration that the member sees, and each catalog entry that the
-  // user can set up as their own, by name. One entry can be set up many
-  // times, so an entry stays beside its integrations.
-  const items = useMemo(
-    () =>
-      sortByName<IntegrationCatalogItem>(
-        [
-          ...(data ?? []).map((integration) => ({
-            type: "integration" as const,
-            integration,
-          })),
-          ...(catalog.data ?? [])
-            .filter((entry) => entry.can_set_up_personally)
-            .map((entry) => ({ type: "entry" as const, entry })),
-        ],
-        (item) =>
-          item.type === "entry" ? item.entry.name : item.integration.name,
-        locale
-      ),
-    [data, catalog.data, locale]
-  );
+  // user can set up as their own and does not see an integration of yet, by
+  // name. A second card for the same app reads as a duplicate.
+  const items = useMemo(() => {
+    const shownKeys = new Set(
+      (data ?? []).map((integration) => integration.catalog_key)
+    );
+    return sortByName<IntegrationCatalogItem>(
+      [
+        ...(data ?? []).map((integration) => ({
+          type: "integration" as const,
+          integration,
+        })),
+        ...(catalog.data ?? [])
+          .filter(
+            (entry) => entry.can_set_up_personally && !shownKeys.has(entry.key)
+          )
+          .map((entry) => ({ type: "entry" as const, entry })),
+      ],
+      (item) =>
+        item.type === "entry" ? item.entry.name : item.integration.name,
+      locale
+    );
+  }, [data, catalog.data, locale]);
 
   // An integration and the add form are subpages in place of the catalog.
   if (Number.isInteger(selected) && selected > 0)

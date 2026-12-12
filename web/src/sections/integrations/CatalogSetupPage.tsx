@@ -92,17 +92,17 @@ export default function CatalogSetupPage({
       trail={[listCrumb]}
       title={t("title", { name: entry?.name ?? catalogKey })}
       loading={isLoading}
-      error={
-        error
-          ? t("loadFailed")
-          : entry
-            ? own && entry.needs_oauth_client
-              ? t("askAdmin", { name: entry.name })
-              : t("cannotSetUp")
-            : false
-      }
+      error={error ? t("loadFailed") : false}
       notFound={data && !entry && t("notFound")}
-    />
+    >
+      {entry && (
+        <Text as="p" font="main-ui-body" color="text-03">
+          {own && entry.needs_oauth_client
+            ? t("askAdmin", { name: entry.name })
+            : t("cannotSetUp")}
+        </Text>
+      )}
+    </CustomizePanel>
   );
 }
 

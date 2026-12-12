@@ -252,7 +252,7 @@ test("Created by you shows the connected integrations first, each group by name"
   expect(titles).toEqual(["Zeta", "Alpha", "Beta"]);
 });
 
-test("an integration that the user set up from the catalog is under Created by you, and its entry stays under From Onyx", async () => {
+test("an integration that the user set up from the catalog is under Created by you, and its entry has no second card", async () => {
   mockGlobalHolder = true;
   const routes = {
     "/api/integrations": [
@@ -276,8 +276,8 @@ test("an integration that the user set up from the catalog is under Created by y
   const builtin = await screen.findByRole("region", { name: sections.builtin });
   expect(within(builtin).getByText("Team Notion")).toBeInTheDocument();
   expect(
-    within(builtin).getByRole("link", { name: "Set up Notion" })
-  ).toBeInTheDocument();
+    screen.queryByRole("link", { name: "Set up Notion" })
+  ).not.toBeInTheDocument();
   expect(screen.queryByText("My Notion")).not.toBeInTheDocument();
   unmount();
 
@@ -346,7 +346,7 @@ test("a group manager with create:integrations only for their groups gets no Add
   ).not.toBeInTheDocument();
 });
 
-test("From Onyx holds the integrations from the catalog, each one, and the entry to set up again", async () => {
+test("From Onyx holds the integrations from the catalog, each one, and no setup card for an app it already shows", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": [
@@ -364,11 +364,11 @@ test("From Onyx holds the integrations from the catalog, each one, and the entry
   render(<CustomizeIntegrationsPage />);
 
   const builtin = await screen.findByRole("region", { name: sections.builtin });
-  expect(within(builtin).getAllByText("Notion")).toHaveLength(2);
+  expect(within(builtin).getAllByText("Notion")).toHaveLength(1);
   expect(within(builtin).getByText("Notion Support")).toBeInTheDocument();
   expect(
-    within(builtin).getByRole("link", { name: "Set up Notion" })
-  ).toBeInTheDocument();
+    screen.queryByRole("link", { name: "Set up Notion" })
+  ).not.toBeInTheDocument();
   const organization = screen.getByRole("region", {
     name: sections.organization,
   });
@@ -796,6 +796,7 @@ test("a member gets Ask an admin for a catalog entry that needs an organization 
       )
     )
   ).toBeVisible();
+  expect(screen.queryByText(/failed to load/)).not.toBeInTheDocument();
 });
 
 test.each([

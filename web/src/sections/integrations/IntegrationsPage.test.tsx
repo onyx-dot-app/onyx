@@ -304,6 +304,7 @@ test("a user who cannot set up a catalog entry reads why and gets no setup form"
   render(<IntegrationsPage />);
 
   expect(await screen.findByText(catalogCopy.cannotSetUp)).toBeVisible();
+  expect(screen.queryByText(/failed to load/)).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", {
       name: new RegExp(`^${catalogCopy.submit}$`),
