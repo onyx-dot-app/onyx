@@ -277,6 +277,16 @@ for applet in nsenter setpriv env mv cp sleep stat mount blockdev cat grep rm mk
   }
 done
 
+# No program in the VM may run with more rights than its caller: drop every
+# setuid and setgid bit (su, mount, passwd, dbus helpers and others).
+find "${tree}" -xdev -type f -perm /6000 -exec chmod ug-s {} +
+suid=$(find "${tree}" -xdev -type f -perm /6000 -print)
+if [ -n "${suid}" ]; then
+  echo "setuid or setgid files are left in the root tree:" >&2
+  echo "${suid}" >&2
+  exit 1
+fi
+
 rm -f "${tree}/.dockerenv"
 printf '127.0.0.1\tlocalhost sandbox\n::1\tlocalhost ip6-localhost ip6-loopback\n' >"${tree}/etc/hosts"
 echo sandbox >"${tree}/etc/hostname"
