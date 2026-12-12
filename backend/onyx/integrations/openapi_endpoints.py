@@ -7,11 +7,12 @@ import hashlib
 import json
 import re
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 import yaml
 from pydantic import BaseModel
 
+from onyx.server.features.integrations.models import DetectedSignIn
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     OPENAPI_METHODS,
     PATH_PARAM,
@@ -403,3 +404,63 @@ def drop_uncallable_operations(
     if not skipped:
         return document, []
     return _dump_like(document, spec), skipped
+
+
+def _key(method: str, path: str) -> str:
+    return f"{method.upper()} {path}"
+
+
+def keep_operations(document: str, keys: list[str]) -> str:
+    """``document`` with only the operations of ``keys`` (``METHOD /path``).
+    Raises ``ValueError`` for no key or a key that names no operation."""
+    spec = parse_openapi_document(document)
+    operations = [(path, method) for path, _, method, _ in openapi_operations(spec)]
+    unknown = set(keys) - {_key(str(method), path) for path, method in operations}
+    if unknown or not keys:
+        raise ValueError(f"Choose operations of the spec, not: {sorted(unknown)}.")
+    for path, method in operations:
+        if _key(str(method), path) not in keys:
+            _remove_operation(spec["paths"], path, method)
+    return _dump_like(document, spec)
+
+
+# Tried in order under a URL that is not a spec.
+SPEC_DISCOVERY_PATHS = "/openapi.json /swagger.json /openapi.yaml /v3/api-docs".split()
+
+
+def spec_discovery_urls(url: str) -> list[str]:
+    u = urlsplit(url)
+    base = u.path.rstrip("/")
+    if base.lower().endswith((".json", ".yaml", ".yml")):
+        return []
+    return [
+        urlunsplit(u._replace(path=base + p, query="")) for p in SPEC_DISCOVERY_PATHS
+    ]
+
+
+def detected_sign_in(spec: dict[str, Any]) -> DetectedSignIn | None:
+    """The first ``securitySchemes`` entry that Onyx can sign in with."""
+    components = spec.get("components")
+    schemes = components.get("securitySchemes") if isinstance(components, dict) else {}
+    for scheme in schemes.values() if isinstance(schemes, dict) else []:
+        kind = scheme.get("type") if isinstance(scheme, dict) else None
+        if kind == "apiKey" and scheme.get("in") == "header" and scheme.get("name"):
+            header = {str(scheme["name"]): "{api_key}"}
+            return DetectedSignIn(auth_method="api_key", header_template=header)
+        if kind == "http" and str(scheme.get("scheme")).lower() == "bearer":
+            header = {"Authorization": "Bearer {api_key}"}
+            return DetectedSignIn(auth_method="api_key", header_template=header)
+        flows = scheme.get("flows") if kind == "oauth2" else None
+        code = flows.get("authorizationCode") if isinstance(flows, dict) else None
+        if (
+            isinstance(code, dict)
+            and code.get("authorizationUrl")
+            and code.get("tokenUrl")
+        ):
+            return DetectedSignIn(
+                auth_method="oauth2",
+                authorization_url=str(code["authorizationUrl"]),
+                token_url=str(code["tokenUrl"]),
+                scopes=[str(scope) for scope in code.get("scopes") or {}],
+            )
+    return None

@@ -1151,7 +1151,7 @@ def test_graphql_and_spec_fetches_refuse_blocked_hosts(
 
 @pytest.mark.parametrize("status", [404, 405, 500])
 def test_a_setup_fetch_that_answers_an_error(status: int) -> None:
-    """Introspection is the last check, so an error answer is BAD_GATEWAY.
+    """An endpoint that answers introspection with an error is no GraphQL one.
     A spec URL that answers an error is reachable but is not a spec, so it is
     INVALID_INPUT, and the client goes on to try GraphQL."""
     from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1179,7 +1179,7 @@ def test_a_setup_fetch_that_answers_an_error(status: int) -> None:
             service.import_openapi_document(
                 OpenApiEndpointsRequest(spec_url="https://api.example.com/spec.json")
             )
-    assert introspection.value.error_code is OnyxErrorCode.BAD_GATEWAY
+    assert introspection.value.error_code is OnyxErrorCode.INVALID_INPUT
     assert spec_fetch.value.error_code is OnyxErrorCode.INVALID_INPUT
 
 

@@ -176,6 +176,17 @@ export interface OpenApiConfigInput {
   openapi_document?: string | null;
   base_url?: string | null;
   endpoints?: string[] | null;
+  /** `METHOD /path` of each operation to keep; null keeps each one. */
+  operations?: string[] | null;
+}
+
+/** The sign-in that a spec's `securitySchemes` declare. */
+export interface DetectedSignIn {
+  auth_method: "api_key" | "oauth2";
+  header_template: Record<string, string> | null;
+  authorization_url: string | null;
+  token_url: string | null;
+  scopes: string[];
 }
 
 export interface OpenApiConfigView {
@@ -187,8 +198,12 @@ export interface OpenApiConfigView {
   /** On import, one `METHOD /path: reason` line per operation that no tool
    * can call. The document leaves them out. */
   skipped: string[];
-  /** On import, the spec's `info.title`. */
+  /** Set on import only. `spec_url` is where Onyx found the spec. `title` is
+   * the spec's `info.title`. */
+  spec_url?: string | null;
   title?: string | null;
+  description?: string | null;
+  detected_sign_in?: DetectedSignIn | null;
 }
 
 /** A GraphQL endpoint and its schema as SDL. */

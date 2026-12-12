@@ -27,6 +27,7 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
 
     - The URL of an OpenAPI schema in JSON or YAML. Onyx imports it. A relative server URL in the schema
     starts from the schema URL.
+    - A base URL with a schema at `/openapi.json`, `/swagger.json`, `/openapi.yaml` or `/v3/api-docs`, tried in order.
     - A GraphQL endpoint. See [GraphQL APIs](#graphql-apis).
     - The base URL of a REST API with no schema.
 
@@ -56,7 +57,7 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
     or no operation is left, Onyx shows the error under the URL.
     If the URL is not an OpenAPI schema or a GraphQL endpoint, Onyx treats it as a REST API with no schema.
     If Onyx cannot reach the URL, it shows a warning with the reason. For example, the server does not answer,
-    answers with an error such as HTTP 404, or SSRF Protection blocks the URL. Check the URL,
+    times out or fails to connect, or SSRF Protection blocks the URL. Check the URL,
     or continue and add the API as a REST API with no schema. If the URL answers the OpenAPI check with more than 5 MB,
     Onyx cannot check it for a schema and shows a warning. Continue and add the API as a REST API with no schema,
     or upload a smaller schema file. If a GraphQL endpoint answers with a schema larger than 5 MB, Onyx shows an error.
@@ -80,11 +81,12 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
     Onyx makes the action key from the method and the path, and adds an eight-character suffix,
     for example `get_tickets_id_c8e55555`. If a line is not correct, Onyx shows the error under the endpoints,
     with the line number. The Onyx API server must be able to reach the base URL.
+    For a schema with more than 30 operations, select the operations to add. Onyx selects the `GET` operations first.
   </Step>
 
   <Step title="Set the sign-in">
     Select the **Sign-in Method**. Its fields show below it. For **One key for everyone**, paste the key.
-    See [Sign-in](#sign-in).
+    See [Sign-in](#sign-in). Onyx preselects the API key or OAuth method that the schema declares.
   </Step>
 
   <Step title="Add the plugin">

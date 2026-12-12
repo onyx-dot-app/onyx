@@ -1,6 +1,7 @@
 import type {
   AdminIntegrationDetail,
   AuthMethod,
+  DetectedSignIn,
   AuthMode,
   IntegrationCreate,
   IntegrationShape,
@@ -82,6 +83,22 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   additionalParams: null,
   pkce: null,
 };
+
+export function signInDraftFromDetected(s: DetectedSignIn): SignInDraft {
+  const headers = Object.entries(s.header_template ?? {});
+  return {
+    ...DEFAULT_SIGN_IN,
+    // A key is one for everyone; OAuth signs in each user.
+    authMode: s.auth_method === "api_key" ? "shared" : "individual",
+    authMethod: s.auth_method,
+    headers: headers.length
+      ? headers.map(([name, value]) => ({ name, value }))
+      : DEFAULT_SIGN_IN.headers,
+    authorizationUrl: s.authorization_url ?? "",
+    tokenUrl: s.token_url ?? "",
+    scopes: s.scopes.join(" "),
+  };
+}
 
 /** The placeholders of header values that a person fills, in order and
  * without `user_email`. `{{` and `}}` are literal braces, as the server

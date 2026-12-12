@@ -1,6 +1,7 @@
 import { FetchError } from "@/lib/fetcher";
 import { importOpenApiSpec, introspectGraphQL } from "@/lib/integrations/svc";
 import type {
+  DetectedSignIn,
   GraphQLConfig,
   OpenApiConfigView,
 } from "@/lib/integrations/types";
@@ -14,6 +15,8 @@ export type DetectedApi =
       /** The base URL is not one server URL of the spec, so the admin
        * checks it. */
       baseUrlGuessed: boolean;
+      signIn: DetectedSignIn | null;
+      needsPicker: boolean;
     }
   | {
       shape: "rest";
@@ -28,6 +31,13 @@ export type DetectedApi =
       queries: number;
       mutations: number;
     };
+
+export const OPERATION_PICKER_THRESHOLD = 30;
+
+export function operationKey(line: string): string {
+  const [method, path = ""] = line.split(" ");
+  return `${method} ${path.split("?")[0]}`;
+}
 
 /** The largest spec or schema file, as the backend limits it. */
 export const SPEC_MAX_SIZE_KB = 5 * 1024;
@@ -49,8 +59,8 @@ function isGraphQLFile(name: string): boolean {
 /**
  * Finds the kind of API. An uploaded `.graphql` file is a GraphQL schema for
  * the URL; another file is an OpenAPI spec. With only a URL: an OpenAPI spec
- * at the URL, else a GraphQL endpoint that answers introspection, else a REST
- * base URL with no spec. A URL that Onyx cannot reach, or whose answer is
+ * at the URL or under it, else a GraphQL endpoint that answers introspection, else a REST
+ * base URL with no spec. A URL that Onyx cannot GET, or whose answer is
  * over the spec size limit, is a REST base URL with the reason. Null when the API needs a URL that is missing. Throws when
  * the file is not a spec that Onyx can add, the URL is a spec that Onyx
  * cannot add, or a check fails with no answer.
@@ -75,11 +85,8 @@ export async function detectApi(
   }
   if (!url) return null;
   try {
-    const result = openApiResult(
-      await importOpenApiSpec({ spec_url: url }),
-      url,
-      null
-    );
+    const view = await importOpenApiSpec({ spec_url: url });
+    const result = openApiResult(view, view.spec_url ?? url, null);
     if (result) return result;
   } catch (error) {
     if (isUnreachable(error)) {
@@ -97,10 +104,8 @@ export async function detectApi(
   try {
     return graphqlResult(await introspectGraphQL(url));
   } catch (error) {
-    if (isUnreachable(error)) {
-      return restResult(url, { reason: "unreachable", detail: error.message });
-    }
-    if (!isNotThisKind(error)) throw error;
+    // The spec GET reached the URL: this is no GraphQL endpoint.
+    if (!isNotThisKind(error) && !isUnreachable(error)) throw error;
     return restResult(url, null);
   }
 }
@@ -178,6 +183,8 @@ function openApiResult(
         shape: "openapi",
         view: { ...view, base_url: baseUrl },
         baseUrlGuessed,
+        signIn: view.detected_sign_in ?? null,
+        needsPicker: view.endpoints.length > OPERATION_PICKER_THRESHOLD,
       }
     : null;
 }
