@@ -15,21 +15,18 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationKind,
 )
-from onyx.db.models import ApiApp, ExternalApp, Integration, IntegrationAction
+from onyx.db.models import ApiApp, Integration, IntegrationAction
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.kinds import api as api_kind
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
-from onyx.integrations.models import ApiShape
-from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
-from onyx.sandbox_proxy.usable_integrations import (
-    app_match_target,
-    openapi_match_target,
-)
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, ApiShape
 from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
-from onyx.sandbox_proxy.usable_integrations import openapi_match_target
+from onyx.sandbox_proxy.usable_integrations import (
+    openapi_match_target,
+)
 from onyx.tools.models import IntegrationActionRef, ToolApprovalScope
 from onyx.tools.tool_implementations.api_app import openapi_parsing
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (

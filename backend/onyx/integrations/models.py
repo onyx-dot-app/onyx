@@ -21,8 +21,8 @@ from onyx.skills.models import PluginNeed
 from onyx.tools.argument_overrides import check_override_template
 from onyx.utils.url import mcp_server_match_key
 
-# The action of a request to a REST or GraphQL app that no stored action
-# covers. It asks each time (``integrations/policy.py:always_asks``).
+# The action of a request to a REST or GraphQL app that no operation covers.
+# It asks each time (``integrations/policy.py:always_asks``).
 OTHER_REQUEST_ACTION_KEY = "unspecified"
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
@@ -177,8 +177,6 @@ class ApiConfig(BaseModel):
 
 
 IntegrationConfig = McpServerConfig | ApiConfig
-
-
 
 
 class EffectivePolicy(str, Enum):

@@ -305,9 +305,10 @@ and stores the credential.
    only API apps: an MCP tool named `unspecified` takes Allow and Auto. The
    approval rows have no integration kind, so `command_grant_actions` takes
    the API rule for every row: an Ask action named `unspecified`, MCP tools
-   too, gets no command grant and asks for each request. No
-   `integration_action` row of an API app holds it, so no Actions tab offers
-   a choice for it.
+   too, gets no command grant and asks for each request. Each API app stores
+   it as an `integration_action` row (source `external_app`), so policies and
+   approvals point at a row; the Actions tab shows it locked to Ask
+   (`always_asks` on the action view).
 8. `approval-single-writer` **Approval decisions have one writer.** Only
    `backend/onyx/db/action_approval.py:try_record_decision` writes the decision of a
    pending row. It arbitrates between the user, a command grant and proxy

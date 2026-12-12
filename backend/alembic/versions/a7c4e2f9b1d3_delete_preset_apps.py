@@ -9,19 +9,18 @@ that used one gets a removal record, as a delete in the app gives. The
 built-in skill rows of the preset apps go too. Then the tables and columns
 that only these apps used go: ``external_app``, its two old tables, the
 ``external_app_id`` columns of ``integration`` and ``gated_app``, and the
-``preset`` and ``external_app`` values of two check constraints.
+``preset`` value of the OAuth provider mode check. The other-request action
+keeps its ``external_app`` action source.
 
 A downgrade gives back the empty tables and columns, with their constraints.
 It cannot give back the deleted apps.
 
 The DDL runs in one bounded lock wait (``with_bounded_lock_wait``): the table
 drops also drop their foreign keys to ``user`` and ``skill``, and the
-column and constraint changes lock ``integration``, ``gated_app``,
-``integration_oauth_client`` and ``integration_action``. The three check
-constraints are added valid in the migration transaction:
-(1) ``integration`` and ``integration_oauth_client`` hold tens to hundreds of
-rows per tenant, ``integration_action`` the tools of those integrations,
-thousands of rows at most. (2) Admins and tool syncs write them; a sync that
+column and constraint changes lock ``integration``, ``gated_app`` and
+``integration_oauth_client``. The two check constraints are added valid in
+the migration transaction: (1) ``integration`` and ``integration_oauth_client``
+hold tens to hundreds of rows per tenant. (2) Admins and tool syncs write them; a sync that
 waits for the check does not show to a user. (3) The migration runs once per
 tenant schema; each check takes a bounded lock wait.
 
@@ -124,14 +123,6 @@ def upgrade() -> None:
             "integration_oauth_client",
             "provider_mode IN ('manual', 'discovery', 'onyx')",
         )
-        op.drop_constraint(
-            "ck_integration_action_source", "integration_action", type_="check"
-        )
-        op.create_check_constraint(  # migration-design: allow not-valid - the tools of the integrations, thousands of rows per tenant at most; tool syncs write it
-            "ck_integration_action_source",
-            "integration_action",
-            "source IN ('mcp', 'openapi', 'graphql')",
-        )
 
     with_bounded_lock_wait(
         bind, drop_external_apps, "Dropping the external app tables and columns"
@@ -140,14 +131,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     def give_back_external_apps() -> None:
-        op.drop_constraint(
-            "ck_integration_action_source", "integration_action", type_="check"
-        )
-        op.create_check_constraint(
-            "ck_integration_action_source",
-            "integration_action",
-            "source IN ('mcp', 'openapi', 'external_app', 'graphql')",
-        )
         op.drop_constraint(
             "ck_integration_oauth_client_provider_mode",
             "integration_oauth_client",

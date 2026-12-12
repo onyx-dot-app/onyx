@@ -270,7 +270,7 @@ test("does not offer Allow when users cannot save Always allow", async () => {
   expect(screen.getAllByText(copy.askHintAdminOnly)).toHaveLength(1);
 });
 
-test("offers Allow on the other-request action of an API app like any action", async () => {
+test("does not offer Allow on an action that always asks", async () => {
   setup(
     [draft()],
     [
@@ -283,6 +283,7 @@ test("offers Allow on the other-request action of an API app like any action", a
             display_name: "Any request",
             default_policy: "ask",
             effective_admin_policy: "ask",
+            always_asks: true,
           }),
         ],
       }),
@@ -290,9 +291,9 @@ test("offers Allow on the other-request action of an API app like any action", a
   );
   const anyRequest = "Setting for Any request";
   await screen.findByRole("combobox", { name: anyRequest });
-  expect(await optionsOf(anyRequest)).toContain("Allow");
-  expect(screen.queryByText(copy.lock.adminBlocked)).not.toBeInTheDocument();
-  expect(screen.queryByText(copy.lock.adminFinal)).not.toBeInTheDocument();
+  expect(await optionsOf(anyRequest)).not.toContain("Allow");
+  expect(screen.getByText(copy.lock.alwaysAsks)).toBeInTheDocument();
+  expect(screen.queryByText(copy.askHint)).not.toBeInTheDocument();
 });
 
 test("keeps showing a migrated Allow on a locked action and lets the owner change it", async () => {

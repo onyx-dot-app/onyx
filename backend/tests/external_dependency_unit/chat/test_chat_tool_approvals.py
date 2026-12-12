@@ -96,7 +96,11 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.gcs_file_store import GCSBackedFileStore
-from onyx.integrations.models import CallCredentials, EffectivePolicy
+from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
+    CallCredentials,
+    EffectivePolicy,
+)
 from onyx.integrations.policy import current_chat_action_policies
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext

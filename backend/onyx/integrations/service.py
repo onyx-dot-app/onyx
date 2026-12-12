@@ -169,6 +169,7 @@ from onyx.integrations.policy import (
     STORED_TO_EFFECTIVE,
     action_default_policy,
     admin_policy,
+    always_asks,
 )
 from onyx.server.features.integrations.models import (
     AVAILABILITY_OF_POLICY,
@@ -1885,6 +1886,7 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
 
 
 def _action_views(
+    kind: IntegrationKind,
     actions: list[IntegrationAction],
     admin_rows: Mapping[int | None, IntegrationActionPolicyValue],
 ) -> list[IntegrationActionView]:
@@ -1903,6 +1905,7 @@ def _action_views(
                 else None
             ),
             effective_admin_policy=admin_policy(admin_rows, action),
+            always_asks=always_asks(kind, action.key),
             argument_names=_argument_names(action.input_schema),
             mcp_server_id=action.mcp_server_id,
         )
@@ -2435,6 +2438,7 @@ def admin_actions(
             STORED_TO_EFFECTIVE[default_row] if default_row is not None else None
         ),
         actions=_action_views(
+            integration.kind,
             list_integration_actions(integration.id, db_session),
             rows.admin,
         ),
@@ -2931,6 +2935,7 @@ def member_actions(
             ),
         )
         for view in _action_views(
+            integration.kind,
             list_integration_actions(integration.id, db_session),
             rows.admin,
         )
@@ -2970,6 +2975,7 @@ def set_action_grants__no_commit(
     views = {
         view.id: view
         for view in _action_views(
+            integration.kind,
             list_integration_actions(integration.id, db_session),
             get_policy_rows(db_session, integration.id, None).admin,
         )
@@ -3004,6 +3010,12 @@ def set_action_grants__no_commit(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 f"Your admin does not let users save {label} for {integration.name}.",
             )
+        if view.always_asks:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"Onyx asks for approval for each {view.display_name} request. "
+                f"You cannot save {label} for it.",
+            )
     set_policy_rows__no_commit(
         integration_id=integration.id,
         user_id=user.id,
@@ -3031,6 +3043,7 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
             shape=shapes[integration.id],
             users_can_save_always_allow=integration.users_can_save_always_allow,
             actions=_action_views(
+                integration.kind,
                 actions[integration.id],
                 policy_rows[integration.id].admin,
             ),

@@ -57,12 +57,6 @@ from onyx.integrations.models import (
     EffectivePolicy,
     IntegrationActionSpec,
 )
-from onyx.sandbox_proxy.matching import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-    actions_requiring_approval,
-)
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
@@ -71,6 +65,7 @@ from onyx.sandbox_proxy.matching import (
     AllMatchedActions,
     GatedTarget,
     MatchedAction,
+    actions_requiring_approval,
 )
 from onyx.sandbox_proxy.sandbox_identity.models import SessionContext
 from onyx.server.features.action_policies.models import ApprovalChoice

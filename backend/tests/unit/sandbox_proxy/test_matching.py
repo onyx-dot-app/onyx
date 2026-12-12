@@ -47,9 +47,7 @@ def test_actions_requiring_approval_from_persisted_action_dicts() -> None:
     actions = [
         _action("files.upload", ActionPolicy.ASK).model_dump(mode="json"),
         _action("issues.read", ActionPolicy.ALWAYS).model_dump(mode="json"),
-        _action("issues.create", ActionPolicy.ASK, action_id=9).model_dump(
-            mode="json"
-        ),
+        _action("issues.create", ActionPolicy.ASK, action_id=9).model_dump(mode="json"),
         {
             **_action("issues.invalid", ActionPolicy.ASK).model_dump(),
             "policy": "UNKNOWN",

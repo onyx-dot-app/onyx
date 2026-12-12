@@ -245,17 +245,25 @@ class ApiKindHandler(IntegrationKindHandler):
         policies and approvals of a request that matches no other action
         point at a stored row."""
         config = self.load_config(integration, db_session)
+        other_requests = IntegrationActionSpec(
+            key=OTHER_REQUEST_ACTION_KEY,
+            source=IntegrationActionSource.EXTERNAL_APP,
+            display_name="Any other request",
+            description=f"A request to {integration.name} that is no other action.",
+            read_only=None,
+            default_policy=IntegrationActionPolicyValue.ASK,
+        )
         if config.shape is ApiShape.OPENAPI and config.openapi_spec is not None:
             try:
                 return [
                     openapi_action_spec(spec)
                     for spec in openapi_to_method_specs(config.openapi_spec)
-                ]
+                ] + [other_requests]
             except ValueError as e:
                 raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
         if config.graphql_schema is not None:
-            return graphql_action_specs(config.graphql_schema)
-        return []
+            return graphql_action_specs(config.graphql_schema) + [other_requests]
+        return [other_requests]
 
     def build_chat_tools(
         self,

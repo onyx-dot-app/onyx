@@ -40,12 +40,7 @@ from uuid import UUID
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
 from onyx.db.enums import ApprovalDecision, IntegrationKind
 from onyx.integrations.policy import always_asks
-from onyx.sandbox_proxy.matching import (
-    ActionLike,
-    action_identity,
-    actions_requiring_approval,
-    asked_actions,
-)
+from onyx.sandbox_proxy.matching import ActionLike, action_identity, asked_actions
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()

@@ -11,7 +11,7 @@ import httpx2
 import pytest
 from fastapi.routing import APIRoute
 
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY
 from onyx.server.features.integrations.admin_api import router as admin_router
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
