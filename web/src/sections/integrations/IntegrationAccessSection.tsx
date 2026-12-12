@@ -38,8 +38,6 @@ import {
 } from "@/sections/modals/AddPeoplePicker";
 import { ShareAccessRow } from "@/sections/modals/ShareAccessRow";
 
-type UserGrant = AdminIntegrationDetail["user_grants"][number];
-
 // The group rows reuse the skill sharing rows, which hold install settings.
 const POLICY_OF = {
   off: "NOT_AVAILABLE",
@@ -88,10 +86,29 @@ export default function IntegrationAccessSection({
   const [policyDraft, setPolicyDraft] =
     useState<IntegrationAvailability | null>(null);
   const policy = policyDraft ?? integration.state;
-  const [groupDraft, setGroupDraft] = useState<GroupSettingRow[] | null>(null);
-  const [userDraft, setUserDraft] = useState<UserGrant[] | null>(null);
-  const groupRows = groupDraft ?? storedGroups;
-  const users = userDraft ?? integration.user_grants;
+  // The user's own edits, by group ID (null: removed) and user ID, over the
+  // stored rows. A refetch then shows another admin's change, and Save sends
+  // only these edits.
+  const [groupEdits, setGroupEdits] = useState<
+    ReadonlyMap<number, GroupSettingRow | null>
+  >(new Map());
+  const [removedUserIds, setRemovedUserIds] = useState<ReadonlySet<string>>(
+    new Set()
+  );
+  const storedGroupIds = new Set(storedGroups.map((row) => row.group_id));
+  const groupRows = [
+    ...storedGroups.map((row) =>
+      groupEdits.has(row.group_id) ? groupEdits.get(row.group_id) : row
+    ),
+    ...[...groupEdits.entries()]
+      .filter(([groupId]) => !storedGroupIds.has(groupId))
+      .map(([, row]) => row),
+  ].filter((row): row is GroupSettingRow => !!row);
+  const users = integration.user_grants.filter(
+    (user) => !removedUserIds.has(user.user_id)
+  );
+  const editGroup = (groupId: number, row: GroupSettingRow | null) =>
+    setGroupEdits(new Map(groupEdits).set(groupId, row));
   const groupAccess = groupAccessRows(groupRows, []);
   // Only the users the user can give the integration to.
   const { data: allUsers } = useShareableUsers({
@@ -145,8 +162,8 @@ export default function IntegrationAccessSection({
       });
       toast.success(t("saved", { name: integration.name }));
       setPolicyDraft(null);
-      setGroupDraft(null);
-      setUserDraft(null);
+      setGroupEdits(new Map());
+      setRemovedUserIds(new Set());
       setStagedUsers([]);
     } catch (saveError) {
       toast.error(
@@ -201,20 +218,20 @@ export default function IntegrationAccessSection({
         onChoice={(groupId, choice) => {
           const row = groupAccess.find((r) => r.group_id === groupId);
           if (!row) return;
-          setGroupDraft([
-            ...groupRows.filter((other) => other.group_id !== groupId),
-            { group_id: groupId, group_name: row.group_name, choice },
-          ]);
+          editGroup(groupId, {
+            group_id: groupId,
+            group_name: row.group_name,
+            choice,
+          });
         }}
         onAdd={(group) =>
-          setGroupDraft([
-            ...groupRows,
-            { group_id: group.id, group_name: group.name, choice: INHERIT },
-          ])
+          editGroup(group.id, {
+            group_id: group.id,
+            group_name: group.name,
+            choice: INHERIT,
+          })
         }
-        onRemove={(groupId) =>
-          setGroupDraft(groupRows.filter((row) => row.group_id !== groupId))
-        }
+        onRemove={(groupId) => editGroup(groupId, null)}
         options={[
           {
             value: INHERIT,
@@ -261,9 +278,7 @@ export default function IntegrationAccessSection({
                 disabled={busy}
                 aria-label={t("users.remove", { name: user.email })}
                 onClick={() =>
-                  setUserDraft(
-                    users.filter((other) => other.user_id !== user.user_id)
-                  )
+                  setRemovedUserIds(new Set(removedUserIds).add(user.user_id))
                 }
               />
             )

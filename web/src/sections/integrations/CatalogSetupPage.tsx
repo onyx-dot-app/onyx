@@ -26,7 +26,7 @@ import {
 } from "@/lib/integrations/hooks";
 import { createIntegration } from "@/lib/integrations/svc";
 import type {
-  CatalogEntry,
+  CatalogIntegrationView,
   IntegrationAvailability,
 } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -74,7 +74,7 @@ export default function CatalogSetupPage({
 }
 
 interface CatalogSetupFormProps {
-  entry: CatalogEntry;
+  entry: CatalogIntegrationView;
 }
 
 /** The name, the products, the vendor console steps, the OAuth client and the access
@@ -134,6 +134,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
         config: {
           shape: "mcp_server",
           catalog_key: entry.key,
+          transport: "STREAMABLE_HTTP",
           products: entry.products.map((product) => ({
             key: product.key,
             enabled:
@@ -198,7 +199,8 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
                 description={
                   productAllowed(product, ownClient)
                     ? undefined
-                    : (stateCopy.productReason(product.reason) ?? undefined)
+                    : (stateCopy.productReason(product.reason ?? null) ??
+                      undefined)
                 }
                 disabled={busy || !productAllowed(product, ownClient)}
               >

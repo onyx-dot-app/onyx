@@ -16,7 +16,10 @@ import {
   useIntegrationCatalog,
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
-import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
+import type {
+  CatalogIntegrationView,
+  MemberIntegration,
+} from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
@@ -42,7 +45,7 @@ import {
  * the user can set up. */
 type IntegrationCatalogItem =
   | { type: "integration"; integration: MemberIntegration }
-  | { type: "entry"; entry: CatalogEntry };
+  | { type: "entry"; entry: CatalogIntegrationView };
 
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");

@@ -70,7 +70,10 @@ export default function IntegrationAccessSetting({
   async function save(next: IntegrationAvailability) {
     setSaving(true);
     try {
-      await setIntegrationAvailability(integration.id, { state: next });
+      await setIntegrationAvailability(integration.id, {
+        state: next,
+        group_settings: [],
+      });
       toast.success(t("saved", { name: integration.name }));
     } catch (saveError) {
       toast.error(

@@ -20,7 +20,10 @@ import {
   setIntegrationEnabled,
   startUserOAuth,
 } from "@/lib/integrations/svc";
-import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
+import type {
+  CatalogIntegrationView,
+  MemberIntegration,
+} from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -30,7 +33,7 @@ import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentia
 
 /** A catalog entry to set up. */
 export type CatalogEntryTarget = Pick<
-  CatalogEntry,
+  CatalogIntegrationView,
   "key" | "name" | "can_set_up"
 >;
 

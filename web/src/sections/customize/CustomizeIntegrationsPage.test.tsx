@@ -12,7 +12,7 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationsPage from "@/sections/customize/CustomizeIntegrationsPage";
-import type { CatalogEntry } from "@/lib/integrations/types";
+import type { CatalogIntegrationView } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 
 const catalogCopy = messages.customize.catalog;
@@ -60,13 +60,15 @@ const integrations = [
   makeMemberIntegration({ id: 3, name: "Canva" }),
 ];
 
-const NOTION_ENTRY: CatalogEntry = {
+const NOTION_ENTRY: CatalogIntegrationView = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
   needs_oauth_client: false,
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
+  console_url: null,
+  apis_to_enable: [],
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
@@ -82,7 +84,7 @@ const NOTION_ENTRY: CatalogEntry = {
   ],
 };
 
-const SALESFORCE_ENTRY: CatalogEntry = {
+const SALESFORCE_ENTRY: CatalogIntegrationView = {
   ...NOTION_ENTRY,
   key: "salesforce",
   name: "Salesforce",

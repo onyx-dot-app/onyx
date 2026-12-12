@@ -16,7 +16,7 @@ import {
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
-import type { CatalogEntry } from "@/lib/integrations/types";
+import type { CatalogIntegrationView } from "@/lib/integrations/types";
 
 const copy = messages.admin.integrations;
 const kindCopy = messages.customize.integrations.kind;
@@ -93,13 +93,15 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-const NOTION_ENTRY: CatalogEntry = {
+const NOTION_ENTRY: CatalogIntegrationView = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
   needs_oauth_client: false,
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
+  console_url: null,
+  apis_to_enable: [],
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
@@ -399,7 +401,7 @@ test("Enter in the name field sends the setup once, also when pressed again whil
   ).toHaveLength(1);
 });
 
-const GOOGLE_ENTRY: CatalogEntry = {
+const GOOGLE_ENTRY: CatalogIntegrationView = {
   ...NOTION_ENTRY,
   key: "google_workspace",
   name: "Google Workspace",
@@ -601,7 +603,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   await waitFor(() =>
     expect(
       requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
-    ).toEqual({ state: "required" })
+    ).toEqual({ state: "required", group_settings: [] })
   );
 });
 
@@ -623,7 +625,7 @@ test("an integration that is off shows Off and its access select saves only the 
   await waitFor(() =>
     expect(
       requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
-    ).toEqual({ state: "available" })
+    ).toEqual({ state: "available", group_settings: [] })
   );
   expect(
     fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")

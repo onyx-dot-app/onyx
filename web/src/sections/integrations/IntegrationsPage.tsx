@@ -24,7 +24,10 @@ import {
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
 import { deleteIntegration } from "@/lib/integrations/svc";
-import type { AdminIntegration, CatalogEntry } from "@/lib/integrations/types";
+import type {
+  AdminIntegration,
+  CatalogIntegrationView,
+} from "@/lib/integrations/types";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
   integrationDetailHref,
@@ -56,7 +59,7 @@ import { AdminSourceFilter } from "@/sections/customize/AdminTable";
  * user can set up. */
 type Row =
   | { integration: AdminIntegration; entry?: never }
-  | { entry: CatalogEntry; integration?: never };
+  | { entry: CatalogIntegrationView; integration?: never };
 
 /** Where a row's Needs setup goes: the configuration of an integration, or
  * the setup page of a catalog entry. */
