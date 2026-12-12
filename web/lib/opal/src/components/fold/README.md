@@ -30,19 +30,25 @@ its item as fits. A fold elsewhere only opens and closes.
 ## Behaviour
 
 - The height animates in the Web Animations API: one curve each way
-  (`FOLD_OPEN_MS`, 280ms, ease-in-out), with the content's fade alongside, so each way is one
-  motion. A change mid-animation continues from the current height. A fold
-  open from the start shows at once. Reduced motion turns the animation off.
+  (`FOLD_OPEN_MS`, 400ms, ease-in-out). Opening, the content fades in (130ms)
+  once the height has finished; closing, it fades out as the height starts to
+  drop. A change mid-animation continues from the current height. A fold open
+  from the start shows at once. Reduced motion turns the animation off.
 - In a scroll area, a CSS height animation fights the browser's scroll
   correction: a tall body collapses from more height than the area shows, and
   the area's own height follows only once its content is shorter than its cap.
   Animating the height itself moves the height, the scroll and the area's
   height in the same frame. Devtools (and a test through CDP) can pause or
   slow the animations.
-- Inside a `Fold.ScrollArea`, an opening fold's item is its parent element
-  (for a `Line` or a `Collapsible`, the header and the fold). The area scrolls
-  by what is newly hidden below, never past the item's top, so an item that
-  fits shows whole and a taller one stops with its top at the area's top.
+- Inside a `Fold.ScrollArea`, the area's scroll moves with the fold, on the
+  fold's own curve and clock, from the first frame:
+  - opening (the pin): it scrolls to show as much of the fold's item (its
+    parent element: for a `Line` or a `Collapsible`, the header and the fold)
+    as fits, never past the item's top;
+  - closing (the unpin): it scrolls to where the area ends up once the body is
+    gone, instead of the browser pulling the scroll back at the fold's fastest
+    point.
+  A scroll by the user against the motion stops it.
 - The content is clipped, not scrolled, so focus or `scrollIntoView` inside
   an opening fold does not move the content.
 - Closed, the fold takes no space. In a flex parent with a `gap`, put the

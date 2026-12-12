@@ -12,13 +12,20 @@ import React, {
 import { prefersReducedMotion } from "@opal/utils";
 
 /** How long a fold takes to open or close, in ms. */
-const FOLD_OPEN_MS: number = 280;
+const FOLD_OPEN_MS: number = 300;
 
-/** The fade's length, in ms: quicker than the height, and fixed apart from it. */
-const FOLD_FADE_MS: number = 130;
+/** The fade's length, in ms. Opening, it starts once the height has finished;
+ *  closing, it starts with the height. */
+const FOLD_FADE_MS: number = 180;
 
 /** Slow at both ends, even in the middle (a cubic ease-in-out). */
 const FOLD_EASING = "cubic-bezier(0.65, 0, 0.35, 1)";
+
+/** `FOLD_EASING` as a function of the animation's progress, for the scroll
+ *  that moves with a fold. */
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
 
 /** The scroll area that the folds inside `Fold.ScrollArea` live in. */
 const FoldScrollAreaContext = createContext<
@@ -148,14 +155,16 @@ function FoldRoot({
       [{ height: `${from}px` }, { height: `${to}px` }],
       timing
     );
-    // The fade is quicker than the height (`FOLD_FADE_MS`), so opening content
-    // shows early instead of staying faint through the slow start of the
-    // curve; closing content is gone before the fold has much left to close.
+    // Opening: the content fades in once the height has finished, so the
+    // body opens empty, then shows. Closing: it fades out as the height
+    // starts to drop. The fade holds its start while it waits (`fill`).
     const fade = content.animate(
       [{ opacity: startOpacity }, { opacity: open ? 1 : 0 }],
       {
         duration: FOLD_FADE_MS,
+        delay: open ? FOLD_OPEN_MS : 0,
         easing: open ? "ease-out" : "ease-in",
+        fill: "backwards",
       }
     );
     animationsRef.current = [height, fade];
@@ -164,30 +173,53 @@ function FoldRoot({
       if (!open) setClosing(false);
     };
 
-    // Inside a scroll area, an opening fold shows as much of its item as
-    // fits: each frame the area scrolls by what the fold grew, by what is
-    // newly hidden below, never past the item's top.
+    // Inside a scroll area, the area's scroll moves with the fold, on the
+    // fold's own curve and clock (the height animation's progress), so both
+    // start slow, peak and settle together. Its end is known up front:
+    // - opening (pin): the part of the item hidden below once the fold reaches
+    //   its full height, never past the item's top;
+    // - closing (unpin): where the area ends up once the body is gone, the
+    //   current scroll capped at the area's new maximum.
+    // A scroll by the user against that direction stops it.
     const container = scrollContainerRef?.current ?? null;
     const item = rootRef.current?.parentElement ?? null;
-    if (!open || !container || !item) return;
-    let shown = from;
-    const pin = () => {
-      frameRef.current = null;
-      const next = box.getBoundingClientRect().height;
-      const gained = next - shown;
-      shown = next;
+    if (!container || !item) return;
+    const startTop = container.scrollTop;
+    let endTop = startTop;
+    if (open) {
       const itemBox = item.getBoundingClientRect();
       const areaBox = container.getBoundingClientRect();
-      const hidden = Math.min(
-        itemBox.bottom - areaBox.bottom,
-        itemBox.top - areaBox.top
+      endTop += Math.max(
+        0,
+        Math.min(
+          itemBox.bottom + (to - from) - areaBox.bottom,
+          itemBox.top - areaBox.top
+        )
       );
-      if (gained > 0 && hidden > 0)
-        container.scrollTop += Math.min(gained, hidden);
-      if (height.playState !== "finished" && height.playState !== "idle")
-        frameRef.current = requestAnimationFrame(pin);
+    } else {
+      const contentHeight = container.scrollHeight - from;
+      const areaHeight = Math.min(container.clientHeight, contentHeight);
+      endTop = Math.min(startTop, Math.max(0, contentHeight - areaHeight));
+    }
+    if (Math.abs(endTop - startTop) <= 0.5) return;
+    let expectedTop = startTop;
+    const follow = () => {
+      frameRef.current = null;
+      // A scroll against the motion, from where it left the area, is the
+      // user's.
+      const moved = container.scrollTop - expectedTop;
+      if (open ? moved < -1 : moved > 1) return;
+      const progress = Math.min(
+        1,
+        Number(height.currentTime ?? FOLD_OPEN_MS) / FOLD_OPEN_MS
+      );
+      container.scrollTop =
+        startTop + (endTop - startTop) * easeInOutCubic(progress);
+      expectedTop = container.scrollTop;
+      if (progress < 1 && height.playState !== "idle")
+        frameRef.current = requestAnimationFrame(follow);
     };
-    frameRef.current = requestAnimationFrame(pin);
+    frameRef.current = requestAnimationFrame(follow);
   }, [open, scrollContainerRef]);
 
   // The fade is on the content alone, so a frame around it stays visible.
