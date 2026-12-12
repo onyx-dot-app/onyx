@@ -1201,8 +1201,10 @@ the app from the same rule
     the integrations of `integrations_for_needs`, which has a no-access row
     for each integration that the user cannot use, so such a need is
     `not_available`, and only a server with no integration is `not_added`. The match key
-    (`utils/url.py:mcp_server_match_key`) drops the fragment and the `client`
-    query parameter and keeps the other parameters, sorted, and
+    (`integrations/integration_catalog.py:server_identity`, which wraps
+    `utils/url.py:mcp_server_match_key` and gives a catalog product's URL and
+    former URLs one key) drops the fragment and the `client` query parameter
+    and keeps the other parameters, sorted, and
     an integration matches on its MCP `server_url` or on any URL a manager
     linked (`integration.extra_server_urls`, any kind). `integrations_for_needs` adds the
     server URL and linked URLs of each no-access integration for the match only, so a

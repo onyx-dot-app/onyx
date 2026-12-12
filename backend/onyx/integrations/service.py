@@ -1631,12 +1631,11 @@ def create_integration__no_commit(
     if isinstance(config, McpServerConfigInput):
         _apply_server_plans(integration, config, plans, [], user.email, db_session)
         if mcp_listing is not None:
-            # A create with a listing adds one server, the one at the URL.
-            endpoints = load_mcp_server_config(integration, db_session).endpoints
+            (endpoint,) = load_mcp_server_config(integration, db_session).endpoints
             mcp_actions = McpServerActions(
-                actions=mcp_action_specs(mcp_listing.tools, endpoints[0]),
+                actions=mcp_action_specs(mcp_listing.tools, endpoint),
                 instructions=mcp_listing.instructions,
-                listed_server_ids=[endpoint.mcp_server_id for endpoint in endpoints],
+                listed_server_ids=[endpoint.mcp_server_id],
             )
 
     if auth_method in _OAUTH_CLIENT_METHODS and oauth_client:

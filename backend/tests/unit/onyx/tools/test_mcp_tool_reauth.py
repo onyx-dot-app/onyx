@@ -376,13 +376,21 @@ def test_only_an_oauth_sign_in_reads_a_tool_error_as_a_missing_scope(
     assert response.details.call_result["isError"] is True
 
 
-@pytest.mark.parametrize("scope_challenge", [True, False])
+@pytest.mark.parametrize(
+    ("method", "challenge", "scope_refused"),
+    [
+        (IntegrationAuthMethod.OAUTH2, True, True),
+        (IntegrationAuthMethod.OAUTH2, False, False),
+        (IntegrationAuthMethod.API_KEY, True, False),
+    ],
+)
 def test_a_403_for_a_missing_scope_with_no_oauth_provider_offers_a_reconnect(
-    scope_challenge: bool,
+    method: IntegrationAuthMethod, challenge: bool, scope_refused: bool
 ) -> None:
     """A call with no OAuth provider, as over SSE, gets the server's 403 as
-    an HTTP error. Its insufficient_scope challenge still asks the user to
-    reconnect; a 403 with no such challenge does not."""
+    an HTTP error. For an OAuth sign-in, its insufficient_scope challenge
+    still asks the user to reconnect; a 403 with no such challenge, or an
+    API key, gets the plain HTTP error."""
     url = "https://mcp.example/mcp"
     error = httpx2.HTTPStatusError(
         "forbidden",
@@ -391,7 +399,7 @@ def test_a_403_for_a_missing_scope_with_no_oauth_provider_offers_a_reconnect(
             403,
             headers=(
                 {"WWW-Authenticate": 'Bearer error="insufficient_scope", scope="a b"'}
-                if scope_challenge
+                if challenge
                 else {}
             ),
         ),
@@ -402,10 +410,10 @@ def test_a_403_for_a_missing_scope_with_no_oauth_provider_offers_a_reconnect(
         patch(f"{MODULE}.scope_step_up", return_value=True) as step_up,
         patch(f"{MODULE}.record_mcp_client_tool_outcome"),
     ):
-        response = _run(_tool(_credentials(IntegrationAuthMethod.OAUTH2)))
+        response = _run(_tool(_credentials(method)))
 
-    assert step_up.called is scope_challenge
-    assert ("needs more access" in response.text) is scope_challenge
+    assert step_up.called is scope_refused
+    assert ("needs more access" in response.text) is scope_refused
     assert isinstance(response.details, CustomToolCallSummary)
     assert response.details.error is not None
     assert response.details.error.status_code == 403

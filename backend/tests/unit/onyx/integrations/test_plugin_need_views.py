@@ -8,10 +8,15 @@ from onyx.db.enums import (
     IntegrationKind,
     PluginInstallationPolicy,
 )
+from onyx.db.models import Integration
 from onyx.integrations.connection_models import ConnectionState, IntegrationStatus
 from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import PluginNeedState
 from onyx.integrations.plugin_needs import need_server_keys, need_views
+from onyx.integrations.service import (
+    link_server_url__no_commit,
+    unlink_server_url__no_commit,
+)
 from onyx.server.features.integrations.models import (
     IntegrationAccess,
     IntegrationShape,
@@ -203,3 +208,16 @@ def test_a_need_and_a_server_at_two_urls_of_one_catalog_product_match(
     [view] = need_views([need], [integration])
     assert (view.state, view.integration_id) == (PluginNeedState.CONNECTED, 7)
     assert need_server_keys([need], [integration]) == [("gmail", frozenset({(7, 70)}))]
+
+
+def test_a_linked_url_and_a_former_url_of_its_catalog_product_are_one_link() -> None:
+    gmail = next(p for p in CATALOG["google_workspace"].products if p.key == "gmail")
+    (former,) = gmail.former_urls
+    integration = Integration(extra_server_urls=[gmail.url])
+
+    assert link_server_url__no_commit(integration, former) == [gmail.url]
+    for url in (gmail.url, former):
+        integration.extra_server_urls = [gmail.url]
+        assert unlink_server_url__no_commit(integration, url) == []
+    integration.extra_server_urls = [former]
+    assert unlink_server_url__no_commit(integration, gmail.url) == []
