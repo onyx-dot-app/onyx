@@ -13011,7 +13011,7 @@
           "tooltip": "Loading..."
         },
         "playButton": {
-          "tooltip": "Read aloud"
+          "tooltip": "Read Aloud"
         },
         "playbackError": {
           "toast": "Could not play audio"

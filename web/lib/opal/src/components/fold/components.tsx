@@ -12,7 +12,7 @@ import React, {
 import { prefersReducedMotion } from "@opal/utils";
 
 /** How long a fold takes to open or close, in ms. */
-const FOLD_OPEN_MS: number = 300;
+const FOLD_OPEN_MS: number = 200;
 
 /** The fade's length, in ms. Opening, it starts once the height has finished;
  *  closing, it starts with the height. */

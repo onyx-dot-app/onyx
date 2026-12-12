@@ -13,13 +13,15 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { createPortal } from "react-dom";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import ChatButton from "@/sections/sidebar/ChatButton";
 import { useTrackChatRuns } from "@/lib/chat/hooks";
-import { DragEndEvent } from "@dnd-kit/core";
+import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -223,6 +225,25 @@ export default function AppSidebar() {
   >(null);
   const moveCustomAgentModal = useCreateModal();
 
+  // The chat being dragged. Its row stays in place, dimmed, and a copy
+  // follows the pointer in a portal, above every sidebar tab and outside any
+  // fold that clips the row.
+  const [draggedChat, setDraggedChat] = useState<{
+    chatSession: ChatSession;
+    project?: Project;
+  } | null>(null);
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const data = event.active.data.current;
+    if (data?.type !== DRAG_TYPES.CHAT) return;
+    // SAFETY: a CHAT drag's data comes from `ChatButton`'s `useDraggable`,
+    // which sets `chatSession` and an optional `project`.
+    setDraggedChat({
+      chatSession: data.chatSession as ChatSession,
+      project: data.project as Project | undefined,
+    });
+  }, []);
+  const clearDraggedChat = useCallback(() => setDraggedChat(null), []);
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -260,6 +281,7 @@ export default function AppSidebar() {
   // Handle chat to project drag and drop
   const handleChatProjectDragEnd = useCallback(
     async (event: DragEndEvent) => {
+      setDraggedChat(null);
       const { active, over } = event;
       if (!over) return;
 
@@ -447,8 +469,21 @@ export default function AppSidebar() {
                   restrictToFirstScrollableAncestor,
                   restrictToVerticalAxis,
                 ]}
+                onDragStart={handleDragStart}
                 onDragEnd={handleChatProjectDragEnd}
+                onDragCancel={clearDraggedChat}
               >
+                {/* Only while a drag runs, which is only in the browser. */}
+                {draggedChat &&
+                  createPortal(
+                    <DragOverlay dropAnimation={null}>
+                      <ChatButton
+                        chatSession={draggedChat.chatSession}
+                        project={draggedChat.project}
+                      />
+                    </DragOverlay>,
+                    document.body
+                  )}
                 <SidebarLayouts.Section
                   title={t("appSidebar.projects.title")}
                   action={{

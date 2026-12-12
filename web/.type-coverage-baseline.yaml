@@ -155,7 +155,7 @@ packages:
   src/sections/plugins: 100
   src/sections/scheduledTasks: 99.6
   src/sections/settings: 100
-  src/sections/sidebar: 99.3
+  src/sections/sidebar: 99.2
   src/sections/skills: 99.8
   src/sections/usage: 99.6
   src/views: 99.8
