@@ -194,6 +194,14 @@ def test_only_an_operation_with_no_required_argument_can_be_tested() -> None:
     }
 
 
+def test_a_required_argument_in_a_root_all_of_blocks_the_test() -> None:
+    def testable(schema: dict[str, Any]) -> bool:
+        return action_can_test(IntegrationAction(read_only=True, input_schema=schema))
+
+    assert testable({"type": "object", "properties": {}})
+    assert not testable({"allOf": [{"required": ["account"]}]})
+
+
 def test_openapi_operation_cannot_take_a_builtin_action_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

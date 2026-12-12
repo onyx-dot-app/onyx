@@ -214,7 +214,13 @@ export default function IntegrationSignInCard(
 
   return (
     <Card padding={4}>
-      <Section gap={2} alignItems="stretch" height="auto">
+      <Section
+        gap={2}
+        alignItems="stretch"
+        height="auto"
+        role="radiogroup"
+        aria-label={t("method.title")}
+      >
         <Content font="main-ui-action" title={t("method.title")} />
         {options.map(({ key: option, method, mode }) => (
           <SelectCard

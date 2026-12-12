@@ -734,11 +734,14 @@ export default function AddIntegrationForm({
               aria-label={urlTitle}
               value={found.shape === "mcp_server" ? url : baseUrl}
               variant={busy ? "disabled" : "primary"}
-              onChange={(event) =>
-                (found.shape === "mcp_server" ? setUrl : setBaseUrl)(
-                  event.target.value
-                )
-              }
+              onChange={(event) => {
+                const value = event.target.value;
+                if (found.shape === "mcp_server") return setUrl(value);
+                // The key of one API must not go to another.
+                if (normalizedUrl(value) !== normalizedUrl(baseUrl))
+                  setKeyValues({});
+                setBaseUrl(value);
+              }}
             />
           </InputVertical>
           {found.shape === "openapi" && (

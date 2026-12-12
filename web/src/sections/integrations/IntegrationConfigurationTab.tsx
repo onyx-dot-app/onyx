@@ -150,6 +150,20 @@ export default function IntegrationConfigurationTab({
     catalogKey !== null ? ["oauth2"] : SIGN_IN_METHODS[integration.shape];
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
   const signInChanged = !isEqual(signInPayload(signIn), savedSignIn);
+  // A new key remounts the sign-in card, so its send-as choice follows a
+  // draft that replaces the old one.
+  const [signInKey, setSignInKey] = useState(0);
+  function replaceSignIn(next: SignInDraft) {
+    setSignIn(next);
+    setSignInKey((key) => key + 1);
+  }
+  // A sign-in that another admin saved replaces a draft with no change.
+  const [lastSavedSignIn, setLastSavedSignIn] = useState(savedSignIn);
+  if (!isEqual(savedSignIn, lastSavedSignIn)) {
+    setLastSavedSignIn(savedSignIn);
+    if (isEqual(signInPayload(signIn), lastSavedSignIn))
+      replaceSignIn(signInDraftFromDetail(integration));
+  }
 
   /** The config of the Connection card. `withUrls: false` leaves out the
    * server URL drafts, as the sign-in save sends only the products. */
@@ -270,7 +284,7 @@ export default function IntegrationConfigurationTab({
       }
       if (config) setProducts({});
       if (signInPart) {
-        setSignIn(signInDraftFromDetail(saved));
+        replaceSignIn(signInDraftFromDetail(saved));
         setOwnClientDraft(!!saved.oauth_client?.client_id);
         // An unsaved organization value stays while its field stays.
         const kept = new Set(saved.credential_fields.map((field) => field.key));
@@ -504,6 +518,7 @@ export default function IntegrationConfigurationTab({
         </Section>
       </Card>
       <IntegrationSignInCard
+        key={signInKey}
         draft={signIn}
         onChange={setSignIn}
         methods={methods}

@@ -2089,9 +2089,12 @@ test("clears a saved client secret from the draft", async () => {
     name: "Save the sign-in",
   });
   await u.click(save);
-  await waitFor(() => expect(secret).toHaveValue(""));
+  // The save replaces the sign-in card.
+  await waitFor(() =>
+    expect(view.getByLabelText(copy.signIn.oauth.clientSecret)).toHaveValue("")
+  );
 
-  await u.click(save);
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(2));
   expect(patchBodies(fetchMock)[1]).toEqual({
     users_can_save_always_allow: true,
@@ -2623,6 +2626,98 @@ test("keeps a configuration draft across a tab switch", async () => {
       name: copy.signIn.oauth.scopes.title,
     })
   ).toHaveValue("read write");
+});
+
+test("a sign-in that another admin saved replaces a sign-in draft with no change", async () => {
+  const noSignIn = makeDetail({
+    auth_mode: "none",
+    auth_method: null,
+    oauth_client: null,
+  });
+  let reads = 0;
+  const fetchMock = mockFetch({
+    // Another admin turns off the sign-in after the first read.
+    [URL_DETAIL]: () => (++reads === 1 ? makeDetail() : noSignIn),
+    [`PATCH ${URL_DETAIL}`]: () => noSignIn,
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const name = await view.findByRole("textbox", { name: copy.add.name.title });
+  await u.clear(name);
+  await u.type(name, "Linear Issues");
+  await u.click(view.getByRole("button", { name: "Save the name" }));
+  await waitFor(() =>
+    expect(view.getByRole("radio", { name: "No sign-in" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    )
+  );
+  await u.click(
+    view.getByRole("switch", {
+      name: detailCopy.configuration.alwaysAllow.title,
+    })
+  );
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(2));
+  expect(patchBodies(fetchMock)[1]).toEqual({
+    users_can_save_always_allow: false,
+  });
+});
+
+test("a sign-in save resets the Send As choice to the saved headers", async () => {
+  const shared = makeDetail({
+    kind: "api",
+    shape: "openapi",
+    auth_mode: "shared",
+    auth_method: "api_key",
+    oauth_client: null,
+    config: OPENAPI_VIEW,
+    header_template: { Authorization: "Bearer {api_key}" },
+  });
+  mockFetch({
+    [URL_DETAIL]: shared,
+    [`PATCH ${URL_DETAIL}`]: {
+      ...shared,
+      auth_mode: "none",
+      auth_method: null,
+      header_template: null,
+    },
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(
+    await view.findByRole("combobox", { name: copy.signIn.sendAsTitle })
+  );
+  await u.click(
+    await screen.findByRole("option", { name: "Authorization (no prefix)" })
+  );
+  await u.click(view.getByRole("radio", { name: "No sign-in" }));
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await waitFor(() =>
+    expect(view.getByRole("radio", { name: "No sign-in" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    )
+  );
+  await waitFor(() =>
+    expect(view.getByRole("button", { name: "Save the sign-in" })).toBeEnabled()
+  );
+  await u.click(
+    within(
+      view.getByRole("radiogroup", { name: copy.signIn.method.title })
+    ).getByRole("radio", { name: "API key, one key for everyone" })
+  );
+
+  expect(
+    view.getByRole("combobox", { name: copy.signIn.sendAsTitle })
+  ).toHaveValue("Authorization: Bearer");
 });
 
 describe("connection test", () => {

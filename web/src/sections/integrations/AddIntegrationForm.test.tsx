@@ -1721,6 +1721,23 @@ describe("Review screen", () => {
     expect(await screen.findByLabelText(copy.signIn.keyTitle)).toHaveValue("");
   });
 
+  test("a shared key does not go to an edited Base URL", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await user.click(await screen.findByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-123");
+    const baseUrl = screen.getByRole("textbox", {
+      name: add.rest.baseUrl.title,
+    });
+    // The same API: the key stays.
+    await user.type(baseUrl, " ");
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-123");
+    await user.clear(baseUrl);
+    await user.click(baseUrl);
+    await user.paste("https://other.example.com");
+
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("");
+  });
+
   test("literal braces in a header are not a credential field", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
     await user.click(

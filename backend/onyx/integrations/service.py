@@ -148,6 +148,7 @@ from onyx.integrations.kinds.mcp_server import (
 )
 from onyx.integrations.models import (
     EffectivePolicy,
+    IntegrationActionSpec,
     McpEndpoint,
     McpServerActions,
 )
@@ -220,7 +221,10 @@ from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import check_integration_cap
-from onyx.tools.argument_overrides import top_level_argument_schemas
+from onyx.tools.argument_overrides import (
+    flatten_root_schema,
+    top_level_argument_schemas,
+)
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -1777,12 +1781,12 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
     return sorted(top_level_argument_schemas(input_schema))
 
 
-def action_can_test(action: IntegrationAction) -> bool:
+def action_can_test(action: IntegrationAction | IntegrationActionSpec) -> bool:
     """A read-only action with no required argument is a safe call. A path
     parameter is required, also when the schema does not say so."""
     return (
         action.read_only is True
-        and not (action.input_schema or {}).get("required")
+        and not flatten_root_schema(dict(action.input_schema or {})).get("required")
         and "{" not in (action.path_template or "")
     )
 

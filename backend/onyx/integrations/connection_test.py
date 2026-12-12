@@ -14,6 +14,7 @@ from onyx.integrations.actions import integration_actions
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.integration_catalog import load_mcp_server_config
+from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import (
@@ -58,8 +59,22 @@ def run_connection_test__no_commit(
         )
     actions = integration_actions(integration.id, db_session)
     count = len(actions)
+    if integration.kind is IntegrationKind.API:
+        # A row saved before actions listed their required arguments does
+        # not list them, so the check reads the spec as it is now.
+        testable = {
+            spec.key
+            for spec in ApiKindHandler().discover_actions(integration, db_session)
+            if action_can_test(spec)
+        }
+    else:
+        testable = {a.key for a in actions if action_can_test(a)}
     action = next(
-        (a for a in actions if action_can_test(a) and a.key == (action_key or a.key)),
+        (
+            a
+            for a in actions
+            if a.key in testable and (action_key is None or a.key == action_key)
+        ),
         None,
     )
     if action is None:
@@ -103,7 +118,11 @@ def run_connection_test__no_commit(
     error = not isinstance(outcome, ToolResult) or outcome.is_error
     return ConnectionTestResult(
         outcome="failed" if error else "passed",
-        status_code=details.status_code
+        status_code=(
+            details.status_code
+            if details.status_code is not None or details.error is None
+            else details.error.status_code
+        )
         if isinstance(details, CustomToolCallSummary)
         else None,
         detail=outcome.content[:300]
