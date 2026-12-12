@@ -12,7 +12,10 @@ import React, {
 import { prefersReducedMotion } from "@opal/utils";
 
 /** How long a fold takes to open or close, in ms. */
-const FOLD_OPEN_MS: number = 220;
+const FOLD_OPEN_MS: number = 280;
+
+/** The fade's length, in ms: quicker than the height, and fixed apart from it. */
+const FOLD_FADE_MS: number = 130;
 
 /** Slow at both ends, even in the middle (a cubic ease-in-out). */
 const FOLD_EASING = "cubic-bezier(0.65, 0, 0.35, 1)";
@@ -145,9 +148,15 @@ function FoldRoot({
       [{ height: `${from}px` }, { height: `${to}px` }],
       timing
     );
+    // The fade is quicker than the height (`FOLD_FADE_MS`), so opening content
+    // shows early instead of staying faint through the slow start of the
+    // curve; closing content is gone before the fold has much left to close.
     const fade = content.animate(
       [{ opacity: startOpacity }, { opacity: open ? 1 : 0 }],
-      timing
+      {
+        duration: FOLD_FADE_MS,
+        easing: open ? "ease-out" : "ease-in",
+      }
     );
     animationsRef.current = [height, fade];
     height.onfinish = () => {
