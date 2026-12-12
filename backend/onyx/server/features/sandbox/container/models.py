@@ -57,6 +57,11 @@ class RuntimeContainer(BaseModel):
     # When the sandbox process started running; None while it does not run.
     # A pod is created before it is scheduled and its image is pulled.
     started_at: datetime | None = None
+    # Bytes in the writable layer; None when the runtime does not report it.
+    size_rw: int | None = None
+    # The writable layer passed the runtime's disk limit: the sweep deletes
+    # the container without saving its sessions.
+    disk_limit_exceeded: bool = False
 
 
 class ContainerRecord(BaseModel):

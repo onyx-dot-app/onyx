@@ -177,7 +177,12 @@ docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
 Each sandbox container sends all egress through the sandbox proxy. Its firewall blocks other traffic,
 also to other sandboxes. The `.env` settings `SANDBOX_DOCKER_MEMORY_LIMIT` (default `2g`),
 `SANDBOX_DOCKER_CPU_LIMIT` (default `1.0`), and `SANDBOX_DOCKER_PIDS_LIMIT` (default `2048`)
-set the limits of each sandbox. A sandbox stops after `SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS` (default `900`)
+set the limits of each sandbox. `SANDBOX_DOCKER_DISK_LIMIT` (default `20g`) limits the writable layer,
+where the session workspaces live. Set it to `0` to turn the limit off.
+Docker enforces the limit as a storage quota when the storage driver supports one (overlay2 on XFS with pquota).
+On other storage drivers,
+Onyx checks the writable layer during the periodic sandbox cleanup and deletes a sandbox above the limit.
+That deletion does not save the sessions. A sandbox stops after `SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS` (default `900`)
 without use. Onyx saves its sessions first.
 
 ### Sandbox isolation

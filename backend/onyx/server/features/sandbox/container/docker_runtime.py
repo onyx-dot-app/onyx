@@ -24,6 +24,7 @@ from pydantic import TypeAdapter
 from onyx.configs.app_configs import DEV_MODE
 from onyx.configs.sandbox_configs import (
     SANDBOX_DOCKER_CPU_LIMIT,
+    SANDBOX_DOCKER_DISK_LIMIT_BYTES,
     SANDBOX_DOCKER_MEMORY_LIMIT,
     SANDBOX_DOCKER_NETWORK,
     SANDBOX_DOCKER_PIDS_LIMIT,
@@ -82,6 +83,14 @@ _SANDBOX_UID = 1000
 _FAILED_STATES = frozenset({"exited", "dead", "removing"})
 _POLL_SECONDS = 0.25
 _TIMESTAMP = TypeAdapter(datetime)
+# A daemon without a storage quota (ext4, the containerd image store, a
+# rootless daemon) rejects the create. The sweep then enforces the limit.
+_STORAGE_OPT_ERROR_MARKERS = ("storage-opt", "storage opt", "quota")
+
+
+def _storage_opt_unsupported(error: APIError) -> bool:
+    message = str(error).lower()
+    return any(marker in message for marker in _STORAGE_OPT_ERROR_MARKERS)
 
 
 def _started_at(state: dict[str, Any]) -> datetime | None:
@@ -133,6 +142,7 @@ def build_harness_container_kwargs(
     memory_limit: str,
     cpu_limit: float,
     pids_limit: int,
+    disk_limit_bytes: int | None,
     oci_runtime: str,
     publish_daemon_port: bool,
     compose_project: str | None,
@@ -176,6 +186,9 @@ def build_harness_container_kwargs(
         # executions then end (ExecSessionEndedError).
         "restart_policy": {"Name": "unless-stopped"},
     }
+    if disk_limit_bytes is not None:
+        # Bytes: the storage driver takes the same unit on every daemon.
+        kwargs["storage_opt"] = {"size": str(disk_limit_bytes)}
     if oci_runtime:
         kwargs["runtime"] = oci_runtime
     if publish_daemon_port:
@@ -196,6 +209,7 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
         proxy_ca_volume: str = SANDBOX_PROXY_CA_VOLUME_NAME,
         publish_daemon_port: bool = DEV_MODE,
         daemon_port: int = SANDBOX_HARNESS_DAEMON_PORT,
+        disk_limit_bytes: int | None = SANDBOX_DOCKER_DISK_LIMIT_BYTES,
     ) -> None:
         if not proxy_host:
             raise RuntimeError(
@@ -215,6 +229,10 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
         self._proxy_ca_volume = proxy_ca_volume
         self._publish = publish_daemon_port
         self._port = daemon_port
+        self._disk_limit_bytes = disk_limit_bytes
+        # Cleared once a create shows the daemon has no storage quota; later
+        # creates then skip the option, and the sweep enforces the limit.
+        self._storage_opt_supported = True
 
     @property
     def egress_proxy_address(self) -> str:
@@ -237,12 +255,15 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
             memory_limit=SANDBOX_DOCKER_MEMORY_LIMIT,
             cpu_limit=SANDBOX_DOCKER_CPU_LIMIT,
             pids_limit=SANDBOX_DOCKER_PIDS_LIMIT,
+            disk_limit_bytes=self._disk_limit_bytes
+            if self._storage_opt_supported
+            else None,
             oci_runtime=SANDBOX_DOCKER_RUNTIME,
             publish_daemon_port=self._publish,
             compose_project=self._compose_project,
             daemon_port=self._port,
         )
-        container: Container = self._docker.containers.create(**kwargs)
+        container = self._create_container(kwargs)
         try:
             if not container.put_archive("/", _daemon_files_tar(credentials)):
                 raise RuntimeError(f"could not write the daemon files of {spec.name}")
@@ -255,6 +276,24 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
             raise
         logger.info("sandbox_container_created name=%s", spec.name)
         return address
+
+    def _create_container(self, kwargs: dict[str, Any]) -> Container:
+        """Create the container; without storage quota support, create it
+        again without the quota option. The daemon checks the option before
+        it makes the container, so the retry does not collide."""
+        try:
+            return self._docker.containers.create(**kwargs)
+        except APIError as e:
+            if "storage_opt" not in kwargs or not _storage_opt_unsupported(e):
+                raise
+            self._storage_opt_supported = False
+            logger.warning(
+                "sandbox_container_storage_opt_unsupported error=%s: "
+                "SANDBOX_DOCKER_DISK_LIMIT is enforced by the sweep instead.",
+                e,
+            )
+            kwargs.pop("storage_opt")
+            return self._docker.containers.create(**kwargs)
 
     def _address(self, container: Container, deadline: float) -> str:
         if not self._publish:
@@ -269,7 +308,13 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
                 raise TimeoutError(f"no published daemon port on {container.name}")
             time.sleep(_POLL_SECONDS)
 
-    def _runtime_container(self, container: Container) -> RuntimeContainer:
+    def _runtime_container(
+        self,
+        container: Container,
+        *,
+        size_rw: int | None = None,
+        disk_limit_exceeded: bool = False,
+    ) -> RuntimeContainer:
         attrs = container.attrs or {}
         status = (attrs.get("State") or {}).get("Status", "")
         tenant_id, sandbox_id, attempt = parse_labels(container.labels or {})
@@ -291,6 +336,8 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
             if attrs.get("Created")
             else datetime.now(UTC),
             started_at=_started_at(attrs.get("State") or {}),
+            size_rw=size_rw,
+            disk_limit_exceeded=disk_limit_exceeded,
         )
 
     def inspect(self, name: str) -> RuntimeContainer | None:
@@ -318,12 +365,27 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
 
     def list_containers(self, deadline: float) -> list[RuntimeContainer]:
         found: list[RuntimeContainer] = []
-        for container_id in self._owned_container_ids(
-            [f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}"], deadline
+        for listed in self._owned_containers(
+            [f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}"], deadline, size=True
         ):
+            container_id = listed.get("Id")
+            if not container_id:
+                continue
             try:
                 container = self._docker.containers.get(container_id)
             except NotFound:
                 continue
-            found.append(self._runtime_container(container))
+            raw_size = listed.get("SizeRw")
+            size_rw = raw_size if isinstance(raw_size, int) else None
+            found.append(
+                self._runtime_container(
+                    container,
+                    size_rw=size_rw,
+                    disk_limit_exceeded=(
+                        size_rw is not None
+                        and self._disk_limit_bytes is not None
+                        and size_rw > self._disk_limit_bytes
+                    ),
+                )
+            )
         return found
