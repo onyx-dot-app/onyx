@@ -14532,6 +14532,20 @@
         },
         "title": "حد الـ Playground",
         "tooltip": "غير متاحة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها."
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {يتبقى يوم واحد} other {يتبقى # يوم}}",
+          "tooltip": "تنتهي الفترة التجريبية في {date}"
+        },
+        "lastDay": {
+          "title": "اليوم الأخير",
+          "tooltip": "تنتهي الفترة التجريبية اليوم"
+        },
+        "ended": {
+          "title": "انتهت الفترة التجريبية",
+          "tooltip": "انتهت الفترة التجريبية في {date}"
+        }
       }
     },
     "placeholders": {

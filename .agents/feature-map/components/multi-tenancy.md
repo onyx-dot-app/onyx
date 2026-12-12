@@ -248,6 +248,11 @@ sales" lead (`POST /playground/trial/talk-to-sales`, `onyx/server/features/playg
 five an hour per admin) is emailed to `PLAYGROUND_SALES_EMAIL` with the message,
 the onboarding answers, the days left and the workspace's usage
 (`onyx/server/features/playground_trial/lead.py`); replies go to the admin.
+On the web, `usePlaygroundTrial` (`web/src/lib/playground-trial/`) turns the end
+into days left and a phase (urgent from three days left), and
+`web/src/layouts/chromes/ChromeHeaderEnd.tsx` shows it at the end of the page
+header (`web/src/sections/playground-trial/`); both chromes render the header on
+every page except shared chats while it has items.
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key

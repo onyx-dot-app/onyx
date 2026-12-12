@@ -14532,6 +14532,20 @@
         },
         "title": "Playground Limit",
         "tooltip": "Not available on the playground. Your own Onyx has it."
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {# day left} other {# days left}}",
+          "tooltip": "Trial ends {date}"
+        },
+        "lastDay": {
+          "title": "Last day",
+          "tooltip": "Trial ends today"
+        },
+        "ended": {
+          "title": "Trial ended",
+          "tooltip": "Trial ended {date}"
+        }
       }
     },
     "placeholders": {

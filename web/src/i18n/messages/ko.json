@@ -14532,6 +14532,20 @@
         },
         "title": "플레이그라운드 제한",
         "tooltip": "플레이그라운드에서는 사용할 수 없습니다. 자체 Onyx에서는 사용할 수 있습니다."
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {#일 남음} other {#일 남음}}",
+          "tooltip": "평가판 종료일: {date}"
+        },
+        "lastDay": {
+          "title": "마지막 날",
+          "tooltip": "평가판이 오늘 종료됩니다"
+        },
+        "ended": {
+          "title": "평가판 종료",
+          "tooltip": "평가판이 {date}에 종료되었습니다"
+        }
       }
     },
     "placeholders": {

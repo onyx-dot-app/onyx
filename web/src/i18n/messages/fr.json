@@ -14532,6 +14532,20 @@
         },
         "title": "Limite du playground",
         "tooltip": "Non disponible dans le playground. Votre propre Onyx l'inclut."
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {# jour restant} other {# jours restants}}",
+          "tooltip": "L'essai se termine le {date}"
+        },
+        "lastDay": {
+          "title": "Dernier jour",
+          "tooltip": "L'essai se termine aujourd'hui"
+        },
+        "ended": {
+          "title": "Essai terminé",
+          "tooltip": "L'essai s'est terminé le {date}"
+        }
       }
     },
     "placeholders": {

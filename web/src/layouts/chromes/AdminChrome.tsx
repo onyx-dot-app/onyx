@@ -28,6 +28,10 @@ import {
 } from "@/lib/permissions/utils";
 import LiteModeIndexingNotice from "@/sections/admin/LiteModeIndexingNotice";
 import PlaygroundRestrictedPage from "@/sections/admin/PlaygroundRestrictedPage";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useTranslations } from "next-intl";
 import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
 
@@ -51,6 +55,8 @@ export default function AdminChrome({
   const routeRendering = useRouteRendering(base);
   const renderedPathname = useRenderedPathname(base);
   const { vectorDbEnabled, isLoading, application_status } = useSettings();
+  useRefreshPlaygroundTrial();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   useAdminDocumentTitle();
   const navigation = useNavigation();
   const { adminCapabilities: liveAdminCapabilities, isUserLoading } = useUser();
@@ -127,7 +133,7 @@ export default function AdminChrome({
       <AdminSidebar />
 
       <RootLayout.App data-main-container>
-        {isMobile && (
+        {(isMobile || hasHeaderEnd) && (
           <RootLayout.Header>
             <Section
               flexDirection="row"
@@ -136,13 +142,20 @@ export default function AdminChrome({
               width="auto"
               padding={[2, 4]}
             >
-              <Button
-                prominence="internal"
-                icon={SvgSidebar}
-                aria-label={t("adminChrome.openSidebar.ariaLabel")}
-                onClick={() => setFolded(false)}
-              />
-              <div ref={setTopBarSlot} className="contents" />
+              {isMobile && (
+                <>
+                  <Button
+                    prominence="internal"
+                    icon={SvgSidebar}
+                    aria-label={t("adminChrome.openSidebar.ariaLabel")}
+                    onClick={() => setFolded(false)}
+                  />
+                  <div ref={setTopBarSlot} className="contents" />
+                </>
+              )}
+              <div className="ms-auto">
+                <ChromeHeaderEnd />
+              </div>
             </Section>
           </RootLayout.Header>
         )}
