@@ -1,6 +1,7 @@
 import hashlib
+import itertools
 import re
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Sequence
 
 # Bedrock rejects toolUse.name values that don't match [a-zA-Z0-9_-]+, and
@@ -51,13 +52,25 @@ def model_tool_names(
     order. A name that two pairs share ends with a short hash of the stable
     identity of its tool (``identities``: ``action:<integration action id>``,
     or ``connect:<integration id>`` for a connect tool), so each turn gives a
-    tool the same name in any order; every other name stays."""
-    names = [model_tool_name(namespace, name) for namespace, name in pairs]
-    counts = Counter(names)
-    return [
-        name
-        if counts[name] == 1
-        else f"{name[: MAX_TOOL_NAME_LENGTH - _TOOL_NAME_HASH_LENGTH - 1]}_"
-        f"{hashlib.sha256(identity.encode()).hexdigest()[:_TOOL_NAME_HASH_LENGTH]}"
-        for name, identity in zip(names, identities, strict=True)
-    ]
+    tool the same name in any order; every other name stays. A hashed name
+    can equal another name of the turn, so each round hashes the names that
+    are still shared again, with the round in the hash, until all differ.
+    Pairs with one identity are one tool and keep one name."""
+    plain = [model_tool_name(namespace, name) for namespace, name in pairs]
+    names = plain
+    for attempt in itertools.count():
+        holders: dict[str, set[str]] = defaultdict(set)
+        for name, identity in zip(names, identities, strict=True):
+            holders[name].add(identity)
+        if all(len(held) == 1 for held in holders.values()):
+            return names
+        names = [
+            name
+            if len(holders[name]) == 1
+            else f"{base[: MAX_TOOL_NAME_LENGTH - _TOOL_NAME_HASH_LENGTH - 1]}_"
+            + hashlib.sha256(
+                (identity if attempt == 0 else f"{identity}#{attempt}").encode()
+            ).hexdigest()[:_TOOL_NAME_HASH_LENGTH]
+            for name, base, identity in zip(names, plain, identities, strict=True)
+        ]
+    raise AssertionError("unreachable")

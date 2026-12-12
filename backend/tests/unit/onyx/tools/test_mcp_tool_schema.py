@@ -10,6 +10,7 @@ These tests pin the contract that MCPTool.tool_definition() always returns
 a JSON-Schema-valid `parameters` dict with a `properties` key.
 """
 
+import hashlib
 from unittest.mock import patch
 
 import pytest
@@ -248,6 +249,27 @@ class TestMCPToolLLMNames:
         # The hash comes from each tool's identity, so the order of a turn
         # changes no name.
         assert model_tool_names(pairs[::-1], identities[::-1]) == names[::-1]
+
+    def test_a_hashed_name_never_takes_the_plain_name_of_another_tool(
+        self,
+    ) -> None:
+        # The third tool's own name is the hashed name of the first.
+        digest = hashlib.sha256(b"1:5:search").hexdigest()[:8]
+        pairs = [
+            ("Gmail", "search"),
+            ("Gmail", "search"),
+            ("Gmail", f"search_{digest}"),
+        ]
+        identities = ["1:5:search", "2:9:search", "3:7:search"]
+        names = model_tool_names(pairs, identities)
+        assert len(set(names)) == len(names)
+        assert all(len(name) <= 64 for name in names)
+        assert model_tool_names(pairs[::-1], identities[::-1]) == names[::-1]
+        # Two pairs of one tool keep one name, and the rounds end.
+        assert (
+            model_tool_names(pairs[:1] * 2, identities[:1] * 2)
+            == ["mcp__Gmail__search"] * 2
+        )
 
     def test_a_long_server_name_is_shortened_not_refused(self) -> None:
         server = "Health pw-" + "0123456789abcdef" * 3
