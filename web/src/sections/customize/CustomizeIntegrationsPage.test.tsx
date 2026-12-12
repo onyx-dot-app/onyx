@@ -39,12 +39,13 @@ jest.mock("@opal/navigation", () => ({
 }));
 let mockGlobalHolder = false;
 let mockCreateOnly = false;
+let mockScopedCreate = false;
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: (permission: string) => ({
     isGlobalHolder:
       mockGlobalHolder ||
       (mockCreateOnly && permission === "create:integrations"),
-    isScopedManager: false,
+    isScopedManager: mockScopedCreate && permission === "create:integrations",
   }),
 }));
 
@@ -119,6 +120,7 @@ async function findCard(name: string): Promise<HTMLElement> {
 beforeEach(() => {
   mockGlobalHolder = false;
   mockCreateOnly = false;
+  mockScopedCreate = false;
   window.history.replaceState(null, "", "/app/customize/integrations");
 });
 afterEach(() => {
@@ -317,6 +319,21 @@ test("a member with only create:integrations gets Add", async () => {
       name: messages.admin.integrations.add.label,
     })
   ).toBeInTheDocument();
+});
+
+test("a group manager with create:integrations only for their groups gets no Add, which the member route refuses", async () => {
+  mockScopedCreate = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+  expect(await screen.findByText("Asana")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.admin.integrations.add.label,
+    })
+  ).not.toBeInTheDocument();
 });
 
 test("From Onyx holds the integrations from the catalog, each one, and the entry to set up again", async () => {

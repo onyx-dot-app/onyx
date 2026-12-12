@@ -77,8 +77,9 @@ export default function CustomizeIntegrationsPage() {
   const createAuthority = usePermissionAuthority(
     Permission.CREATE_INTEGRATIONS
   );
-  const canAdd =
-    createAuthority.isGlobalHolder || createAuthority.isScopedManager;
+  // The member add route needs create:integrations outright. A group manager
+  // sets up integrations for their groups on the admin page.
+  const canAdd = createAuthority.isGlobalHolder;
   const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const canManage =
     manageAuthority.isGlobalHolder || manageAuthority.isScopedManager;
