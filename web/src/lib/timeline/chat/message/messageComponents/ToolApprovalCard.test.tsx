@@ -398,10 +398,7 @@ test("a built-in card hides its data keys, and an app's card shows every key", (
   const args = { Share: "Move a.md into Team", _approved_readers: ["ORG"] };
   const { unmount } = render(
     <ToolApprovalCard
-      approval={{
-        ...approval,
-        request: { ...request, app_name: null, arguments: args },
-      }}
+      request={{ ...request, app_name: null, arguments: args }}
     />
   );
   expect(screen.getByText("Move a.md into Team")).toBeInTheDocument();
@@ -409,10 +406,7 @@ test("a built-in card hides its data keys, and an app's card shows every key", (
   unmount();
   render(
     <ToolApprovalCard
-      approval={{
-        ...approval,
-        request: { ...request, app_name: "Linear", arguments: args },
-      }}
+      request={{ ...request, app_name: "Linear", arguments: args }}
     />
   );
   expect(screen.getByText("_approved_readers")).toBeInTheDocument();
