@@ -2569,6 +2569,28 @@ test("a catalog integration on Onyx's own client switches to the organization's 
   });
 });
 
+test("a save turns on a product that an older setup left off", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail("own-id"),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    config: { products: [{ key: "chat", enabled: true }] },
+  });
+});
+
 test("a catalog integration that goes back to Onyx's own client turns off the products that the client cannot use", async () => {
   const detail = googleDetail("own-id");
   if (detail.config.shape !== "mcp_server")
@@ -2738,9 +2760,10 @@ test("an unrelated save keeps the manual OAuth client of a server that matches t
   );
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
-  expect(patchBodies(fetchMock)[0]).toEqual({
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
     users_can_save_always_allow: false,
   });
+  expect(patchBodies(fetchMock)[0]).not.toHaveProperty("oauth_client");
 });
 
 test("a manual OAuth client on a server that matches the catalog keeps the sign-in fields", async () => {

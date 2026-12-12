@@ -145,10 +145,9 @@ export default function IntegrationConfigurationTab({
   const savedOwnClient =
     (!!entry && ownClientRequired(entry)) ||
     signInDraftFromDetail(integration).providerMode !== "onyx";
-  // The UI shows an app as one integration. A client change turns on each
-  // product that the new client can serve and turns off the others.
-  const productOn = (product: CatalogProductView) =>
-    allowed(product) && (product.enabled || ownClient !== savedOwnClient);
+  // The UI shows an app as one integration: each product that the client can
+  // serve is on. A save also turns on one that an older setup left off.
+  const productOn = allowed;
   const missingClientId =
     catalogSignIn &&
     !!entry?.needs_oauth_client &&
@@ -221,7 +220,10 @@ export default function IntegrationConfigurationTab({
   const nameChanged = name.trim() !== integration.name;
   const dirty =
     nameChanged ||
-    nextConfig() !== undefined ||
+    // Products that an older setup left off do not block leaving the page.
+    (catalogKey === null
+      ? nextConfig() !== undefined
+      : ownClient !== savedOwnClient) ||
     signInChanged ||
     alwaysAllow !== integration.users_can_save_always_allow;
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });

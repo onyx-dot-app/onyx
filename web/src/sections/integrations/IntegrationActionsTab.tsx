@@ -33,6 +33,8 @@ interface Draft {
   actions: Record<number, EffectivePolicy | null>;
 }
 
+const withoutPeriod = (text: string) => text.replace(/\.$/, "");
+
 function savedDraft(data: IntegrationActionsResponse): Draft {
   return {
     defaultPolicy: data.default_policy,
@@ -168,7 +170,7 @@ export default function IntegrationActionsTab({
       name: action.display_name,
       description:
         action.description &&
-        action.description.replace(/\.$/, "") !== action.display_name
+        withoutPeriod(action.description) !== withoutPeriod(action.display_name)
           ? action.description
           : "",
       defaultPolicy: fallback(action),

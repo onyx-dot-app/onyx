@@ -78,6 +78,13 @@ test("groups actions with an unknown read-only state apart from write actions an
           read_only: null,
           default_policy: "ask",
         }),
+        makeAction({
+          id: 5,
+          key: "list_orders",
+          display_name: "List orders.",
+          description: "List orders.",
+          read_only: true,
+        }),
       ],
     },
   });
@@ -94,6 +101,7 @@ test("groups actions with an unknown read-only state apart from write actions an
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
   expect(screen.getByText("Read wiki")).toBeInTheDocument();
   expect(screen.queryByText("Read wiki.")).not.toBeInTheDocument();
+  expect(screen.getAllByText("List orders.")).toHaveLength(1);
 });
 
 test("an app lists its tools in one list, with no product name", async () => {
