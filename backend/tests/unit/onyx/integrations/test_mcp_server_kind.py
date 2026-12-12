@@ -31,14 +31,13 @@ from onyx.integrations import integration_catalog
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.integration_catalog import (
     CATALOG,
-    IntegrationCatalog,
     catalog_product_of,
     confirms_actions,
 )
 from onyx.integrations.kinds import mcp_server as mcp_kind
 from onyx.integrations.kinds.mcp_server import McpServerKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
-from onyx.integrations.models import default_action_policy
+from onyx.integrations.models import IntegrationCatalog, default_action_policy
 from onyx.llm.cancellation import CancellationSignal
 from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
 from onyx.sandbox_proxy.resolvers.mcp_matching import (

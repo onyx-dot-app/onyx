@@ -15,8 +15,7 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import IntegrationStatus
-from onyx.integrations.integration_catalog import CatalogSetupStep
-from onyx.integrations.models import EffectivePolicy
+from onyx.integrations.models import CatalogSetupStep, EffectivePolicy
 from onyx.oauth.models import SafeOAuthReturnPath
 from onyx.server.features.mcp.models import HeaderTemplate
 

@@ -4,6 +4,7 @@ from enum import Enum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
+from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 from mcp.types import CallToolResult
 from mcp.types import Tool as MCPLibTool
 from pydantic import (
@@ -325,3 +326,12 @@ class OnyxChatMeta(BaseModel):
 
     chat_session_id: UUID
     files: list[SessionFile]
+
+
+class OAuthServerMetadata(BaseModel):
+    """What OAuth discovery found for one MCP server."""
+
+    challenge_scope: str | None = None
+    resource_metadata: ProtectedResourceMetadata | None = None
+    authorization_server: OAuthMetadata | None = None
+    saw_server_error: bool = False

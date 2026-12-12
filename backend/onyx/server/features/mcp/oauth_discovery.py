@@ -15,9 +15,7 @@ from mcp.client.auth.utils import (
     handle_auth_metadata_response,
     handle_protected_resource_response,
 )
-from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_server_url
-from pydantic import BaseModel
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -26,7 +24,10 @@ from onyx.server.features.mcp.client_metadata import (
     mcp_oauth_redirect_uri,
     validated_mcp_oauth_client_metadata_url,
 )
-from onyx.server.features.mcp.models import MCPOAuthDiscoveryResponse
+from onyx.server.features.mcp.models import (
+    MCPOAuthDiscoveryResponse,
+    OAuthServerMetadata,
+)
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException
@@ -115,21 +116,14 @@ async def _client_metadata_accepted(
     return await authorization_request_accepted(str(authorization_url))
 
 
-class _ServerMetadata(BaseModel):
-    challenge_scope: str | None = None
-    resource_metadata: ProtectedResourceMetadata | None = None
-    authorization_server: OAuthMetadata | None = None
-    saw_server_error: bool = False
-
-
 async def _discover_metadata(
     client: httpx2.AsyncClient, server_url: str, challenge_url: str | None
-) -> _ServerMetadata:
+) -> OAuthServerMetadata:
     """The challenge, the protected resource metadata (path-suffixed URL
     first, and a ``resource`` that is a prefix of the server URL, as the SDK
     accepts: Google publishes ``.../mcp`` for ``.../mcp/v1``) and the
     authorization server metadata of one MCP server."""
-    found = _ServerMetadata()
+    found = OAuthServerMetadata()
     if challenge_url is None:
         # An SSE endpoint can keep a GET body open forever.
         async with client.stream("GET", server_url) as response:

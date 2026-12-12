@@ -57,6 +57,7 @@ from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.db.utils import is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.models import IntegrationUserGrant
 
 
 class UserIntegrationState(BaseModel):
@@ -359,13 +360,6 @@ def set_integration_group_settings__no_commit(
                 ) from exc
             raise
     db_session.flush()
-
-
-class IntegrationUserGrant(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    user_id: UUID
-    email: str
 
 
 def load_integration_user_grants(
