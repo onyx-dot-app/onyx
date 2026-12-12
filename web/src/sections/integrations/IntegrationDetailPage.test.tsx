@@ -475,24 +475,6 @@ test("an integration that is off has Delete and no Turn on", async () => {
   expect(screen.queryByText("Turn on")).not.toBeInTheDocument();
 });
 
-test("lists the URL patterns of a URL-pattern app", async () => {
-  mockFetch({
-    [URL_DETAIL]: makeDetail({
-      shape: "custom",
-      config: {
-        shape: "custom",
-        upstream_url_patterns: ["https://api.example.com/v1/*"],
-      },
-    }),
-  });
-  open();
-  const view = await inPanel();
-  expect(
-    await view.findByText(detailCopy.overview.urlPatternApp.title)
-  ).toBeInTheDocument();
-  expect(view.getByText("https://api.example.com/v1/*")).toBeInTheDocument();
-});
-
 test("the header has no access badge: the Overview's access shows it", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail({ state: "required" }) });
   open();
@@ -2258,56 +2240,6 @@ test("sends only Always allow when the sign-in did not change", async () => {
   );
 });
 
-test("saves Always allow for an app that Onyx provides", async () => {
-  const fetchMock = mockFetch({
-    [URL_DETAIL]: makeDetail({
-      kind: "api",
-      shape: "preset",
-      preset_id: "GITHUB",
-      auth_mode: "individual",
-      auth_method: "oauth2",
-      oauth_client: null,
-      header_template: null,
-      can_delete: false,
-      config: { shape: "preset", preset_id: "GITHUB" },
-    }),
-    "/api/admin/integrations/presets": [
-      {
-        id: "GITHUB",
-        name: "GitHub",
-        auth_methods: ["oauth2"],
-        required_org_credential_fields: [],
-        setup_steps: [],
-        setup_url: null,
-        callback_url: null,
-        scopes: [],
-      },
-    ],
-    [`PATCH ${URL_DETAIL}`]: makeDetail(),
-    [URL_ACTIONS]: NO_ACTIONS,
-    "/api/admin/integrations": [],
-  });
-  const u = user();
-  open("configuration");
-  const view = await inPanel();
-  await u.click(
-    await view.findByRole("switch", {
-      name: detailCopy.configuration.alwaysAllow.title,
-    })
-  );
-  expect(
-    view.queryByLabelText(copy.signIn.oauth.clientId)
-  ).not.toBeInTheDocument();
-  await u.click(
-    view.getByRole("button", { name: detailCopy.configuration.save })
-  );
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
-      users_can_save_always_allow: false,
-    })
-  );
-});
-
 test("keeps the other headers and the OAuth options in a sign-in change", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
@@ -2820,96 +2752,6 @@ test("a product change keeps the saved transport of a catalog integration", asyn
     },
   });
 });
-
-test("replaces the account settings of a preset", async () => {
-  const fetchMock = mockFetch({
-    [URL_DETAIL]: makeDetail({
-      kind: "api",
-      shape: "preset",
-      preset_id: "ZENDESK",
-      oauth_client: { ...makeDetail().oauth_client!, provider_mode: "preset" },
-      config: {
-        shape: "preset",
-        preset_id: "ZENDESK",
-      },
-    }),
-    "/api/admin/integrations/presets": [
-      {
-        id: "ZENDESK",
-        name: "Zendesk",
-        auth_methods: ["oauth2"],
-        required_org_credential_fields: [
-          { key: "subdomain", label: "Subdomain", secret: false },
-          { key: "client_id", label: "Client ID", secret: false },
-        ],
-        setup_steps: [],
-        setup_url: null,
-        callback_url: null,
-        scopes: [],
-      },
-    ],
-    [`PATCH ${URL_DETAIL}`]: makeDetail(),
-    [URL_ACTIONS]: NO_ACTIONS,
-    "/api/admin/integrations": [],
-  });
-  const u = user();
-  open("configuration");
-  const view = await inPanel();
-  await u.type(await view.findByLabelText("Subdomain"), "acme");
-  const save = view.getByRole("button", {
-    name: detailCopy.configuration.save,
-  });
-  await u.click(save);
-  expect(
-    view.getByText(detailCopy.configuration.preset.credentialRequired)
-  ).toBeInTheDocument();
-  await u.type(view.getByLabelText("Client ID"), "zd-client");
-  await u.click(save);
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
-      users_can_save_always_allow: true,
-      config: {
-        shape: "preset",
-        preset_id: "ZENDESK",
-        organization_credentials: { subdomain: "acme", client_id: "zd-client" },
-      },
-    })
-  );
-});
-
-test("offers the method list when a saved method is no longer listed", async () => {
-  mockFetch({
-    [URL_DETAIL]: makeDetail({
-      kind: "api",
-      shape: "preset",
-      preset_id: "ZENDESK",
-      auth_method: "api_key",
-      config: { shape: "preset", preset_id: "ZENDESK" },
-    }),
-    "/api/admin/integrations/presets": [
-      {
-        id: "ZENDESK",
-        name: "Zendesk",
-        auth_methods: ["oauth2"],
-        required_org_credential_fields: [],
-        setup_steps: [],
-        setup_url: null,
-        callback_url: null,
-        scopes: [],
-      },
-    ],
-    [URL_ACTIONS]: NO_ACTIONS,
-    "/api/admin/integrations": [],
-  });
-  const u = user();
-  open("configuration");
-  const view = await inPanel();
-  await u.click(await view.findByRole("combobox", { name: "Sign-in Method" }));
-  expect(
-    await screen.findByRole("option", { name: "OAuth" })
-  ).toBeInTheDocument();
-});
-
 test("keeps a configuration draft across a tab switch", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail(), [URL_ACTIONS]: NO_ACTIONS });
   const u = user();

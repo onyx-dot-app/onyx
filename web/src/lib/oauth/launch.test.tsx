@@ -281,9 +281,7 @@ test("older desktop builds without the flag keep the in-app tab", async () => {
 });
 
 test("desktop callbacks are recognised only on allowlisted paths", () => {
-  expect(
-    isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", "s.desktop")
-  ).toBe(true);
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", "s.desktop")).toBe(true);
   expect(
     isDesktopOAuthCallback(
       "/admin/connectors/google_drive/oauth/callback",
@@ -293,12 +291,8 @@ test("desktop callbacks are recognised only on allowlisted paths", () => {
   expect(
     isDesktopOAuthCallback("/connector/oauth/callback/slack", "s.desktop")
   ).toBe(true);
-  expect(isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", "s")).toBe(
-    false
-  );
-  expect(isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", null)).toBe(
-    false
-  );
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", "s")).toBe(false);
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", null)).toBe(false);
   expect(isDesktopOAuthCallback("/admin/users", "s.desktop")).toBe(false);
   expect(
     isDesktopOAuthCallback("/admin/connectors/../oauth/callback", "s.desktop")

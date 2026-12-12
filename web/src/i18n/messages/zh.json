@@ -10156,8 +10156,6 @@
       "shape": {
         "mcp_server": "MCP 服务器",
         "openapi": "REST 应用",
-        "preset": "应用",
-        "custom": "URL 模式应用",
         "graphql": "GraphQL 应用"
       },
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
@@ -10197,8 +10195,7 @@
           "providerMode": {
             "title": "OAuth 客户端",
             "manual": "输入客户端详细信息",
-            "discovery": "自动注册客户端",
-            "preset": "使用预设的客户端"
+            "discovery": "自动注册客户端"
           },
           "authorizationUrl": "授权 URL",
           "tokenUrl": "令牌 URL",
@@ -10245,10 +10242,6 @@
           "deleteFailed": "无法删除集成。",
           "saveFailed": "无法保存更改。",
           "menu": "更多操作",
-          "urlPatternApp": {
-            "title": "此应用使用 URL 模式",
-            "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
-          },
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
@@ -10288,11 +10281,6 @@
             "failed": "无法更改组织连接。",
             "newToken": "获取新令牌",
             "requiredNoDisconnect": "无法断开必需集成的组织账号。请先更改其访问权限。"
-          },
-          "preset": {
-            "title": "账户设置",
-            "description": "输入新值以替换已保存的账户设置和 OAuth 客户端。留空则保留现有值。",
-            "credentialRequired": "请填写每个字段以替换账户设置。"
           }
         },
         "actions": {
@@ -10314,7 +10302,6 @@
           },
           "usesDefault": "使用默认值",
           "setByAdmin": "由管理员设置",
-          "alwaysAsks": "对于不匹配任何其他操作的每个请求，Onyx 都会先询问。您无法设置为允许。",
           "useDefaults": "使用默认值",
           "readOnly": "只读操作",
           "write": "写入操作",
@@ -10865,7 +10852,6 @@
         "loadFailed": "无法加载集成。",
         "lock": {
           "adminBlocked": "无法选择允许：管理员已阻止此操作。",
-          "alwaysAsks": "无法使用允许：Onyx 会为每个此类请求请求批准。",
           "adminFinal": "无法选择允许：此集成的管理员设置为最终设置。"
         },
         "noActions": "此集成还没有操作。",
@@ -16882,7 +16868,6 @@
       "alwaysAllow": {
         "loadFailed": "无法加载操作。",
         "saveFailed": "无法保存。请重试。",
-        "alwaysAsks": "Onyx 会为每个此类请求请求审批。",
         "retry": {
           "label": "重试"
         },
@@ -17320,24 +17305,11 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "应用",
-        "custom": "应用"
+        "graphql": "GraphQL"
       },
       "description": "连接到 MCP 服务器和 API，让助手能使用你的其他工具。",
       "search": "搜索集成",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "搜索 Slack 消息并在频道中发帖。",
-        "GOOGLE_CALENDAR": "查找、创建和更新 Google 日历中的活动。",
-        "GOOGLE_DRIVE": "搜索和读取 Google 云端硬盘中的文件。",
-        "GMAIL": "搜索、阅读和起草 Gmail 邮件。",
-        "LINEAR": "查找、创建和更新 Linear 议题和项目。",
-        "GITHUB": "处理 GitHub 仓库、议题和拉取请求。",
-        "HUBSPOT": "查询和更新 HubSpot 联系人、公司和交易。",
-        "NOTION": "搜索、阅读和编辑 Notion 页面和数据库。",
-        "ZENDESK": "搜索和更新 Zendesk 工单。"
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "无法加载你的插件。",

@@ -4,7 +4,7 @@
 // Module resolution: this file lives in /workspace/opencode-plugins, which
 // has no node_modules, so a bare runtime `import` of the SDK can't resolve.
 // The type import is erased; the `tool` helper is loaded at runtime by
-// absolute path from opencode's bundled SDK (same approach as connect-app.ts).
+// absolute path from opencode's bundled SDK.
 
 import type { Plugin } from "@opencode-ai/plugin";
 import type { tool as ToolFactory } from "@opencode-ai/plugin/tool";

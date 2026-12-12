@@ -35,7 +35,6 @@ const action: IntegrationActionView = {
   default_policy: "ask",
   admin_policy: null,
   effective_admin_policy: "ask",
-  always_asks: false,
   argument_names: [],
   mcp_server_id: null,
 };

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import class_mapper
 
-from onyx.db.models import ExternalApp, MCPServer
+from onyx.db.models import MCPServer
 
 _BACKEND = Path(__file__).resolve().parents[4]
 
@@ -21,14 +21,10 @@ _OLD_COLUMNS = [
     (MCPServer, "oauth_additional_auth_params"),
     (MCPServer, "oauth_cimd_enabled"),
     (MCPServer, "admin_connection_config_id"),
-    (ExternalApp, "organization_credentials"),
 ]
 
 # Old tables with no runtime reader. The model file and comments may name them.
-_OLD_TABLES = re.compile(
-    r"\b(external_app__skill|external_app_user_credential|mcp_connection_config"
-    r"|MCPConnectionConfig)\b"
-)
+_OLD_TABLES = re.compile(r"\b(mcp_connection_config|MCPConnectionConfig)\b")
 
 
 @pytest.mark.parametrize(("model", "column"), _OLD_COLUMNS)

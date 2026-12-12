@@ -1,31 +1,31 @@
-"""Recognize app actions independently of saved permission settings."""
+"""The actions that a proxied sandbox request calls, as the gate and the
+approval rows read them."""
 
-import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from onyx.db.enums import (
-    POLICY_SEVERITY,
-    ActionPolicy,
-    ExternalAppType,
-    IntegrationKind,
-)
-from onyx.external_apps.matching.request import MatchContext, ProxiedRequest
-from onyx.external_apps.matching.rules import rule_matches
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
-from onyx.external_apps.providers.actions import EndpointSpec, GraphQLOp
-from onyx.external_apps.providers.registry import get_endpoint_catalog
-from onyx.integrations.models import ApiShape
-from onyx.utils.logger import setup_logger
+from onyx.db.enums import POLICY_SEVERITY, ActionPolicy, IntegrationKind
 
-logger = setup_logger()
+
+class ProxiedRequest(BaseModel):
+    """The normalised form of an outbound sandbox request, transport-agnostic.
+
+    The proxy builds one of these from whatever the sandbox emitted. A kind's
+    ``match_request`` reads the URL, method and body.
+    """
+
+    method: str  # HTTP verb; compared case-insensitively
+    path: str  # URL path; may include the query
+    body: bytes | None = None  # raw body; a GraphQL app parses it
+    url: str | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
 
 
 class MatchedAction(BaseModel):
-    """One catalog action a request invoked, with the display strings the
-    FE renders. Carried verbatim from matcher through DB JSONB to API."""
+    """One action a request invoked, with the display strings the FE
+    renders. Carried verbatim from matcher through DB JSONB to API."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -50,16 +50,13 @@ class GatedTarget(BaseModel):
     integration_id: int
     kind: IntegrationKind
     app_name: str
-    # The shape of an API integration; None for an MCP server. The chat tool
-    # hint of the gate reads it (``addons/gate.py:_chat_tool_hint``).
-    api_shape: ApiShape | None = None
     # The MCP server that the request goes to: a hook names an MCP tool by
     # its server, also a tool with no stored action. None for an API.
     mcp_server_id: int | None = None
 
 
 class AllMatchedActions(BaseModel):
-    """Every catalog action the request matched within the resolved app.
+    """Every action the request matched within the resolved integration.
 
     ``actions`` is sorted strictest-policy-first; ``governing_action`` returns the
     head, whose policy drives the gate's verdict. A batched GraphQL POST is
@@ -133,70 +130,3 @@ def actions_requiring_approval(actions: Iterable[ActionLike]) -> list[str]:
     """The identity (``action_identity``) of each action whose policy
     requires a user approval."""
     return sorted({action_identity(action) for action in asked_actions(actions)})
-
-
-def url_matches_patterns(url: str, regexes: Iterable[str]) -> bool:
-    """True when ``url`` fully matches one of ``regexes``. A malformed
-    built-in regex is skipped."""
-    for regex in regexes:
-        try:
-            if re.fullmatch(regex, url):
-                return True
-        except re.error:
-            logger.warning("skipping malformed upstream_url_pattern %r", regex)
-    return False
-
-
-def _has_unknown_graphql_field(
-    matched_endpoints: Iterable[EndpointSpec], context: MatchContext
-) -> bool:
-    """Whether a GraphQL request also invokes a root field that no matched
-    action covers. A document or batch can mix a known read with an unknown
-    mutation, and the unknown field must not take the read's policy. A
-    document that names no root field (no ``query``, a persisted query, a
-    syntax error) could run any operation."""
-    known = {
-        (rule.operation_type, rule.field)
-        for endpoint in matched_endpoints
-        for rule in endpoint.matches
-        if isinstance(rule, GraphQLOp)
-    }
-    if not known:
-        return False
-    if not all(context.graphql_documents):
-        return True
-    return any(invocation not in known for invocation in context.graphql_invocations)
-
-
-def recognize_actions(
-    app_type: ExternalAppType,
-    request: ProxiedRequest,
-) -> tuple[MatchedAction, ...]:
-    """Identify actions with catalog defaults, strictest first. The proxy
-    resolves saved policies."""
-    context = MatchContext(request)
-    catalog = get_endpoint_catalog(app_type)
-    matched_endpoints = [
-        endpoint
-        for endpoint in catalog
-        if any(rule_matches(rule, context) for rule in endpoint.matches)
-    ]
-    matched = [
-        MatchedAction(
-            action_type=endpoint.id,
-            display_name=endpoint.normalised_name,
-            description=endpoint.description,
-            policy=endpoint.default_policy,
-        )
-        for endpoint in matched_endpoints
-    ]
-    if not matched or _has_unknown_graphql_field(matched_endpoints, context):
-        matched.append(
-            MatchedAction(
-                action_type=OTHER_REQUEST_ACTION_KEY,
-                display_name="Any other request",
-                description=f"{request.method} {request.path}",
-                policy=ActionPolicy.ASK,
-            )
-        )
-    return tuple(sorted(matched, key=lambda a: POLICY_SEVERITY[a.policy], reverse=True))

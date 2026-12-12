@@ -23,6 +23,7 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
     ActionPolicy,
     ApprovalDecision,
+    IntegrationAuthMode,
     IntegrationKind,
 )
 from onyx.db.models import (
@@ -31,16 +32,15 @@ from onyx.db.models import (
     Notification,
     Skill,
 )
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-)
-from onyx.integrations.models import ApiShape
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import parse_destination_policy
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+    GatedTarget,
+    MatchedAction,
+)
 from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
@@ -48,12 +48,11 @@ from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.common.craft.payloads import action_entry
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.craft.db_helpers import (
-    app_integration_id,
-    make_external_app,
     make_skill,
 )
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
+    make_app_integration,
 )
 
 
@@ -153,10 +152,11 @@ def test_save_parked_approval_commits_before_announce_and_notifies(
     command_id = uuid4()
 
     skill = make_skill(db_session, author_user_id=user_id)
-    external_app = make_external_app(db_session, skill=skill, auth_template={})
-    db_session.commit()
+    integration, _ = make_app_integration(
+        db_session, name=skill.name, auth_mode=IntegrationAuthMode.INDIVIDUAL
+    )
     skill_ids.append(skill.id)
-    integration_ids.append(app_integration_id(db_session, external_app))
+    integration_ids.append(integration.id)
 
     matched_actions = AllMatchedActions(
         actions=(
@@ -168,10 +168,9 @@ def test_save_parked_approval_commits_before_announce_and_notifies(
             ),
         ),
         target=GatedTarget(
-            integration_id=app_integration_id(db_session, external_app),
+            integration_id=integration.id,
             kind=IntegrationKind.API,
-            app_name=external_app.name,
-            api_shape=ApiShape.PRESET,
+            app_name=integration.name,
         ),
         payload={"text": "hi"},
     )
@@ -225,9 +224,9 @@ def test_save_parked_approval_commits_before_announce_and_notifies(
     assert persisted.actions == [
         action.model_dump(mode="json") for action in matched_actions.actions
     ]
-    assert persisted.app_name == external_app.name
+    assert persisted.app_name == integration.name
     assert persisted.payload == matched_actions.payload
-    assert persisted.integration_id == app_integration_id(db_session, external_app)
+    assert persisted.integration_id == integration.id
 
     assert (
         db_session.scalar(select(Notification).where(Notification.user_id == user_id))

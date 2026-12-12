@@ -44,7 +44,6 @@ import {
   useQuestionRecord,
 } from "@/lib/timeline/chat/renderers/question/QuestionRecord";
 import { useToolIntegration } from "@/lib/integrations/hooks";
-import { integrationLogo } from "@/lib/integrations/registry";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -366,11 +365,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     }
   }, [isComplete, onComplete]);
 
-  // A call of an integration shows the integration's logo. A custom
-  // integration has none, so it keeps the tool icon.
   const { integration } = useToolIntegration(toolId, integrationId);
-  const logo = integration && integrationLogo(integration.preset_id);
-  const icon = logo ?? STEP_ICONS.tool;
 
   // The title names the tool and its integration. A tool with no known
   // integration shows its name as a code span. Tools and integrations choose
@@ -589,7 +584,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (connectStatus !== null) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status: connectStatus.waiting,
         doneStatus: connectStatus.ended,
         supportsCollapsible: false,
@@ -602,7 +597,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (error && (error.status_code === null || error.is_auth_error)) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status,
         doneStatus,
         supportsCollapsible: false,
@@ -615,7 +610,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   if (renderType === RenderType.FULL) {
     return children([
       {
-        icon,
+        icon: STEP_ICONS.tool,
         status,
         doneStatus,
         supportsCollapsible: true,
@@ -626,7 +621,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 
   return children([
     {
-      icon,
+      icon: STEP_ICONS.tool,
       status,
       doneStatus,
       supportsCollapsible: true,

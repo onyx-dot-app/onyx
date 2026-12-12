@@ -10156,8 +10156,6 @@
       "shape": {
         "mcp_server": "Servidor MCP",
         "openapi": "App REST",
-        "preset": "App",
-        "custom": "App de patrones de URL",
         "graphql": "App GraphQL"
       },
       "signInSummary": "{mode, select, none {Sin inicio de sesión} shared {{method, select, oauth2 {Cuenta de la organización (OAuth)} api_key {Clave de API de la organización} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cuenta de la organización}}} individual {{method, select, oauth2 {Cada usuario (OAuth)} api_key {Cada usuario (clave de API)} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cada usuario}}} other {Desconocido}}",
@@ -10197,8 +10195,7 @@
           "providerMode": {
             "title": "Cliente OAuth",
             "manual": "Introducir los datos del cliente",
-            "discovery": "Registrar un cliente automáticamente",
-            "preset": "Usar el cliente de la plantilla"
+            "discovery": "Registrar un cliente automáticamente"
           },
           "authorizationUrl": "URL de autorización",
           "tokenUrl": "URL del token",
@@ -10245,10 +10242,6 @@
           "deleteFailed": "No se pudo eliminar la integración.",
           "saveFailed": "No se pudo guardar el cambio.",
           "menu": "Más acciones",
-          "urlPatternApp": {
-            "title": "Esta app usa patrones de URL",
-            "description": "Onyx ya no añade apps con patrones de URL. Para reemplazar esta app, añade una app REST personalizada para cada host al que llegan sus patrones de URL. Sigue los pasos de configuración de la documentación antes de eliminar esta app."
-          },
           "linkedUrls": {
             "title": "Servidores de plugins vinculados",
             "remove": "Quitar {url}",
@@ -10288,11 +10281,6 @@
             "failed": "No se pudo cambiar la conexión de la organización.",
             "newToken": "Obtener un token nuevo",
             "requiredNoDisconnect": "No puedes desconectar la cuenta de la organización de una integración obligatoria. Cambia primero su acceso."
-          },
-          "preset": {
-            "title": "Configuración de la cuenta",
-            "description": "Introduce nuevos valores para reemplazar la configuración de la cuenta y el cliente OAuth guardados. Deja los campos vacíos para conservarlos.",
-            "credentialRequired": "Completa cada campo para reemplazar la configuración de la cuenta."
           }
         },
         "actions": {
@@ -10314,7 +10302,6 @@
           },
           "usesDefault": "Usa el predeterminado",
           "setByAdmin": "Definido por el administrador",
-          "alwaysAsks": "Onyx pregunta antes de cada solicitud que no coincide con ninguna otra acción. No puede establecer Permitir.",
           "useDefaults": "Usar predeterminados",
           "readOnly": "Acciones de solo lectura",
           "write": "Acciones de escritura",
@@ -10865,7 +10852,6 @@
         "loadFailed": "No se pudieron cargar las integraciones.",
         "lock": {
           "adminBlocked": "Permitir no está disponible: un administrador bloqueó esta acción.",
-          "alwaysAsks": "Permitir no está disponible: Onyx pide aprobación para cada una de estas solicitudes.",
           "adminFinal": "Permitir no está disponible: la configuración del administrador de esta integración es definitiva."
         },
         "noActions": "Esta integración aún no tiene acciones.",
@@ -16882,7 +16868,6 @@
       "alwaysAllow": {
         "loadFailed": "No se pudieron cargar las acciones.",
         "saveFailed": "No se pudo guardar. Inténtelo de nuevo.",
-        "alwaysAsks": "Onyx pide aprobación para cada una de estas solicitudes.",
         "retry": {
           "label": "Intentar de nuevo"
         },
@@ -17320,24 +17305,11 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "App",
-        "custom": "App"
+        "graphql": "GraphQL"
       },
       "description": "Conexiones a servidores MCP y API que permiten al asistente usar tus otras herramientas.",
       "search": "Buscar integraciones",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "Busca mensajes y publica en canales de Slack.",
-        "GOOGLE_CALENDAR": "Busca, crea y actualiza eventos en Google Calendar.",
-        "GOOGLE_DRIVE": "Busca y lee archivos en Google Drive.",
-        "GMAIL": "Busca, lee y redacta correos en Gmail.",
-        "LINEAR": "Busca, crea y actualiza incidencias y proyectos de Linear.",
-        "GITHUB": "Trabaja con repositorios, incidencias y pull requests de GitHub.",
-        "HUBSPOT": "Consulta y actualiza contactos, empresas y negocios de HubSpot.",
-        "NOTION": "Busca, lee y edita páginas y bases de datos de Notion.",
-        "ZENDESK": "Busca y actualiza tickets de Zendesk."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "No se pudieron cargar tus plugins.",

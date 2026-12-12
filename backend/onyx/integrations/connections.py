@@ -6,7 +6,6 @@ from uuid import UUID
 
 import httpx
 import httpx2
-import requests
 from pydantic import JsonValue, ValidationError
 from sqlalchemy.orm import Session
 
@@ -29,7 +28,6 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import (
     get_api_app_for_integration,
-    get_external_app_for_integration,
     list_mcp_servers,
     list_mcp_servers_by_integration,
     lock_integration__no_commit,
@@ -56,12 +54,6 @@ from onyx.db.models import (
 from onyx.db.users import fetch_user_by_id, reload_oauth_account
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.providers.base import (
-    OAuthExternalAppProvider,
-    TokenRefreshTerminalError,
-    TokenRefreshTransientError,
-)
-from onyx.external_apps.providers.registry import get_provider_for_app
 from onyx.integrations.connection_models import (
     ONYX_LOGIN_UNAVAILABLE_REASON,
     SIGN_IN_EXPIRED_REASON,
@@ -75,11 +67,9 @@ from onyx.integrations.connection_models import (
     ResolvedConnection,
     SignInSettings,
     connection_refresh_lock_name,
-    connection_secret_fingerprint,
     expiry_from_expires_in,
     legacy_organization_defaults,
     merge_legacy_defaults,
-    preset_credentials_to_secret,
     read_connection,
     read_oauth_client,
     secret_fingerprint,
@@ -284,10 +274,10 @@ def _with_legacy_defaults(
     user_row: IntegrationConnection | None,
 ) -> ResolvedConnection | ConnectionProblem:
     """Add what an old organization row gave every user: the template of
-    an MCP admin config, or the field values of a custom app. As the old
-    code did, a custom app user with no row calls with the organization
-    values when they fill the template, and an MCP server with no sign-in
-    needs the values a user saved for its template."""
+    an MCP admin config, or the field values of a custom app. A custom app
+    user with no row calls with the organization values when they fill the
+    template, and an MCP server with no sign-in needs the values a user
+    saved for its template."""
     if (
         isinstance(resolved, ConnectionProblem)
         and resolved.code is not ConnectionState.NOT_CONNECTED
@@ -325,7 +315,7 @@ def _with_legacy_defaults(
                 integration_id=integration.id,
                 connection_id=organization.id,
                 secret=defaults,
-                secret_fingerprint=connection_secret_fingerprint(organization),
+                secret_fingerprint=secret_fingerprint(organization_record.secret),
             )
         return resolved
     secret = resolved.secret
@@ -733,8 +723,6 @@ def _request_refreshed_grant(
         return _refresh_with_mcp_sdk(
             integration, connection, record, oauth_client, db_session
         )
-    if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
-        return _refresh_with_preset(integration, secret, oauth_client, db_session)
     return _refresh_with_token_url(secret, oauth_client)
 
 
@@ -1050,10 +1038,9 @@ def mcp_sign_in_scopes(
 
 def sign_in_host(integration: Integration, db_session: Session) -> str | None:
     """Where the credentials go: the catalog entry, or the URLs of the MCP
-    servers, on or off, or
-    the OpenAPI server URL, the GraphQL endpoint URL, the app URL patterns
-    and the preset host values. A server that an admin turns on or off keeps
-    the host, so turning a server off keeps the connections."""
+    servers, on or off, or the OpenAPI server URL or the GraphQL endpoint URL.
+    A server that an admin turns on or off keeps the host, so turning a
+    server off keeps the connections."""
     if integration.kind is IntegrationKind.MCP:
         urls = sorted(
             server.server_url for server in list_mcp_servers(integration.id, db_session)
@@ -1083,89 +1070,7 @@ def sign_in_host(integration: Integration, db_session: Session) -> str | None:
             destinations["openapi_url"] = None
     elif api_app is not None and api_app.api_type is ApiAppType.GRAPHQL:
         destinations["graphql_url"] = api_app.base_url
-    app = get_external_app_for_integration(integration.id, db_session)
-    if app is not None:
-        destinations["upstream_url_patterns"] = sorted(app.upstream_url_patterns)
-    host_values = preset_host_values(integration, db_session)
-    if host_values:
-        destinations["host_values"] = host_values
     return canonical_json_fingerprint(destinations) if destinations else None
-
-
-def preset_organization_values(
-    integration_id: int, db_session: Session
-) -> dict[str, str]:
-    """The organization settings of a preset that are not secret: the host
-    values and the client id."""
-    oauth_client = get_oauth_client(db_session, integration_id)
-    if oauth_client is None:
-        return {}
-    credentials = read_oauth_client(oauth_client)
-    values = dict(credentials.host_values)
-    if credentials.client_id:
-        values["client_id"] = credentials.client_id
-    return values
-
-
-def preset_host_values(integration: Integration, db_session: Session) -> dict[str, str]:
-    """The account settings a preset needs to build its endpoints, such as
-    the Zendesk subdomain. They are host settings of the kind, not secrets."""
-    oauth_client = get_oauth_client(db_session, integration.id)
-    if oauth_client is None:
-        return {}
-    return read_oauth_client(oauth_client).host_values
-
-
-def preset_provider_for(
-    integration: Integration, db_session: Session
-) -> OAuthExternalAppProvider | None:
-    app = get_external_app_for_integration(integration.id, db_session)
-    if app is None:
-        return None
-    provider = get_provider_for_app(app)
-    return provider if isinstance(provider, OAuthExternalAppProvider) else None
-
-
-def _refresh_with_preset(
-    integration: Integration,
-    secret: ConnectionSecret,
-    oauth_client: IntegrationOAuthClient,
-    db_session: Session,
-) -> RefreshedGrant:
-    provider = preset_provider_for(integration, db_session)
-    client_id, client_secret = _client_credentials(oauth_client)
-    if provider is None or not client_id or not client_secret:
-        raise _RefreshTemporaryError("the preset has no provider or client")
-    try:
-        token_url = provider.resolve_oauth_flow(
-            preset_host_values(integration, db_session)
-        ).token_url
-    except OnyxError as error:
-        raise _RefreshTemporaryError("the preset token URL is unknown") from error
-    stored: dict[str, Any] = {
-        **secret.fields,
-        "access_token": secret.access_token,
-        "refresh_token": secret.refresh_token,
-        "token_type": secret.token_type,
-    }
-    try:
-        refreshed = provider.refresh_credentials(
-            stored, client_id, client_secret, token_url=token_url
-        )
-    except TokenRefreshTransientError as error:
-        raise _RefreshTemporaryError(str(error)) from error
-    except TokenRefreshTerminalError as error:
-        raise _RefreshPermanentError(
-            f"The service refused to renew the sign-in ({error}). Reconnect."
-        ) from error
-    except requests.RequestException as error:
-        raise _RefreshTemporaryError(str(error)) from error
-    refreshed_secret, _ = preset_credentials_to_secret(refreshed)
-    if not refreshed_secret.access_token:
-        raise _RefreshTemporaryError("the preset refresh gave no access token")
-    return RefreshedGrant(
-        secret=refreshed_secret, expires_in=_expires_in(refreshed.get("expires_in"))
-    )
 
 
 def _refresh_with_mcp_sdk(

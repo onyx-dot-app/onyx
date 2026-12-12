@@ -10,7 +10,7 @@
 // Auth and base URL come from the sandbox's env allowlist: `ONYX_SERVER_URL`
 // (the complete API base) and `ONYX_PAT`, the same credentials onyx-cli uses.
 //
-// Module resolution: see connect-app.ts; the `tool` helper is loaded at
+// Module resolution: see webapp.ts; the `tool` helper is loaded at
 // runtime by absolute path from opencode's bundled SDK.
 
 import type { Plugin } from "@opencode-ai/plugin";

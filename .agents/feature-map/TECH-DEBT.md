@@ -29,21 +29,16 @@ link here from **Known issues** and do not restate the entry.
   `api_app_id`, and make `_shapes` read `api_app.api_type`.
 - **Owner:** rohoswagger. **Added:** 2026-11-24.
 
-## URL-pattern apps
+## App type null in task views
 
-- **What:** An old URL-pattern app (a CUSTOM `external_app`) keeps
-  its URL patterns: an admin can change its name and sign-in, or delete it.
-  Create refuses the shape, and chat offers no tool for it.
-- **Why:** Existing rows must keep loading until their admins delete them.
-  Revision `933a21d46472` turns an app with one `https://host/path/*`
-  pattern into a REST app; no base URL covers the other apps.
-- **Where:** `backend/onyx/integrations/craft.py`,
-  `backend/onyx/integrations/chat_tools.py`,
-  `backend/onyx/integrations/kinds/api.py`,
-  `backend/onyx/integrations/models.py:ApiShape`.
-- **Ends when:** No URL-pattern app remains. Then remove their runtime
-  handling in these files and `ApiShape.URL_PATTERN`.
-- **Owner:** rohoswagger. **Added:** 2026-11-24.
+- **What:** `ApprovalIntegration.app_type` and `TaskIntegrationView.app_type`
+  are always null.
+- **Why:** Released mobile builds reject a view without the key.
+- **Where:** `backend/onyx/scheduled_tasks/models.py:ApprovalIntegration`,
+  `backend/onyx/server/features/scheduled_tasks/models.py:TaskIntegrationView`.
+- **Ends when:** The mobile builds that read `app_type` are out of support.
+  Then drop the field.
+- **Owner:** wenxi. **Added:** 2026-12-10.
 
 ## Playground trial-start periods fall back while the trial start is unknown
 

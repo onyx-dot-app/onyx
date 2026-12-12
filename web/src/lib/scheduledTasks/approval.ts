@@ -5,9 +5,6 @@ import { SCHEDULE_TOOLS } from "@onyx-ai/shared/utils";
 export interface ScheduledTaskApprovalIntegration {
   id: number;
   name: string;
-  /** An `ExternalAppType`; a type that this client does not know gets the
-   * generic logo. */
-  app_type: string | null;
   needs_sign_in: boolean;
 }
 
@@ -62,7 +59,6 @@ function isIntegration(
     isRecord(value) &&
     isCount(value.id) &&
     typeof value.name === "string" &&
-    isOptionalString(value.app_type) &&
     typeof value.needs_sign_in === "boolean"
   );
 }

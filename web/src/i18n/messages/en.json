@@ -10156,8 +10156,6 @@
       "shape": {
         "mcp_server": "MCP server",
         "openapi": "REST app",
-        "preset": "App",
-        "custom": "URL-pattern app",
         "graphql": "GraphQL app"
       },
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
@@ -10197,8 +10195,7 @@
           "providerMode": {
             "title": "OAuth Client",
             "manual": "Enter the client details",
-            "discovery": "Register a client automatically",
-            "preset": "Use the client of the preset"
+            "discovery": "Register a client automatically"
           },
           "authorizationUrl": "Authorization URL",
           "tokenUrl": "Token URL",
@@ -10245,10 +10242,6 @@
           "deleteFailed": "Could not delete the integration.",
           "saveFailed": "Could not save the change.",
           "menu": "More actions",
-          "urlPatternApp": {
-            "title": "This app uses URL patterns",
-            "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
-          },
           "linkedUrls": {
             "title": "Linked plugin servers",
             "remove": "Remove {url}",
@@ -10288,11 +10281,6 @@
             "failed": "Could not change the organization connection.",
             "newToken": "Get new token",
             "requiredNoDisconnect": "You cannot disconnect the organization account of a Required integration. Change its access first."
-          },
-          "preset": {
-            "title": "Account settings",
-            "description": "Enter new values to replace the saved account settings and OAuth client. Leave the fields empty to keep them.",
-            "credentialRequired": "Fill in each field to replace the account settings."
           }
         },
         "actions": {
@@ -10314,7 +10302,6 @@
           },
           "usesDefault": "Uses default",
           "setByAdmin": "Set by admin",
-          "alwaysAsks": "Onyx asks before each request that matches no other action. You cannot set Allow.",
           "useDefaults": "Use defaults",
           "readOnly": "Read-Only Actions",
           "write": "Write Actions",
@@ -10865,7 +10852,6 @@
         "loadFailed": "Could not load the integrations.",
         "lock": {
           "adminBlocked": "Allow is not available: an admin blocked this action.",
-          "alwaysAsks": "Allow is not available: Onyx asks for approval for each of these requests.",
           "adminFinal": "Allow is not available: the admin setting of this integration is final."
         },
         "noActions": "This integration has no actions yet.",
@@ -16882,7 +16868,6 @@
       "alwaysAllow": {
         "loadFailed": "Could not load the actions.",
         "saveFailed": "Could not save. Try again.",
-        "alwaysAsks": "Onyx asks for approval for each of these requests.",
         "retry": {
           "label": "Try again"
         },
@@ -17320,24 +17305,11 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "App",
-        "custom": "App"
+        "graphql": "GraphQL"
       },
       "description": "Connections to MCP servers and APIs that let the assistant use your other tools.",
       "search": "Search integrations",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "Search messages and post to channels in Slack.",
-        "GOOGLE_CALENDAR": "Find, create and update events in Google Calendar.",
-        "GOOGLE_DRIVE": "Search and read files in Google Drive.",
-        "GMAIL": "Search, read and draft emails in Gmail.",
-        "LINEAR": "Find, create and update Linear issues and projects.",
-        "GITHUB": "Work with GitHub repositories, issues and pull requests.",
-        "HUBSPOT": "Look up and update HubSpot contacts, companies and deals.",
-        "NOTION": "Search, read and edit Notion pages and databases.",
-        "ZENDESK": "Search and update Zendesk tickets."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "Could not load your plugins.",

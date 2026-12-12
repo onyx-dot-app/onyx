@@ -22,8 +22,8 @@ components/cc-pairs-and-creds.md: .vscode/.env
 components/connectors.md: .vscode/.env
 
 # MCP method names.
-components/craft-external-apps.md: tools/list
-components/craft-external-apps.md: tools/call
+components/sandbox-egress-proxy.md: tools/list
+components/sandbox-egress-proxy.md: tools/call
 
 # Library names.
 components/discord-bot.md: discord.py

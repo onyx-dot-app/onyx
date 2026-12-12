@@ -23,7 +23,6 @@ from onyx.skills.built_in import (
 )
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
-    TEMPLATE_SUFFIX,
     compute_bundle_manifest,
     custom_bundle_contents_from_stored,
     inspect_custom_bundle,
@@ -43,10 +42,7 @@ logger = setup_logger()
 def read_builtin_skill_instructions(
     definition: BuiltInSkillDefinition, path: str = ""
 ) -> str:
-    source_dir = definition.source_dir / path
-    source_path = source_dir / SKILL_MD_NAME
-    if not source_path.is_file():
-        source_path = source_dir / f"{SKILL_MD_NAME}{TEMPLATE_SUFFIX}"
+    source_path = definition.source_dir / path / SKILL_MD_NAME
     if not source_path.is_file():
         raise OnyxError(
             OnyxErrorCode.INTERNAL_ERROR,
@@ -155,10 +151,7 @@ def read_versions_skill_md(
 def _has_other_files(paths: Iterable[str]) -> bool:
     """Whether a skill folder's paths, relative to it, name a file that only
     load_skill brings into the sandbox."""
-    return any(
-        path not in (SKILL_MD_NAME, f"{SKILL_MD_NAME}{TEMPLATE_SUFFIX}")
-        for path in paths
-    )
+    return any(path != SKILL_MD_NAME for path in paths)
 
 
 def _files_line(skill: ChatSkill) -> str:

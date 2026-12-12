@@ -37,21 +37,14 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IncognitoRecordMode,
+    IntegrationKind,
     record_mode_persists_content,
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-    actions_requiring_approval,
-)
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
-from onyx.external_apps.presentation.decode import decode_payload
-from onyx.integrations.models import ApiShape, EffectivePolicy
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, EffectivePolicy
 from onyx.integrations.policy import (
     always_asks,
     chat_session_integrations,
@@ -81,6 +74,12 @@ from onyx.sandbox_proxy.logging_utils import (
     sandbox_log_label,
     short_log_id,
 )
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+    GatedTarget,
+    MatchedAction,
+    actions_requiring_approval,
+)
 from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
 from onyx.sandbox_proxy.models import (
     DestinationPolicyConfig,
@@ -102,7 +101,6 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     parse_signed_identity_header,
 )
 from onyx.skills.hook_runtime import preset_action_keys
-from onyx.tools.tool_implementations.api_app.preset_tool import preset_tool_name_parts
 from onyx.tools.tool_name import model_tool_name
 from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
 from onyx.tracing.framework.traces import TraceContentMode
@@ -1681,10 +1679,9 @@ def _approval_payload(
     }
     raw_bytes = len(flow.request.raw_content or b"")
     # The size check runs on the event loop: a body far over the budget is
-    # not decoded or encoded. Its JSON is at least about half as long as the
-    # raw body.
+    # not encoded. Its JSON is at least about half as long as the raw body.
     body = (
-        decode_payload(matched_actions.actions[0].action_type, matched_actions.payload)
+        matched_actions.payload
         if matched_actions.payload and raw_bytes <= 2 * _CARD_BODY_MAX_BYTES
         else None
     )
@@ -1732,8 +1729,7 @@ def _chat_tool_hint(matched_actions: AllMatchedActions) -> str:
     """Which chat tools send the refused proxied request with an approval
     card."""
     target = matched_actions.target
-    shape = target.api_shape
-    if shape is None:
+    if target.kind is IntegrationKind.MCP:
         return f"Use the tool of {target.app_name} for this action."
     asked = [
         action.action_type
@@ -1742,22 +1738,12 @@ def _chat_tool_hint(matched_actions: AllMatchedActions) -> str:
     ]
     # The names that ApiKindHandler.build_chat_tools gives. A best effort: a
     # turn where two tools share a name gives each a hash (model_tool_names).
-    # A URL-pattern app has no chat tools, and a REST or GraphQL app has none
-    # for the other-request action.
-    tools = (
-        []
-        if not shape.has_chat_tools
-        else [
-            model_tool_name(*preset_tool_name_parts(target.app_name, key))
-            for key in asked
-        ]
-        if shape is ApiShape.PRESET
-        else [
-            model_tool_name(target.app_name, key)
-            for key in asked
-            if key != OTHER_REQUEST_ACTION_KEY
-        ]
-    )
+    # An API app has no chat tool for the other-request action.
+    tools = [
+        model_tool_name(target.app_name, key)
+        for key in asked
+        if key != OTHER_REQUEST_ACTION_KEY
+    ]
     if not tools:
         return f"{target.app_name} has no tool for this request."
     # Chat offers only the connect tool while the user has no sign-in.
