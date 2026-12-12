@@ -20,7 +20,11 @@ from onyx.db.skill import SkillSharingChange
 from onyx.db.utils import UNSET
 from onyx.integrations.models import NeedCounts, PluginNeedView
 from onyx.server.models import MinimalUserSnapshot
-from onyx.skills.built_in import BuiltInSkillDefinition
+from onyx.skills.built_in import (
+    ONYX_MARKETPLACE_ID,
+    ONYX_MARKETPLACE_NAME,
+    BuiltInSkillDefinition,
+)
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     PluginHook,
@@ -177,6 +181,13 @@ class SkillResponse(BaseModel):
             can_toggle=can_toggle,
             installation_policy=PluginInstallationPolicy.AVAILABLE,
             user_permission=SkillAccessLevel.VIEWER,
+            marketplace=SkillMarketplace(
+                id=ONYX_MARKETPLACE_ID,
+                name=ONYX_MARKETPLACE_NAME,
+                kind=MarketplaceKind.ONYX,
+                repository=None,
+                personal=False,
+            ),
         )
 
     @classmethod

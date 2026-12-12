@@ -1097,6 +1097,9 @@ class MarketplaceKind(str, PyEnum):
     USER_UPLOADS = "user_uploads"
     ORGANIZATION_LIBRARY = "organization_library"
     GITHUB = "github"
+    # The marketplace of the built-ins. It is code and has no row
+    # (`onyx.skills.built_in.ONYX_MARKETPLACE_ID`).
+    ONYX = "onyx"
 
 
 class PluginPublishingPolicy(str, PyEnum):

@@ -262,14 +262,17 @@
   `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
-  page, with the selected count, the search, the source filter, the group filter and the
+  page, with the selected count, the search, the marketplace filter, the group filter and the
   bulk "…" (Edit sharing, Uninstall) in the bar above the rows; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
-  actions for Admin Skills and Admin Plugins alike. The source filter keys on
-  `skillOrigin` and the marketplace id: the library, the uploads, then each
-  marketplace by its shown title. The group filter offers the
-  groups of the chosen source; Name through `AdminNameCell`,
+  actions for Admin Skills and Admin Plugins alike. Admin Skills also lists
+  the built-in skills, as rows that only open. The marketplace filter keys on
+  `skillOrigin` and the marketplace id, in two titled groups: the
+  organization's library, uploads and GitHub marketplaces by shown title,
+  then Onyx's built-ins. With both groups, a group of several marketplaces
+  starts with a row that keeps all of them. The group filter offers the
+  groups of the chosen marketplace; Name through `AdminNameCell`,
   Version hidden by default, Audience with the group names, row menu with Share and
   Uninstall, which deletes) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for

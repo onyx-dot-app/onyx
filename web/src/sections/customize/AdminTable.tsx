@@ -7,6 +7,7 @@ import {
   Text,
   type BadgeProps,
   type SearchableTableProps,
+  type SelectOptions,
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
@@ -74,14 +75,14 @@ export function AdminNameCell({
 }
 
 interface AdminSourceFilterProps {
-  /** The filter's accessible name, such as "Filter by source". */
+  /** The filter's accessible name, such as "Filter by marketplace". */
   label: string;
-  /** The option that shows every row, such as "All sources". */
+  /** The option that shows every row, such as "All marketplaces". */
   allLabel: string;
   /** The chosen value, or null for all. */
   value: string | null;
-  /** The values the rows can have, in order. */
-  options: { value: string; title: string }[];
+  /** The values the rows can have, in order, loose or under titled groups. */
+  options: SelectOptions;
   onChange: (value: string | null) => void;
   disabled?: boolean;
 }
@@ -99,6 +100,8 @@ export function AdminSourceFilter({
     <InputSingleSelect
       aria-label={label}
       placeholder={allLabel}
+      // Tall enough for two titled groups without a cut-off last row.
+      dropdownMaxHeight="24rem"
       value={value ?? ALL}
       defaultOption={ALL}
       disabled={disabled}

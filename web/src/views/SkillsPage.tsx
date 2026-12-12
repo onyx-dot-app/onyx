@@ -24,7 +24,8 @@ import SkillCreatePages from "@/sections/customize/SkillCreatePages";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import SkillLimitUsersBanner from "@/sections/skills/SkillLimitUsersBanner";
 import SkillPublishingCard from "@/sections/skills/SkillPublishingCard";
-import type { CustomSkill } from "@/lib/skills/types";
+import { useSkillName } from "@/lib/customize/hooks";
+import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
 import {
@@ -58,15 +59,14 @@ export default function AdminSkillsPage() {
     searchInputRef.current?.focus();
   });
 
+  const skillName = useSkillName();
   const [items, pluginRows] = useMemo(() => {
-    const rows = new Map<string, { plugin: CustomSkill; path: string }>();
-    const list: CustomSkill[] = [];
-    const customs = (data?.customs ?? []).filter(
-      (skill): skill is CustomSkill => skill.source === "custom"
-    );
-    for (const skill of customs) {
+    const rows = new Map<string, { plugin: Skill; path: string }>();
+    const list: Skill[] = [];
+    // The built-ins are in Onyx's marketplace. Their rows only open.
+    for (const skill of [...(data?.customs ?? []), ...(data?.builtins ?? [])]) {
       if (skill.kind !== "plugin") {
-        list.push(skill);
+        list.push({ ...skill, name: skillName(skill) });
         continue;
       }
       for (const entry of skill.plugin?.skills ?? []) {
@@ -86,7 +86,7 @@ export default function AdminSkillsPage() {
       a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
     );
     return [list, rows] as const;
-  }, [data]);
+  }, [data, skillName]);
   const hasAny = items.length > 0;
   const enablement = usePluginEnablement(refresh);
 

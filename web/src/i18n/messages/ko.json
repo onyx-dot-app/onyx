@@ -16737,7 +16737,7 @@
       }
     },
     "adminTable": {
-      "label": "사용자 지정 스킬",
+      "label": "스킬",
       "columns": {
         "name": "이름",
         "source": "출처",
@@ -16753,6 +16753,7 @@
       "delete": "삭제",
       "select": "{name} 선택",
       "selectReason": {
+        "builtIn": "Onyx에서 제공하므로 변경할 수 없습니다.",
         "pluginSkill": "{plugin} 플러그인의 일부입니다. 플러그인 페이지에서 플러그인을 선택하세요.",
         "noEditAccess": "{kind, select, plugin {소유하거나 편집할 수 있는 플러그인만 변경할 수 있습니다.} other {소유하거나 편집할 수 있는 스킬만 변경할 수 있습니다.}}"
       },
@@ -17543,10 +17544,12 @@
       "marketplaceHint": "마켓플레이스"
     },
     "adminSource": {
-      "all": "모든 출처",
+      "all": "모든 마켓플레이스",
       "library": "조직 라이브러리",
       "upload": "사용자 업로드",
-      "label": "출처로 필터링"
+      "label": "마켓플레이스로 필터링",
+      "organizationAll": "조직에서 제공하는 모든 항목",
+      "builtin": "기본 제공"
     },
     "builtinNames": {
       "pptx": "프레젠테이션"

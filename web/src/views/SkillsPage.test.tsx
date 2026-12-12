@@ -339,15 +339,17 @@ describe("admin SkillsPage", () => {
     render(<SkillsPage />);
     const user = setupUser();
 
-    const source = screen.getByRole("combobox", { name: "Filter by source" });
-    expect(source).toHaveValue("All sources");
+    const source = screen.getByRole("combobox", {
+      name: "Filter by marketplace",
+    });
+    expect(source).toHaveValue("All marketplaces");
     await user.click(source);
     await user.click(
       screen.getByRole("option", { name: "Organization library" })
     );
     // The filter keeps its name after a pick.
     expect(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     ).toHaveValue("Organization library");
     expect(
       screen.getByRole("row", { name: "Open library-skill" })
@@ -383,7 +385,7 @@ describe("admin SkillsPage", () => {
     const { rerender } = render(<SkillsPage />);
     const user = setupUser();
     await user.click(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     );
     await user.click(
       screen.getByRole("option", { name: "Organization library" })
@@ -398,7 +400,7 @@ describe("admin SkillsPage", () => {
     rerender(<SkillsPage />);
 
     expect(
-      screen.getByRole("combobox", { name: "Filter by source" })
+      screen.getByRole("combobox", { name: "Filter by marketplace" })
     ).toHaveValue("Organization library");
     expect(
       screen.getByRole("combobox", { name: "Filter by group" })
@@ -437,16 +439,28 @@ describe("admin SkillsPage", () => {
     expect(screen.queryByText("Publish requests list")).not.toBeInTheDocument();
   });
 
-  it("does not include built-in skills on the admin page", () => {
+  it("lists the built-in skills on the admin page, also with no custom skill", () => {
     skillsData.builtins = [builtinSkill()];
+    skillsData.customs = [];
     render(<SkillsPage />);
-    expect(
-      screen.queryByRole("row", { name: "Open Browser" })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Open Browser" })).toBeVisible();
+    expect(screen.queryByText("No custom skills yet")).not.toBeInTheDocument();
   });
 
-  it("shows the empty state with no custom skills", () => {
-    skillsData.builtins = [builtinSkill()];
+  it("shows a built-in by its shown name, and finds it by that name", async () => {
+    skillsData.builtins = [{ ...builtinSkill(), name: "pptx" }];
+    render(<SkillsPage />);
+    expect(
+      screen.getByRole("row", { name: "Open Presentations" })
+    ).toBeVisible();
+    await setupUser().type(screen.getByRole("searchbox"), "Presentations");
+    expect(
+      screen.getByRole("row", { name: "Open Presentations" })
+    ).toBeVisible();
+  });
+
+  it("shows the empty state with no skill at all", () => {
+    skillsData.builtins = [];
     skillsData.customs = [];
     render(<SkillsPage />);
     expect(screen.getByText("No custom skills yet")).toBeInTheDocument();
