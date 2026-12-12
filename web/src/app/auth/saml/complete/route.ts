@@ -1,7 +1,8 @@
 import { authErrorRedirect } from "@/app/auth/libSS";
+import { redirectToOutcome } from "@/app/auth/ssoCallbackSS";
 import { getDomain } from "@/lib/redirectSS";
 import { buildUrl } from "@/lib/utilsSS";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 export const GET = async (request: NextRequest) => {
   const url = new URL(buildUrl("/auth/saml/complete"));
@@ -18,14 +19,9 @@ export const GET = async (request: NextRequest) => {
     return authErrorRedirect(request, response);
   }
 
-  const redirectResponse = NextResponse.redirect(
-    new URL(location, getDomain(request)),
-    302
-  );
-  // Re-emit each Set-Cookie separately. Comma-joining would let one cookie's
-  // attributes bleed into another's.
-  for (const cookie of response.headers.getSetCookie()) {
-    redirectResponse.headers.append("set-cookie", cookie);
-  }
-  return redirectResponse;
+  return redirectToOutcome({
+    location: new URL(location, getDomain(request)).toString(),
+    cookies: response.headers.getSetCookie(),
+    status: 302,
+  });
 };

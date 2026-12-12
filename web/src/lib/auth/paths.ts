@@ -9,6 +9,12 @@ export const SIGNUP_PATH = "/auth/signup";
 
 export const AUTH_ERROR_PATH = "/auth/error";
 
+/** Where Google returns after sign-in. Registered at the identity provider. */
+export const OAUTH_CALLBACK_PATH = "/auth/oauth/callback";
+
+/** Playground: runs the Google callback from the browser and shows progress. */
+export const OAUTH_FINISHING_PATH = "/auth/oauth/finishing";
+
 /** Playground: the person chose to start a new team on /auth/error. */
 export const START_NEW_TEAM_PARAM = "start_new_team";
 

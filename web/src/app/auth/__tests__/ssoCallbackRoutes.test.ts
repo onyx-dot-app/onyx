@@ -2,11 +2,13 @@
  * Guards the OAuth and OIDC callback wrappers: a 302 from the FastAPI callback
  * is a completed login and must reach the post-login destination with its
  * cookies intact and un-merged, while 4xx/5xx and cookieless 302s go to
- * /auth/error.
+ * /auth/error. On the playground the OAuth wrapper first sends a browser
+ * sign-in to a progress page, which calls it again for JSON.
  */
 import { NextRequest } from "next/server";
 import { GET as oauthCallback } from "@/app/auth/oauth/callback/route";
 import { GET as oidcCallback } from "@/app/auth/oidc/callback/route";
+import { GET as samlComplete } from "@/app/auth/saml/complete/route";
 
 const APP_DOMAIN = "https://onyx.example.com";
 
@@ -174,5 +176,125 @@ describe.each([
     expect(new URL(result.headers.get("location") ?? "").pathname).toBe(
       "/auth/error"
     );
+  });
+});
+
+function signedState(payload: object): string {
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `header.${body}.signature`;
+}
+
+function jsonRequest(query: string): NextRequest {
+  return new NextRequest(`${APP_DOMAIN}/auth/oauth/callback?${query}`, {
+    headers: { accept: "application/json" },
+  });
+}
+
+describe("oauth callback for a playground sign-in", () => {
+  it("sends the browser to the progress page with the same query", async () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+    const query = `state=${signedState({ progress_page: "true" })}&code=auth-code`;
+
+    const result = await oauthCallback(
+      new NextRequest(`${APP_DOMAIN}/auth/oauth/callback?${query}`)
+    );
+
+    expect(result.headers.get("location")).toBe(
+      `${APP_DOMAIN}/auth/oauth/finishing?${query}`
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("finishes at once without the mark", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(loginSucceeded());
+    const request = new NextRequest(
+      `${APP_DOMAIN}/auth/oauth/callback?state=${signedState({})}&code=auth-code`
+    );
+
+    const result = await oauthCallback(request);
+
+    expect(result.headers.get("location")).toBe(
+      `${APP_DOMAIN}/app?new_team=true`
+    );
+  });
+});
+
+describe("oauth callback asked for JSON", () => {
+  it("answers with where to go and sets the session cookie", async () => {
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(loginSucceeded());
+
+    const result = await oauthCallback(
+      jsonRequest("state=state-value&code=auth-code")
+    );
+
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({
+      location: `${APP_DOMAIN}/app?new_team=true`,
+    });
+    expect(result.headers.getSetCookie()).toEqual([
+      SESSION_COOKIE,
+      PKCE_CLEANUP_COOKIE,
+    ]);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      "http://api-server:8080/auth/oauth/callback?state=state-value&code=auth-code"
+    );
+  });
+
+  it("answers a refusal with its error page", async () => {
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(loginRejected("PLAYGROUND_SIGNUP_FULL"));
+
+    const result = await oauthCallback(
+      jsonRequest("state=state-value&code=auth-code")
+    );
+
+    const { location } = await result.json();
+    expect(location).toBe(
+      `${APP_DOMAIN}/auth/error?error=PLAYGROUND_SIGNUP_FULL`
+    );
+    expect(result.headers.getSetCookie()).toEqual([PKCE_CLEANUP_COOKIE]);
+  });
+
+  it("answers 504 when the backend does not answer", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("timeout"));
+
+    const result = await oauthCallback(
+      jsonRequest("state=state-value&code=auth-code")
+    );
+
+    expect(result.status).toBe(504);
+  });
+});
+
+describe("saml complete wrapper", () => {
+  it("sends a completed login on with its cookies", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(loginSucceeded());
+
+    const result = await samlComplete(callbackRequest("/auth/saml/complete"));
+
+    expect(result.status).toBe(302);
+    expect(result.headers.get("location")).toBe(
+      `${APP_DOMAIN}/app?new_team=true`
+    );
+    expect(result.headers.getSetCookie()).toEqual([
+      SESSION_COOKIE,
+      PKCE_CLEANUP_COOKIE,
+    ]);
+  });
+
+  it("sends a failed login to the error page with the backend detail", async () => {
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(loginRejected("SAML response invalid"));
+
+    const result = await samlComplete(callbackRequest("/auth/saml/complete"));
+
+    const location = new URL(result.headers.get("location") ?? "");
+    expect(location.pathname).toBe("/auth/error");
+    expect(location.searchParams.get("error")).toBe("SAML response invalid");
   });
 });

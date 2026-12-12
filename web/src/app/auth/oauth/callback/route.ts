@@ -1,88 +1,68 @@
-import { authErrorRedirect } from "@/app/auth/libSS";
+import {
+  finishSsoCallback,
+  jsonOutcome,
+  redirectToOutcome,
+} from "@/app/auth/ssoCallbackSS";
+import { OAUTH_FINISHING_PATH } from "@/lib/auth/paths";
 import { getDomain } from "@/lib/redirectSS";
-import { buildUrl } from "@/lib/utilsSS";
 import { NextRequest, NextResponse } from "next/server";
-import { appSignInRedirect, isAppSignInHandoff } from "@/lib/auth/appHandoff";
 
-// A provider-row Google flow round-trips its row name inside the signed
-// state, while the env-credential flow does not. Routing only, the backend
-// still verifies the signature.
-function isProviderRowState(state: string | null): boolean {
-  if (!state) return false;
+interface StatePayload {
+  // A provider-row Google flow round-trips its row name; the env-credential
+  // flow does not.
+  provider_name?: unknown;
+  // Set by the backend's authorize step for a playground browser sign-in
+  // (onyx/auth/users.py:PROGRESS_PAGE_STATE_KEY).
+  progress_page?: unknown;
+}
+
+// Read for routing only; the backend still verifies the signature.
+function readStatePayload(state: string | null): StatePayload | null {
+  if (!state) return null;
   try {
-    const payload = JSON.parse(
+    return JSON.parse(
       Buffer.from(state.split(".")[1] ?? "", "base64url").toString("utf8")
     );
-    return typeof payload.provider_name === "string";
   } catch {
-    return false;
+    return null;
   }
 }
 
+/**
+ * Wrapper around the FastAPI callback, which adds back a redirect to the main
+ * app. Migrated provider rows allowlist this URL at the IdP, so their flows
+ * land here too and are dispatched to the row callback.
+ */
 export const GET = async (request: NextRequest) => {
-  // Wrapper around the FastAPI callback, which adds back a redirect to the
-  // main app. Migrated provider rows allowlist this URL at the IdP, so their
-  // flows land here too and are dispatched to the row callback.
-  const rowFlow = isProviderRowState(request.nextUrl.searchParams.get("state"));
-  const url = new URL(
-    buildUrl(rowFlow ? "/auth/oidc/callback" : "/auth/oauth/callback")
-  );
-  url.search = request.nextUrl.search;
-  const cookieHeader = request.headers.get("cookie") || "";
+  const state = readStatePayload(request.nextUrl.searchParams.get("state"));
+  const backendPath =
+    typeof state?.provider_name === "string"
+      ? "/auth/oidc/callback"
+      : "/auth/oauth/callback";
 
-  // Set 'redirect' to 'manual' to prevent automatic redirection
-  const response = await fetch(url.toString(), {
-    redirect: "manual",
-    headers: cookieHeader ? { cookie: cookieHeader } : undefined,
-  });
-  if (response.status === 401) {
+  // The progress page calls back for JSON.
+  if (request.headers.get("accept")?.includes("application/json")) {
+    try {
+      return jsonOutcome(await finishSsoCallback(request, backendPath));
+    } catch (error) {
+      console.error("OAuth callback failed:", error);
+      return NextResponse.json(
+        { detail: "The sign-in did not finish in time." },
+        { status: 504 }
+      );
+    }
+  }
+
+  // On the playground the callback may build a new workspace, so the browser
+  // waits on a page that shows progress.
+  if (state?.progress_page === "true") {
     return NextResponse.redirect(
-      new URL("/auth/create-account", getDomain(request))
-    );
-  }
-
-  // A completed login arrives as a 302, so 4xx/5xx is the failure signal here.
-  // Error responses carry the PKCE cleanup cookie, so forward it too.
-  if (response.status >= 400) {
-    const errorRedirect = await authErrorRedirect(request, response);
-    for (const cookie of response.headers.getSetCookie()) {
-      errorRedirect.headers.append("set-cookie", cookie);
-    }
-    return errorRedirect;
-  }
-
-  const location = response.headers.get("location");
-  if (isAppSignInHandoff(location)) {
-    // Keep the backend's cookie cleanup (e.g. the PKCE verifier deletion).
-    const handoff = NextResponse.redirect(
-      appSignInRedirect(
-        location,
-        request.headers.get("user-agent"),
+      new URL(
+        `${OAUTH_FINISHING_PATH}${request.nextUrl.search}`,
         getDomain(request)
-      ),
-      302
+      )
     );
-    for (const cookie of response.headers.getSetCookie()) {
-      handoff.headers.append("set-cookie", cookie);
-    }
-    return handoff;
   }
 
-  const setCookieHeaders = response.headers.getSetCookie();
-  if (setCookieHeaders.length === 0) {
-    return authErrorRedirect(request, response);
-  }
-
-  const redirectUrl = response.headers.get("location") || "/";
-
-  const redirectResponse = NextResponse.redirect(
-    new URL(redirectUrl, getDomain(request))
-  );
-
-  // Re-emit each Set-Cookie separately. Comma-joining would let one cookie's
-  // attributes (e.g. the PKCE deletion's Max-Age=0) bleed into the session's.
-  for (const cookie of setCookieHeaders) {
-    redirectResponse.headers.append("set-cookie", cookie);
-  }
-  return redirectResponse;
+  return redirectToOutcome(await finishSsoCallback(request, backendPath));
 };
