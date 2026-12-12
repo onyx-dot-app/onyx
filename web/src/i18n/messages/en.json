@@ -14556,6 +14556,10 @@
           "description": "See how Onyx would work for your whole company: your sources, your models, no limits."
         },
         "choose": {
+          "call": {
+            "title": "Book a 30-minute call",
+            "description": "Pick a time that suits you."
+          },
           "email": {
             "title": "Ask by email",
             "description": "We reply within one working day."
@@ -14571,14 +14575,22 @@
         },
         "sent": {
           "title": "Thanks. We will reply by email.",
-          "description": "Expect an answer at {email} within one working day. You can keep using the playground in the meantime.",
-          "done": "Back to Onyx"
+          "description": "Expect an answer at {email} within one working day. You can keep using the playground in the meantime."
         },
         "back": "Back",
+        "call": {
+          "loadFailed": "The booking page did not load.",
+          "openPage": "Open the booking page"
+        },
         "handoff": {
           "talkToSales": "Talk to sales.",
           "askAdmin": "Contact your admin."
-        }
+        },
+        "booked": {
+          "title": "Your call is booked",
+          "description": "A calendar invite is on its way to {email}."
+        },
+        "done": "Back to Onyx"
       }
     },
     "placeholders": {

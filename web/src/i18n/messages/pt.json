@@ -14556,6 +14556,10 @@
           "description": "Veja como o Onyx funcionaria para toda a sua empresa: suas fontes, seus modelos, sem limites."
         },
         "choose": {
+          "call": {
+            "title": "Agendar uma chamada de 30 minutos",
+            "description": "Escolha o horário que preferir."
+          },
           "email": {
             "title": "Perguntar por e-mail",
             "description": "Respondemos em um dia útil."
@@ -14571,14 +14575,22 @@
         },
         "sent": {
           "title": "Obrigado. Responderemos por e-mail.",
-          "description": "Espere uma resposta em {email} em um dia útil. Enquanto isso, você pode continuar usando o playground.",
-          "done": "Voltar ao Onyx"
+          "description": "Espere uma resposta em {email} em um dia útil. Enquanto isso, você pode continuar usando o playground."
         },
         "back": "Voltar",
+        "call": {
+          "loadFailed": "A página de reservas não carregou.",
+          "openPage": "Abrir a página de reservas"
+        },
         "handoff": {
           "talkToSales": "Fale com vendas.",
           "askAdmin": "Fale com seu administrador."
-        }
+        },
+        "booked": {
+          "title": "Sua chamada está agendada",
+          "description": "Um convite de calendário está a caminho de {email}."
+        },
+        "done": "Voltar ao Onyx"
       }
     },
     "placeholders": {

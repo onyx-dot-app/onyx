@@ -14556,6 +14556,10 @@
           "description": "Découvrez comment Onyx fonctionnerait pour toute votre entreprise : vos sources, vos modèles, sans limites."
         },
         "choose": {
+          "call": {
+            "title": "Réserver un appel de 30 minutes",
+            "description": "Choisissez l'horaire qui vous convient."
+          },
           "email": {
             "title": "Demander par e-mail",
             "description": "Nous répondons sous un jour ouvré."
@@ -14571,14 +14575,22 @@
         },
         "sent": {
           "title": "Merci. Nous vous répondrons par e-mail.",
-          "description": "Vous recevrez une réponse à {email} sous un jour ouvré. Vous pouvez continuer à utiliser le playground en attendant.",
-          "done": "Retour à Onyx"
+          "description": "Vous recevrez une réponse à {email} sous un jour ouvré. Vous pouvez continuer à utiliser le playground en attendant."
         },
         "back": "Retour",
+        "call": {
+          "loadFailed": "La page de réservation ne s'est pas chargée.",
+          "openPage": "Ouvrir la page de réservation"
+        },
         "handoff": {
           "talkToSales": "Contactez les ventes.",
           "askAdmin": "Contactez votre administrateur."
-        }
+        },
+        "booked": {
+          "title": "Votre appel est réservé",
+          "description": "Une invitation d'agenda est en route vers {email}."
+        },
+        "done": "Retour à Onyx"
       }
     },
     "placeholders": {

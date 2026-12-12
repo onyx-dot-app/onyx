@@ -14556,6 +14556,10 @@
           "description": "Onyx が会社全体でどう役立つかをご確認ください。御社のソース、御社のモデル、制限なし。"
         },
         "choose": {
+          "call": {
+            "title": "30 分の通話を予約",
+            "description": "ご都合のよい時間を選んでください。"
+          },
           "email": {
             "title": "メールで質問",
             "description": "1 営業日以内に返信します。"
@@ -14571,14 +14575,22 @@
         },
         "sent": {
           "title": "ありがとうございます。メールで返信します。",
-          "description": "1 営業日以内に {email} へ返信します。その間もプレイグラウンドを引き続きご利用いただけます。",
-          "done": "Onyx に戻る"
+          "description": "1 営業日以内に {email} へ返信します。その間もプレイグラウンドを引き続きご利用いただけます。"
         },
         "back": "戻る",
+        "call": {
+          "loadFailed": "予約ページを読み込めませんでした。",
+          "openPage": "予約ページを開く"
+        },
         "handoff": {
           "talkToSales": "営業にご相談ください。",
           "askAdmin": "管理者にお問い合わせください。"
-        }
+        },
+        "booked": {
+          "title": "通話が予約されました",
+          "description": "カレンダーの招待を {email} に送信しています。"
+        },
+        "done": "Onyx に戻る"
       }
     },
     "placeholders": {
