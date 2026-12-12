@@ -252,6 +252,13 @@ const nextConfig = {
         destination: "/app/customize/integrations",
         permanent: false,
       },
+      // Vendor consoles still hold the Craft app callback. Next.js keeps the
+      // query, so the code and state reach the integration callback.
+      {
+        source: "/craft/v1/apps/oauth/callback",
+        destination: "/mcp/oauth/callback",
+        permanent: false,
+      },
       {
         source: "/craft/v1/apps/:page(admin|manage)",
         destination: "/admin/integrations",

@@ -104,6 +104,10 @@ export function useIntegrationStateCopy() {
           ? ("status-error-05" as const)
           : ("text-03" as const),
       adminLabel: (state: AdminState) => t("admin", { state }),
+      /** The access for everyone. Off reads as private: only the owner and
+       * the groups and users that it is shared with use it. */
+      everyoneLabel: (state: IntegrationAvailability) =>
+        t("everyone", { state }),
       adminBadge: (state: AdminState): BadgeProps => ({
         title: t("admin", { state }),
         color: ADMIN_STATE_COLORS[state],

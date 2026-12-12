@@ -44,7 +44,7 @@ function firstRedirect(redirects: Route[], pathname: string): Route | null {
 test.each([
   ["/craft", "/app"],
   ["/craft/v1", "/app"],
-  ["/craft/v1/apps/oauth/callback", "/app"],
+  ["/craft/v1/apps/oauth/callback", "/mcp/oauth/callback"],
   ["/craft/v1/apps", "/app/customize/integrations"],
   ["/craft/v1/apps/admin", "/admin/integrations"],
   ["/craft/v1/apps/manage", "/admin/integrations"],

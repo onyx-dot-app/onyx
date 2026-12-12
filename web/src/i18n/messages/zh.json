@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "集成",
-      "description": "设置 MCP 服务器和应用。",
+      "description": "连接 MCP 服务器和 API，让聊天和智能体可以使用它们的操作。",
       "search": "搜索集成",
       "open": "打开 {name}",
       "loadFailed": "无法加载集成。",
@@ -10125,7 +10125,8 @@
         "mcp": "MCP 服务器",
         "api": "应用",
         "label": "按类型筛选",
-        "all": "所有类型"
+        "all": "所有类型",
+        "onyx": "Onyx 提供"
       },
       "columns": {
         "name": "名称",
@@ -10380,7 +10381,6 @@
           "title": "使用你自己的 OAuth 应用",
           "description": "使用组织的 OAuth 应用登录。需要更多访问权限的产品随即可用。"
         },
-        "cancel": "取消",
         "submit": "设置",
         "submitting": "正在设置...",
         "created": "{name} 已设置。",
@@ -10394,7 +10394,7 @@
     },
     "plugins": {
       "title": "插件",
-      "description": "上传 Claude Code 和 Codex 插件，并从 GitHub 同步市场。插件是一组技能，并列出这些技能需要的集成。"
+      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。"
     },
     "serviceStatus": {
       "page": {
@@ -16562,7 +16562,8 @@
         "refreshFailed": "{name} 已更新，但技能列表无法刷新。",
         "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。",
         "pluginInstalled": "已安装 {name} 插件"
-      }
+      },
+      "description": "创建并上传教助手完成任务的技能，并选择谁可以使用它们。"
     },
     "sections": {
       "bundlePicker": {
@@ -16615,7 +16616,6 @@
       "private": "{count, plural, =1 {只有你可以访问此技能。} other {只有你可以访问这些技能。}}"
     },
     "bulk": {
-      "adminDescription": "管理整个组织的技能和访问权限。",
       "selected": "{count, plural, one {已选择 # 项} other {已选择 # 项}}",
       "share": "分享",
       "delete": "卸载",
@@ -17217,7 +17217,8 @@
       "member": "{state, select, not_available {不可用} not_connected {未连接} connected {已连接} other {未知}}",
       "admin": "{state, select, needs_setup {需要设置} off {关闭} available {可用} required {必需} other {未知}}",
       "memberReason": "{reason, select, not_set_up {请让管理员进行设置。} no_access {请向管理员申请访问权限。} organization_not_connected {请让管理员修复。} sign_in_expired {你的登录已过期。} sign_in_revoked {你的登录已被撤销。} sign_in_settings_changed {登录设置已更改。} needs_more_access {请重新连接以授予更多访问权限。} onyx_login_unavailable {此集成使用你的单点登录。请退出 Onyx，然后使用 SSO 重新登录以使用它。} not_supported {Onyx 无法使用此服务器。} product_off {此插件使用的一个产品已关闭。} other {}}",
-      "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} removed_from_catalog {Onyx 不再提供此产品。} other {}}"
+      "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} removed_from_catalog {Onyx 不再提供此产品。} other {}}",
+      "everyone": "{state, select, off {私有} available {可用} required {必需} other {未知}}"
     }
   },
   "customize": {

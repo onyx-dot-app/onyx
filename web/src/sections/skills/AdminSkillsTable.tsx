@@ -46,10 +46,11 @@ interface AdminSkillsTableProps {
   /** Every row. The table's source filter, group filter and search narrow
    * them. */
   skills: readonly CustomSkill[];
-  /** The search text, kept by the page. A change clears the selection. */
+  /** The search text, kept by the page. A change keeps the selected rows
+   * that stay visible. */
   search: Omit<SearchableTableSearch, "readOnly">;
   /** The filter selections, kept by the page so that they stay while an
-   * item's page shows. A change clears the selection. */
+   * item's page shows. A change keeps the selected rows that stay visible. */
   filters: AdminSkillsFilters;
   onFiltersChange: (filters: AdminSkillsFilters) => void;
   enablement: Pick<PluginEnablement, "isPending" | "enabledOf">;
@@ -309,10 +310,7 @@ export default function AdminSkillsTable({
         emptyState={emptyState(source !== null || group !== null)}
         search={{
           value: query,
-          onChange: (next) => {
-            onChange(next);
-            bulk.reset();
-          },
+          onChange,
           placeholder,
           ref: searchRef,
           readOnly: bulk.busy,
@@ -326,20 +324,14 @@ export default function AdminSkillsTable({
                 value={source}
                 options={sourceOptions}
                 disabled={bulk.busy}
-                onChange={(next) => {
-                  onFiltersChange({ source: next, group });
-                  bulk.reset();
-                }}
+                onChange={(next) => onFiltersChange({ source: next, group })}
               />
             )}
             {groupFilter.groups.length > 0 && (
               <GroupFilter
                 filter={groupFilter}
                 disabled={bulk.busy}
-                onChange={(next) => {
-                  onFiltersChange({ source, group: next });
-                  bulk.reset();
-                }}
+                onChange={(next) => onFiltersChange({ source, group: next })}
               />
             )}
           </>

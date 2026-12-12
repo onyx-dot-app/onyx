@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "Intégrations",
-      "description": "Configurez des serveurs MCP et des apps.",
+      "description": "Connectez des serveurs MCP et des API pour que le chat et les agents puissent utiliser leurs actions.",
       "search": "Rechercher des intégrations",
       "open": "Ouvrir {name}",
       "loadFailed": "Impossible de charger les intégrations.",
@@ -10125,7 +10125,8 @@
         "mcp": "Serveurs MCP",
         "api": "Applications",
         "label": "Filtrer par type",
-        "all": "Tous les types"
+        "all": "Tous les types",
+        "onyx": "Fournies par Onyx"
       },
       "columns": {
         "name": "Nom",
@@ -10380,7 +10381,6 @@
           "title": "Utiliser votre propre app OAuth",
           "description": "Connectez-vous avec une app OAuth de votre organisation. Les produits qui demandent plus d'accès deviennent alors disponibles."
         },
-        "cancel": "Annuler",
         "submit": "Configurer",
         "submitting": "Configuration...",
         "created": "{name} est configuré.",
@@ -10394,7 +10394,7 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Importez des plugins Claude Code et Codex, et synchronisez des marketplaces depuis GitHub. Un plugin est un ensemble de skills qui indique les intégrations dont ces skills ont besoin."
+      "description": "Importez des plugins ou synchronisez-les depuis des marketplaces GitHub. Un plugin ajoute des compétences et peut nécessiter des intégrations."
     },
     "serviceStatus": {
       "page": {
@@ -16562,7 +16562,8 @@
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
         "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification.",
         "pluginInstalled": "Plugin {name} installé"
-      }
+      },
+      "description": "Créez et importez des compétences qui apprennent une tâche à l’assistant, et choisissez qui peut les utiliser."
     },
     "sections": {
       "bundlePicker": {
@@ -16615,7 +16616,6 @@
       "private": "{count, plural, one {Vous seul pouvez accéder à cette compétence.} other {Vous seul pouvez accéder à ces compétences.}}"
     },
     "bulk": {
-      "adminDescription": "Gérez les compétences et les accès dans votre organisation.",
       "selected": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
       "share": "Partager",
       "delete": "Désinstaller",
@@ -17217,7 +17217,8 @@
       "member": "{state, select, not_available {Non disponible} not_connected {Non connecté} connected {Connecté} other {Inconnu}}",
       "admin": "{state, select, needs_setup {Configuration requise} off {Désactivé} available {Disponible} required {Obligatoire} other {Inconnu}}",
       "memberReason": "{reason, select, not_set_up {Demandez à votre admin de le configurer.} no_access {Demandez l'accès à votre admin.} organization_not_connected {Demandez à votre admin de le réparer.} sign_in_expired {Votre connexion a expiré.} sign_in_revoked {Votre connexion a été révoquée.} sign_in_settings_changed {Les paramètres de connexion ont changé.} needs_more_access {Connectez-vous à nouveau pour donner plus d'accès.} onyx_login_unavailable {Cette intégration utilise votre authentification unique. Déconnectez-vous d'Onyx, puis reconnectez-vous avec le SSO pour l'utiliser.} not_supported {Onyx ne peut pas utiliser ce serveur.} product_off {Un produit utilisé par ce plugin est désactivé.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Terminez la configuration.} missing_client {Ajoutez l'ID et le secret du client OAuth.} missing_header_template {Ajoutez le modèle d'en-tête.} organization_not_connected {Connectez le compte de l'organisation.} needs_own_client {Nécessite votre propre app OAuth.} tools_not_loaded {Les outils se chargent après la première connexion.} removed_from_catalog {Onyx ne propose plus ce produit.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Terminez la configuration.} missing_client {Ajoutez l'ID et le secret du client OAuth.} missing_header_template {Ajoutez le modèle d'en-tête.} organization_not_connected {Connectez le compte de l'organisation.} needs_own_client {Nécessite votre propre app OAuth.} tools_not_loaded {Les outils se chargent après la première connexion.} removed_from_catalog {Onyx ne propose plus ce produit.} other {}}",
+      "everyone": "{state, select, off {Privée} available {Disponible} required {Obligatoire} other {Inconnu}}"
     }
   },
   "customize": {

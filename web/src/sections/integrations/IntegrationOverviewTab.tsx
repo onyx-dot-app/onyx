@@ -48,7 +48,7 @@ export default function IntegrationOverviewTab({
             : [
                 {
                   label: access("title"),
-                  value: stateCopy.adminLabel(integration.state),
+                  value: stateCopy.everyoneLabel(integration.state),
                 },
               ]),
           ...(!integration.can_manage && integration.group_settings.length > 0

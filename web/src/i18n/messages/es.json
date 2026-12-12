@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "Integraciones",
-      "description": "Configura servidores MCP y apps.",
+      "description": "Conecta servidores MCP y API para que el chat y los agentes puedan usar sus acciones.",
       "search": "Buscar integraciones",
       "open": "Abrir {name}",
       "loadFailed": "No se pudieron cargar las integraciones.",
@@ -10125,7 +10125,8 @@
         "mcp": "Servidores MCP",
         "api": "Apps",
         "label": "Filtrar por tipo",
-        "all": "Todos los tipos"
+        "all": "Todos los tipos",
+        "onyx": "Proporcionadas por Onyx"
       },
       "columns": {
         "name": "Nombre",
@@ -10380,7 +10381,6 @@
           "title": "Usar tu propia app OAuth",
           "description": "Inicia sesión con una app OAuth de tu organización. Así quedan disponibles los productos que necesitan más acceso."
         },
-        "cancel": "Cancelar",
         "submit": "Configurar",
         "submitting": "Configurando...",
         "created": "{name} está configurado.",
@@ -10394,7 +10394,7 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Sube plugins de Claude Code y Codex, y sincroniza marketplaces desde GitHub. Un plugin es un conjunto de skills e indica las integraciones que esas skills necesitan."
+      "description": "Sube plugins o sincronízalos desde marketplaces de GitHub. Un plugin agrega habilidades y puede necesitar integraciones."
     },
     "serviceStatus": {
       "page": {
@@ -16562,7 +16562,8 @@
         "refreshFailed": "{name} se actualizó, pero no se pudo actualizar la lista de habilidades.",
         "listRefreshFailed": "No se pudo actualizar la lista de habilidades. Vuelve a cargar la página para ver el cambio.",
         "pluginInstalled": "Se instaló el plugin {name}"
-      }
+      },
+      "description": "Crea y sube habilidades que enseñan una tarea al asistente, y elige quién puede usarlas."
     },
     "sections": {
       "bundlePicker": {
@@ -16615,7 +16616,6 @@
       "private": "{count, plural, one {Solo tú puedes acceder a esta habilidad.} other {Solo tú puedes acceder a estas habilidades.}}"
     },
     "bulk": {
-      "adminDescription": "Gestiona las habilidades y el acceso en toda tu organización.",
       "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
       "share": "Compartir",
       "delete": "Desinstalar",
@@ -17217,7 +17217,8 @@
       "member": "{state, select, not_available {No disponible} not_connected {No conectado} connected {Conectado} other {Desconocido}}",
       "admin": "{state, select, needs_setup {Requiere configuración} off {Desactivado} available {Disponible} required {Obligatorio} other {Desconocido}}",
       "memberReason": "{reason, select, not_set_up {Pide a tu administrador que lo configure.} no_access {Pide acceso a tu administrador.} organization_not_connected {Pide a tu administrador que lo arregle.} sign_in_expired {Tu inicio de sesión caducó.} sign_in_revoked {Tu inicio de sesión se revocó.} sign_in_settings_changed {La configuración de inicio de sesión cambió.} needs_more_access {Conecta de nuevo para dar más acceso.} onyx_login_unavailable {Esta integración usa tu inicio de sesión único. Cierra sesión en Onyx y vuelve a iniciar sesión con SSO para usarla.} not_supported {Onyx no puede usar este servidor.} product_off {Un producto que usa este plugin está desactivado.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Termina la configuración.} missing_client {Añade el ID y el secreto del cliente OAuth.} missing_header_template {Añade la plantilla de encabezado.} organization_not_connected {Conecta la cuenta de la organización.} needs_own_client {Necesita tu propia app OAuth.} tools_not_loaded {Las herramientas se cargan tras el primer inicio de sesión.} removed_from_catalog {Onyx ya no ofrece este producto.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Termina la configuración.} missing_client {Añade el ID y el secreto del cliente OAuth.} missing_header_template {Añade la plantilla de encabezado.} organization_not_connected {Conecta la cuenta de la organización.} needs_own_client {Necesita tu propia app OAuth.} tools_not_loaded {Las herramientas se cargan tras el primer inicio de sesión.} removed_from_catalog {Onyx ya no ofrece este producto.} other {}}",
+      "everyone": "{state, select, off {Privada} available {Disponible} required {Obligatoria} other {Desconocido}}"
     }
   },
   "customize": {

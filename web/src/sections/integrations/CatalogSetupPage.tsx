@@ -83,6 +83,7 @@ interface CatalogSetupFormProps {
  * Advanced; without it, an entry that needs a client asks for one. */
 function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
+  const addCopy = useTranslations("admin.integrations.add");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
@@ -301,7 +302,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
                   disabled={busy}
                   onClick={() => navigation.go(ADMIN_ROUTES.INTEGRATIONS.path)}
                 >
-                  {t("cancel")}
+                  {addCopy("back")}
                 </Button>
               }
               submit={

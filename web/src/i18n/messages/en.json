@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Set up MCP servers and apps.",
+      "description": "Connect MCP servers and APIs so that chat and agents can use their actions.",
       "search": "Search integrations",
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
@@ -10125,7 +10125,8 @@
         "mcp": "MCP servers",
         "api": "Apps",
         "label": "Filter by type",
-        "all": "All types"
+        "all": "All types",
+        "onyx": "Onyx-provided"
       },
       "columns": {
         "name": "Name",
@@ -10380,7 +10381,6 @@
           "title": "Use Your Own OAuth App",
           "description": "Sign in with an OAuth app of your organization. Products that need more access then become available."
         },
-        "cancel": "Cancel",
         "submit": "Set up",
         "submitting": "Setting up...",
         "created": "{name} is set up.",
@@ -10394,7 +10394,7 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Upload Claude Code and Codex plugins, and sync marketplaces from GitHub. A plugin is a set of skills, and it lists the integrations that those skills need."
+      "description": "Upload plugins, or sync them from GitHub marketplaces. A plugin adds skills, and it can need integrations."
     },
     "serviceStatus": {
       "page": {
@@ -16562,7 +16562,8 @@
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
         "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
         "pluginInstalled": "Installed the {name} plugin"
-      }
+      },
+      "description": "Create and upload skills that teach the assistant a task, and choose who can use them."
     },
     "sections": {
       "bundlePicker": {
@@ -16615,7 +16616,6 @@
       "private": "{count, plural, one {Only you can access this skill.} other {Only you can access these skills.}}"
     },
     "bulk": {
-      "adminDescription": "Manage skills and access across your organization.",
       "selected": "{count, plural, one {# selected} other {# selected}}",
       "share": "Share",
       "delete": "Uninstall",
@@ -17217,7 +17217,8 @@
       "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
       "admin": "{state, select, needs_setup {Needs setup} off {Off} available {Available} required {Required} other {Unknown}}",
       "memberReason": "{reason, select, not_set_up {Ask your admin to set this up.} no_access {Ask your admin for access.} organization_not_connected {Ask your admin to fix this.} sign_in_expired {Your sign-in expired.} sign_in_revoked {Your sign-in was revoked.} sign_in_settings_changed {The sign-in settings changed.} needs_more_access {Connect again to give more access.} onyx_login_unavailable {This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.} not_supported {Onyx cannot use this server.} product_off {A product that this plugin uses is off.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} removed_from_catalog {Onyx no longer offers this product.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} removed_from_catalog {Onyx no longer offers this product.} other {}}",
+      "everyone": "{state, select, off {Private} available {Available} required {Required} other {Unknown}}"
     }
   },
   "customize": {

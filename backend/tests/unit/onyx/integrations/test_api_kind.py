@@ -46,7 +46,8 @@ OPENAPI_SPEC: dict[str, Any] = {
     "servers": [{"url": "https://api.orders.example.com/v1"}],
     "paths": {
         "/orders": {
-            "get": {"operationId": "listOrders", "summary": "List orders"},
+            # A summary is a sentence; its final period is not in the name.
+            "get": {"operationId": "listOrders", "summary": "List orders."},
             "post": {
                 "operationId": "createOrder",
                 "summary": "Create an order",
