@@ -390,6 +390,7 @@ extend-immutable-calls = [
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "dataclasses.dataclass".msg = "Use a Pydantic BaseModel."
+"onyx.tools.tool_implementations.api_app.openapi_parsing.resolve_ref".msg = "Use onyx.utils.json_pointer.resolve_ref."
 
 [tool.ruff.lint.isort]
 known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]

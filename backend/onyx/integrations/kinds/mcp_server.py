@@ -31,6 +31,7 @@ from onyx.integrations.connections import (
     render_headers,
 )
 from onyx.integrations.integration_catalog import (
+    catalog_product_of,
     confirms_actions,
     load_mcp_server_config,
 )
@@ -389,6 +390,10 @@ class McpServerKindHandler(IntegrationKindHandler):
         oauth_server = mcp_oauth_server(
             integration, ctx.credentials, config, db_session
         )
+        catalog_products = {
+            endpoint.mcp_server_id: catalog_product_of(endpoint.url)
+            for _, endpoint in routed
+        }
         return [
             MCPTool(
                 integration_id=integration.id,
@@ -425,6 +430,11 @@ class McpServerKindHandler(IntegrationKindHandler):
                         chat_session_id=ctx.chat_session_id, files=ctx.session_files
                     )
                     if endpoint.sends_chat_file_ids and ctx.chat_session_id is not None
+                    else None
+                ),
+                file_fields=(
+                    match.product.file_fields.get(action.key)
+                    if (match := catalog_products[endpoint.mcp_server_id]) is not None
                     else None
                 ),
             )

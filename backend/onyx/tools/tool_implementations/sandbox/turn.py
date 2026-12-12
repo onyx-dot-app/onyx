@@ -169,6 +169,9 @@ class SandboxTurn:
                 )
         return ref
 
+    def read_vm_file(self, path: str, max_bytes: int) -> bytes:
+        return self.sandbox.read_file(self.start_call(), path, max_bytes=max_bytes)
+
     def end(self) -> None:
         """End the turn if a call started one. Never raises."""
         with self._lock:

@@ -15,3 +15,15 @@ class MCPResultView(BaseModel):
     files: list[ToolResultFile]
     # What a code mode program gets: `program_call_result`.
     call_result: dict[str, JsonValue]
+
+
+class SavedFile(BaseModel):
+    """A file that Onyx saved from an MCP tool result: the reference that the
+    model and code mode programs get (file_references.py)."""
+
+    file_id: str | None = None
+    filename: str | None = None
+    mime_type: str | None = None
+    size_bytes: int | None = None
+    # Why Onyx did not save the file.
+    error: str | None = None

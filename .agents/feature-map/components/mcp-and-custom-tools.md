@@ -27,6 +27,17 @@
   server fetches a file from `GET /api/chat/sessions/{id}/files/{file_id}` on
   the public host with the user's PAT or an API key with
   `read:mcp_chat_files` (see [File Store](file-store-and-user-files.md)).
+- **The model moves files through an MCP tool without their bytes.** An
+  argument that carries file content as base64 shows the model a file
+  reference: the ID of a file of the chat, or the path of a file in the chat's
+  VM. Onyx reads the file and sends its content. A file in a result (a base64
+  field, an image, audio or a blob resource) becomes a tool output file of
+  the chat, which the chat keeps with the answer and, in a chat with a VM,
+  copies into attachments/tools/; the model gets its file ID, name, type and
+  size. The files of one call's arguments can have at most 25 MB together; a
+  larger file gives the model an error that says so. Each result file can have
+  at most 25 MB, and the result's files share one limit with its media blocks.
+  A later call can send a saved file by its ID.
 - **An admin adds an OpenAPI action.** In the Add dialog, the admin enters a
   spec URL or uploads an OpenAPI 3 spec. When the spec has no single server
   URL, or comes from a file, the dialog asks for the base URL. Each operation
@@ -223,6 +234,11 @@ the entry and each row that is on is a product that Onyx's client serves. With
 it, a product is on only when `integration_catalog.product_allowed` (also a
 server added by URL), a server that moves off the catalog is refused, and the sign-in fails before the secret
 leaves when the authorization server is not the catalog's.
+A product's `file_fields` (`integrations/models.py:McpToolFileFields`, by tool name) names
+the argument and result fields that carry file content as base64 when the
+tool's schema does not mark them, for example Drive's
+`create_file.base64Content` and `download_file_content`'s `content`
+([[#mcp-file-fields]]).
 
 **Scopes.** Discovery owns the scopes of a DISCOVERY sign-in
 (`connections.mcp_sign_in_scopes`): for each row that is on, the SDK's
@@ -549,7 +565,8 @@ through `fresh_call_credentials` and `note_rejected_credential`
 (`tools/tool_implementations/http_request.py`).
 Request MCP headers do not stand in for a missing connection. The kind handler (`build_chat_tools`) builds the tools:
 `MCPTool` for an MCP server (with `OnyxChatMeta` from `ChatToolContext.session_files` when the server has
-`sends_chat_file_ids` and the turn has a chat session; `call_mcp_tool(meta=...)` sends it), one `RestTool` per operation for an OpenAPI spec,
+`sends_chat_file_ids` and the turn has a chat session; `call_mcp_tool(meta=...)` sends it; with the chat
+session and the catalog's file fields of the tool, from the catalog product that the server URL matches, `integrations/integration_catalog.py:catalog_product_of`), one `RestTool` per operation for an OpenAPI spec,
 one `GraphQLTool` (`tools/tool_implementations/api_app/graphql_tool.py`, an
 `ApiTool` that writes a one-root-field document with variables and an
 optional `selection`) per root field of a GraphQL app, and one `PresetActionTool` (`tools/tool_implementations/api_app/preset_tool.py`)
@@ -1246,9 +1263,10 @@ default agent, is Blocked.
     (`tool_output_chat_file_type`), so no reader decodes audio as text. A
     code mode program gets each saved file's ID in its block's `fileId`
     (`program_call_result`). A tool file is the chat's at once, by its stamp
-    (`db/access.py:is_chat_output_file_of_session`): the session file
-    endpoint and `read_file` accept it in the same turn and after an approval
-    resume. `tools/tool_constructor.py` adds `read_file` to every turn whose
+    (`db/access.py:is_chat_output_file_of_session`), and so is a file that
+    the chat published, by its artifact: the session file endpoint,
+    `read_file` and MCP file references accept it in the same turn and after
+    an approval resume. `tools/tool_constructor.py` adds `read_file` to every turn whose
     agent has an MCP tool or whose branch has a tool file descriptor
     (`chat/files.py:collect_available_file_ids`), also with a vector DB and
     when the agent does not list it. The terminal save
@@ -1268,14 +1286,16 @@ default agent, is Blocked.
     from `chat/agent.py:_after_step`), and later turns place them there with
     the chat files (`chat/files.py:place_chat_files`); see [[code-execution]].
     The tool already ran, so a media problem never fails the call: a file
-    store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
-    or more than `MAX_MCP_RESULT_FILES` files
+    store error, invalid base64, a file above `MCP_FILE_MAX_BYTES`, a total
+    above `MAX_MCP_RESULT_FILE_BYTES`, or more than `MAX_MCP_RESULT_FILES` files
     omits the file with a note. Result and block `_meta` stays out of the
     model's context and out of a code mode program's CallToolResult. Onyx does
     not check a result against the saved `output_schema`: a server can change
     a schema before the next refresh, and a stale copy would fail good calls.
     A hard chat delete deletes the media files through the saved
-    tool calls that list them (`db/chat.py:_tool_result_file_ids`).
+    tool calls that list them (`db/chat.py:_tool_result_file_ids`). In a
+    chat, the content of a file field becomes a file reference before this
+    view ([[#mcp-file-fields]]).
     Transport exceptions report an auth error for a 401,
     `MCPReauthenticationRequired`, or auth words in the message.
     `tools/tool_implementations/api_app/rest_tool.py:ApiTool._run` returns a
@@ -1621,6 +1641,43 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
    caller must commit in that transaction. Catalog presets are not capped
    ([[rate-and-usage-limits]]).
 
+23. `mcp-file-fields` **The model never reads or writes file content.**
+    `tools/tool_implementations/mcp/file_references.py` finds the file
+    fields of a tool in a chat: a string node with `format: byte` or
+    `contentEncoding: base64` in its input or output schema (through local
+    `$ref`s, `anyOf`, `oneOf`, `allOf` and `items`;
+    `backend/onyx/utils/json_pointer.py:resolve_ref`; the walk stops after
+    `_MAX_SCHEMA_NODES` nodes), and the catalog's `file_fields`.
+    `MCPTool` shows each input field as `FILE_REFERENCE_SCHEMA` and each
+    output field as `FILE_RESULT_SCHEMA` (a `tools/tool_implementations/mcp/models.py:SavedFile`), and
+    drops the `$defs` that only those fields used. A rewrite that needs more
+    than `_MAX_SCHEMA_NODES` nodes keeps the server's schema and gives the
+    tool no file fields. Outside a chat (no chat
+    session) the tool keeps the server's schema and base64 passes through.
+    A call reads each reference (`read_file_reference`): first a file of the
+    chat (a tool output file stamped with the chat or a file that the chat
+    published, `db/access.py:is_chat_output_file_of_session`, or a file of
+    `chat/files.py:chat_session_stored_file_ids`), else a path in the VM
+    (`ToolContext.sandbox_read_file`). A missing,
+    foreign or oversized file, or a deleted chat, is an error result, and the
+    server gets no call. A file with no recorded size gets the stored
+    object's size before Onyx reads it. A result's file fields, in its JSON
+    text and its structured content, are saved by
+    `tools/tool_implementations/mcp/results.py:result_view` (`MCPTool` gives
+    it the paths), with the image, audio and blob blocks; the same
+    text is decoded and saved once, and a file that Onyx cannot save becomes
+    an `error` entry, as the server already ran the action. Each saved file
+    joins the call's `CustomToolCallSummary.files`, so the chat keeps it like
+    any tool output file and
+    `TurnToolFiles` copies it into attachments/tools/ after the step. A code mode
+    program gets each reference in place of the content, in the
+    CallToolResult that its stub types.
+    `MCP_FILE_MAX_BYTES` (25 MB) limits the files of each call's arguments
+    together, and each file of its result. The result's file fields and its
+    media blocks share one total and one file count, as `result_view` saves
+    both through `_save_file`. A new byte field in a vendor's tool that its
+    schema does not mark needs a catalog entry, or the model sees the base64.
+
 ## Decisions
 
 - **One row per MCP tool, one row per OpenAPI schema.** MCP tools come from a
@@ -1781,7 +1838,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - Backend: `backend/tests/unit/onyx/server/features/mcp/`,
   `backend/tests/external_dependency_unit/server/features/mcp/`,
   `backend/tests/external_dependency_unit/integrations/test_integration_catalog.py`
-  (catalog integrations against the mock vendor), the MCP and
+  (catalog integrations against the mock vendor, file references included), the MCP and
   custom tests in `backend/tests/unit/onyx/tools/`, and
   `backend/tests/integration/tests/mcp/`, which runs the mock servers in
   `backend/tests/integration/mock_services/mcp_test_server/`.
