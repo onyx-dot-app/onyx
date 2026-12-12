@@ -16,7 +16,7 @@ import httpx2
 from mcp.client.auth import OAuthClientProvider, PKCEParameters, TokenStorage
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
-from mcp.client.auth.utils import extract_field_from_www_auth, issuers_match
+from mcp.client.auth.utils import issuers_match
 from mcp.shared.auth import (
     OAuthClientInformationFull,
     OAuthClientMetadata,
@@ -72,6 +72,7 @@ from onyx.integrations.integration_catalog import (
 from onyx.integrations.models import McpEndpoint
 from onyx.oauth.authorization_attempt import generate_authorization_state
 from onyx.oauth.protocol import ensure_offline_access_auth_params
+from onyx.server.features.mcp.client import is_insufficient_scope_response
 from onyx.server.features.mcp.client_metadata import (
     is_mcp_oauth_cimd_client_id,
     mcp_oauth_redirect_uri,
@@ -441,12 +442,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                 response = yield pending
                 if pending is request and response.status_code == 401:
                     rejected_token_fingerprint = self._sent_token_fingerprint(request)
-                if (
-                    pending is request
-                    and response.status_code == 403
-                    and extract_field_from_www_auth(response, "error")
-                    == "insufficient_scope"
-                ):
+                if pending is request and is_insufficient_scope_response(response):
                     # Only the user can grant the scope, so the call stops
                     # here instead of the SDK's step-up flow.
                     raise MCPInsufficientScope(
