@@ -15,9 +15,9 @@ import SvgEmpty from "@opal/illustrations/empty";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation } from "@opal/navigation";
 import {
+  useLibraryFiles,
   useLibraryFolder,
   useLibraryRoot,
-  useLibrarySearch,
 } from "@/lib/library/hooks";
 import { libraryFileHref, libraryFolderHref } from "@/lib/library/paths";
 import type {
@@ -32,17 +32,21 @@ import {
 } from "@/sections/library/LibraryCards";
 import { LibraryBreadcrumb } from "@/sections/library/LibraryBreadcrumb";
 import { libraryFileKind } from "@/lib/library/fileKind";
+import { LIBRARY_VIEWS, type LibraryFileView } from "@/lib/library/views";
 import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
 import { LibraryStarters } from "@/sections/library/LibraryStarters";
 import { useLibraryUpload } from "@/sections/library/LibraryUpload";
 
-export type LibraryView = { kind: "folder"; folderId: string | null };
+export type LibraryView =
+  | { kind: "folder"; folderId: string | null }
+  // The whole Library's files of a view, such as Uploads
+  | { kind: "files"; view: LibraryFileView };
 
 interface LibraryPageProps {
   view: LibraryView;
 }
 
-/** The Library: My Library's folders and files. */
+/** The Library: My Library's folders and files, or the files of a view. */
 export default function LibraryPage({ view }: LibraryPageProps) {
   const t = useTranslations("library");
   const actions = useLibraryItemActions();
@@ -50,7 +54,12 @@ export default function LibraryPage({ view }: LibraryPageProps) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<LibrarySort>("recent");
   const root = useLibraryRoot();
-  const folderId = view.folderId ?? root.data?.folder.id ?? null;
+  const fileView = view.kind === "files" ? view.view : null;
+  // A view's uploads go to the root
+  const folderId =
+    (view.kind === "folder" ? view.folderId : null) ??
+    root.data?.folder.id ??
+    null;
   const upload = useLibraryUpload(folderId, !folderId);
   const focusOnMount = useCallback(
     (input: HTMLInputElement | null) => input?.focus(),
@@ -116,15 +125,19 @@ export default function LibraryPage({ view }: LibraryPageProps) {
       disabled={!folderId}
       onClick={upload.open}
     />,
-    <Button
-      key="new-folder"
-      icon={SvgFolderPlus}
-      prominence="tertiary"
-      aria-label={t("toolbar.new.folder")}
-      tooltip={t("toolbar.new.folder")}
-      disabled={!folderId}
-      onClick={() => folderId && actions.newFolder(folderId)}
-    />,
+    ...(fileView
+      ? []
+      : [
+          <Button
+            key="new-folder"
+            icon={SvgFolderPlus}
+            prominence="tertiary"
+            aria-label={t("toolbar.new.folder")}
+            tooltip={t("toolbar.new.folder")}
+            disabled={!folderId}
+            onClick={() => folderId && actions.newFolder(folderId)}
+          />,
+        ]),
   ];
 
   return (
@@ -134,7 +147,10 @@ export default function LibraryPage({ view }: LibraryPageProps) {
       data-testid="LibraryPage"
     >
       {actions.dialogs}
-      <SettingsLayouts.Header title={t("page.title")} actions={headerActions}>
+      <SettingsLayouts.Header
+        title={fileView ? t(`views.${fileView}`) : t("page.title")}
+        actions={headerActions}
+      >
         {searchOpen && (
           <InputTypeIn
             icon="search"
@@ -157,9 +173,10 @@ export default function LibraryPage({ view }: LibraryPageProps) {
       <div {...upload.rootProps} className="contents">
         {upload.input}
         <SettingsLayouts.Body gap={6}>
-          {query.trim() ? (
-            <LibrarySearchResults
+          {query.trim() || fileView ? (
+            <LibraryFileList
               query={query.trim()}
+              view={fileView}
               sort={sort}
               actions={actions}
             />
@@ -353,20 +370,21 @@ function LibraryFolderView({
   );
 }
 
-interface LibrarySearchResultsProps {
+interface LibraryFileListProps {
+  // Names hold it; empty for every file of the view
   query: string;
+  // Null searches the whole Library
+  view: LibraryFileView | null;
   sort: LibrarySort;
   actions: Actions;
 }
 
-function LibrarySearchResults({
-  query,
-  sort,
-  actions,
-}: LibrarySearchResultsProps) {
+/** The files that a search or a view finds, across every folder. */
+function LibraryFileList({ query, view, sort, actions }: LibraryFileListProps) {
   const t = useTranslations("library");
-  const { data, error, hasMore, loadingMore, loadMore } = useLibrarySearch(
+  const { data, error, hasMore, loadingMore, loadMore } = useLibraryFiles(
     query,
+    view ? LIBRARY_VIEWS[view].filters : null,
     sort
   );
   if (error)
@@ -379,11 +397,13 @@ function LibrarySearchResults({
     );
   if (!data) return <GridSkeleton />;
   if (data.length === 0)
-    return (
+    return query ? (
       <IllustrationContent
         illustration={SvgNoResult}
         title={t("search.noResults", { query })}
       />
+    ) : (
+      <IllustrationContent illustration={SvgEmpty} title={t("views.empty")} />
     );
   return (
     <Section gap={6} alignItems="stretch" height="auto">

@@ -459,6 +459,7 @@ def test_a_filter_time_outside_the_utc_range_names_its_field(
         ("talk.key", "slides"),
         ("report.pdf", "report"),
         ("notes.md", "report"),
+        ("notes.txt", "report"),
         ("page.html", "report"),
         ("data.json", "other"),
         ("Makefile", "other"),

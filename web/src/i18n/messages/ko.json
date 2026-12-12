@@ -18199,6 +18199,17 @@
       "done": "{count, plural, other {파일 #개를 업로드했습니다}}",
       "failed": "{name}을(를) 업로드하지 못했습니다. {detail}",
       "drop": "여기에 파일을 놓아 업로드하세요"
+    },
+    "views": {
+      "title": "보기",
+      "recent": "최근",
+      "chats": "채팅에서",
+      "uploads": "업로드",
+      "docs": "문서",
+      "sheets": "시트",
+      "slides": "슬라이드",
+      "images": "이미지",
+      "empty": "아직 파일이 없습니다."
     }
   }
 }

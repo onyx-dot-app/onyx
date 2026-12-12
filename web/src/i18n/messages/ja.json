@@ -18199,6 +18199,17 @@
       "done": "{count, plural, other {# 件のファイルをアップロードしました}}",
       "failed": "{name} をアップロードできませんでした。{detail}",
       "drop": "ここにファイルをドロップしてアップロード"
+    },
+    "views": {
+      "title": "ビュー",
+      "recent": "最近",
+      "chats": "チャットから",
+      "uploads": "アップロード",
+      "docs": "ドキュメント",
+      "sheets": "シート",
+      "slides": "スライド",
+      "images": "画像",
+      "empty": "まだファイルはありません。"
     }
   }
 }

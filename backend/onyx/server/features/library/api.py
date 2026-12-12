@@ -84,6 +84,7 @@ from onyx.server.features.library.models import (
     UpdateLibraryFolderRequest,
 )
 from onyx.server.settings.store import load_settings
+from onyx.tools.tool_implementations.sandbox.models import ArtifactType
 
 router = APIRouter(prefix="/library")
 
@@ -321,10 +322,13 @@ def get_recent_library_files(
     sort: LibrarySort = Query("recent"),
     cursor: str | None = Query(None, max_length=1000),
     limit: int = Query(LIBRARY_PAGE_DEFAULT, ge=1, le=LIBRARY_PAGE_MAX),
+    source: LibraryFileSource | None = Query(None),
+    category: ArtifactType | None = Query(None),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryFilePage:
-    """The files of the whole drive whose name holds `q`, newest change
+    """The files of the whole drive whose name holds `q`, made by a chat or
+    uploaded (`source`) and of a type (`category`) when given, newest change
     first (`recent`) or by name, a page at a time."""
     by_name = sort == "name"
     after = None
@@ -338,6 +342,8 @@ def get_recent_library_files(
         sort_by_name=by_name,
         after=after,
         limit=limit + 1,
+        source=source,
+        category=category,
     )
     page = rows[:limit]
     return LibraryFilePage(

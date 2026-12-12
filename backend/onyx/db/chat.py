@@ -78,6 +78,7 @@ from onyx.db.library import (
     LibraryInvalidOperation,
     LibraryItemRole,
     LibraryNameTaken,
+    artifact_category_clause,
     chat_version_readable,
     delete_chat_artifact,
     delete_versionless_artifacts,
@@ -139,7 +140,6 @@ from onyx.tools.models import CustomToolCallSummary, IntegrationEntry, ToolOptio
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_CURSOR,
-    ARTIFACT_TYPE_EXTENSIONS,
     ArtifactCursor,
     ArtifactSort,
     LibraryListFilters,
@@ -1863,18 +1863,9 @@ def _user_published_files(
         statement = statement.where(
             or_(extension.is_(None), extension.not_in(filters.exclude_file_types))
         )
-    if filters.category == "other":
+    if filters.category is not None:
         statement = statement.where(
-            or_(
-                extension.is_(None),
-                extension.not_in(
-                    [ext for exts in ARTIFACT_TYPE_EXTENSIONS.values() for ext in exts]
-                ),
-            )
-        )
-    elif filters.category is not None:
-        statement = statement.where(
-            extension.in_(ARTIFACT_TYPE_EXTENSIONS[filters.category])
+            artifact_category_clause(newest.c.name, filters.category)
         )
     return statement, newest
 

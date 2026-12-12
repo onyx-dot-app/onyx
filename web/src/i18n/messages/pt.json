@@ -18199,6 +18199,17 @@
       "done": "{count, plural, one {# arquivo enviado} other {# arquivos enviados}}",
       "failed": "{name} não foi enviado. {detail}",
       "drop": "Solte arquivos aqui para enviá-los"
+    },
+    "views": {
+      "title": "Visualizações",
+      "recent": "Recentes",
+      "chats": "De chats",
+      "uploads": "Envios",
+      "docs": "Documentos",
+      "sheets": "Planilhas",
+      "slides": "Slides",
+      "images": "Imagens",
+      "empty": "Ainda não há arquivos aqui."
     }
   }
 }

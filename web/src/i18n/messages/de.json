@@ -18199,6 +18199,17 @@
       "done": "{count, plural, one {# Datei hochgeladen} other {# Dateien hochgeladen}}",
       "failed": "{name} wurde nicht hochgeladen. {detail}",
       "drop": "Dateien hier ablegen, um sie hochzuladen"
+    },
+    "views": {
+      "title": "Ansichten",
+      "recent": "Zuletzt",
+      "chats": "Aus Chats",
+      "uploads": "Uploads",
+      "docs": "Dokumente",
+      "sheets": "Tabellen",
+      "slides": "Folien",
+      "images": "Bilder",
+      "empty": "Hier gibt es noch keine Dateien."
     }
   }
 }

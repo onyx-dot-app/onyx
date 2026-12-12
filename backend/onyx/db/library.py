@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
     ColumnElement,
     Row,
+    SQLColumnExpression,
     and_,
     any_,
     case,
@@ -50,6 +51,7 @@ from onyx.db.access import user_can_read_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ChatArtifactIndexStatus,
+    LibraryFileSource,
     LibraryGrantPrincipal,
     LibraryItemKind,
 )
@@ -68,6 +70,10 @@ from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
     get_default_file_store,
+)
+from onyx.tools.tool_implementations.sandbox.models import (
+    ARTIFACT_TYPE_EXTENSIONS,
+    ArtifactType,
 )
 from onyx.utils.logger import setup_logger
 
@@ -1933,6 +1939,22 @@ def list_library_file_versions(db_session: Session, file_id: UUID) -> list[Row]:
     )
 
 
+def artifact_category_clause(
+    name: SQLColumnExpression[str | None], category: ArtifactType
+) -> ColumnElement[bool]:
+    """Whether the file `name` is of `category` by the text after its last
+    dot, as `artifact_type` reads it; "other" is every name of no category."""
+    extension = func.lower(func.substring(name, r"\.([^.]*)$"))
+    if category != "other":
+        return extension.in_(ARTIFACT_TYPE_EXTENSIONS[category])
+    return or_(
+        extension.is_(None),
+        extension.not_in(
+            [ext for exts in ARTIFACT_TYPE_EXTENSIONS.values() for ext in exts]
+        ),
+    )
+
+
 def list_recent_library_files(
     db_session: Session,
     root_id: UUID,
@@ -1941,14 +1963,21 @@ def list_recent_library_files(
     sort_by_name: bool,
     after: LibraryPagePosition | None,
     limit: int,
+    source: LibraryFileSource | None = None,
+    category: ArtifactType | None = None,
 ) -> list[Row]:
     """Up to `limit` files of the drive whose name holds `query` (any
-    case), newest change first from ix_chat_artifact_root_id_updated_at, or
-    by name; each row has `sort_key`, the lowercase name or the change time
-    that `after` (the last row's sort key and id) pages from."""
+    case), of `source` and `category` when given, newest change first from
+    ix_chat_artifact_root_id_updated_at, or by name; each row has
+    `sort_key`, the lowercase name or the change time that `after` (the
+    last row's sort key and id) pages from."""
     statement, _ = library_file_rows(
         ChatArtifact.root_id == root_id,
         true() if not query else ChatArtifact.name.icontains(query, autoescape=True),
+        true() if source is None else ChatArtifact.source == source,
+        true()
+        if category is None
+        else artifact_category_clause(ChatArtifact.name, category),
     )
     return list(
         db_session.execute(

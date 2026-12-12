@@ -18199,6 +18199,17 @@
       "done": "{count, plural, other {已上传 # 个文件}}",
       "failed": "{name} 未能上传。{detail}",
       "drop": "将文件拖放到此处上传"
+    },
+    "views": {
+      "title": "视图",
+      "recent": "最近",
+      "chats": "来自聊天",
+      "uploads": "上传",
+      "docs": "文档",
+      "sheets": "表格",
+      "slides": "幻灯片",
+      "images": "图片",
+      "empty": "这里还没有文件。"
     }
   }
 }

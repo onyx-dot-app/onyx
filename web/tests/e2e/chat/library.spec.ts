@@ -99,7 +99,12 @@ test("the open file's tab shows the version that Ask Onyx's chat saves", async (
   await library.expectFilePage("plan.md", PLAN_TEXT);
 
   await library.askOnyx();
+  const sent = page.waitForRequest("**/api/chat/send-chat-message");
   await sendMessage(page, "Plan two releases");
+  // The first message attaches the file, so the chat's sandbox has it
+  expect((await sent).postDataJSON().file_descriptors).toEqual([
+    expect.objectContaining({ id: plan.file_id, library_file_id: plan.id }),
+  ]);
   await expect(new ChatPage(page).answerText(reply)).toBeVisible();
   await library.expectFilePage("plan.md", newText);
 });
@@ -264,4 +269,38 @@ test("the file panel's menu deletes the file after the dialog", async ({
   expect(
     (await page.request.get(`/api/library/files/${file.id}`)).status()
   ).toBe(404);
+});
+
+test("the Library sidebar shows the folder tree and the views", async ({
+  page,
+}) => {
+  const upload = {
+    ...mockLibraryFile("6f1c1b8e-1d2a-4c3b-9e4f-5a6b7c8d9e03", "data.csv"),
+    uploaded: true,
+  };
+  await mockLibrary(page, { folders: [DECKS], files: [PLAN, upload] });
+  const queries: URLSearchParams[] = [];
+  await page.route("**/api/library/recent?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    route.fulfill({
+      json: {
+        items: params.get("source") === "UPLOAD" ? [upload] : [PLAN, upload],
+        next_cursor: null,
+      },
+    });
+  });
+  const shell = new AppShellPage(page);
+  const library = new LibraryPage(page);
+  await shell.goto("/app/library");
+
+  await shell.sidebarLink("Decks").click();
+  await shell.expectUrl(new RegExp(`/app/library/folders/${DECKS.id}$`));
+
+  await shell.sidebarLink("Uploads").click();
+  await shell.expectUrl(/\/app\/library\/views\/uploads$/);
+  await expect(page.getByRole("heading", { name: "Uploads" })).toBeVisible();
+  await expect(library.fileCard("data.csv")).toBeVisible();
+  await expect(library.fileCard("plan.md")).toHaveCount(0);
+  expect(queries.at(-1)?.get("source")).toBe("UPLOAD");
 });

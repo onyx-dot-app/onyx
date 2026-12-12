@@ -18199,6 +18199,17 @@
       "done": "{count, plural, one {Uploaded # file} other {Uploaded # files}}",
       "failed": "{name} did not upload. {detail}",
       "drop": "Drop files to upload them here"
+    },
+    "views": {
+      "title": "Views",
+      "recent": "Recent",
+      "chats": "From chats",
+      "uploads": "Uploads",
+      "docs": "Documents",
+      "sheets": "Sheets",
+      "slides": "Slides",
+      "images": "Images",
+      "empty": "No files here yet."
     }
   }
 }

@@ -18199,6 +18199,17 @@
       "done": "{count, plural, one {Se subió # archivo} other {Se subieron # archivos}}",
       "failed": "{name} no se subió. {detail}",
       "drop": "Suelta archivos aquí para subirlos"
+    },
+    "views": {
+      "title": "Vistas",
+      "recent": "Recientes",
+      "chats": "De chats",
+      "uploads": "Subidas",
+      "docs": "Documentos",
+      "sheets": "Hojas",
+      "slides": "Diapositivas",
+      "images": "Imágenes",
+      "empty": "Todavía no hay archivos aquí."
     }
   }
 }

@@ -12,6 +12,7 @@ import type {
   LibraryFilePage,
   LibrarySort,
 } from "@/lib/library/types";
+import type { LibraryFileFilters } from "@/lib/library/views";
 
 /** My Library, the root folder; its id opens its contents. */
 export function useLibraryRoot() {
@@ -88,11 +89,18 @@ export function useLibraryFolder(folderId: string | null, sort: LibrarySort) {
   };
 }
 
-/** Files across the whole library that match `query`, a page at a time.
- * Null waits. */
-export function useLibrarySearch(query: string | null, sort: LibrarySort) {
+/** Files across the whole library whose name holds `query`, of `filters`,
+ * a page at a time. Neither a query nor filters waits. */
+export function useLibraryFiles(
+  query: string,
+  filters: LibraryFileFilters | null,
+  sort: LibrarySort
+) {
   const { pages, ...rest } = usePages<LibraryFilePage>(
-    (cursor) => (query ? SWR_KEYS.libraryRecent(query, sort, cursor) : null),
+    (cursor) =>
+      query || filters
+        ? SWR_KEYS.libraryRecent(query, filters ?? {}, sort, cursor)
+        : null,
     { keepPreviousData: true }
   );
   return { ...rest, data: pages && pages.flatMap((page) => page.items) };

@@ -115,6 +115,11 @@ export class AppShellPage {
       .toMatch(pattern);
   }
 
+  /** A link in the sidebar beside the rail, by its exact name. */
+  sidebarLink(name: string): Locator {
+    return this.sidebarColumn.getByRole("link", { name, exact: true });
+  }
+
   async expectRailTabVisible(window: RailWindow): Promise<void> {
     await expect(this.railTab(window)).toBeVisible();
   }

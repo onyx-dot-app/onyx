@@ -18199,6 +18199,17 @@
       "done": "{count, plural, one {# fichier importé} other {# fichiers importés}}",
       "failed": "{name} n’a pas été importé. {detail}",
       "drop": "Déposez des fichiers ici pour les importer"
+    },
+    "views": {
+      "title": "Vues",
+      "recent": "Récents",
+      "chats": "Des chats",
+      "uploads": "Importations",
+      "docs": "Documents",
+      "sheets": "Feuilles",
+      "slides": "Diapositives",
+      "images": "Images",
+      "empty": "Aucun fichier ici pour l’instant."
     }
   }
 }

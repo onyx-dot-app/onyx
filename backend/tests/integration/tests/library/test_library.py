@@ -837,3 +837,24 @@ def test_a_chat_attaches_only_library_files_that_its_user_can_read() -> None:
     )
     # The stream's error says why; nothing runs
     assert sent.json()["error"] == "A Library file is not found", sent.text
+
+
+def test_the_recent_files_filter_by_source_and_type() -> None:
+    owner = _user()
+    made = _publish(_chat(owner), "notes.md")
+    sheet = _upload(owner, "data.csv", b"a\n").json()
+    other = _upload(owner, "archive.zip", b"x").json()
+
+    def listed(**params: str) -> list[str]:
+        query = "&".join(f"{key}={value}" for key, value in params.items())
+        page = _get(owner, f"/library/recent?{query}")
+        assert page.status_code == 200, page.text
+        return [item["id"] for item in page.json()["items"]]
+
+    assert listed(source="CHAT") == [str(made.artifact_id)]
+    assert listed(source="UPLOAD") == [other["id"], sheet["id"]]
+    assert listed(category="sheet") == [sheet["id"]]
+    assert listed(category="report") == [str(made.artifact_id)]
+    assert listed(category="other") == [other["id"]]
+    assert listed(source="CHAT", category="sheet") == []
+    assert _get(owner, "/library/recent?category=video").status_code == 422

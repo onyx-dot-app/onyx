@@ -341,7 +341,9 @@ ARTIFACT_TYPE_EXTENSIONS: dict[ArtifactType, frozenset[str]] = {
     ),
     "sheet": frozenset({"csv", "tsv", "xls", "xlsx", "xlsm", "xlsb", "ods"}),
     "slides": frozenset({"ppt", "pptx", "pptm", "odp", "key"}),
-    "report": frozenset({"pdf", "doc", "docx", "odt", "md", "html", "htm"}),
+    "report": frozenset(
+        {"pdf", "doc", "docx", "odt", "rtf", "md", "markdown", "txt", "html", "htm"}
+    ),
 }
 
 

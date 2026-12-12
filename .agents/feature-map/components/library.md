@@ -61,6 +61,14 @@
   (`UserSettings.chat_sandbox_available`), as do the chat starter tiles
   (Doc, Slides, Sheet); Upload always shows, and `/app/library` opens
   without it.
+- **The Library sidebar** (`web/src/sections/library/LibrarySidebarContent.tsx`)
+  shows My Library with a folder tree (open along the open folder's path;
+  the folder icon toggles a folder) and the views of
+  `web/src/lib/library/views.ts`: Recent, From chats, Uploads, Documents,
+  Sheets, Slides and Images. A view is `/app/library/views/<view>`, a list
+  of `GET /library/recent` with `source` and `category`
+  (`db/library.py:artifact_category_clause`, the agent list's types); the
+  page's search stays in the view.
 - **Versions are for power users.** A file opens in a new chat's panel with
   no versions panel: a file with more than one version has Version history in
   its menu, a dialog with Open, Restore and Compare.
