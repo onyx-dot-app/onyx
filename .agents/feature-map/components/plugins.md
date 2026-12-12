@@ -111,7 +111,8 @@ Group or user restriction needs EE.
   account settings and the organization connection (no Disconnect while the
   integration is Required for the company or a group: a line says to change
   the access first, and the server refuses the DELETE); a catalog integration keeps its
-  sign-in (provider mode `onyx` for Onyx's client, else `discovery`) and
+  saved sign-in on a save that does not change it (a change sends `onyx` for
+  Onyx's client, else `discovery`) and
   shows who signs in and, when it needs a client, the
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
