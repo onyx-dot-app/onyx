@@ -113,57 +113,52 @@ export function HumanMessageBubble({
   return (
     <div
       data-testid="human-message-bubble"
-      className="min-w-0 max-w-[min(84%,37.5rem)]"
+      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5"
+      onCopy={(e) => {
+        const selection = window.getSelection();
+        if (selection) {
+          e.preventDefault();
+          const raw = selectedTileText(e.currentTarget) ?? selection.toString();
+          const text = parts.some((part) => part.kind === "code")
+            ? raw
+            : raw.replace(/\n{2,}/g, "\n").trim();
+          e.clipboardData.setData("text/plain", text);
+        }
+      }}
     >
       <div
-        className="min-w-0 break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5"
-        onCopy={(e) => {
-          const selection = window.getSelection();
-          if (selection) {
-            e.preventDefault();
-            const raw =
-              selectedTileText(e.currentTarget) ?? selection.toString();
-            const text = parts.some((part) => part.kind === "code")
-              ? raw
-              : raw.replace(/\n{2,}/g, "\n").trim();
-            e.clipboardData.setData("text/plain", text);
-          }
-        }}
-      >
-        <div
-          ref={setTextElement}
-          data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
-          className={cn(
-            !expanded && "max-h-72 overflow-hidden",
-            clipped &&
-              "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
-          )}
-        >
-          <Section
-            alignItems="stretch"
-            justifyContent="start"
-            height="fit"
-            gap={2}
-            className="min-w-0"
-            data-chat-find-text={findKey}
-          >
-            {body}
-          </Section>
-        </div>
-        {(clipped || expanded) && (
-          <Button
-            prominence="tertiary"
-            size="sm"
-            rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded
-              ? t("foldButton.collapseLabel")
-              : t("foldButton.expandLabel")}
-          </Button>
+        ref={setTextElement}
+        data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
+        className={cn(
+          !expanded && "max-h-72 overflow-hidden",
+          clipped &&
+            "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
         )}
+      >
+        <Section
+          alignItems="stretch"
+          justifyContent="start"
+          height="fit"
+          gap={2}
+          className="min-w-0"
+          data-chat-find-text={findKey}
+        >
+          {body}
+        </Section>
       </div>
+      {(clipped || expanded) && (
+        <Button
+          prominence="tertiary"
+          size="sm"
+          rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? t("foldButton.collapseLabel")
+            : t("foldButton.expandLabel")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -215,8 +210,8 @@ const HumanMessage = React.memo(function HumanMessage({
   return (
     <Section
       id="onyx-human-message"
-      justifyContent="end"
-      alignItems="stretch"
+      justifyContent="start"
+      alignItems="end"
       height="fit"
       gap={0}
       className="group/message relative"
@@ -226,22 +221,27 @@ const HumanMessage = React.memo(function HumanMessage({
         files={files || []}
         setPresentingDocument={setPresentingDocument}
       />
-      <Section flexDirection="row" justifyContent="end" height="fit" gap={0}>
-        <HumanMessageBubble
-          content={content}
-          mentions={mentions}
-          findKey={chatFindTextKey("user", nodeId)}
-        />
-      </Section>
+      <HumanMessageBubble
+        content={content}
+        mentions={mentions}
+        findKey={chatFindTextKey("user", nodeId)}
+      />
       <Section
         flexDirection="row"
         justifyContent="end"
         alignItems="center"
+        width="fit"
         height="fit"
         gap={0.5}
-        padding={[1, 0, 0, 0]}
         id={actionsId}
-        className={cn(MESSAGE_FOOTER_REVEAL, MESSAGE_ACTION_SIZING)}
+        // The bubble's fill makes the space under it look smaller than under
+        // a reply's bare text, so this band moves down 0.25rem. A translate
+        // leaves the layout, so messages stay 4rem apart.
+        className={cn(
+          MESSAGE_FOOTER_REVEAL,
+          MESSAGE_ACTION_SIZING,
+          "translate-y-1"
+        )}
       >
         {siblingIndex >= 0 &&
           onMessageSelection &&
@@ -281,7 +281,7 @@ const HumanMessage = React.memo(function HumanMessage({
         )}
         {timeSent && (
           <div className="px-1">
-            <MessageTime timeSent={timeSent} size="xs" />
+            <MessageTime timeSent={timeSent} />
           </div>
         )}
       </Section>
