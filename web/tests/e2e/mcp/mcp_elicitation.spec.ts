@@ -10,7 +10,10 @@ import {
   mockLlmNonce,
   mockLlmToolCallReply,
 } from "@tests/e2e/utils/mockLlm";
-import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
+import {
+  mcpToolAction,
+  qualifiedMcpToolName,
+} from "@tests/e2e/mcp/mcpToolInvocation";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
 
@@ -63,16 +66,13 @@ test.describe("MCP server forms in chat @code-mode", () => {
       },
     });
     integrationId = created.id;
-    await adminClient.refreshIntegrationActions(integrationId);
+    const { actions } =
+      await adminClient.refreshIntegrationActions(integrationId);
     // The server confirms, so the action runs without Onyx's approval card.
     await adminClient.setIntegrationActionPolicies(integrationId, {
-      [TOOL_NAME]: "allow",
+      [mcpToolAction(actions, TOOL_NAME).id]: "allow",
     });
-    qualifiedToolName = qualifiedMcpToolName(
-      integrationId,
-      integrationName,
-      TOOL_NAME
-    );
+    qualifiedToolName = qualifiedMcpToolName(integrationName, TOOL_NAME);
     agentName = `PW Form Agent ${Date.now()}`;
     agentId = await adminClient.createAgentWithIntegrations(
       agentName,

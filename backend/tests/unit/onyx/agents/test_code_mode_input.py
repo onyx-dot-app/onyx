@@ -2042,7 +2042,9 @@ def _mcp_tool(integration_id: int, server_url: str) -> MCPTool:
         integration_id=integration_id,
         integration_name="mail",
         namespace_description=None,
+        server_name="mail",
         server_url=server_url,
+        mcp_server_id=integration_id,
         transport=None,
         action_id=integration_id * 10,
         tool_name="send_message",
@@ -2113,6 +2115,10 @@ def test_a_restored_program_form_continues_only_the_mcp_tool_that_asked(
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.mcp.mcp_tool.record_mcp_client_tool_outcome",
         lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
     )
     asked = _mcp_tool(1, "https://a.example.com/mcp")
     reply = _reply(

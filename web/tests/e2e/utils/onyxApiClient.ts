@@ -1272,27 +1272,15 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the admin policy of each action, named by its key. */
+  /** `actions` is by action id. */
   async setIntegrationActionPolicies(
     integrationId: number,
     actions: Record<number, PolicyValue | null>,
     defaultPolicy: PolicyValue | null = null
   ): Promise<void> {
-    const current = await this.getIntegrationActions(integrationId);
-    const ids = new Map(
-      current.actions.map((action) => [action.key, action.id])
-    );
-    const byId: Record<number, PolicyValue | null> = {};
-    for (const [key, policy] of Object.entries(actions)) {
-      const id = ids.get(key);
-      if (id === undefined) {
-        throw new Error(`Integration ${integrationId} has no action ${key}`);
-      }
-      byId[id] = policy;
-    }
     const response = await this.put(
       `/admin/integrations/${integrationId}/actions`,
-      { default_policy: defaultPolicy, actions: byId }
+      { default_policy: defaultPolicy, actions }
     );
     await this.handleResponse(
       response,
