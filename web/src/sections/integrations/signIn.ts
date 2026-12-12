@@ -83,12 +83,14 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   pkce: null,
 };
 
-/** Without `user_email`. */
-function placeholders(headers: Record<string, string>): string[] {
+/** The placeholders of header values that a person fills, in order and
+ * without `user_email`. `{{` and `}}` are literal braces, as the server
+ * reads them. */
+export function headerPlaceholders(values: string[]): string[] {
   return [
     ...new Set(
-      Object.values(headers).flatMap((value) =>
-        [...value.matchAll(/\{([^}]+)\}/g)].flatMap((match) =>
+      values.flatMap((value) =>
+        [...value.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((match) =>
           match[1] && match[1] !== "user_email" ? [match[1]] : []
         )
       )
@@ -124,7 +126,7 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
       errors.push("headerName");
     else if (new Set(names).size !== names.length)
       errors.push("headerDuplicate");
-    if (placeholders(headerTemplate(draft)).length === 0)
+    if (headerPlaceholders(Object.values(headerTemplate(draft))).length === 0)
       errors.push("headerValue");
   }
   if (draft.authMethod === "oauth2" && draft.providerMode === "manual") {

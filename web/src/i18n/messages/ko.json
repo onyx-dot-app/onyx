@@ -10300,6 +10300,7 @@
             "openIntegration": "통합 열기"
           }
         },
+        "testActionPassed": "테스트 호출에 성공했습니다.",
         "testResult": "{outcome, select, passed {연결되었습니다. {count, plural, other {작업 #개}}를 사용할 수 있습니다.} failed {{status, select, none {테스트 호출이 실패했습니다.} other {테스트 호출이 HTTP {status}(으)로 실패했습니다.}}} not_connected {이 통합을 테스트하려면 계정을 연결하세요.} other {Onyx가 테스트할 안전한 호출을 찾지 못했습니다.}}",
         "testRun": "테스트"
       },

@@ -66,6 +66,8 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
 )
 
+NOT_AVAILABLE_POLICY = PluginInstallationPolicy.NOT_AVAILABLE
+
 OPENAPI_SPEC: dict[str, Any] = {
     "openapi": "3.0.0",
     "info": {"title": "Weather", "description": "Weather", "version": "1.0"},
@@ -796,6 +798,25 @@ def test_a_scoped_manager_cannot_change_an_integration_of_another(
 
     assert _status(lambda: _give(scoped, of_admin, [member.id], db_session)) == 403
     db_session.rollback()
+
+
+@pytest.mark.parametrize("creator", ["admin", "scoped"])
+def test_the_creator_of_an_off_integration_can_use_it(
+    db_session: Session,
+    admin: User,
+    scoped: User,
+    member: User,
+    created: list[int],
+    creator: str,
+) -> None:
+    user = admin if creator == "admin" else scoped
+    integration_id = _create(
+        user, db_session, created, state=IntegrationAvailability.OFF
+    )
+
+    assert _installation_policy(db_session, integration_id) is NOT_AVAILABLE_POLICY
+    assert _enabled_in_member_list(user, integration_id, db_session) is True
+    assert _member_access(member, integration_id, db_session) is None
 
 
 def test_making_an_off_integration_available_keeps_its_users(

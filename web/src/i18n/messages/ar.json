@@ -10300,6 +10300,7 @@
             "openIntegration": "فتح التكامل"
           }
         },
+        "testActionPassed": "نجح استدعاء الاختبار.",
         "testResult": "{outcome, select, passed {تم الاتصال. {count, plural, zero {لا إجراءات جاهزة} one {إجراء واحد جاهز} two {إجراءان جاهزان} few {# إجراءات جاهزة} many {# إجراءً جاهزًا} other {# إجراء جاهز}}.} failed {{status, select, none {فشل استدعاء الاختبار.} other {فشل استدعاء الاختبار برمز HTTP {status}.}}} not_connected {اربط حسابك لاختبار هذا التكامل.} other {لم يجد Onyx استدعاءً آمنًا للاختبار.}}",
         "testRun": "اختبار"
       },

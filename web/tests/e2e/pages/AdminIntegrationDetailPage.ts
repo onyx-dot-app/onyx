@@ -105,25 +105,6 @@ export class AdminIntegrationDetailPage {
 
   /** Fills the credential fields of the organization connection by label and
    * connects. */
-  async connectOrganization(fields: Record<string, string>): Promise<void> {
-    await this.openTab("Configuration");
-    for (const [label, value] of Object.entries(fields))
-      await this.page.getByLabel(label, { exact: true }).fill(value);
-    const response = this.page.waitForResponse(
-      (candidate) =>
-        /\/api\/admin\/integrations\/\d+\/organization-connection$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
-    );
-    await this.page
-      .getByRole("button", { name: "Connect", exact: true })
-      .click();
-    expect((await response).ok()).toBeTruthy();
-    await expect(
-      this.page.getByText("Connected", { exact: true })
-    ).toBeVisible();
-  }
-
   async expectSetByAdmin(action: string): Promise<void> {
     await expect(
       this.page
@@ -195,8 +176,7 @@ export class AdminIntegrationDetailPage {
   async configureOAuth(settings: OAuthSettings): Promise<void> {
     await this.openTab("Configuration");
     await new AdminIntegrationsPage(this.page).selectSignIn(
-      "Each user signs in",
-      "OAuth",
+      "OAuth, each user signs in",
       this.activePanel
     );
     await this.field("Authorization URL").fill(settings.authorizationUrl);

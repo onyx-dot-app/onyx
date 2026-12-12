@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { Button, InputTypeIn, SelectButton } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { Section } from "@opal/layouts";
-import { useNavigation } from "@opal/navigation";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
   useAdminIntegrations,
@@ -27,12 +26,11 @@ import { catalogLogo } from "@/sections/integrations/integrationLogo";
  * set up more than once. */
 export default function CatalogBrowsePage() {
   const t = useTranslations("admin.integrations");
-  const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const { data, error, isLoading } = useIntegrationCatalog();
-  const added = new Set(
-    (useAdminIntegrations().data ?? []).map((row) => row.catalog_key)
-  );
+  // The Added badges need the admin list, so the page waits for it.
+  const adminList = useAdminIntegrations();
+  const added = new Set((adminList.data ?? []).map((row) => row.catalog_key));
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<CatalogCategory | null>(null);
   const search = query.trim().toLowerCase();
@@ -48,8 +46,8 @@ export default function CatalogBrowsePage() {
       trail={[listCrumb]}
       title={t("add.menu.browse")}
       description={t("add.menu.browseDescription")}
-      loading={isLoading}
-      error={error ? t("catalog.loadFailed") : false}
+      loading={isLoading || adminList.isLoading}
+      error={error || adminList.error ? t("catalog.loadFailed") : false}
     >
       <Section
         flexDirection="row"
@@ -65,6 +63,7 @@ export default function CatalogBrowsePage() {
               rounding="full"
               variant="select-heavy"
               state={value === category ? "selected" : "empty"}
+              aria-pressed={value === category}
               onClick={() => setCategory(value)}
             >
               {t("catalog.category", { category: value ?? "all" })}
@@ -100,7 +99,7 @@ export default function CatalogBrowsePage() {
             <Button
               prominence="secondary"
               aria-label={t("catalog.setUpLabel", { name: entry.name })}
-              onClick={() => navigation.go(setUpCatalogEntryHref(entry.key))}
+              href={setUpCatalogEntryHref(entry.key)}
             >
               {t("catalog.setUp")}
             </Button>

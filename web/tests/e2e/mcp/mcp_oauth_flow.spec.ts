@@ -142,7 +142,7 @@ test.describe("MCP OAuth flows", () => {
       url: serverUrl,
     });
     await integrations.expectOAuthProbe();
-    await integrations.selectSignIn("Each user signs in", "OAuth");
+    await integrations.selectSignIn("OAuth, each user signs in");
     const client = manualOAuthClient();
     if (client) {
       await integrations.fillOAuthClient(client.clientId, client.clientSecret);

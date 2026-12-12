@@ -52,9 +52,11 @@ Group or user restriction needs EE.
   only; a server that any integration serves, also one that is Off, is not
   requested; a type filter and search. While `setup_reason` is set, `PUT .../availability` refuses only a change that gives more access than now, a new user grant included (`integrations/service.py:set_availability__no_commit`: `check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`).
   The "Add" menu (here and on the Customize
-  Integrations tab) has MCP server and Custom API. Onyx suggests no public MCP
-  servers; admins add those themselves. Each opens the two-step add form: a
-  name and a URL, then the detected sign-in, which posts to
+  Integrations tab) has MCP server and Custom API; the admin list also has
+  Browse apps, which opens the catalog. Onyx suggests no public MCP
+  servers; admins add those themselves. MCP server and Custom API open the
+  two-step add form: the URL only, then a review of what Onyx found with the
+  name and the detected sign-in, which posts to
   `POST /admin/integrations`. On both lists the form is a subpage under an
   Integrations > Create breadcrumb, at `/app/customize/integrations/new` or
   `/admin/integrations/new` (`?kind=api`, or the prefill of a plugin link;
@@ -73,7 +75,8 @@ Group or user restriction needs EE.
   "Use your own OAuth app" in the sign-in card
   (`web/src/sections/integrations/IntegrationSignInFields.tsx`); the server URL
   of each product under More options, also on the Configuration tab; and, for a global action manager, the access select (a scoped
-  manager's integration starts Off, given to that manager). Set up posts
+  manager's integration starts Off; an integration that starts Off is given
+  to its creator, so "Only me" sends Off). Set up posts
   `POST /admin/integrations`
   with `config.catalog_key` and `config.products` and opens the Actions tab. The
   admin integration page (`sections/integrations/IntegrationDetailPage.tsx`)

@@ -2437,6 +2437,70 @@ test("a catalog integration on its own client replaces the secret and keeps the 
     },
   });
 });
+test("a card save keeps the drafts of the other cards", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail(),
+    [`PATCH ${URL_DETAIL}`]: makeDetail({ name: "Linear Issues" }),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const url = await view.findByRole("textbox", {
+    name: detailCopy.configuration.connection.serverUrl,
+  });
+  await u.clear(url);
+  await u.type(url, "https://mcp.linear.app/v2");
+  await u.type(
+    view.getByRole("textbox", { name: copy.signIn.oauth.scopes.title }),
+    " write"
+  );
+  const name = view.getByRole("textbox", { name: copy.add.name.title });
+  await u.clear(name);
+  await u.type(name, "Linear Issues");
+  await u.click(view.getByRole("button", { name: "Save the name" }));
+
+  await waitFor(() =>
+    expect(patchBodies(fetchMock)).toEqual([{ name: "Linear Issues" }])
+  );
+  await waitFor(() =>
+    expect(
+      view.getByRole("textbox", {
+        name: detailCopy.configuration.connection.serverUrl,
+      })
+    ).toHaveValue("https://mcp.linear.app/v2")
+  );
+  expect(
+    view.getByRole("textbox", { name: copy.signIn.oauth.scopes.title })
+  ).toHaveValue("read write");
+});
+
+test("a catalog sign-in save does not send an unsaved server URL", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: googleDetail("own-id"),
+    [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(await view.findByRole("button", { name: /Server URLs/ }));
+  const gmail = await view.findByRole("textbox", {
+    name: "Server URL of Gmail",
+  });
+  await u.clear(gmail);
+  await u.type(gmail, "https://other.example.com/mcp");
+  await u.type(view.getByLabelText(copy.catalog.client.secret), "new-secret");
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).not.toHaveProperty("config");
+  expect(gmail).toHaveValue("https://other.example.com/mcp");
+});
+
 test("keeps a configuration draft across a tab switch", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail(), [URL_ACTIONS]: NO_ACTIONS });
   const u = user();
@@ -2482,8 +2546,38 @@ describe("connection test", () => {
     ).toHaveLength(1);
   });
 
+  test("a test that ends after the actions loaded loads them again", async () => {
+    let actionsRead: () => void = () => {};
+    const actionsLoaded = new Promise<void>((resolve) => {
+      actionsRead = resolve;
+    });
+    let reads = 0;
+    mockFetch({
+      [URL_DETAIL]: makeDetail({ can_manage: true }),
+      [URL_ACTIONS]: () => {
+        reads += 1;
+        actionsRead();
+        return reads === 1
+          ? NO_ACTIONS
+          : { default_policy: null, actions: [makeAction()] };
+      },
+      // The MCP test loads the tools after the tab read none.
+      [`POST ${URL_DETAIL}/test`]: async () => {
+        await actionsLoaded;
+        return { outcome: "passed", ...RESULT };
+      },
+      "/api/admin/integrations": [],
+    });
+    open("actions&test=1");
+
+    expect(
+      await (await inPanel()).findByText(makeAction().display_name)
+    ).toBeInTheDocument();
+  });
+
   test("Test on a safe action calls only that action", async () => {
-    const fetchMock = mockFetch({
+    const toastSuccess = jest.spyOn(toast, "success");
+    mockFetch({
       [URL_DETAIL]: makeDetail({ can_manage: true }),
       [URL_ACTIONS]: {
         default_policy: null,
@@ -2492,7 +2586,10 @@ describe("connection test", () => {
           makeAction({ key: "get", display_name: "Get", can_test: false }),
         ],
       },
-      [`POST ${URL_DETAIL}/test`]: { outcome: "passed", ...RESULT },
+      [`POST ${URL_DETAIL}/test?action_key=list_issues`]: {
+        outcome: "passed",
+        ...RESULT,
+      },
       "/api/admin/integrations": [],
     });
     const u = user();
@@ -2502,10 +2599,9 @@ describe("connection test", () => {
     await u.click(
       await view.findByRole("button", { name: detailCopy.testRun })
     );
+    // One action passed: the message does not count the other actions.
     await waitFor(() =>
-      expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
-        `${URL_DETAIL}/test?action_key=list_issues`
-      )
+      expect(toastSuccess).toHaveBeenCalledWith(detailCopy.testActionPassed)
     );
   });
 });

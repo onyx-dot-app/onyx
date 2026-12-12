@@ -10300,6 +10300,7 @@
             "openIntegration": "Open Integration"
           }
         },
+        "testActionPassed": "The test call passed.",
         "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no safe call to test.}}",
         "testRun": "Test"
       },

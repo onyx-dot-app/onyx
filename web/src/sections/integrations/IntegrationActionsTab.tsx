@@ -14,8 +14,10 @@ import PolicyEditor, {
   type PolicyEditorItem,
 } from "@/sections/actions/PolicyEditor";
 import PolicyToggle from "@/sections/actions/PolicyToggle";
-import useConnectionTest from "@/sections/integrations/useConnectionTest";
-import { useAdminIntegrationActions } from "@/lib/integrations/hooks";
+import {
+  useAdminIntegrationActions,
+  useConnectionTest,
+} from "@/lib/integrations/hooks";
 import {
   refreshIntegrationActions,
   updateIntegrationActions,

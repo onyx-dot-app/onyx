@@ -18,6 +18,7 @@ import { Permission } from "@/lib/types";
 import type { AuthMethod, IntegrationShape } from "@/lib/integrations/types";
 import { CopyField } from "@/sections/integrations/CatalogClientFields";
 import {
+  headerPlaceholders,
   PROVIDER_MODES,
   signInErrors,
   usesClientFields,
@@ -77,10 +78,7 @@ function sendAsOf({ headers: [only, ...rest] }: SignInDraft): SendAs {
 
 /** The credentials that the header template asks for, by placeholder. */
 export function keyFieldNames({ headers }: SignInDraft): string[] {
-  const names = headers.flatMap((header) =>
-    [...header.value.matchAll(/\{([^}]+)\}/g)].map((match) => match[1] ?? "")
-  );
-  return [...new Set(names)].filter((name) => name && name !== "user_email");
+  return headerPlaceholders(headers.map((header) => header.value));
 }
 
 interface IntegrationSignInFieldsProps {
@@ -123,9 +121,10 @@ export default function IntegrationSignInCard(
   const { draft, onChange, disabled, showErrors, keyValues } = props;
   const t = useTranslations("admin.integrations.signIn");
   const methods = useAllowedMethods(props.methods, draft.authMethod);
-  // A template that a simple choice could send stays editable as custom.
-  const [custom, setCustom] = useState(false);
-  const sendAs = custom ? "custom" : sendAsOf(draft);
+  // The choice that the user made stays while they type: a custom header
+  // named "Authorization..." is not the Authorization choice.
+  const [chosen, setChosen] = useState<SendAs | null>(null);
+  const sendAs = chosen ?? sendAsOf(draft);
   const selected = signInOptionOf(draft);
   const options = OPTIONS.filter(({ method }) =>
     method === null ? !props.requiresSignIn : methods.includes(method)
@@ -144,13 +143,21 @@ export default function IntegrationSignInCard(
             (value) => ({ value, title: t("sendAsOption", { as: value }) })
           )}
           onValueChange={(value) => {
-            setCustom(value === "custom");
+            if (value !== "custom" && !isSimple(value)) return;
+            setChosen(value);
             if (isSimple(value)) update({ headers: SEND_AS[value]("") });
           }}
         />
       </InputVertical>
       {sendAs === "header" && (
-        <InputVertical title={t("header.name.title")}>
+        <InputVertical
+          title={t("header.name.title")}
+          error={
+            showErrors && signInErrors(draft).includes("headerName")
+              ? t("header.name.error")
+              : undefined
+          }
+        >
           <InputTypeIn
             aria-label={t("header.name.title")}
             placeholder={t("header.name.placeholder")}

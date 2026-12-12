@@ -1590,6 +1590,7 @@ describe("Review screen", () => {
   const SPEC = {
     shape: "openapi",
     openapi_document: '{"info": {"title": "Pet Store"}}',
+    title: "Pet Store",
     base_url: "https://pets.example.com",
     endpoints: ["GET /pets List pets"],
     skipped: [],
@@ -1649,6 +1650,123 @@ describe("Review screen", () => {
         organization_fields: { api_key: "sk-123" },
       })
     );
+  });
+
+  test("an MCP URL edited on review is checked again before Add", async () => {
+    const { user, fetchMock } = await review(
+      "mcp_server",
+      "https://docs.example.com/mcp"
+    );
+    const url = await screen.findByRole("textbox", { name: add.mcp.url.title });
+    await user.clear(url);
+    await user.click(url);
+    await user.paste("https://other.example.com/mcp");
+    mockProbe.mockResolvedValue({ ...OAUTH_PROBE, transport: null });
+    await submit(user);
+
+    await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(2));
+    expect(mockProbe.mock.calls[1]?.[0]).toBe("https://other.example.com/mcp");
+    expect(() =>
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toThrow();
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        config: {
+          server_url: "https://other.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+        },
+      })
+    );
+  });
+
+  test("a shared key does not go to the API of a new check", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await user.click(await screen.findByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-123");
+    await user.click(screen.getByRole("button", { name: add.back }));
+    const url = screen.getByRole("textbox", { name: add.api.url.title });
+    await user.clear(url);
+    await user.click(url);
+    await user.paste("https://other.example.com/o.json");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+
+    expect(await screen.findByLabelText(copy.signIn.keyTitle)).toHaveValue("");
+  });
+
+  test("literal braces in a header are not a credential field", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await user.click(
+      await screen.findByRole("combobox", { name: copy.signIn.sendAsTitle })
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "Custom header template" })
+    );
+    const value = screen.getByRole("textbox", {
+      name: copy.signIn.header.value.title,
+    });
+    await user.clear(value);
+    await user.click(value);
+    await user.paste("{{literal}} {api_key}");
+
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toBeVisible();
+    expect(screen.queryByLabelText("{literal")).toBeNull();
+    expect(screen.queryByLabelText("literal")).toBeNull();
+  });
+
+  test("a blank custom header name says why Add does nothing", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await user.click(
+      await screen.findByRole("combobox", { name: copy.signIn.sendAsTitle })
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "Custom header" })
+    );
+    await submit(user);
+
+    expect(
+      await screen.findByText(copy.signIn.header.name.error)
+    ).toBeVisible();
+  });
+
+  test("a custom header named Authorization-Token stays a custom header", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await user.click(
+      await screen.findByRole("combobox", { name: copy.signIn.sendAsTitle })
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "Custom header" })
+    );
+    const headerName = screen.getByRole("textbox", {
+      name: copy.signIn.header.name.title,
+    });
+    await user.type(headerName, "Authorization-Token");
+
+    expect(
+      screen.getByRole("textbox", { name: copy.signIn.header.name.title })
+    ).toHaveValue("Authorization-Token");
+  });
+
+  test("an edit of the key clears the error of a refused Add", async () => {
+    const { user, fetchMock } = await review(
+      "api",
+      "https://pets.example.com/o.json"
+    );
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ detail: "The key is wrong." }), {
+          status: 400,
+        })
+    );
+    await user.click(await screen.findByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-bad");
+    await submit(user);
+    expect(await screen.findByText("The key is wrong.")).toBeVisible();
+
+    await user.type(screen.getByLabelText(copy.signIn.keyTitle), "2");
+    expect(screen.queryByText("The key is wrong.")).toBeNull();
   });
 
   test("OAuth on a custom API shows the redirect URI and every field of its app", async () => {

@@ -6,7 +6,10 @@ import { Badge, Button } from "@opal/components";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
-import { useAdminIntegration } from "@/lib/integrations/hooks";
+import {
+  useAdminIntegration,
+  useConnectionTest,
+} from "@/lib/integrations/hooks";
 import {
   CONNECTION_TEST_PARAM,
   integrationDetailHref,
@@ -24,7 +27,6 @@ import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewT
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
-import useConnectionTest from "@/sections/integrations/useConnectionTest";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 interface IntegrationDetailPageProps {
@@ -44,12 +46,6 @@ export default function IntegrationDetailPage({
   const tab = parseIntegrationTab(searchParams.get("tab"));
   const connectionTest = useConnectionTest(integrationId);
 
-  async function runTest() {
-    await connectionTest.run();
-    // A test of an MCP server loads its tools again.
-    await mutate();
-  }
-
   // Add opens the page with the test param: the page runs the test once and
   // drops the param, so a reload does not call the service again.
   const testRequested = searchParams.get(CONNECTION_TEST_PARAM) !== null;
@@ -62,7 +58,7 @@ export default function IntegrationDetailPage({
       replace: true,
       scroll: false,
     });
-    void runTest();
+    void connectionTest.run();
   }, [testRequested]);
 
   function selectTab(next: IntegrationDetailTab) {
@@ -86,7 +82,7 @@ export default function IntegrationDetailPage({
           keepMounted: true,
           content: (
             <IntegrationConfigurationTab
-              key={`${data.id}:${data.auth_mode}:${data.auth_method ?? ""}`}
+              key={data.id}
               integration={data}
               onChanged={() => mutate()}
             />
@@ -144,7 +140,7 @@ export default function IntegrationDetailPage({
               <Button
                 prominence="secondary"
                 disabled={connectionTest.running !== null}
-                onClick={() => void runTest()}
+                onClick={() => void connectionTest.run()}
               >
                 {t("testRun")}
               </Button>

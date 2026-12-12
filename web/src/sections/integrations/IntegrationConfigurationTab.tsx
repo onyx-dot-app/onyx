@@ -148,11 +148,13 @@ export default function IntegrationConfigurationTab({
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
   const signInChanged = !isEqual(signInPayload(signIn), savedSignIn);
 
-  function nextConfig(): IntegrationConfig | null | undefined {
+  /** The config of the Connection card. `withUrls: false` leaves out the
+   * server URL drafts, as the sign-in save sends only the products. */
+  function nextConfig(withUrls = true): IntegrationConfig | null | undefined {
     const config = integration.config;
     if (config.shape === "mcp_server" && config.catalog_key !== null) {
       const url = (product: CatalogProductView) =>
-        urls[product.key]?.trim() ?? product.url;
+        (withUrls ? urls[product.key]?.trim() : undefined) ?? product.url;
       const changed = config.products.filter(
         (product) =>
           productOn(product) !== product.enabled || url(product) !== product.url
@@ -219,9 +221,11 @@ export default function IntegrationConfigurationTab({
    * which products can be on, so a sign-in save sends the products too. */
   async function save(part: "name" | "connection" | "signIn") {
     const config =
-      part === "connection" || (part === "signIn" && catalogKey !== null)
+      part === "connection"
         ? nextConfig()
-        : undefined;
+        : part === "signIn" && catalogKey !== null
+          ? nextConfig(false)
+          : undefined;
     const signInPart = part === "signIn";
     if (
       (part === "name" && !name.trim()) ||
@@ -245,13 +249,23 @@ export default function IntegrationConfigurationTab({
       if (part === "name") update.name = name.trim();
       if (Object.keys(update).length === 0) return setBusy(false);
       const saved = await updateIntegration(integration.id, update);
-      setName(saved.name);
-      setSignIn(signInDraftFromDetail(saved));
-      if (saved.config.shape === "openapi")
-        setRest(restDraftFrom(saved.config));
-      if (saved.config.shape === "graphql") setGraphql(saved.config);
-      setProducts({});
-      setUrls({});
+      // Only the saved card takes the saved values; the drafts of the other
+      // cards stay.
+      if (part === "name") setName(saved.name);
+      if (part === "connection") {
+        if (saved.config.shape === "openapi")
+          setRest(restDraftFrom(saved.config));
+        if (saved.config.shape === "graphql") setGraphql(saved.config);
+        if (saved.config.shape === "mcp_server")
+          setServerUrl(saved.config.server_url);
+        setUrls({});
+      }
+      if (config) setProducts({});
+      if (signInPart) {
+        setSignIn(signInDraftFromDetail(saved));
+        setOwnClientDraft(!!saved.oauth_client?.client_id);
+        setFields({});
+      }
       toast.success(t("saved"));
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));

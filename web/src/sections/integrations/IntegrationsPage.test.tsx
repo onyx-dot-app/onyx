@@ -1084,8 +1084,16 @@ test("Browse apps lists the catalog by category and search, and Set up opens an 
 
   expect(await screen.findByText("GitHub")).toBeInTheDocument();
   expect(await screen.findByText(copy.catalog.added)).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Productivity" }));
+  const productivity = screen.getByRole("button", { name: "Productivity" });
+  await user.click(productivity);
+  expect(productivity).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByText("GitHub")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Set up Notion" }));
+  // Set up is a link, so it can open in a new tab.
+  const setUp = screen.getByRole("link", { name: "Set up Notion" });
+  expect(setUp).toHaveAttribute(
+    "href",
+    expect.stringContaining("catalog=notion")
+  );
+  await user.click(setUp);
   await waitFor(() => expect(window.location.search).toBe("?catalog=notion"));
 });

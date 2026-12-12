@@ -49,7 +49,10 @@ import {
   integrationDetailHref,
   withConnectionTest,
 } from "@/lib/integrations/utils";
-import { isSilentOAuthOutcome } from "@/lib/oauth/launch";
+import {
+  isSilentOAuthOutcome,
+  opensOAuthInSystemBrowser,
+} from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { capReached } from "@/lib/playground/caps";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
@@ -152,9 +155,7 @@ function suggestedName(found: Detection, url: string): string {
     found.shape === "mcp_server" && found.probe.kind === "public"
       ? found.probe.server_name
       : found.shape === "openapi"
-        ? /\btitle["']?\s*:\s*["']?([^"'\n,}]+)/.exec(
-            found.view.openapi_document
-          )?.[1]
+        ? found.view.title
         : undefined;
   if (title?.trim()) return title.trim();
   return URL.canParse(url)
@@ -230,6 +231,9 @@ export default function AddIntegrationForm({
   // Continue with these inputs again returns to the setup step as it was.
   // Null after a failed check, so Continue checks again.
   const detectedFrom = useRef<DetectionInputs | null>(null);
+  // The MCP URL that the last check probed. The transport and sign-in come
+  // from that check, so an edit of the URL on review checks it again.
+  const probedUrl = useRef<string | null>(null);
 
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
@@ -280,6 +284,7 @@ export default function AddIntegrationForm({
     checkedUrl: string | null
   ) {
     detectedFrom.current = inputs;
+    setError(null);
     setDetection(next);
     setSignIn(signInDraft);
     setDetected(signInOptionOf(signInDraft));
@@ -293,6 +298,7 @@ export default function AddIntegrationForm({
     const controller = newRun();
     setUrl(serverUrl);
     setStep("detecting");
+    probedUrl.current = null;
     let probe: McpProbe;
     try {
       probe = await streamMCPServerProbe(
@@ -309,6 +315,9 @@ export default function AddIntegrationForm({
           : { kind: "unreachable", reason: "connection_failed" };
     }
     if (controller.signal.aborted) return;
+    probedUrl.current = normalizedUrl(serverUrl);
+    // The key of another server must not go to this one.
+    setKeyValues({});
     // A probe with no transport falls back to the default, not to the
     // transport of the server before Back.
     const found =
@@ -374,6 +383,8 @@ export default function AddIntegrationForm({
       setEndpoints("");
       setBaseUrl(detected.baseUrl);
     }
+    // The key of another API must not go to this one.
+    if (!sameRestApi) setKeyValues({});
     // Most APIs take one key for everyone.
     enterSetup(
       detected,
@@ -454,6 +465,15 @@ export default function AddIntegrationForm({
 
   async function add() {
     setError(null);
+    const serverUrl = normalizedUrl(url);
+    if (
+      detection?.shape === "mcp_server" &&
+      serverUrl &&
+      serverUrl !== probedUrl.current
+    ) {
+      void probeMcp(serverUrl);
+      return;
+    }
     const body = config();
     const missingKey = needsKeys && keys.some((key) => !keyValues[key]?.trim());
     if (
@@ -465,6 +485,17 @@ export default function AddIntegrationForm({
       setShowErrors(true);
       return;
     }
+    // One account for everyone: Add goes on to the vendor's consent, in a
+    // tab that opens in the click, before the awaits.
+    const consent =
+      from === "admin" &&
+      !prefill?.returnTo &&
+      signIn.authMode === "shared" &&
+      signIn.authMethod === "oauth2";
+    const popup =
+      consent && !opensOAuthInSystemBrowser()
+        ? window.open("about:blank", "_blank")
+        : null;
     setBusy(true);
     setLineErrors([]);
     try {
@@ -494,13 +525,14 @@ export default function AddIntegrationForm({
           created.setup_reason !== null ? "configuration" : "actions"
         )
       );
-      // One account for everyone: Add goes on to the vendor's consent.
-      if (signIn.authMode === "shared" && signIn.authMethod === "oauth2") {
+      if (consent) {
         try {
           if (
             (await connectWithOAuth(
               (path) => startOrganizationOAuth(created.id, path),
-              detail
+              detail,
+              undefined,
+              popup
             )) === "redirected"
           )
             return;
@@ -511,6 +543,7 @@ export default function AddIntegrationForm({
       }
       navigation.go(detail, { replace: true });
     } catch (error) {
+      popup?.close();
       if (error instanceof FetchError)
         setLineErrors(error.info?.line_errors ?? []);
       setError(error instanceof Error ? error.message : t("createFailed"));
@@ -781,14 +814,20 @@ export default function AddIntegrationForm({
         {foundCard(found)}
         <IntegrationSignInCard
           draft={signIn}
-          onChange={setSignIn}
+          onChange={(draft) => {
+            setSignIn(draft);
+            setError(null);
+          }}
           methods={methods}
           shape={shape}
           showErrors={showErrors}
           disabled={busy}
           keyValues={keyValues}
           detected={found.shape === "mcp_server" ? detected : undefined}
-          onKeyValuesChange={setKeyValues}
+          onKeyValuesChange={(values) => {
+            setKeyValues(values);
+            setError(null);
+          }}
         />
         {showAudience && (
           <AudienceCard

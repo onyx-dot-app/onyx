@@ -266,6 +266,8 @@ class OpenApiConfigView(BaseModel):
     # On import, one "METHOD /path: reason" line for each operation that was
     # dropped because no tool can call it.
     skipped: list[str] = []
+    # On import, the spec's ``info.title``, which names the new integration.
+    title: str | None = None
 
 
 class OpenApiEndpointsRequest(BaseModel):

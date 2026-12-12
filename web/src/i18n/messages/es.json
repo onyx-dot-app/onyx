@@ -10300,6 +10300,7 @@
             "openIntegration": "Abrir Integración"
           }
         },
+        "testActionPassed": "La llamada de prueba se realizó correctamente.",
         "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró una llamada segura para probar.}}",
         "testRun": "Probar"
       },

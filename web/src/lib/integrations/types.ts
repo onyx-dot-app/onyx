@@ -187,6 +187,8 @@ export interface OpenApiConfigView {
   /** On import, one `METHOD /path: reason` line per operation that no tool
    * can call. The document leaves them out. */
   skipped: string[];
+  /** On import, the spec's `info.title`. */
+  title?: string | null;
 }
 
 /** A GraphQL endpoint and its schema as SDL. */
@@ -341,7 +343,8 @@ export interface CatalogEntry {
 
 export interface IntegrationCreate {
   /** The company setting; Available when left out. A scoped manager's
-   * integration starts Off, given to the manager. */
+   * integration starts Off. An integration that starts Off is given to its
+   * creator, so Off is "Only me". */
   state?: IntegrationAvailability;
   name: string;
   description: string | null;

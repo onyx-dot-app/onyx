@@ -10300,6 +10300,7 @@
             "openIntegration": "Integration Öffnen"
           }
         },
+        "testActionPassed": "Der Testaufruf war erfolgreich.",
         "testResult": "{outcome, select, passed {Verbunden. {count, plural, one {# Aktion} other {# Aktionen}} bereit.} failed {{status, select, none {Der Testaufruf ist fehlgeschlagen.} other {Der Testaufruf ist mit HTTP {status} fehlgeschlagen.}}} not_connected {Verbinden Sie Ihr Konto, um diese Integration zu testen.} other {Onyx hat keinen sicheren Testaufruf gefunden.}}",
         "testRun": "Testen"
       },

@@ -10300,6 +10300,7 @@
             "openIntegration": "統合を開く"
           }
         },
+        "testActionPassed": "テスト呼び出しに成功しました。",
         "testResult": "{outcome, select, passed {接続しました。{count, plural, other {# 件のアクション}}が使用できます。} failed {{status, select, none {テスト呼び出しに失敗しました。} other {テスト呼び出しは HTTP {status} で失敗しました。}}} not_connected {この連携をテストするには、アカウントを接続してください。} other {Onyx はテストできる安全な呼び出しを見つけられませんでした。}}",
         "testRun": "テスト"
       },

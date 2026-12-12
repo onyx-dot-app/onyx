@@ -35,7 +35,10 @@ import type {
   CatalogEntry,
   IntegrationAvailability,
 } from "@/lib/integrations/types";
-import { isSilentOAuthOutcome } from "@/lib/oauth/launch";
+import {
+  isSilentOAuthOutcome,
+  opensOAuthInSystemBrowser,
+} from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import {
@@ -142,9 +145,15 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
 
   async function submit() {
     setShowErrors(true);
-    if (!name.trim() || missingClient || noProduct) return;
-    setBusy(true);
     setError(null);
+    if (!name.trim() || missingClient || noProduct) return;
+    // The vendor's consent opens in a tab from the click, before the awaits.
+    const consent = signIn.authMode === "shared";
+    const popup =
+      consent && !opensOAuthInSystemBrowser()
+        ? window.open("about:blank", "_blank")
+        : null;
+    setBusy(true);
     try {
       const payload = signInPayload({
         ...signIn,
@@ -179,12 +188,14 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
           created.setup_reason !== null ? "configuration" : "actions"
         )
       );
-      if (signIn.authMode === "shared") {
+      if (consent) {
         try {
           if (
             (await connectWithOAuth(
               (path) => startOrganizationOAuth(created.id, path),
-              detail
+              detail,
+              undefined,
+              popup
             )) === "redirected"
           )
             return;
@@ -195,6 +206,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
       }
       navigation.go(detail, { replace: true });
     } catch (error) {
+      popup?.close();
       setError(
         error instanceof Error && error.message
           ? error.message
@@ -210,7 +222,10 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
         <IntegrationNameField
           icon={catalogLogo(entry)}
           value={name}
-          onChange={setName}
+          onChange={(value) => {
+            setName(value);
+            setError(null);
+          }}
           showErrors={showErrors}
           disabled={busy}
         />
@@ -230,7 +245,10 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
               ownClient={ownClient}
               onOwnClientChange={setOwnClient}
               values={client}
-              onChange={setClient}
+              onChange={(values) => {
+                setClient(values);
+                setError(null);
+              }}
               disabled={busy}
               missingClientId={showErrors && missingClient}
             />
@@ -298,12 +316,13 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
                   placeholder={product.url}
                   value={urls[product.key] ?? product.url}
                   variant={busy ? "disabled" : "primary"}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setError(null);
                     setUrls((current) => ({
                       ...current,
                       [product.key]: event.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                 />
               </InputVertical>
             ))}

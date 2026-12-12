@@ -10300,6 +10300,7 @@
             "openIntegration": "打开集成"
           }
         },
+        "testActionPassed": "测试调用成功。",
         "testResult": "{outcome, select, passed {已连接。{count, plural, other {# 个操作}}已就绪。} failed {{status, select, none {测试调用失败。} other {测试调用失败，HTTP {status}。}}} not_connected {连接你的帐户以测试此集成。} other {Onyx 未找到可安全测试的调用。}}",
         "testRun": "测试"
       },

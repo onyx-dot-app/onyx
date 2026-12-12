@@ -27,6 +27,7 @@ from onyx.integrations.models import (
     OTHER_REQUEST_ACTION_KEY,
     ApiShape,
 )
+from onyx.integrations.service import action_can_test
 from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
 from onyx.sandbox_proxy.usable_integrations import openapi_match_target
@@ -150,6 +151,46 @@ def test_openapi_action_display_name_is_the_summary_else_the_operation_id() -> N
         "createOrder": "Create an order",
         "getOrder": "Get one order for USER_EMAIL",
         "deleteOrder": "deleteOrder",
+    }
+
+
+def test_only_an_operation_with_no_required_argument_can_be_tested() -> None:
+    def param(name: str, where: str, required: bool) -> dict[str, Any]:
+        return {
+            "name": name,
+            "in": where,
+            "required": required,
+            "schema": {"type": "string"},
+        }
+
+    body = {"content": {"application/json": {"schema": {"type": "object"}}}}
+    operations = {
+        "optionalQuery": {"parameters": [param("q", "query", False)]},
+        "requiredQuery": {"parameters": [param("q", "query", True)]},
+        "requiredHeader": {"parameters": [param("X-Account", "header", True)]},
+        "requiredBody": {"requestBody": {**body, "required": True}},
+        "optionalBody": {"requestBody": body},
+    }
+    spec = {
+        **OPENAPI_SPEC,
+        "paths": {
+            f"/{key}": {"get": {"operationId": key, "summary": key, **operation}}
+            for key, operation in operations.items()
+        },
+    }
+    testable = {
+        action.key: action_can_test(IntegrationAction(**action.model_dump()))
+        for action in (
+            api_kind.openapi_action_spec(method_spec)
+            for method_spec in openapi_to_method_specs(spec)
+        )
+    }
+    assert testable == {
+        "optionalQuery": True,
+        "requiredQuery": False,
+        "requiredHeader": False,
+        "requiredBody": False,
+        "optionalBody": True,
     }
 
 
