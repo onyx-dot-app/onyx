@@ -1,5 +1,36 @@
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 import { type AuthTypeMetadata, SessionEndReason } from "@/lib/auth/types";
+import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import type { ErrorResponseBody } from "@/lib/fetcher";
+
+export function authTypeMetadataFromResponse(
+  data: AuthConfigResponse
+): AuthTypeMetadata {
+  return {
+    multiTenant: NEXT_PUBLIC_CLOUD_ENABLED || data.multi_tenant,
+    requiresVerification: data.requires_verification,
+    anonymousUserEnabled: data.anonymous_user_enabled ?? null,
+    passwordMinLength: data.password_min_length,
+    passwordMaxLength: data.password_max_length,
+    passwordRequireUppercase: data.password_require_uppercase,
+    passwordRequireLowercase: data.password_require_lowercase,
+    passwordRequireDigit: data.password_require_digit,
+    passwordRequireSpecialChar: data.password_require_special_char,
+    hasUsers: data.has_users,
+    oauthEnabled: data.oauth_enabled,
+    passwordAuthEnabled: data.password_auth_enabled,
+    magicLinkEnabled: data.magic_link_enabled,
+    isPlayground: data.is_playground,
+    signupCodeRequired: data.signup_code_required,
+    ssoProviders: data.sso_providers.map((provider) => ({
+      name: provider.name,
+      displayName: provider.display_name,
+      providerType: provider.provider_type,
+      authorizeUrl: provider.authorize_url,
+    })),
+    defaultLanguage: data.default_language ?? undefined,
+  };
+}
 
 function isSessionEndReason(errorCode: string): errorCode is SessionEndReason {
   return Object.values(SessionEndReason).some((reason) => reason === errorCode);

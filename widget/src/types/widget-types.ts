@@ -12,6 +12,15 @@ import type { QuestionEntry } from "@/services/questions";
  */
 export type TokenProvider = () => string | Promise<string>;
 
+/**
+ * Returns extra request headers for a single request. Called before every
+ * backend call. The widget's own `Authorization` and `Content-Type` win over
+ * headers of the same name.
+ */
+export type HeadersProvider = () =>
+  | Record<string, string>
+  | Promise<Record<string, string>>;
+
 export interface WidgetConfig {
   backendUrl: string;
 

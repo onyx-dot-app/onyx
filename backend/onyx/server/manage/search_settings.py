@@ -74,6 +74,7 @@ from onyx.db.search_settings import (
     update_current_search_settings,
     update_search_settings_status,
 )
+from onyx.db.swap_index import lock_index_swap
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import TenantState
 from onyx.document_index.opensearch.cc_pair_ids_backfill import (
@@ -753,6 +754,8 @@ def cancel_new_embedding(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
+    # Until the status commit below, so a swap cannot promote the row meanwhile.
+    lock_index_swap(db_session)
     secondary_search_settings = get_secondary_search_settings(db_session)
 
     if secondary_search_settings is None:
@@ -768,7 +771,9 @@ def cancel_new_embedding(
         return
 
     expire_index_attempts(
-        search_settings_id=secondary_search_settings.id, db_session=db_session
+        search_settings_id=secondary_search_settings.id,
+        db_session=db_session,
+        commit=False,
     )
 
     update_search_settings_status(

@@ -29,7 +29,6 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.integration import IntegrationManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMManager,
     MockLLMScript,
     requires_code_mode,
 )
@@ -329,8 +328,11 @@ def test_background_agent_result_wakes_the_idle_chat(
         Reply(text=child_result, pause_after_first_chunk=child_task),
         conditions=RequestConditions(prompt_contains=[child_task]),
     )
-    chosen = MockLLMManager.create(
-        mock_llm.api_base, admin_user, model_name=CHOSEN_MODEL, make_default=False
+    chosen = LLMProviderManager.create(
+        admin_user,
+        api_base=mock_llm.api_base,
+        default_model_name=CHOSEN_MODEL,
+        set_as_default=False,
     )
     session = ChatSessionManager.create(user_performing_action=admin_user)
     try:

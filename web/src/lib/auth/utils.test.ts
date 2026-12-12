@@ -1,4 +1,6 @@
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 import {
+  authTypeMetadataFromResponse,
   isSessionEndedResponse,
   sessionEndReasonFromErrorCode,
   shouldAutoStartSso,
@@ -179,5 +181,64 @@ describe("showsSignupCodeNotice", () => {
       )
     ).toBe(false);
     expect(showsSignupCodeNotice(null, noLink)).toBe(false);
+  });
+});
+
+describe("authTypeMetadataFromResponse", () => {
+  it("maps the /auth/type response, with the SSO providers and the language", () => {
+    const response: AuthConfigResponse = {
+      multi_tenant: false,
+      requires_verification: true,
+      password_min_length: 8,
+      password_max_length: 64,
+      password_require_uppercase: true,
+      password_require_lowercase: false,
+      password_require_digit: true,
+      password_require_special_char: false,
+      has_users: true,
+      oauth_enabled: false,
+      password_auth_enabled: true,
+      magic_link_enabled: false,
+      is_playground: false,
+      signup_code_required: false,
+      sso_providers: [
+        {
+          name: "okta",
+          display_name: "Okta",
+          provider_type: "OIDC",
+          authorize_url: "/api/auth/oidc/okta/authorize",
+          native_app_sso: false,
+        },
+      ],
+      auth_cookie_name: "fastapiusersauth",
+      default_language: "fr",
+    };
+
+    expect(authTypeMetadataFromResponse(response)).toEqual({
+      multiTenant: false,
+      requiresVerification: true,
+      anonymousUserEnabled: null,
+      passwordMinLength: 8,
+      passwordMaxLength: 64,
+      passwordRequireUppercase: true,
+      passwordRequireLowercase: false,
+      passwordRequireDigit: true,
+      passwordRequireSpecialChar: false,
+      hasUsers: true,
+      oauthEnabled: false,
+      passwordAuthEnabled: true,
+      magicLinkEnabled: false,
+      isPlayground: false,
+      signupCodeRequired: false,
+      ssoProviders: [
+        {
+          name: "okta",
+          displayName: "Okta",
+          providerType: "OIDC",
+          authorizeUrl: "/api/auth/oidc/okta/authorize",
+        },
+      ],
+      defaultLanguage: "fr",
+    });
   });
 });

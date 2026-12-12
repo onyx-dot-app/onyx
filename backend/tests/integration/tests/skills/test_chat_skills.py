@@ -568,7 +568,9 @@ def test_queued_message_uses_the_skills_mentioned_in_it(
             stream := client.get(
                 f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
                 headers=admin_user.headers,
-            ).json()["current_stream"]
+            )
+            .raise_for_status()
+            .json()["current_stream"]
         ) is None or stream["stream_id"] == first.assistant_message_id:
             assert time.monotonic() < deadline, "The queued message did not start"
             time.sleep(0.2)
