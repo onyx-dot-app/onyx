@@ -252,25 +252,25 @@ export default function IntegrationActionsTab({
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
-      <Section
-        flexDirection="row"
-        justifyContent={data.actions.length > 0 ? "between" : "end"}
-        gap={2}
-        wrap
-        height="auto"
-      >
-        {data.actions.length > 0 && (
-          <Section width="auto" height="auto">
-            <InputTypeIn
-              icon="search"
-              aria-label={t("search")}
-              placeholder={t("search")}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </Section>
-        )}
-        <Section flexDirection="row" width="auto" height="auto" gap={2}>
+      {(data.actions.length > 0 || isMcp) && (
+        <Section
+          flexDirection="row"
+          justifyContent={data.actions.length > 0 ? "between" : "end"}
+          gap={2}
+          wrap
+          height="auto"
+        >
+          {data.actions.length > 0 && (
+            <Section width="auto" height="auto">
+              <InputTypeIn
+                icon="search"
+                aria-label={t("search")}
+                placeholder={t("search")}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </Section>
+          )}
           {isMcp && (
             <Button
               prominence="secondary"
@@ -281,14 +281,8 @@ export default function IntegrationActionsTab({
               {t("refresh")}
             </Button>
           )}
-          <Button
-            disabled={busy || readOnly || !dirty}
-            onClick={() => void save()}
-          >
-            {busy ? t("saving") : t("save")}
-          </Button>
         </Section>
-      </Section>
+      )}
       <Card padding={4}>
         <ContentAction
           font="main-ui-action"
@@ -386,6 +380,14 @@ export default function IntegrationActionsTab({
           )}
         </>
       )}
+      <Section flexDirection="row" justifyContent="end" height="auto">
+        <Button
+          disabled={busy || readOnly || !dirty}
+          onClick={() => void save()}
+        >
+          {busy ? t("saving") : t("save")}
+        </Button>
+      </Section>
       <UnsavedChangesModal
         open={unsavedChanges.confirmationOpen}
         onCancel={unsavedChanges.cancelLeave}

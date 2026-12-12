@@ -458,3 +458,18 @@ test("locks Allow for an action that always asks, with the reason", async () => 
     })
   );
 });
+
+test("Save comes after the actions, as on the Configuration tab", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const lastGroup = await screen.findByText("Write Actions");
+  const save = screen.getByRole("button", { name: copy.save });
+  expect(
+    lastGroup.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+});
