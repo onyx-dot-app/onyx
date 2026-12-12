@@ -353,8 +353,13 @@ export interface CatalogEntry {
   redirect_uri: string;
   setup_steps: CatalogSetupStep[];
   enable_command: string | null;
-  /** The caller can add integrations, so it can set up the entry. */
+  /** The caller can set up the entry: for the organization (an action
+   * manager), or as their own integration. */
   can_set_up: boolean;
+  /** The caller can set up the entry as their own private integration, on
+   * Customize. An entry that needs an OAuth app that an admin registers is
+   * set up only for the organization, in Admin. */
+  can_set_up_personally: boolean;
   products: CatalogEntryProduct[];
 }
 

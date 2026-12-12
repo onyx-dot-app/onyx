@@ -195,14 +195,17 @@ its actions and keeps its policies. A catalog integration with
 sees the reason `missing_client`, members cannot use it, and a sign-in does
 not start.
 `GET /integrations/catalog` lists the catalog entries for every user
-(`service.catalog_views`): the facts of each entry, and `can_set_up`
-(`service.can_set_up_catalog_entry`): true for an action manager, and for a
-global `create:integrations` holder when the entry needs no OAuth client of the
-organization (`needs_oauth_client` false, or Onyx's own client serves it). An
-action manager sets up an entry through `POST /admin/integrations`; a creator
-sets one up for themselves through `POST /integrations`, which refuses an entry
-the creator cannot set up (`service.check_member_can_set_up_catalog_entry`) and
-keeps the other member rules (private, no organization OAuth). The member
+(`service.catalog_views`): the facts of each entry, `can_set_up_personally`
+(`service.can_set_up_catalog_entry_personally`): true for a global
+`create:integrations` holder, managers included, when the entry needs no OAuth
+client of the organization (`needs_oauth_client` false, or Onyx's own client
+serves it), and `can_set_up` (`service.can_set_up_catalog_entry`): true for an
+action manager, else `can_set_up_personally`. An action manager sets up an
+entry for the organization through `POST /admin/integrations`. Any creator,
+a manager too, sets one up as their own private integration through
+`POST /integrations`, which refuses an entry that cannot be set up personally
+(`service.check_can_set_up_catalog_entry_personally`) and keeps the other
+member rules (private, no organization OAuth). The member
 view of a catalog integration has no `server_url`: its products are its
 servers. A catalog integration signs in in DISCOVERY mode: with the admin's
 client, with DCR or CIMD, or, on cloud, with Onyx's own client

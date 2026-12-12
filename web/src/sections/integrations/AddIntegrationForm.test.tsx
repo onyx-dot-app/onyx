@@ -159,6 +159,7 @@ describe("MCP server", () => {
           setup_steps: [],
           enable_command: null,
           can_set_up: true,
+          can_set_up_personally: true,
           products: [
             {
               key: "linear",
@@ -187,37 +188,54 @@ describe("MCP server", () => {
     expect(window.location.search).toBe("?catalog=linear");
   });
 
-  test("a member who is no manager adds through the member route", async () => {
-    mockGlobalHolder = mockManager = false;
-    mockProbe.mockResolvedValue(OAUTH_PROBE);
-    const fetchMock = mockFetch({
-      "POST /api/integrations": makeDetail({ id: 14 }),
-      "/api/integrations": [],
-    });
-    const { user } = open({ kind: "mcp_server" }, "customize");
-    await fillConnect(
-      user,
-      "Docs",
-      add.mcp.url.title,
-      "https://mcp.example.com/mcp"
-    );
-    await screen.findByText(add.mcp.probe.oauth);
-    // Only a manager can connect one account for the organization.
-    expect(
-      screen.queryByRole("radio", {
-        name: "OAuth, one account for the organization",
-      })
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("radio", { name: "API key, one key for everyone" })
-    ).toBeInTheDocument();
-    await submit(user);
-    await waitFor(() =>
-      expect(requestBody(fetchMock, "POST", "/api/integrations")).toMatchObject(
-        { name: "Docs" }
-      )
-    );
-  });
+  test.each([
+    ["a member who is no manager", false, "Only you can use it."],
+    ["an admin", true, "Only you can use it. You can share it later."],
+  ])(
+    "%s on Customize adds their own integration through the member route",
+    async (_, admin, personal) => {
+      mockGlobalHolder = mockManager = admin;
+      mockProbe.mockResolvedValue(OAUTH_PROBE);
+      const fetchMock = mockFetch({
+        "POST /api/integrations": makeDetail({ id: 14 }),
+        "/api/integrations": [],
+      });
+      const { user } = open({ kind: "mcp_server" }, "customize");
+      await fillConnect(
+        user,
+        "Docs",
+        add.mcp.url.title,
+        "https://mcp.example.com/mcp"
+      );
+      await screen.findByText(add.mcp.probe.oauth);
+      expect(screen.getByText(personal)).toBeVisible();
+      // The user's own integration has no organization account and no
+      // access choice, also for an admin.
+      expect(
+        screen.queryByRole("radio", {
+          name: "OAuth, one account for the organization",
+        })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText(copy.access.title)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: "API key, one key for everyone" })
+      ).toBeInTheDocument();
+      await submit(user);
+      await waitFor(() =>
+        expect(
+          requestBody(fetchMock, "POST", "/api/integrations")
+        ).toMatchObject({ name: "Docs" })
+      );
+      expect(
+        requestBody(fetchMock, "POST", "/api/integrations")
+      ).not.toHaveProperty("state");
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes("/api/admin")
+        )
+      ).toBe(false);
+    }
+  );
 
   test("checks the server on Continue and preselects the detected sign-in", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);

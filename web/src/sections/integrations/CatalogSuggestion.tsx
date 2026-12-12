@@ -46,7 +46,11 @@ export default function CatalogSuggestion({
   const panel = usePanel();
   const { data } = useIntegrationCatalog();
   const entry = catalogEntryForServer(data ?? [], serverUrl);
-  if (!entry?.can_set_up) return null;
+  if (
+    !entry ||
+    !(panel === "customize" ? entry.can_set_up_personally : entry.can_set_up)
+  )
+    return null;
 
   return (
     <MessageCard

@@ -169,9 +169,10 @@ export class CustomizePage {
     await expect(this.disconnectMenuItem()).toHaveCount(0);
   }
 
-  /** The Set up of a catalog entry card. */
-  setUpButton(name: string): Locator {
-    return this.integrationRow(name).getByRole("button", {
+  /** The plus of a catalog entry card: a link to the personal setup page,
+   * as is the whole card. */
+  setUpLink(name: string): Locator {
+    return this.integrationRow(name).getByRole("link", {
       name: `Set up ${name}`,
       exact: true,
     });
@@ -180,10 +181,10 @@ export class CustomizePage {
   /** Waits for a member's state of an integration on the catalog, with the
    * same words as every surface: Connected has the badge and Disconnect in
    * the card's "…" menu; Required has the badge and its state and no
-   * Disconnect; Not connected has Connect; Not
-   * available has its reason and no action, or Set up for a user who can
-   * set it up; an integration the user cannot see is absent. `reason` is
-   * the card's line of a Not available card. */
+   * Disconnect; Not connected has Connect; Not available has its reason
+   * and no action; a catalog entry that the user can set up as their own
+   * has the Set up plus; an integration the user cannot see is absent.
+   * `reason` is the card's line of a Not available card. */
   async expectIntegrationState(
     name: string,
     state:
@@ -217,7 +218,7 @@ export class CustomizePage {
     await expect(this.connectButton(name)).toHaveCount(0);
     if (state === "set_up") {
       // A user who can set it up sees only Set up, not the member state.
-      await expect(this.setUpButton(name)).toBeVisible();
+      await expect(this.setUpLink(name)).toBeVisible();
       await expect(row.getByText("Not available", { exact: true })).toHaveCount(
         0
       );

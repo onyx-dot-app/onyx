@@ -831,6 +831,7 @@ def test_a_creator_sets_up_only_entries_that_need_no_organization_client(
     assert not has_global_permission(creator, Permission.MANAGE_ACTIONS)
 
     assert _catalog_view(creator, "linear").can_set_up
+    assert _catalog_view(creator, "linear").can_set_up_personally
     # Self-hosted Google needs an OAuth app that an admin registers.
     assert not _catalog_view(creator, GOOGLE).can_set_up
     with pytest.raises(OnyxError) as error:
@@ -842,6 +843,34 @@ def test_a_creator_sets_up_only_entries_that_need_no_organization_client(
     # Onyx's own client signs in with no app of the organization.
     _onyx_google(monkeypatch, vendor)
     assert _catalog_view(creator, GOOGLE).can_set_up
+    assert _catalog_view(creator, GOOGLE).can_set_up_personally
+
+
+def test_a_manager_sets_up_personally_only_what_a_creator_can(
+    db_session: Session, admin: User
+) -> None:
+    # The admin sets up self-hosted Google for the organization only.
+    google = _catalog_view(admin, GOOGLE)
+    assert google.can_set_up
+    assert not google.can_set_up_personally
+    with pytest.raises(OnyxError) as error:
+        member_api.create_own_integration(
+            _own_catalog_create(GOOGLE), admin, db_session
+        )
+    assert error.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+    assert _catalog_view(admin, "linear").can_set_up_personally
+    with patch.object(member_api.admin_api, "load_unloaded_mcp_actions"):
+        detail = member_api.create_own_integration(
+            _own_catalog_create("linear"), admin, db_session
+        )
+    try:
+        integration = db_session.get(Integration, detail.id)
+        assert integration is not None
+        assert integration.owner_user_id == admin.id
+        assert is_member_private(integration, db_session)
+    finally:
+        delete_integrations(db_session, [detail.id])
 
 
 def _own_catalog_create(

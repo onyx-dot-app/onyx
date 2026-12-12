@@ -50,9 +50,13 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
   Onyx adds it with the access **Private** and gives it to that user,
   who can give it to the groups that they manage and their members.
 - A user with the **Create Integrations** permission can set up an app for their own use.
-  They go to **Customize → Integrations** and click **Set up** on the app. The app is **Private**,
-  only that user gets it, and each sign-in is the user's own. An app that needs an OAuth app of your organization,
-  such as Slack, does not show for that user. An admin must set it up.
+  They go to **Customize → Integrations** and click the app card or its **+** button. The app is **Private**,
+  only that user gets it, and each sign-in is the user's own.
+- **Customize → Integrations** always sets up a private app for the user who adds it, also for an admin.
+  To share it later, an admin opens it in **Admin Panel → Integrations**. To set up an app for your organization,
+  use **Admin Panel → Integrations**.
+- An app that needs an OAuth app of your organization, such as Slack, does not show in **Customize → Integrations**
+  for any user. An admin sets it up in **Admin Panel → Integrations**.
 - You can set up an app of the catalog more than once. Each setup is its own integration.
 
 ## Set up an app
@@ -63,7 +67,6 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
     Each app of the Onyx catalog also has a row with **Needs setup** in the **State** column.
     Click **Needs setup** to open the setup page of the app. The row stays after you set up the app,
     so you can set it up again.
-    You can also click **Set up** on the app's card under **From Onyx** in **Customize → Integrations**.
   </Step>
 
   <Step title="Select the products">

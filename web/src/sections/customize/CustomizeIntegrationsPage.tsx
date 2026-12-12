@@ -11,7 +11,11 @@ import {
   searchItems,
   sortByName,
 } from "@/lib/customize/catalog";
-import { integrationHref, customizeTabHref } from "@/lib/customize/paths";
+import {
+  integrationHref,
+  customizeTabHref,
+  setUpCatalogEntryHref,
+} from "@/lib/customize/paths";
 import {
   useIntegrationCatalog,
   useMemberIntegrations,
@@ -30,7 +34,10 @@ import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabe
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import { IntegrationCardControl } from "@/sections/customize/IntegrationAccessControls";
+import {
+  CatalogEntryCardControl,
+  IntegrationCardControl,
+} from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeCatalog,
   CustomizeEmpty,
@@ -39,7 +46,7 @@ import {
 } from "@/sections/customize/CustomizeList";
 
 /** A card of the Integrations list: an integration, or a catalog entry that
- * the user can set up. */
+ * the user can set up as their own. */
 type IntegrationCatalogItem =
   | { type: "integration"; integration: MemberIntegration }
   | { type: "entry"; entry: CatalogEntry };
@@ -88,8 +95,10 @@ export default function CustomizeIntegrationsPage() {
   );
 
   // Every integration that the member sees, and each catalog entry that the
-  // user can set up, by name. An organization can set up one entry many
-  // times, so an entry stays beside its integrations.
+  // user can set up as their own, by name. An entry that needs an OAuth app
+  // of the organization is set up only in Admin, so it shows for nobody
+  // here. One entry can be set up many times, so an entry stays beside its
+  // integrations.
   const items = useMemo(
     () =>
       sortByName<IntegrationCatalogItem>(
@@ -99,7 +108,7 @@ export default function CustomizeIntegrationsPage() {
             integration,
           })),
           ...(catalog.data ?? [])
-            .filter((entry) => entry.can_set_up)
+            .filter((entry) => entry.can_set_up_personally)
             .map((entry) => ({ type: "entry" as const, entry })),
         ],
         (item) =>
@@ -133,9 +142,8 @@ export default function CustomizeIntegrationsPage() {
         icon: catalogLogo(entry),
         title: entry.name,
         description: description(item),
-        control: (
-          <IntegrationCardControl target={{ entry }} returnPath={returnPath} />
-        ),
+        href: setUpCatalogEntryHref(entry.key, "customize"),
+        control: <CatalogEntryCardControl entry={entry} />,
       };
     }
     const { integration } = item;
@@ -162,7 +170,7 @@ export default function CustomizeIntegrationsPage() {
       href: integrationHref(integration.id),
       control: (
         <IntegrationCardControl
-          target={{ integration }}
+          integration={integration}
           returnPath={returnPath}
         />
       ),

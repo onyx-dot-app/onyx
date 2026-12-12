@@ -117,7 +117,8 @@ function useAllowedMethods(
 }
 
 /** The sign-in card: one radio card for each option that fits the kind,
- * with the fields of the selected option directly under it. */
+ * with the fields of the selected option directly under it. With one
+ * option, a line that names it, and its fields. */
 export default function IntegrationSignInCard(
   props: IntegrationSignInFieldsProps
 ) {
@@ -205,6 +206,8 @@ export default function IntegrationSignInCard(
   function fieldsOf(option: SignInOption): ReactNode {
     if (option === "none" || option === "onyx_login") return null;
     const oauth = option === "oauth_individual" || option === "oauth_shared";
+    // A catalog app with no OAuth client to enter has no fields.
+    if (oauth && props.oauthClient === null) return null;
     return (
       <Section gap={4} alignItems="stretch" height="auto" padding={4}>
         {option.startsWith("api_") && apiKeyFields}
@@ -217,6 +220,25 @@ export default function IntegrationSignInCard(
     );
   }
 
+  const only = options.length === 1 ? options[0] : undefined;
+  if (only?.key === selected) {
+    const fields = fieldsOf(only.key);
+    return (
+      <Card padding={4}>
+        <Section gap={2} alignItems="stretch" height="auto">
+          <Content
+            font="main-ui-action"
+            title={t("method.title")}
+            description={t("optionDescription", { option: only.key })}
+          />
+          {fields}
+          {props.footer}
+        </Section>
+      </Card>
+    );
+  }
+
+  const selectedFields = fieldsOf(selected);
   return (
     <Card padding={4}>
       <Section
@@ -241,9 +263,9 @@ export default function IntegrationSignInCard(
               update({ authMethod: method ?? draft.authMethod, authMode: mode })
             }
             expandable
-            expanded={option === selected && fieldsOf(option) !== null}
+            expanded={option === selected && selectedFields !== null}
             expandableContentHeight="full"
-            expandedContent={option === selected ? fieldsOf(option) : null}
+            expandedContent={option === selected ? selectedFields : null}
           >
             <Content
               font="main-ui-action"

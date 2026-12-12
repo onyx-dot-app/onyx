@@ -190,14 +190,17 @@ test.describe("Integration catalog @exclusive", () => {
     }
   });
 
-  test("a user who can set up integrations gets Set up on a catalog entry", async ({
+  test("an admin on Customize sets up only what a member can, as their own", async ({
     page,
   }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
-    await customize.expectIntegrationState(NOT_SET_UP, "set_up");
+    await customize.expectIntegrationState(SELF_SERVE, "set_up");
+    // An entry that needs the organization's OAuth app is set up only in
+    // Admin, so Customize shows it to nobody.
+    await customize.expectIntegrationState(NOT_SET_UP, "absent");
     await expectScreenshot(page, {
       name: "integration-catalog-manager-set-up-on-customize",
       fullPage: true,
@@ -223,7 +226,7 @@ test.describe("Integration catalog @exclusive", () => {
       fullPage: true,
     });
 
-    await customize.setUpButton(SELF_SERVE).click();
+    await customize.setUpLink(SELF_SERVE).click();
     await expect(page).toHaveURL(
       /\/app\/customize\/integrations\/new\?catalog=linear$/
     );

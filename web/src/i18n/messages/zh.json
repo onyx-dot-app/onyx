@@ -9993,6 +9993,7 @@
       "open": "打开 {name}",
       "loadFailed": "无法加载集成。",
       "add": {
+        "personal": "{share, select, yes {只有您可以使用。您可以稍后共享。} other {只有您可以使用。}}",
         "label": "添加",
         "created": "已添加 {name}。",
         "createFailed": "无法添加集成。",
@@ -10360,6 +10361,7 @@
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
         "askAdmin": "{name} 需要由管理员注册的 OAuth 应用。请让管理员进行设置。",
+        "ownSignIn": "设置完成后，您将连接自己的 {name} 帐户。",
         "products": {
           "title": "产品",
           "description": "聊天可以使用你开启的每个产品的工具。",

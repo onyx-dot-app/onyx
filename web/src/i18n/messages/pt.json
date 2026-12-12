@@ -9993,6 +9993,7 @@
       "open": "Abrir {name}",
       "loadFailed": "Não foi possível carregar as integrações.",
       "add": {
+        "personal": "{share, select, yes {Só você pode usá-lo. Você pode compartilhá-lo depois.} other {Só você pode usá-lo.}}",
         "label": "Adicionar",
         "created": "{name} foi adicionada.",
         "createFailed": "Não foi possível adicionar a integração.",
@@ -10360,6 +10361,7 @@
         "notFound": "O catálogo do Onyx não tem esta entrada.",
         "cannotSetUp": "Você não pode configurar integrações do catálogo do Onyx.",
         "askAdmin": "{name} precisa de um aplicativo OAuth registrado por um administrador. Peça a um administrador para configurá-lo.",
+        "ownSignIn": "Depois de configurar, você conecta sua própria conta do {name}.",
         "products": {
           "title": "Produtos",
           "description": "O chat pode usar as ferramentas de cada produto que você ativar.",

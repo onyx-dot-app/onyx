@@ -104,6 +104,7 @@ const NOTION_ENTRY: CatalogEntry = {
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
+  can_set_up_personally: true,
   products: [
     {
       key: "notion",

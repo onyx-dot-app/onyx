@@ -407,25 +407,31 @@ def _shapes(
     return shapes
 
 
-def can_set_up_catalog_entry(user: User, entry: CatalogIntegration) -> bool:
-    """An action manager sets up each entry. A user who creates integrations
-    sets up an entry for themselves when its sign-in needs no OAuth client
-    from the vendor's console: that client is the organization's to register,
-    and with none the integration could never connect."""
-    if has_permission(user, Permission.MANAGE_ACTIONS) is not PermissionAuthority.NONE:
-        return True
+def can_set_up_catalog_entry_personally(user: User, entry: CatalogIntegration) -> bool:
+    """A user who creates integrations sets up an entry as their own private
+    integration when its sign-in needs no OAuth client from the vendor's
+    console: that client is the organization's to register, and with none the
+    integration could never connect. Manager rights do not change this."""
     return has_global_permission(user, Permission.CREATE_INTEGRATIONS) and (
         not entry.needs_oauth_client or onyx_client(entry) is not None
     )
 
 
-def check_member_can_set_up_catalog_entry(user: User, key: str) -> None:
+def can_set_up_catalog_entry(user: User, entry: CatalogIntegration) -> bool:
+    """An action manager sets up each entry for the organization. Another
+    user sets up only the entries that they can set up personally."""
+    if has_permission(user, Permission.MANAGE_ACTIONS) is not PermissionAuthority.NONE:
+        return True
+    return can_set_up_catalog_entry_personally(user, entry)
+
+
+def check_can_set_up_catalog_entry_personally(user: User, key: str) -> None:
     entry = _catalog_entry(key)
-    if not can_set_up_catalog_entry(user, entry):
+    if not can_set_up_catalog_entry_personally(user, entry):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             f"{entry.name} needs an OAuth client that an admin registers. "
-            "Ask an admin to set it up.",
+            "Set it up for the organization in Admin, Integrations.",
         )
 
 
@@ -444,6 +450,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
                 can_set_up=can_set_up_catalog_entry(user, entry),
+                can_set_up_personally=can_set_up_catalog_entry_personally(user, entry),
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,
                 setup_steps=list(entry.setup.steps),

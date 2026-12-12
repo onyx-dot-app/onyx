@@ -370,6 +370,7 @@ test("Overview of a catalog integration lists the products that are on, not the 
           setup_steps: [],
           enable_command: null,
           can_set_up: false,
+          can_set_up_personally: false,
           products: [
             { ...product, key: "drive", name: "Google Drive" },
             { ...product, key: "gmail", name: "Gmail" },

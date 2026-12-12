@@ -438,8 +438,13 @@ class CatalogIntegrationView(BaseModel):
     needs_oauth_client: bool
     # Onyx's own client can sign in, so the admin can leave the client out.
     onyx_client_available: bool
-    # The caller can add integrations, so it can set up the entry.
+    # The caller can set up the entry: for the organization (an action
+    # manager), or as their own integration.
     can_set_up: bool
+    # The caller can set up the entry as their own private integration,
+    # through POST /integrations. An entry that needs an OAuth client that an
+    # admin registers is set up only for the organization.
+    can_set_up_personally: bool
     # The redirect URI to register with the vendor's OAuth client.
     redirect_uri: str
     console_url: str | None

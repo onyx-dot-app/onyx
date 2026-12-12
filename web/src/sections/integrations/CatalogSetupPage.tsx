@@ -78,20 +78,20 @@ interface CatalogSetupPageProps {
 }
 
 /** The setup page of a catalog entry. Each visit sets up a new integration
- * from the entry, also when the organization has one already. */
+ * from the entry, also when the organization has one already. Admin sets it
+ * up for the organization. Customize sets it up as the user's own private
+ * integration, for a manager too. */
 export default function CatalogSetupPage({
   catalogKey,
   from,
 }: CatalogSetupPageProps) {
   const t = useTranslations("admin.integrations.catalog");
   const listCrumb = useListCrumb("integrations");
-  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
-    Permission.MANAGE_ACTIONS
-  );
-  const own = from === "customize" && !isGlobalHolder && !isScopedManager;
+  const own = from === "customize";
   const { data, error, isLoading } = useIntegrationCatalog();
   const entry = data?.find((candidate) => candidate.key === catalogKey);
-  if (entry?.can_set_up) return <CatalogSetupForm entry={entry} own={own} />;
+  if (entry && (own ? entry.can_set_up_personally : entry.can_set_up))
+    return <CatalogSetupForm entry={entry} own={own} />;
   return (
     <CustomizePanel
       trail={[listCrumb]}
@@ -114,17 +114,19 @@ export default function CatalogSetupPage({
 interface CatalogSetupFormProps {
   entry: CatalogEntry;
   /** The user's own integration, private to them, through the member
-   * routes. The server lets a member set up only an entry that needs no
-   * OAuth app of the organization. */
+   * routes. The server sets up only an entry that needs no OAuth app of the
+   * organization this way. */
   own: boolean;
 }
 
 /** The second screen of the add flow for one entry: the name, the sign-in
  * with its OAuth client, the products, who can use it, and the server URLs
- * under More options. */
+ * under More options. The user's own integration gets the name, a sign-in
+ * line and the products. */
 function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
+  const signInCopy = useTranslations("admin.integrations.signIn");
   const organizationCopy = useTranslations(
     "admin.integrations.detail.configuration.organization"
   );
@@ -132,7 +134,11 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
+    Permission.MANAGE_ACTIONS
+  );
+  // A manager shares an integration in Admin after the setup.
+  const canShare = isGlobalHolder || isScopedManager;
   const [name, setName] = useState(entry.name);
   const [signIn, setSignIn] = useState<SignInDraft>({
     ...DEFAULT_SIGN_IN,
@@ -248,46 +254,63 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
     }
   }
 
+  const nameField = (
+    <IntegrationNameField
+      icon={catalogLogo(entry)}
+      value={name}
+      onChange={(value) => {
+        setName(value);
+        setError(null);
+      }}
+      showErrors={showErrors}
+      disabled={busy}
+    />
+  );
+
   const body = (
     <Section gap={4} alignItems="stretch" height="auto">
-      <Card padding={4}>
-        <IntegrationNameField
-          icon={catalogLogo(entry)}
-          value={name}
-          onChange={(value) => {
-            setName(value);
-            setError(null);
-          }}
-          showErrors={showErrors}
-          disabled={busy}
-        />
-      </Card>
-      <IntegrationSignInCard
-        draft={signIn}
-        onChange={setSignIn}
-        methods={CATALOG_SIGN_IN_METHODS}
-        shape="mcp_server"
-        showErrors={showErrors}
-        disabled={busy}
-        requiresSignIn
-        noOrganizationOAuth={own}
-        oauthClient={
-          entry.needs_oauth_client && !own ? (
-            <CatalogClientFields
-              entry={entry}
-              ownClient={ownClient}
-              onOwnClientChange={setOwnClient}
-              values={client}
-              onChange={(values) => {
-                setClient(values);
-                setError(null);
-              }}
-              disabled={busy}
-              missingClientId={showErrors && missingClient}
+      {own ? (
+        // The user's own integration has one sign-in, with nothing to fill.
+        <Card padding={4}>
+          <Section gap={4} alignItems="stretch" height="auto">
+            {nameField}
+            <Content
+              font="main-ui-action"
+              title={signInCopy("method.title")}
+              description={t("ownSignIn", { name: entry.name })}
             />
-          ) : null
-        }
-      />
+          </Section>
+        </Card>
+      ) : (
+        <>
+          <Card padding={4}>{nameField}</Card>
+          <IntegrationSignInCard
+            draft={signIn}
+            onChange={setSignIn}
+            methods={CATALOG_SIGN_IN_METHODS}
+            shape="mcp_server"
+            showErrors={showErrors}
+            disabled={busy}
+            requiresSignIn
+            oauthClient={
+              entry.needs_oauth_client ? (
+                <CatalogClientFields
+                  entry={entry}
+                  ownClient={ownClient}
+                  onOwnClientChange={setOwnClient}
+                  values={client}
+                  onChange={(values) => {
+                    setClient(values);
+                    setError(null);
+                  }}
+                  disabled={busy}
+                  missingClientId={showErrors && missingClient}
+                />
+              ) : null
+            }
+          />
+        </>
+      )}
       {entry.products.length > 1 && (
         <Card padding={4}>
           <Section gap={3} alignItems="stretch" height="auto">
@@ -334,34 +357,36 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
       {isGlobalHolder && !own && (
         <AudienceCard value={access} onChange={setAccess} disabled={busy} />
       )}
-      <Card padding={4}>
-        <Collapsible defaultOpen={false} title={addCopy("advanced")}>
-          <Section gap={4} alignItems="stretch" height="auto">
-            <Content
-              font="main-ui-action"
-              title={t("urls.title")}
-              description={t("urls.description")}
-            />
-            {entry.products.map((product) => (
-              <InputVertical key={product.key} title={product.name}>
-                <InputTypeIn
-                  aria-label={t("urls.label", { name: product.name })}
-                  placeholder={product.url}
-                  value={urls[product.key] ?? product.url}
-                  variant={busy ? "disabled" : "primary"}
-                  onChange={(event) => {
-                    setError(null);
-                    setUrls((current) => ({
-                      ...current,
-                      [product.key]: event.target.value,
-                    }));
-                  }}
-                />
-              </InputVertical>
-            ))}
-          </Section>
-        </Collapsible>
-      </Card>
+      {!own && (
+        <Card padding={4}>
+          <Collapsible defaultOpen={false} title={addCopy("advanced")}>
+            <Section gap={4} alignItems="stretch" height="auto">
+              <Content
+                font="main-ui-action"
+                title={t("urls.title")}
+                description={t("urls.description")}
+              />
+              {entry.products.map((product) => (
+                <InputVertical key={product.key} title={product.name}>
+                  <InputTypeIn
+                    aria-label={t("urls.label", { name: product.name })}
+                    placeholder={product.url}
+                    value={urls[product.key] ?? product.url}
+                    variant={busy ? "disabled" : "primary"}
+                    onChange={(event) => {
+                      setError(null);
+                      setUrls((current) => ({
+                        ...current,
+                        [product.key]: event.target.value,
+                      }));
+                    }}
+                  />
+                </InputVertical>
+              ))}
+            </Section>
+          </Collapsible>
+        </Card>
+      )}
       {error && (
         <Section role="alert" height="auto" alignItems="start">
           <Text as="p" font="secondary-body" color="status-error-05">
@@ -385,7 +410,9 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
         canLeave={() => !busy}
         parts={{
           title: t("title", { name: entry.name }),
-          description: entry.description,
+          description: own
+            ? addCopy("personal", { share: canShare ? "yes" : "no" })
+            : entry.description,
           body,
           footer: (
             <BasicModalFooter

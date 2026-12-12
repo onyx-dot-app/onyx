@@ -9993,6 +9993,7 @@
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
       "add": {
+        "personal": "{share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
         "label": "Add",
         "created": "Added {name}.",
         "createFailed": "Could not add the integration.",
@@ -10360,6 +10361,7 @@
         "notFound": "The Onyx catalog has no such entry.",
         "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
         "askAdmin": "{name} needs an OAuth app that an admin registers. Ask an admin to set it up.",
+        "ownSignIn": "After you set it up, you connect your own {name} account.",
         "products": {
           "title": "Products",
           "description": "Chat can use the tools of each product that you turn on.",

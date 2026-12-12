@@ -78,6 +78,7 @@ const NOTION_ENTRY: CatalogEntry = {
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
+  can_set_up_personally: true,
   products: [
     {
       key: "notion",
@@ -97,6 +98,8 @@ const SALESFORCE_ENTRY: CatalogEntry = {
   description: "Accounts and deals",
   category: "productivity",
   needs_oauth_client: true,
+  // Only an admin sets it up, for the organization.
+  can_set_up_personally: false,
 };
 
 function user() {
@@ -261,7 +264,7 @@ test("an integration that the user set up from the catalog is under Created by y
   const builtin = await screen.findByRole("region", { name: sections.builtin });
   expect(within(builtin).getByText("Team Notion")).toBeInTheDocument();
   expect(
-    within(builtin).getByRole("button", { name: "Set up Notion" })
+    within(builtin).getByRole("link", { name: "Set up Notion" })
   ).toBeInTheDocument();
   expect(screen.queryByText("My Notion")).not.toBeInTheDocument();
   unmount();
@@ -337,7 +340,7 @@ test("From Onyx holds the integrations from the catalog, each one, and the entry
   expect(within(builtin).getAllByText("Notion")).toHaveLength(2);
   expect(within(builtin).getByText("Notion Support")).toBeInTheDocument();
   expect(
-    within(builtin).getByRole("button", { name: "Set up Notion" })
+    within(builtin).getByRole("link", { name: "Set up Notion" })
   ).toBeInTheDocument();
   const organization = screen.getByRole("region", {
     name: sections.organization,
@@ -351,14 +354,16 @@ test("a member who cannot set up gets no catalog entries, only integrations", as
     "/api/integrations": [
       makeMemberIntegration({ id: 12, name: "Notion", catalog_key: "notion" }),
     ],
-    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
+    "/api/integrations/catalog": [
+      { ...NOTION_ENTRY, can_set_up: false, can_set_up_personally: false },
+    ],
   });
   render(<CustomizeIntegrationsPage />);
 
   const builtin = await screen.findByRole("region", { name: sections.builtin });
   expect(within(builtin).getAllByText("Notion")).toHaveLength(1);
   expect(
-    screen.queryByRole("button", { name: "Set up Notion" })
+    screen.queryByRole("link", { name: "Set up Notion" })
   ).not.toBeInTheDocument();
 });
 
@@ -525,32 +530,51 @@ test("Connect on an integration that needs no sign-in turns it on in one click",
   expect(window.location.pathname).toBe("/app/customize/integrations");
 });
 
-test("Set up on a catalog entry opens its setup page", async () => {
+test("Customize shows no catalog entry that only an admin sets up, also to an admin", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/catalog": [SALESFORCE_ENTRY],
+    "/api/integrations/catalog": [NOTION_ENTRY, SALESFORCE_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
-  const card = await findCard("Salesforce");
-  expect(within(card).getByText("Accounts and deals")).toBeVisible();
-  expect(within(card).queryByText("Not available")).not.toBeInTheDocument();
+  expect(await findCard("Notion")).toBeVisible();
+  expect(screen.queryByText("Salesforce")).not.toBeInTheDocument();
   expect(
     screen.getByRole("link", {
       name: "Manage integrations for your organization",
     })
   ).toHaveAttribute("href", "/admin/integrations");
-  await user().click(
-    within(card).getByRole("button", { name: "Set up Salesforce" })
-  );
-  await waitFor(() =>
-    expect(window.location.pathname).toBe("/admin/integrations/new")
-  );
-  expect(window.location.search).toBe("?catalog=salesforce");
 });
 
-test("a member's Set up on a catalog entry opens its setup page in Customize", async () => {
+test.each([
+  ["a member", () => (mockCreateOnly = true)],
+  ["an admin", () => (mockGlobalHolder = true)],
+])(
+  "the plus of a catalog card opens the personal setup in Customize, for %s",
+  async (_, grant) => {
+    grant();
+    mockFetch({
+      "/api/integrations": integrations,
+      "/api/integrations/catalog": [NOTION_ENTRY],
+    });
+    render(<CustomizeIntegrationsPage />);
+
+    const card = await findCard("Notion");
+    const plus = within(card).getByRole("link", { name: "Set up Notion" });
+    expect(plus).toHaveAttribute(
+      "href",
+      "/app/customize/integrations/new?catalog=notion"
+    );
+    await user().click(plus);
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/new")
+    );
+    expect(window.location.search).toBe("?catalog=notion");
+  }
+);
+
+test("a click anywhere on a catalog card opens its setup, as on the other cards", async () => {
   mockCreateOnly = true;
   mockFetch({
     "/api/integrations": integrations,
@@ -559,63 +583,82 @@ test("a member's Set up on a catalog entry opens its setup page in Customize", a
   render(<CustomizeIntegrationsPage />);
 
   const card = await findCard("Notion");
-  await user().click(
-    within(card).getByRole("button", { name: "Set up Notion" })
+  // The name is the card's link for the keyboard.
+  expect(within(card).getByRole("link", { name: "Notion" })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/new?catalog=notion"
   );
+  await user().click(within(card).getByText("Pages and databases"));
   await waitFor(() =>
     expect(window.location.pathname).toBe("/app/customize/integrations/new")
   );
   expect(window.location.search).toBe("?catalog=notion");
 });
 
-test("a member sets up a catalog entry for themselves through the member route", async () => {
-  mockCreateOnly = true;
-  window.history.replaceState(
-    null,
-    "",
-    "/app/customize/integrations/new?catalog=notion"
-  );
-  const fetchMock = mockFetch({
-    "/api/integrations": [],
-    "/api/integrations/catalog": [NOTION_ENTRY],
-    "POST /api/integrations": makeDetail({ id: 14, name: "Notion" }),
-  });
-  render(<CustomizeIntegrationsPage />);
+const setupCopy = messages.admin.integrations.catalog;
 
-  expect(
-    await screen.findByRole("radio", { name: "OAuth, each user signs in" })
-  ).toBeInTheDocument();
-  // Only a manager connects one account for the organization or picks who
-  // can use the integration.
-  expect(
-    screen.queryByRole("radio", {
-      name: "OAuth, one account for the organization",
-    })
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByText(messages.admin.integrations.access.title)
-  ).not.toBeInTheDocument();
+test.each([
+  ["a member", () => (mockCreateOnly = true), "Only you can use it."],
+  [
+    "an admin",
+    () => (mockGlobalHolder = true),
+    "Only you can use it. You can share it later.",
+  ],
+])(
+  "%s sets up a catalog entry as their own through the member route",
+  async (_, grant, personal) => {
+    grant();
+    window.history.replaceState(
+      null,
+      "",
+      "/app/customize/integrations/new?catalog=notion"
+    );
+    const fetchMock = mockFetch({
+      "/api/integrations": [],
+      "/api/integrations/catalog": [NOTION_ENTRY],
+      "POST /api/integrations": makeDetail({ id: 14, name: "Notion" }),
+    });
+    render(<CustomizeIntegrationsPage />);
 
-  await user().click(
-    screen.getByRole("button", {
-      name: messages.admin.integrations.catalog.submit,
-    })
-  );
-  await waitFor(() =>
-    expect(window.location.pathname).toBe("/app/customize/integrations/14")
-  );
-  const body = requestBody(fetchMock, "POST", "/api/integrations");
-  expect(body).toMatchObject({
-    auth_mode: "individual",
-    auth_method: "oauth2",
-    oauth_client: null,
-    config: { shape: "mcp_server", catalog_key: "notion" },
-  });
-  expect(body).not.toHaveProperty("state");
-  expect(
-    fetchMock.mock.calls.some(([input]) => String(input).includes("/api/admin"))
-  ).toBe(false);
-});
+    expect(await screen.findByText(personal)).toBeVisible();
+    // One sign-in, so a line that names it and no choice. No access choice
+    // and no server URLs.
+    expect(
+      screen.getByText(setupCopy.ownSignIn.replace("{name}", "Notion"))
+    ).toBeVisible();
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(messages.admin.integrations.access.title)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(messages.admin.integrations.add.advanced)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", {
+        name: messages.admin.integrations.add.name.title,
+      })
+    ).toHaveValue("Notion");
+
+    await user().click(screen.getByRole("button", { name: setupCopy.submit }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/14")
+    );
+    const body = requestBody(fetchMock, "POST", "/api/integrations");
+    expect(body).toMatchObject({
+      auth_mode: "individual",
+      auth_method: "oauth2",
+      oauth_client: null,
+      config: { shape: "mcp_server", catalog_key: "notion" },
+    });
+    expect(body).not.toHaveProperty("state");
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).includes("/api/admin")
+      )
+    ).toBe(false);
+  }
+);
 
 test("a member gets Ask an admin for a catalog entry that needs an organization OAuth app", async () => {
   mockCreateOnly = true;

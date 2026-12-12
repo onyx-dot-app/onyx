@@ -2348,6 +2348,7 @@ const GOOGLE_ENTRY: CatalogEntry = {
   setup_steps: [{ text: "Create an OAuth client.", url: null }],
   enable_command: null,
   can_set_up: false,
+  can_set_up_personally: false,
   products: [],
 };
 

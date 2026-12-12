@@ -218,8 +218,8 @@ export interface CatalogCard {
   /** A short status after the name: a gray tag such as "Partly supported",
    * or a coloured badge such as a green "Connected". */
   badge?: string | BadgeProps;
-  /** The item's page, or the admin page of an integration that waits for
-   * setup: the name links to it, and a click anywhere on the card opens
+  /** The item's page, the setup page of a catalog entry, or the admin page
+   * of an integration that waits for setup: the name links to it, and a click anywhere on the card opens
    * it. An app that the user has not added has no page. */
   href?:
     | `/app/customize/${CustomizeTab}/${string}`

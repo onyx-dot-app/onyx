@@ -65,14 +65,22 @@ Group or user restriction needs EE.
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
   `/admin/integrations/new?catalog=<key>`
   (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
-  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). A user who is
-  no action manager gets `/app/customize/integrations/new?catalog=<key>`
-  (`IntegrationConnectButton` and `CatalogSuggestion` pick the panel), the same
-  page in member mode: it posts to `POST /integrations`, has no organization
-  OAuth, no client fields and no access select, and opens the new
-  integration's Customize page. An entry that needs the organization's OAuth
-  client has no `can_set_up` for such a user, so its card does not show; a
-  direct link reads "Ask an admin to set it up". It always
+  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). The page
+  decides who an integration is for: Admin sets up for the organization;
+  Customize (`/app/customize/integrations/new?catalog=<key>` and the Add
+  form, `AddIntegrationForm` with `from="customize"`) always adds the user's
+  own private integration, for a manager too, through `POST /integrations`.
+  The personal setup page has the name with the logo in the field, one
+  sign-in line ("After you set it up, you connect your own <app> account"),
+  the product checklist when there is more than one product, and no
+  organization OAuth, client fields, access select or More options. Its
+  description reads "Only you can use it." and adds "You can share it later."
+  for an action manager, who shares it in Admin. Creation on Customize starts
+  private; sharing is a later step. An entry that needs the organization's
+  OAuth client has no `can_set_up_personally`, so Customize shows its card to
+  nobody, admins included; it shows only in Admin, Browse apps. A direct
+  Customize link reads "Ask an admin to set it up". `CatalogSuggestion` reads
+  `can_set_up_personally` on Customize and `can_set_up` in Admin. Admin always
   opens the create form for a user with `can_set_up`, also when integrations
   from the entry exist; other users read why they cannot set it up. The form
   has the product checklist, all on by default (a product that the client in use
@@ -251,10 +259,11 @@ Group or user restriction needs EE.
   Created by you holds each integration with `created_by_you`, also one from
   the catalog, the connected ones first and each group by name
   (`sections/customize/CustomizeIntegrationsPage.tsx:connectedFirst`); of the others, From Onyx holds the integrations with a
-  `catalog_key` (several can come from one catalog entry), and for a user
-  with `can_set_up` each entry of `GET /integrations/catalog` as a card with
-  Set up (a creator who is no action manager sets it up for themselves in
-  Customize); From your organization holds the integrations whose `catalog_key`
+  `catalog_key` (several can come from one catalog entry), and each entry of
+  `GET /integrations/catalog` with `can_set_up_personally` as a card. The
+  whole card and its plus (`sections/customize/IntegrationAccessControls.tsx:CatalogEntryCardControl`,
+  a link named "Set up <app>") open the personal setup page in Customize, for
+  every user; From your organization holds the integrations whose `catalog_key`
   is null. Page loading and the load error come from `GET /integrations`
   only: while the catalog loads or after it fails, the list shows without
   the entry cards. Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
