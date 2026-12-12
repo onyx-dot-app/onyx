@@ -133,7 +133,12 @@ function waitForPort(
             `Timed out waiting for the MCP test server to listen on ${host}:${port}`
           );
           // The caller gets no handle to stop the server, so it stops here.
-          if (proc.exitCode !== null || proc.signalCode !== null) {
+          // A process that never started (no pid) emits no "exit".
+          if (
+            proc.pid === undefined ||
+            proc.exitCode !== null ||
+            proc.signalCode !== null
+          ) {
             reject(error);
             return;
           }
