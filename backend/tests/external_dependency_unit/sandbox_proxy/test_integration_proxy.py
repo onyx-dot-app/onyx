@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from mitmproxy import http
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -881,3 +881,45 @@ def test_a_command_gets_only_the_sandbox_owners_credential(
         IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, others_chat.id)
         is None
     )
+
+
+def test_an_unavailable_mcp_action_keeps_its_settings_and_asks_by_default(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """After the server changes and no listing confirms its tools, a
+    proxied call of a stored tool keeps the tool's saved settings (an admin
+    Blocked stays Blocked), and a read-only tool asks instead of taking its
+    old Allow default."""
+    url = f"https://{_host()}/mcp"
+    mcp = _mcp(db_session, created, url)
+    _run(db_session, [mcp])
+    set_policy(db_session, mcp.id, "update", IntegrationActionPolicyValue.BLOCKED)
+    set_policy(db_session, mcp.id, None, IntegrationActionPolicyValue.ALLOW)
+    db_session.execute(
+        update(IntegrationAction)
+        .where(IntegrationAction.integration_id == mcp.id)
+        .values(available=False)
+    )
+    db_session.commit()
+    chat_ctx = _chat_ctx(db_session, user, mcp.id)
+
+    def policy(tool: str) -> ActionPolicy:
+        matched = _evaluate(_request(url, _tool_call(tool)), user)
+        assert isinstance(matched, AllMatchedActions)
+        [action] = matched.actions
+        assert action.action_id == stored_action_id(db_session, mcp.id, tool)
+        return (
+            _addon()
+            ._resolve_request_policies(chat_ctx, matched)
+            .governing_action.policy
+        )
+
+    assert policy("update") is ActionPolicy.DENY
+    db_session.execute(
+        delete(IntegrationActionPolicy).where(
+            IntegrationActionPolicy.integration_id == mcp.id,
+            IntegrationActionPolicy.action_id.is_(None),
+        )
+    )
+    db_session.commit()
+    assert policy("search") is ActionPolicy.ASK
