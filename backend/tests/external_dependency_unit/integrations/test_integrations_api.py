@@ -145,6 +145,11 @@ class Created:
         return integration_id
 
 
+def _server_ids(db_session: Session, integration_id: int) -> list[int]:
+    """The MCP servers of the integration, which a listing answered for."""
+    return [server.id for server in list_mcp_servers(integration_id, db_session)]
+
+
 @pytest.fixture
 def admin(make_test_user: MakeTestUser) -> User:
     return make_test_user("u6-admin", is_admin=True)
@@ -423,7 +428,9 @@ def test_the_chat_refresh_does_not_fill_the_description(
     assert integration is not None and integration.description is None
 
     listing = McpServerActions(
-        actions=[], instructions="Answers questions about my account."
+        actions=[],
+        instructions="Answers questions about my account.",
+        listed_server_ids=_server_ids(db_session, integration.id),
     )
     with patch(
         "onyx.integrations.service.prepare_mcp_actions_fetch",
@@ -473,6 +480,7 @@ def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
             _described_spec("member_only", "Only this member's account has it."),
         ],
         instructions=None,
+        listed_server_ids=_server_ids(db_session, integration.id),
     )
     with patch(
         "onyx.integrations.service.prepare_mcp_actions_fetch",
@@ -1409,7 +1417,11 @@ def test_refresh_of_an_mcp_server_stores_discovered_tools(
     )
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
-        return_value=McpServerActions(actions=[spec], instructions=None),
+        return_value=McpServerActions(
+            actions=[spec],
+            instructions=None,
+            listed_server_ids=_server_ids(db_session, integration.id),
+        ),
     ):
         refreshed = admin_api.refresh_integration_actions(
             integration.id, admin, db_session
@@ -1461,7 +1473,11 @@ def test_a_sign_in_loads_the_actions_of_an_mcp_server_that_has_none(
     )
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
-        return_value=McpServerActions(actions=[spec], instructions=None),
+        return_value=McpServerActions(
+            actions=[spec],
+            instructions=None,
+            listed_server_ids=_server_ids(db_session, integration.id),
+        ),
     ) as fetch:
         load_unloaded_mcp_actions(integration.id, admin, db_session)
         # A server that has actions keeps them until a refresh.
@@ -1510,7 +1526,11 @@ def test_a_chat_continues_only_with_the_actions_of_a_connected_server(
     )
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
-        return_value=McpServerActions(actions=[spec], instructions=None),
+        return_value=McpServerActions(
+            actions=[spec],
+            instructions=None,
+            listed_server_ids=_server_ids(db_session, integration.id),
+        ),
     ):
         check_chat_can_use(integration.id, integration.name, admin, db_session)
     assert [
@@ -1601,7 +1621,11 @@ def test_refresh_refuses_actions_of_a_server_url_that_changed_meanwhile(
             assert other_server is not None
             other_server.server_url = "https://other.example.com/mcp"
             other_session.commit()
-        return McpServerActions(actions=[spec], instructions=None)
+        return McpServerActions(
+            actions=[spec],
+            instructions=None,
+            listed_server_ids=_server_ids(db_session, integration.id),
+        )
 
     with (
         patch(
@@ -1645,7 +1669,11 @@ def test_refresh_refuses_actions_of_a_header_template_that_changed_meanwhile(
             assert other is not None
             other.header_template = {"X-Team": "red"}
             other_session.commit()
-        return McpServerActions(actions=[spec], instructions=None)
+        return McpServerActions(
+            actions=[spec],
+            instructions=None,
+            listed_server_ids=_server_ids(db_session, integration.id),
+        )
 
     with (
         patch(
@@ -2831,7 +2859,9 @@ def test_a_server_url_change_replaces_the_actions_of_the_old_server(
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
         return_value=McpServerActions(
-            actions=[_mcp_spec("new_tool", server.id)], instructions=None
+            actions=[_mcp_spec("new_tool", server.id)],
+            instructions=None,
+            listed_server_ids=[server.id],
         ),
     ):
         admin_api.update_integration(
@@ -2889,7 +2919,11 @@ def test_the_policy_of_a_removed_action_does_not_come_back(
     for actions in ([], [_mcp_spec("tool", server.id)]):
         with patch(
             "onyx.integrations.service.fetch_mcp_actions",
-            return_value=McpServerActions(actions=actions, instructions=None),
+            return_value=McpServerActions(
+                actions=actions,
+                instructions=None,
+                listed_server_ids=_server_ids(db_session, integration.id),
+            ),
         ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
@@ -2948,7 +2982,9 @@ def test_a_server_that_does_not_answer_after_an_edit_keeps_the_policies(
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
         return_value=McpServerActions(
-            actions=[_mcp_spec("tool", server.id)], instructions=None
+            actions=[_mcp_spec("tool", server.id)],
+            instructions=None,
+            listed_server_ids=[server.id],
         ),
     ):
         actions = admin_api.refresh_integration_actions(
@@ -3051,7 +3087,11 @@ def test_a_refresh_without_an_action_drops_its_policy_after_a_failed_edit(
     ):
         with patch(
             "onyx.integrations.service.fetch_mcp_actions",
-            return_value=McpServerActions(actions=actions, instructions=None),
+            return_value=McpServerActions(
+                actions=actions,
+                instructions=None,
+                listed_server_ids=_server_ids(db_session, integration.id),
+            ),
         ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 

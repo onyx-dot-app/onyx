@@ -177,7 +177,7 @@ def test_the_cap_is_checked_after_the_server_is_reached(
             "onyx.integrations.service.fetch_mcp_actions",
             side_effect=lambda *_: (
                 events.append("actions")
-                or McpServerActions(actions=[], instructions=None)
+                or McpServerActions(actions=[], instructions=None, listed_server_ids=[])
             ),
         ),
         patch(

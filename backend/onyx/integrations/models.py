@@ -139,7 +139,7 @@ class McpServerActions(BaseModel):
     instructions: str | None
     # How long the tool listing stays fresh, from the public `ttlMs` hint.
     refresh_ttl_seconds: int | None = None
-    listed_server_ids: list[int] = []
+    listed_server_ids: list[int]
 
 
 class ApiShape(str, Enum):

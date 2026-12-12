@@ -60,18 +60,21 @@
           "key": "gmail",
           "name": "Gmail",
           "url": "https://gmailmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://gmailmcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true
         },
         {
           "key": "drive",
           "name": "Drive",
           "url": "https://drivemcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://drivemcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true
         },
         {
           "key": "docs",
           "name": "Docs",
           "url": "https://docsmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://docsmcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -79,6 +82,7 @@
           "key": "sheets",
           "name": "Sheets",
           "url": "https://sheetsmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://sheetsmcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -86,6 +90,7 @@
           "key": "slides",
           "name": "Slides",
           "url": "https://slidesmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://slidesmcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -93,6 +98,7 @@
           "key": "calendar",
           "name": "Calendar",
           "url": "https://calendarmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://calendarmcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -100,6 +106,7 @@
           "key": "tasks",
           "name": "Tasks",
           "url": "https://tasksmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://tasksmcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -107,6 +114,7 @@
           "key": "chat",
           "name": "Chat",
           "url": "https://chatmcp.googleapis.com/mcp/v1",
+          "former_urls": ["https://chatmcp.googleapis.com/mcp/v1self"],
           "confirms_actions": true
         }
       ],

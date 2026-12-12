@@ -371,7 +371,7 @@ def test_openapi_build_chat_tools_keeps_names_placeholders_and_approval(
         chat_session_id=uuid4(),
         credentials=_credentials({"X-Key": "secret"}),
         additional_headers={"X-Key": "request", "X-Trace": "1"},
-        approval_for=lambda key: scope if key == "getOrder" else None,
+        approval_for=lambda action_id: scope if action_id == 1 else None,
     )
 
     tools = HANDLER.build_chat_tools(integration, actions, ctx, DB)
@@ -408,7 +408,7 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     ctx = ChatToolContext(
         user_id=uuid4(),
         credentials=_credentials({}),
-        approval_for=lambda key: scope if key == "get_USER_ID" else None,
+        approval_for=lambda action_id: scope if action_id == 1 else None,
     )
 
     tools = HANDLER.build_chat_tools(
@@ -517,9 +517,9 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
         actions,
         ChatToolContext(
             credentials=_credentials({}),
-            approval_for=lambda key: (
+            approval_for=lambda action_id: (
                 ToolApprovalScope(integration_id=21, integration_action_id=2)
-                if key == "unspecified"
+                if action_id == 2
                 else None
             ),
         ),

@@ -61,6 +61,10 @@ class CatalogProduct(BaseModel):
     key: str
     name: str
     url: str
+    # URLs that the product had before: a server stored at one is still this
+    # product. Setup and new servers use ``url``; a stored URL is never
+    # changed.
+    former_urls: tuple[str, ...] = ()
     default_on: bool = True
     # Onyx's own client serves the product. A curated choice: a product off
     # this list needs the organization's own client.
@@ -111,12 +115,15 @@ class IntegrationCatalog(BaseModel):
     @model_validator(mode="after")
     def _one_product_at_each_url(self) -> "IntegrationCatalog":
         urls = [
-            mcp_server_match_key(product.url)
+            mcp_server_match_key(url)
             for entry in self.integrations
             for product in entry.products
+            for url in (product.url, *product.former_urls)
         ]
         if None in urls or len(urls) != len(set(urls)):
-            raise ValueError("Each catalog product needs a URL of its own")
+            raise ValueError(
+                "Each catalog product needs URLs of its own, former URLs included"
+            )
         return self
 
 
@@ -142,12 +149,13 @@ def products_by_url(
     entries: Iterable[CatalogIntegration],
 ) -> dict[str, CatalogMatch]:
     """The catalog product at the match key (utils/url.py:mcp_server_match_key)
-    of each product URL."""
+    of each product URL and each former URL of a product."""
     return {
         key: CatalogMatch(entry=entry, product=product)
         for entry in entries
         for product in entry.products
-        if (key := mcp_server_match_key(product.url)) is not None
+        for url in (product.url, *product.former_urls)
+        if (key := mcp_server_match_key(url)) is not None
     }
 
 

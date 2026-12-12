@@ -154,16 +154,19 @@ gives no tools and no scopes.
 gives the `McpServerConfig` of the rows; `McpServerConfig.sign_in_endpoint`
 (the oldest row that is on) is the one sign-in server rule. `fetch_mcp_actions`
 asks each row that is on for its tools, in parallel; a row that fails gives
-none and does not stop the others, and its actions stay
-(`replace_integration_actions__no_commit(keep_mcp_server_ids=...)`). With no
+none and does not stop the others. `McpServerActions.listed_server_ids` names
+the rows that answered, and an authoritative listing deletes only tools of
+those rows (`replace_integration_actions__no_commit(listed_mcp_server_ids=...)`):
+the actions of a row that is off or did not answer stay. With no
 OAuth sign-in it asks with none, as Google's servers allow for their tool
 list. Each `integration_action` records its row in `mcp_server_id`, and its
 key is the tool name, unique on the row. Policies, agent and task settings,
 chat tool options and approvals name an action by its id, so two rows can
 have a tool of one name and a rename of a row changes no reference. A row
 that goes off or changes its URL marks its actions unavailable; their ids
-and references stay. The proxy gate reads a request's tools on the row that
-it goes to (`RequestMatch.mcp_server_id`, `GatedTarget.mcp_server_id`).
+and references stay. For a proxied request, `McpServerKindHandler.match_request`
+looks each called tool up among the available actions of the row that the
+request goes to and sets its `action_id`.
 `McpServerConfig.route` sends a call to the row of its action; an action of a row that is off or gone gives no tool. Each tool's SDK
 OAuth provider carries the id and URL of its own row, so a 401 of any row asks
 for a new sign-in.
@@ -180,18 +183,21 @@ are (`integration_catalog.catalog_entry_of`, which compares
 `utils/url.py:mcp_server_match_key`: the scheme, the host, the port, the path
 and the query); member and
 admin integration rows carry it as the computed `catalog_key`, so the web can
-group the integrations from the Onyx catalog. A server that an admin adds by
-URL at a product URL is that product. A product has a row only after it is
-first on: create with `config.catalog_key` makes a row for each product that is
-on (at least one), and `config.products` turns products on or off. A
-product's URL comes only from the catalog: a save puts each row at its
-product's catalog URL. A row that goes off stays, off. The admin view lists a
+group the integrations from the Onyx catalog. A product can list
+`former_urls`, the URLs it had before; the catalog check at load refuses a URL
+or former URL that two products share. A server at a product's URL or at one of
+its former URLs is that product (`catalog_product_of`): its guidance, Onyx's
+client, its default policy and its name. A server that an admin adds by URL at
+such a URL is that product. A product has a row only after it is first on:
+create with `config.catalog_key` makes a row for each product that is on (at
+least one), and `config.products` turns products on or off. A new row takes
+the product's catalog URL; a stored row keeps its URL, also a former one, and
+no save changes it. A row that goes off stays, off. The admin view lists a
 catalog product with no row as off, at the catalog URL. A row at a URL that is
 no product of the entry makes the integration custom, and setup refuses the
 servers of two entries in one integration. The `sign_in_host` of a catalog
 integration is its entry key and the catalog's authorization server, so a
-product that comes on, goes off or moves with the catalog keeps the
-connections. The actions of a product that goes off, or whose URL or
+product that comes on or goes off keeps the connections. The actions of a product that goes off, or whose URL or
 transport changed, are unavailable until a listing confirms them; their ids
 and references stay. A catalog integration with
 `needs_oauth_client`, no client ID and no Onyx client is not set up: the admin

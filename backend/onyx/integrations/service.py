@@ -1297,8 +1297,9 @@ def _plan_mcp_servers(
     update: the one at the server URL, or the products of the catalog entry. A
     product has a row only once it was on: on a create each product that is on by
     default, on an update a product that the request turns on. A
-    product that the request leaves out keeps its row. Each product is at
-    the URL that the catalog gives, so the servers stay one catalog entry. With
+    product that the request leaves out keeps its row. A new product server
+    is at the catalog URL; a stored one keeps its URL, the product's URL or a
+    former URL of it, so the servers stay one catalog entry. With
     Onyx's own client, each server that is on is a product that it serves
     (``onyx_client_serves``). ``server_name``: the name that the server at
     the server URL gave in initialize, when Onyx asked it."""
@@ -1361,7 +1362,9 @@ def _plan_mcp_servers(
                 _ServerPlan(
                     server_id=row.id if row is not None else None,
                     name=product.name,
-                    url=product.url,
+                    # A stored server keeps its URL, also a former URL of its
+                    # product; a new one takes the catalog URL.
+                    url=row.server_url if row is not None else product.url,
                     enabled=enabled,
                 )
             )
@@ -1628,12 +1631,11 @@ def create_integration__no_commit(
     if isinstance(config, McpServerConfigInput):
         _apply_server_plans(integration, config, plans, [], user.email, db_session)
         if mcp_listing is not None:
+            endpoint = load_mcp_server_config(integration, db_session).endpoints[0]
             mcp_actions = McpServerActions(
-                actions=mcp_action_specs(
-                    mcp_listing.tools,
-                    load_mcp_server_config(integration, db_session).endpoints[0],
-                ),
+                actions=mcp_action_specs(mcp_listing.tools, endpoint),
                 instructions=mcp_listing.instructions,
+                listed_server_ids=[endpoint.mcp_server_id],
             )
 
     if auth_method in _OAUTH_CLIENT_METHODS and oauth_client:
