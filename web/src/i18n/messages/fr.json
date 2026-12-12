@@ -10302,6 +10302,7 @@
           },
           "usesDefault": "Valeur par défaut",
           "setByAdmin": "Défini par l’administrateur",
+          "alwaysAsks": "Onyx demande avant chaque requête qui ne correspond à aucune autre action. Vous ne pouvez pas définir Autoriser.",
           "useDefaults": "Utiliser les valeurs par défaut",
           "readOnly": "Actions en lecture seule",
           "write": "Actions d’écriture",
@@ -10852,6 +10853,7 @@
         "loadFailed": "Impossible de charger les intégrations.",
         "lock": {
           "adminBlocked": "Autoriser n'est pas disponible : un administrateur a bloqué cette action.",
+          "alwaysAsks": "Autoriser n'est pas disponible : Onyx demande une approbation pour chacune de ces requêtes.",
           "adminFinal": "Autoriser n'est pas disponible : le réglage administrateur de cette intégration est définitif."
         },
         "noActions": "Cette intégration n'a pas encore d'actions.",
@@ -16868,6 +16870,7 @@
       "alwaysAllow": {
         "loadFailed": "Impossible de charger les actions.",
         "saveFailed": "Enregistrement impossible. Réessayez.",
+        "alwaysAsks": "Onyx demande une approbation pour chacune de ces requêtes.",
         "retry": {
           "label": "Réessayer"
         },

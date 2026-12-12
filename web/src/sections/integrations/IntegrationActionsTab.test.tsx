@@ -501,34 +501,3 @@ test("tells the admin to connect an own account for an individual MCP server", a
     screen.getByRole("button", { name: copy.connectFirst.openIntegration })
   ).toBeInTheDocument();
 });
-
-test("the other-request action of an API app follows the default like any action", async () => {
-  mockFetch({
-    [URL_ACTIONS]: {
-      default_policy: "allow",
-      actions: [
-        makeAction({
-          id: 5,
-          key: "unspecified",
-          display_name: "Other requests",
-          description: "Requests that match no other action",
-          read_only: false,
-          default_policy: "ask",
-          admin_policy: null,
-          effective_admin_policy: "allow",
-        }),
-      ],
-    },
-  });
-  render(
-    <IntegrationActionsTab
-      integration={makeDetail({ kind: "api", shape: "openapi" })}
-      onOpenConfiguration={jest.fn()}
-    />
-  );
-  const other = within(await waitFor(() => rowOf("Other requests")));
-  expect(other.getByText(copy.usesDefault)).toBeInTheDocument();
-  const always = other.getByRole("button", { name: labels.always.label });
-  expect(always).toBeEnabled();
-  expect(always).toHaveAttribute("aria-pressed", "true");
-});

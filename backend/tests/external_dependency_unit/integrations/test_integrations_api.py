@@ -69,6 +69,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
     ActionSettings,
     IntegrationActionSpec,
     McpServerActions,

@@ -1130,6 +1130,7 @@ class IntegrationActionSource(str, PyEnum):
     # An operation of an OpenAPI spec.
     OPENAPI = "openapi"
     GRAPHQL = "graphql"
+    EXTERNAL_APP = "external_app"
 
 
 class IntegrationOAuthProviderMode(str, PyEnum):

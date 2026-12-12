@@ -10302,6 +10302,7 @@
           },
           "usesDefault": "Uses default",
           "setByAdmin": "Set by admin",
+          "alwaysAsks": "Onyx asks before each request that matches no other action. You cannot set Allow.",
           "useDefaults": "Use defaults",
           "readOnly": "Read-Only Actions",
           "write": "Write Actions",
@@ -10852,6 +10853,7 @@
         "loadFailed": "Could not load the integrations.",
         "lock": {
           "adminBlocked": "Allow is not available: an admin blocked this action.",
+          "alwaysAsks": "Allow is not available: Onyx asks for approval for each of these requests.",
           "adminFinal": "Allow is not available: the admin setting of this integration is final."
         },
         "noActions": "This integration has no actions yet.",
@@ -16868,6 +16870,7 @@
       "alwaysAllow": {
         "loadFailed": "Could not load the actions.",
         "saveFailed": "Could not save. Try again.",
+        "alwaysAsks": "Onyx asks for approval for each of these requests.",
         "retry": {
           "label": "Try again"
         },

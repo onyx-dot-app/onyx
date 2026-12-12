@@ -10302,6 +10302,7 @@
           },
           "usesDefault": "使用默认值",
           "setByAdmin": "由管理员设置",
+          "alwaysAsks": "对于不匹配任何其他操作的每个请求，Onyx 都会先询问。您无法设置为允许。",
           "useDefaults": "使用默认值",
           "readOnly": "只读操作",
           "write": "写入操作",
@@ -10852,6 +10853,7 @@
         "loadFailed": "无法加载集成。",
         "lock": {
           "adminBlocked": "无法选择允许：管理员已阻止此操作。",
+          "alwaysAsks": "无法使用允许：Onyx 会为每个此类请求请求批准。",
           "adminFinal": "无法选择允许：此集成的管理员设置为最终设置。"
         },
         "noActions": "此集成还没有操作。",
@@ -16868,6 +16870,7 @@
       "alwaysAllow": {
         "loadFailed": "无法加载操作。",
         "saveFailed": "无法保存。请重试。",
+        "alwaysAsks": "Onyx 会为每个此类请求请求审批。",
         "retry": {
           "label": "重试"
         },

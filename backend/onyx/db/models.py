@@ -6599,7 +6599,7 @@ class IntegrationAction(Base):
             unique=True,
         ),
         CheckConstraint(
-            "source IN ('mcp', 'openapi', 'graphql')",
+            "source IN ('mcp', 'openapi', 'external_app', 'graphql')",
             name="ck_integration_action_source",
         ),
         CheckConstraint(

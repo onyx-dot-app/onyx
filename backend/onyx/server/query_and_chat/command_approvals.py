@@ -30,7 +30,6 @@ from onyx.integrations.policy import (
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.matching import (
     MatchedAction,
-    actions_requiring_approval,
     asked_actions,
 )
 from onyx.server.features.action_policies.models import ApprovalChoice

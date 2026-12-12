@@ -24,10 +24,13 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import get_api_app_for_integration, list_integration_actions
 from onyx.db.models import ApiApp, Integration, IntegrationConnection, User
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
+    ActionSettings,
+    ApprovalMode,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations import admin_api, api

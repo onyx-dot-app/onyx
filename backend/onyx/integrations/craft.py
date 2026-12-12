@@ -36,6 +36,7 @@ from onyx.integrations.models import (
     UsableIntegrationIds,
 )
 from onyx.integrations.policy import (
+    always_asks,
     resolve_action_policies,
 )
 from onyx.server.features.scheduled_tasks.models import (
@@ -111,7 +112,8 @@ def _integration_view(
                 read_only=action.read_only,
                 integration_policy=inherited[action.id],
                 locked=inherited[action.id] is EffectivePolicy.BLOCKED
-                or not integration.users_can_save_always_allow,
+                or not integration.users_can_save_always_allow
+                or always_asks(integration.kind, action.key),
             )
             for action in actions
         ],

@@ -10302,6 +10302,7 @@
           },
           "usesDefault": "Usa el predeterminado",
           "setByAdmin": "Definido por el administrador",
+          "alwaysAsks": "Onyx pregunta antes de cada solicitud que no coincide con ninguna otra acción. No puede establecer Permitir.",
           "useDefaults": "Usar predeterminados",
           "readOnly": "Acciones de solo lectura",
           "write": "Acciones de escritura",
@@ -10852,6 +10853,7 @@
         "loadFailed": "No se pudieron cargar las integraciones.",
         "lock": {
           "adminBlocked": "Permitir no está disponible: un administrador bloqueó esta acción.",
+          "alwaysAsks": "Permitir no está disponible: Onyx pide aprobación para cada una de estas solicitudes.",
           "adminFinal": "Permitir no está disponible: la configuración del administrador de esta integración es definitiva."
         },
         "noActions": "Esta integración aún no tiene acciones.",
@@ -16868,6 +16870,7 @@
       "alwaysAllow": {
         "loadFailed": "No se pudieron cargar las acciones.",
         "saveFailed": "No se pudo guardar. Inténtelo de nuevo.",
+        "alwaysAsks": "Onyx pide aprobación para cada una de estas solicitudes.",
         "retry": {
           "label": "Intentar de nuevo"
         },

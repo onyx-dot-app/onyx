@@ -94,7 +94,7 @@ class IntegrationActionView(BaseModel):
     # The identity that every reference to the action uses.
     id: int
     # The action's name: the MCP tool name, the OpenAPI operationId, the
-    # GraphQL root field or the preset action. A label, not an identity.
+    # GraphQL root field. A label, not an identity.
     key: str
     # False: no listing has confirmed the action since its server changed or
     # stopped answering. Chat does not offer it; its settings stay.
@@ -105,6 +105,8 @@ class IntegrationActionView(BaseModel):
     default_policy: EffectivePolicy
     admin_policy: EffectivePolicy | None
     effective_admin_policy: EffectivePolicy
+    # Onyx asks before each call, whatever the policy is, unless Blocked.
+    always_asks: bool
     # The top-level arguments of the action, which an agent can override.
     argument_names: list[str] = []
     # The MCP server of an MCP tool; None for another action.
