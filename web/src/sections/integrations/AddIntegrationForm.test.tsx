@@ -202,6 +202,15 @@ describe("MCP server", () => {
       "https://mcp.example.com/mcp"
     );
     await screen.findByText(add.mcp.probe.oauth);
+    // Only a manager can connect one account for the organization.
+    expect(
+      screen.queryByRole("radio", {
+        name: "OAuth, one account for the organization",
+      })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "API key, one key for everyone" })
+    ).toBeInTheDocument();
     await submit(user);
     await waitFor(() =>
       expect(requestBody(fetchMock, "POST", "/api/integrations")).toMatchObject(

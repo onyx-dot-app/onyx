@@ -373,7 +373,7 @@ and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 `sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse apps,
 `web/src/sections/integrations/CatalogBrowsePage.tsx`) asks only for the URL,
 then detects the rest. An
-MCP URL goes through `POST /admin/mcp/probe` for the transport and the
+MCP URL goes through `POST /mcp/probe` for the transport and the
 sign-in. A custom API URL or uploaded spec goes through
 `sections/integrations/detectApi.ts`: `POST /integrations/openapi`,
 then `POST /integrations/graphql`, else a REST base URL that

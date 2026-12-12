@@ -26,6 +26,7 @@ from onyx.auth.permissions import (
 from onyx.auth.users import get_anonymous_user
 from onyx.db.enums import Permission, PermissionAuthority
 from onyx.db.permissions import parse_permission_values
+from onyx.db.plugin import assert_can_create_plugins
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.variable_functionality import global_version
@@ -369,6 +370,25 @@ class TestRequirePermission:
         with pytest.raises(OnyxError) as exc_info:
             await dep(request=_request([Permission.READ_SEARCH]), user=user)
         assert exc_info.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+    @pytest.mark.asyncio
+    async def test_pat_scope_caps_plugin_creation_past_the_route(self) -> None:
+        """Plugin creation checks create:plugins below the route gate, so the
+        token cap must reach it there too."""
+        user = MagicMock()
+        user.effective_permissions = ["basic", "create:plugins"]
+        user.is_group_manager = False
+
+        dep = require_permission(Permission.READ_SEARCH)
+        await dep(request=_request([Permission.READ_SEARCH]), user=user)
+        with pytest.raises(OnyxError, match="permission to add plugins"):
+            assert_can_create_plugins(user)
+
+        scopes = [Permission.READ_SEARCH, Permission.CREATE_PLUGINS]
+        await dep(request=_request(scopes), user=user)
+        assert_can_create_plugins(user)
+        await dep(request=_request(None), user=user)
+        assert_can_create_plugins(user)
 
     @pytest.mark.asyncio
     async def test_pat_scope_caps_admin(self) -> None:

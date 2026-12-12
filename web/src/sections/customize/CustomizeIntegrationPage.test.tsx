@@ -24,6 +24,7 @@ const connectionCopy = messages.plugins.member.connection;
 const AUTHORIZATION_URL = "https://linear.app/oauth/authorize?state=attempt-1";
 const mockLoadPage = jest.fn();
 let mockGlobalHolder = false;
+let mockCreator = true;
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -37,8 +38,9 @@ jest.mock("@opal/navigation", () => ({
   loadPage: (url: string) => mockLoadPage(url),
 }));
 jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: mockGlobalHolder,
+  usePermissionAuthority: (permission: string) => ({
+    isGlobalHolder:
+      mockGlobalHolder || (permission === "create:integrations" && mockCreator),
     isScopedManager: false,
   }),
 }));
@@ -70,6 +72,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   mockLoadPage.mockClear();
   mockGlobalHolder = false;
+  mockCreator = true;
 });
 
 test("shows the status, Connect and the admin setting of each action", async () => {
@@ -118,18 +121,45 @@ test("shows the status, Connect and the admin setting of each action", async () 
   expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
-test.each([true, false])(
-  "Delete shows only on the user's own private integration (%s)",
-  async (privateToYou) => {
-    open(
-      makeMemberIntegration({
-        created_by_you: true,
-        private_to_you: privateToYou,
-      })
+test.each([
+  [true, true, false, true],
+  [false, true, false, false],
+  [true, false, false, false],
+  [true, false, true, true],
+])(
+  "Delete shows on the user's own private integration while a route accepts it (private %s, can add %s, manages %s)",
+  async (privateToYou, canAdd, manages, shown) => {
+    mockCreator = canAdd;
+    const integration = makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: privateToYou,
+    });
+    // A manager uses the admin route; a creator only ever the member route.
+    const route = manages
+      ? `/api/admin/integrations/${integration.id}`
+      : `/api/integrations/${integration.id}`;
+    const fetchMock = open(
+      {
+        ...integration,
+        access: { ...integration.access, can_manage: manages },
+      },
+      { [`DELETE ${route}`]: null }
     );
     await screen.findAllByText("Linear");
     const deleteButton = screen.queryByRole("button", { name: "Delete" });
-    expect(deleteButton !== null).toBe(privateToYou);
+    expect(deleteButton !== null).toBe(shown);
+    if (!deleteButton) return;
+    const u = user();
+    await u.click(deleteButton);
+    const dialog = within(await screen.findByRole("dialog"));
+    await u.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => String(url) === route && init?.method === "DELETE"
+        )
+      ).toBe(true)
+    );
   }
 );
 

@@ -1,6 +1,12 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+)
 from contextlib import suppress
 from typing import Literal, TypedDict
 
@@ -35,6 +41,32 @@ class MCPProbeCompletion(TypedDict):
 
 
 Progress = Callable[[MCPProbeProgress], Awaitable[None]]
+
+# Any user with create:integrations can probe a URL, so the server must not
+# read an unbounded body into memory for them.
+_MAX_PROBE_BYTES = 5 * 1024 * 1024
+
+
+class ProbeResponseTooLarge(Exception):
+    pass
+
+
+class _BoundedStream(httpx2.AsyncByteStream):
+    """The responses of one transport attempt share the limit."""
+
+    def __init__(self, stream: httpx2.AsyncByteStream, read: list[int]) -> None:
+        self._stream = stream
+        self._read = read
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for chunk in self._stream:
+            self._read[0] += len(chunk)
+            if self._read[0] > _MAX_PROBE_BYTES:
+                raise ProbeResponseTooLarge
+            yield chunk
+
+    async def aclose(self) -> None:
+        await self._stream.aclose()
 
 
 async def stream_mcp_probe(server_url: str) -> AsyncGenerator[str, None]:
@@ -130,6 +162,11 @@ async def _probe_transport(
 ) -> MCPSetupProbeResult | None:
     challenges: list[httpx2.Response] = []
     sse_established = False
+    read = [0]
+
+    async def bound_body(response: httpx2.Response) -> None:
+        if isinstance(response.stream, httpx2.AsyncByteStream):
+            response.stream = _BoundedStream(response.stream, read)
 
     async def record_challenge(response: httpx2.Response) -> None:
         # The SSE SDK logs message-POST errors instead of propagating them.
@@ -153,7 +190,7 @@ async def _probe_transport(
         client = mcp_ssrf_httpx_client_factory(
             headers=headers, timeout=timeout, auth=auth
         )
-        client.event_hooks["response"].append(record_challenge)
+        client.event_hooks["response"].extend([bound_body, record_challenge])
         return client
 
     try:

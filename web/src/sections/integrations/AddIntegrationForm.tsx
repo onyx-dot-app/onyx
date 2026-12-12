@@ -854,6 +854,7 @@ export default function AddIntegrationForm({
             setKeyValues(values);
             setError(null);
           }}
+          noOrganizationOAuth={own}
         />
         {showAudience && (
           <AudienceCard

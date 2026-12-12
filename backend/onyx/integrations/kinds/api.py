@@ -19,6 +19,7 @@ from onyx.db.integration import (
     lock_integration__no_commit,
     replace_integration_actions__no_commit,
 )
+from onyx.db.integration_access import is_member_private
 from onyx.db.models import ApiApp, Integration, IntegrationAction
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -283,6 +284,7 @@ class ApiKindHandler(IntegrationKindHandler):
             if isinstance(ctx.config, ApiConfig)
             else self.load_config(integration, db_session)
         )
+        member_private = is_member_private(integration, db_session)
         if (
             config.shape is ApiShape.GRAPHQL
             and config.graphql_schema is not None
@@ -303,6 +305,7 @@ class ApiKindHandler(IntegrationKindHandler):
                     approval=ctx.approval_for(action.key),
                     credentials=ctx.credentials,
                     acting_user_id=ctx.user_id,
+                    member_private=member_private,
                 )
                 for action in actions
                 if action.key in fields
@@ -323,6 +326,7 @@ class ApiKindHandler(IntegrationKindHandler):
             approval_for=ctx.approval_for,
             credentials=ctx.credentials,
             acting_user_id=ctx.user_id,
+            member_private=member_private,
         )
         return [
             tool

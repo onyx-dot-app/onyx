@@ -163,6 +163,7 @@ export default function CustomizePluginsPage() {
           onMarketplaceAdded(marketplace);
           openMarketplaces({ kind: "detail", id: marketplace.id });
         }}
+        canCreate={canCreate}
       />
     );
 

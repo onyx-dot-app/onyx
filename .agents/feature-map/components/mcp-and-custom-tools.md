@@ -142,7 +142,7 @@ OpenAPI kind     -> one RestTool per offered operation (custom__<integration id>
 
 **MCP setup.** An admin adds an MCP server through
 `POST /admin/integrations` (see "Integrations API" below). The add form uses
-`POST /admin/mcp/probe` and `POST /admin/mcp/oauth/discover`
+`POST /mcp/probe` (gated by `create:integrations`) and `POST /admin/mcp/oauth/discover`
 (`server/features/mcp/api.py`). Sign-in uses the one flow in
 `integrations/oauth.py`.
 
@@ -670,8 +670,8 @@ because they are the user's only way to make an agent's Allow stricter again.
   adds a minimal one whose `operationId` comes from the method and path. A
   line error names its line in `extra.line_errors`. The admin config view
   gives the document, the base URL and the lines
-  (`backend/onyx/integrations/openapi_endpoints.py:endpoint_lines`). `POST /admin/integrations/openapi-import`
-  reads the base URL and lines of a pasted spec or of a spec URL, fetched with
+  (`backend/onyx/integrations/openapi_endpoints.py:endpoint_lines`). `POST /integrations/openapi`
+  (and its admin twin `POST /admin/integrations/openapi-import`) reads the base URL and lines of a pasted spec or of a spec URL, fetched with
   `utils/url.py:ssrf_safe_get`. It drops each operation that no tool can call
   (`backend/onyx/integrations/openapi_endpoints.py:drop_uncallable_operations`) and names it in
   `skipped`. A line writes a query name with a space or `&?=#%` as `%XX`,
@@ -691,7 +691,8 @@ because they are the user's only way to make an agent's Allow stricter again.
   with `api_app_id` and no `tool_id` as GRAPHQL. Its actions
   (`integrations/kinds/api.py:graphql_action_specs`, source `graphql`) are
   `query.<field>` (Allow) and `mutation.<field>` (Ask).
-  `POST /admin/integrations/graphql-introspect` sends an introspection query
+  `POST /integrations/graphql` (and its admin twin
+  `POST /admin/integrations/graphql-introspect`) sends an introspection query
   with no credential through `send_tool_request` and returns the SDL; a
   non-2xx answer is `INVALID_INPUT`. An import also tries `SPEC_DISCOVERY_PATHS`.
   The creator is recorded as the owner. An organization-wide action manager
@@ -720,7 +721,9 @@ because they are the user's only way to make an agent's Allow stricter again.
   private (`installation_policy` NOT_AVAILABLE), so a publish ends the right
   of a scoped owner. A creator with `create:integrations` gets the same
   right only through the member routes (`POST /integrations`, `PATCH`/`DELETE
-  /integrations/{id}`), never `/admin`. Only
+  /integrations/{id}`), never `/admin`. `POST /integrations` always gives the
+  creator access, and the member routes refuse OAuth with one account for the
+  organization, which only a manager can connect. Only
   organization-wide manage:actions adds for the organization or sets
   `onyx_login`. Manage-plugins scope gives no right on an integration.
 - PATCH compares `sign_in_settings_for` before and after and calls
@@ -820,7 +823,11 @@ when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
 `tools/tool_implementations/http_request.py:tool_request_ssrf_params`:
 self-hosted allows private targets at every level and loopback only at
 `DISABLED`, cloud blocks all internal targets, and `ssrf_safe_request` does not
-follow redirects. `send_tool_request` also ends the body read at the read
+follow redirects. A member's private integration
+(`db/integration_access.py:is_member_private`: Off, owner without global
+manage:actions, given to nobody outside the owner's scope) gets the admin SSRF
+level instead, for its calls and for its server URL on create and update
+(`integrations/service.py:_check_member_private_url`). `send_tool_request` also ends the body read at the read
 timeout through `utils/url.py:read_bounded_body`, which open_url shares, so a
 server that sends a few bytes at a time gives a timeout failure.
 

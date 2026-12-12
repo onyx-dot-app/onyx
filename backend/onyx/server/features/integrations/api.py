@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import Permission
+from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, Permission
 from onyx.db.models import User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import (
     agent_integration_ids_for_user,
     set_member_switch__no_commit,
@@ -23,6 +25,7 @@ from onyx.integrations.service import (
     action_grants,
     agent_catalog,
     catalog_views,
+    get_manageable_integration,
     get_member_integration,
     list_member_integrations,
     load_unloaded_mcp_actions,
@@ -75,14 +78,32 @@ def introspect_graphql(
     return admin_api.introspect_graphql(request, user)
 
 
+def _refuse_organization_oauth(
+    auth_mode: IntegrationAuthMode | None, auth_method: IntegrationAuthMethod | None
+) -> None:
+    """Only a manager can connect the organization account, so a private
+    integration with one could never connect."""
+    if (
+        auth_mode is IntegrationAuthMode.SHARED
+        and auth_method is IntegrationAuthMethod.OAUTH2
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Your own integration cannot use OAuth with one account for the "
+            "organization. Let each user sign in with OAuth, or use an API key.",
+        )
+
+
 @router.post("")
 def create_own_integration(
     request: IntegrationCreate,
     user: User = Depends(_creator),
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
+    _refuse_organization_oauth(request.auth_mode, request.auth_method)
+    # Off gives the integration to its creator only.
     private = request.model_copy(update={"state": IntegrationAvailability.OFF})
-    return admin_api.create_integration(private, user, db_session)
+    return admin_api.create_and_commit(private, user, db_session)
 
 
 @router.patch("/{integration_id}")
@@ -92,6 +113,14 @@ def update_own_integration(
     user: User = Depends(_creator),
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
+    integration = get_manageable_integration(user, integration_id, db_session)
+    fields = request.model_fields_set
+    _refuse_organization_oauth(
+        request.auth_mode
+        if "auth_mode" in fields and request.auth_mode is not None
+        else integration.auth_mode,
+        request.auth_method if "auth_method" in fields else integration.auth_method,
+    )
     return admin_api.update_integration(integration_id, request, user, db_session)
 
 

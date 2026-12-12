@@ -439,3 +439,31 @@ def test_probe_route_checks_permission_before_network(
         ]
     else:
         probe.assert_not_called()
+
+
+def test_probe_stops_reading_a_huge_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any user who can add integrations can probe a URL, so the probe must
+    not read an unbounded body."""
+    sent = [0]
+    chunk = b" " * (1024 * 1024)
+
+    class HugeBody(httpx2.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for _ in range(64):
+                sent[0] += len(chunk)
+                yield chunk
+
+    def respond(_request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200, headers={"content-type": "application/json"}, stream=HugeBody()
+        )
+
+    monkeypatch.setattr(
+        setup_probe,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+    )
+    result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
+    assert result.kind == "unreachable"
+    # Each transport may read up to the limit and one chunk more.
+    assert sent[0] <= 2 * (setup_probe._MAX_PROBE_BYTES + len(chunk))

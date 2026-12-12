@@ -60,6 +60,7 @@ from onyx.db.integration_access import (
     group_limited_integration_ids,
     inaccessible_integration_ids,
     integrations_outside_manager_scope,
+    is_member_private,
     load_integration_group_settings,
     load_integration_user_grants,
     load_user_integration_states,
@@ -472,6 +473,29 @@ def _check_server_url(server_url: str, *, allow_relative: bool = False) -> None:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"Server URL '{server_url}' is not allowed: {e}",
+        ) from e
+
+
+def _check_member_private_url(integration: Integration, db_session: Session) -> None:
+    """The server URL of a member's private API integration gets the admin
+    SSRF level, as its calls do."""
+    if integration.kind is not IntegrationKind.API:
+        return
+    db_session.flush()
+    app = get_api_app_for_integration(integration.id, db_session)
+    if (
+        app is None
+        or not app.base_url
+        or not is_member_private(integration, db_session)
+    ):
+        return
+    try:
+        validate_api_app_url(app.base_url, resolve_dns=False, member_private=True)
+    except (SSRFException, ValueError) as e:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            f"Server URL '{app.base_url}' is not allowed: {e}"
+            f"{ssrf_error_hint(app.base_url, e)}",
         ) from e
 
 
@@ -1430,6 +1454,7 @@ def create_integration__no_commit(
     if mcp_actions is not None:
         _save_mcp_actions(integration.id, mcp_actions, db_session)
     elif shape is not IntegrationShape.MCP_SERVER:
+        _check_member_private_url(integration, db_session)
         sync_integration_actions__no_commit(integration, db_session)
 
     capped = _CAPPED_SHAPES.get(shape)
@@ -1648,6 +1673,7 @@ def update_integration__no_commit(
         if config is not None
         else False
     )
+    _check_member_private_url(integration, db_session)
     db_session.flush()
 
     new_token = _apply_sign_in_change(

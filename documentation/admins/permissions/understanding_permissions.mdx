@@ -72,6 +72,9 @@ Turn it off on the Basic group's page to stop users from creating personal acces
 **Create Agents** is off by default. Turn it on to let every user create and edit their own agents.
 **Create Integrations** and **Create Plugins and Skills** are on by default, also in Community Edition.
 They let users add their own integrations (private until an admin shares them), plugins and skills.
+A user's own integration follows the **SSRF Protection** level in the security settings,
+so it cannot call a private network address unless that level allows it.
+It cannot use OAuth with one account for the organization, because only an admin can connect that account.
 
 <Warning>
   Because all access comes from groups, a user who belongs to **no group at all** has no permissions.

@@ -31,11 +31,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(
-        f"DELETE FROM permission_grant WHERE group_id = {BASIC} "
-        f"AND permission = ANY({TOKENS})"
-    )
+    # An admin can grant the tokens to any group, so each grant goes.
+    op.execute(f"DELETE FROM permission_grant WHERE permission = ANY({TOKENS})")
     op.execute(
         f'UPDATE "user" SET effective_permissions = effective_permissions - {TOKENS} '
-        f"WHERE id IN {MEMBERS}"
+        f"WHERE effective_permissions ?| {TOKENS}"
     )

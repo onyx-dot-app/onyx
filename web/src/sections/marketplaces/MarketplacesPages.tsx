@@ -59,6 +59,8 @@ interface MarketplacesPagesProps {
   onView: (view: MarketplacesView) => void;
   onOpenPlugin: (pluginId: string) => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
+  /** The user holds create:plugins: Add and Sync now show. */
+  canCreate: boolean;
 }
 
 /** The marketplaces of a Plugins page, each view a subpage under Plugins >
@@ -69,6 +71,7 @@ export default function MarketplacesPages({
   onView,
   onOpenPlugin,
   onAdded,
+  canCreate,
 }: MarketplacesPagesProps) {
   const t = useTranslations("plugins.marketplaces");
   const pluginsCrumb = useListCrumb("plugins");
@@ -91,6 +94,7 @@ export default function MarketplacesPages({
         trail={trail}
         onRemoved={toList}
         onOpenPlugin={onOpenPlugin}
+        canSync={canCreate}
       />
     );
 
@@ -100,9 +104,11 @@ export default function MarketplacesPages({
       title={t("page.title")}
       description={t("page.description")}
       actions={
-        <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
-          {t("add.menuItem")}
-        </Button>
+        canCreate && (
+          <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
+            {t("add.menuItem")}
+          </Button>
+        )
       }
       loading={false}
       error={false}
@@ -110,6 +116,7 @@ export default function MarketplacesPages({
       <MarketplacesTable
         list={list}
         onOpen={(row) => onView({ kind: "detail", id: row.id })}
+        canSync={canCreate}
       />
     </CustomizePanel>
   );
@@ -123,6 +130,7 @@ interface MarketplaceDetailViewProps {
   trail: SettingsTrailItem[];
   onRemoved: () => void;
   onOpenPlugin: (pluginId: string) => void;
+  canSync: boolean;
 }
 
 function MarketplaceDetailView({
@@ -131,6 +139,7 @@ function MarketplaceDetailView({
   trail,
   onRemoved,
   onOpenPlugin,
+  canSync,
 }: MarketplaceDetailViewProps) {
   const t = useTranslations("plugins.marketplaces");
   const tabCopy = useTranslations("plugins.member.detail.tabs");
@@ -145,6 +154,7 @@ function MarketplaceDetailView({
       await Promise.all([refresh(), list.refresh()]);
       refreshPluginLists();
     },
+    canSync,
     onRemoved
   );
 
@@ -241,14 +251,16 @@ function MarketplaceDetailView({
               disabled={busy.has(marketplace.id)}
               onClick={() => remove(marketplace)}
             />
-            <Button
-              prominence="secondary"
-              icon={SvgRefreshCw}
-              disabled={busy.has(marketplace.id) || marketplace.syncing}
-              onClick={() => syncNow(marketplace)}
-            >
-              {t("sync.now")}
-            </Button>
+            {canSync && (
+              <Button
+                prominence="secondary"
+                icon={SvgRefreshCw}
+                disabled={busy.has(marketplace.id) || marketplace.syncing}
+                onClick={() => syncNow(marketplace)}
+              >
+                {t("sync.now")}
+              </Button>
+            )}
             <MoreMenu
               header
               width={60}

@@ -23,6 +23,8 @@ import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButto
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 
 interface CustomizeIntegrationPageProps {
   integrationId: number;
@@ -52,6 +54,13 @@ export default function CustomizeIntegrationPage({
     (actions.error !== undefined && !actions.data);
 
   const requiredBadge = useRequiredBadge(integration?.access.required ?? false);
+  // A manager deletes through the admin route. A creator uses the member
+  // route, which needs create:integrations outright.
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  const manages = integration?.access.can_manage ?? false;
+  const canDelete = integration?.private_to_you && (manages || canCreate);
 
   const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
   const pageHref = integrationHref(integrationId);
@@ -71,10 +80,10 @@ export default function CustomizeIntegrationPage({
       actions={
         integration && (
           <>
-            {integration.private_to_you && (
+            {canDelete && (
               <IntegrationAdminMenu
                 integration={{ ...integration, can_delete: true }}
-                own
+                own={!manages}
                 placement="header"
                 onDeleted={() =>
                   navigation.go(customizeTabHref("integrations"))

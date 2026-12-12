@@ -37,7 +37,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from onyx.auth.permissions import has_global_permission, has_permission
+from onyx.auth.permissions import (
+    has_global_permission,
+    has_permission,
+    request_token_allows,
+)
 from onyx.auth.scoped_permissions import assert_within_scope
 from onyx.db.enums import (
     MarketplaceKind,
@@ -772,9 +776,12 @@ def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID 
 
 
 def assert_can_create_plugins(user: User | None) -> None:
-    """A scoped plugin manager holds the token by scope."""
-    if user is None or has_permission(user, Permission.CREATE_PLUGINS) is (
-        PermissionAuthority.NONE
+    """A scoped plugin manager holds the token by scope. The token of the
+    request must allow it too."""
+    if (
+        user is None
+        or has_permission(user, Permission.CREATE_PLUGINS) is PermissionAuthority.NONE
+        or not request_token_allows(Permission.CREATE_PLUGINS)
     ):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,

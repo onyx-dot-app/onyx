@@ -21,6 +21,7 @@ from onyx.llm.models import ToolResult
 from onyx.server.security.models import (
     SSRFProtectionLevel,
     configured_server_ssrf_params,
+    outbound_ssrf_params,
 )
 from onyx.server.security.store import get_security_settings
 from onyx.tools.models import CustomToolCallSummary, CustomToolErrorInfo
@@ -39,16 +40,19 @@ logger = setup_logger()
 TOOL_REQUEST_TIMEOUT: tuple[float, float] = (10, 120)
 
 
-def tool_request_ssrf_params() -> OutboundSSRFParams:
+def tool_request_ssrf_params(*, member_private: bool = False) -> OutboundSSRFParams:
     """Cloud blocks every internal target. Self-hosted allows private hosts,
     allows loopback only at DISABLED, and always blocks link-local/metadata.
 
     Self-hosted allows private ranges at every level, VALIDATE_ALL included, so
-    admins can call internal APIs. This is an accepted risk (ENG-4421)."""
+    admins can call internal APIs. This is an accepted risk (ENG-4421). A
+    ``member_private`` integration has no admin behind its URL, so it gets the
+    admin SSRF level instead."""
+    level = get_security_settings().ssrf_protection_level
+    if member_private and not MULTI_TENANT:
+        return outbound_ssrf_params(level)
     return configured_server_ssrf_params(
-        allow_loopback=not MULTI_TENANT
-        and get_security_settings().ssrf_protection_level
-        == SSRFProtectionLevel.DISABLED
+        allow_loopback=not MULTI_TENANT and level == SSRFProtectionLevel.DISABLED
     )
 
 

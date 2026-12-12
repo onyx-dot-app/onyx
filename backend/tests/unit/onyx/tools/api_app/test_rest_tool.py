@@ -805,6 +805,33 @@ def test_private_and_loopback_blocked_on_cloud(
         validate_api_app_url(url, resolve_dns=False)
 
 
+@pytest.mark.parametrize(
+    "level", [SSRFProtectionLevel.VALIDATE_ALL, SSRFProtectionLevel.VALIDATE_LLM]
+)
+@pytest.mark.parametrize("url", _PRIVATE_URLS)
+def test_member_private_integration_cannot_reach_private_hosts(
+    monkeypatch: pytest.MonkeyPatch, url: str, level: SSRFProtectionLevel
+) -> None:
+    """No admin checked the URL of a member's private integration, so it gets
+    the admin SSRF level and not the private-network allowance of admins."""
+    _set_ssrf_level(monkeypatch, level)
+    with pytest.raises(SSRFException):
+        validate_api_app_url(url, resolve_dns=False, member_private=True)
+    with patch("onyx.utils.url._pinned_request") as pinned:
+        _assert_failed(_run_ping(url, member_private=True), status_code=None)
+        pinned.assert_not_called()
+
+
+@pytest.mark.parametrize("url", _PRIVATE_URLS)
+def test_member_private_integration_follows_allow_private_network(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    _set_ssrf_level(monkeypatch, SSRFProtectionLevel.ALLOW_PRIVATE_NETWORK)
+    validate_api_app_url(url, resolve_dns=False, member_private=True)
+    with pytest.raises(SSRFException):
+        validate_api_app_url(_LOOPBACK_URL, resolve_dns=False, member_private=True)
+
+
 def test_save_rejects_metadata_server_url() -> None:
     for blocked_url in ("http://169.254.169.254", _LOOPBACK_URL):
         with pytest.raises(OnyxError) as exc_info:
@@ -843,13 +870,14 @@ def test_custom_tool_route_rejects_a_spec_with_no_operations() -> None:
     assert "No methods found" in exc_info.value.detail
 
 
-def _run_ping(server_url: str) -> ToolResult:
+def _run_ping(server_url: str, member_private: bool = False) -> ToolResult:
     tool = build_rest_tools(
         integration_id=1,
         openapi_schema=_schema(server_url),
         dynamic_schema_info=_NO_PLACEHOLDERS,
         headers={},
         credentials=NO_CREDENTIALS,
+        member_private=member_private,
     )[0]
     response = tool.run(
         ToolInvocation(
