@@ -1,8 +1,9 @@
-# Craft External Apps and Egress Proxy
+# Sandbox Egress Proxy
 
 > The egress proxy that every outbound request from a sandbox goes through, and
-> the external apps it gates. A request to a connected app or MCP server gets an
-> action policy check, an approval wait for Ask actions, and the real
+> the integrations it gates. A request to a host that an API app or MCP server
+> that is on claims gets an action policy check, an approval wait for Ask
+> actions, and the real credential, or is blocked when the user has no
 > credential; other public traffic goes out with no policy check.
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
@@ -12,8 +13,8 @@
 
 ## User experience
 
-A user connects apps such as Slack, Gmail, Linear, GitHub, a custom API
-or an MCP server, through OAuth or a credential form. The agent can then act as
+A user connects an API app (OpenAPI or GraphQL) or an MCP server, such as
+an integration from the Onyx catalog, through OAuth or a credential form. The agent can then act as
 that user on the service: read a channel, create an issue, send a draft. The
 agent can also reach the public internet to install packages or read docs.
 
@@ -50,10 +51,9 @@ This component owns:
   identity (source IP, or a relay-signed token for Firecracker VMs),
   destination checks, request recognition, the policy
   verdict, approval waits and credential injection;
-- external-app models, provider catalogs, URL matching and OAuth token
-  refresh;
+- request attribution and OAuth token refresh at injection;
 - action policy resolution and storage, and the personal policy routes,
-  for external apps and MCP servers;
+  for API apps and MCP servers;
 - the user app routes and OAuth connect;
 - approval rows and the approval decision routes.
 
@@ -92,7 +92,7 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     (source IP) -> sandbox, user, tenant; failure -> 403
  4 body cap         raw_content None or > PARSER_MAX_BODY_BYTES -> 403
  5 recognition      IntegrationRequestEvaluator: cached match targets pick
-                    candidates by host or URL pattern, then match_request of
+                    candidates by host or URL, then match_request of
                     each candidate the user runs; API before MCP
                     None -> no gate; host-claiming resolvers may still inject
  6 session          verified `<chat>.<command>.<secret>` tag required for
@@ -122,8 +122,7 @@ turned off. A chat on a custom agent that the user can no longer access
 (`onyx/db/persona.py:user_can_access_persona`) reads no integrations, and the
 default agent's integrations do not take their place. `UsableIntegrations` also caches, for 30 seconds per tenant, one
 `IntegrationMatchTarget` (`backend/onyx/sandbox_proxy/resolvers/mcp_matching.py`) for each
-enabled integration: the MCP server URL, the OpenAPI base URL or the app URL
-patterns. `load_match_targets` reads them with one query for each kind table.
+enabled integration: the MCP server URL, the OpenAPI base URL or the GraphQL endpoint. `load_match_targets` reads them with one query for each kind table.
 `may_match` keeps the targets on the request host or URL, so a request to an
 unrelated host runs no query. The evaluator calls `match_request` of each kind
 (`integrations/kinds/`) only for these candidates that the user runs, and
@@ -131,16 +130,15 @@ reads the enabled integrations of the candidates for each request. A target
 whose stored settings do not parse has a `load_error`, which blocks each
 request of a user who runs it. An API integration wins
 over an MCP server on a shared host, and the lowest id wins between API
-integrations. For an external app, `external_apps/matching/engine.py:url_matches_patterns`
-full-matches the URL against the app's patterns and `recognize_actions` maps
-the request to catalog actions. A request that matches no catalog action gets
-the other-request action (`unspecified`). A GraphQL request that also invokes a root
-field no matched action covers gets `unspecified` next to the matched actions,
-so an unknown mutation cannot ride on a known read's Allow. A custom GraphQL
-app matches the same way under its endpoint URL
-(`integrations/kinds/api.py:ApiKindHandler._match_graphql`): each root field
-in the body maps to `query.<field>` or `mutation.<field>`, and a body with no
-root field, or with one that is no action, adds `unspecified`. An MCP server attributes by host and path
+integrations. A REST app matches under its server URL
+(`integrations/kinds/api.py:ApiKindHandler._match_openapi`): the path picks
+the operation, then the method; a request that matches no operation gets the
+other-request action (`unspecified`). A GraphQL app matches under its
+endpoint URL (`integrations/kinds/api.py:ApiKindHandler._match_graphql`):
+each root field in the body maps to `query.<field>` or `mutation.<field>`,
+and a body with no root field, or with one that is no action, adds
+`unspecified`, so an unknown mutation cannot ride on a known read's Allow.
+An MCP server attributes by host and path
 prefix (`backend/onyx/sandbox_proxy/resolvers/mcp_matching.py:match_request`) and returns
 the prefix length in `RequestMatch`; the evaluator picks the longest prefix
 across servers, and a tie matches nothing. The kind then parses the JSON-RPC
@@ -174,7 +172,7 @@ for an approval card (see the command approvals below); a command grant of
 the command also covers an Ask after its call stops waiting; any other chat
 Ask gets `approval_needs_tool`. Its detail names
 the chat tools to call instead, and the connect tool for a user with no
-sign-in, or says that the app has no tool for the request, as for a URL-pattern app (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.api_shape` gives the shape, None for an MCP server). `AllMatchedActions` sorts actions
+sign-in, or says that the app has no tool for the request (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.kind` tells an MCP server). `AllMatchedActions` sorts actions
 strictest first, and `governing_action` decides the verdict.
 
 **Approvals.** For an Ask verdict, `GateAddon._apply_session_grant` first looks
@@ -215,9 +213,7 @@ when the user has access to the integration of the server
 attempt to the user, app and a fingerprint of the resolved OAuth
 configuration: client, redirect and endpoints. The callback consumes the
 attempt once, rejects it when the configuration changed after the start,
-and stores the credential. Providers with
-per-account hosts (Zendesk) resolve OAuth endpoints from organization
-credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
+and stores the credential.
 
 ---
 
@@ -275,8 +271,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    `approval_needs_tool`). Ask is held only while a call of the chat waits on the command
    ([[#chat-command-approvals]]); otherwise, as for a background process, it is
    refused with `approval_needs_tool`, which names the chat tool
-   (`sandbox_proxy/addons/gate.py:_chat_tool_hint`: `mcp__<app name>__<action key>` for a REST or GraphQL app,
-   `mcp__<app name>__<action>` for a preset, `request` for its other request), or says that the app has no tool for
+   (`sandbox_proxy/addons/gate.py:_chat_tool_hint`: `mcp__<app name>__<action key>` for a REST or GraphQL app), or says that the app has no tool for
    the request, as for a request that matches only `unspecified`. A process of the VM that can read the
    environment of another command (the same Unix user) can send that command's tag. The initial IP listing fails loudly when
    two sandboxes share an IP
@@ -286,13 +281,6 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    watch has a read deadline, and `K8sInformerLookup.is_synced` turns false
    when the last relist is stale, so `/healthz` fails and the liveness probe
    restarts the proxy.
-4. `url-patterns-credential-boundary` **An app's URL patterns are its
-   credential boundary.** A wide pattern lets a prompt-injected agent spend the
-   tenant's token on another account of the same vendor.
-   `external_apps/url_glob.py:UrlGlob` forbids host wildcards for custom apps.
-   Built-ins use regexes, and a malformed regex is skipped with a warning, not
-   rejected. When patterns overlap, the lowest app id wins. Each app row holds
-   its own copy of the patterns ([[#url-patterns-on-app-row]]).
 5. `mcp-fails-closed` **API integrations match before MCP, and MCP fails closed
    twice.** On a host that is both, the API attribution governs. An unparsable
    body on a matched MCP host becomes a DENY action. Independently,
@@ -309,14 +297,16 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    so a future stream opt-in cannot skip the cap. Turning on request streaming
    anywhere in the chain blocks requests with `body_too_large`.
 7. `unspecified-never-auto` **`unspecified` is never Allow and never
-   command-granted on an external app.** Personal or task choices cannot make
-   an off-catalog request run unattended.
+   command-granted on an API app.** Personal or task choices cannot make
+   a request that matches no operation run unattended.
    `sandbox_proxy/approval_cache.py:command_grant_actions` grants nothing for
-   it by the `always_asks` check. The rule covers
-   only API apps: an MCP tool named `unspecified` follows the normal
-   approval rules.
-   The admin Actions tab (`web/src/sections/integrations/IntegrationActionsTab.tsx`)
-   reads `always_asks` on each action and does not offer Allow for it.
+   it by the `always_asks` check. The policy rule covers
+   only API apps: an MCP tool named `unspecified` takes Allow and Auto. The
+   approval rows have no integration kind, so `command_grant_actions` takes
+   the API rule for every row: an Ask action named `unspecified`, MCP tools
+   too, gets no command grant and asks for each request. No
+   `integration_action` row of an API app holds it, so no Actions tab offers
+   a choice for it.
 8. `approval-single-writer` **Approval decisions have one writer.** Only
    `backend/onyx/db/action_approval.py:try_record_decision` writes the decision of a
    pending row. It arbitrates between the user, a command grant and proxy
@@ -336,18 +326,6 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     (`backend/onyx/sandbox_proxy/certificate_authority/kubernetes.py:K8sSecretCAStore`). Never mount the
     key or the Secret into the sandbox namespace. A CA rotation breaks TLS in
     every running sandbox, because sandboxes install the CA only at boot.
-11. `url-patterns-on-app-row` **URL patterns live on the app row, not the
-    provider.** `backend/onyx/db/integration.py:create_external_app_row__no_commit`
-    stores the patterns of the create request; a preset gets the patterns of
-    its provider.
-    `sandbox_proxy/usable_integrations.py:load_match_targets` reads the
-    patterns from the row. A pattern change in provider code reaches new apps only. Existing
-    apps get no credential and no policy gate on the new host until a data
-    migration updates their rows. A plain append works only for literal
-    patterns. A provider that overrides `resolve_upstream_url_patterns`
-    (Zendesk fills `{subdomain}` from organization credentials) needs per-row
-    resolution. `backend/onyx/integrations/service.py:update_integration__no_commit`
-    resolves the patterns again on each save of the preset settings.
 12. `chat-command-approvals` **A chat command's Ask waits only on a call that
     shows its card.** The `exec_command` or `write_stdin` call that waits on a
     command marks it in the foreground
@@ -358,7 +336,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     (`server/features/sandbox/harness_base.py:CommandHold`). The gate holds the request only while the
     mark names the tagged chat, writes an `action_approval` row with
     `chat_session_id` and `command_id` (method, origin, path and body as its payload,
-    the body decoded by `external_apps/presentation/decode.py:decode_payload`;
+    the body as the JSON or form fields of the request;
     `body_bytes` in place of a body that is not JSON, is over 64 KB, or holds
     a value JSONB refuses),
     announces it under the command ID, and sends no notification. It checks
@@ -445,11 +423,8 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 - The evaluator loads the kind rows of each integration the user can use on
   each request. A change to the access or the on/off choice of a user reaches the proxy after up
   to 30 seconds.
-- An external app or MCP server that the old admin routes create has no
-  integration row until the integration routes replace them, so the proxy does
-  not match it.
-- The tech debt register holds
-  [URL-pattern apps](../TECH-DEBT.md#url-pattern-apps).
+- An MCP server that the old admin routes create has no integration row
+  until the integration routes replace it, so the proxy does not match it.
 
 ---
 
@@ -460,32 +435,11 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 - [[mcp-and-custom-tools]]: MCP server data, access lists and credentials
   (`resolve_mcp_credentials`).
 - [[craft-scheduled-tasks]]: task enablement and task choices.
-- [[skills]]: the built-in skill files of each app, which a chat loads.
 
 ---
 
 ## Recipes
 
-- `built-in-app` **A built-in app.** Copy the `linear` provider; list the providers with
-  `git ls-files backend/onyx/external_apps/providers/`. Add an
-  `ExternalAppType` value, the provider class, and an entry in
-  `external_apps/providers/registry.py:_PROVIDER_CLASSES`. Give it a catalog
-  with `default_policy` per action and host-pinned regex patterns. Use OAuth
-  through `OAuthExternalAppProvider`. Subclass `OnyxManagedExtApp` only when
-  Onyx can own the OAuth client. Add a built-in skill in
-  `skills/built_in.py:EXTERNAL_APP_BUILT_IN_SKILL_IDS`.
-- `new-host-for-built-in-app` **A new host for an existing built-in app.** Copy the migration
-  `backend/alembic/versions/3350a25df58e_add_sheets_and_slides_hosts_to_google_.py`.
-  Add the pattern to the provider. Add catalog `EndpointSpec` entries for the
-  new host (`external_apps/providers/actions.py`); without them every call is
-  `unspecified` and goes to Ask ([[#unspecified-never-auto]]). Add any new
-  OAuth scope. Write a data migration that appends the pattern to existing app
-  rows ([[#url-patterns-on-app-row]]). Update the app's built-in skill files
-  in `backend/onyx/skills/builtin/`; the agent learns the host and helpers
-  only from them, and [[skills]] owns how a chat loads them. Escape
-  every dot in the host: an unescaped dot matches any character, and
-  `backend/onyx/integrations/craft.py:craft_service_urls` leaves that pattern
-  out of the app's service URLs, with no error.
 - `credential-resolver` **A credential resolver.** Copy `OnyxPatResolver`; list the resolvers with
   `git ls-files backend/onyx/sandbox_proxy/resolvers/`. Register it in
   `build_resolvers`. Claim requests by a disjoint host set. Raise
@@ -514,7 +468,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 - Proxy: `backend/tests/unit/sandbox_proxy/` and
   `backend/tests/external_dependency_unit/sandbox_proxy/` (includes the
   approval claim race).
-- Matching and policies: `backend/tests/unit/external_apps/` and
+- Matching and policies: `backend/tests/unit/sandbox_proxy/` and
   `backend/tests/external_dependency_unit/integrations/`.
 - Approval routes: `backend/tests/external_dependency_unit/craft/`.
 - Chat command approvals: `backend/tests/unit/sandbox_proxy/test_gate.py`,

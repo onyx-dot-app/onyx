@@ -44,12 +44,10 @@ export default function TaskConnectIntegrationsModal({
   const t = useTranslations("scheduledTasks.connectIntegrations");
   const tIntegrations = useTranslations("customize.integrations");
   const members = useMemberIntegrations();
-  // URL-pattern apps ("custom") have no chat tools, so a task cannot use
-  // them. Only the rows that Connect can fix are candidates.
+  // Only the rows that Connect can fix are candidates.
   const candidates = (members.data ?? []).filter(
     (integration) =>
       !listedIds.has(integration.id) &&
-      integration.shape !== "custom" &&
       integration.access.state === "not_connected" &&
       connectStep(integration) !== null
   );

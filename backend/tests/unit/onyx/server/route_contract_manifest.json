@@ -86,7 +86,6 @@
   "GET /admin/image-generation/catalog/{provider}": "manage:llms",
   "GET /admin/image-generation/llm-providers": "manage:llms",
   "GET /admin/integrations": "manage:actions +scope",
-  "GET /admin/integrations/presets": "manage:actions +scope",
   "GET /admin/integrations/requested": "manage:actions",
   "GET /admin/integrations/{integration_id}": "manage:actions +scope",
   "GET /admin/integrations/{integration_id}/actions": "manage:actions +scope",

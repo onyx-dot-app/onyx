@@ -141,9 +141,7 @@ export type IntegrationConfig = IntegrationCreate["config"];
 export type IntegrationConfigView =
   | McpServerConfigView
   | GraphQLConfig
-  | OpenApiConfigView
-  | { shape: "preset"; preset_id: string }
-  | { shape: "custom"; upstream_url_patterns: string[] };
+  | OpenApiConfigView;
 
 export interface IntegrationPreset {
   id: string;

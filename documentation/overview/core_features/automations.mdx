@@ -30,12 +30,9 @@ with the model of the default agent.
 The run uses the current Onyx permissions and company knowledge access of the automation owner.
 
 The run can use only the [integrations](/overview/core_features/plugins) that you turn on for the automation.
-Automations can use MCP servers, OpenAPI and GraphQL integrations, and built-in [Apps](/admins/plugins/apps).
-A [URL-pattern App](/admins/plugins/apps#url-pattern-apps) has no tools in chat,
-and you cannot turn it on for a new automation. If an automation already has one turned on,
-the automation form still shows it, but runs cannot use it as a tool.
-A command in a run can still send a request to the app's URLs. If the request's action is not **Blocked**,
-it would need approval, but a run has no client that shows an approval card for a command. Onyx refuses the request.
+Automations can use MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps)
+from the Onyx catalog. A command in a run can send a request to a custom API.
+A request whose action uses **Ask** needs approval, as in chat. See [Approvals](/admins/plugins/overview#approvals).
 
 Each run starts in a new chat,
 so it does **not** inherit the messages or attachments of the chat where you tested the prompt.

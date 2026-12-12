@@ -179,4 +179,4 @@ def test_a_direct_read_of_a_graphql_app_has_its_shape(
 def test_a_list_skips_an_integration_of_no_known_shape() -> None:
     unknown = Integration(id=-1, kind=IntegrationKind.API, name="later-release")
 
-    assert _shapes([unknown], {}, skip_unknown=True) == {}
+    assert _shapes([unknown], skip_unknown=True) == {}

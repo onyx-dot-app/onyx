@@ -27,6 +27,7 @@ from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     GraphQLConfigInput,
     IntegrationCreate,
+    IntegrationUpdate,
     McpServerConfigInput,
     OAuthClientInput,
     OpenApiConfigInput,
@@ -34,7 +35,10 @@ from onyx.server.features.integrations.models import (
 from onyx.server.features.mcp.models import MCPToolListing
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
-from tests.external_dependency_unit.integration_helpers import delete_integrations
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_mcp_integration,
+)
 
 SDL = "type Query { ticket(id: ID!): String }"
 
@@ -205,3 +209,54 @@ def test_the_cap_is_checked_after_the_server_is_reached(
         assert events == ["token", "actions", "cap"]
     finally:
         delete_integrations(db_session, [integration.id])
+
+
+def test_catalog_integrations_leave_the_cap_to_the_tenants_own_servers(
+    db_session: Session, admin: User, at_cap: MagicMock
+) -> None:
+    """Integrations whose servers are catalog products do not count, so the
+    tenant still adds as many MCP servers of its own as the cap allows."""
+    at_cap.return_value = count_mcp_servers(db_session) + 5
+    from_catalog: list[int] = []
+    added: list[int] = []
+    try:
+        for url in (
+            "https://gmailmcp.googleapis.com/mcp/v1",
+            "https://mcp.linear.app/mcp",
+            "https://mcp.notion.com/mcp",
+        ):
+            integration, _ = make_mcp_integration(db_session, server_url=url)
+            from_catalog.append(integration.id)
+        db_session.commit()
+
+        added.extend(_add(db_session, admin, _mcp()) for _ in range(5))
+    finally:
+        db_session.rollback()
+        delete_integrations(db_session, [*from_catalog, *added])
+
+
+def test_a_catalog_integration_moved_to_its_own_server_counts_toward_the_cap(
+    db_session: Session, admin: User, at_cap: MagicMock
+) -> None:
+    """An integration whose server is a catalog product does not count. When
+    an update moves it to a server that is no catalog product, it counts, so
+    the update is refused at the cap."""
+    integration, _ = make_mcp_integration(
+        db_session, server_url="https://mcp.linear.app/mcp"
+    )
+    integration_id = integration.id
+    try:
+        at_cap.return_value = count_mcp_servers(db_session)
+
+        with pytest.raises(OnyxError) as raised:
+            admin_api.update_integration(
+                integration_id,
+                IntegrationUpdate(config=_mcp()),
+                admin,
+                db_session,
+            )
+
+        assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    finally:
+        db_session.rollback()
+        delete_integrations(db_session, [integration_id])

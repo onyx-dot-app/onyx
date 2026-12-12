@@ -137,17 +137,8 @@ export default function IntegrationActionsTab({
     );
   }
 
-  function applied(
-    action: IntegrationActionView,
-    value: EffectivePolicy
-  ): EffectivePolicy {
-    return action.always_asks && (value === "allow" || value === "auto")
-      ? "ask"
-      : value;
-  }
-
   function fallback(action: IntegrationActionView): EffectivePolicy {
-    return applied(action, current.defaultPolicy ?? action.default_policy);
+    return current.defaultPolicy ?? action.default_policy;
   }
 
   // An unavailable action is hidden; a save leaves its setting as it is.
@@ -175,10 +166,8 @@ export default function IntegrationActionsTab({
           ? action.description
           : "",
       defaultPolicy: fallback(action),
-      disabledPolicies: action.always_asks ? ["allow", "auto"] : undefined,
-      note: action.always_asks
-        ? t("alwaysAsks")
-        : (current.actions[action.id] ?? null) === null
+      note:
+        (current.actions[action.id] ?? null) === null
           ? t("usesDefault")
           : t("setByAdmin"),
     }));
@@ -190,7 +179,7 @@ export default function IntegrationActionsTab({
     return Object.fromEntries(
       actions.flatMap((action) => {
         const value = current.actions[action.id];
-        return value ? [[String(action.id), applied(action, value)]] : [];
+        return value ? [[String(action.id), value]] : [];
       })
     );
   }

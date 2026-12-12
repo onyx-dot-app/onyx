@@ -3,21 +3,18 @@ import type {
   IntegrationAuthMethod,
   IntegrationAuthMode,
   IntegrationCreate,
-  IntegrationPreset,
   IntegrationShape,
   OAuthClientInput,
   IntegrationOAuthProviderMode,
 } from "@/lib/integrations/types";
 
-/** A preset takes its methods from `IntegrationPreset.auth_methods`. */
 export const SIGN_IN_METHODS: Record<
-  Exclude<IntegrationShape, "preset">,
+  IntegrationShape,
   readonly IntegrationAuthMethod[]
 > = {
   mcp_server: ["oauth2", "client_credentials", "api_key", "onyx_login"],
   openapi: ["oauth2", "api_key", "onyx_login"],
   graphql: ["oauth2", "api_key", "onyx_login"],
-  custom: ["api_key"],
 };
 
 /** The methods that fit a sign-in mode. Onyx login sends each user's own
@@ -42,12 +39,6 @@ export function usesClientFields(draft: SignInDraft): boolean {
   );
 }
 
-export function presetAuthMethods(
-  preset: IntegrationPreset
-): IntegrationAuthMethod[] {
-  return preset.auth_methods.flatMap((method) => (method ? [method] : []));
-}
-
 /** The modes that an admin picks from. Onyx's own client is the choice of
  * a catalog integration, not of this list. */
 export const PROVIDER_MODES: Record<
@@ -57,8 +48,6 @@ export const PROVIDER_MODES: Record<
   mcp_server: ["manual", "discovery"],
   openapi: ["manual"],
   graphql: ["manual"],
-  custom: ["manual"],
-  preset: ["preset"],
 };
 
 export interface HeaderDraft {

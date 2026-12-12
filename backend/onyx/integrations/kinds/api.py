@@ -7,37 +7,29 @@ from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ActionPolicy,
     ApiAppType,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
 )
 from onyx.db.integration import (
     get_api_app_for_integration,
-    get_external_app_for_integration,
     get_integration_by_id,
     list_integration_actions,
     list_unwritten_api_integration_ids,
     lock_integration__no_commit,
     replace_integration_actions__no_commit,
 )
-from onyx.db.models import ApiApp, ExternalApp, Integration, IntegrationAction
+from onyx.db.models import ApiApp, Integration, IntegrationAction
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
-    recognize_actions,
-    url_matches_patterns,
-)
-from onyx.external_apps.matching.graphql_parsing import (
+from onyx.integrations.kinds.base import IntegrationKindHandler
+from onyx.integrations.kinds.graphql_parsing import (
     document_invocations,
     request_queries,
 )
-from onyx.external_apps.matching.request import ProxiedRequest
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
-from onyx.external_apps.providers.registry import get_endpoint_catalog
-from onyx.integrations.kinds.base import IntegrationKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
     ApiConfig,
     ApiShape,
     IntegrationActionSpec,
@@ -45,6 +37,7 @@ from onyx.integrations.models import (
     RequestMatch,
 )
 from onyx.integrations.policy import stored_default_policy
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     CraftMCPTarget,
     IntegrationMatchTarget,
@@ -65,22 +58,12 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     openapi_to_url,
     parse_openapi_document,
 )
-from onyx.tools.tool_implementations.api_app.preset_tool import (
-    PresetActionTool,
-    PresetToolSettings,
-)
 from onyx.tools.tool_implementations.api_app.rest_tool import (
     build_rest_tools,
 )
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-CATALOG_POLICY_VALUES: dict[ActionPolicy, IntegrationActionPolicyValue] = {
-    ActionPolicy.ALWAYS: IntegrationActionPolicyValue.ALLOW,
-    ActionPolicy.ASK: IntegrationActionPolicyValue.ASK,
-    ActionPolicy.DENY: IntegrationActionPolicyValue.BLOCKED,
-}
 
 
 def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
@@ -211,12 +194,9 @@ def _other_request_action(
 
 
 class ApiKindHandler(IntegrationKindHandler):
-    """An HTTP API. The kind row decides the shape: a REST ``api_app`` row
-    (each OpenAPI operation is an action), a GraphQL ``api_app`` row (each
-    query or mutation root field is an action), an ``external_app`` with a preset (the
-    catalog of the preset gives the actions, plus the other-request action),
-    or a URL-pattern ``external_app`` (one action for all of its URLs, and no
-    chat tools)."""
+    """An HTTP API. The ``api_app`` row decides the shape: REST (each OpenAPI
+    operation is an action) or GraphQL (each query or mutation root field is
+    an action)."""
 
     @staticmethod
     def config_from_api_app(app: ApiApp) -> ApiConfig | None:
@@ -245,33 +225,18 @@ class ApiKindHandler(IntegrationKindHandler):
         )
 
     def load_config(self, integration: Integration, db_session: Session) -> ApiConfig:
-        if integration.api_app_id is not None:
-            app = get_api_app_for_integration(integration.id, db_session)
-            config = self.config_from_api_app(app) if app is not None else None
-            if config is not None:
-                return config
-        return self.config_from_external_app(
-            self._external_app(integration, db_session)
+        app = (
+            get_api_app_for_integration(integration.id, db_session)
+            if integration.api_app_id is not None
+            else None
         )
-
-    @staticmethod
-    def config_from_external_app(app: ExternalApp) -> ApiConfig:
-        return ApiConfig(
-            shape=ApiShape.of_external_app(app.app_type),
-            app_type=app.app_type,
-            url_regexes=tuple(app.upstream_url_regexes),
-        )
-
-    def _external_app(
-        self, integration: Integration, db_session: Session
-    ) -> ExternalApp:
-        app = get_external_app_for_integration(integration.id, db_session)
-        if app is None:
+        config = self.config_from_api_app(app) if app is not None else None
+        if config is None:
             raise OnyxError(
                 OnyxErrorCode.NOT_FOUND,
                 f"Integration {integration.id} has no API settings.",
             )
-        return app
+        return config
 
     def discover_actions(
         self, integration: Integration, db_session: Session
@@ -280,45 +245,17 @@ class ApiKindHandler(IntegrationKindHandler):
         policies and approvals of a request that matches no other action
         point at a stored row."""
         config = self.load_config(integration, db_session)
-        other_requests = IntegrationActionSpec(
-            key=OTHER_REQUEST_ACTION_KEY,
-            source=IntegrationActionSource.EXTERNAL_APP,
-            display_name=(
-                integration.name
-                if config.shape is ApiShape.URL_PATTERN
-                else "Any other request"
-            ),
-            description=(
-                f"Any request to {integration.name}."
-                if config.shape is ApiShape.URL_PATTERN
-                else f"A request to {integration.name} that is no other action."
-            ),
-            read_only=None,
-            default_policy=IntegrationActionPolicyValue.ASK,
-        )
         if config.shape is ApiShape.OPENAPI and config.openapi_spec is not None:
             try:
                 return [
                     openapi_action_spec(spec)
                     for spec in openapi_to_method_specs(config.openapi_spec)
-                ] + [other_requests]
+                ]
             except ValueError as e:
                 raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
-        if config.shape is ApiShape.GRAPHQL and config.graphql_schema is not None:
-            return graphql_action_specs(config.graphql_schema) + [other_requests]
-        if config.shape is ApiShape.URL_PATTERN or config.app_type is None:
-            return [other_requests]
-        return [
-            IntegrationActionSpec(
-                key=endpoint.id.value,
-                source=IntegrationActionSource.EXTERNAL_APP,
-                display_name=endpoint.normalised_name,
-                description=endpoint.description,
-                read_only=endpoint.default_policy is ActionPolicy.ALWAYS,
-                default_policy=CATALOG_POLICY_VALUES[endpoint.default_policy],
-            )
-            for endpoint in get_endpoint_catalog(config.app_type)
-        ] + [other_requests]
+        if config.graphql_schema is not None:
+            return graphql_action_specs(config.graphql_schema)
+        return []
 
     def build_chat_tools(
         self,
@@ -327,8 +264,8 @@ class ApiKindHandler(IntegrationKindHandler):
         ctx: ChatToolContext,
         db_session: Session,
     ) -> list[Tool]:
-        """An OpenAPI tool for each operation, a GraphQL tool for each root
-        field, or a preset tool for each action of a preset."""
+        """An OpenAPI tool for each operation, or a GraphQL tool for each root
+        field."""
         if not actions:
             return []
         config = (
@@ -336,8 +273,6 @@ class ApiKindHandler(IntegrationKindHandler):
             if isinstance(ctx.config, ApiConfig)
             else self.load_config(integration, db_session)
         )
-        if config.shape is ApiShape.PRESET:
-            return self._preset_tools(integration, actions, config, ctx)
         if (
             config.shape is ApiShape.GRAPHQL
             and config.graphql_schema is not None
@@ -385,47 +320,6 @@ class ApiKindHandler(IntegrationKindHandler):
             )
         ]
 
-    @staticmethod
-    def _preset_tools(
-        integration: Integration,
-        actions: Sequence[IntegrationAction],
-        config: ApiConfig,
-        ctx: ChatToolContext,
-    ) -> list[Tool]:
-        """A stored action that the catalog no longer has gives no tool."""
-        if config.app_type is None or not config.url_regexes:
-            return []
-        rules = {
-            endpoint.id.value: endpoint.matches
-            for endpoint in get_endpoint_catalog(config.app_type)
-        }
-        offered = [
-            action
-            for action in actions
-            if action.key in rules or action.key == OTHER_REQUEST_ACTION_KEY
-        ]
-        settings = PresetToolSettings(
-            integration_id=integration.id,
-            integration_name=integration.name,
-            app_type=config.app_type,
-            url_regexes=config.url_regexes,
-            credentials=ctx.credentials,
-            acting_user_id=ctx.user_id,
-            offered_keys=frozenset(action.key for action in offered),
-        )
-        return [
-            PresetActionTool(
-                settings,
-                action_id=action.id,
-                action_key=action.key,
-                display_name=action.display_name,
-                description=action.description or "",
-                rules=rules.get(action.key, ()),
-                approval=ctx.approval_for(action.id),
-            )
-            for action in offered
-        ]
-
     def match_request(
         self,
         integration: Integration,
@@ -439,38 +333,10 @@ class ApiKindHandler(IntegrationKindHandler):
             return self._match_graphql(
                 integration.id, target.endpoint, request.url, request, db_session
             )
-        if target.endpoint is not None:
-            return self._match_openapi(
-                integration.id, target.endpoint, request.method, request.url, db_session
-            )
-        if target.app_type is None or not url_matches_patterns(
-            request.url, target.url_regexes
-        ):
+        if target.endpoint is None:
             return None
-        matched = recognize_actions(
-            target.app_type,
-            request.model_copy(update={"path": request.path.split("?", 1)[0]}),
-        )
-        stored = {
-            action.key: action
-            for action in list_integration_actions(integration.id, db_session)
-        }
-        return RequestMatch(
-            actions=[
-                MatchedIntegrationAction(
-                    integration_id=integration.id,
-                    action_key=action.action_type,
-                    display_name=action.display_name,
-                    description=action.description,
-                    default_policy=CATALOG_POLICY_VALUES[action.policy],
-                    action_id=(
-                        row.id
-                        if (row := stored.get(action.action_type)) is not None
-                        else None
-                    ),
-                )
-                for action in matched
-            ]
+        return self._match_openapi(
+            integration.id, target.endpoint, request.method, request.url, db_session
         )
 
     def _match_openapi(

@@ -20,14 +20,12 @@ from sqlalchemy.orm import Session
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationOAuthProviderMode,
     Permission,
 )
 from onyx.db.integration import (
-    get_external_app_for_integration,
     list_mcp_servers,
 )
 from onyx.db.integration_connection import get_connection, get_oauth_client
@@ -38,7 +36,6 @@ from onyx.integrations.connection_models import (
     read_connection_secret,
     read_oauth_client,
 )
-from onyx.integrations.connections import preset_host_values
 from onyx.integrations.oauth import (
     complete_integration_oauth,
     start_integration_oauth,
@@ -91,8 +88,7 @@ def manual_token_post() -> Generator[MagicMock, None, None]:
             }
         )
     )
-    # Manual clients post through an SSRF-guarded session; presets use
-    # requests.post.
+    # Manual clients post through an SSRF-guarded session.
     with (
         patch.object(requests, "post", post),
         patch.object(requests.Session, "post", post),
@@ -217,27 +213,10 @@ def _change_client_id(integration_id: int) -> None:
         other_session.commit()
 
 
-@pytest.mark.parametrize("preset", [False, True], ids=["manual", "preset"])
 def test_settings_change_during_the_token_exchange_is_refused(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-    preset: bool,
+    db_session: Session, make_test_user: MakeTestUser
 ) -> None:
-    integration = (
-        make_app_integration(
-            db_session,
-            auth_mode=IntegrationAuthMode.INDIVIDUAL,
-            auth_method=IntegrationAuthMethod.OAUTH2,
-            app_type=ExternalAppType.LINEAR,
-            oauth_client=new_oauth_client(
-                IntegrationOAuthProviderMode.PRESET,
-                client_id="linear-client",
-                client_secret="linear-secret",
-            ),
-        )[0]
-        if preset
-        else _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
-    )
+    integration = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
     user = make_test_user("oauth_changed_during_exchange")
     state = _query(start_integration_oauth(integration, user, db_session))["state"]
 
@@ -274,72 +253,6 @@ def test_a_sign_in_that_cannot_turn_the_integration_on_saves_no_connection(
     db_session.rollback()
 
     assert get_connection(db_session, integration.id, user.id) is None
-
-
-def test_preset_sign_in_uses_provider(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-) -> None:
-    integration, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.LINEAR,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="linear-client",
-            client_secret="linear-secret",
-        ),
-    )
-    give_access(db_session, [integration])
-    user = make_test_user("oauth_preset")
-    url = start_integration_oauth(integration, user, db_session)
-    query = _query(url)
-    assert urlparse(url).netloc == "linear.app"
-    assert query["redirect_uri"] == f"{WEB_DOMAIN}/craft/v1/apps/oauth/callback"
-
-    post = MagicMock(
-        return_value=token_response(
-            {"access_token": "linear-token", "token_type": "Bearer"}
-        )
-    )
-    with patch.object(requests, "post", post):
-        complete_integration_oauth("code", query["state"], user, db_session)
-    assert post.call_args.kwargs["data"]["client_secret"] == "linear-secret"
-    connection = get_connection(db_session, integration.id, user.id)
-    assert connection is not None
-    assert read_connection_secret(connection).access_token == "linear-token"
-    assert _saved_choice(db_session, integration, user) is True
-
-
-def test_preset_host_values_come_from_the_oauth_client(
-    db_session: Session,
-) -> None:
-    preset, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.ZENDESK,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="zd-client",
-            client_secret="zd-secret",
-        ),
-    )
-    manual = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
-    for integration, params in ((preset, {"subdomain": "acme"}), (manual, {"a": "b"})):
-        oauth_client = get_oauth_client(db_session, integration.id)
-        assert oauth_client is not None
-        oauth_client.additional_params = params
-        app = get_external_app_for_integration(integration.id, db_session)
-        assert app is not None
-        app.organization_credentials = {  # ty: ignore[invalid-assignment]
-            "subdomain": "stale"
-        }
-    db_session.commit()
-
-    assert preset_host_values(preset, db_session) == {"subdomain": "acme"}
-    assert preset_host_values(manual, db_session) == {}
 
 
 def test_mcp_known_provider_sign_in_uses_sdk_exchange(
