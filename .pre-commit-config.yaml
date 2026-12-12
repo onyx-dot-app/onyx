@@ -600,7 +600,7 @@ repos:
         pass_filenames: false
         files: ^desktop/src-tauri/(src/.*\.rs|Cargo\.(toml|lock))$
 
-      # mobile/ is a standalone Expo (SDK 56) app with its own bun.lock — it is NOT
+      # mobile/ is a standalone Expo app with its own bun.lock — it is NOT
       # part of the root bun workspace, so it gets its own install + lockfile-check
       # hooks. Lint/format use the Expo-native toolchain (ESLint flat config +
       # Prettier) rather than web's oxlint/oxfmt: eslint-config-expo gives RN-aware
