@@ -14546,6 +14546,39 @@
           "title": "Testphase beendet",
           "tooltip": "Testphase endete am {date}"
         }
+      },
+      "sales": {
+        "button": {
+          "label": "Vertrieb kontaktieren"
+        },
+        "panel": {
+          "title": "Vertrieb kontaktieren",
+          "description": "Sehen Sie, wie Onyx für Ihr ganzes Unternehmen funktionieren würde: Ihre Quellen, Ihre Modelle, ohne Limits."
+        },
+        "choose": {
+          "email": {
+            "title": "Per E-Mail fragen",
+            "description": "Wir antworten innerhalb eines Werktags."
+          }
+        },
+        "email": {
+          "emailLabel": "Ihre E-Mail",
+          "messageLabel": "Was möchten Sie wissen?",
+          "messagePlaceholder": "Zum Beispiel: wie Onyx sich mit unserem SharePoint und Slack verbinden würde",
+          "send": "Senden",
+          "sending": "Wird gesendet…",
+          "sendFailed": "Ihre Nachricht konnte nicht gesendet werden. Versuchen Sie es erneut."
+        },
+        "sent": {
+          "title": "Danke. Wir antworten per E-Mail.",
+          "description": "Sie erhalten innerhalb eines Werktags eine Antwort an {email}. Sie können den Playground in der Zwischenzeit weiter nutzen.",
+          "done": "Zurück zu Onyx"
+        },
+        "back": "Zurück",
+        "handoff": {
+          "talkToSales": "Vertrieb kontaktieren.",
+          "askAdmin": "Wenden Sie sich an Ihren Administrator."
+        }
       }
     },
     "placeholders": {

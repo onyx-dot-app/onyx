@@ -33,6 +33,35 @@ async function pressCompany(): Promise<HTMLInputElement> {
 }
 
 describe("Modal", () => {
+  it("is a centred card by default", () => {
+    render(
+      <Modal open>
+        <Modal.Content width="sm">
+          <Modal.Header title="Centred" />
+        </Modal.Content>
+      </Modal>
+    );
+    expect(screen.getByRole("dialog")).toHaveAttribute(
+      "data-placement",
+      "center"
+    );
+  });
+
+  it("is a side panel at the end edge with the end placement", () => {
+    render(
+      <Modal open>
+        <Modal.Content placement="end">
+          <Modal.Header title="Side" />
+        </Modal.Content>
+      </Modal>
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("data-placement", "end");
+    // A side panel is never centred on the page.
+    expect(dialog).not.toHaveAttribute("data-viewport-centered");
+    expect(dialog.style.left).toBe("");
+  });
+
   it("keeps a select's label unselected while a row is pressed", async () => {
     render(
       <Modal open>

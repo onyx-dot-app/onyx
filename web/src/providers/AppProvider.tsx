@@ -27,6 +27,7 @@
 
 import { useState } from "react";
 import Cookies from "js-cookie";
+import { SalesPanelProvider } from "@/lib/playground-sales/providers";
 import { UserProvider } from "@/providers/UserProvider";
 import { ProviderContextProvider } from "@/components/chat/ProviderContext";
 import { SettingsProvider } from "@/providers/SettingsProvider";
@@ -95,7 +96,7 @@ export default function AppProvider({ children }: AppProviderProps) {
                                 : undefined
                             }
                           >
-                            {children}
+                            <SalesPanelProvider>{children}</SalesPanelProvider>
                           </ToastProvider>
                         </UnsavedChangesNavigationProvider>
                       </IncognitoProvider>

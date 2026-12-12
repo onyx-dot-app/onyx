@@ -252,7 +252,12 @@ On the web, `usePlaygroundTrial` (`web/src/lib/playground-trial/`) turns the end
 into days left and a phase (urgent from three days left), and
 `web/src/layouts/chromes/ChromeHeaderEnd.tsx` shows it at the end of the page
 header (`web/src/sections/playground-trial/`); both chromes render the header on
-every page except shared chats while it has items.
+every page except shared chats while it has items. For an admin it also holds Talk to sales, which
+opens the app-wide panel (`SalesPanelProvider` in `web/src/providers/AppProvider.tsx`,
+an end-side Opal `Modal`); `?talk-to-sales=<source>` opens it from a link.
+`useSalesHandoff` (`web/src/lib/playground-sales/`) is how any surface hands off to
+sales: an admin opens the panel, a member reads "Contact your admin.", and off
+the playground there is no handoff.
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key
