@@ -98,8 +98,10 @@ order and applies these gates:
    `integration_id` and `action`) is read only at the request boundary:
    `integrations/actions.py:resolve_action_names` turns each name into the id
    of the one action of that integration with that key, and a name that
-   matches no action or more than one, or an id that is not an action of its
-   integration, is `INVALID_INPUT`. The send route
+   matches no action or more than one is `INVALID_INPUT`. An id that is no
+   longer an action of its integration (a refresh deleted it) drops out, as
+   does a preference of such an action, and a preference by id gets its
+   `integration_id`. The send route
    (`handle_send_chat_message`) and `PATCH .../tool-options` call it, so no
    saved or later option holds a name. The options
    only pick integrations and actions: the settings of the agent link of

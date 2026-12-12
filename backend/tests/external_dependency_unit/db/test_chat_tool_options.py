@@ -328,8 +328,7 @@ def test_a_preference_by_id_is_saved_with_its_integration(
     db_session: Session, owner: User, integration: Integration
 ) -> None:
     """A preference sent by action id alone is saved with its integration,
-    so a client can drop it while the integration is off. An unknown id is
-    refused."""
+    so a client can drop it while the integration is off."""
     chat_session = _chat(db_session, owner)
     bye = stored_action_id(db_session, integration.id, "bye")
 
@@ -344,14 +343,44 @@ def test_a_preference_by_id_is_saved_with_its_integration(
     assert stored.preferred == ActionPreference(
         integration_id=integration.id, action_id=bye
     )
-    with pytest.raises(OnyxError) as raised:
-        update_chat_tool_options(
-            chat_session.id,
-            ToolOptions(preferred=ActionPreference(action_id=2_000_000_000)),
-            owner,
-            db_session,
-        )
-    assert raised.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+
+def test_a_saved_option_of_a_deleted_action_drops_out(
+    db_session: Session, owner: User, integration: Integration
+) -> None:
+    """A client sends back the options that the chat saved. An action that a
+    refresh deleted since drops out of the allowed ids and the preference,
+    so the chat keeps working."""
+    chat_session = _chat(db_session, owner)
+    hello = stored_action_id(db_session, integration.id, "hello")
+    gone = 2_000_000_000
+
+    stored = update_chat_tool_options(
+        chat_session.id,
+        ToolOptions(
+            allowed=[
+                IntegrationEntry(
+                    integration_id=integration.id, action_ids=[hello, gone]
+                )
+            ],
+            preferred=ActionPreference(integration_id=integration.id, action_id=gone),
+        ),
+        owner,
+        db_session,
+    )
+
+    assert stored is not None
+    assert stored.allowed == [
+        IntegrationEntry(integration_id=integration.id, action_ids=[hello])
+    ]
+    assert stored.preferred is None
+    alone = update_chat_tool_options(
+        chat_session.id,
+        ToolOptions(preferred=ActionPreference(action_id=gone)),
+        owner,
+        db_session,
+    )
+    assert alone is not None and alone.preferred is None
 
 
 @pytest.mark.parametrize(
@@ -371,18 +400,8 @@ def test_a_preference_by_id_is_saved_with_its_integration(
             ),
             "'gone'",
         ),
-        (
-            lambda integration_id: ToolOptions(
-                allowed=[
-                    IntegrationEntry(
-                        integration_id=integration_id, action_ids=[2_000_000_000]
-                    )
-                ]
-            ),
-            "2000000000",
-        ),
     ],
-    ids=["allowed_name", "preferred_name", "allowed_id"],
+    ids=["allowed_name", "preferred_name"],
 )
 def test_a_tool_options_action_that_the_integration_does_not_have_is_refused(
     db_session: Session,
