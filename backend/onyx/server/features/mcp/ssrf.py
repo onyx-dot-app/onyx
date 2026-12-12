@@ -89,7 +89,15 @@ class ResponseBudget:
         self.read = 0
 
     def attach(self, client: httpx2.AsyncClient) -> httpx2.AsyncClient:
+        """The limit counts bytes on the wire, and a small compressed body
+        can decode to a very large one. So the client asks for no
+        compression and refuses a compressed body."""
+        client.headers["Accept-Encoding"] = "identity"
+
         async def bound(response: httpx2.Response) -> None:
+            encoding = response.headers.get("Content-Encoding", "identity")
+            if encoding.strip().lower() not in ("", "identity"):
+                raise ResponseTooLarge
             if isinstance(response.stream, httpx2.AsyncByteStream):
                 response.stream = _BoundedStream(response.stream, self)
 

@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import json
 from collections.abc import AsyncIterator
 
@@ -7,6 +8,7 @@ import pytest
 
 from onyx.db.enums import MCPTransport
 from onyx.server.features.mcp import oauth_discovery, setup_probe
+from onyx.server.features.mcp.ssrf import ResponseBudget, ResponseTooLarge
 from onyx.utils.url import SSRFException
 
 
@@ -503,3 +505,25 @@ def test_probe_oauth_discovery_stops_reading_a_huge_answer(
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
     assert result.kind != "oauth"
     assert sent[0] <= oauth_discovery._MAX_DISCOVERY_BYTES + len(chunk)
+
+
+def test_a_bounded_client_refuses_a_compressed_body() -> None:
+    """The limit counts bytes on the wire, and a small gzip body can decode
+    to a very large one."""
+    seen: list[str | None] = []
+    body = gzip.compress(b"0" * (16 * 1024 * 1024))
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.headers.get("accept-encoding"))
+        return httpx2.Response(200, headers={"content-encoding": "gzip"}, content=body)
+
+    async def fetch() -> None:
+        client = ResponseBudget(1024 * 1024).attach(
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
+        )
+        async with client:
+            await client.get("https://mcp.example/metadata")
+
+    with pytest.raises(ResponseTooLarge):
+        asyncio.run(fetch())
+    assert seen == ["identity"]

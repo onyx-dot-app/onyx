@@ -81,7 +81,7 @@ export default function MarketplacesPages({
     { label: t("page.title"), onClick: toList },
   ];
 
-  if (view.kind === "add")
+  if (view.kind === "add" && canCreate)
     return (
       <AddMarketplaceForm onClose={toList} onAdded={onAdded} page={{ trail }} />
     );

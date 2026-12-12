@@ -55,7 +55,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.integrations.models import McpEndpoint, McpServerConfig
-from onyx.integrations.service import manages_integration
+from onyx.integrations.service import managed_integration_ids
 from onyx.oauth.authorization_attempt import (
     AuthorizationAttemptStore,
     canonical_json_fingerprint,
@@ -142,8 +142,10 @@ def _check_may_connect(
             f"{integration.name} does not use OAuth sign-in.",
         )
     if integration.auth_mode is IntegrationAuthMode.SHARED:
-        if not token_may_manage or not manages_integration(
-            user, integration, db_session
+        # Not manages_integration: its creator branch must not connect the
+        # organization account.
+        if not token_may_manage or integration.id not in managed_integration_ids(
+            user, [integration], db_session
         ):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,

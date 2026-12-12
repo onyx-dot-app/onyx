@@ -143,8 +143,12 @@ OpenAPI kind     -> one RestTool per offered operation (custom__<integration id>
 **MCP setup.** An admin adds an MCP server through
 `POST /admin/integrations` (see "Integrations API" below). The add form uses
 `POST /mcp/probe` (gated by `create:integrations`) and `POST /admin/mcp/oauth/discover`
-(`server/features/mcp/api.py`). Sign-in uses the one flow in
-`integrations/oauth.py`.
+(`server/features/mcp/api.py`). The probe and OAuth discovery read at most
+5 MB of response bodies and refuse a compressed body
+(`server/features/mcp/ssrf.py:ResponseBudget`). Sign-in uses the one flow in
+`integrations/oauth.py`. Only an action manager connects the organization
+account (`integrations/oauth.py:_check_may_connect`); the creator of a private
+integration cannot.
 
 **MCP servers of an integration.** An MCP integration has one or more
 `mcp_server` rows (`mcp_server.integration_id`, oldest first). All rows share
@@ -824,8 +828,8 @@ when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
 self-hosted allows private targets at every level and loopback only at
 `DISABLED`, cloud blocks all internal targets, and `ssrf_safe_request` does not
 follow redirects. A member's private integration
-(`db/integration_access.py:is_member_private`: Off, owner without global
-manage:actions, given to nobody outside the owner's scope) gets the admin SSRF
+(`db/integration_access.py:is_member_private`: Off, owner without global or
+scoped manage:actions, given to nobody outside the owner's scope) gets the admin SSRF
 level instead, for its calls and for its server URL on create and update
 (`integrations/service.py:_check_member_private_url`). `send_tool_request` also ends the body read at the read
 timeout through `utils/url.py:read_bounded_body`, which open_url shares, so a

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, Permission
+from onyx.db.integration import lock_integration__no_commit
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -113,6 +114,9 @@ def update_own_integration(
     user: User = Depends(_creator),
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
+    # The checks below must read the state that the lock protects: an admin
+    # can share the integration between an unlocked read and the update.
+    lock_integration__no_commit(integration_id, db_session)
     integration = get_manageable_integration(user, integration_id, db_session)
     fields = request.model_fields_set
     _refuse_organization_oauth(

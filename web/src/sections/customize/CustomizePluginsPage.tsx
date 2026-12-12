@@ -145,7 +145,8 @@ export default function CustomizePluginsPage() {
   );
 
   if (openId) return <MemberPluginDetailPage key={openId} pluginId={openId} />;
-  if (creating)
+  // A saved link can open a creation view after the user lost create:plugins.
+  if (creating && canCreate)
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}

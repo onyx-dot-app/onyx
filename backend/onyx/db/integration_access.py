@@ -28,8 +28,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import KeyedColumnElement
 from sqlalchemy.sql.selectable import Select, Subquery
 
-from onyx.auth.permissions import has_global_permission
-from onyx.db.enums import Permission, PluginInstallationPolicy
+from onyx.auth.permissions import has_permission
+from onyx.db.enums import Permission, PermissionAuthority, PluginInstallationPolicy
 from onyx.db.models import (
     Integration,
     Integration__User,
@@ -448,15 +448,19 @@ def integrations_outside_manager_scope(
 
 
 def is_member_private(integration: Integration, db_session: Session) -> bool:
-    """Off, and added by a user who is not an organization-wide action
-    manager, and given to nobody outside that user's scope. No admin checked
-    its server URL, so its requests get the admin SSRF level."""
+    """Off, and added by a user who is not an action manager, and given to
+    nobody outside that user's scope. No admin checked its server URL, so its
+    requests get the admin SSRF level."""
     if (
         integration.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
         or integration.owner_user_id is None
     ):
         return False
     owner = db_session.get(User, integration.owner_user_id)
-    if owner is None or has_global_permission(owner, Permission.MANAGE_ACTIONS):
+    if (
+        owner is None
+        or has_permission(owner, Permission.MANAGE_ACTIONS)
+        is not PermissionAuthority.NONE
+    ):
         return False
     return not integrations_outside_manager_scope(owner, [integration.id], db_session)
