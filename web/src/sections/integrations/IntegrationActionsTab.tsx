@@ -158,7 +158,8 @@ export default function IntegrationActionsTab({
       id: action.key,
       name: action.display_name,
       description:
-        action.description && action.description !== action.display_name
+        action.description &&
+        action.description.replace(/\.$/, "") !== action.display_name
           ? action.description
           : "",
       defaultPolicy: fallback(action),

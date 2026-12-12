@@ -62,6 +62,29 @@ function ActionsRevalidator() {
   return null;
 }
 
+test("hides a description that only repeats the action name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          key: "list_orders",
+          display_name: "List orders",
+          description: "List orders.",
+        }),
+      ],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("List orders")).toBeInTheDocument();
+  expect(screen.queryByText("List orders.")).not.toBeInTheDocument();
+});
+
 test("groups actions with an unknown read-only state apart from write actions", async () => {
   mockFetch({
     [URL_ACTIONS]: {
