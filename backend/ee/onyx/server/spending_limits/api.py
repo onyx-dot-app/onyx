@@ -59,6 +59,7 @@ from onyx.db.user_usage import (
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.query_and_chat.token_limit import (
     BudgetWindow,
     budget_windows,
@@ -66,7 +67,13 @@ from onyx.server.query_and_chat.token_limit import (
     resolve_member_allowance,
 )
 
-router = APIRouter(prefix="/admin/spending-limits", tags=PUBLIC_API_TAGS)
+router = APIRouter(
+    prefix="/admin/spending-limits",
+    tags=PUBLIC_API_TAGS,
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.SPENDING_LIMITS))
+    ],
+)
 
 
 def _model_names(

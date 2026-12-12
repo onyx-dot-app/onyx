@@ -8930,6 +8930,10 @@
           "ariaLabel": "メールアドレスでユーザーを検索",
           "placeholder": "メールアドレスでユーザーを検索…"
         }
+      },
+      "playgroundNote": {
+        "title": "プレイグラウンドのモデル費用は Onyx が負担します",
+        "description": "支出は、チームの利用がこれらのモデルでいくらになるかを示します。ご自身の Onyx では、ユーザーとグループごとに予算を設定します。"
       }
     },
     "users": {
@@ -14516,6 +14520,9 @@
       "restricted": {
         "enterprise": {
           "description": "これはEnterprise機能です。プレイグラウンドでは利用できません。ご自身のOnyxでは利用できます。[営業に相談]({salesUrl})"
+        },
+        "ownBudgets": {
+          "description": "プレイグラウンドの上限は Onyx が設定します。ご自身の Onyx では、ここでワークスペース、グループ、ユーザーごとの予算を設定します。[営業に相談]({salesUrl})"
         },
         "ownKeys": {
           "description": "機能をお試しいただけるよう、当社のモデルキーを設定しています。ご自身のOnyxではご自身のキーで動作します。[営業に相談]({salesUrl})"

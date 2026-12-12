@@ -8930,6 +8930,10 @@
           "ariaLabel": "Search users by email",
           "placeholder": "Search users by email…"
         }
+      },
+      "playgroundNote": {
+        "title": "Onyx pays for the playground's models",
+        "description": "Spend shows what your team's usage would cost on these models. On your own Onyx you set budgets per person and group."
       }
     },
     "users": {
@@ -14516,6 +14520,9 @@
       "restricted": {
         "enterprise": {
           "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
+        },
+        "ownBudgets": {
+          "description": "Onyx sets the playground's limits. On your own Onyx you set budgets for the workspace, groups and people here. [Talk to sales]({salesUrl})"
         },
         "ownKeys": {
           "description": "We set up our own model keys so you can try the features. Your own Onyx runs on your keys. [Talk to sales]({salesUrl})"

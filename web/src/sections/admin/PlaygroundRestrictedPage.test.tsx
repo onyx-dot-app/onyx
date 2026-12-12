@@ -140,3 +140,19 @@ test("a page without a feature key renders as it is on the playground", () => {
   expect(screen.queryByText("Playground Limit")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Add provider" })).toBeEnabled();
 });
+
+test("Spending Limits says Onyx sets the playground's limits", () => {
+  stubRestrictions([PlaygroundRestrictedFeature.SPENDING_LIMITS]);
+  render(
+    <PlaygroundRestrictedPage
+      featureKey={PlaygroundRestrictedFeature.SPENDING_LIMITS}
+    >
+      <Page />
+    </PlaygroundRestrictedPage>
+  );
+
+  expect(
+    screen.getByText(/Onyx sets the playground's limits/)
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add provider" })).toBeDisabled();
+});

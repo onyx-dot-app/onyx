@@ -67,12 +67,20 @@ export function usePlaygroundRestriction(
   return useMemo(() => {
     const args = { salesUrl: CONTACT_SALES_URL };
     // Literal keys, so the message ids stay statically checkable.
-    const description =
-      reason === PlaygroundRestrictionReason.OWN_KEYS
-        ? t("restricted.ownKeys.description", args)
-        : reason === PlaygroundRestrictionReason.SWITCHED_OFF
-          ? t("restricted.switchedOff.description", args)
-          : t("restricted.enterprise.description", args);
+    let description: string;
+    switch (reason) {
+      case PlaygroundRestrictionReason.OWN_KEYS:
+        description = t("restricted.ownKeys.description", args);
+        break;
+      case PlaygroundRestrictionReason.SWITCHED_OFF:
+        description = t("restricted.switchedOff.description", args);
+        break;
+      case PlaygroundRestrictionReason.OWN_BUDGETS:
+        description = t("restricted.ownBudgets.description", args);
+        break;
+      default:
+        description = t("restricted.enterprise.description", args);
+    }
     return {
       known,
       restricted,

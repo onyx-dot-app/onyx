@@ -423,6 +423,7 @@ export const ADMIN_ROUTES = {
   },
   SPENDING_LIMITS: {
     path: "/admin/spending-limits",
+    featureKey: PlaygroundRestrictedFeature.SPENDING_LIMITS,
     icon: SvgWallet,
     title: "Spending Limits",
     sidebarLabel: "Spending Limits",

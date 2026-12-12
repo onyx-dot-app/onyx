@@ -8930,6 +8930,10 @@
           "ariaLabel": "이메일로 사용자 검색",
           "placeholder": "이메일로 사용자 검색…"
         }
+      },
+      "playgroundNote": {
+        "title": "플레이그라운드의 모델 비용은 Onyx가 부담합니다",
+        "description": "지출은 팀의 사용량이 이 모델들로 얼마가 될지를 보여줍니다. 자체 Onyx에서는 사용자와 그룹별로 예산을 정합니다."
       }
     },
     "users": {
@@ -14516,6 +14520,9 @@
       "restricted": {
         "enterprise": {
           "description": "이 기능은 Enterprise 기능입니다. 플레이그라운드에서는 사용할 수 없습니다. 자체 Onyx에서는 사용할 수 있습니다. [영업팀에 문의]({salesUrl})"
+        },
+        "ownBudgets": {
+          "description": "플레이그라운드의 한도는 Onyx가 정합니다. 자체 Onyx에서는 여기에서 워크스페이스, 그룹, 사용자별 예산을 정합니다. [영업팀에 문의]({salesUrl})"
         },
         "ownKeys": {
           "description": "기능을 사용해 보실 수 있도록 자체 모델 키를 설정해 두었습니다. 자체 Onyx에서는 고객님의 키로 실행됩니다. [영업팀에 문의]({salesUrl})"
