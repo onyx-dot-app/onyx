@@ -16083,10 +16083,10 @@
         "message": "Failed to delete chat. Please try again."
       },
       "markRead": {
-        "label": "Mark as read"
+        "label": "Mark as Read"
       },
       "markUnread": {
-        "label": "Mark as unread"
+        "label": "Mark as Unread"
       },
       "moveToProject": {
         "label": "Move to Project"
@@ -16098,7 +16098,7 @@
         "placeholder": "Search Projects"
       },
       "regenerateTitle": {
-        "label": "Regenerate title"
+        "label": "Regenerate Title"
       },
       "regenerateTitleError": {
         "message": "Failed to regenerate the title. Please try again."
