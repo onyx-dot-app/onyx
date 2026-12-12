@@ -6,6 +6,7 @@ typed page models; probe reach (which operations each check exercises) is
 enforced separately by the auto-discovering coverage harness.
 """
 
+from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -38,6 +39,7 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
     NothingToCheckError,
     RateLimitedValidationError,
+    UnexpectedValidationError,
 )
 from onyx.connectors.slack.capability_checks import (
     _CHANNEL_SCAN_BOUND,
@@ -47,6 +49,8 @@ from onyx.connectors.slack.capability_checks import (
     build_slack_indexing_checks,
 )
 from onyx.connectors.slack.source_operations import (
+    SlackApiError,
+    SlackChannelInfoResponse,
     SlackChannelMembersPage,
     SlackChannelsPage,
     SlackChannelVariant,
@@ -182,6 +186,7 @@ def test_public_channel_listing_missing_scope() -> None:
         exclude_archived=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
+    gateway.list_teams.assert_not_called()
 
 
 def test_public_channel_listing_probes_channel_info() -> None:
@@ -200,17 +205,103 @@ def test_public_channel_listing_probes_channel_info() -> None:
 
 
 def test_public_channel_listing_empty_workspace_skips_info_probe() -> None:
-    """Verifies an empty listing still proves the listing scope."""
+    """A successful workspace listing does not need Grid discovery."""
     gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(enterprise_id="E123")
     gateway.list_channels.side_effect = page_side_effect(SlackChannelsPage(channels=[]))
 
     output = _run("slack_public_channel_listing", _context(gateway))
 
     gateway.fetch_channel_info.assert_not_called()
+    gateway.check_auth.assert_not_called()
+    gateway.list_teams.assert_not_called()
     assert output is not None
     assert output.summary == "No public channel in first 200 scanned"
     (message,) = _advisory_messages(output)
     assert "details read" in message
+
+
+@pytest.mark.parametrize(
+    ("check_id", "variant", "missing_arg"),
+    [
+        ("slack_public_channel_listing", SlackChannelVariant.PUBLIC, "team_id"),
+        ("slack_private_channel_listing", SlackChannelVariant.PRIVATE, "team_id"),
+        ("slack_message_history_read", SlackChannelVariant.PUBLIC, None),
+    ],
+)
+def test_grid_channel_probes_supply_workspace_id(
+    check_id: str, variant: SlackChannelVariant, missing_arg: str | None
+) -> None:
+    gateway = coherent_gateway()
+    gateway.check_auth.return_value = auth_response(enterprise_id="E123")
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1"}])
+    )
+    channel = {"id": "C1", "name": "general", "is_member": True}
+    gateway.fetch_channel_info.return_value = SlackChannelInfoResponse(channel=channel)
+
+    def list_channels(
+        *, team_id: str | None = None, **kwargs: Any
+    ) -> Iterator[SlackChannelsPage]:
+        assert kwargs["variant"] is variant
+        if team_id is None:
+            error = {"ok": False, "error": "missing_argument"}
+            if missing_arg is not None:
+                error["arg"] = missing_arg
+            raise SlackApiError("slack api error", error)
+        assert team_id == "T1"
+        yield SlackChannelsPage(channels=[channel])
+
+    gateway.list_channels.side_effect = list_channels
+
+    output = _run(check_id, _context(gateway))
+
+    assert output is not None
+    first_call, second_call = gateway.list_channels.call_args_list
+    assert "team_id" not in first_call.kwargs
+    assert second_call.kwargs == {**first_call.kwargs, "team_id": "T1"}
+    gateway.list_teams.assert_called_once_with(limit=1)
+
+
+@pytest.mark.parametrize("teams", [[], [{"name": "missing id"}]])
+def test_grid_channel_probe_requires_a_valid_workspace(
+    teams: list[dict[str, str]],
+) -> None:
+    gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(enterprise_id="E123")
+    gateway.list_teams.side_effect = page_side_effect(SlackTeamsPage(teams=teams))
+    gateway.list_channels.side_effect = slack_error("missing_argument")
+
+    with pytest.raises(InconclusiveValidationError, match="returned no workspaces"):
+        _run("slack_public_channel_listing", _context(gateway))
+
+    gateway.list_channels.assert_called_once()
+    gateway.fetch_channel_info.assert_not_called()
+
+
+def test_grid_channel_probe_does_not_pass_without_team_read() -> None:
+    gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(enterprise_id="E123")
+    gateway.list_teams.side_effect = slack_error("missing_scope", needed="team:read")
+    gateway.list_channels.side_effect = slack_error("missing_argument")
+
+    with pytest.raises(InsufficientPermissionsError, match="team:read"):
+        _run("slack_public_channel_listing", _context(gateway))
+
+    gateway.list_channels.assert_called_once()
+
+
+def test_channel_probe_does_not_retry_for_another_missing_argument() -> None:
+    gateway = autospec_gateway()
+    gateway.list_channels.side_effect = SlackApiError(
+        "slack api error", {"ok": False, "error": "missing_argument", "arg": "types"}
+    )
+
+    with pytest.raises(UnexpectedValidationError, match="missing_argument"):
+        _run("slack_public_channel_listing", _context(gateway))
+
+    gateway.list_channels.assert_called_once()
+    gateway.list_teams.assert_not_called()
 
 
 def test_private_channel_listing_missing_scope_mentions_silent_skip() -> None:
