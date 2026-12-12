@@ -33,7 +33,7 @@ test.describe("Voice STT without TTS (ENG-3927)", () => {
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
 
-    await expect(page.getByLabel("Start recording")).toBeVisible({
+    await expect(page.getByLabel("Start Recording")).toBeVisible({
       timeout: 10000,
     });
 

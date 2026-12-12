@@ -11948,13 +11948,13 @@
           "toast": "Could not auto-start microphone"
         },
         "startRecording": {
-          "ariaLabel": "Start recording"
+          "ariaLabel": "Start Recording"
         },
         "startingRecording": {
-          "ariaLabel": "Starting recording"
+          "ariaLabel": "Starting Recording"
         },
         "stopRecording": {
-          "ariaLabel": "Stop recording"
+          "ariaLabel": "Stop Recording"
         }
       },
       "pasteTilePopover": {
