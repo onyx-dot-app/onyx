@@ -6,11 +6,10 @@ import * as NodePath from "node:path";
 import { after, before, describe, test } from "node:test";
 import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
-import { chromium } from "playwright-core";
 import { normalizeUrl } from "../src/paths.ts";
 import {
   call,
-  launchChrome,
+  launchTestContext,
   ok,
   rawSocket,
   startService,
@@ -18,7 +17,7 @@ import {
   ViewerClient,
   waitUntil,
 } from "./helpers.ts";
-import type { Chrome, Service, Site } from "./helpers.ts";
+import type { Service, Site } from "./helpers.ts";
 
 type TabJson = { id: string; url: string; title: string; controller: string };
 
@@ -74,15 +73,12 @@ describe("normalizeUrl", () => {
 });
 
 describe("browser service", () => {
-  let chrome: Chrome;
   let service: Service;
   let site: Site;
   const cleanups: Array<() => Promise<void>> = [];
 
   before(async () => {
-    chrome = await launchChrome();
-    cleanups.unshift(() => chrome.stop());
-    service = await startService(chrome.cdpUrl);
+    service = await startService();
     cleanups.unshift(() => service.stop());
     site = await startSite();
     cleanups.unshift(() => site.stop());
@@ -693,14 +689,9 @@ describe("browser service", () => {
   test("a crashed tab closes so the agent can open another", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/second?crash` });
-    const targets = (await (await fetch(`${chrome.cdpUrl}/json/list`)).json()) as Array<{
-      url: string;
-      webSocketDebuggerUrl: string;
-    }>;
-    const target = targets.find((each) => each.url.endsWith("?crash"))!;
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve) => socket.addEventListener("open", resolve));
-    socket.send(JSON.stringify({ id: 1, method: "Page.crash" }));
+    const page = service.context.pages().find((each) => each.url().endsWith("?crash"))!;
+    const session = await service.context.newCDPSession(page);
+    void session.send("Page.crash").catch(() => {});
     try {
       const deadline = Date.now() + 5_000;
       let status = await ok(service.socketPath, chat, "status");
@@ -711,7 +702,7 @@ describe("browser service", () => {
       assert.deepEqual(status, { tabs: [], current: null });
       await ok(service.socketPath, chat, "open", { url: `${site.url}/second` });
     } finally {
-      socket.close();
+      await session.detach().catch(() => {});
     }
   });
 
@@ -1109,25 +1100,24 @@ describe("browser service", () => {
 
 describe("browser service restart", () => {
   test("start closes pages and downloads left by an earlier service", async () => {
-    const chrome = await launchChrome();
     const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-restart-"));
+    const context = await launchTestContext(dir);
     let service: Service | null = null;
     try {
-      const earlier = await chromium.connectOverCDP(chrome.cdpUrl);
-      const context = earlier.contexts()[0]!;
       await context.newPage();
       await context.newPage();
       const stale = NodePath.join(dir, "downloads", "partial");
       await NodeFSP.mkdir(NodePath.dirname(stale), { recursive: true });
       await NodeFSP.writeFile(stale, "x");
-      service = await startService(chrome.cdpUrl, dir);
+      service = await startService({ dir, context });
       await waitUntil(() => context.pages().length === 0);
       assert.deepEqual(await NodeFSP.readdir(NodePath.dirname(stale)), []);
-      await earlier.close();
     } finally {
-      await service?.stop();
-      await chrome.stop();
-      await NodeFSP.rm(dir, { recursive: true, force: true });
+      if (service) await service.stop();
+      else {
+        await context.close();
+        await NodeFSP.rm(dir, { recursive: true, force: true });
+      }
     }
   });
 });

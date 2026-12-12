@@ -59,7 +59,7 @@ func main() {
 	reclaimIdle := flag.Duration("reclaim-idle", 5*time.Minute, "drop the page cache after this long without daemon calls (Health does not count); 0 turns it off")
 	caAnchor := flag.String("ca-anchor", sysops.DefaultCAPaths.Anchor, "egress CA file that update-ca-certificates reads")
 	caBundle := flag.String("ca-bundle", sysops.DefaultCAPaths.Bundle, "system CA bundle that Init adds the SetKey egress CA to; empty turns the CA install off")
-	caNSSDB := flag.String("ca-nssdb", sysops.DefaultCAPaths.NSSDB, "NSS database (Chromium) that gets the egress CA; certutil runs as its owner; empty to skip")
+	caNSSDB := flag.String("ca-nssdb", sysops.DefaultCAPaths.NSSDB, "NSS database (Chromium) of the browser user that gets the egress CA; certutil runs as the browser user, which must own it; empty to skip")
 	certutil := flag.String("certutil", sysops.DefaultCAPaths.Certutil, "NSS certutil program")
 	var fc files.Config
 	flag.StringVar(&fc.SessionsRoot, "sessions-root", files.DefaultSessionsRoot, "directory with one directory per session (file calls, capture, restore)")
@@ -75,7 +75,9 @@ func main() {
 	flag.Int64Var(&fc.Limits.Entries, "capture-max-entries", files.DefaultLimits.Entries, "most files and directories in a session archive")
 	zlevel := flag.String("capture-zstd-level", "fastest", "zstd level of CaptureSession: fastest, default, better or best")
 	fileOwner := flag.String("file-owner", files.DefaultOwner, "uid:gid that gets the files and directories that WriteFile, UploadFile and RestoreSession make in the sessions root and the onyx root (the image's sandbox user); empty: they stay root's")
-	browserBin := flag.String("browser-binary", browser.DefaultBinary, "Chrome that BrowserStart runs; empty turns the browser calls, the browser service and its relay off")
+	browserBin := flag.String("browser-binary", browser.DefaultBinary, "Chrome that the browser service runs; empty turns the browser calls, the browser service and its relay off")
+	browserUser := flag.String("browser-user", defaultBrowserUser, "uid:gid that runs the browser service and Chrome (the image's onyx-browser user); empty: the daemon user")
+	browserNoSandbox := flag.Bool("browser-no-sandbox", false, "run Chrome without its sandbox, for a container that has no user namespaces")
 	cmdUser := flag.String("command-user", files.DefaultOwner, "uid:gid that runs every command (the image's sandbox user); empty: commands run as root")
 	flag.Parse()
 	if *container {
@@ -109,6 +111,15 @@ func main() {
 		fmt.Fprintf(os.Stderr, "--command-user=%s needs a root daemon; run as root or set --command-user=\n", *cmdUser)
 		os.Exit(2)
 	}
+	bident, err := parseUser(*browserUser, lookupAccount, fallbackBrowserHome, fallbackBrowserName)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bad --browser-user: %v\n", err)
+		os.Exit(2)
+	}
+	if bident != nil && os.Geteuid() != 0 {
+		fmt.Fprintf(os.Stderr, "--browser-user=%s needs a root daemon; run as root or set --browser-user=\n", *browserUser)
+		os.Exit(2)
+	}
 	if err := checkPorts(*port, *listen, *browserBin); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -138,8 +149,17 @@ func main() {
 		sys.Attach = func() error { return sysops.RunAttach(path, 2*time.Minute) }
 	}
 	if *caBundle != "" {
-		paths := sysops.CAPaths{Anchor: *caAnchor, Bundle: *caBundle, NSSDB: *caNSSDB, Certutil: *certutil,
+		nssdb := *caNSSDB
+		if bident != nil && !flagSet("ca-nssdb") {
+			// The database of the browser user that --browser-user names.
+			nssdb = filepath.Join(bident.env["HOME"], ".pki", "nssdb")
+		}
+		paths := sysops.CAPaths{Anchor: *caAnchor, Bundle: *caBundle, NSSDB: nssdb, Certutil: *certutil,
 			Nickname: sysops.DefaultCAPaths.Nickname, Log: log}
+		paths.NSSOwner = uint32(os.Geteuid())
+		if bident != nil {
+			paths.NSSOwner = bident.cred.Uid
+		}
 		sys.InstallCA = func(pem []byte) error { return sysops.InstallEgressCA(paths, pem) }
 	}
 	if pf := *relayPIDFile; pf != "" {
@@ -179,9 +199,12 @@ func main() {
 	var bcfg *browser.Config
 	if *browserBin != "" {
 		bcfg = &browser.Config{Binary: *browserBin, ServiceScript: browser.DefaultServiceScript,
-			SessionsRoot: fstore.Config().SessionsRoot, Log: log}
-		if ident != nil {
-			bcfg.Credential = ident.cred
+			SessionsRoot: fstore.Config().SessionsRoot, NoSandbox: *browserNoSandbox, Log: log}
+		if bident != nil {
+			bcfg.Credential = bident.cred
+			for _, k := range []string{"HOME", "USER", "LOGNAME"} {
+				bcfg.Env = append(bcfg.Env, k+"="+bident.env[k])
+			}
 		}
 	}
 	lc := listenConfig{Spec: *listen, Port: *port, TLSCert: *tlsCert, TLSKey: *tlsKey, KeyFile: *keyFile}
@@ -326,4 +349,11 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 		return nil
 	}
 	return err
+}
+
+// flagSet reports whether the command line set the flag.
+func flagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
 }

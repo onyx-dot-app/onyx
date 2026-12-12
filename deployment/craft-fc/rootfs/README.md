@@ -116,9 +116,12 @@ needs the network at boot.
   static busybox to `/craft-fc/bin/busybox` and removes the `busybox-static`
   package again.
 - Checks that `libreoffice-writer` is installed (it is, from v5.1).
+- Adds the `onyx-browser` user (UID and GID 900, home `/home/onyx-browser`,
+  mode 0700). The guest daemon runs the browser service and Chrome as this
+  user, so no command can read the browser profile.
 - Makes `/etc/ssl/sandbox/ca-bundle.crt`, a link to the system bundle (the
-  same path as the pod runtime), and the sandbox user's empty Chromium NSS
-  database (`/home/sandbox/.pki/nssdb`, owned by the sandbox user).
+  same path as the pod runtime), and the browser user's empty Chromium NSS
+  database (`/home/onyx-browser/.pki/nssdb`, owned by `onyx-browser`).
 - Only with `--ca`, adds the egress CA:
   `/usr/local/share/ca-certificates/craft-egress-ca.crt`, then
   `update-ca-certificates`, and the NSS database.
@@ -130,8 +133,8 @@ needs the network at boot.
   - `/etc/profile.d/craft-guest-env.sh` for login shells;
   - `/etc/apt/apt.conf.d/80craft-egress-proxy`.
 - Makes the root-owned mount points `/mnt/scratch`, `/mnt/user-uploads` and
-  `/mnt/spaces`, and `/home/onyx/workspaces` (the session directories), owned
-  by the sandbox user.
+  `/mnt/spaces`, and `/home/onyx` and `/home/onyx/workspaces` (the session
+  directories), owned by root, so no command can move a session directory.
 - Makes the root-owned skills folder `/var/lib/onyx/skills` (mode 0755), on
   the writable `/var` overlay. The guest daemon puts each skill there
   (`InstallSkill`). The sandbox user can read and run the skills but not
@@ -238,7 +241,8 @@ guest daemon's `--managed-mounts` has the same list.
 
 Each session has its directory `/home/onyx/workspaces/<session-id>`
 (`guest.sessions_root`). The build makes `/home/onyx` and
-`/home/onyx/workspaces`, owned by the sandbox user.
+`/home/onyx/workspaces`, owned by root, mode 0755. The guest daemon makes each
+session directory and gives it to the sandbox user.
 
 Kernel boot arguments: `console=ttyS0 reboot=k panic=1 pci=off init=/sbin/craft-init`.
 Add `craft.scratch=defer` for a template boot.
