@@ -79,7 +79,7 @@ async def test_get_or_create_user_updates_expiry(
     monkeypatch.setattr(users_module, "UserManager", StubUserManager)
     monkeypatch.setattr(
         users_module,
-        "OnyxUserDatabase",
+        "SQLAlchemyUserDatabase",
         lambda *args, **kwargs: MagicMock(),  # noqa: ARG005
     )
 
@@ -128,7 +128,7 @@ async def test_get_or_create_user_skips_inactive(
     monkeypatch.setattr(users_module, "UserManager", StubUserManager)
     monkeypatch.setattr(
         users_module,
-        "OnyxUserDatabase",
+        "SQLAlchemyUserDatabase",
         lambda *args, **kwargs: MagicMock(),  # noqa: ARG005
     )
 
@@ -177,7 +177,7 @@ async def test_get_or_create_user_handles_race_conditions(
     monkeypatch.setattr(users_module, "UserManager", StubUserManager)
     monkeypatch.setattr(
         users_module,
-        "OnyxUserDatabase",
+        "SQLAlchemyUserDatabase",
         lambda *args, **kwargs: MagicMock(),  # noqa: ARG005
     )
 
@@ -225,7 +225,7 @@ async def test_get_or_create_user_provisions_new_user(
     monkeypatch.setattr(users_module, "UserManager", StubUserManager)
     monkeypatch.setattr(
         users_module,
-        "OnyxUserDatabase",
+        "SQLAlchemyUserDatabase",
         lambda *args, **kwargs: MagicMock(),  # noqa: ARG005
     )
 

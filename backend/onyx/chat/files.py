@@ -25,7 +25,6 @@ from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
 from onyx.db.persona import user_can_access_persona
 from onyx.db.projects import get_user_files_from_project
-from onyx.db.users import fetch_user_by_id
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_store.models import (
     ChatFileInput,
@@ -188,11 +187,7 @@ def chat_session_stored_file_ids(
         descriptor["id"]
         for descriptor in get_chat_session_file_descriptors(chat_session.id, db_session)
     }
-    owner = (
-        fetch_user_by_id(db_session, chat_session.user_id)
-        if chat_session.user_id is not None and not attachments_only
-        else None
-    )
+    owner = chat_session.user
     if attachments_only or owner is None:
         return attachment_ids
     # Read the project's files on their own: `resolve_context_user_files`

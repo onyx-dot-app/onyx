@@ -90,14 +90,11 @@ route that has neither `require_permission` nor `scope_exempt`.
 
 **Storage.** `PermissionGrant` rows on groups and `User__UserGroup` rows are
 the only source; nothing stores a copy. `User.effective_permissions` (the union
-of a user's grants) and `User.is_group_manager` are deferred SQL subqueries from
-`db/permissions.py:granted_permissions_expression` and
-`db/permissions.py:is_group_manager_expression`. A load with
-`db/permissions.py:LOAD_USER_PERMISSIONS` reads them in the user's own
-statement; the request auth loaders (`db/auth.py:OnyxUserDatabase`, the PAT and
-API key lookups, `db/users.py:get_user_from_async_session`) use it. A service
-account in no group gets `WRITE_CHAT`. Implied permissions expand at read time
-only. A change to grants or membership applies on the user's next load.
+of a user's grants) and `User.is_group_manager` are SQL subqueries mapped on
+`User` in `db/models.py`, so every load of a user row reads them in the same
+statement, and a refresh or expiry reads them again. A service account in no
+group gets `WRITE_CHAT`. Implied permissions expand at read time only. A change
+to grants or membership applies on the user's next load.
 
 **Projection.** `onyx/auth/permission_projection.py` stamps a per-resource map,
 such as `edit`, `delete` and `publish`, on resource DTOs. `/me` returns
@@ -153,12 +150,12 @@ the guards decide.
    | Custom skill | Owner, editor share, manager scope, or global `MANAGE_PLUGINS` | Any editor of a private skill; a published skill needs global `MANAGE_PLUGINS`, not the scoped permission; a required skill needs global `MANAGE_PLUGINS` too (`db/skill.py:delete_skill_for_user__no_commit`) | Owner or global `MANAGE_PLUGINS` (`db/skill.py:ensure_can_edit_org_visibility`). One-way: no unpublish, no organization edit |
    | Integration (MCP server, custom action, app) | Global `MANAGE_ACTIONS`, or a scoped holder that owns it while it is private (`integrations/service.py:manages_integration`) | Same as edit | Global `MANAGE_ACTIONS` sets its install setting above NOT_AVAILABLE (`integrations/access.py:publish_integration__no_commit`); a scoped owner does not manage a public integration |
    | User group | Manager of that group, or global `MANAGE_USER_GROUPS` | Global `MANAGE_USER_GROUPS`; never a default group | Grants: full admin only |
-6. `load-user-permissions` **Load a user with its permissions before a check.**
-   A read of `effective_permissions` or `is_group_manager` on a `User` loaded
-   without `db/permissions.py:LOAD_USER_PERMISSIONS` raises. A new path that
-   loads a user outside the request auth loaders and checks its permissions
-   passes the option to that load. The values are a snapshot of the load: after
-   a membership or grant write in the same session, load the user again.
+6. `skip-permissions-in-bulk-loads` **A bulk user load that never checks
+   permissions skips them.** Each `User` row runs the two permission subqueries.
+   A list of many users that does not check their permissions passes
+   `db/permissions.py:SKIP_USER_PERMISSIONS`, and a read of either value then
+   raises instead of loading it per row. The values are a snapshot of the load:
+   after a membership or grant write in the same session, refresh the user.
 7. `no-privilege-amplification` **Adding a member must not raise the actor's
    own power.** `ee/onyx/db/user_group.py:_assert_no_privilege_amplification`
    blocks a `MANAGE_USER_GROUPS` holder from adding anyone to a group whose

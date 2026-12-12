@@ -18,7 +18,7 @@ from onyx.auth.pat import (
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import PatType, Permission
 from onyx.db.models import PersonalAccessToken, User
-from onyx.db.permissions import LOAD_USER_PERMISSIONS, parse_permission_values
+from onyx.db.permissions import parse_permission_values
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -55,11 +55,7 @@ async def resolve_pat(
             await async_db_session.execute(
                 select(PersonalAccessToken)
                 .join(PersonalAccessToken.user)
-                .options(
-                    contains_eager(PersonalAccessToken.user).options(
-                        LOAD_USER_PERMISSIONS
-                    )
-                )
+                .options(contains_eager(PersonalAccessToken.user))
                 .where(PersonalAccessToken.hashed_token == hashed_token)
                 .where(User.is_active)  # ty: ignore[invalid-argument-type]
                 .where(

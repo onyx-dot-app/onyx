@@ -1,10 +1,10 @@
 """``make_user`` must derive authority the way production does.
 
-``effective_permissions`` is a cache column and the authorization read path
-never joins the group tables, so a fixture can hand-write any value and every
-permission check will believe it. These tests pin the helper to the real
-default-group grants, so a hard-coded permission list fails here instead of
-drifting silently.
+``effective_permissions`` comes from the user's group grants. A fixture that
+sets it on an object in memory is believed by every check on that object, but
+not by any code that loads the user again. These tests pin the helper to the
+real default-group grants, so a hard-coded permission list fails here instead
+of drifting silently.
 """
 
 from __future__ import annotations

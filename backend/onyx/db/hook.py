@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from onyx.db.constants import UNSET, UnsetType
 from onyx.db.enums import HookFailStrategy, HookPoint
 from onyx.db.models import Hook, HookExecutionLog
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
@@ -24,7 +25,7 @@ def get_hook_by_id(
     if not include_deleted:
         stmt = stmt.where(Hook.deleted.is_(False))
     if include_creator:
-        stmt = stmt.options(selectinload(Hook.creator))
+        stmt = stmt.options(selectinload(Hook.creator).options(*SKIP_USER_PERMISSIONS))
     return db_session.scalar(stmt)
 
 
@@ -38,7 +39,7 @@ def get_non_deleted_hook_by_hook_point(
         select(Hook).where(Hook.hook_point == hook_point).where(Hook.deleted.is_(False))
     )
     if include_creator:
-        stmt = stmt.options(selectinload(Hook.creator))
+        stmt = stmt.options(selectinload(Hook.creator).options(*SKIP_USER_PERMISSIONS))
     return db_session.scalar(stmt)
 
 
@@ -52,7 +53,7 @@ def get_hooks(
     if not include_deleted:
         stmt = stmt.where(Hook.deleted.is_(False))
     if include_creator:
-        stmt = stmt.options(selectinload(Hook.creator))
+        stmt = stmt.options(selectinload(Hook.creator).options(*SKIP_USER_PERMISSIONS))
     stmt = stmt.order_by(Hook.hook_point, Hook.created_at.desc())
     return list(db_session.scalars(stmt).all())
 

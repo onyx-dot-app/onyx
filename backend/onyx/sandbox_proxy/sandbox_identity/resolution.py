@@ -23,7 +23,6 @@ from onyx.db.chat import get_chat_session_for_user
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import Permission
 from onyx.db.sandbox import get_sandbox_owner_id
-from onyx.db.users import fetch_user_by_id
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SandboxIdentity
 from onyx.utils.logger import setup_logger
 
@@ -114,12 +113,10 @@ class IdentityResolver(SandboxIdentityResolver):
         """
         with get_session_with_tenant(tenant_id=tenant_id) as db:
             chat_session = get_chat_session_for_user(db, session_id, user_id)
-            owner = fetch_user_by_id(db, user_id) if chat_session else None
             if (
                 chat_session is None
-                or owner is None
-                or not owner.is_active
-                or not has_global_permission(owner, Permission.WRITE_CHAT)
+                or not chat_session.user.is_active
+                or not has_global_permission(chat_session.user, Permission.WRITE_CHAT)
             ):
                 return None
             return chat_session.id

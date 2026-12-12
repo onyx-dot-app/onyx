@@ -1,25 +1,34 @@
 """A user's permissions and manager flag come from group memberships and
-grants as they are committed when the user loads. Plain row writes, with no
-helper in between, change them, and the order of concurrent writes does not."""
+grants as they are committed when the user row loads. Plain row writes, with
+no helper in between, change them on the next load, and every reload of the
+row (refresh, expiry, rollback) reads them again."""
 
 from collections.abc import Generator
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, event, select, update
+from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
+from sqlalchemy import Table, create_engine, delete, event, text, update
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
+from ee.onyx.db.scim import ScimDAL
 from ee.onyx.db.user_group import set_group_permissions_bulk__no_commit
 from onyx.auth.api_key import hash_api_key
 from onyx.auth.pat import hash_pat
 from onyx.auth.permissions import has_permission
 from onyx.db.api_key import fetch_api_key_auth_result, insert_api_key, remove_api_key
-from onyx.db.auth import OnyxUserDatabase
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    SYNC_DB_API,
+    build_connection_string,
+    get_session_with_current_tenant,
+)
 from onyx.db.enums import AccountType, GrantSource, Permission, PermissionAuthority
 from onyx.db.models import (
+    Base,
     OAuthAccount,
     PermissionGrant,
     PersonalAccessToken,
@@ -28,8 +37,12 @@ from onyx.db.models import (
     UserGroup,
 )
 from onyx.db.pat import create_pat, resolve_pat
-from onyx.db.permissions import LOAD_USER_PERMISSIONS
-from onyx.db.users import get_active_admin_users, is_limited_user
+from onyx.db.users import (
+    get_active_admin_users,
+    get_all_users,
+    is_limited_user,
+    user_is_admin,
+)
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
 from tests.external_dependency_unit.conftest import (
@@ -37,12 +50,13 @@ from tests.external_dependency_unit.conftest import (
     delete_test_user,
     wait_for_lock_waiter,
 )
+from tests.external_dependency_unit.db.shard_test_utils import temporary_database
 
 
 def _load(user_id: UUID) -> User:
     """The user as a new request sees it."""
     with get_session_with_current_tenant() as session:
-        user = session.get(User, user_id, options=[LOAD_USER_PERMISSIONS])
+        user = session.get(User, user_id)
         assert user is not None
         return user
 
@@ -168,11 +182,11 @@ def test_manager_edge_sets_the_flag_and_scoped_authority(
     )
 
 
-def test_user_who_joins_during_an_uncommitted_grant_holds_it(
+def test_a_grant_from_another_session_applies_once_it_commits(
     db_session: Session, groups: list[UserGroup], member: User
 ) -> None:
-    """An admin's grant to a group is not committed yet while a user joins the
-    group and commits. Once the grant commits, the user holds it."""
+    """A membership and a grant written by different sessions, in either commit
+    order, both count on the next load: nothing has to recompute the user."""
     group = groups[0]
     _grant(db_session, group.id, Permission.MANAGE_DOCUMENT_SETS)
     db_session.flush()
@@ -188,11 +202,11 @@ def test_user_who_joins_during_an_uncommitted_grant_holds_it(
     )
 
 
-def test_two_membership_changes_for_one_user_both_hold(
+def test_memberships_from_two_sessions_both_count(
     db_session: Session, groups: list[UserGroup], member: User
 ) -> None:
-    """Two admins add one user to two groups at once. The user holds the grants
-    of both, whichever commits first."""
+    """Two sessions each add the user to a group. The next load holds the
+    grants of both."""
     first, second = groups
     _grant(db_session, first.id, Permission.MANAGE_CONNECTORS)
     _grant(db_session, second.id, Permission.MANAGE_LLMS)
@@ -289,31 +303,100 @@ def test_active_admins_follow_admin_group_membership(db_session: Session) -> Non
         db_session.commit()
 
 
-def test_a_load_without_the_option_raises_on_read(member: User) -> None:
+def test_every_reload_of_a_loaded_user_reads_its_permissions(
+    db_session: Session, groups: list[UserGroup], member: User
+) -> None:
+    """A refresh, an expiry after a commit, and a rollback each reload the row,
+    and the reload reads the permissions again instead of dropping them."""
+    group = groups[0]
+    user = db_session.get(User, member.id)
+    assert user is not None
+    db_session.add(User__UserGroup(user_id=user.id, user_group_id=group.id))
+    _grant(db_session, group.id, Permission.MANAGE_LLMS)
+    db_session.flush()
+
+    db_session.refresh(user)
+    assert Permission.MANAGE_LLMS.value in user.effective_permissions
+
+    db_session.expire(user)
+    assert Permission.MANAGE_LLMS.value in user.effective_permissions
+
+    db_session.rollback()
+    assert Permission.MANAGE_LLMS.value not in user.effective_permissions
+    assert user.is_group_manager is False
+
+
+def test_a_bulk_load_that_skips_permissions_raises_on_read(member: User) -> None:
+    """A list that does not need permissions skips them, and a read of one fails
+    loudly instead of loading it per row."""
     with get_session_with_current_tenant() as session:
-        user = session.scalar(
-            select(User).where(User.id == member.id)  # ty: ignore[invalid-argument-type]
+        listed = next(user for user in get_all_users(session) if user.id == member.id)
+        with pytest.raises(InvalidRequestError):
+            _ = listed.effective_permissions
+        with pytest.raises(InvalidRequestError):
+            _ = listed.is_group_manager
+
+        with_permissions = next(
+            user
+            for user in get_all_users(session, with_permissions=True)
+            if user.id == member.id
         )
+        assert with_permissions.effective_permissions == member.effective_permissions
+
+
+def test_a_scim_rename_and_reactivation_keeps_permissions_readable(
+    member: User,
+) -> None:
+    """The rename reloads the row under a lock; the privileged-account check
+    that follows reads the permissions of the reloaded row."""
+    with get_session_with_current_tenant() as session:
+        dal = ScimDAL(session)
+        user = dal.get_user(member.id)
         assert user is not None
-        with pytest.raises(InvalidRequestError):
-            _ = user.effective_permissions
-        with pytest.raises(InvalidRequestError):
-            _ = user.is_group_manager
+        dal.update_user(
+            user, email=f"renamed_{uuid4().hex[:8]}@example.com", is_active=True
+        )
+        assert user_is_admin(user) is False
+        assert user.effective_permissions == member.effective_permissions
+        session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_user_database_writes_keep_permissions_readable(
+    member: User,
+) -> None:
+    """OAuth token refresh, JWT expiry sync and SSO account linking write the
+    user through the user database, which commits and refreshes the row; the
+    permission checks of the same request then read the refreshed row."""
+    async with get_async_session_context_manager() as session:
+        user_db = SQLAlchemyUserDatabase(session, User, OAuthAccount)
+        user = await user_db.get(member.id)
+        assert user is not None
+        await user_db.update(
+            user, {"oidc_expiry": datetime(2099, 1, 1, tzinfo=timezone.utc)}
+        )
+        assert user.effective_permissions == member.effective_permissions
+        user = await user_db.add_oauth_account(
+            user,
+            {
+                "oauth_name": "read-time-test",
+                "access_token": "unused",
+                "account_id": uuid4().hex,
+                "account_email": user.email,
+            },
+        )
+        assert user.effective_permissions == member.effective_permissions
+        assert user.is_group_manager is False
+        await user_db.update(user, {"oidc_expiry": None})
 
 
 async def _load_through_auth(member: User, raw_pat: str, raw_key: str) -> list[User]:
     """The user that each request loader returns, each in its own session."""
     loaded: list[User] = []
     async with get_async_session_context_manager() as session:
-        by_id = await OnyxUserDatabase(session, User, OAuthAccount).get(member.id)
+        by_id = await SQLAlchemyUserDatabase(session, User, OAuthAccount).get(member.id)
         assert by_id is not None
         loaded.append(by_id)
-    async with get_async_session_context_manager() as session:
-        by_email = await OnyxUserDatabase(session, User, OAuthAccount).get_by_email(
-            member.email
-        )
-        assert by_email is not None
-        loaded.append(by_email)
     async with get_async_session_context_manager() as session:
         pat_result = await resolve_pat(hash_pat(raw_pat), session)
         assert pat_result is not None
@@ -326,7 +409,7 @@ async def _load_through_auth(member: User, raw_pat: str, raw_key: str) -> list[U
 
 
 @pytest.mark.asyncio
-async def test_auth_loaders_load_permissions_in_the_user_statement(
+async def test_auth_loaders_read_permissions_in_the_user_statement(
     db_session: Session, member: User
 ) -> None:
     """Each loader that resolves the caller of a request reads the permissions
@@ -353,7 +436,7 @@ async def test_auth_loaders_load_permissions_in_the_user_statement(
         assert key_user.effective_permissions == [Permission.WRITE_CHAT.value]
 
         permission_reads = [sql for sql in statements if "permission_grant" in sql]
-        assert len(permission_reads) == 4
+        assert len(permission_reads) == 3
         assert all('"user"' in sql for sql in permission_reads)
     finally:
         event.remove(engine, "before_cursor_execute", capture)
@@ -373,7 +456,7 @@ async def test_a_user_created_at_sign_up_has_its_permissions_loaded(
     """Sign-up paths (password, OAuth, SAML, JWT provisioning) return the user
     that the user database created, and the first permission check reads it."""
     async with get_async_session_context_manager() as session:
-        created = await OnyxUserDatabase(session, User, OAuthAccount).create(
+        created = await SQLAlchemyUserDatabase(session, User, OAuthAccount).create(
             {
                 "email": f"read_time_signup_{uuid4().hex[:8]}@example.com",
                 "hashed_password": "unused",
@@ -386,3 +469,65 @@ async def test_a_user_created_at_sign_up_has_its_permissions_loaded(
     finally:
         delete_test_user(db_session, created)
         db_session.commit()
+
+
+def test_permissions_are_read_from_the_tenant_schema() -> None:
+    """A multi-tenant session addresses its tenant through schema translation.
+    The permission subqueries must read that tenant's memberships and grants,
+    not another schema's."""
+    tenant = "tenant_read_time"
+    tables = {
+        Base.metadata.tables[name]
+        for name in (
+            "user",
+            "oauth_account",
+            "user__pinned_persona",
+            "user__user_group",
+            "permission_grant",
+        )
+    }
+    pending = list(tables)
+    while pending:
+        table = pending.pop()
+        for foreign_key in table.foreign_keys:
+            dependency = foreign_key.column.table
+            assert isinstance(dependency, Table)
+            if dependency not in tables:
+                tables.add(dependency)
+                pending.append(dependency)
+
+    with contextmanager(temporary_database)("read_time_tenant") as database:
+        engine = create_engine(build_connection_string(db_api=SYNC_DB_API, db=database))
+        try:
+            with engine.begin() as connection:
+                connection.execute(text(f'CREATE SCHEMA "{tenant}"'))
+            tenant_engine = engine.execution_options(
+                schema_translate_map={None: tenant}
+            )
+            Base.metadata.create_all(tenant_engine, tables=list(tables))
+
+            with Session(tenant_engine) as session:
+                user = User(
+                    id=uuid4(),
+                    email="tenant-member@example.com",
+                    hashed_password="unused",
+                    is_active=True,
+                    is_verified=True,
+                    is_superuser=False,
+                    account_type=AccountType.STANDARD,
+                )
+                group = UserGroup(name="tenant-group")
+                session.add_all([user, group])
+                session.flush()
+                session.add(User__UserGroup(user_id=user.id, user_group_id=group.id))
+                _grant(session, group.id, Permission.MANAGE_LLMS)
+                session.commit()
+                user_id = user.id
+
+            with Session(tenant_engine) as session:
+                loaded = session.get(User, user_id)
+                assert loaded is not None
+                assert loaded.effective_permissions == [Permission.MANAGE_LLMS.value]
+                assert loaded.is_group_manager is False
+        finally:
+            engine.dispose()

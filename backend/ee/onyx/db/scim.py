@@ -43,7 +43,6 @@ from onyx.db.models import (
     User__UserGroup,
     UserGroup,
 )
-from onyx.db.permissions import LOAD_USER_PERMISSIONS
 from onyx.db.users import (
     reconcile_user_email__no_commit,
     release_personas_owned_by_user__no_commit,
@@ -232,17 +231,15 @@ class ScimDAL(DAL):
         self._session.delete(mapping)
 
     def get_user(self, user_id: UUID) -> User | None:
-        """Fetch a user by ID, with its permissions."""
+        """Fetch a user by ID."""
         return self._session.scalar(
-            select(User).options(LOAD_USER_PERMISSIONS).where(User.id == user_id)  # ty: ignore[invalid-argument-type]
+            select(User).where(User.id == user_id)  # ty: ignore[invalid-argument-type]
         )
 
     def get_user_by_email(self, email: str) -> User | None:
-        """Fetch a user by email (case-insensitive), with its permissions."""
+        """Fetch a user by email (case-insensitive)."""
         return self._session.scalar(
-            select(User)
-            .options(LOAD_USER_PERMISSIONS)
-            .where(func.lower(User.email) == func.lower(email))
+            select(User).where(func.lower(User.email) == func.lower(email))
         )
 
     def add_user(self, user: User) -> None:

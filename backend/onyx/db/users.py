@@ -49,7 +49,7 @@ from onyx.db.models import (
     UserGroup,
 )
 from onyx.db.permissions import (
-    LOAD_USER_PERMISSIONS,
+    SKIP_USER_PERMISSIONS,
     holds_granted_permission,
     lock_group_membership,
 )
@@ -327,9 +327,11 @@ def get_all_users(
     email_filter_string: str | None = None,
     include_external: bool = False,
     include_api_key_users: bool = True,
+    with_permissions: bool = False,
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
-    is assumed to be relatively small (<< 1 million)"""
+    is assumed to be relatively small (<< 1 million). ``with_permissions``
+    loads each user's permissions; without it, reading them raises."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
     # token columns, while still populating the collection so that
@@ -337,9 +339,10 @@ def get_all_users(
     stmt = select(User).options(
         selectinload(User.oauth_accounts).load_only(
             OAuthAccount.id  # ty: ignore[invalid-argument-type]
-        ),
-        LOAD_USER_PERMISSIONS,
+        )
     )
+    if not with_permissions:
+        stmt = stmt.options(*SKIP_USER_PERMISSIONS)
 
     stmt = stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
@@ -427,7 +430,7 @@ def get_all_accepted_users(
     """Returns all accepted users without pagination.
     Uses the same filtering as the paginated endpoint but without
     search or active filters."""
-    stmt = select(User).options(LOAD_USER_PERMISSIONS)
+    stmt = select(User)
     where_clause = _get_accepted_user_where_clause(
         include_external=include_external,
     )
@@ -444,7 +447,7 @@ def get_page_of_filtered_users(
     include_external: bool = False,
     account_type_filter: list[AccountType] | None = None,
 ) -> Sequence[User]:
-    users_stmt = select(User).options(LOAD_USER_PERMISSIONS)
+    users_stmt = select(User)
 
     where_clause = _get_accepted_user_where_clause(
         email_filter_string=email_filter_string,
@@ -522,7 +525,6 @@ def get_user_counts_by_account_type_and_status(
 def get_user_by_email(email: str, db_session: Session) -> User | None:
     user = (
         db_session.query(User)
-        .options(LOAD_USER_PERMISSIONS)
         .filter(func.lower(User.email) == func.lower(email))
         .first()
     )
@@ -583,7 +585,6 @@ def reconcile_user_email__no_commit(
     normalized_new_email = new_email.lower()
     users = (
         db_session.query(User)
-        .options(LOAD_USER_PERMISSIONS)
         .filter(
             or_(
                 User.id == user_id,  # ty: ignore[invalid-argument-type]
@@ -698,12 +699,11 @@ def reload_oauth_account(
 def fetch_user_by_id(
     db_session: Session, user_id: UUID, for_update: bool = False
 ) -> User | None:
-    """Loads the user with its permissions. ``for_update`` adds
-    ``SELECT ... FOR UPDATE``, serializing concurrent transactions that use the
-    user row as a reservation boundary (e.g. Craft sandbox/session reservation).
-    Hold only for a short transaction."""
-    query = (
-        db_session.query(User).options(LOAD_USER_PERMISSIONS).filter(User.id == user_id)  # ty: ignore[invalid-argument-type]
+    """``for_update`` adds ``SELECT ... FOR UPDATE``, serializing concurrent
+    transactions that use the user row as a reservation boundary (e.g. Craft
+    sandbox/session reservation). Hold only for a short transaction."""
+    query = db_session.query(User).filter(
+        User.id == user_id  # ty: ignore[invalid-argument-type]
     )
     if for_update:
         # oauth_accounts is lazy="joined"; Postgres forbids FOR UPDATE on the
@@ -715,9 +715,9 @@ def fetch_user_by_id(
 async def get_user_from_async_session(
     db_session: AsyncSession, user_id: UUID
 ) -> User | None:
-    """Primary-key lookup with the user's permissions: returns the instance the
-    session already holds, if any, without a query."""
-    return await db_session.get(User, user_id, options=[LOAD_USER_PERMISSIONS])
+    """Primary-key lookup: returns the instance the session already holds, if
+    any, without a query."""
+    return await db_session.get(User, user_id)
 
 
 def _generate_password_hash() -> str:

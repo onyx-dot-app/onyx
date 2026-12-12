@@ -21,7 +21,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.enums import AccountType
 from onyx.db.models import ApiKey, User
-from onyx.db.permissions import LOAD_USER_PERMISSIONS
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.users import (
     UserDeleteCleanup,
     batch_get_user_groups,
@@ -60,7 +60,11 @@ def is_api_key_email_address(email: str) -> bool:
 
 def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
     api_keys = (
-        db_session.scalars(select(ApiKey).options(joinedload(ApiKey.user)))
+        db_session.scalars(
+            select(ApiKey).options(
+                joinedload(ApiKey.user).options(*SKIP_USER_PERMISSIONS)
+            )
+        )
         .unique()
         .all()
     )
@@ -86,7 +90,9 @@ def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
 
 def fetch_api_key(db_session: Session, api_key_id: int) -> ApiKeyDescriptor | None:
     api_key = db_session.scalar(
-        select(ApiKey).options(joinedload(ApiKey.user)).where(ApiKey.id == api_key_id)
+        select(ApiKey)
+        .options(joinedload(ApiKey.user).options(*SKIP_USER_PERMISSIONS))
+        .where(ApiKey.id == api_key_id)
     )
     if api_key is None:
         return None
@@ -126,7 +132,7 @@ async def fetch_api_key_auth_result(
             await async_db_session.execute(
                 select(ApiKey)
                 .join(ApiKey.user)
-                .options(contains_eager(ApiKey.user).options(LOAD_USER_PERMISSIONS))
+                .options(contains_eager(ApiKey.user))
                 .where(ApiKey.hashed_api_key == hashed_api_key)
             )
         )
@@ -302,7 +308,7 @@ def remove_all_api_keys__no_commit(db_session: Session) -> UserDeleteCleanup:
     api_keys: Sequence[ApiKey] = (
         db_session.scalars(
             select(ApiKey)
-            .options(joinedload(ApiKey.user))
+            .options(joinedload(ApiKey.user).options(*SKIP_USER_PERMISSIONS))
             .where(
                 or_(
                     ApiKey.name.is_distinct_from(DISCORD_SERVICE_API_KEY_NAME),

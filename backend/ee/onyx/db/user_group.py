@@ -72,7 +72,7 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import lock_group_membership
+from onyx.db.permissions import SKIP_USER_PERMISSIONS, lock_group_membership
 from onyx.db.users import (
     assert_admin_access_survives_removal,
     assert_group_membership_survives_removal,
@@ -237,7 +237,9 @@ def _add_user_group_snapshot_eager_loads(
 ) -> Select:
     """Add eager loading options needed by UserGroup.from_model snapshot creation."""
     if include_users:
-        stmt = stmt.options(selectinload(UserGroup.users))
+        stmt = stmt.options(
+            selectinload(UserGroup.users).options(*SKIP_USER_PERMISSIONS)
+        )
     return stmt.options(
         selectinload(UserGroup.user_group_relationships),
         selectinload(UserGroup.cc_pair_relationships)
@@ -257,12 +259,14 @@ def _add_user_group_snapshot_eager_loads(
             ),
             selectinload(Persona.labels),
             selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
-            selectinload(Persona.user),
+            selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.user_files),
-            selectinload(Persona.users),
+            selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.groups),
             selectinload(Persona.owner_group),
-            selectinload(Persona.user_shares).selectinload(Persona__User.user),
+            selectinload(Persona.user_shares)
+            .selectinload(Persona__User.user)
+            .options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.group_shares).selectinload(
                 Persona__UserGroup.user_group
             ),

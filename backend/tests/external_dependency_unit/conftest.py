@@ -48,7 +48,6 @@ from onyx.db.models import (
     UserFile,
     UserProject,
 )
-from onyx.db.permissions import LOAD_USER_PERMISSIONS
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.usage import (
     UsageType,
@@ -264,8 +263,9 @@ def create_test_user(
     is_admin: bool = False,
     assign_default_group: bool = True,
 ) -> User:
-    """Create a test user with its permissions loaded. Assigns the seeded Basic
-    (or Admin if is_admin=True) default group; skipped for BOT/EXT_PERM_USER/ANONYMOUS.
+    """Create a test user. Assigns the seeded Basic
+    (or Admin if is_admin=True) default group and populates
+    effective_permissions; skipped for BOT/EXT_PERM_USER/ANONYMOUS.
 
     Pass assign_default_group=False for the group-less case — a service account
     in no group is what the old LIMITED role described."""
@@ -291,11 +291,8 @@ def create_test_user(
         assign_user_to_default_groups__no_commit(db_session, user, is_admin=is_admin)
 
     db_session.commit()
-    loaded = db_session.get(
-        User, user.id, options=[LOAD_USER_PERMISSIONS], populate_existing=True
-    )
-    assert loaded is not None
-    return loaded
+    db_session.refresh(user)
+    return user
 
 
 def wait_for_lock_waiter(

@@ -443,6 +443,7 @@ def list_all_users(
         db_session,
         email_filter_string=q,
         include_api_key_users=include_api_keys,
+        with_permissions=is_global,
     )
 
     slack_users: list[User] = []

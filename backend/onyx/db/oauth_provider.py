@@ -8,7 +8,7 @@ from sqlalchemy import delete, or_, select, tuple_, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Load, Session
+from sqlalchemy.orm import Session
 
 from onyx.auth.constants import (
     OAUTH_PROVIDER_ACCESS_LIFETIME,
@@ -35,7 +35,6 @@ from onyx.db.models import (
     UserTenantMapping,
     UserTenantMappingOAuthAccount,
 )
-from onyx.db.permissions import LOAD_USER_PERMISSIONS, USER_PERMISSIONS_LOAD_GROUP
 from onyx.oauth_provider.models import (
     OAuthProviderGrantInfo,
     OAuthProviderOwner,
@@ -156,9 +155,7 @@ def create_oauth_provider_grant__no_commit(
 ) -> OAuthProviderTokenPair | None:
     """`scopes` are the ones the user approved. A consent page opened before
     read:chat was added approved read:search only."""
-    user = session.get(
-        User, user_id, populate_existing=True, options=[LOAD_USER_PERMISSIONS]
-    )
+    user = session.get(User, user_id, populate_existing=True)
     if (
         not is_valid_oauth_provider_grant_scope(scopes)
         or user is None
@@ -292,7 +289,6 @@ async def resolve_oauth_provider_access_token(
         (
             await session.execute(
                 select(User, OAuthProviderGrant, OAuthProviderToken)
-                .options(Load(User).undefer_group(USER_PERMISSIONS_LOAD_GROUP))
                 .join(OAuthProviderGrant, OAuthProviderGrant.user_id == User.id)
                 .join(
                     OAuthProviderToken,

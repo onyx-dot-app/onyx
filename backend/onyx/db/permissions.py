@@ -1,9 +1,7 @@
 """
-A user's granted permissions and group-manager flag, derived from group
-memberships and permission grants when the user row loads.
-
-``onyx/db/models.py`` maps both expressions on ``User`` as deferred columns, so
-this module must not import the ORM models.
+Permission data access that is not part of a user row load. ``User`` maps the
+granted permissions and the group-manager flag as SQL derived from group
+memberships and grants (``onyx/db/models.py``).
 """
 
 import hashlib
@@ -11,25 +9,11 @@ import struct
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import (
-    Boolean,
-    ColumnElement,
-    String,
-    and_,
-    case,
-    column,
-    exists,
-    func,
-    literal,
-    select,
-    table,
-    text,
-    type_coerce,
-)
-from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
-from sqlalchemy.orm import Session, undefer_group
+from sqlalchemy import ColumnElement, exists, text
+from sqlalchemy.orm import Session, defer
 
-from onyx.db.enums import AccountType, Permission
+from onyx.db.enums import Permission
+from onyx.db.models import PermissionGrant, User, User__UserGroup
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -39,24 +23,12 @@ logger = setup_logger()
 # the other advisory locks in the codebase
 _MEMBERSHIP_LOCK_NAMESPACE = "onyx_membership_lock"
 
-USER_PERMISSIONS_LOAD_GROUP = "user_permissions"
-# Loads User.effective_permissions and User.is_group_manager with the user row.
-# Without it, a read of either raises, so no path computes them one user at a time.
-LOAD_USER_PERMISSIONS = undefer_group(USER_PERMISSIONS_LOAD_GROUP)
-
-_membership = table(
-    "user__user_group",
-    column("user_id"),
-    column("user_group_id"),
-    column("is_manager", Boolean),
-).alias("permission_membership")
-
-_grant = table(
-    "permission_grant",
-    column("group_id"),
-    column("permission", String),
-    column("is_deleted", Boolean),
-).alias("permission_source_grant")
+# For a bulk User load that never reads permissions: the rows skip the two
+# subqueries, and a read of either value raises instead of loading it per row.
+SKIP_USER_PERMISSIONS = (
+    defer(User.effective_permissions, raiseload=True),
+    defer(User.is_group_manager, raiseload=True),
+)
 
 
 def parse_permission_values(values: Iterable[str]) -> list[Permission]:
@@ -75,69 +47,19 @@ def parse_permission_values(values: Iterable[str]) -> list[Permission]:
     return parsed
 
 
-def granted_permissions_expression(
-    user_id: Any, account_type: Any
-) -> ColumnElement[list[str]]:
-    """The sorted, distinct permissions that the user's groups grant. A service
-    account in no group gets write:chat (which implies read:chat at read time):
-    it has no grants to draw chat scope from. Implied permissions expand at read
-    time in ``get_effective_permissions``."""
-    group_grants = (
-        select(
-            func.jsonb_agg(
-                aggregate_order_by(_grant.c.permission.distinct(), _grant.c.permission)
-            )
-        )
-        .select_from(
-            _membership.join(
-                _grant,
-                and_(
-                    _grant.c.group_id == _membership.c.user_group_id,
-                    _grant.c.is_deleted.is_(False),
-                ),
-            )
-        )
-        .where(_membership.c.user_id == user_id)
-        .scalar_subquery()
-    )
-    groupless_service_account = and_(
-        account_type == AccountType.SERVICE_ACCOUNT,
-        ~exists().where(_membership.c.user_id == user_id),
-    )
-    return type_coerce(
-        func.coalesce(
-            group_grants,
-            case(
-                (
-                    groupless_service_account,
-                    type_coerce(literal([Permission.WRITE_CHAT.value], JSONB), JSONB),
-                ),
-                else_=text("'[]'::jsonb"),
-            ),
-        ),
-        JSONB,
-    )
-
-
 def holds_granted_permission(
     user_id: Any, permission: Permission
 ) -> ColumnElement[bool]:
     """Whether a group of the user grants ``permission`` itself. Implied
     permissions do not count, so use it only for a permission that nothing
     implies, such as FULL_ADMIN_PANEL_ACCESS."""
+    membership = User__UserGroup.__table__.alias("admin_membership")
+    grant = PermissionGrant.__table__.alias("admin_grant")
     return exists().where(
-        _membership.c.user_id == user_id,
-        _grant.c.group_id == _membership.c.user_group_id,
-        _grant.c.permission == permission.value,
-        _grant.c.is_deleted.is_(False),
-    )
-
-
-def is_group_manager_expression(user_id: Any) -> ColumnElement[bool]:
-    """Whether the user manages any group, default groups included. The managed
-    groups themselves are read live (``db/scoped_permissions.py``)."""
-    return exists().where(
-        _membership.c.user_id == user_id, _membership.c.is_manager.is_(True)
+        membership.c.user_id == user_id,
+        grant.c.group_id == membership.c.user_group_id,
+        grant.c.permission == permission,
+        grant.c.is_deleted.is_(False),
     )
 
 

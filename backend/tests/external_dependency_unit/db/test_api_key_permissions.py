@@ -13,7 +13,6 @@ from onyx.db.api_key import (
     update_api_key,
 )
 from onyx.db.models import User, UserGroup
-from onyx.db.permissions import LOAD_USER_PERMISSIONS
 from onyx.server.api_key.models import APIKeyArgs
 
 
@@ -30,7 +29,7 @@ def _basic_group_id(db_session: Session) -> int:
 
 
 def _get_key_user(db_session: Session, user_id: UUID) -> User:
-    user = db_session.get(User, user_id, options=[LOAD_USER_PERMISSIONS])
+    user = db_session.get(User, user_id)
     assert user is not None
     return user
 
