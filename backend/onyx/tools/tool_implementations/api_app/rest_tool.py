@@ -58,9 +58,11 @@ from onyx.utils.url import validate_outbound_http_url
 logger = setup_logger()
 
 
-def validate_api_app_url(url: str, *, resolve_dns: bool = True) -> None:
+def validate_api_app_url(
+    url: str, *, resolve_dns: bool = True, member_private: bool = False
+) -> None:
     """Raises ``SSRFException`` or ``ValueError`` for a blocked destination."""
-    params = tool_request_ssrf_params()
+    params = tool_request_ssrf_params(member_private=member_private)
     validate_outbound_http_url(
         url,
         allow_private_network=params.allow_private_network,
@@ -104,8 +106,10 @@ class ApiTool(Tool):
         approval: ToolApprovalScope | None,
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
+        member_private: bool = False,
     ) -> None:
         self.approval = approval
+        self._member_private = member_private
         self._integration_id = integration_id
         self.integration_action = IntegrationActionRef(
             integration_id=integration_id, action_id=action_id, key=action_key
@@ -213,7 +217,7 @@ class ApiTool(Tool):
                 method,
                 url,
                 headers=self.headers,
-                ssrf=tool_request_ssrf_params(),
+                ssrf=tool_request_ssrf_params(member_private=self._member_private),
                 json_body=request_body,
             )
         except ToolRequestError as e:
@@ -310,6 +314,7 @@ class RestTool(ApiTool):
         action_key: str,
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
+        member_private: bool = False,
     ) -> None:
         super().__init__(
             integration_id=integration_id,
@@ -324,6 +329,7 @@ class RestTool(ApiTool):
             approval=approval,
             credentials=credentials,
             acting_user_id=acting_user_id,
+            member_private=member_private,
         )
         self._method_spec = method_spec
 
@@ -372,6 +378,7 @@ def build_rest_tools(
     credentials: CallCredentials,
     approval_for: Callable[[int], ToolApprovalScope | None] | None = None,
     acting_user_id: UUID | None = None,
+    member_private: bool = False,
 ) -> list[RestTool]:
     """Build RestTool instances from an OpenAPI schema.
 
@@ -432,6 +439,7 @@ def build_rest_tools(
                 action_key=action_key,
                 credentials=credentials,
                 acting_user_id=acting_user_id,
+                member_private=member_private,
             )
         )
     return tools

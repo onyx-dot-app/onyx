@@ -8,7 +8,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { toast, type ToastAction } from "@opal/layouts";
 import { SvgPlus, SvgSettings } from "@opal/icons";
@@ -34,7 +34,9 @@ import {
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { oauthFailureMessage } from "@/lib/oauth/launch";
+import { isSilentOAuthOutcome, oauthErrorMessage } from "@/lib/oauth/launch";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { needUnmet } from "@/lib/plugins/needs";
 import {
   INTEGRATION_STATE_REASONS,
@@ -309,6 +311,21 @@ export function useConnectionTest(
   return { running, run };
 }
 
+/** Whether the user can delete an integration that is private to them. A
+ * manager deletes through the admin route; a creator uses the member route,
+ * which needs create:integrations outright. */
+export function useCanDeleteIntegration(
+  integration: Pick<MemberIntegration, "private_to_you" | "access"> | undefined
+): boolean {
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  return (
+    !!integration?.private_to_you &&
+    (integration.access.can_manage || canCreate)
+  );
+}
+
 export function useMemberIntegrations() {
   return useSWR<MemberIntegration[], Error>(
     SWR_KEYS.integrations,
@@ -538,10 +555,8 @@ export function useIntegrationConnect(
     } catch (error) {
       if (error instanceof RedirectRefusedError)
         toast.error(t("redirectRefused", { name }));
-      else {
-        const message = oauthFailureMessage(error, t("failed"));
-        if (message) toast.error(message);
-      }
+      else if (!isSilentOAuthOutcome(error))
+        toast.error(oauthErrorMessage(error, t("failed")));
       await failed();
     } finally {
       setBusy(false);
@@ -579,12 +594,14 @@ export function useIntegrationConnect(
 
 /** Disconnect: the server turns the integration off for the user and
  * deletes the user's own sign-in. `onDisconnected` runs after a success.
- * Nothing happens while an installed plugin needs the integration. */
+ * `usedBy` lists the installed plugins that need the integration and so
+ * keep it connected. Nothing happens while one needs it. */
 export function useIntegrationDisconnect(
   integration: MemberIntegration | undefined,
   onDisconnected?: () => void | Promise<void>
 ) {
   const t = useTranslations("plugins.member.connection");
+  const format = useFormatter();
   const { mutate } = useSWRConfig();
   const [disconnecting, setDisconnecting] = useState(false);
   async function disconnect() {
@@ -601,7 +618,10 @@ export function useIntegrationDisconnect(
       setDisconnecting(false);
     }
   }
-  return { disconnecting, disconnect: () => void disconnect() };
+  const usedBy = integration?.used_by_plugins.length
+    ? format.list(integration.used_by_plugins)
+    : undefined;
+  return { disconnecting, disconnect: () => void disconnect(), usedBy };
 }
 
 /** Connect of the admin's own account, for a control outside the header. */

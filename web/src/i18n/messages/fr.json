@@ -10000,6 +10000,7 @@
       "open": "Ouvrir {name}",
       "loadFailed": "Impossible de charger les intégrations.",
       "add": {
+        "personal": "{share, select, yes {Vous seul pouvez l'utiliser. Vous pouvez le partager plus tard.} other {Vous seul pouvez l'utiliser.}}",
         "label": "Ajouter",
         "created": "{name} a été ajoutée.",
         "createFailed": "Impossible d’ajouter l’intégration.",
@@ -10426,6 +10427,8 @@
         "retry": "Réessayer",
         "notFound": "Le catalogue Onyx ne contient pas cette entrée.",
         "cannotSetUp": "Vous ne pouvez pas configurer d'intégrations depuis le catalogue Onyx.",
+        "askAdmin": "{name} nécessite une application OAuth enregistrée par un administrateur. Demandez à un administrateur de la configurer.",
+        "ownSignIn": "Onyx ouvre {name} dans un nouvel onglet. Vous vous connectez avec votre propre compte {name} et approuvez l'accès.",
         "steps": {
           "title": "Créer l'app OAuth",
           "description": "Suivez ces étapes dans la console du fournisseur, puis saisissez le client.",
@@ -17380,7 +17383,8 @@
       "admin": "{state, select, needs_setup {Configuration requise} needs_reconnect {Reconnexion requise} off {Non disponible} available {Disponible} required {Obligatoire} other {Inconnu}}",
       "memberReason": "{reason, select, not_set_up {Demandez à votre admin de le configurer.} no_access {Demandez l'accès à votre admin.} organization_not_connected {Demandez à votre admin de le réparer.} sign_in_expired {Votre connexion a expiré.} sign_in_revoked {Votre connexion a été révoquée.} sign_in_settings_changed {Les paramètres de connexion ont changé.} needs_more_access {Connectez-vous à nouveau pour donner plus d'accès.} onyx_login_unavailable {Cette intégration utilise votre authentification unique. Déconnectez-vous d'Onyx, puis reconnectez-vous avec le SSO pour l'utiliser.} not_supported {Onyx ne peut pas utiliser ce serveur.} product_off {Un produit utilisé par ce plugin est désactivé.} other {}}",
       "adminReason": "{reason, select, not_set_up {Terminez la configuration.} missing_client {Ajoutez l'ID et le secret du client OAuth.} missing_header_template {Ajoutez le modèle d'en-tête.} organization_not_connected {Connectez le compte de l'organisation.} needs_own_client {Nécessite votre propre app OAuth.} tools_not_loaded {Les outils se chargent après la première connexion.} other {}}",
-      "reconnectReason": "{method, select, api_key {Le service a refusé la clé. Connectez-la à nouveau.} other {Le service a refusé la connexion. Connectez-vous à nouveau.}}"
+      "reconnectReason": "{method, select, api_key {Le service a refusé la clé. Connectez-la à nouveau.} other {Le service a refusé la connexion. Connectez-vous à nouveau.}}",
+      "everyone": "{state, select, off {Privée} available {Disponible} required {Obligatoire} other {Inconnu}}"
     }
   },
   "customize": {

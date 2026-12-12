@@ -24,7 +24,10 @@ from onyx.db.marketplace import (
     source_added_for,
 )
 from onyx.db.models import Marketplace, User
-from onyx.db.plugin import set_marketplace_default__no_commit
+from onyx.db.plugin import (
+    assert_can_create_plugins,
+    set_marketplace_default__no_commit,
+)
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -334,6 +337,7 @@ def create_marketplace(
 ) -> MarketplaceDetail:
     manager = _is_manager(user, http_request)
     _authorize_scope(request.scope, manager)
+    assert_can_create_plugins(user)
     config, default_branch = _source_config(
         request, github_authorization_for(user.id, db_session)
     )
@@ -405,6 +409,7 @@ def sync_marketplace_now(
 ) -> MarketplaceDetail:
     manager = _is_manager(user, http_request)
     _authorized_marketplace(marketplace_id, user, manager, db_session)
+    assert_can_create_plugins(user)
     _request_sync(marketplace_id, background_tasks, db_session)
     return _detail(
         _authorized_marketplace(marketplace_id, user, manager, db_session),

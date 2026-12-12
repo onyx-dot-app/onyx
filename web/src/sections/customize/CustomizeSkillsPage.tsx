@@ -66,6 +66,9 @@ export default function CustomizeSkillsPage() {
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
+  const createAuthority = usePermissionAuthority(Permission.CREATE_PLUGINS);
+  const canCreate =
+    createAuthority.isGlobalHolder || createAuthority.isScopedManager;
   const { data, error, isLoading, refresh } = useUserSkills();
   const [query, setQuery] = useCatalogQuery("skills");
   const chatBuiltInIds = useChatBuiltInSkillIds();
@@ -215,7 +218,7 @@ export default function CustomizeSkillsPage() {
       query={query}
       onQueryChange={setQuery}
       sections={sections}
-      canCreate
+      canCreate={canCreate}
       empty={items.length === 0}
       emptyState={
         <CustomizeEmpty
@@ -223,12 +226,14 @@ export default function CustomizeSkillsPage() {
           title={t("empty.title")}
           description={t("empty.description")}
           action={
-            <Button
-              icon={SvgPlus}
-              onClick={() => navigation.go(newSkillHref())}
-            >
-              {t("add.create")}
-            </Button>
+            canCreate && (
+              <Button
+                icon={SvgPlus}
+                onClick={() => navigation.go(newSkillHref())}
+              >
+                {t("add.create")}
+              </Button>
+            )
           }
         />
       }
@@ -252,7 +257,7 @@ export default function CustomizeSkillsPage() {
         )
       }
       adminLink={isAdmin}
-      controls={<AddSkillMenu />}
+      controls={canCreate && <AddSkillMenu />}
       loading={isLoading}
       error={error ? t("loadFailed") : false}
     >
