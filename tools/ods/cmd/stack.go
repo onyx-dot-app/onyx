@@ -429,7 +429,7 @@ func modelServerImage(getenv func(string) string) string {
 // ComposeUp starts the infrastructure on the leased ports. The model servers
 // of the stack's own project are removed, because the stack uses the shared
 // model server or a local one.
-func (p *stackProvider) ComposeUp(_ context.Context, ports map[string]int, _ devstack.Options) error {
+func (p *stackProvider) ComposeUp(_ context.Context, ports map[string]int) error {
 	composePorts := map[string]string{}
 	for _, svc := range docker.InfraServices {
 		for _, spec := range svc.Ports {

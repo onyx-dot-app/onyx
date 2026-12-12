@@ -27,7 +27,7 @@ type Provider interface {
 	// AppPorts lists the application host ports to lease for the plan.
 	AppPorts(opts Options) []PortRequest
 	// ComposeUp starts the infrastructure containers on the leased ports.
-	ComposeUp(ctx context.Context, ports map[string]int, opts Options) error
+	ComposeUp(ctx context.Context, ports map[string]int) error
 	// ComposeDown stops the infrastructure containers.
 	ComposeDown(ctx context.Context) error
 	// ModelServer names the shared model server project of the configured
@@ -269,7 +269,7 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 		if err := s.WriteState(st); err != nil {
 			return nil, err
 		}
-		if err := p.ComposeUp(ctx, st.Ports, opts); err != nil {
+		if err := p.ComposeUp(ctx, st.Ports); err != nil {
 			return nil, s.fail(st, err)
 		}
 		// The stack's own containers run first, so a concurrent release
