@@ -1,11 +1,11 @@
 "use client";
 
 import { Text } from "@opal/components";
-import type { IntegrationAccess } from "@/lib/integrations/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 
 interface MemberReasonTextProps {
-  access: Pick<IntegrationAccess, "state" | "reason"> & {
+  access: Pick<PluginNeedView, "state" | "reason"> & {
     message?: string | null;
   };
 }
@@ -20,7 +20,7 @@ export default function MemberReasonText({ access }: MemberReasonTextProps) {
     <Text
       as="p"
       font="secondary-body"
-      color={stateCopy.memberReasonColor(access.reason)}
+      color={stateCopy.memberReasonColor(access.reason ?? null)}
     >
       {reason}
     </Text>

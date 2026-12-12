@@ -21,7 +21,7 @@ import {
 } from "@/lib/integrations/svc";
 import type {
   AdminIntegrationDetail,
-  IntegrationAction,
+  IntegrationActionView,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
   PolicyValue,
@@ -137,13 +137,16 @@ export default function IntegrationActionsTab({
     );
   }
 
-  function applied(action: IntegrationAction, value: PolicyValue): PolicyValue {
+  function applied(
+    action: IntegrationActionView,
+    value: PolicyValue
+  ): PolicyValue {
     return action.always_asks && (value === "allow" || value === "auto")
       ? "ask"
       : value;
   }
 
-  function fallback(action: IntegrationAction): PolicyValue {
+  function fallback(action: IntegrationActionView): PolicyValue {
     return applied(action, current.defaultPolicy ?? action.default_policy);
   }
 
@@ -163,7 +166,7 @@ export default function IntegrationActionsTab({
   const writeActions = shown.filter((action) => action.read_only === false);
   const otherActions = shown.filter((action) => action.read_only === null);
 
-  function items(actions: IntegrationAction[]): PolicyEditorItem[] {
+  function items(actions: IntegrationActionView[]): PolicyEditorItem[] {
     return actions.map((action) => ({
       id: String(action.id),
       name: action.display_name,
@@ -181,7 +184,9 @@ export default function IntegrationActionsTab({
     }));
   }
 
-  function policies(actions: IntegrationAction[]): Record<string, PolicyValue> {
+  function policies(
+    actions: IntegrationActionView[]
+  ): Record<string, PolicyValue> {
     return Object.fromEntries(
       actions.flatMap((action) => {
         const value = current.actions[action.id];
@@ -191,7 +196,7 @@ export default function IntegrationActionsTab({
   }
 
   function changeGroup(
-    actions: IntegrationAction[],
+    actions: IntegrationActionView[],
     next: Record<string, PolicyValue>
   ) {
     setDraft({
@@ -205,7 +210,7 @@ export default function IntegrationActionsTab({
     });
   }
 
-  function resetGroup(actions: IntegrationAction[]) {
+  function resetGroup(actions: IntegrationActionView[]) {
     setDraft({
       ...current,
       actions: {

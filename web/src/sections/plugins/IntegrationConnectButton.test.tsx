@@ -135,7 +135,11 @@ test("Connect shows a loader until the integration is on", async () => {
         finish = () =>
           resolve(
             makeMemberIntegration({
-              status: { state: "connected", reason: null },
+              status: {
+                state: "connected",
+                reason: null,
+                uses_organization_connection: false,
+              },
               access: makeAccess({ state: "connected", reason: null }),
             })
           );
@@ -171,7 +175,11 @@ test("an Onyx login that needs a new Onyx sign-in says how to fix it as an error
   const reason = SSO_REASON;
   const integration = makeMemberIntegration({
     auth_method: "onyx_login",
-    status: { state: "not_connected", reason: serverReason },
+    status: {
+      state: "not_connected",
+      reason: serverReason,
+      uses_organization_connection: false,
+    },
     access: makeAccess({
       reason: "onyx_login_unavailable",
       message: serverReason,
@@ -208,6 +216,7 @@ test("a turn-on that leaves the integration not connected fails with its reason"
       status: {
         state: "needs_reconnect",
         reason: "Sign in to Onyx with single sign-on to use this integration.",
+        uses_organization_connection: false,
       },
       access: makeAccess({ reason: "onyx_login_unavailable" }),
     }),
@@ -220,7 +229,11 @@ test("a turn-on that leaves the integration not connected fails with its reason"
     <IntegrationConnectButton
       integration={makeMemberIntegration({
         auth_method: "onyx_login",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({ reason: "turned_off", user_enabled: false }),
       })}
       returnPath="/app/customize/integrations/1"
@@ -244,7 +257,11 @@ test("Disconnect sends one request that turns the integration off and deletes th
   render(
     <IntegrationConnectButton
       integration={makeMemberIntegration({
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({ state: "connected", reason: null }),
       })}
       returnPath="/app/customize/integrations/1"
@@ -284,7 +301,11 @@ test("a refused Disconnect shows the server's reason", async () => {
   render(
     <IntegrationConnectButton
       integration={makeMemberIntegration({
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({ state: "connected", reason: null }),
       })}
       returnPath="/app/customize/integrations/1"
@@ -318,7 +339,11 @@ test("iconOnly shows Connect and Disconnect as icons named in a tooltip", async 
   render(
     <IntegrationConnectButton
       integration={makeMemberIntegration({
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({ state: "connected", reason: null }),
       })}
       returnPath="/app/customize/integrations/1"
@@ -335,7 +360,11 @@ test("a Required integration that is connected has no Disconnect", () => {
   render(
     <IntegrationConnectButton
       integration={makeMemberIntegration({
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({
           state: "connected",
           reason: null,

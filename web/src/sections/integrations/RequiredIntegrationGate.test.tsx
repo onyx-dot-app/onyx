@@ -39,7 +39,11 @@ const required = makeMemberIntegration({
 });
 const connected: MemberIntegration = {
   ...required,
-  status: { state: "connected", reason: null },
+  status: {
+    state: "connected",
+    reason: null,
+    uses_organization_connection: false,
+  },
   access: makeAccess({
     installation_policy: "REQUIRED",
     required: true,
@@ -417,7 +421,11 @@ test("the gate lists each required integration that the user can connect", async
         id: 5,
         name: "Expired key",
         auth_method: "api_key",
-        status: { state: "needs_reconnect", reason: "Expired" },
+        status: {
+          state: "needs_reconnect",
+          reason: "Expired",
+          uses_organization_connection: false,
+        },
         access: makeAccess({
           installation_policy: "REQUIRED",
           required: true,

@@ -9,12 +9,24 @@ import type {
   IntegrationAvailabilityUpdate,
   IntegrationGroupSettingChange,
   IntegrationGroupSettingView,
+  IntegrationAccess,
   IntegrationOAuthProviderMode,
   IntegrationStateReason,
+  IntegrationStatus,
+  MemberIntegration,
   MemberIntegrationState,
   McpServerConfigInput,
   McpServerConfigView,
   MemberProductView,
+  AdminIntegration,
+  AdminIntegrationDetail,
+  ConnectionState,
+  CredentialField,
+  IntegrationActionsResponse,
+  IntegrationActionView,
+  MemberAction,
+  OAuthClientView,
+  RequestedServer,
 } from "@onyx-ai/shared/api";
 
 export type {
@@ -23,15 +35,27 @@ export type {
   CatalogProductInput,
   CatalogProductView,
   CatalogSetupStep,
+  IntegrationAccess,
   IntegrationAccessScope,
   IntegrationAvailability,
   IntegrationAvailabilityUpdate,
   IntegrationGroupSettingChange,
   IntegrationStateReason,
+  IntegrationStatus,
+  MemberIntegration,
   MemberIntegrationState,
   McpServerConfigInput,
   McpServerConfigView,
   MemberProductView,
+  AdminIntegration,
+  AdminIntegrationDetail,
+  ConnectionState,
+  CredentialField,
+  IntegrationActionsResponse,
+  IntegrationActionView,
+  MemberAction,
+  OAuthClientView,
+  RequestedServer,
 };
 /** "onyx": Onyx's own client of a catalog entry, which takes no client ID or
  * secret. */
@@ -52,11 +76,6 @@ export type AuthMethod =
   | "onyx_login"
   | "managed"
   | "client_credentials";
-export type ConnectionState =
-  | "connected"
-  | "not_connected"
-  | "needs_reconnect"
-  | "not_set_up";
 /** From the least strict to the most strict. "auto": the Auto Approve Model
  * decides each call; a safe call runs, and each other call asks. */
 export type PolicyValue = "allow" | "auto" | "ask" | "blocked";
@@ -66,20 +85,6 @@ export type LinkValue = "inherit" | PolicyValue;
  * or Required. */
 export type InstallationPolicy = "REQUIRED" | "AVAILABLE" | "NOT_AVAILABLE";
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
-export interface IntegrationStatus {
-  state: ConnectionState;
-  reason: string | null;
-  /** Calls use the organization connection, also for a migrated custom app
-   * in individual mode whose user saved no values. */
-  uses_organization_connection?: boolean;
-}
-
-export interface CredentialField {
-  key: string;
-  label: string;
-  secret: boolean;
-}
-
 /** Why a member state, an admin state or a product is not fully usable. The
  * server computes it; the client only shows copy for it. */
 export const INTEGRATION_STATE_REASONS = [
@@ -106,48 +111,6 @@ export const INTEGRATION_STATE_REASONS = [
   "product_off",
 ] as const satisfies readonly IntegrationStateReason[];
 
-/** The access facts of one integration for the user who reads it. */
-export interface IntegrationAccess {
-  state: MemberIntegrationState;
-  /** Why the state is not connected. A code this client does not know shows
-   * `message`. */
-  reason: IntegrationStateReason | null;
-  /** The service's own words, when it gave some. */
-  message: string | null;
-  /** On for the user whatever the user's choice. */
-  required: boolean;
-  /** The install setting for the user, with the group settings. */
-  installation_policy: InstallationPolicy;
-  /** The saved on/off choice of the user. Null: the user made no choice. */
-  user_choice: boolean | null;
-  /** The choice under the install setting. */
-  user_enabled: boolean;
-  /** The user can change the integration and its actions. */
-  can_manage: boolean;
-}
-
-export interface IntegrationAction {
-  /** The identity that every setting of the action uses. */
-  id: number;
-  /** The action's name; a label, not an identity. */
-  key: string;
-  /** False: no listing has confirmed the action lately. Chat does not offer
-   * it, and its settings stay. */
-  available: boolean;
-  display_name: string;
-  description: string | null;
-  read_only: boolean | null;
-  default_policy: PolicyValue;
-  admin_policy: PolicyValue | null;
-  effective_admin_policy: PolicyValue;
-  /** Onyx asks before each call of this action, so Allow has no effect. */
-  always_asks: boolean;
-  /** The top-level argument names of the action's input schema, sorted. */
-  argument_names: string[];
-  /** The MCP server of an MCP tool; null for another action. */
-  mcp_server_id: number | null;
-}
-
 /** One integration in `GET /integrations/agent-catalog`. */
 export interface AgentCatalogIntegration {
   id: number;
@@ -156,34 +119,7 @@ export interface AgentCatalogIntegration {
   kind: IntegrationKind;
   shape: IntegrationShape;
   users_can_save_always_allow: boolean;
-  actions: IntegrationAction[];
-}
-
-export interface AdminIntegration {
-  id: number;
-  kind: IntegrationKind;
-  shape: IntegrationShape;
-  name: string;
-  description: string | null;
-  preset_id: string | null;
-  auth_mode: AuthMode;
-  auth_method: AuthMethod | null;
-  /** What the user who reads the row gets from the integration. */
-  access: IntegrationAccess;
-  created_by_email: string | null;
-  action_count: number;
-  /** The access for everyone. It applies once the setup is done. */
-  state: IntegrationAvailability;
-  /** What the setup needs; null when the setup is done. */
-  setup_reason: IntegrationStateReason | null;
-  message: string | null;
-  organization_status: IntegrationStatus | null;
-  can_manage: boolean;
-  /** The catalog entry whose products all servers of the integration are,
-   * also when an admin added them by URL; null for another integration. */
-  catalog_key: string | null;
-  /** False when the user cannot manage it, or when Onyx provides the app. */
-  can_delete: boolean;
+  actions: IntegrationActionView[];
 }
 
 export interface OAuthClientInput {
@@ -196,10 +132,6 @@ export interface OAuthClientInput {
   client_id: string | null;
   client_secret: string | null;
 }
-
-export type OAuthClientView = Omit<OAuthClientInput, "client_secret"> & {
-  has_client_secret: boolean;
-};
 
 /** A full OpenAPI document (JSON or YAML text), or a base URL and endpoint
  * lines. With both, the lines edit the given document. */
@@ -251,21 +183,6 @@ export type IntegrationConfigView =
   | { shape: "preset"; preset_id: string }
   | { shape: "custom"; upstream_url_patterns: string[] };
 
-export interface AdminIntegrationDetail extends AdminIntegration {
-  config: IntegrationConfigView;
-  credential_fields: CredentialField[];
-  header_template: Record<string, string> | null;
-  users_can_save_always_allow: boolean;
-  oauth_client: OAuthClientView | null;
-  /** The groups with their own install setting. */
-  group_settings: IntegrationGroupSetting[];
-  /** The users that an admin gave the integration to, as Available. */
-  user_grants: { user_id: string; email: string }[];
-  /** What the caller may change of who gets the integration. */
-  access_scope: IntegrationAccessScope;
-  extra_server_urls: string[];
-}
-
 export interface IntegrationPreset {
   id: string;
   name: string;
@@ -305,63 +222,11 @@ export interface IntegrationUpdate {
   config?: IntegrationConfig;
 }
 
-export interface IntegrationActionsResponse {
-  default_policy: PolicyValue | null;
-  actions: IntegrationAction[];
-}
-
 export interface IntegrationActionsUpdate {
   /** Left out, the default row stays as it is. */
   default_policy?: PolicyValue | null;
   /** By action id. */
   actions: Record<number, PolicyValue | null>;
-}
-
-export interface MemberIntegration {
-  id: number;
-  kind: IntegrationKind;
-  shape: IntegrationShape;
-  name: string;
-  description: string | null;
-  preset_id: string | null;
-  auth_mode: AuthMode;
-  auth_method: AuthMethod | null;
-  credential_fields: CredentialField[];
-  status: IntegrationStatus;
-  access: IntegrationAccess;
-  users_can_save_always_allow: boolean;
-  /** The user's saved credential values, masked. */
-  credential_values: Record<string, string>;
-  external_app_id: number | null;
-  service_urls: string[];
-  /** Null for a catalog integration, which has a server for each product. */
-  server_url: string | null;
-  /** The catalog entry whose products all servers of the integration are,
-   * also when an admin added them by URL; null for another integration. */
-  catalog_key: string | null;
-  /** The products that are on. Empty for an integration that is not from the
-   * Onyx catalog. */
-  products: MemberProductView[];
-  /** The user added this integration. */
-  created_by_you: boolean;
-  /** The user's installed plugins that need this integration. The user
-   * disconnects it after uninstalling them. */
-  used_by_plugins: string[];
-}
-
-export interface RequestedServer {
-  name: string;
-  url: string;
-  transport: string | null;
-  /** The catalog entry of the server, or null for a server that is not from
-   * the Onyx catalog. */
-  catalog_key: string | null;
-  plugins: { id: string; name: string }[];
-}
-
-export interface MemberAction extends IntegrationAction {
-  /** The user's own setting. `null` follows the admin. */
-  user_policy: PolicyValue | null;
 }
 
 export interface MemberActionPolicies {

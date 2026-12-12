@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { type Page, expect } from "@playwright/test";
-import type { IntegrationAction } from "@/lib/integrations/types";
+import type { IntegrationActionView } from "@/lib/integrations/types";
 import {
   getToolPacketCounts,
   sendMessageAndCaptureStreamPackets,
@@ -42,9 +42,9 @@ export function qualifiedMcpToolName(
 /** An MCP tool in the action list of an integration (with one MCP server).
  * Admin policies and agent settings name it by its id. */
 export function mcpToolAction(
-  actions: IntegrationAction[],
+  actions: IntegrationActionView[],
   toolName: string
-): IntegrationAction {
+): IntegrationActionView {
   const action = actions.find(
     ({ key, mcp_server_id }) => mcp_server_id != null && key === toolName
   );

@@ -14,7 +14,7 @@ import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
-import type { PluginNeed } from "@/lib/plugins/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 
 const authority = { isGlobalHolder: false, isScopedManager: false };
@@ -44,7 +44,10 @@ afterEach(() => {
   authority.isScopedManager = false;
 });
 
-function need(name: string, overrides: Partial<PluginNeed> = {}): PluginNeed {
+function need(
+  name: string,
+  overrides: Partial<PluginNeedView> = {}
+): PluginNeedView {
   return {
     kind: "mcp",
     name,
@@ -77,7 +80,11 @@ function integration(
     name: `Integration ${id}`,
     auth_mode: "none",
     auth_method: null,
-    status: { state: "connected", reason: null },
+    status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
     access: makeAccess(access),
   });
 }

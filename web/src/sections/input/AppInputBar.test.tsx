@@ -741,7 +741,11 @@ describe("edit a sent message in the composer", () => {
         makeMemberIntegration({
           id: 11,
           name: "Weather",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         })
       )
     );
@@ -1174,7 +1178,11 @@ describe("`/` skill mentions", () => {
         makeMemberIntegration({
           id: 7,
           name: "Google Calendar",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         }),
       ],
       leave: "none",
@@ -1665,7 +1673,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id: 7,
         name: "Google Calendar",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       }),
       makeMemberIntegration({ id: 8, name: "Calendly" }),
     ];
@@ -1703,7 +1715,11 @@ describe("`/` skill mentions", () => {
     const calendar = makeMemberIntegration({
       id: 7,
       name: "Google Calendar",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
     });
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
@@ -1739,7 +1755,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id,
         name: `App ${id}`,
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       });
     const mentionTiles = () =>
       screen.getByRole("textbox").querySelectorAll("[data-mention-type]");

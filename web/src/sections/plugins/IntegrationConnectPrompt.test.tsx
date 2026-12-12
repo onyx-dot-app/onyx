@@ -46,7 +46,11 @@ const linear = makeMemberIntegration();
 const reports = makeMemberIntegration({
   id: 2,
   name: "Reports API",
-  status: { state: "needs_reconnect", reason: null },
+  status: {
+    state: "needs_reconnect",
+    reason: null,
+    uses_organization_connection: false,
+  },
   access: makeAccess({ reason: "sign_in_settings_changed" }),
 });
 const shared = makeMemberIntegration({
@@ -108,7 +112,11 @@ test("an agent's integration follows its sign-in, not the user's on/off choice",
     makeMemberIntegration({
       id: 5,
       name: "Wiki",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ user_choice: null, user_enabled: false }),
     }),
   ];
@@ -164,7 +172,11 @@ test("keeps a Required integration that a stale switch turned off", () => {
 test("shows nothing when every integration is connected", () => {
   mockIntegrations = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "connected", reason: null }),
     }),
   ];
@@ -218,7 +230,11 @@ test("a row that only a new Onyx sign-in fixes says to sign in with SSO, as an e
         makeMemberIntegration({
           name: "Wiki",
           auth_method: "onyx_login",
-          status: { state: "needs_reconnect", reason },
+          status: {
+            state: "needs_reconnect",
+            reason,
+            uses_organization_connection: false,
+          },
           access: makeAccess({
             reason: "onyx_login_unavailable",
             message: reason,

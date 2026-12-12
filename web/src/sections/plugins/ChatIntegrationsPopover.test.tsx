@@ -49,7 +49,11 @@ function handle(): ToolConfigurationHandle {
 }
 
 const linear = makeMemberIntegration({
-  status: { state: "connected", reason: null },
+  status: {
+    state: "connected",
+    reason: null,
+    uses_organization_connection: false,
+  },
   access: makeAccess({ state: "connected", reason: null }),
 });
 const reports = makeMemberIntegration({ id: 2, name: "Reports API" });
@@ -57,7 +61,11 @@ const reports = makeMemberIntegration({ id: 2, name: "Reports API" });
 const github = makeMemberIntegration({
   id: 3,
   name: "GitHub",
-  status: { state: "connected", reason: null },
+  status: {
+    state: "connected",
+    reason: null,
+    uses_organization_connection: false,
+  },
   access: makeAccess({ reason: "turned_off", user_enabled: false }),
 });
 

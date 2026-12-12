@@ -44,7 +44,11 @@ test("an agent's integration is connected when its sign-in works, whatever the u
   mockFetch({
     "/api/integrations": [
       makeMemberIntegration({
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({
           reason: "turned_off",
           user_choice: false,

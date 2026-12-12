@@ -41,7 +41,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
   }),
 }));
 
-const connected = { state: "connected", reason: null } as const;
+const connected = {
+  state: "connected",
+  reason: null,
+  uses_organization_connection: false,
+} as const;
 
 const integrations = [
   makeMemberIntegration({
@@ -159,7 +163,11 @@ test("a card of an Onyx login without a working Onyx sign-in says to sign in wit
         id: 5,
         name: "Wiki",
         auth_method: "onyx_login",
-        status: { state: "not_connected", reason: serverReason },
+        status: {
+          state: "not_connected",
+          reason: serverReason,
+          uses_organization_connection: false,
+        },
         access: makeAccess({
           reason: "onyx_login_unavailable",
           message: serverReason,

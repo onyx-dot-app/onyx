@@ -1,5 +1,6 @@
 import { isPartlySupported, pluginUnsupported } from "@/lib/plugins/support";
-import type { PluginDetail, PluginHook, PluginNeed } from "@/lib/plugins/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
+import type { PluginDetail, PluginHook } from "@/lib/plugins/types";
 
 function hook(supported: boolean): PluginHook {
   return {
@@ -15,7 +16,7 @@ function hook(supported: boolean): PluginHook {
   };
 }
 
-function need(transport: string): PluginNeed {
+function need(transport: string): PluginNeedView {
   return {
     kind: "mcp",
     name: "server",
@@ -72,7 +73,7 @@ test("a local server, a skipped hook or an unused part makes it partly supported
 });
 
 test("a remote server without a usable URL makes it partly supported", () => {
-  const remote: PluginNeed = {
+  const remote: PluginNeedView = {
     ...need("http"),
     url: null,
     url_problem: "variable",

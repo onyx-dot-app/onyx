@@ -72,13 +72,13 @@ export default function RequestedIntegrations({
 
   function setUp(server: RequestedServer) {
     navigation.go(
-      server.catalog_key === null
-        ? newIntegrationHref({
+      server.catalog_key
+        ? setUpCatalogEntryHref(server.catalog_key)
+        : newIntegrationHref({
             name: server.name,
             serverUrl: server.url,
             transport: needTransport(server),
           })
-        : setUpCatalogEntryHref(server.catalog_key)
     );
   }
 

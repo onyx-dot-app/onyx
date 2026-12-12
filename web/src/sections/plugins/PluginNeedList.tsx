@@ -12,7 +12,7 @@ import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
-import type { PluginNeed } from "@/lib/plugins/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
@@ -23,7 +23,7 @@ import {
 } from "@/sections/integrations/integrationLogo";
 
 interface Row {
-  need: PluginNeed;
+  need: PluginNeedView;
   integration: MemberIntegration | undefined;
   access: ReturnType<typeof liveNeedAccess>;
 }
@@ -47,7 +47,7 @@ function NeedControl({
   const pathname = usePathname();
   // A sign-in that continues in this tab returns to the page as it shows.
   const returnPath = locationKey(pathname, useSearchParams());
-  return integration || need.catalog_key !== null ? (
+  return integration || need.catalog_key ? (
     <IntegrationConnectButton
       {...(integration
         ? { integration }
@@ -98,7 +98,7 @@ function NeedControl({
 }
 
 interface PluginNeedListProps {
-  needs: readonly PluginNeed[];
+  needs: readonly PluginNeedView[];
   interactive: boolean;
   onChanged?: () => void;
 }
@@ -154,7 +154,7 @@ export default function PluginNeedList({
             description={
               access.reason === "product_off"
                 ? (stateCopy.memberReason(access) ?? undefined)
-                : need.integration_id !== null || need.catalog_key !== null
+                : need.integration_id !== null || need.catalog_key
                   ? undefined
                   : (need.url ??
                     (need.url_problem

@@ -64,7 +64,7 @@ export default function IntegrationConnectPrompt({
   // A sign-in that worked before and stopped working is a warning.
   const needsReconnect = pending.some(
     (integration) =>
-      integration.access.reason !== null &&
+      !!integration.access.reason &&
       integration.access.reason !== "never_connected"
   );
   const returnPath = locationKey(pathname, searchParams.toString());

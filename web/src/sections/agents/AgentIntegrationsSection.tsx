@@ -22,7 +22,7 @@ import {
 import { useAgentIntegrationCatalog } from "@/lib/integrations/hooks";
 import type {
   AgentCatalogIntegration,
-  IntegrationAction,
+  IntegrationActionView,
 } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -97,7 +97,7 @@ function askHintKey(
 
 interface ActionRowProps {
   integration: AgentCatalogIntegration;
-  action: IntegrationAction;
+  action: IntegrationActionView;
   draft: AgentIntegrationDraft;
   canManageIntegrations: boolean;
   onChange: (value: SettingChoice) => void;

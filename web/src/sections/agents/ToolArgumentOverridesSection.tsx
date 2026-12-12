@@ -14,7 +14,7 @@ import {
 import { useAgentIntegrationCatalog } from "@/lib/integrations/hooks";
 import type {
   AgentCatalogIntegration,
-  IntegrationAction,
+  IntegrationActionView,
 } from "@/lib/integrations/types";
 
 const HEADER_EXAMPLE = "{{header.Name}}";
@@ -35,7 +35,7 @@ interface OverrideRow {
   rowIndex: number;
   draft: AgentIntegrationDraft;
   row: ArgumentOverrideDraft;
-  action: IntegrationAction | undefined;
+  action: IntegrationActionView | undefined;
 }
 
 interface OverrideRowEditorProps {
@@ -172,7 +172,7 @@ function findAction(
   catalog: AgentCatalogIntegration[],
   integrationId: number,
   actionId: number
-): IntegrationAction | undefined {
+): IntegrationActionView | undefined {
   return catalog
     .find((integration) => integration.id === integrationId)
     ?.actions.find((action) => action.id === actionId);
