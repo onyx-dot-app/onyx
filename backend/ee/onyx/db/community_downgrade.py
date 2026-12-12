@@ -60,7 +60,10 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
+from onyx.db.permissions import (
+    lock_group_membership,
+    recompute_user_permissions__no_commit,
+)
 from onyx.db.plugin import (
     get_or_create_organization_library__no_commit,
     publish_plugin__no_commit,
@@ -70,7 +73,6 @@ from onyx.db.users import (
     DEFAULT_BASIC_GROUP_NAME,
     UserDeleteCleanup,
     fetch_default_group,
-    lock_group_membership,
 )
 from onyx.utils.logger import setup_logger
 

@@ -24,14 +24,15 @@ port outright, `mark_port_in_progress` starts only NOT_STARTED (no double writer
 `cancel_active_port_attempts` (the swap path) uses the same two-phase rule.
 """
 
+import threading
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, select, text
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.port import tasks as port_tasks
@@ -89,6 +90,7 @@ from onyx.db.swap_index import (
     _required_cc_pairs_for_switchover,
     _verification_backoff_key,
     check_and_perform_index_swap,
+    lock_index_swap,
 )
 from onyx.db.user_file import PortedUserScope, sample_ported_user_file_ids
 from onyx.document_index.opensearch import pre_swap_warmup
@@ -97,7 +99,13 @@ from onyx.document_index.opensearch.pre_swap_warmup import (
     warm_index_before_swap,
 )
 from onyx.redis.redis_pool import get_redis_client
-from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from onyx.server.manage.search_settings import cancel_new_embedding
+from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
+from tests.external_dependency_unit.conftest import (
+    create_test_user,
+    delete_test_user,
+    wait_for_lock_waiter,
+)
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     cleanup_cc_pair_and_future,
@@ -594,6 +602,94 @@ def test_instant_swap_never_commits_a_state_without_present(
     # The status flip and the backfill pin land in the same commit.
     first_promoted = next(o for o in observed if o[1] == future_id)
     assert first_promoted[2] == old_present_id
+
+
+def test_concurrent_swaps_promote_future_once(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    """Startup, the indexing beat and a test reset can all run the swap at once.
+    The second caller waits for the first one's commit, then finds no FUTURE row
+    to promote and does nothing."""
+    _, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    future_ss.use_port_flow = True
+    future_ss.switchover_type = SwitchoverType.INSTANT
+    db_session.commit()
+    old_present_id = get_current_search_settings(db_session).id
+
+    first_swap_pid: list[int] = []
+    first_swap_holds = threading.Event()
+    release_first_swap = threading.Event()
+    resync = swap_index.resync_cc_pair
+
+    def hold_first_swap_at_first_write(
+        cc_pair: ConnectorCredentialPair,
+        search_settings_id: int,
+        db_session: Session,
+        commit: bool = True,
+    ) -> None:
+        if not first_swap_holds.is_set():
+            first_swap_pid.append(db_session.scalar(text("SELECT pg_backend_pid()")))
+            first_swap_holds.set()
+            assert release_first_swap.wait(30)
+        resync(cc_pair, search_settings_id, db_session, commit)
+
+    def swap_in_own_session() -> int | None:
+        with get_session_with_current_tenant() as session:
+            old = check_and_perform_index_swap(session)
+            return old.id if old else None
+
+    try:
+        with (
+            patch.object(swap_index, "get_default_document_index"),
+            patch.object(
+                swap_index,
+                "resync_cc_pair",
+                side_effect=hold_first_swap_at_first_write,
+            ),
+        ):
+            first = run_in_background(swap_in_own_session)
+            assert first_swap_holds.wait(30)
+            second = run_in_background(swap_in_own_session)
+            try:
+                wait_for_lock_waiter(db_session, first_swap_pid[0])
+            finally:
+                release_first_swap.set()
+            results = [wait_on_background(first), wait_on_background(second)]
+        assert results == [old_present_id, None]
+    finally:
+        _restore_present(db_session, future_id, old_present_id)
+
+
+def test_cancel_during_a_swap_waits_and_finds_the_swap_done(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    """An admin cancels the new model while a swap promotes it. The cancel
+    waits for the swap's commit, then finds no FUTURE row, so the promoted
+    model stays live."""
+    _, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    old_present_id = get_current_search_settings(db_session).id
+
+    def cancel_in_own_session() -> None:
+        with get_session_with_current_tenant() as session:
+            cancel_new_embedding(MagicMock(), session)
+
+    try:
+        lock_index_swap(db_session)
+        cancel = run_in_background(cancel_in_own_session)
+        wait_for_lock_waiter(db_session)
+        with patch.object(swap_index, "get_default_document_index"):
+            assert _perform_index_swap(db_session, future_ss, all_cc_pairs=[])
+        wait_on_background(cancel)
+
+        db_session.expire_all()
+        promoted = db_session.get(SearchSettings, future_id)
+        assert promoted is not None and promoted.status == IndexModelStatus.PRESENT
+    finally:
+        _restore_present(db_session, future_id, old_present_id)
 
 
 def test_legacy_path_does_not_consult_port_helpers(

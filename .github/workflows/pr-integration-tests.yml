@@ -36,8 +36,6 @@ permissions:
 
 env:
   # Test Environment Variables
-  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
   SLACK_BOT_TOKEN_TEST_SPACE: ${{ secrets.SLACK_BOT_TOKEN_TEST_SPACE }}
   CONFLUENCE_TEST_SPACE_URL: ${{ vars.CONFLUENCE_TEST_SPACE_URL }}
@@ -276,6 +274,10 @@ jobs:
           # indexing starts the mock services, cli needs the CLI binary, and
           # gateway_clients runs its own api_server.
           solo_dirs="indexing cli gateway_clients reindex_port"
+          # Only the gateway client suite calls real LLM providers; the others
+          # use the mock LLM server. Its job gets the provider keys and runs
+          # with its own api_server.
+          real_llm_dirs="gateway_clients"
           declare -A splits=([indexing]=5 [reindex_port]=6)
           # The other suites run as one pool, and the code mode suites as a
           # second pool. pytest-split cuts each pool into jobs of equal
@@ -284,21 +286,27 @@ jobs:
           code_mode_pool_jobs=6
 
           all_dirs=""
-          # Args: job name, pytest paths, job count, code mode.
+          # Args: job name, pytest paths, job count, code mode, real LLM
+          # (default false).
           add_jobs() {
+            local real_llm="${5:-false}"
             if [ "$3" -eq 1 ]; then
-              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4},"
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4,\"real_llm\":$real_llm},"
               return
             fi
             for group in $(seq 1 "$3"); do
-              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"code_mode\":$4},"
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"code_mode\":$4,\"real_llm\":$real_llm},"
             done
           }
 
           pool=""
           for dir in $tests_dirs; do
             if [[ " $solo_dirs " == *" $dir "* ]]; then
-              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false
+              real_llm=false
+              if [[ " $real_llm_dirs " == *" $dir "* ]]; then
+                real_llm=true
+              fi
+              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false "$real_llm"
             else
               pool="$pool tests/integration/tests/$dir"
             fi
@@ -637,6 +645,9 @@ jobs:
       - name: Run Integration Tests (${{ matrix.edition }}) for ${{ matrix.test-dir.name }}
         id: integration-tests
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # ratchet:nick-fields/retry@v4.0.0
+        env:
+          OPENAI_API_KEY: ${{ matrix.test-dir.real_llm && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.test-dir.real_llm && secrets.ANTHROPIC_API_KEY || '' }}
         with:
           timeout_minutes: 20
           max_attempts: 3
@@ -657,7 +668,7 @@ jobs:
               DURATIONS="$DURATIONS --store-durations --clean-durations"
             fi
             RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1}', matrix.test-dir.splits, matrix.test-dir.group) || '' }} $DURATIONS"
-            if [ "${{ matrix.test-dir.path }}" = "tests/integration/tests/gateway_clients" ]; then
+            if [ "${{ matrix.test-dir.real_llm }}" = "true" ]; then
               GATEWAY_CLIENTS_STRICT="true"
               RUN_CMD="bash tests/integration/tests/gateway_clients/run_with_server.sh"
             fi
@@ -692,8 +703,8 @@ jobs:
               -e S3_ENDPOINT_URL=http://object-store:8333 \
               -e S3_AWS_ACCESS_KEY_ID=minioadmin \
               -e S3_AWS_SECRET_ACCESS_KEY=minioadmin \
-              -e OPENAI_API_KEY=${OPENAI_API_KEY} \
-              -e ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY} \
+              -e OPENAI_API_KEY \
+              -e ANTHROPIC_API_KEY \
               -e GATEWAY_CLIENT_TESTS_REQUIRED=${GATEWAY_CLIENTS_STRICT} \
               -e EXA_API_KEY=${EXA_API_KEY} \
               -e SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN} \
@@ -873,7 +884,6 @@ jobs:
               -e FILE_STORE_BACKEND=postgres \
               -e CACHE_BACKEND=postgres \
               -e AUTH_BACKEND=postgres \
-              -e OPENAI_API_KEY=${OPENAI_API_KEY} \
               -e TEST_WEB_HOSTNAME=test-runner \
               -e ONYX_DEV_LICENSE \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
@@ -924,6 +934,10 @@ jobs:
       fail-fast: false
       matrix:
         group: [1, 2, 3]
+    env:
+      # Tenant provisioning saves an OpenAI provider with this key. The tests
+      # chat through the mock LLM server, so no request uses the key.
+      OPENAI_DEFAULT_API_KEY: sk-tenant-provisioning-placeholder
 
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
@@ -990,8 +1004,7 @@ jobs:
             -e S3_AWS_ACCESS_KEY_ID=minioadmin \
             -e S3_AWS_SECRET_ACCESS_KEY=minioadmin \
             -e S3_FILE_STORE_BUCKET_NAME=onyx-file-store-bucket \
-            -e OPENAI_API_KEY=${OPENAI_API_KEY} \
-            -e OPENAI_DEFAULT_API_KEY=${OPENAI_API_KEY} \
+            -e OPENAI_DEFAULT_API_KEY=${OPENAI_DEFAULT_API_KEY} \
             -e EXA_API_KEY=${EXA_API_KEY} \
             -e SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN} \
             -e SLACK_BOT_TOKEN_TEST_SPACE=${SLACK_BOT_TOKEN_TEST_SPACE} \
@@ -1040,8 +1053,7 @@ jobs:
             -e S3_AWS_ACCESS_KEY_ID=minioadmin \
             -e S3_AWS_SECRET_ACCESS_KEY=minioadmin \
             -e S3_FILE_STORE_BUCKET_NAME=onyx-file-store-bucket \
-            -e OPENAI_API_KEY=${OPENAI_API_KEY} \
-            -e OPENAI_DEFAULT_API_KEY=${OPENAI_API_KEY} \
+            -e OPENAI_DEFAULT_API_KEY=${OPENAI_DEFAULT_API_KEY} \
             -e TEST_WEB_HOSTNAME=test-runner-playground \
             -e AUTH_TYPE=cloud \
             -e MULTI_TENANT=true \

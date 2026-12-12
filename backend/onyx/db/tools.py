@@ -127,13 +127,6 @@ def get_builtin_tool(
     return db_tool
 
 
-def get_tool_by_name(tool_name: str, db_session: Session) -> Tool:
-    tool = db_session.scalar(select(Tool).where(Tool.name == tool_name))
-    if not tool:
-        raise ValueError("Tool by specified name does not exist")
-    return tool
-
-
 def add_tool__no_commit(tool: Tool, db_session: Session) -> None:
     """Add a newly built tool row as is, without a flush."""
     db_session.add(tool)
