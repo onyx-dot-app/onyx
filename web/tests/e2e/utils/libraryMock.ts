@@ -55,6 +55,8 @@ interface LibraryMock {
   files?: LibraryFile[];
   // Each file's text, by its file_id
   texts?: Record<string, string>;
+  // Each file's newest chat, by its id
+  chats?: Record<string, string>;
 }
 
 /**
@@ -63,7 +65,7 @@ interface LibraryMock {
  */
 export async function mockLibrary(
   page: Page,
-  { folders = [], files = [], texts = {} }: LibraryMock
+  { folders = [], files = [], texts = {}, chats = {} }: LibraryMock
 ): Promise<void> {
   const root: LibraryRoot = {
     folder: LIBRARY_ROOT,
@@ -115,6 +117,7 @@ export async function mockLibrary(
           created_at: file.updated_at,
         },
       ],
+      latest_chat_id: chats[file.id] ?? null,
     };
     await page.route(`**/api/library/files/${file.id}`, (route) =>
       route.fulfill({ json: detail })

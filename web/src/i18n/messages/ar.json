@@ -18156,7 +18156,8 @@
       }
     },
     "file": {
-      "askOnyx": "اسأل Onyx",
+      "editWith": "تعديل باستخدام",
+      "editInChat": "تعديل في المحادثة",
       "askPrompt": "بخصوص ملف مكتبتي ”{name}“ (url: /app/artifacts/{id}, library_file_id: {id}): ",
       "download": "تنزيل",
       "details": {

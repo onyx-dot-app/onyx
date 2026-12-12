@@ -18156,7 +18156,8 @@
       }
     },
     "file": {
-      "askOnyx": "Demander à Onyx",
+      "editWith": "Modifier avec",
+      "editInChat": "Modifier dans le chat",
       "askPrompt": "À propos de mon fichier de bibliothèque « {name} » (url: /app/artifacts/{id}, library_file_id: {id}) : ",
       "download": "Télécharger",
       "details": {

@@ -4,12 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Modal } from "@opal/components";
 import { toast } from "@opal/layouts";
-import {
-  SvgArrowRight,
-  SvgHistory,
-  SvgInfoSmall,
-  SvgSparkle,
-} from "@opal/icons";
+import { SvgArrowRight, SvgHistory, SvgInfoSmall } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -25,6 +20,8 @@ import {
   FileVersions,
 } from "@/sections/library/LibraryFileDetails";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import { Logo } from "@/lib/app/components";
+import { useAppPosition } from "@/lib/navigation/hooks";
 
 /** The Library file and version that the new chat's URL names. */
 function useLibraryFileParams(): { fileId: string | null; version: number } {
@@ -153,13 +150,13 @@ interface LibraryFileActionsProps {
   fileId: string;
   // The version that the panel shows
   version: number | null;
-  // Asks Onyx about the file: the chat comes beside the panel with the
+  // Starts a chat about the file: the chat comes beside the panel with the
   // question started
   onAsk: (prompt: string) => void;
 }
 
 /**
- * A Library file's actions in the chat panel's URL bar: Ask Onyx, and a menu
+ * A Library file's actions in the chat panel's URL bar: Edit in chat, and a menu
  * with its details, version history, rename, move and delete.
  */
 export function LibraryFileActions({
@@ -169,6 +166,7 @@ export function LibraryFileActions({
 }: LibraryFileActionsProps) {
   const t = useTranslations("library");
   const navigation = useNavigation();
+  const appPosition = useAppPosition();
   const { data: detail } = useLibraryFile(fileId);
   const actions = useLibraryItemActions({
     onDeleted: () => navigation.go(LIBRARY_PATH),
@@ -204,15 +202,21 @@ export function LibraryFileActions({
           </Modal.Content>
         </Modal>
       )}
+      {/* The user's chat with the file, or a new one with its question started */}
       <Button
         size="sm"
         prominence="secondary"
-        icon={SvgSparkle}
-        onClick={() =>
-          onAsk(t("file.askPrompt", { name: file.name, id: file.id }))
-        }
+        rightIcon={Logo}
+        aria-label={t("file.editInChat")}
+        tooltip={t("file.editInChat")}
+        {...(detail.latest_chat_id
+          ? appPosition.linkToChat(detail.latest_chat_id)
+          : {
+              onClick: () =>
+                onAsk(t("file.askPrompt", { name: file.name, id: file.id })),
+            })}
       >
-        {t("file.askOnyx")}
+        {t("file.editWith")}
       </Button>
       <MoreMenu
         label={t("card.menu")}

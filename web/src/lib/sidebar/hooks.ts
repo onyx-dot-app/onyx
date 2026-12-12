@@ -60,7 +60,7 @@ export function useSidebarWindow(): SidebarWindow {
   const renderedPathname = usePathname();
   const runTaskId = useScheduledRunTaskId();
   const libraryFileId = useUrl(libraryFileOfUrl);
-  // Ask Onyx brings the chat beside the file, so the user is in Chats
+  // Edit in chat brings the chat beside the file, so the user is in Chats
   const chatBesideFile = useChatSessionStore(
     ({ draftRightPanel: { mode, tabs } }) =>
       mode !== "full" &&

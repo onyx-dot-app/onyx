@@ -9,7 +9,7 @@ import httpx
 import pytest
 from sqlalchemy import delete, select, update
 
-from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import (
     get_user_published_files_by_id,
     readable_library_descriptors,
@@ -27,6 +27,7 @@ from onyx.db.library import (
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
+    ChatMessage,
     ChatSession,
     FileRecord,
     LibraryFolder,
@@ -837,6 +838,53 @@ def test_a_chat_attaches_only_library_files_that_its_user_can_read() -> None:
     )
     # The stream's error says why; nothing runs
     assert sent.json()["error"] == "A Library file is not found", sent.text
+
+
+def test_edit_in_chat_opens_the_users_newest_chat_with_the_file() -> None:
+    """The file's details name the user's newest chat that wrote a version
+    of the file or attached it; another user's chat and a deleted chat do
+    not count."""
+    owner, other = _user(), _user()
+    made_in = _chat(owner)
+    published = _publish(made_in, "plan.md")
+
+    def latest() -> str | None:
+        return _get(owner, f"/library/files/{published.artifact_id}").json()[
+            "latest_chat_id"
+        ]
+
+    def attach(chat_id: UUID) -> None:
+        with get_session_with_current_tenant() as db_session:
+            db_session.add(
+                ChatMessage(
+                    chat_session_id=chat_id,
+                    message="Edit it",
+                    token_count=2,
+                    message_type=MessageType.USER,
+                    files=[
+                        {
+                            "id": published.file_id,
+                            "type": ChatFileType.DOC,
+                            "name": "plan.md",
+                            "library_file_id": str(published.artifact_id),
+                        }
+                    ],
+                )
+            )
+            db_session.commit()
+
+    assert latest() == str(made_in)
+    asked_in = _chat(owner)
+    attach(asked_in)
+    assert latest() == str(asked_in)
+    attach(_chat(other))
+    assert latest() == str(asked_in)
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            update(ChatSession).where(ChatSession.id == asked_in).values(deleted=True)
+        )
+        db_session.commit()
+    assert latest() == str(made_in)
 
 
 def test_the_recent_files_filter_by_source_and_type() -> None:

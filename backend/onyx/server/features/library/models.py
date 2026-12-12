@@ -94,6 +94,9 @@ class LibraryFileDetail(BaseModel):
     # The folders that hold the file, root first.
     breadcrumb: list[LibraryBreadcrumbItem]
     versions: list[LibraryFileVersionSnapshot]
+    # The user's newest chat with the file, which Edit in chat opens; None
+    # starts a chat.
+    latest_chat_id: UUID | None
 
 
 class LibraryItemReference(BaseModel):

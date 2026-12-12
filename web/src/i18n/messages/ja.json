@@ -18156,7 +18156,8 @@
       }
     },
     "file": {
-      "askOnyx": "Onyx に聞く",
+      "editWith": "編集",
+      "editInChat": "チャットで編集",
       "askPrompt": "ライブラリのファイル「{name}」(url: /app/artifacts/{id}, library_file_id: {id}) について：",
       "download": "ダウンロード",
       "details": {

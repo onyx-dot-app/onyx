@@ -18156,7 +18156,8 @@
       }
     },
     "file": {
-      "askOnyx": "Onyx에게 묻기",
+      "editWith": "편집",
+      "editInChat": "채팅에서 편집",
       "askPrompt": "내 라이브러리 파일 “{name}”(url: /app/artifacts/{id}, library_file_id: {id})에 대해: ",
       "download": "다운로드",
       "details": {

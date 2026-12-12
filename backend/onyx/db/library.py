@@ -38,6 +38,7 @@ from sqlalchemy import (
     select,
     true,
     tuple_,
+    union_all,
     update,
 )
 from sqlalchemy.dialects import postgresql
@@ -58,6 +59,7 @@ from onyx.db.enums import (
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
+    ChatMessage,
     ChatSession,
     FileRecord,
     LibraryCheckout,
@@ -1911,6 +1913,33 @@ def count_library_items(db_session: Session, root_id: UUID) -> tuple[int, int]:
         .where(ChatArtifact.root_id == root_id)
     )
     return folders or 0, files or 0
+
+
+def latest_library_file_chat(
+    db_session: Session, user_id: UUID, file_id: UUID
+) -> UUID | None:
+    """The user's newest chat with the file: one whose message attached it,
+    or one that wrote a version of it."""
+    users_chats = select(ChatSession.id).where(
+        ChatSession.user_id == user_id, ChatSession.deleted.is_(False)
+    )
+    attached = select(
+        ChatMessage.chat_session_id.label("chat_id"),
+        ChatMessage.time_sent.label("at"),
+    ).where(
+        ChatMessage.chat_session_id.in_(users_chats),
+        ChatMessage.files.contains([{"library_file_id": str(file_id)}]),
+    )
+    wrote = select(
+        ChatArtifactVersion.chat_session_id, ChatArtifactVersion.created_at
+    ).where(
+        ChatArtifactVersion.artifact_id == file_id,
+        ChatArtifactVersion.chat_session_id.in_(users_chats),
+    )
+    chats = union_all(attached, wrote).subquery()
+    return db_session.scalar(
+        select(chats.c.chat_id).order_by(chats.c.at.desc()).limit(1)
+    )
 
 
 def list_library_file_versions(db_session: Session, file_id: UUID) -> list[Row]:

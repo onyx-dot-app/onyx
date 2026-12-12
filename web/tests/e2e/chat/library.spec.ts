@@ -50,9 +50,9 @@ test("the Library rail tab shows the user's folders and files", async ({
 
   await shell.expectRailTabCurrent("library");
 
-  // Ask Onyx brings the empty chat beside the file, with its question started,
-  // and the user is in Chats
-  await library.askOnyx();
+  // Edit in chat brings the empty chat beside the file, with its question
+  // started, and the user is in Chats
+  await library.editInChat();
   await shell.expectRailTabCurrent("chat");
   await shell.expectChatSidebar();
   await expect(new ChatPage(page).inputBar.textbox).toContainText(
@@ -61,7 +61,7 @@ test("the Library rail tab shows the user's folders and files", async ({
   await library.expectFilePage("plan.md", PLAN_TEXT);
 });
 
-test("the open file's tab shows the version that Ask Onyx's chat saves", async ({
+test("the open file's tab shows the version that its chat saves", async ({
   page,
 }) => {
   // Another chat made the file, so the new chat's Files list leaves it out
@@ -103,7 +103,7 @@ test("the open file's tab shows the version that Ask Onyx's chat saves", async (
   await new AppShellPage(page).goto(`/app?libraryFile=${plan.id}`);
   await library.expectFilePage("plan.md", PLAN_TEXT);
 
-  await library.askOnyx();
+  await library.editInChat();
   const sent = page.waitForRequest("**/api/chat/send-chat-message");
   await sendMessage(page, "Plan two releases");
   // The first message attaches the file, so the chat's sandbox has it
@@ -112,6 +112,22 @@ test("the open file's tab shows the version that Ask Onyx's chat saves", async (
   ]);
   await expect(new ChatPage(page).answerText(reply)).toBeVisible();
   await library.expectFilePage("plan.md", newText);
+});
+
+test("Edit in chat opens the file's chat once it has one", async ({ page }) => {
+  const chatId = "6f1c1b8e-1d2a-4c3b-9e4f-5a6b7c8d9e11";
+  await mockLibrary(page, {
+    files: [PLAN],
+    texts: { [PLAN.file_id]: `# Plan\n\n${PLAN_TEXT}\n` },
+    chats: { [PLAN.id]: chatId },
+  });
+  const shell = new AppShellPage(page);
+  const library = new LibraryPage(page);
+  await shell.goto(`/app?libraryFile=${PLAN.id}`);
+  await library.expectFilePage("plan.md", PLAN_TEXT);
+
+  await library.editInChat();
+  await shell.expectUrl(new RegExp(`/app\\?chatId=${chatId}$`));
 });
 
 test("a card without a preview shows a placeholder page with the extension", async ({

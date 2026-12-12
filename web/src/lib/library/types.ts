@@ -86,6 +86,8 @@ export interface LibraryFileDetail {
   breadcrumb: LibraryCrumb[];
   // Newest first
   versions: LibraryVersion[];
+  // The user's newest chat with the file; null starts a chat
+  latest_chat_id: string | null;
 }
 
 export type LibraryItemKind = "file" | "folder";

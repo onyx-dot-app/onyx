@@ -78,8 +78,17 @@ export class LibraryPage {
     return dialog;
   }
 
-  /** Asks Onyx about the open file: its question starts in the composer. */
-  async askOnyx(): Promise<void> {
-    await this.page.getByRole("button", { name: "Ask Onyx" }).click();
+  /** Edit in chat on the open file: its chat, or a new one with the
+   * question started in the composer. */
+  async editInChat(): Promise<void> {
+    await this.editInChatButton().click();
+  }
+
+  /** A link once the file has a chat, a button before. */
+  editInChatButton(): Locator {
+    const name = { name: "Edit in chat", exact: true };
+    return this.page
+      .getByRole("button", name)
+      .or(this.page.getByRole("link", name));
   }
 }

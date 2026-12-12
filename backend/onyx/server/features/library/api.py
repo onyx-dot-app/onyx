@@ -37,6 +37,7 @@ from onyx.db.library import (
     delete_owned_library_items,
     get_library_file_row,
     get_library_root,
+    latest_library_file_chat,
     library_breadcrumb,
     library_root_id,
     list_library_child_folders,
@@ -170,6 +171,7 @@ def _file_detail(
             )
             for version in list_library_file_versions(db_session, file.id)
         ],
+        latest_chat_id=latest_library_file_chat(db_session, user_id, file.id),
     )
 
 

@@ -873,7 +873,7 @@ files. A version that the chat added to another chat's artifact (its
 `chat_id` is that chat) stays out, as the list leaves it out; its reply
 card shows it. An open tab still follows it: a tab finds its newest version
 among the list and every version that the chat's replies hold
-(`chatFileVersions`), so a Library file opened with Ask Onyx shows the
+(`chatFileVersions`), so a Library file opened with Edit in chat shows the
 version that the chat saves.
 A shared chat has no live publishes, so its load's list alone gives its
 files, until the panel's reload adds a newer page's list. A file tab (in `ChatRightPanelState.tabs`, keyed by
@@ -1448,7 +1448,7 @@ shows a placeholder page: its type's icon and extension on its type family's
 theme colour (`PlaceholderPage`, keyed by `lib/library/fileKind.ts:libraryFileKind`
 as the card's kind label is; doc, sheet and slides reuse the starter tiles'
 colours). The page header holds the Search, Sort, Upload and New folder
-buttons, and the search field below the title (`views/LibraryPage/page.tsx`). Ask Onyx starts its prompt with the file's url
+buttons, and the search field below the title (`views/LibraryPage/page.tsx`). Edit in chat starts its prompt with the file's url
 (`/app/artifacts/<id>`) and its `library_file_id` (`library.file.askPrompt`). A file opens as Claude opens an artifact: in
 a new chat's right panel, at full size (`/app?libraryFile=<id>[&libraryVersion=<n>]`,
 `lib/library/paths.ts:libraryFileHref`; `/app/library/files/<id>` redirects
@@ -1457,7 +1457,10 @@ session store (`draftRightPanel`), which
 `sections/library/LibraryFileInChat.tsx:useLibraryFileDraft` fills, and the
 chat that the first message makes takes it
 (`web/src/hooks/useChatController.ts:updateStatesWithNewSessionId`). The draft's URL
-bar has `LibraryFileActions`: Ask Onyx puts the panel beside the chat (or
+bar has `LibraryFileActions`: Edit in chat ("Edit with" and the workspace
+logo, `web/src/lib/app/components/Logo.tsx:Logo`) links to the user's newest chat with the file
+(`latest_chat_id`, `backend/onyx/db/library.py:latest_library_file_chat`: a chat that attached it or
+wrote a version). Without one, it puts the panel beside the chat (or
 closes it on a narrow screen) and starts a prompt with the file's
 `library_file_id` in the composer. Once the panel is not full size, the
 rail shows Chats, not Library (`web/src/lib/sidebar/hooks.ts:useSidebarWindow`); its menu has Details, Version history

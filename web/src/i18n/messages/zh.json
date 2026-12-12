@@ -18156,7 +18156,8 @@
       }
     },
     "file": {
-      "askOnyx": "询问 Onyx",
+      "editWith": "编辑",
+      "editInChat": "在聊天中编辑",
       "askPrompt": "关于我的资料库文件“{name}”(url: /app/artifacts/{id}, library_file_id: {id})：",
       "download": "下载",
       "details": {
