@@ -160,6 +160,32 @@ export default function IntegrationActionsTab({
       .toLocaleLowerCase()
       .includes(search)
   );
+  // Two products of one app can have actions with the same name; only those
+  // names show their product.
+  const productNames = new Map<number, string>(
+    integration.config.shape === "mcp_server"
+      ? integration.config.products.flatMap((product) =>
+          product.mcp_server_id == null
+            ? []
+            : [[product.mcp_server_id, product.name] as const]
+        )
+      : []
+  );
+  const nameCounts = new Map<string, number>();
+  for (const action of listed)
+    nameCounts.set(
+      action.display_name,
+      (nameCounts.get(action.display_name) ?? 0) + 1
+    );
+  function nameOf(action: IntegrationActionView): string {
+    const product =
+      action.mcp_server_id == null
+        ? undefined
+        : productNames.get(action.mcp_server_id);
+    return product && (nameCounts.get(action.display_name) ?? 0) > 1
+      ? `${action.display_name} (${product})`
+      : action.display_name;
+  }
   const readActions = shown.filter((action) => action.read_only === true);
   const writeActions = shown.filter((action) => action.read_only === false);
   const otherActions = shown.filter((action) => action.read_only === null);
@@ -167,7 +193,7 @@ export default function IntegrationActionsTab({
   function items(actions: IntegrationActionView[]): PolicyEditorItem[] {
     return actions.map((action) => ({
       id: String(action.id),
-      name: action.display_name,
+      name: nameOf(action),
       description:
         action.description &&
         withoutPeriod(action.description) !== withoutPeriod(action.display_name)

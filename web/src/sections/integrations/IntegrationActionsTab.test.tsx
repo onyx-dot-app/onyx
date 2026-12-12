@@ -168,6 +168,72 @@ test("an app lists its tools in one list, with no product name", async () => {
     expect(screen.queryByText(product)).not.toBeInTheDocument();
 });
 
+test("an action name that two products share shows its product", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "Search",
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "search",
+          display_name: "Search",
+          mcp_server_id: 12,
+        }),
+        makeAction({
+          id: 3,
+          key: "list",
+          display_name: "List",
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            {
+              key: "gmail",
+              name: "Gmail",
+              url: "https://gmail.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 11,
+              allowed: true,
+              reason: null,
+            },
+            {
+              key: "drive",
+              name: "Drive",
+              url: "https://drive.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 12,
+              allowed: true,
+              reason: null,
+            },
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("Search (Gmail)")).toBeInTheDocument();
+  expect(screen.getByText("Search (Drive)")).toBeInTheDocument();
+  expect(screen.getByText("List")).toBeInTheDocument();
+});
+
 test("shows the default row, then read-only and write actions with their counts", async () => {
   mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
   render(
