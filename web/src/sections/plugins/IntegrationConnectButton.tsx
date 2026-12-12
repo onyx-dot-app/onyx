@@ -22,7 +22,7 @@ import {
 } from "@/lib/integrations/svc";
 import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
+import { isSilentOAuthOutcome, oauthErrorMessage } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
@@ -114,12 +114,7 @@ export function useIntegrationConnect(
       if (error instanceof RedirectRefusedError)
         toast.error(t("redirectRefused", { name }));
       else if (!isSilentOAuthOutcome(error))
-        toast.error(
-          oauthFailureDetail(error)?.description ??
-            (error instanceof Error && error.message
-              ? error.message
-              : t("failed"))
-        );
+        toast.error(oauthErrorMessage(error, t("failed")));
       await failed();
     } finally {
       setBusy(false);
@@ -153,11 +148,13 @@ export function useIntegrationConnect(
 }
 
 /** Disconnect: the server turns the integration off for the user and
- * deletes the user's own sign-in. */
+ * deletes the user's own sign-in. `usedBy` lists the installed plugins that
+ * need the integration and so keep it connected. */
 export function useIntegrationDisconnect(
   integration: MemberIntegration | undefined
 ) {
   const t = useTranslations("plugins.member.connection");
+  const format = useFormatter();
   const { mutate } = useSWRConfig();
   const [disconnecting, setDisconnecting] = useState(false);
   async function disconnect() {
@@ -175,7 +172,10 @@ export function useIntegrationDisconnect(
       setDisconnecting(false);
     }
   }
-  return { disconnecting, disconnect: () => void disconnect() };
+  const usedBy = integration?.used_by_plugins.length
+    ? format.list(integration.used_by_plugins)
+    : undefined;
+  return { disconnecting, disconnect: () => void disconnect(), usedBy };
 }
 
 type IntegrationConnectButtonProps = ConnectTarget &
@@ -214,7 +214,6 @@ export default function IntegrationConnectButton({
 }: IntegrationConnectButtonProps) {
   const size = header ? undefined : sizeProp;
   const t = useTranslations("plugins.member.connection");
-  const format = useFormatter();
   const setUpCopy = useTranslations("admin.integrations.catalog");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
@@ -224,13 +223,16 @@ export default function IntegrationConnectButton({
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
-  const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
+  const {
+    disconnecting,
+    disconnect,
+    usedBy: plugins,
+  } = useIntegrationDisconnect(integration);
   const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : // A member sets up their own integration in Customize, never in the
-      // admin panel.
+    : // A member sets up their own integration in Customize.
       setUpCatalogEntryHref(
         props.entry.key,
         manageAuthority.isGlobalHolder || manageAuthority.isScopedManager
@@ -274,8 +276,7 @@ export default function IntegrationConnectButton({
     if (!allowDisconnect || access.required) return null;
     // An installed plugin that needs the integration keeps it connected:
     // Disconnect comes back once no installed plugin needs it.
-    if (integration.used_by_plugins.length > 0) {
-      const plugins = format.list(integration.used_by_plugins);
+    if (plugins) {
       return (
         <Section
           flexDirection="row"

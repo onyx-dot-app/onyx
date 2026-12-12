@@ -428,3 +428,11 @@ export function isSilentOAuthOutcome(error: unknown): boolean {
 export function oauthFailureDetail(error: unknown): OAuthFailureDetail | null {
   return error instanceof OAuthLaunchError ? (error.detail ?? null) : null;
 }
+
+/** The text of a failed sign-in: the provider's detail, else the error. */
+export function oauthErrorMessage(error: unknown, fallback: string): string {
+  return (
+    oauthFailureDetail(error)?.description ??
+    (error instanceof Error && error.message ? error.message : fallback)
+  );
+}

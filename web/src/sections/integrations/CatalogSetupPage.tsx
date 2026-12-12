@@ -40,11 +40,10 @@ import type {
   AuthMethod,
   CatalogEntry,
   IntegrationAvailability,
-  IntegrationCreate,
 } from "@/lib/integrations/types";
 import {
   isSilentOAuthOutcome,
-  oauthFailureDetail,
+  oauthErrorMessage,
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -82,9 +81,8 @@ interface CatalogSetupPageProps {
 }
 
 /** The setup page of a catalog entry. Each visit sets up a new integration
- * from the entry, also when the organization has one already. Admin sets it
- * up for the organization. Customize sets it up as the user's own private
- * integration, for a manager too. */
+ * from the entry, also when the organization has one already: in Customize,
+ * the user's own, for a manager too. */
 export default function CatalogSetupPage({
   catalogKey,
   from,
@@ -117,16 +115,14 @@ export default function CatalogSetupPage({
 
 interface CatalogSetupFormProps {
   entry: CatalogEntry;
-  /** The user's own integration, private to them, through the member
-   * routes. The server sets up only an entry that needs no OAuth app of the
-   * organization this way. */
+  /** The user's own private integration, through the member routes. */
   own: boolean;
 }
 
 /** The second screen of the add flow for one entry: the name, the sign-in
  * with its OAuth client, the products, who can use it, and the server URLs
- * under More options. The user's own integration gets one sign-in card and
- * the products, and its button sets up the integration and signs in. */
+ * under More options. The user's own integration gets only the products,
+ * and its button sets it up and signs in. */
 function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
@@ -134,6 +130,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
     "admin.integrations.detail.configuration.organization"
   );
   const connectionCopy = useTranslations("plugins.member.connection");
+  const oauthCopy = useTranslations("admin.credentials.oauth.signIn");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
@@ -141,8 +138,6 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
-  // A manager shares an integration in Admin after the setup.
-  const canShare = isGlobalHolder || isScopedManager;
   const [name, setName] = useState(entry.name);
   const [signIn, setSignIn] = useState<SignInDraft>({
     ...DEFAULT_SIGN_IN,
@@ -178,152 +173,101 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
     (product) => enabled[product.key] && productAllowed(product, ownClient)
   );
 
-  function integrationBody(): Omit<IntegrationCreate, "name" | "state"> {
-    const payload = signInPayload({
-      ...signIn,
-      clientId,
-      clientSecret: client.client_secret ?? "",
-    });
-    return {
-      description: entry.description,
-      ...payload,
-      // No client: Onyx's own client, or a client that the sign-in
-      // registers.
-      oauth_client: ownClient ? payload.oauth_client : null,
-      config: {
-        shape: "mcp_server",
-        catalog_key: entry.key,
-        products: entry.products.map((product) => ({
-          key: product.key,
-          enabled: !!enabled[product.key] && productAllowed(product, ownClient),
-          url: urls[product.key]?.trim() || undefined,
-        })),
-      },
-    };
-  }
-
-  function showCreateError(error: unknown, fallbackName: string) {
-    setError(
-      error instanceof Error && error.message
-        ? error.message
-        : t("createFailed", { name: fallbackName })
-    );
-    setBusy(false);
-  }
-
-  /** Sets up the user's own integration and starts their sign-in. The
-   * sign-in continues in its tab after this page goes to the integration. */
-  async function connectOwn() {
-    setShowErrors(true);
-    setError(null);
-    if (noProduct) return;
-    // The sign-in tab opens from the click, before the awaits.
-    const inSystemBrowser = opensOAuthInSystemBrowser();
-    const popup = inSystemBrowser ? null : window.open("about:blank", "_blank");
-    setBusy(true);
-    const created = await createIntegration(
-      { name: entry.name, ...integrationBody() },
-      true
-    ).catch((error: unknown) => {
-      popup?.close();
-      showCreateError(error, entry.name);
-      return null;
-    });
-    if (!created) return;
-    await refreshIntegrationLists();
-    const detail = integrationHref(created.id);
-    const signedIn = connectWithOAuth(
-      (path) => startUserOAuth(created.id, path),
-      detail,
-      undefined,
-      popup
-    ).then(
-      (result) => {
-        if (result === "connected")
-          toast.success(connectionCopy("connected", { name: created.name }));
-        void refreshIntegrationLists();
-        return result;
-      },
-      (error: unknown) => {
-        if (!isSilentOAuthOutcome(error))
-          toast.error(
-            oauthFailureDetail(error)?.description ??
-              (error instanceof Error && error.message
-                ? error.message
-                : connectionCopy("failed"))
-          );
-        void refreshIntegrationLists();
-        return null;
-      }
-    );
-    // Without a tab, the sign-in continues in this tab and returns to the
-    // integration.
-    if (!popup && !inSystemBrowser && (await signedIn) === "redirected") return;
-    navigation.go(detail, { replace: true });
-  }
-
   async function submit() {
     setShowErrors(true);
     setError(null);
     if (!name.trim() || missingClient || noProduct) return;
-    // The vendor's consent opens in a tab from the click, before the awaits.
-    const consent = signIn.authMode === "shared";
+    // The sign-in tab opens from the click, before the awaits: the user's
+    // own sign-in, or the vendor's consent for one account.
+    const signsIn = own || signIn.authMode === "shared";
+    const inSystemBrowser = opensOAuthInSystemBrowser();
     const popup =
-      consent && !opensOAuthInSystemBrowser()
-        ? window.open("about:blank", "_blank")
-        : null;
+      signsIn && !inSystemBrowser ? window.open("about:blank", "_blank") : null;
     setBusy(true);
     try {
-      const created = await createIntegration({
-        // A scoped manager's integration starts Off, given to the manager.
-        state: isGlobalHolder ? access : undefined,
-        name: name.trim(),
-        ...integrationBody(),
+      const payload = signInPayload({
+        ...signIn,
+        clientId,
+        clientSecret: client.client_secret ?? "",
       });
-      toast.success(t("created", { name: created.name }));
-      await refreshIntegrationLists();
-      const detail = withConnectionTest(
-        integrationDetailHref(
-          created.id,
-          created.setup_reason !== null ? "configuration" : "actions"
-        )
+      const created = await createIntegration(
+        {
+          // A scoped manager's integration starts Off, given to the manager.
+          state: isGlobalHolder && !own ? access : undefined,
+          name: name.trim(),
+          description: entry.description,
+          ...payload,
+          // No client: Onyx's own client, or a client that the sign-in
+          // registers.
+          oauth_client: ownClient ? payload.oauth_client : null,
+          config: {
+            shape: "mcp_server",
+            catalog_key: entry.key,
+            products: entry.products.map((product) => ({
+              key: product.key,
+              enabled:
+                !!enabled[product.key] && productAllowed(product, ownClient),
+              url: urls[product.key]?.trim() || undefined,
+            })),
+          },
+        },
+        own
       );
-      if (consent) {
-        try {
-          if (
-            (await connectWithOAuth(
-              (path) => startOrganizationOAuth(created.id, path),
-              detail,
-              undefined,
-              popup
-            )) === "redirected"
-          )
-            return;
-        } catch (error) {
+      if (!own) toast.success(t("created", { name: created.name }));
+      await refreshIntegrationLists();
+      const detail = own
+        ? integrationHref(created.id)
+        : withConnectionTest(
+            integrationDetailHref(
+              created.id,
+              created.setup_reason !== null ? "configuration" : "actions"
+            )
+          );
+      if (signsIn) {
+        const startOAuth = own ? startUserOAuth : startOrganizationOAuth;
+        const signedIn = connectWithOAuth(
+          (path) => startOAuth(created.id, path),
+          detail,
+          undefined,
+          popup
+        ).catch((error: unknown) => {
           if (!isSilentOAuthOutcome(error))
-            toast.error(organizationCopy("failed"));
-        }
+            toast.error(
+              own
+                ? oauthErrorMessage(error, connectionCopy("failed"))
+                : organizationCopy("failed")
+            );
+          return null;
+        });
+        if (own)
+          void signedIn.then((result) => {
+            if (result === "connected")
+              toast.success(
+                connectionCopy("connected", { name: created.name })
+              );
+            return refreshIntegrationLists();
+          });
+        // The user's own sign-in goes on in its tab while this page goes to
+        // the integration. Without a tab, it continues in this tab.
+        const waits = !own || (!popup && !inSystemBrowser);
+        if (waits && (await signedIn) === "redirected") return;
       }
       navigation.go(detail, { replace: true });
     } catch (error) {
       popup?.close();
-      showCreateError(error, name.trim() || entry.name);
+      setError(
+        error instanceof Error && error.message
+          ? error.message
+          : t("createFailed", { name: name.trim() || entry.name })
+      );
+      setBusy(false);
     }
   }
 
-  const nameField = (
-    <IntegrationNameField
-      icon={catalogLogo(entry)}
-      value={name}
-      onChange={(value) => {
-        setName(value);
-        setError(null);
-      }}
-      showErrors={showErrors}
-      disabled={busy}
-    />
-  );
-
+  const signInWith = oauthCopy("title", { source: entry.name });
+  const cancelHref = own
+    ? customizeTabHref("integrations")
+    : browseIntegrationCatalogHref();
   const body = (
     <Section gap={4} alignItems="stretch" height="auto">
       {own ? (
@@ -333,13 +277,24 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
             font="main-ui-action"
             icon={catalogLogo(entry)}
             enlargedIcon
-            title={t("signInWith", { name: entry.name })}
+            title={signInWith}
             description={t("ownSignIn", { name: entry.name })}
           />
         </Card>
       ) : (
         <>
-          <Card padding={4}>{nameField}</Card>
+          <Card padding={4}>
+            <IntegrationNameField
+              icon={catalogLogo(entry)}
+              value={name}
+              onChange={(value) => {
+                setName(value);
+                setError(null);
+              }}
+              showErrors={showErrors}
+              disabled={busy}
+            />
+          </Card>
           <IntegrationSignInCard
             draft={signIn}
             onChange={setSignIn}
@@ -410,38 +365,40 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
           </Section>
         </Card>
       )}
-      {isGlobalHolder && !own && (
-        <AudienceCard value={access} onChange={setAccess} disabled={busy} />
-      )}
       {!own && (
-        <Card padding={4}>
-          <Collapsible defaultOpen={false} title={addCopy("advanced")}>
-            <Section gap={4} alignItems="stretch" height="auto">
-              <Content
-                font="main-ui-action"
-                title={t("urls.title")}
-                description={t("urls.description")}
-              />
-              {entry.products.map((product) => (
-                <InputVertical key={product.key} title={product.name}>
-                  <InputTypeIn
-                    aria-label={t("urls.label", { name: product.name })}
-                    placeholder={product.url}
-                    value={urls[product.key] ?? product.url}
-                    variant={busy ? "disabled" : "primary"}
-                    onChange={(event) => {
-                      setError(null);
-                      setUrls((current) => ({
-                        ...current,
-                        [product.key]: event.target.value,
-                      }));
-                    }}
-                  />
-                </InputVertical>
-              ))}
-            </Section>
-          </Collapsible>
-        </Card>
+        <>
+          {isGlobalHolder && (
+            <AudienceCard value={access} onChange={setAccess} disabled={busy} />
+          )}
+          <Card padding={4}>
+            <Collapsible defaultOpen={false} title={addCopy("advanced")}>
+              <Section gap={4} alignItems="stretch" height="auto">
+                <Content
+                  font="main-ui-action"
+                  title={t("urls.title")}
+                  description={t("urls.description")}
+                />
+                {entry.products.map((product) => (
+                  <InputVertical key={product.key} title={product.name}>
+                    <InputTypeIn
+                      aria-label={t("urls.label", { name: product.name })}
+                      placeholder={product.url}
+                      value={urls[product.key] ?? product.url}
+                      variant={busy ? "disabled" : "primary"}
+                      onChange={(event) => {
+                        setError(null);
+                        setUrls((current) => ({
+                          ...current,
+                          [product.key]: event.target.value,
+                        }));
+                      }}
+                    />
+                  </InputVertical>
+                ))}
+              </Section>
+            </Collapsible>
+          </Card>
+        </>
       )}
       {error && (
         <Section role="alert" height="auto" alignItems="start">
@@ -458,7 +415,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
       className="contents"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void (own ? connectOwn() : submit());
+        if (!busy) void submit();
       }}
     >
       <CreatePage
@@ -466,10 +423,12 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
         canLeave={() => !busy}
         parts={{
           title: own
-            ? t("connectTitle", { name: entry.name })
+            ? connectionCopy("connect.ariaLabel", { name: entry.name })
             : t("title", { name: entry.name }),
           description: own
-            ? t("ownDescription", { share: canShare ? "yes" : "no" })
+            ? addCopy("personal", {
+                share: isGlobalHolder || isScopedManager ? "yes" : "no",
+              })
             : entry.description,
           body,
           footer: (
@@ -478,31 +437,19 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
                 <Button
                   prominence="secondary"
                   disabled={busy}
-                  onClick={() =>
-                    navigation.go(
-                      own
-                        ? customizeTabHref("integrations")
-                        : browseIntegrationCatalogHref()
-                    )
-                  }
+                  onClick={() => navigation.go(cancelHref)}
                 >
                   {addCopy("cancel")}
                 </Button>
               }
               submit={
-                own ? (
-                  <Button
-                    type="submit"
-                    disabled={busy}
-                    icon={busy ? IconLoader : undefined}
-                  >
-                    {t("signInWith", { name: entry.name })}
-                  </Button>
-                ) : (
-                  <Button type="submit" disabled={busy}>
-                    {busy ? t("submitting") : t("submit")}
-                  </Button>
-                )
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  icon={own && busy ? IconLoader : undefined}
+                >
+                  {own ? signInWith : busy ? t("submitting") : t("submit")}
+                </Button>
               }
             />
           ),

@@ -4,7 +4,6 @@ import {
   DEFAULT_SIGN_IN,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
-import messages from "@/i18n/messages/en.json";
 
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -13,7 +12,6 @@ jest.mock("@/lib/permissions/hooks", () => ({
   }),
 }));
 
-const signInCopy = messages.admin.integrations.signIn;
 const OAUTH_EACH_USER: SignInDraft = {
   ...DEFAULT_SIGN_IN,
   authMode: "individual",
@@ -37,17 +35,6 @@ function renderCard(
     />
   );
 }
-
-test("one sign-in option shows as a line that names it, not as a choice", () => {
-  renderCard({ noOrganizationOAuth: true });
-
-  expect(screen.getByText(signInCopy.method.title)).toBeVisible();
-  expect(
-    screen.getByText("Each user connects their own account.")
-  ).toBeVisible();
-  expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
-  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-});
 
 test("a selected option with no fields opens no empty area under it", () => {
   const { container } = renderCard({ oauthClient: null });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Badge, Button, IconTooltip, Text } from "@opal/components";
 import { SvgPlus, SvgUnplug } from "@opal/icons";
 import { Section } from "@opal/layouts";
@@ -104,20 +104,13 @@ function IntegrationCardMenu({
   integration: MemberIntegration;
 }) {
   const t = useTranslations("plugins.member.connection");
-  const format = useFormatter();
   const navigation = useNavigation();
   const canDelete = useCanDeleteIntegration(integration);
-  const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
+  const { disconnecting, disconnect, usedBy } =
+    useIntegrationDisconnect(integration);
   const { access } = integration;
   const canDisconnect = access.state === "connected" && !access.required;
   if (!canDisconnect && !canDelete) return null;
-  // An installed plugin that needs the integration keeps it connected.
-  const usedBy =
-    integration.used_by_plugins.length > 0
-      ? t("usedByTooltip", {
-          plugins: format.list(integration.used_by_plugins),
-        })
-      : undefined;
   return (
     <IntegrationAdminMenu
       integration={{ ...integration, can_delete: canDelete }}
@@ -132,7 +125,7 @@ function IntegrationCardMenu({
                 icon: SvgUnplug,
                 title: t("disconnect.label"),
                 disabled: disconnecting || usedBy !== undefined,
-                tooltip: usedBy,
+                tooltip: usedBy && t("usedByTooltip", { plugins: usedBy }),
                 onSelect: disconnect,
               },
             ]

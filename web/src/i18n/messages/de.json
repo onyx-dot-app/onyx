@@ -10361,10 +10361,7 @@
         "notFound": "Der Onyx-Katalog enthält diesen Eintrag nicht.",
         "cannotSetUp": "Sie können keine Integrationen aus dem Onyx-Katalog einrichten.",
         "askAdmin": "{name} benötigt eine OAuth-App, die ein Administrator registriert. Bitten Sie einen Administrator, es einzurichten.",
-        "connectTitle": "{name} verbinden",
-        "signInWith": "Mit {name} anmelden",
         "ownSignIn": "Onyx öffnet {name} in einem neuen Tab. Sie melden sich mit Ihrem eigenen {name}-Konto an und erlauben den Zugriff.",
-        "ownDescription": "{share, select, yes {Nur Sie können diese Verbindung verwenden. Sie können sie später freigeben.} other {Nur Sie können diese Verbindung verwenden.}}",
         "products": {
           "title": "Produkte",
           "description": "Der Chat kann die Tools jedes Produkts verwenden, das Sie aktivieren.",

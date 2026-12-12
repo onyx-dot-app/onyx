@@ -630,15 +630,11 @@ function mockSignInTab(events: string[]) {
 }
 
 test.each([
-  [
-    "a member",
-    () => (mockCreateOnly = true),
-    "Only you can use this connection.",
-  ],
+  ["a member", () => (mockCreateOnly = true), "Only you can use it."],
   [
     "an admin",
     () => (mockGlobalHolder = true),
-    "Only you can use this connection. You can share it later.",
+    "Only you can use it. You can share it later.",
   ],
 ])(
   "%s connects a catalog entry as their own in one step, through the member routes",
@@ -667,7 +663,10 @@ test.each([
 
     expect(
       await screen.findByText(
-        setupCopy.connectTitle.replace("{name}", "Notion")
+        messages.plugins.member.connection.connect.ariaLabel.replace(
+          "{name}",
+          "Notion"
+        )
       )
     ).toBeVisible();
     expect(screen.getByText(personal)).toBeVisible();
@@ -691,7 +690,10 @@ test.each([
 
     await user().click(
       screen.getByRole("button", {
-        name: setupCopy.signInWith.replace("{name}", "Notion"),
+        name: messages.admin.credentials.oauth.signIn.title.replace(
+          "{source}",
+          "Notion"
+        ),
       })
     );
 
@@ -744,7 +746,10 @@ test("a failed setup closes the sign-in tab, shows the error and lets the user t
   });
   render(<CustomizeIntegrationsPage />);
   const signIn = await screen.findByRole("button", {
-    name: setupCopy.signInWith.replace("{name}", "Notion"),
+    name: messages.admin.credentials.oauth.signIn.title.replace(
+      "{source}",
+      "Notion"
+    ),
   });
 
   await user().click(signIn);

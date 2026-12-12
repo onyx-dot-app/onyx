@@ -196,10 +196,10 @@ sees the reason `missing_client`, members cannot use it, and a sign-in does
 not start.
 `GET /integrations/catalog` lists the catalog entries for every user
 (`service.catalog_views`): the facts of each entry, `can_set_up_personally`
-(`service.can_set_up_catalog_entry_personally`): true for a global
+(`service._can_set_up_personally`): true for a global
 `create:integrations` holder, managers included, when the entry needs no OAuth
 client of the organization (`needs_oauth_client` false, or Onyx's own client
-serves it), and `can_set_up` (`service.can_set_up_catalog_entry`): true for an
+serves it), and `can_set_up`: true for an
 action manager, else `can_set_up_personally`. An action manager sets up an
 entry for the organization through `POST /admin/integrations`. Any creator,
 a manager too, sets one up as their own private integration through

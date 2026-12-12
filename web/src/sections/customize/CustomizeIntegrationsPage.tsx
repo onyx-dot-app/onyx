@@ -51,17 +51,8 @@ type IntegrationCatalogItem =
   | { type: "integration"; integration: MemberIntegration }
   | { type: "entry"; entry: CatalogEntry };
 
-/** Created by you shows the connected integrations first, each group by
- * name. The sort is stable, so the name order stays. */
-function connectedFirst(
-  items: readonly IntegrationCatalogItem[]
-): IntegrationCatalogItem[] {
-  const connected = (item: IntegrationCatalogItem) =>
-    item.type === "integration" && item.integration.access.state === "connected"
-      ? 0
-      : 1;
-  return [...items].sort((a, b) => connected(a) - connected(b));
-}
+const isConnected = (item: IntegrationCatalogItem) =>
+  item.type === "integration" && item.integration.access.state === "connected";
 
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
@@ -96,10 +87,8 @@ export default function CustomizeIntegrationsPage() {
   );
 
   // Every integration that the member sees, and each catalog entry that the
-  // user can set up as their own, by name. An entry that needs an OAuth app
-  // of the organization is set up only in Admin, so it shows for nobody
-  // here. One entry can be set up many times, so an entry stays beside its
-  // integrations.
+  // user can set up as their own, by name. One entry can be set up many
+  // times, so an entry stays beside its integrations.
   const items = useMemo(
     () =>
       sortByName<IntegrationCatalogItem>(
@@ -157,13 +146,9 @@ export default function CustomizeIntegrationsPage() {
       id: String(integration.id),
       icon: entry ? catalogLogo(entry) : integrationLogo(integration),
       title: integration.name,
-      badge:
-        integration.access.state === "connected"
-          ? {
-              title: stateCopy.memberLabel("connected"),
-              color: "success",
-            }
-          : undefined,
+      badge: isConnected(item)
+        ? { title: stateCopy.memberLabel("connected"), color: "success" }
+        : undefined,
       description:
         text === stateCopy.memberReason(integration.access)
           ? richNodes(<MemberReasonText access={integration.access} />)
@@ -197,8 +182,10 @@ export default function CustomizeIntegrationsPage() {
     locale
   ).map((section) => ({
     ...section,
+    // Created by you shows the connected integrations first. The sort is
+    // stable, so each group keeps the name order.
     items: (section.id === "mine"
-      ? connectedFirst(section.items)
+      ? [...section.items].sort((a, b) => +isConnected(b) - +isConnected(a))
       : section.items
     ).map(card),
   }));

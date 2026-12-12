@@ -10361,10 +10361,7 @@
         "notFound": "Onyx カタログにこのエントリはありません。",
         "cannotSetUp": "Onyx カタログから連携をセットアップすることはできません。",
         "askAdmin": "{name} には管理者が登録する OAuth アプリが必要です。管理者にセットアップを依頼してください。",
-        "connectTitle": "{name} を接続",
-        "signInWith": "{name} でサインイン",
         "ownSignIn": "Onyx が新しいタブで {name} を開きます。ご自身の {name} アカウントでサインインし、アクセスを承認します。",
-        "ownDescription": "{share, select, yes {この接続を使用できるのはあなただけです。後で共有できます。} other {この接続を使用できるのはあなただけです。}}",
         "products": {
           "title": "プロダクト",
           "description": "オンにした各プロダクトのツールをチャットで使えます。",

@@ -73,9 +73,9 @@ Group or user restriction needs EE.
   The personal setup page ("Connect <app>") has one sign-in card with the
   logo ("Sign in with <app>"), the product checklist when there is more than
   one product, and no name field, organization OAuth, client fields, access
-  select or More options. Its description reads "Only you can use this
-  connection." and adds "You can share it later." for an action manager, who
-  shares it in Admin. Its button (`CatalogSetupForm.connectOwn`) opens a
+  select or More options. Its description reads "Only you can use it." and
+  adds "You can share it later." for an action manager, who shares it in
+  Admin. Its button (`CatalogSetupForm.submit` with `own`) opens a
   blank tab in the click, creates the integration with the entry's name, then
   starts the user's OAuth in that tab (`lib/integrations/connect.ts:connectWithOAuth`
   with `startUserOAuth`) and opens `/app/customize/integrations/<id>`. A
@@ -262,7 +262,7 @@ Group or user restriction needs EE.
   integrations that `GET /integrations` returns. Every integration shows:
   Created by you holds each integration with `created_by_you`, also one from
   the catalog, the connected ones first and each group by name
-  (`sections/customize/CustomizeIntegrationsPage.tsx:connectedFirst`); of the others, From Onyx holds the integrations with a
+  (`sections/customize/CustomizeIntegrationsPage.tsx:isConnected`); of the others, From Onyx holds the integrations with a
   `catalog_key` (several can come from one catalog entry), and each entry of
   `GET /integrations/catalog` with `can_set_up_personally` as a card. The
   whole card and its plus (`sections/customize/IntegrationAccessControls.tsx:CatalogEntryCardControl`,

@@ -10361,10 +10361,7 @@
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
         "askAdmin": "{name} 需要由管理员注册的 OAuth 应用。请让管理员进行设置。",
-        "connectTitle": "连接 {name}",
-        "signInWith": "使用 {name} 登录",
         "ownSignIn": "Onyx 会在新标签页中打开 {name}。您使用自己的 {name} 帐户登录并批准访问。",
-        "ownDescription": "{share, select, yes {只有您可以使用此连接。您可以稍后共享。} other {只有您可以使用此连接。}}",
         "products": {
           "title": "产品",
           "description": "聊天可以使用你开启的每个产品的工具。",
