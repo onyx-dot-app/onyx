@@ -4489,8 +4489,12 @@ type BrowserStartRequest struct {
 	// bad or empty ID). Before a launch the browser user gets that session
 	// directory (mode 0700) and all in it.
 	ProfileSessionId string `protobuf:"bytes,1,opt,name=profile_session_id,json=profileSessionId,proto3" json:"profile_session_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Optional chat session that will use the browser. The daemon makes its
+	// directory as for the file calls, so the browser has a downloads folder
+	// in it. Must not be the profile session.
+	ChatSessionId string `protobuf:"bytes,2,opt,name=chat_session_id,json=chatSessionId,proto3" json:"chat_session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BrowserStartRequest) Reset() {
@@ -4526,6 +4530,13 @@ func (*BrowserStartRequest) Descriptor() ([]byte, []int) {
 func (x *BrowserStartRequest) GetProfileSessionId() string {
 	if x != nil {
 		return x.ProfileSessionId
+	}
+	return ""
+}
+
+func (x *BrowserStartRequest) GetChatSessionId() string {
+	if x != nil {
+		return x.ChatSessionId
 	}
 	return ""
 }
@@ -5356,9 +5367,10 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x14InstallSkillResponse\x12\x1c\n" +
 	"\tinstalled\x18\x01 \x01(\bR\tinstalled\x12\x14\n" +
 	"\x05files\x18\x02 \x01(\x03R\x05files\x12%\n" +
-	"\x0eexpanded_bytes\x18\x03 \x01(\x03R\rexpandedBytes\"C\n" +
+	"\x0eexpanded_bytes\x18\x03 \x01(\x03R\rexpandedBytes\"k\n" +
 	"\x13BrowserStartRequest\x12,\n" +
-	"\x12profile_session_id\x18\x01 \x01(\tR\x10profileSessionId\"`\n" +
+	"\x12profile_session_id\x18\x01 \x01(\tR\x10profileSessionId\x12&\n" +
+	"\x0fchat_session_id\x18\x02 \x01(\tR\rchatSessionId\"`\n" +
 	"\x14BrowserStartResponse\x12)\n" +
 	"\x10service_protocol\x18\x03 \x01(\rR\x0fserviceProtocolJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\bcdp_portR\astarted\"\x14\n" +
 	"\x12BrowserStopRequest\"/\n" +

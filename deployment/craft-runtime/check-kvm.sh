@@ -68,3 +68,12 @@ KVM_RUNTIME_IMAGE=1 KVM_FC_BIN="$artifacts/firecracker" \
   KVM_RELAY_BIN="$work/images/egress-relay" \
   "$work/runtime-kvm.test" -test.v -test.timeout=15m \
   -test.run '^(TestDaemonKVM|TestRestoreKVM|TestInitKVM|TestRuntimeImageKVM|TestHarnessContractKVM|TestCollectKeepsPartialOutput)$'
+# The isolation test needs the production daemon command: commands run as
+# session users and the browser runs as onyx-browser.
+bash "$repo/deployment/craft-runtime/check-rootfs.sh" "$1" "$work/images-default"
+for disk in vmlinux scratch-empty.ext4 managed-empty.ext4; do
+  cp --sparse=always "$work/images/$disk" "$work/images-default/$disk"
+done
+KVM_ISOLATION=1 KVM_FC_BIN="$artifacts/firecracker" \
+  KVM_IMG_DIR="$work/images-default" KVM_WORK_DIR="$work/vms" KVM_VMS=1 \
+  "$work/runtime-kvm.test" -test.v -test.timeout=15m -test.run '^TestIsolationKVM$'

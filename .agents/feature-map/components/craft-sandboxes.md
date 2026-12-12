@@ -61,8 +61,12 @@ This component owns:
   The API server will reach a VM's guest daemon through the node agent: the
   agent forwards each `Sandboxd` call, routed by the `x-sandbox-id` metadata,
   over mTLS and then vsock, without decoding it. The guest daemon runs as
-  root, but it runs each command as the sandbox user (uid 1000,
-  `--command-user`). `BrowserStart` and `BrowserStop` run the browser
+  root. It runs each command of a chat session as that session's own user
+  (uid 20000 and up, the owner of the session directory, with its own HOME
+  in `/home/onyx/homes`), so a chat cannot read or change the files or tool
+  results of another chat. Commands with no session run as the sandbox user
+  (uid 1000, `--command-user`). Container sandboxes run everything as uid
+  1000. `BrowserStart` and `BrowserStop` run the browser
   service, which owns the tabs of each chat, and the one headless Chrome per
   VM that the service launches over a pipe (no DevTools port). The daemon
   owns both outside the command cgroups, so they outlive each command. They
@@ -119,9 +123,11 @@ root-owned folder `/var/lib/onyx/skills`, shared by every session, which
 writable `/var` overlay, outside the sandbox user's home, so the sandbox user
 can read it but not change it; a VM restart empties it. Each session has
 `/home/onyx/workspaces/<session-id>`, the default working directory of its
-commands; commands can still reach any path in the VM. The template boot
-makes `/tmp/onyx/{tool-results,artifacts}` on the `/tmp` tmpfs,
-owned by the sandbox user, and the template snapshot keeps them. Chat writes
+commands. Each session runs as its own user, so its commands cannot read
+other sessions. The template boot makes `/tmp/onyx` and
+`/tmp/onyx/tool-results` (root, 0711) and `/tmp/onyx/renders` (root, 1733)
+on the `/tmp` tmpfs, and the template snapshot keeps them; the daemon gives
+`tool-results/<session>` to that session's user. Chat writes
 large tool results to `tool-results` ([[code-execution]]). A VM has
 8 GiB of guest memory by default; the host agent charges a starting VM half
 of it in memory admission (`--starting-mem-divisor`) and owns admission;

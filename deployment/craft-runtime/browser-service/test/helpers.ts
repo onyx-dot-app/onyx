@@ -1,6 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -190,6 +191,20 @@ export const waitUntil = async (check: () => boolean | Promise<boolean>, timeout
     if (Date.now() > deadline) throw new Error("waitUntil timed out");
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+};
+
+/** Runs `then` once, after the next call to the fs/promises function `name` and before it returns. */
+export const afterNextCall = (name: "mkdtemp" | "readdir" | "realpath", then: () => Promise<unknown>) => {
+  const fsp = createRequire(import.meta.url)("node:fs/promises") as Record<string, (...args: Array<unknown>) => unknown>;
+  const original = fsp[name]!;
+  fsp[name] = async (...args: Array<unknown>) => {
+    fsp[name] = original;
+    syncBuiltinESMExports();
+    const result = await original(...args);
+    await then();
+    return result;
+  };
+  syncBuiltinESMExports();
 };
 
 export const rawSocket = (socketPath: string): Promise<NodeNet.Socket> =>

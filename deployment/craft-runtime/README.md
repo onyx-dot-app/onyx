@@ -176,7 +176,11 @@ sudo env "PATH=$PATH" bash deployment/craft-runtime/check-kvm.sh \
 ```
 
 The script converts the image, creates scratch/managed disks, and runs daemon,
-init, restore, and image-tool checks. It cleans up its own VM files afterward.
+init, restore, and image-tool checks. Then it converts the image again with the
+production daemon command and runs `TestIsolationKVM`: chats cannot reach each
+other's files, tool results or homes, no command reaches
+the browser profile, Chrome's renderers run in its sandbox, and a download lands
+in the chat's `downloads/`. It cleans up its own VM files afterward.
 
 
 Container smoke checks and rootfs conversion do not prove the tools work inside a VM.
@@ -210,11 +214,11 @@ ARM64 Lima runs use a test-only image variant; they do not validate the publishe
 Managed content arrives on read-only drives: `/mnt/user-uploads` and `/mnt/spaces`.
 Managed drives use `noexec`; invoke scripts through interpreters, such as `node icon.js` or `python script.py`.
 The guest daemon puts each skill in `/var/lib/onyx/skills` (`InstallSkill`), owned by root and read-only to the sandbox user.
-The rootfs converter makes the mount points, the skills folder and `/home/onyx/workspaces`, the parent of the session directories.
+The rootfs converter makes the mount points and the skills folder owned by root, mode 0755, and `/home/onyx`, `/home/onyx/workspaces` (the parent of the session directories) and `/home/onyx/homes` (the homes of the session users) owned by root, mode 0711. In a VM, each chat session runs as its own user (uid 20000 and up), so a chat cannot read or change the files of another chat. See the guest daemon README, "Session users".
 This image does not install skill bundles.
 
 The rootfs converter owns scratch overlays for `/etc`, `/home`, `/root`, `/opt`, `/srv`, `/usr`, `/var`, and `/workspace`.
-The template boot makes `/tmp/onyx/tool-results` and `/tmp/onyx/artifacts` on the `/tmp` tmpfs, owned by the sandbox user; the template snapshot keeps them.
+The template boot makes `/tmp/onyx` and `/tmp/onyx/tool-results` (root, mode 0711) and `/tmp/onyx/renders` (root, mode 1733) on the `/tmp` tmpfs; the template snapshot keeps them. The guest daemon gives `tool-results/<session_id>` to the user of that session. The container image keeps the old layout: one user owns all of `/tmp/onyx`.
 It makes the `onyx-browser` user's empty NSS database. The guest daemon adds the proxy CA to it at `Init`.
 Browser management and file/session APIs are separate guest-daemon features; this image does not implement them.
 The browser service (`/opt/onyx/browser-service`) launches Chrome with Playwright over a pipe, so Chrome opens no DevTools port. In a VM, Chrome runs with its sandbox. In a container, the daemon adds `--no-sandbox`, because a container has no user namespaces.

@@ -8,6 +8,7 @@ import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
 import { normalizeUrl } from "../src/paths.ts";
 import {
+  afterNextCall,
   call,
   launchTestContext,
   ok,
@@ -146,14 +147,10 @@ describe("browser service", () => {
     });
     assert.equal(value.value, "Ada");
 
-    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshotPath: "shots/page.png" });
+    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshot: true });
     assert.ok(screenshot.text);
-    const png = await NodeFSP.readFile(NodePath.join(service.sessionsRoot, chat, "shots", "page.png"));
-    assert.equal(png.subarray(1, 4).toString(), "PNG");
-
-    const escape = await call(service.socketPath, chat, "snapshot", { screenshotPath: "../x.png" });
-    assert.equal(escape.ok, false);
-    if (!escape.ok) assert.equal(escape.error.code, "invalid_argument");
+    assert.equal(Buffer.from(String(screenshot.screenshot), "base64").subarray(1, 4).toString(), "PNG");
+    assert.equal((await ok(service.socketPath, chat, "snapshot", {})).screenshot, undefined);
   });
 
   test("a ref from an older snapshot is stale", async () => {
@@ -532,6 +529,17 @@ describe("browser service", () => {
     });
     assert.equal(result.message, "Uploaded 1 file.");
     await ok(service.socketPath, chat, "waitFor", { text: "picked data.csv" });
+
+    // The time that the copy takes comes out of the upload's budget.
+    afterNextCall("mkdtemp", () => new Promise((resolve) => setTimeout(resolve, 2_000)));
+    const late = await call(service.socketPath, chat, "act", {
+      action: "upload",
+      selector: "#missing",
+      paths: ["data.csv"],
+      timeoutMs: 4_000,
+    });
+    assert.equal(late.ok ? "ok" : late.error.code, "timeout");
+    assert.ok(!late.ok && Number(/Timeout (\d+)ms/.exec(late.error.message)?.[1]) <= 2_000, JSON.stringify(late));
   });
 
   test("a download lands in the chat's downloads folder", async () => {
@@ -721,8 +729,10 @@ describe("browser service", () => {
       const name = saved.fileName as string;
       assert.ok(name.endsWith(".txt"), name);
       assert.ok(Buffer.byteLength(name) <= 255, name);
-      const content = await NodeFSP.readFile(NodePath.join(service.sessionsRoot, chat, "downloads", name), "utf8");
-      assert.equal(content, "long");
+      const file = NodePath.join(service.sessionsRoot, chat, "downloads", name);
+      assert.equal(await NodeFSP.readFile(file, "utf8"), "long");
+      // The chat runs as another user than the service.
+      assert.equal((await NodeFSP.stat(file)).mode & 0o777, 0o644);
     } finally {
       viewer.close();
     }
@@ -797,14 +807,9 @@ describe("browser service", () => {
       await NodeFSP.mkdir(dir, { recursive: true });
       await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(dir, "link.txt"));
       await NodeFSP.symlink(outside, NodePath.join(dir, "out"));
-      await NodeFSP.symlink(NodePath.join(outside, "new.png"), NodePath.join(dir, "dangling.png"));
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
       for (const path of ["link.txt", "out/secret.txt"]) {
         const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [path] });
-        assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
-      }
-      for (const path of ["out/shot.png", "out/sub/shot.png", "dangling.png"]) {
-        const reply = await call(service.socketPath, chat, "snapshot", { screenshotPath: path });
         assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
       }
       assert.deepEqual(await NodeFSP.readdir(outside), ["secret.txt"]);
