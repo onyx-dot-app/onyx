@@ -118,7 +118,9 @@ def _remove_operations(spec: dict[str, Any], targets: list[tuple[str, str]]) -> 
     """Remove each ``(path, method key)`` operation of ``targets``. A local
     ``$ref`` into a removed part, such as a shared parameter at
     ``#/paths/~1b/post/parameters/0``, gets a copy of its target, so a kept
-    operation keeps its parameters."""
+    operation keeps its parameters. Raises ``ValueError`` when the copies
+    grow past one ``InlineBudget``, as shared parts that reuse each other
+    can grow them exponentially."""
     if not targets:
         return
     paths: dict[str, Any] = spec["paths"]
@@ -130,11 +132,32 @@ def _remove_operations(spec: dict[str, Any], targets: list[tuple[str, str]]) -> 
     }
     for path, method_key in targets:
         _remove_operation(paths, path, method_key)
-    _inline_lost_refs(spec, spec, before, frozenset())
+    _inline_lost_refs(spec, spec, before, frozenset(), InlineBudget())
+
+
+def _spend(budget: InlineBudget, value: Any) -> None:
+    """Take the JSON values of ``value`` from ``budget``."""
+    stack = [value]
+    while stack:
+        budget.remaining -= 1
+        if budget.remaining < 0:
+            raise ValueError(
+                "The spec is too large: the parts of removed operations that "
+                "kept operations use expand too far when Onyx copies them."
+            )
+        node = stack.pop()
+        if isinstance(node, dict):
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
 
 
 def _inline_lost_refs(
-    node: Any, spec: dict[str, Any], before: dict[str, Any], open_refs: frozenset[str]
+    node: Any,
+    spec: dict[str, Any],
+    before: dict[str, Any],
+    open_refs: frozenset[str],
+    budget: InlineBudget,
 ) -> None:
     children = (
         node.items()
@@ -153,12 +176,13 @@ def _inline_lost_refs(
             and (target := resolve_ref(before, child)) is not child
         ):
             siblings = {k: v for k, v in child.items() if k != "$ref"}
+            _spend(budget, target)
             copied = copy.deepcopy(target)
             child = {**copied, **siblings} if isinstance(copied, dict) else copied
             node[key] = child
-            _inline_lost_refs(child, spec, before, open_refs | {ref})
+            _inline_lost_refs(child, spec, before, open_refs | {ref}, budget)
         else:
-            _inline_lost_refs(child, spec, before, open_refs)
+            _inline_lost_refs(child, spec, before, open_refs, budget)
 
 
 def _endpoint_line(

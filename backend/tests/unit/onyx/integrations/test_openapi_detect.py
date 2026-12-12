@@ -405,3 +405,50 @@ def test_a_kept_operation_keeps_a_parameter_of_a_removed_one(by_lines: bool) -> 
     assert "/b" not in saved["paths"]
     item = saved["paths"]["/a"]
     assert operation_parameters(saved, item, item["get"]) == [SHARED_QUERY]
+
+
+def test_an_import_refuses_copies_of_removed_parts_that_grow_too_far() -> None:
+    """``GET /a`` answers with a schema of a removed operation. Each removed
+    schema uses the next one twice, so copies of them double at each level.
+    The import must refuse the spec, not exhaust the memory of the server."""
+
+    def schema_of(i: int) -> str:
+        return f"#/paths/~1r{i}/post/requestBody/content/application~1json/schema"
+
+    levels = 16
+    removed = {
+        f"/r{i}": {
+            "post": {
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "x": {"$ref": schema_of(i + 1)},
+                                    "y": {"$ref": schema_of(i + 1)},
+                                },
+                            }
+                            if i < levels - 1
+                            else {"type": "string"}
+                        }
+                    }
+                }
+            }
+        }
+        for i in range(levels)
+    }
+    answer = {
+        "200": {"content": {"application/json": {"schema": {"$ref": schema_of(0)}}}}
+    }
+    spec = {
+        **SPEC,
+        "paths": {
+            "/a": {"get": {"operationId": "a", "summary": "A", "responses": answer}},
+            **removed,
+        },
+    }
+    with pytest.raises(OnyxError) as error:
+        import_openapi_document(Req(openapi_document=json.dumps(spec)))
+    assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR
+    assert "expand too far" in error.value.detail
