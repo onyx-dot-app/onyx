@@ -56,7 +56,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@testing-library/react-native": "^13.3.3",
+    "@testing-library/react-native": "^14.1.1",
     "@types/jest": "^29.5.14",
     "@types/react": "~19.2.18",
     "eslint": "^9.39.5",
