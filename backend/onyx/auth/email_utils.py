@@ -43,6 +43,9 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
+# A mail server that stops answering must not hold the caller forever.
+_EMAIL_SEND_TIMEOUT_SECONDS = 30
+
 HTML_EMAIL_TEMPLATE = """\
 <!DOCTYPE html>
 <html lang="en">
@@ -294,6 +297,7 @@ def send_email_with_sendgrid(
     mail_json = mail.get()
 
     sg = sendgrid.SendGridAPIClient(api_key=SENDGRID_API_KEY)
+    sg.client.timeout = _EMAIL_SEND_TIMEOUT_SECONDS
     response = sg.client.mail.send.post(request_body=mail_json)  # can raise
     if response.status_code != 202:
         logger.warning("Unexpected status code %s", response.status_code)
@@ -339,7 +343,7 @@ def send_email_with_smtplib(
         html_part = MIMEText(html_body, "html")
         msg.attach(html_part)
 
-    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as s:
+    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
         if SMTP_STARTTLS:
             s.starttls()
         if SMTP_USER and SMTP_PASS:

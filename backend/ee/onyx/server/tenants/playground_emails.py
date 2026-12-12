@@ -1,21 +1,10 @@
 """The playground's sign-up emails. Each one links to the sign-in page."""
 
-from pydantic import BaseModel, ConfigDict
-
+from ee.onyx.server.tenants.models import PlaygroundEmail
 from onyx.auth.email_utils import build_html_email, send_email
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.constants import ONYX_DEFAULT_APPLICATION_NAME
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
-
-
-class PlaygroundEmail(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    subject: str
-    heading: str
-    body: str
-    button: str
-
 
 # A new workspace was built for the person.
 PLAYGROUND_READY_EMAIL = PlaygroundEmail(

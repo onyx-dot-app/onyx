@@ -266,4 +266,28 @@ class TestTellRefusedSignups:
         _check_available_tenants()
 
         mock_tell.assert_called_once()
-        mock_redis.lock.return_value.release.assert_called_once()
+        assert mock_redis.lock.return_value.release.call_count == 2
+
+    def test_mail_runs_after_the_pool_lock_is_released(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        mock_redis: MagicMock,
+        mock_tell: MagicMock,
+    ) -> None:
+        order: list[str] = []
+        mock_redis.lock.side_effect = lambda name, **_: MagicMock(
+            acquire=MagicMock(return_value=True),
+            release=MagicMock(side_effect=lambda: order.append(f"release {name}")),
+        )
+        mock_tell.side_effect = lambda: order.append("tell") or (0, 0)
+        monkeypatch.setattr(f"{_TASKS}.IS_PLAYGROUND", True)
+        monkeypatch.setattr(f"{_TASKS}.TARGET_AVAILABLE_TENANTS", 1)
+        _mock_available_count(monkeypatch, 1)
+
+        _check_available_tenants()
+
+        assert order == [
+            "release da_lock:check_available_tenants",
+            "tell",
+            "release da_lock:playground_signups_open_email",
+        ]

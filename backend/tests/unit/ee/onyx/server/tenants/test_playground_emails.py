@@ -5,11 +5,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ee.onyx.server.tenants import playground_emails
+from ee.onyx.server.tenants.models import PlaygroundEmail
 from ee.onyx.server.tenants.playground_emails import (
     PLAYGROUND_READY_EMAIL,
     PLAYGROUND_SIGNUP_FULL_EMAIL,
     PLAYGROUND_SIGNUPS_OPEN_EMAIL,
-    PlaygroundEmail,
     build_playground_email,
     send_playground_email,
 )

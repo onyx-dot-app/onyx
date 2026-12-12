@@ -5,14 +5,15 @@ built, so a tenant still being built already counts.
 """
 
 import asyncio
+import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
+from ee.onyx.server.tenants.models import PlaygroundEmail
 from ee.onyx.server.tenants.playground_emails import (
     PLAYGROUND_SIGNUP_FULL_EMAIL,
     PLAYGROUND_SIGNUPS_OPEN_EMAIL,
-    PlaygroundEmail,
     send_playground_email,
 )
 from onyx.cache.factory import get_shared_cache_backend
@@ -47,6 +48,11 @@ def _refused_key(day: str) -> str:
     return f"playground_refused:{day}"
 
 
+def _refusal_emailed_key(day: str, user_email: str) -> str:
+    digest = hashlib.sha256(user_email.lower().encode("utf-8")).hexdigest()
+    return f"playground_refusal_emailed:{day}:{digest}"
+
+
 async def send_email_quietly(user_email: str, email: PlaygroundEmail) -> None:
     """Sends a playground email. A failed send is logged and never fails the sign-up."""
     if not EMAIL_CONFIGURED:
@@ -58,12 +64,14 @@ async def send_email_quietly(user_email: str, email: PlaygroundEmail) -> None:
 
 
 def _record_refusal(cache: CacheBackend, day: str, user_email: str) -> bool:
-    """Keeps the address for the next day's email. True on its first refusal today."""
+    """Keeps the address for the next day's email. True for the one refusal
+    today that claims the "we got your request" email."""
     key = _refused_key(day)
-    first_refusal = not cache.set_contains(key, user_email)
     cache.set_add(key, user_email)
     cache.expire(key, _KEY_TTL_SECONDS)
-    return first_refusal
+    return cache.set_if_absent(
+        _refusal_emailed_key(day, user_email), "1", _KEY_TTL_SECONDS
+    )
 
 
 async def _give_back(cache: CacheBackend, day: str) -> None:
@@ -121,7 +129,8 @@ async def playground_signup_slot(user_email: str) -> AsyncIterator[None]:
 
 def tell_refused_signups() -> tuple[int, int]:
     """Emails the addresses the cap refused on the days before today that
-    workspaces are available, and forgets each one it told.
+    workspaces are available, and forgets each one it told. Tells no more
+    people than today's sign-ups have room for.
 
     Returns the counts sent and failed. A failed address stays for the next run.
     """
@@ -129,11 +138,15 @@ def tell_refused_signups() -> tuple[int, int]:
         return 0, 0
     cache = get_shared_cache_backend()
     now = datetime.now(timezone.utc)
+    admitted_today = int(cache.get(_admissions_key(_utc_day(now))) or 0)
+    limit = min(PLAYGROUND_DAILY_SIGNUP_CAP - admitted_today, _MAX_EMAILS_PER_RUN)
     sent = failed = 0
+    if limit <= 0:
+        return sent, failed
     for days_back in _DAYS_TO_TELL:
         key = _refused_key(_utc_day(now - timedelta(days=days_back)))
-        for member in cache.set_members(key, limit=_MAX_EMAILS_PER_RUN):
-            if sent + failed >= _MAX_EMAILS_PER_RUN:
+        for member in cache.set_members(key, limit=limit):
+            if sent + failed >= limit:
                 return sent, failed
             try:
                 send_playground_email(member.decode(), PLAYGROUND_SIGNUPS_OPEN_EMAIL)

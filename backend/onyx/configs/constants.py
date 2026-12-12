@@ -749,6 +749,7 @@ class OnyxRedisLocks:
     CHAT_TTL_CHAIN_ACTIVE = "da_lock:chat_ttl_chain_active"
     CHECK_AVAILABLE_TENANTS_LOCK = "da_lock:check_available_tenants"
     CLOUD_PRE_PROVISION_TENANT_LOCK = "da_lock:pre_provision_tenant"
+    PLAYGROUND_SIGNUPS_OPEN_EMAIL_LOCK = "da_lock:playground_signups_open_email"
 
     PRUNING_LOCK_PREFIX = "da_lock:pruning"
     ORPHAN_TAG_SWEEP_LOCK = "da_lock:orphan_tag_sweep"

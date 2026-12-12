@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from ee.onyx.server.tenants import signup_cap
-from ee.onyx.server.tenants.playground_emails import PlaygroundEmail
+from ee.onyx.server.tenants.models import PlaygroundEmail
 from ee.onyx.server.tenants.signup_cap import playground_signup_slot
 from onyx.cache.factory import get_shared_cache_backend
 from onyx.error_handling.exceptions import OnyxError
@@ -29,6 +29,7 @@ def day(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     cache = get_shared_cache_backend()
     cache.delete(signup_cap._admissions_key(test_day))
     cache.delete(signup_cap._refused_key(test_day))
+    cache.delete_prefix(f"playground_refusal_emailed:{test_day}:")
 
 
 @pytest.fixture
@@ -82,3 +83,19 @@ async def test_sign_ups_that_arrive_together_never_pass_the_cap(
     assert sorted(refusal_emails) == sorted(
         f"person{number}@acme.com" for number in refused
     )
+
+
+@pytest.mark.asyncio
+async def test_one_address_refused_twice_at_once_gets_one_email(
+    day: str, refusal_emails: list[str]
+) -> None:
+    get_shared_cache_backend().set(signup_cap._admissions_key(day), CAP)
+
+    async def sign_up() -> None:
+        with pytest.raises(OnyxError):
+            async with playground_signup_slot("again@acme.com"):
+                pass
+
+    await asyncio.gather(*(sign_up() for _ in range(5)))
+
+    assert refusal_emails == ["again@acme.com"]

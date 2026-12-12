@@ -27,6 +27,7 @@ from onyx.db.engine.shard_routing import get_shard_for_new_tenant
 from onyx.db.engine.sql_engine import get_session_with_shared_schema
 from onyx.db.tenant_shard import record_tenant_placement
 from onyx.redis.redis_pool import get_redis_client
+from onyx.redis.tenant_redis_client import TenantRedisClient
 from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT, TENANT_ID_PREFIX
 
 # Maximum tenants to provision in a single task run.
@@ -37,6 +38,9 @@ _MAX_TENANTS_PER_RUN = 15
 # (~90s each) plus migrating up to TARGET_AVAILABLE_TENANTS pool tenants (~90s each).
 _TENANT_PROVISIONING_SOFT_TIME_LIMIT = 60 * 40  # 40 minutes
 _TENANT_PROVISIONING_TIME_LIMIT = 60 * 45  # 45 minutes
+
+# One run sends at most a few hundred emails, each with a send timeout.
+_SIGNUPS_OPEN_EMAIL_LOCK_TIMEOUT = 60 * 30
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -73,6 +77,7 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
         )
         return
 
+    pool_has_tenants = False
     try:
         with get_session_with_shared_schema() as db_session:
             num_available_tenants = count_available_tenants(db_session)
@@ -113,14 +118,7 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
         # Migrate any pool tenants that were provisioned before a new migration was deployed
         _migrate_stale_pool_tenants()
 
-        if IS_PLAYGROUND and num_available_tenants + provisioned > 0:
-            from ee.onyx.server.tenants.signup_cap import tell_refused_signups
-
-            sent, failed = tell_refused_signups()
-            if sent or failed:
-                task_logger.info(
-                    "Playground sign-ups-open email: sent=%d failed=%d", sent, failed
-                )
+        pool_has_tenants = num_available_tenants + provisioned > 0
 
     except Exception:
         task_logger.exception("Error in check_available_tenants task")
@@ -132,6 +130,36 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
             task_logger.warning(
                 "Could not release check lock (likely expired), continuing"
             )
+
+    # After the pool lock is released, so slow mail never holds up a refill.
+    if IS_PLAYGROUND and pool_has_tenants:
+        _tell_refused_signups(r)
+
+
+def _tell_refused_signups(r: TenantRedisClient) -> None:
+    """Playground: emails the people the daily cap refused that workspaces are
+    available. Runs under its own lock."""
+    from ee.onyx.server.tenants.signup_cap import tell_refused_signups
+
+    lock: RedisLock = r.lock(
+        OnyxRedisLocks.PLAYGROUND_SIGNUPS_OPEN_EMAIL_LOCK,
+        timeout=_SIGNUPS_OPEN_EMAIL_LOCK_TIMEOUT,
+    )
+    if not lock.acquire(blocking=False):
+        return
+    try:
+        sent, failed = tell_refused_signups()
+        if sent or failed:
+            task_logger.info(
+                "Playground sign-ups-open email: sent=%d failed=%d", sent, failed
+            )
+    except Exception:
+        task_logger.exception("Playground sign-ups-open emails failed")
+    finally:
+        try:
+            lock.release()
+        except Exception:
+            task_logger.warning("Could not release the sign-ups-open email lock")
 
 
 def _migrate_stale_pool_tenants() -> None:
