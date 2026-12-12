@@ -54,8 +54,8 @@ _FIX = (
 
 
 def _allowed_lines(source: str) -> set[int]:
-    """Lines covered by a marker: its own line and the next code line below a
-    run of comment lines."""
+    """Lines covered by a marker: its own line and, for a marker on a comment
+    line, the next code line below the comment lines."""
     lines = source.splitlines()
     allowed: set[int] = set()
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
@@ -65,6 +65,8 @@ def _allowed_lines(source: str) -> set[int]:
             continue
         line = token.start[0]
         allowed.add(line)
+        if not lines[line - 1].lstrip().startswith("#"):
+            continue
         below = line
         while below < len(lines) and lines[below].lstrip().startswith("#"):
             below += 1
@@ -87,8 +89,11 @@ def _violations(tree: ast.AST) -> list[ast.AST]:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             found.extend(
                 target
-                for target in targets
-                if isinstance(target, ast.Attribute) and target.attr in _COMPUTED
+                for root in targets
+                for target in ast.walk(root)
+                if isinstance(target, ast.Attribute)
+                and isinstance(target.ctx, ast.Store)
+                and target.attr in _COMPUTED
             )
         elif isinstance(node, ast.Call):
             name = _call_name(node.func)

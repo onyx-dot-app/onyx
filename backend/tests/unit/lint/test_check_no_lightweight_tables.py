@@ -52,3 +52,12 @@ def test_main_fails_on_a_product_file(tmp_path: Path) -> None:
 
     product.write_text("from onyx.db.models import User\n_m = User.__table__\n")
     assert check_no_lightweight_tables.main(repo_root=tmp_path) == 0
+
+
+def test_an_inline_marker_covers_only_its_own_line() -> None:
+    source = (
+        "from sqlalchemy import table\n"
+        "a = table('view')  # lightweight-table: allow a catalog view\n"
+        "b = table('user')\n"
+    )
+    assert check_no_lightweight_tables.find_violations(source) == [3]

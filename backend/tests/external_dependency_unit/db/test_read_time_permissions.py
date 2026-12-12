@@ -434,6 +434,7 @@ async def test_auth_loaders_read_permissions_in_the_user_statement(
     trip for them."""
     key = insert_api_key(db_session, APIKeyArgs(name="read-time-loader"), user_id=None)
     pat, raw_pat = create_pat(db_session, member.id, "read-time-loader", None)
+    db_session.commit()
     expected = list(member.effective_permissions)
     statements: list[str] = []
 

@@ -68,8 +68,8 @@ def _qualified(node: ast.expr, aliases: dict[str, str]) -> str | None:
 
 
 def _allowed_lines(source: str) -> set[int]:
-    """Lines covered by a marker: its own line and the next code line below a
-    run of comment lines."""
+    """Lines covered by a marker: its own line and, for a marker on a comment
+    line, the next code line below the comment lines."""
     lines = source.splitlines()
     allowed: set[int] = set()
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
@@ -79,6 +79,8 @@ def _allowed_lines(source: str) -> set[int]:
             continue
         line = token.start[0]
         allowed.add(line)
+        if not lines[line - 1].lstrip().startswith("#"):
+            continue
         below = line
         while below < len(lines) and lines[below].lstrip().startswith("#"):
             below += 1
