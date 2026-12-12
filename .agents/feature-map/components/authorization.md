@@ -153,9 +153,10 @@ the guards decide.
 6. `skip-permissions-in-bulk-loads` **A bulk user load that never checks
    permissions skips them.** Each `User` row runs the two permission subqueries.
    A list of many users that does not check their permissions passes
-   `db/permissions.py:SKIP_USER_PERMISSIONS`, and a read of either value then
-   raises instead of loading it per row. The values are a snapshot of the load:
-   after a membership or grant write in the same session, refresh the user.
+   `db/permissions.py:SKIP_USER_PERMISSIONS`; a later read on one of those users
+   costs one query. Do not read them in a loop over such a list. The values are a
+   snapshot of the load: after a membership or grant write in the same session,
+   refresh the user.
 7. `no-privilege-amplification` **Adding a member must not raise the actor's
    own power.** `ee/onyx/db/user_group.py:_assert_no_privilege_amplification`
    blocks a `MANAGE_USER_GROUPS` holder from adding anyone to a group whose

@@ -322,6 +322,27 @@ def set_user_admin_access(
     db_session.commit()
 
 
+def _listed_user_filters(
+    email_filter_string: str | None,
+    include_external: bool,
+    include_api_key_users: bool,
+) -> list[ColumnElement[bool]]:
+    email_col: KeyedColumnElement[Any] = User.__table__.c.email
+    filters: list[ColumnElement[bool]] = [
+        email_col != ANONYMOUS_USER_EMAIL,
+        email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
+    ]
+    if not include_external:
+        filters.append(User.account_type != AccountType.EXT_PERM_USER)
+    if not include_api_key_users:
+        filters.append(
+            expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN))
+        )
+    if email_filter_string is not None:
+        filters.append(email_col.ilike(f"%{email_filter_string}%"))
+    return filters
+
+
 def get_all_users(
     db_session: Session,
     email_filter_string: str | None = None,
@@ -331,7 +352,8 @@ def get_all_users(
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
     is assumed to be relatively small (<< 1 million). ``with_permissions``
-    loads each user's permissions; without it, reading them raises."""
+    loads each user's permissions with the row; without it, the rows skip them.
+    A caller that needs only emails uses ``get_all_user_emails``."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
     # token columns, while still populating the collection so that
@@ -343,32 +365,28 @@ def get_all_users(
     )
     if not with_permissions:
         stmt = stmt.options(*SKIP_USER_PERMISSIONS)
-
     stmt = stmt.where(
-        User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
-    )
-    stmt = stmt.where(
-        User.email != NO_AUTH_PLACEHOLDER_USER_EMAIL  # ty: ignore[invalid-argument-type]
-    )
-
-    if not include_external:
-        stmt = stmt.where(User.account_type != AccountType.EXT_PERM_USER)
-
-    if not include_api_key_users:
-        stmt = stmt.where(
-            expression.not_(
-                User.__table__.c.email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)
-            )
+        *_listed_user_filters(
+            email_filter_string, include_external, include_api_key_users
         )
-
-    if email_filter_string is not None:
-        stmt = stmt.where(
-            User.email.ilike(  # ty: ignore[unresolved-attribute]
-                f"%{email_filter_string}%"
-            )
-        )
-
+    )
     return db_session.scalars(stmt).unique().all()
+
+
+def get_all_user_emails(
+    db_session: Session,
+    include_external: bool = False,
+    include_api_key_users: bool = True,
+) -> list[str]:
+    """The emails of the users ``get_all_users`` lists, without loading users."""
+    email_col: KeyedColumnElement[Any] = User.__table__.c.email
+    return list(
+        db_session.scalars(
+            select(email_col).where(
+                *_listed_user_filters(None, include_external, include_api_key_users)
+            )
+        )
+    )
 
 
 def _get_accepted_user_where_clause(

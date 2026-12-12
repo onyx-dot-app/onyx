@@ -1,0 +1,28 @@
+# Per-file counts of hand-set user permissions that predate the check in
+# backend/lint/check_no_permission_assignment.py. Do not add entries or raise a
+# count. After you remove uses, regenerate with:
+#   python3 backend/lint/check_no_permission_assignment.py --write-baseline
+backend/tests/daily/conftest.py 1
+backend/tests/external_dependency_unit/auth/test_default_password_lockdown.py 2
+backend/tests/external_dependency_unit/auth/test_permission_projection_contract.py 32
+backend/tests/external_dependency_unit/auth/test_scoped_permissions.py 18
+backend/tests/external_dependency_unit/db/test_agent_analytics_access.py 1
+backend/tests/external_dependency_unit/db/test_agent_sharing_permissions.py 3
+backend/tests/external_dependency_unit/db/test_cc_pair_manage_roles.py 3
+backend/tests/external_dependency_unit/db/test_groupless_creator_fallback.py 8
+backend/tests/external_dependency_unit/ee/onyx/server/test_minimal_user_groups.py 2
+backend/tests/external_dependency_unit/microvm/test_sandbox_availability.py 2
+backend/tests/external_dependency_unit/opensearch/test_opensearch_cluster_status.py 2
+backend/tests/external_dependency_unit/redis/test_opensearch_search_samples.py 2
+backend/tests/external_dependency_unit/server/manage/test_list_all_users_redos.py 3
+backend/tests/external_dependency_unit/voice/test_websocket_tenant_session.py 1
+backend/tests/unit/ee/onyx/server/gateway/test_llm_gateway_api.py 2
+backend/tests/unit/onyx/auth/test_permissions.py 31
+backend/tests/unit/onyx/connectors/zoom/test_zoom_connector.py 1
+backend/tests/unit/onyx/db/test_is_limited_user.py 5
+backend/tests/unit/onyx/server/features/usage/test_admin_usage_export_api.py 2
+backend/tests/unit/onyx/server/features/usage/test_cost_overrides_api.py 2
+backend/tests/unit/onyx/server/manage/test_user_management_scope.py 3
+backend/tests/unit/onyx/server/manage/test_users_directory_visibility.py 3
+backend/tests/unit/onyx/server/scim/conftest.py 2
+backend/tests/unit/onyx/skills/test_skill_access.py 1

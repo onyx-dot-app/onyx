@@ -24,10 +24,12 @@ logger = setup_logger()
 _MEMBERSHIP_LOCK_NAMESPACE = "onyx_membership_lock"
 
 # For a bulk User load that never reads permissions: the rows skip the two
-# subqueries, and a read of either value raises instead of loading it per row.
+# subqueries. No raiseload: the deferred state stays on the object, and a later
+# lazy load in the same session (chat_session.user, persona.user) can return
+# it to a permission check, which then loads the values in one query.
 SKIP_USER_PERMISSIONS = (
-    defer(User.effective_permissions, raiseload=True),
-    defer(User.is_group_manager, raiseload=True),
+    defer(User.effective_permissions),
+    defer(User.is_group_manager),
 )
 
 

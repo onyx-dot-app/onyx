@@ -2744,7 +2744,9 @@ def get_anonymous_user() -> User:
         is_verified=True,
         is_superuser=False,
         account_type=AccountType.ANONYMOUS,
+        # permission-assignment: allow the anonymous user is never saved
         effective_permissions=[Permission.BASIC_ACCESS.value],
+        # permission-assignment: allow the anonymous user is never saved
         is_group_manager=False,
     )
     return user

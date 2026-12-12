@@ -59,15 +59,7 @@ def is_api_key_email_address(email: str) -> bool:
 
 
 def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
-    api_keys = (
-        db_session.scalars(
-            select(ApiKey).options(
-                joinedload(ApiKey.user).options(*SKIP_USER_PERMISSIONS)
-            )
-        )
-        .unique()
-        .all()
-    )
+    api_keys = db_session.scalars(select(ApiKey)).unique().all()
     groups_by_user = batch_get_user_groups(
         db_session,
         [api_key.user_id for api_key in api_keys],
@@ -89,11 +81,7 @@ def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
 
 
 def fetch_api_key(db_session: Session, api_key_id: int) -> ApiKeyDescriptor | None:
-    api_key = db_session.scalar(
-        select(ApiKey)
-        .options(joinedload(ApiKey.user).options(*SKIP_USER_PERMISSIONS))
-        .where(ApiKey.id == api_key_id)
-    )
+    api_key = db_session.scalar(select(ApiKey).where(ApiKey.id == api_key_id))
     if api_key is None:
         return None
 

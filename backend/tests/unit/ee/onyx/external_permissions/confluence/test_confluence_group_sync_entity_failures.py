@@ -135,10 +135,10 @@ def test_onyx_users_variant_skips_and_reports_a_failing_user() -> None:
         "userKey": f"key-{username}"
     }
     source_operations.list_user_groups.side_effect = _list_user_groups
-    onyx_users = [MagicMock(email="alice@a.com"), MagicMock(email="bob@a.com")]
+    onyx_user_emails = ["alice@a.com", "bob@a.com"]
     with (
         patch.object(group_sync, "get_session_with_current_tenant"),
-        patch.object(group_sync, "get_all_users", return_value=onyx_users),
+        patch.object(group_sync, "get_all_user_emails", return_value=onyx_user_emails),
     ):
         failures: list[SyncEntityFailure] = []
         group_member_emails = group_sync._build_group_member_email_map_from_onyx_users(
@@ -215,10 +215,10 @@ def test_onyx_users_fallback_recovers_users_the_listing_could_not_read() -> None
         "userKey": f"key-{username}"
     }
     source_operations.list_user_groups.return_value = [{"name": "engineering"}]
-    onyx_users = [MagicMock(email="alice@a.com"), MagicMock(email="bob@a.com")]
+    onyx_user_emails = ["alice@a.com", "bob@a.com"]
     with (
         patch.object(group_sync, "get_session_with_current_tenant"),
-        patch.object(group_sync, "get_all_users", return_value=onyx_users),
+        patch.object(group_sync, "get_all_user_emails", return_value=onyx_user_emails),
     ):
         failures: list[SyncEntityFailure] = []
         group_member_emails = group_sync._build_final_group_to_member_email_map(

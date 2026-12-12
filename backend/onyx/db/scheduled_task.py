@@ -58,7 +58,6 @@ from onyx.db.notification import (
     create_notification,
     dismiss_notifications_by_data_value,
 )
-from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import replace_task_integrations__no_commit
@@ -348,7 +347,6 @@ def claim_due_scheduled_tasks(
         return []
     stmt = (
         select(ScheduledTask)
-        .options(selectinload(ScheduledTask.user).options(*SKIP_USER_PERMISSIONS))
         .where(
             ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
             ScheduledTask.deleted.is_(False),

@@ -11,7 +11,6 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from sqlalchemy import Table, create_engine, delete, event, text, update
-from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.scim import ScimDAL
@@ -326,15 +325,33 @@ def test_every_reload_of_a_loaded_user_reads_its_permissions(
     assert user.is_group_manager is False
 
 
-def test_a_bulk_load_that_skips_permissions_raises_on_read(member: User) -> None:
-    """A list that does not need permissions skips them, and a read of one fails
-    loudly instead of loading it per row."""
+def test_a_bulk_load_skips_permissions_and_a_late_read_still_works(
+    member: User,
+) -> None:
+    """A list that does not need permissions leaves the subqueries out of its
+    statement. A later read on one listed user, such as a permission check on a
+    user that a lazy load returns from the session, loads them."""
+    statements: list[str] = []
+
+    def capture(statement: str, **_event: object) -> None:
+        statements.append(statement)
+
     with get_session_with_current_tenant() as session:
-        listed = next(user for user in get_all_users(session) if user.id == member.id)
-        with pytest.raises(InvalidRequestError):
-            _ = listed.effective_permissions
-        with pytest.raises(InvalidRequestError):
-            _ = listed.is_group_manager
+        engine = session.get_bind()
+        event.listen(engine, "before_cursor_execute", capture, named=True)
+        try:
+            listed = next(
+                user for user in get_all_users(session) if user.id == member.id
+            )
+        finally:
+            event.remove(engine, "before_cursor_execute", capture)
+        user_listing = [sql for sql in statements if 'FROM "user"' in sql]
+        assert user_listing
+        assert not any("permission_grant" in sql for sql in user_listing)
+        assert not any("is_manager" in sql for sql in user_listing)
+
+        assert listed.effective_permissions == member.effective_permissions
+        assert listed.is_group_manager is False
 
         with_permissions = next(
             user
