@@ -170,7 +170,13 @@ def resolve_gate_policies(
     }
     user = fetch_user_by_id(db_session, user_id)
     if user is not None:
-        overridden |= preset_action_keys(user, integration.id, action_ids, db_session)
+        overridden |= preset_action_keys(
+            user,
+            integration.id,
+            recognized_actions.target.mcp_server_id,
+            action_ids,
+            db_session,
+        )
     policies: dict[str, EffectivePolicy] = {}
     for key, action_id in action_ids.items():
         policy = EffectivePolicy.BLOCKED if key in overridden else resolved[action_id]

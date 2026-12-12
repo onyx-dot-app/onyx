@@ -86,8 +86,8 @@ def _expected_message(name: str) -> str:
     return (
         f"<integration>\n<name>{name}</name>\n"
         "The user picked this integration for the message above. Use its "
-        "tools for this request. Their names, or their code mode namespaces, "
-        f"start with `{model_tool_name(name, '')}`."
+        "tools for this request. Their names start with "
+        f"`{model_tool_name(name, '')}`."
         "\n</integration>"
     )
 

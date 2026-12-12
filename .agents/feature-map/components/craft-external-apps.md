@@ -440,7 +440,8 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
   (`integrations/models.py:default_action_policy`,
   `integrations/integration_catalog.py:confirms_actions`). The proxy and chat tool
   construction read it from the `integration_action` row; a row with none
-  gets the same function's default.
+  gets the rule of its server, the same in the Actions view and the proxy
+  (`integrations/policy.py:stored_default_policy`).
 - The evaluator loads the kind rows of each integration the user can use on
   each request. A change to the access or the on/off choice of a user reaches the proxy after up
   to 30 seconds.

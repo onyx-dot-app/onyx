@@ -38,6 +38,7 @@ from onyx.external_apps.matching.engine import (
     AllMatchedActions,
 )
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
+from onyx.integrations import integration_catalog
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.craft import list_task_integration_views
 from onyx.integrations.models import (
@@ -46,6 +47,7 @@ from onyx.integrations.models import (
     EffectivePolicy,
     LinkValue,
 )
+from onyx.integrations.service import admin_actions
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import (
     CredentialInjectionDispatcher,
@@ -925,3 +927,46 @@ def test_an_unavailable_mcp_action_keeps_its_settings_and_asks_by_default(
     )
     db_session.commit()
     assert policy("search") is ActionPolicy.ASK
+
+
+def test_a_tool_with_no_stored_default_takes_its_servers_rule_in_the_view_and_the_proxy(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """A stored tool of a server that confirms its actions itself, with no
+    stored default (a migrated row), is Allow in the Actions view and in the
+    proxy."""
+    gmail = integration_catalog.CATALOG["google_workspace"].product("gmail")
+    assert gmail is not None and gmail.confirms_actions
+    mcp = _mcp(db_session, created, gmail.url)
+    _run(db_session, [mcp], user)
+    db_session.execute(
+        update(IntegrationAction)
+        .where(IntegrationAction.integration_id == mcp.id)
+        .values(default_policy=None)
+    )
+    db_session.commit()
+
+    views = {view.key: view for view in admin_actions(mcp, db_session).actions}
+    assert views["update"].default_policy is EffectivePolicy.ALLOW
+    matched = _evaluate(_request(gmail.url, _tool_call("update")), user)
+    assert isinstance(matched, AllMatchedActions)
+    [action] = matched.actions
+    assert action.policy is ActionPolicy.ALWAYS
+
+
+def test_a_call_of_a_tool_with_no_stored_action_names_its_server(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """A hook names an MCP tool by its server, so a call of a tool that no
+    listing returned yet still names the server that it goes to."""
+    url = f"https://{_host()}/mcp"
+    mcp = _mcp(db_session, created, url)
+    _run(db_session, [mcp], user)
+    [server] = list_mcp_servers(mcp.id, db_session)
+
+    matched = _evaluate(_request(url, _tool_call("brand_new")), user)
+
+    assert isinstance(matched, AllMatchedActions)
+    [action] = matched.actions
+    assert action.action_id is None
+    assert matched.target.mcp_server_id == server.id

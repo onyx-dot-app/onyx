@@ -442,7 +442,9 @@ def test_the_chat_refresh_does_not_fill_the_description(
     assert integration.description is None
 
 
-def _described_spec(key: str, description: str) -> IntegrationActionSpec:
+def _described_spec(
+    key: str, description: str, mcp_server_id: int
+) -> IntegrationActionSpec:
     return IntegrationActionSpec(
         key=key,
         source=IntegrationActionSource.MCP,
@@ -450,6 +452,7 @@ def _described_spec(key: str, description: str) -> IntegrationActionSpec:
         description=description,
         read_only=None,
         default_policy=IntegrationActionPolicyValue.ASK,
+        mcp_server_id=mcp_server_id,
     )
 
 
@@ -474,13 +477,16 @@ def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
         db_session, tools=("saved",), auth_mode=auth_mode
     )
     created.add(integration.id)
+    [server_id] = _server_ids(db_session, integration.id)
     listing = McpServerActions(
         actions=[
-            _described_spec("saved", "New description."),
-            _described_spec("member_only", "Only this member's account has it."),
+            _described_spec("saved", "New description.", server_id),
+            _described_spec(
+                "member_only", "Only this member's account has it.", server_id
+            ),
         ],
         instructions=None,
-        listed_server_ids=_server_ids(db_session, integration.id),
+        listed_server_ids=[server_id],
     )
     with patch(
         "onyx.integrations.service.prepare_mcp_actions_fetch",
@@ -495,6 +501,7 @@ def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
     }
     assert sorted(actions) == expected_keys
     assert actions["saved"].description == expected_description
+    assert {action.mcp_server_id for action in actions.values()} == {server_id}
 
 
 @pytest.mark.parametrize(
@@ -1407,6 +1414,7 @@ def test_refresh_of_an_mcp_server_stores_discovered_tools(
     )
     created.add(integration.id)
     give_access(db_session, [integration])
+    [server_id] = _server_ids(db_session, integration.id)
     spec = IntegrationActionSpec(
         key="new",
         source=IntegrationActionSource.MCP,
@@ -1414,19 +1422,20 @@ def test_refresh_of_an_mcp_server_stores_discovered_tools(
         description=None,
         read_only=None,
         default_policy=IntegrationActionPolicyValue.ALLOW,
+        mcp_server_id=server_id,
     )
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
         return_value=McpServerActions(
-            actions=[spec],
-            instructions=None,
-            listed_server_ids=_server_ids(db_session, integration.id),
+            actions=[spec], instructions=None, listed_server_ids=[server_id]
         ),
     ):
         refreshed = admin_api.refresh_integration_actions(
             integration.id, admin, db_session
         )
-    assert [action.key for action in refreshed.actions] == ["new"]
+    assert [(action.key, action.mcp_server_id) for action in refreshed.actions] == [
+        ("new", server_id)
+    ]
 
 
 def _unloaded_server(db_session: Session, created: Created) -> Integration:
@@ -1516,6 +1525,7 @@ def test_a_chat_continues_only_with_the_actions_of_a_connected_server(
     assert "could not load its actions" in refused.value.detail
 
     # The next answer loads the actions that the sign-in did not.
+    [server_id] = _server_ids(db_session, integration.id)
     spec = IntegrationActionSpec(
         key="new",
         source=IntegrationActionSource.MCP,
@@ -1523,19 +1533,19 @@ def test_a_chat_continues_only_with_the_actions_of_a_connected_server(
         description=None,
         read_only=None,
         default_policy=IntegrationActionPolicyValue.ALLOW,
+        mcp_server_id=server_id,
     )
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
         return_value=McpServerActions(
-            actions=[spec],
-            instructions=None,
-            listed_server_ids=_server_ids(db_session, integration.id),
+            actions=[spec], instructions=None, listed_server_ids=[server_id]
         ),
     ):
         check_chat_can_use(integration.id, integration.name, admin, db_session)
     assert [
-        action.key for action in list_integration_actions(integration.id, db_session)
-    ] == ["new"]
+        (action.key, action.mcp_server_id)
+        for action in list_integration_actions(integration.id, db_session)
+    ] == [("new", server_id)]
 
 
 def test_a_chat_does_not_continue_without_a_sign_in(

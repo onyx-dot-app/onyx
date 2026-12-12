@@ -1,5 +1,5 @@
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -393,17 +393,9 @@ def test_a_plugin_cannot_take_the_name_of_another_integrations_server(
 def _keys(integration_id: int, actions: list[str]) -> set[str]:
     """The tools of ``actions`` on the server of the integration (its ID
     times ten) that a preset targets."""
-    with patch.object(
-        hook_runtime,
-        "action_mcp_server_ids",
-        lambda *_args: {1: integration_id * 10},
-    ):
-        return preset_action_keys(
-            MagicMock(id=uuid4()),
-            integration_id,
-            dict.fromkeys(actions, 1),
-            MagicMock(),
-        )
+    return preset_action_keys(
+        MagicMock(id=uuid4()), integration_id, integration_id * 10, actions, MagicMock()
+    )
 
 
 def test_a_server_name_that_starts_like_an_integration_id_is_not_used(
@@ -491,14 +483,12 @@ def test_a_server_name_targets_only_its_server_of_an_integration(
         lambda user, db_session: integrations,  # noqa: ARG005
     )
 
-    monkeypatch.setattr(
-        hook_runtime, "action_mcp_server_ids", lambda *_args: {1: 70, 2: 71}
-    )
-    assert preset_action_keys(MagicMock(id=uuid4()), 7, {"search": 1}, MagicMock()) == {
-        "search"
-    }
+    # The request names its server, also for a tool with no stored action.
+    assert preset_action_keys(
+        MagicMock(id=uuid4()), 7, 70, ["search"], MagicMock()
+    ) == {"search"}
     assert (
-        preset_action_keys(MagicMock(id=uuid4()), 7, {"search": 2}, MagicMock())
+        preset_action_keys(MagicMock(id=uuid4()), 7, 71, ["search"], MagicMock())
         == set()
     )
     servers = plugin_servers(MagicMock(), MagicMock(), hooks)

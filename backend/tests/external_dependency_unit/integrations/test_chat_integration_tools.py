@@ -545,7 +545,7 @@ def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choos
     db_session.flush()
     assert turned_on(unchosen)
     connected_tools = integration_tools(default_agent)
-    assert connected_tools
+    assert any(name.startswith(_tool(unchosen, "")) for name in connected_tools)
     assert all(
         name.startswith((_tool(unchosen, ""), _tool(turned_off, "")))
         for name in connected_tools

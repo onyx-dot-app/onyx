@@ -402,10 +402,10 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
     ]
     assert "<name>Google Workspace</name>" in history[0].text
     assert (
-        "start with `mcp__Gmail__` or `mcp__Drive__` or `mcp__Google_Workspace`."
-        in history[0].text
+        "Their names start with `mcp__Gmail__` or `mcp__Drive__`. In code mode, "
+        "they are in the namespace `mcp__Google_Workspace`." in history[0].text
     )
-    assert "start with `mcp__Stripe__`." in history[2].text
+    assert "Their names start with `mcp__Stripe__`.\n" in history[2].text
 
 
 def test_send_request_accepts_a_recorded_mention_on_resend() -> None:

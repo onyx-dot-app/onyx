@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MASK_CREDENTIAL_SHORT
 from onyx.db.enums import (
+    IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMethod,
     IntegrationAuthMode,
@@ -24,15 +25,20 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import (
     count_integration_actions,
+    create_mcp_server_row__no_commit,
     get_integration_by_kind_row,
     get_integration_of_mcp_server,
+    replace_integration_actions__no_commit,
 )
 from onyx.db.integration_access import (
     load_integration_group_settings,
     load_integration_user_grants,
 )
 from onyx.db.integration_connection import get_connection
-from onyx.db.integration_policy import list_persona_link_settings
+from onyx.db.integration_policy import (
+    legacy_tool_integration_links,
+    list_persona_link_settings,
+)
 from onyx.db.models import (
     Integration,
     Integration__UserGroup,
@@ -45,7 +51,7 @@ from onyx.db.models import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import read_connection_secret
-from onyx.integrations.models import ActionSettings
+from onyx.integrations.models import ActionSettings, IntegrationActionSpec
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     IntegrationAvailability,
@@ -65,7 +71,11 @@ from onyx.server.features.tool import api as tool_api
 from onyx.server.features.tool.models import CustomToolCreate
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import make_group
-from tests.external_dependency_unit.integration_helpers import delete_integrations
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_mcp_integration,
+    stored_action_id,
+)
 
 SERVER_URL = "https://mcp.example.com/mcp"
 OPENAPI_SPEC: dict[str, Any] = {
@@ -80,9 +90,14 @@ OPENAPI_SPEC: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 def _no_discovery() -> Generator[None, None, None]:
-    with patch(
-        "onyx.integrations.service.discover_mcp_tools",
-        return_value=MCPToolListing(tools=[], instructions=None),
+    listing = MCPToolListing(tools=[], instructions=None)
+    with (
+        patch("onyx.integrations.service.discover_mcp_tools", return_value=listing),
+        # The key check of an API key sign-in.
+        patch(
+            "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+            return_value=listing,
+        ),
     ):
         yield
 
@@ -710,3 +725,52 @@ def test_a_private_server_lists_each_group_with_access(
         )
         db_session.execute(delete(UserGroup).where(UserGroup.id == group.id))
         db_session.commit()
+
+
+def test_tool_ids_of_two_servers_of_one_integration_give_one_link(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    """Old tool ids that name tools of two servers of one integration give
+    one link of the integration, with the actions of both."""
+    integration, first = make_mcp_integration(db_session, tools=("search",))
+    created.append(integration.id)
+    second = create_mcp_server_row__no_commit(
+        integration_id=integration.id,
+        name="other",
+        description=None,
+        owner_email=admin.email,
+        server_url=f"https://{uuid4().hex[:8]}.example.com/mcp",
+        transport=MCPTransport.STREAMABLE_HTTP,
+        sends_chat_file_ids=False,
+        db_session=db_session,
+    )
+    replace_integration_actions__no_commit(
+        integration.id,
+        [IntegrationActionSource.MCP],
+        [
+            IntegrationActionSpec(
+                key="search",
+                source=IntegrationActionSource.MCP,
+                display_name="Search",
+                description=None,
+                read_only=True,
+                default_policy=IntegrationActionPolicyValue.ALLOW,
+                mcp_server_id=second.id,
+            )
+        ],
+        db_session,
+        authoritative=False,
+    )
+    db_session.commit()
+    tools = [
+        Tool(id=-1, name="search", mcp_server_id=first.id),
+        Tool(id=-2, name="search", mcp_server_id=second.id),
+    ]
+
+    [link] = legacy_tool_integration_links(tools, db_session)
+
+    assert link.integration_id == integration.id
+    assert set(link.action_settings.actions) == {
+        stored_action_id(db_session, integration.id, "search", mcp_server_id=server.id)
+        for server in (first, second)
+    }

@@ -14,7 +14,7 @@ result means for each event is up to the caller.
 
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Final, Literal
 from uuid import UUID
 
@@ -22,7 +22,6 @@ from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import PluginHooksPolicy, PluginInstallationPolicy
-from onyx.db.integration import action_mcp_server_ids
 from onyx.db.models import User
 from onyx.db.plugin import (
     get_published_version_ids,
@@ -479,14 +478,15 @@ def tool_presets(
 def preset_action_keys(
     user: User,
     integration_id: int,
-    action_ids: Mapping[str, int | None],
+    mcp_server_id: int | None,
+    keys: Collection[str],
     db_session: Session,
 ) -> set[str]:
-    """The keys of the actions of the integration (by key, with the stored
-    action's id, None for none) that a preset hook of the user's plugins
-    sets arguments for, or names ambiguously. Raises when the Plugin hooks
-    setting cannot be read: no preset would let the caller allow arguments
-    that a preset sets."""
+    """The ``keys`` of actions of the integration, on its MCP server
+    ``mcp_server_id`` (None for another kind), that a preset hook of the
+    user's plugins sets arguments for, or names ambiguously. Raises when the
+    Plugin hooks setting cannot be read: no preset would let the caller allow
+    arguments that a preset sets."""
     hooks = active_plugin_hooks(user.id, db_session, raise_on_unreadable_setting=True)
     presets = [
         hook for hook in hooks if hook.hook.type == PRESET_HOOK and hook.hook.supported
@@ -496,19 +496,10 @@ def preset_action_keys(
     # Chat resolves presets with the servers of all hook plugins, so use the
     # same here: a preset can match a server that a command plugin names.
     servers = plugin_servers(user, db_session, hooks)
-    # A hook names an MCP tool by its server and its name there.
-    action_servers = action_mcp_server_ids(
-        [action_id for action_id in action_ids.values() if action_id is not None],
-        db_session,
-    )
     matched: set[str] = set()
-    for key, action_id in action_ids.items():
-        found = tool_presets(
-            presets,
-            [],
-            (integration_id, action_servers.get(action_id) if action_id else None, key),
-            servers,
-        )
+    for key in keys:
+        # A hook names an MCP tool by its server and its name there.
+        found = tool_presets(presets, [], (integration_id, mcp_server_id, key), servers)
         if found.applied or found.ambiguous:
             matched.add(key)
     return matched
