@@ -166,7 +166,8 @@ export interface UnviewedTaskCountResponse {
 
 export interface TaskActionSettings {
   default: LinkValue;
-  actions: Record<string, LinkValue>;
+  /** By action id. */
+  actions: Record<number, LinkValue>;
 }
 
 /** An integration the task uses, with its action settings. */
@@ -176,7 +177,12 @@ export interface TaskIntegrationLink {
 }
 
 export interface TaskActionView {
+  id: number;
+  /** The action's name; a label, not an identity. */
   key: string;
+  /** False: no listing has confirmed the action lately. A run does not
+   * offer it, and the task keeps its setting. */
+  available: boolean;
   display_name: string;
   description: string | null;
   /** Null: the integration does not say. */

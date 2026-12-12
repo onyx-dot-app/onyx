@@ -53,6 +53,7 @@ from onyx.external_apps.presentation.decode import decode_payload
 from onyx.integrations.kinds.api import chat_tool_name
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
+    always_asks,
     chat_session_integrations,
     resolve_chat_action_policies,
 )
@@ -149,25 +150,39 @@ def resolve_gate_policies(
     )
     if integration is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration no longer exists")
-    action_keys = {action.action_type for action in recognized_actions.actions}
+    action_ids = {
+        action.action_type: action.action_id for action in recognized_actions.actions
+    }
     resolved = resolve_chat_action_policies(
         db_session,
         integration=integration,
-        action_keys=action_keys,
+        action_ids=set(action_ids.values()),
         user_id=user_id,
         chat_session_id=chat_session_id,
     )
     held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
         integration.id
     )
-    overridden = set(held.settings.argument_overrides if held is not None else {})
+    overridden_ids = held.settings.argument_overrides if held is not None else {}
+    overridden = {
+        key for key, action_id in action_ids.items() if action_id in overridden_ids
+    }
     user = fetch_user_by_id(db_session, user_id)
     if user is not None:
-        overridden |= preset_action_keys(user, integration.id, action_keys, db_session)
-    return {
-        key: EffectivePolicy.BLOCKED if key in overridden else policy
-        for key, policy in resolved.items()
-    }
+        overridden |= preset_action_keys(user, integration.id, action_ids, db_session)
+    policies: dict[str, EffectivePolicy] = {}
+    for key, action_id in action_ids.items():
+        policy = EffectivePolicy.BLOCKED if key in overridden else resolved[action_id]
+        # The request names the action by its key; an action that always
+        # asks asks also before its stored row exists.
+        if (
+            action_id is None
+            and always_asks(integration.kind, key)
+            and policy is not EffectivePolicy.BLOCKED
+        ):
+            policy = EffectivePolicy.ASK
+        policies[key] = policy
+    return policies
 
 
 class ParkedApprovals:

@@ -38,6 +38,7 @@ function linear(
     actions: [
       makeAction(),
       makeAction({
+        id: 2,
         key: "create_issue",
         display_name: "Create issue",
         description: "Create an issue",
@@ -46,6 +47,7 @@ function linear(
         effective_admin_policy: "ask",
       }),
       makeAction({
+        id: 3,
         key: "delete_issue",
         display_name: "Delete issue",
         description: "Delete an issue",
@@ -207,26 +209,24 @@ test("offers the agent default and five choices, and sets each action", async ()
 
   await pick(createIssue, "Blocked");
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "blocked" } }),
+    draft({ actions: { 2: "blocked" } }),
   ]);
   await pick(createIssue, "Allow");
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "allow" } }),
+    draft({ actions: { 2: "allow" } }),
   ]);
   await pick(createIssue, "Ask");
-  expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "ask" } }),
-  ]);
+  expect(onChange).toHaveBeenLastCalledWith([draft({ actions: { 2: "ask" } })]);
   await pick(createIssue, copy.choice.inherit);
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { create_issue: "inherit" } }),
+    draft({ actions: { 2: "inherit" } }),
   ]);
   await pick(createIssue, copy.choice.agentDefault);
   expect(onChange).toHaveBeenLastCalledWith([draft()]);
 });
 
 test("shows a migrated inherit action as the integration setting under a blocked default", async () => {
-  setup([draft({ default: "blocked", actions: { list_issues: "inherit" } })]);
+  setup([draft({ default: "blocked", actions: { 1: "inherit" } })]);
   expect(
     await screen.findByRole("combobox", { name: "Setting for List issues" })
   ).toHaveValue(copy.choice.inherit);
@@ -234,6 +234,26 @@ test("shows a migrated inherit action as the integration setting under a blocked
   expect(
     screen.getByRole("combobox", { name: "Setting for Create issue" })
   ).toHaveValue(copy.choice.agentDefault);
+});
+
+test("hides an unavailable action and keeps its setting", async () => {
+  const onChange = setup(
+    [draft({ actions: { 3: "blocked" } })],
+    [
+      linear({
+        actions: linear().actions.map((action) =>
+          action.id === 3 ? { ...action, available: false } : action
+        ),
+      }),
+    ]
+  );
+  const createIssue = "Setting for Create issue";
+  await screen.findByRole("combobox", { name: createIssue });
+  expect(screen.queryByText("Delete issue")).not.toBeInTheDocument();
+  await pick(createIssue, "Ask");
+  expect(onChange).toHaveBeenLastCalledWith([
+    draft({ actions: { 3: "blocked", 2: "ask" } }),
+  ]);
 });
 
 test("sets the default for other actions", async () => {
@@ -302,7 +322,7 @@ test("does not offer Allow on an action that always asks", async () => {
 });
 
 test("keeps showing a migrated Allow on a locked action and lets the owner change it", async () => {
-  const onChange = setup([draft({ actions: { delete_issue: "allow" } })]);
+  const onChange = setup([draft({ actions: { 3: "allow" } })]);
   const deleteIssue = "Setting for Delete issue";
   expect(
     await screen.findByRole("combobox", { name: deleteIssue })
@@ -310,14 +330,14 @@ test("keeps showing a migrated Allow on a locked action and lets the owner chang
   expect(screen.getByText("Blocked (integration setting)")).toBeInTheDocument();
   await pick(deleteIssue, "Blocked");
   expect(onChange).toHaveBeenLastCalledWith([
-    draft({ actions: { delete_issue: "blocked" } }),
+    draft({ actions: { 3: "blocked" } }),
   ]);
   expect(await optionsOf(deleteIssue)).not.toContain("Allow");
 });
 
 test("tells the owner to change an agent Ask that the integration allows", async () => {
   mockManage = true;
-  setup([draft({ actions: { list_issues: "ask" } })]);
+  setup([draft({ actions: { 1: "ask" } })]);
   expect(await screen.findByText("Asks (agent setting)")).toBeInTheDocument();
   expect(screen.getAllByText(copy.askHintAgent)).toHaveLength(1);
   expect(screen.getAllByText(copy.askHint)).toHaveLength(1);
@@ -339,7 +359,7 @@ test("names the agent setting in the hint for an integration Ask that the agent 
 
 test("leaves out Always allow from the agent hint when users cannot save it", async () => {
   setup(
-    [draft({ actions: { list_issues: "ask" } })],
+    [draft({ actions: { 1: "ask" } })],
     [linear({ users_can_save_always_allow: false })]
   );
   expect(await screen.findByText("Asks (agent setting)")).toBeInTheDocument();

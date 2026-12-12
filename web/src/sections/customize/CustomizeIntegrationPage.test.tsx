@@ -88,11 +88,13 @@ test("shows the status, Install and the admin setting of each action", async () 
           effective_admin_policy: "blocked",
         }),
         makeMemberAction({
+          id: 2,
           key: "list_issues",
           display_name: "List issues",
           effective_admin_policy: "allow",
         }),
         makeMemberAction({
+          id: 3,
           key: "update_issue",
           display_name: "Update issue",
           effective_admin_policy: "ask",
@@ -693,6 +695,7 @@ test("each action offers Allow, Ask and Blocked", async () => {
     actions: [
       makeMemberAction(),
       makeMemberAction({
+        id: 2,
         key: "list_issues",
         display_name: "List issues",
         read_only: true,
@@ -729,7 +732,7 @@ test("each action offers Allow, Ask and Blocked", async () => {
   await waitFor(() =>
     expect(
       requestBody(fetchMock, "PUT", "/api/action-policies/integration/1")
-    ).toEqual({ actions: { create_issue: "allow" } })
+    ).toEqual({ actions: { 1: "allow" } })
   );
 });
 

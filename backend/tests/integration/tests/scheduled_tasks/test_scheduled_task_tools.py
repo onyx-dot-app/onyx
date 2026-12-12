@@ -62,6 +62,7 @@ from tests.external_dependency_unit.integration_helpers import (
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.integration_rows import action_ids
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
@@ -1358,7 +1359,11 @@ def test_a_resume_after_an_integration_change_keeps_the_task_paused(
                 "integrations": [
                     {
                         "integration_id": task_integration,
-                        "action_settings": {"actions": {"send_report": "allow"}},
+                        "action_settings": {
+                            "actions": {
+                                action_ids(task_integration)["send_report"]: "allow"
+                            }
+                        },
                     }
                 ]
             },
@@ -1472,7 +1477,9 @@ def test_a_save_with_the_same_integrations_keeps_the_resume_card(
         "integrations": [
             {
                 "integration_id": task_integration,
-                "action_settings": {"actions": {"send_report": "allow"}},
+                "action_settings": {
+                    "actions": {action_ids(task_integration)["send_report"]: "allow"}
+                },
             }
         ]
     }

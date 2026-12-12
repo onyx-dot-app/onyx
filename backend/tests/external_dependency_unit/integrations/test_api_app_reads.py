@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from onyx.db.enums import IntegrationAuthMode, PluginInstallationPolicy
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import ApiApp, Integration, Tool, User
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import sync_integration_actions__no_commit
 from onyx.integrations.models import ActionSettings, ApprovalMode
@@ -89,7 +90,7 @@ def test_readers_use_the_api_app_document(
     db_session.commit()
     assert [
         action.key for action in list_integration_actions(detail.id, db_session)
-    ] == ["list_from_api_app"]
+    ] == ["list_from_api_app", OTHER_REQUEST_ACTION_KEY]
 
     tools = build_integration_chat_tools(
         db_session,
@@ -107,7 +108,7 @@ def test_readers_use_the_api_app_document(
     assert len(tools) == 1
     assert isinstance(tools[0], RestTool)
     assert tools[0].integration_action is not None
-    assert tools[0].integration_action.action == "list_from_api_app"
+    assert tools[0].integration_action.key == "list_from_api_app"
     assert tools[0]._base_url == "https://api-app.example.com/v1"
 
     (target,) = load_match_targets(db_session, detail.id)

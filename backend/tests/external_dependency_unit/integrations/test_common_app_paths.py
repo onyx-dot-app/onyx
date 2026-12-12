@@ -24,6 +24,7 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import get_api_app_for_integration, list_integration_actions
 from onyx.db.models import ApiApp, Integration, IntegrationConnection, User
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.models import ActionSettings, ApprovalMode
@@ -156,7 +157,7 @@ def _tools(db_session: Session, user: User, integration_id: int) -> dict[str, To
         ),
     )
     return {
-        tool.integration_action.action
+        tool.integration_action.key
         if tool.integration_action is not None
         else tool.name: tool
         for tool in tools
@@ -235,7 +236,9 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     assert api_app is not None and api_app.base_url == "https://pets.example.com/v1"
     policies = _policies(db_session, detail.id)
     (get_key,) = [key for key in policies if "get" in key.lower()]
-    (post_key,) = [key for key in policies if key != get_key]
+    (post_key,) = [
+        key for key in policies if key not in (get_key, OTHER_REQUEST_ACTION_KEY)
+    ]
     assert (policies[get_key], policies[post_key]) == (ALLOW, ASK)
 
     # A member sees only the connect tool until the admin saves the key.

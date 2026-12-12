@@ -78,7 +78,13 @@ export interface IntegrationSharesUpdate {
 }
 
 export interface IntegrationAction {
+  /** The identity that every setting of the action uses. */
+  id: number;
+  /** The action's name; a label, not an identity. */
   key: string;
+  /** False: no listing has confirmed the action lately. Chat does not offer
+   * it, and its settings stay. */
+  available: boolean;
   display_name: string;
   description: string | null;
   read_only: boolean | null;
@@ -260,7 +266,8 @@ export interface IntegrationActionsResponse {
 export interface IntegrationActionsUpdate {
   /** Left out, the default row stays as it is. */
   default_policy?: PolicyValue | null;
-  actions: Record<string, PolicyValue | null>;
+  /** By action id. */
+  actions: Record<number, PolicyValue | null>;
 }
 
 export interface MemberIntegration {

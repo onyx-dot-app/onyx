@@ -55,14 +55,15 @@ export interface PersonaOwnerGroup {
   name: string;
 }
 
-/** `persona__integration.action_settings`. A missing key inherits. */
+/** The settings of an agent's integration, by action id. A missing action
+ * inherits. */
 export interface AgentActionSettings {
   default?: LinkValue;
-  actions?: Record<string, LinkValue>;
-  /** Per action key: argument name to value template. The model does not see
+  actions?: Record<number, LinkValue>;
+  /** Per action id: argument name to value template. The model does not see
    * these arguments. A template is literal text with `{{header.Name}}`
    * placeholders, filled from the chat request headers. */
-  argument_overrides?: Record<string, Record<string, string>>;
+  argument_overrides?: Record<number, Record<string, string>>;
 }
 
 export interface AgentIntegrationInput {

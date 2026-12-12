@@ -315,8 +315,7 @@ class Tool(abc.ABC):
             return self.id == preference.tool_id
         return (
             self.integration_action is not None
-            and self.integration_action.integration_id == preference.integration_id
-            and self.integration_action.action == preference.action
+            and self.integration_action.action_id == preference.action_id
         )
 
     def operation_names(self, preference: ToolPreference) -> list[str]:
@@ -647,6 +646,11 @@ class Tool(abc.ABC):
                 for tool in (self, *self.inner_tools)
                 if tool.approval is not None
             ],
+            binding=(
+                f"integration_action:{self.integration_action.action_id}"
+                if self.integration_action is not None
+                else None
+            ),
         )
 
 

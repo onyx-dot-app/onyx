@@ -2497,7 +2497,7 @@ def set_chat_session_tool_options__no_commit(
     item_lists = [
         tool_options.allowed,
         *(
-            entry.actions
+            entry.action_ids
             for entry in tool_options.allowed or []
             if isinstance(entry, IntegrationEntry)
         ),

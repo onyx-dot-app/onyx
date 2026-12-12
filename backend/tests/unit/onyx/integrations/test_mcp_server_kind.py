@@ -20,15 +20,12 @@ from onyx.db.enums import (
     MCPOAuthProviderMode,
 )
 from onyx.db.models import Integration, IntegrationAction, MCPServer
-from onyx.error_handling.error_codes import OnyxErrorCode
-from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.kinds import mcp_server as mcp_kind
 from onyx.integrations.kinds.mcp_server import McpServerKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
-from onyx.integrations.models import BUILTIN_ACTION_PREFIX
 from onyx.llm.cancellation import CancellationSignal
 from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
@@ -150,39 +147,6 @@ def test_discovered_tools_map_to_actions_with_read_only_defaults(
     assert specs[0].output_schema == {"type": "object"}
 
 
-def test_mcp_tool_cannot_take_a_builtin_action_key(
-    monkeypatch: pytest.MonkeyPatch,
-    integration: Integration,
-    server: MCPServer,  # noqa: ARG001
-) -> None:
-    tools = [
-        MCPLibTool(
-            name=f"{BUILTIN_ACTION_PREFIX}artifacts.delete",
-            input_schema={"type": "object"},
-        )
-    ]
-    credentials = CallCredentials(
-        integration_id=integration.id,
-        auth_method=None,
-        connection_id=None,
-        connection_user_id=None,
-        headers={},
-    )
-    monkeypatch.setattr(
-        mcp_kind, "resolve_call_credentials", lambda *_a, **_k: credentials
-    )
-    monkeypatch.setattr(mcp_kind, "mcp_oauth_server", lambda *_a, **_k: None)
-    monkeypatch.setattr(
-        mcp_kind,
-        "discover_mcp_tools",
-        lambda *_a, **_k: MCPToolListing(tools=tools, instructions="Use search."),
-    )
-
-    with pytest.raises(OnyxError, match="reserved") as error:
-        mcp_kind.fetch_mcp_actions(integration, None, DB)
-    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
-
-
 def test_match_tools_call_uses_action_defaults(
     monkeypatch: pytest.MonkeyPatch,
     integration: Integration,
@@ -191,12 +155,20 @@ def test_match_tools_call_uses_action_defaults(
         monkeypatch,
         [
             IntegrationAction(
+                id=1,
                 key="search",
+                available=True,
                 read_only=True,
                 default_policy=IntegrationActionPolicyValue.ALLOW,
             ),
             # A migrated row has no default policy; read_only decides.
-            IntegrationAction(key="legacy_read", read_only=True, default_policy=None),
+            IntegrationAction(
+                id=2,
+                key="legacy_read",
+                available=True,
+                read_only=True,
+                default_policy=None,
+            ),
         ],
     )
     body = json.dumps(
@@ -233,10 +205,10 @@ def test_match_tools_call_uses_action_defaults(
     )
 
     assert matched is not None
-    assert {(m.action_key, m.default_policy) for m in matched.actions} == {
-        ("search", IntegrationActionPolicyValue.ALLOW),
-        ("legacy_read", IntegrationActionPolicyValue.ALLOW),
-        ("unknown", IntegrationActionPolicyValue.ASK),
+    assert {(m.action_key, m.action_id, m.default_policy) for m in matched.actions} == {
+        ("search", 1, IntegrationActionPolicyValue.ALLOW),
+        ("legacy_read", 2, IntegrationActionPolicyValue.ALLOW),
+        ("unknown", None, IntegrationActionPolicyValue.ASK),
     }
     assert all(m.integration_id == integration.id for m in matched.actions)
     search = next(m for m in matched.actions if m.action_key == "search")
@@ -327,7 +299,7 @@ def test_build_chat_tools_sets_approval_and_schemas(
     integration: Integration,
     server: MCPServer,  # noqa: ARG001
 ) -> None:
-    scope = ToolApprovalScope(integration_id=integration.id, action_id="create")
+    scope = ToolApprovalScope(integration_id=integration.id, integration_action_id=12)
     actions = [
         IntegrationAction(
             id=11,

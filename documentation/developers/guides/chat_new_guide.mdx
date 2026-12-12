@@ -44,13 +44,22 @@ You can receive a streaming response or one complete response.
 
 | Field | Description |
 |-------|-------------|
-| `allowed` | A list of entries. Each entry keeps one built-in tool or one Integration of the Agent, and the Agent cannot use what the list leaves out. Pass an empty list to disable all tools and Integrations. Omit the field or pass `null` to allow everything. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool, by its ID <br/>• `{"type": "integration", "integration_id": 12, "actions": ["..."]}` – an Integration, by its ID. `actions` is optional and keeps only the Actions it names. Omit it to keep each Action of the Integration |
-| `preferred` | One tool to prefer when it helps answer this request. The Agent can use other tools or answer without one. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool <br/>• `{"type": "action", "integration_id": 12, "action": "..."}` – one Action of an Integration |
+| `allowed` | A list of entries. Each entry keeps one built-in tool or one Integration of the Agent, and the Agent cannot use what the list leaves out. Pass an empty list to disable all tools and Integrations. Omit the field or pass `null` to allow everything. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool, by its ID <br/>• `{"type": "integration", "integration_id": 12, "action_ids": [41]}` – an Integration, by its ID. `action_ids` is optional and keeps only the Actions it names, by their IDs. Omit it to keep each Action of the Integration |
+| `preferred` | One tool to prefer when it helps answer this request. The Agent can use other tools or answer without one. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool <br/>• `{"type": "action", "action_id": 41}` – one Action of an Integration, by its ID |
 | `internal_search_filters` | The internal search filters, as in the table above. |
 
 List the built-in tools and their IDs with the [GET /tool](/developers/api_reference/actions/list_tools) endpoint.
 In the same list, each MCP or OpenAPI Action has `integration_id`, the ID of its Integration.
-The Action key is the MCP tool name or the OpenAPI `operationId`.
+To get the Action IDs of an Integration, send `GET /api/integrations/{integration_id}`.
+Each item of `actions` in the response has `id`, the Action ID, and `key`,
+the Action name (the MCP tool name or the OpenAPI `operationId`). An Action ID stays the same while the Action exists.
+
+<Note>
+  The name form is deprecated: `actions` (a list of Action names) on an integration entry,
+  and `preferred` with `integration_id` and `action` (an Action name).
+  Onyx still accepts it when each name names exactly one Action of the Integration. A name that names no Action,
+  or more than one, gives an `INVALID_INPUT` error (HTTP 400). Use `action_ids` and `action_id` in new code.
+</Note>
 
 The options only narrow what the Agent can use. An Action that an admin or the Agent blocks stays blocked.
 Selecting a tool does not grant permission to use it or bypass approval. The options last for this request only.
@@ -58,7 +67,7 @@ To save options on a chat, send them to `PATCH /chat/chat-session/{chat_session_
 Messages that Onyx starts in that chat, such as queued messages and background agents, use the saved options.
 A field that the body does not set keeps its saved value.
 
-This request allows only web search and the `listOrders` Action of one Integration, and prefers that Action:
+This request allows only web search and the `listOrders` Action (ID 41) of one Integration, and prefers that Action:
 
 ```json
 {
@@ -66,9 +75,9 @@ This request allows only web search and the `listOrders` Action of one Integrati
   "tool_options": {
     "allowed": [
       {"type": "capability", "tool_id": 3},
-      {"type": "integration", "integration_id": 12, "actions": ["listOrders"]}
+      {"type": "integration", "integration_id": 12, "action_ids": [41]}
     ],
-    "preferred": {"type": "action", "integration_id": 12, "action": "listOrders"}
+    "preferred": {"type": "action", "action_id": 41}
   }
 }
 ```

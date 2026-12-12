@@ -2063,7 +2063,7 @@ async def test_a_command_grant_covers_the_same_action_only(
     another action of the app is held."""
     addon, cache = _command_gate(monkeypatch)
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
     inserted = _spy_approval_insert(monkeypatch)
@@ -2082,7 +2082,7 @@ async def test_a_command_grant_covers_the_same_action_only(
         monkeypatch, match=make_matched_actions(action_type="slack.channels.write")
     )
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], other_cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], other_cache
     )
     other_spy = _spy_pipeline(other, monkeypatch, decision=ApprovalDecision.APPROVED)
     await other.request(make_flow(proxy_auth=_basic_auth(_COMMAND_TAG)))
@@ -2137,7 +2137,7 @@ async def test_a_command_grant_covers_the_command_after_it_leaves_the_foreground
     still sends the same action; another Ask action has no card to show."""
     addon, cache = _command_gate(monkeypatch)
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     approval_cache.clear_command_foreground(_COMMAND, cache)
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
@@ -2157,7 +2157,7 @@ async def test_a_command_grant_covers_the_command_after_it_leaves_the_foreground
         foreground=False,
     )
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], other_cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], other_cache
     )
     other_spy = _spy_pipeline(other, monkeypatch, decision=ApprovalDecision.APPROVED)
     other_flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
@@ -2177,7 +2177,7 @@ async def test_a_grant_saved_as_the_call_stops_waiting_sends_the_request(
 
     def grant_then_leave(_ctx: SessionContext) -> bool:
         approval_cache.grant_command_actions(
-            _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+            _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
         )
         approval_cache.clear_command_foreground(_COMMAND, cache)
         return False
@@ -2213,7 +2213,7 @@ async def test_a_command_grant_row_stores_the_size_of_a_large_body(
     monkeypatch.setattr(gate.json, "dumps", counting_dumps)
     addon, cache = _command_gate(monkeypatch, match=make_matched_actions(payload=body))
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
     inserted = _spy_approval_insert(monkeypatch)
@@ -2258,7 +2258,9 @@ async def test_a_command_grant_does_not_cover_an_action_that_asks_since(
 
     addon, cache = _command_gate(monkeypatch, match=_MATCH_MULTI_ASK)
     monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
-    approval_cache.grant_command_actions(_COMMAND, UUID(_TAG_UUID), 42, [upload], cache)
+    approval_cache.grant_command_actions(
+        _COMMAND, UUID(_TAG_UUID), 42, [f"key:{upload}"], cache
+    )
     inserted = _spy_approval_insert(monkeypatch)
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
@@ -2298,7 +2300,7 @@ async def test_blocked_wins_over_a_command_grant(
 ) -> None:
     addon, cache = _command_gate(monkeypatch, policy=ActionPolicy.DENY)
     approval_cache.grant_command_actions(
-        _COMMAND, UUID(_TAG_UUID), 42, ["slack.messages.write"], cache
+        _COMMAND, UUID(_TAG_UUID), 42, ["key:slack.messages.write"], cache
     )
     spy = _spy_pipeline(addon, monkeypatch)
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))

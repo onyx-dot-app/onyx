@@ -179,6 +179,7 @@ class IntegrationRequestEvaluator(RequestEvaluator):
                     display_name=action.display_name,
                     description=action.description,
                     policy=_ACTION_POLICY_FOR_VALUE[action.default_policy],
+                    action_id=action.action_id,
                 )
                 for action in match.actions
             ),

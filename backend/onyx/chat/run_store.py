@@ -1675,8 +1675,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:
             return None
-        if details.action_id is not None:
-            scope = scope.model_copy(update={"action_id": details.action_id})
+        if details.builtin_action is not None:
+            scope = scope.model_copy(update={"builtin_action": details.builtin_action})
         arguments = tool_arguments_for_display(call)
         if scope.auto:
             auto_call = AutoApprovalCall(

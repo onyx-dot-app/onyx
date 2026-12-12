@@ -15,12 +15,15 @@ from onyx.server.features.sandbox.firecracker.models import ExecSessionRecord
 from tests.unit.fakes import FakeCache
 
 
-def _action(action_type: str, policy: ActionPolicy) -> MatchedAction:
+def _action(
+    action_type: str, policy: ActionPolicy, action_id: int | None = None
+) -> MatchedAction:
     return MatchedAction(
         action_type=action_type,
         display_name=action_type,
         description="",
         policy=policy,
+        action_id=action_id,
     )
 
 
@@ -109,10 +112,11 @@ def test_dropping_a_command_without_grants_scans_no_keys(
 def test_a_grant_covers_ask_actions_and_never_one_that_always_asks() -> None:
     assert approval_cache.command_grant_actions(
         [
-            _action("issues.create", ActionPolicy.ASK),
-            _action("issues.list", ActionPolicy.ALWAYS),
+            _action("issues.create", ActionPolicy.ASK, action_id=3),
+            _action("issues.list", ActionPolicy.ALWAYS, action_id=4),
+            _action("issues.close", ActionPolicy.ASK),
         ]
-    ) == ["issues.create"]
+    ) == ["id:3", "key:issues.close"]
     assert (
         approval_cache.command_grant_actions(
             [

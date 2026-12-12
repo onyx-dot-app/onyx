@@ -33,7 +33,7 @@ from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ActionApproval
 from onyx.external_apps.matching.engine import (
     MatchedAction,
-    actions_requiring_approval,
+    asked_actions,
 )
 from onyx.llm.cancellation import AgentCancelled
 from onyx.sandbox_proxy import approval_cache
@@ -79,8 +79,7 @@ def _outcome(row: ActionApproval) -> CommandApprovalOutcome:
 
 def _card(row: ActionApproval) -> CommandApprovalRequest:
     actions = [MatchedAction.model_validate(a) for a in row.actions]
-    asked = set(actions_requiring_approval(actions))
-    names = [a.display_name for a in actions if a.action_type in asked]
+    names = [a.display_name for a in asked_actions(actions)]
     return CommandApprovalRequest(
         approval_id=str(row.approval_id),
         app_name=row.app_name,

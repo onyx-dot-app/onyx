@@ -232,8 +232,14 @@ catalog integration, and
 normal chat).
 
 **Integrations.** Task create and patch accept
-`integrations: [{integration_id, action_settings}]`, checked and stored by
-`integrations/craft.py:replace_task_integrations__no_commit`. In the chat of
+`integrations: [{integration_id, action_settings}]`, with the same
+`action_settings` shape as an agent link (actions and argument overrides by
+action id), checked and stored by
+`integrations/craft.py:replace_task_integrations__no_commit` as the link's
+`default_policy` and `scheduled_task__integration_action` rows
+(`db/integration_policy.py:replace_task_integration_links__no_commit` refuses
+an id that is not an action of its integration). A run's chat reads them
+through `db/integration_policy.py:list_chat_task_link_settings`. In the chat of
 a run, `integrations/policy.py:chat_integrations` gives the chat the task's
 integrations with the task's settings, also those the owner turned off, and
 also after the run ends, so a VM command that outlives the run never gains

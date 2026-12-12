@@ -389,6 +389,7 @@ def sample_tools(
                 integration_id=43,
                 headers={},
                 approval=None,
+                action_id=1,
                 action_key="get_change",
                 credentials=CallCredentials(
                     integration_id=43,

@@ -103,7 +103,7 @@ export default function TaskIntegrationRow({
     blocked: 0,
   };
   for (const action of integration.actions)
-    counts[taskActionPolicy(settings, action)]++;
+    if (action.available) counts[taskActionPolicy(settings, action)]++;
   const signInProblem = integration.status.state !== "connected";
   const problem = useIntegrationViewProblem()(integration);
 

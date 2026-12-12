@@ -144,6 +144,7 @@ class MCPTool(Tool):
         namespace_description: str | None,
         server_url: str,
         transport: MCPTransport | None,
+        action_id: int,
         tool_name: str,
         tool_description: str,
         tool_definition: dict[str, Any],
@@ -169,7 +170,7 @@ class MCPTool(Tool):
             else {ONYX_MCP_META_KEY: chat_meta.model_dump(mode="json")}
         )
         self.integration_action = IntegrationActionRef(
-            integration_id=integration_id, action=tool_name
+            integration_id=integration_id, action_id=action_id, key=tool_name
         )
         self._integration_id = integration_id
         self._integration_name = integration_name

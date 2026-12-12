@@ -8,7 +8,12 @@ from onyx.integrations.models import ActionSettings, EffectivePolicy
 
 
 class TaskActionView(BaseModel):
+    id: int
+    # The action's name; a label, not an identity.
     key: str
+    # False: no listing has confirmed the action lately; a run does not
+    # offer it, and the task keeps its setting.
+    available: bool
     display_name: str
     description: str | None
     # None: the integration does not say.

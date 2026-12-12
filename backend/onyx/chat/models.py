@@ -1240,7 +1240,10 @@ class SavedToolApproval(BaseModel):
     id: UUID
     chat_message_id: int
     tool_call_id: str
-    action_id: str
+    # The integration action, or the built-in action, that the request asks
+    # to run; both None once the action is deleted.
+    integration_action_id: int | None = None
+    builtin_action: str | None = None
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
@@ -1252,9 +1255,10 @@ class SavedToolApproval(BaseModel):
     decided_at: datetime | None
     # The Auto Approve Model's reason for an AUTO_MODEL approval.
     decision_reason: str | None = None
-    # The kind of the request's integration. None for a built-in action and
-    # after the integration is deleted.
+    # The kind of the request's integration and the key of its action. None
+    # for a built-in action and after the action is deleted.
     integration_kind: IntegrationKind | None = None
+    action_key: str | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
     # The program's call that waits for the request, from the code cells of a

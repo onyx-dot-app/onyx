@@ -52,6 +52,7 @@ def _tool(credentials: CallCredentials) -> MCPTool:
         namespace_description=None,
         server_url="https://mcp.example/mcp",
         transport=None,
+        action_id=1,
         tool_name="test",
         tool_description="test",
         tool_definition={},

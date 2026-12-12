@@ -15,6 +15,7 @@ from onyx.db.models import Integration, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.openapi_endpoints import EndpointLineError
@@ -137,9 +138,12 @@ def _new_keys(document: str) -> dict[str, str]:
     }
 
 
-def _action_keys(db_session: Session, admin: User, integration_id: int) -> set[str]:
+def _action_ids(
+    db_session: Session, admin: User, integration_id: int
+) -> dict[str, int]:
+    """The id of each action of the admin actions tab, by key."""
     return {
-        action.key
+        action.key: action.id
         for action in admin_api.get_integration_actions(
             integration_id, admin, db_session
         ).actions
@@ -184,7 +188,10 @@ def test_typed_lines_make_a_document_and_actions(
         "application/json"
     ]["schema"] == {"type": "object", "additionalProperties": True}
     assert "requestBody" not in operations[keys["GET /tickets"]]
-    assert _action_keys(db_session, admin, integration_id) == set(keys.values())
+    assert set(_action_ids(db_session, admin, integration_id)) == {
+        *keys.values(),
+        OTHER_REQUEST_ACTION_KEY,
+    }
 
 
 def test_a_line_edit_keeps_the_rest_of_an_imported_yaml_spec(
@@ -210,12 +217,13 @@ def test_a_line_edit_keeps_the_rest_of_an_imported_yaml_spec(
             endpoints=imported.endpoints,
         ),
     )
+    ids = _action_ids(db_session, admin, integration_id)
     admin_api.set_integration_actions(
         integration_id,
         IntegrationActionsUpdate(
             actions={
-                "createTicket": EffectivePolicy.BLOCKED,
-                "getTicket": EffectivePolicy.ASK,
+                ids["createTicket"]: EffectivePolicy.BLOCKED,
+                ids["getTicket"]: EffectivePolicy.ASK,
             }
         ),
         admin,
@@ -269,7 +277,8 @@ def test_a_line_edit_keeps_the_rest_of_an_imported_yaml_spec(
             integration_id, admin, db_session
         ).actions
     }
-    assert set(actions) == set(operations)
+    assert set(actions) == {*operations, OTHER_REQUEST_ACTION_KEY}
+    assert actions["createTicket"].id == ids["createTicket"]
     assert actions["createTicket"].admin_policy is EffectivePolicy.BLOCKED
     assert actions["getTicket"].admin_policy is EffectivePolicy.ASK
     assert actions["getTicket"].display_name == "Show one ticket"
@@ -360,10 +369,14 @@ def test_a_replaced_endpoint_does_not_take_the_policy_of_the_old_one(
         admin,
         OpenApiConfigInput(base_url=BASE_URL, endpoints=["POST /a_b Archive"]),
     )
-    (old_key,) = _action_keys(db_session, admin, integration_id)
+    ((old_key, old_id),) = [
+        (key, action_id)
+        for key, action_id in _action_ids(db_session, admin, integration_id).items()
+        if key != OTHER_REQUEST_ACTION_KEY
+    ]
     admin_api.set_integration_actions(
         integration_id,
-        IntegrationActionsUpdate(actions={old_key: EffectivePolicy.ALLOW}),
+        IntegrationActionsUpdate(actions={old_id: EffectivePolicy.ALLOW}),
         admin,
         db_session,
     )
@@ -386,8 +399,9 @@ def test_a_replaced_endpoint_does_not_take_the_policy_of_the_old_one(
             integration_id, admin, db_session
         ).actions
     }
-    (new_key,) = actions
+    (new_key,) = set(actions) - {OTHER_REQUEST_ACTION_KEY}
     assert new_key != old_key
+    assert actions[new_key].id != old_id
     assert actions[new_key].admin_policy is None
 
 
@@ -427,10 +441,12 @@ def test_a_rest_app_with_no_endpoints_saves_and_matches_any_request(
         admin,
         db_session,
     )
-    assert (
-        admin_api.refresh_integration_actions(integration_id, admin, db_session).actions
-        == []
-    )
+    assert [
+        action.key
+        for action in admin_api.refresh_integration_actions(
+            integration_id, admin, db_session
+        ).actions
+    ] == [OTHER_REQUEST_ACTION_KEY]
     admin_api.set_integration_actions(
         integration_id,
         IntegrationActionsUpdate(default_policy=EffectivePolicy.BLOCKED),

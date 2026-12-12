@@ -70,6 +70,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
+    stored_action_id,
     turn_off_integrations,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
@@ -292,11 +293,14 @@ def test_an_agent_offers_the_mcp_and_openapi_actions_of_its_integrations(
     assert approvals == {
         f"mcp__{mcp.id}__crm__search": None,
         f"mcp__{mcp.id}__crm__update": ToolApprovalScope(
-            integration_id=mcp.id, action_id="update"
+            integration_id=mcp.id,
+            integration_action_id=stored_action_id(db_session, mcp.id, "update"),
         ),
         f"custom__{api.id}__listOrders": None,
         f"custom__{api.id}__createOrder": ToolApprovalScope(
-            integration_id=api.id, action_id="createOrder", read_only=False
+            integration_id=api.id,
+            integration_action_id=stored_action_id(db_session, api.id, "createOrder"),
+            read_only=False,
         ),
     }
 
@@ -311,7 +315,15 @@ def test_blocked_by_the_agent_or_the_admin_is_not_offered(
     tools = _build(
         db_session,
         user,
-        _configuration({mcp.id: {"actions": {"update": "blocked"}}}),
+        _configuration(
+            {
+                mcp.id: {
+                    "actions": {
+                        stored_action_id(db_session, mcp.id, "update"): "blocked"
+                    }
+                }
+            }
+        ),
     )
 
     assert set(tools) == {f"mcp__{mcp.id}__crm__search"}
@@ -328,7 +340,14 @@ def test_an_agent_default_of_blocked_offers_only_listed_actions(
         db_session,
         user,
         _configuration(
-            {mcp.id: {"default": "blocked", "actions": {"update": "inherit"}}}
+            {
+                mcp.id: {
+                    "default": "blocked",
+                    "actions": {
+                        stored_action_id(db_session, mcp.id, "update"): "inherit"
+                    },
+                }
+            }
         ),
     )
 
@@ -463,7 +482,7 @@ def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choos
     assert integration_tools(default_agent, ToolOptions(allowed=[])) == set()
     # So does one that keeps none of the integration's actions.
     no_action = ToolOptions(
-        allowed=[IntegrationEntry(integration_id=unchosen.id, actions=[])]
+        allowed=[IntegrationEntry(integration_id=unchosen.id, action_ids=[])]
     )
     assert integration_tools(default_agent, no_action) == set()
     # So does a link of the agent that blocks each action.
@@ -659,7 +678,9 @@ def test_ask_actions_follow_the_approval_mode(
     evals = _build(db_session, user, configuration, ApprovalMode.RUN_WITHOUT_ASKING)
 
     assert interactive[create].approval == ToolApprovalScope(
-        integration_id=api.id, action_id="createOrder", read_only=False
+        integration_id=api.id,
+        integration_action_id=stored_action_id(db_session, api.id, "createOrder"),
+        read_only=False,
     )
     assert create not in no_approver
     assert evals[create].approval is None
@@ -693,13 +714,24 @@ def test_a_preset_app_gives_a_tool_for_each_action_and_a_request_tool(
     blocked = _build(
         db_session,
         user,
-        _configuration({app.id: {"actions": {"linear.issues.create": "blocked"}}}),
+        _configuration(
+            {
+                app.id: {
+                    "actions": {
+                        stored_action_id(
+                            db_session, app.id, "linear.issues.create"
+                        ): "blocked"
+                    }
+                }
+            }
+        ),
     )
 
     assert interactive[read].approval is None
     assert interactive[create].approval is None
     assert interactive[request].approval == ToolApprovalScope(
-        integration_id=app.id, action_id="unspecified"
+        integration_id=app.id,
+        integration_action_id=stored_action_id(db_session, app.id, "unspecified"),
     )
     assert request not in no_approver and read in no_approver
     assert request not in evals and create in evals
@@ -768,7 +800,14 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
         db_session,
         user,
         _configuration(
-            {rest.id: {"default": "blocked", "actions": {"listOrders": "allow"}}}
+            {
+                rest.id: {
+                    "default": "blocked",
+                    "actions": {
+                        stored_action_id(db_session, rest.id, "listOrders"): "allow"
+                    },
+                }
+            }
         ),
     )
 
@@ -804,7 +843,7 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
         assert ("an admin" in result.content) is not user_can_connect
 
     # An admin who blocks every action also hides the connect tool.
-    set_policy(db_session, rest.id, "", BLOCKED)
+    set_policy(db_session, rest.id, None, BLOCKED)
     assert _build(db_session, user, _configuration({rest.id: {}})) == {}
 
 
@@ -814,7 +853,7 @@ def test_a_new_openapi_operation_asks_while_a_migrated_one_runs(
     """The U1 migration writes an admin default allow row for each OpenAPI
     tool that exists at the upgrade. An integration made after it has none."""
     migrated = _openapi(db_session, integration_ids)
-    set_policy(db_session, migrated.id, "", ALLOW)
+    set_policy(db_session, migrated.id, None, ALLOW)
     new = _openapi(db_session, integration_ids)
     _access(db_session, [migrated, new])
 
@@ -822,7 +861,9 @@ def test_a_new_openapi_operation_asks_while_a_migrated_one_runs(
 
     assert tools[f"custom__{migrated.id}__createOrder"].approval is None
     assert tools[f"custom__{new.id}__createOrder"].approval == ToolApprovalScope(
-        integration_id=new.id, action_id="createOrder", read_only=False
+        integration_id=new.id,
+        integration_action_id=stored_action_id(db_session, new.id, "createOrder"),
+        read_only=False,
     )
 
 
@@ -848,8 +889,18 @@ def test_a_slack_channel_run_uses_shared_sign_in_and_the_bot_freeze(
         anonymous,
         _configuration(
             {
-                shared.id: {"actions": {"update": "allow"}},
-                individual.id: {"actions": {"update": "allow"}},
+                shared.id: {
+                    "actions": {
+                        stored_action_id(db_session, shared.id, "update"): "allow"
+                    }
+                },
+                individual.id: {
+                    "actions": {
+                        stored_action_id(
+                            db_session, individual.id, "createOrder"
+                        ): "allow"
+                    }
+                },
             }
         ),
         ApprovalMode.NO_APPROVER,
@@ -924,7 +975,13 @@ def test_the_default_agent_uses_the_integrations_that_are_on(
         db_session,
         user,
         _configuration(
-            {on.id: {"actions": {"update": "blocked"}}},
+            {
+                on.id: {
+                    "actions": {
+                        stored_action_id(db_session, on.id, "update"): "blocked"
+                    }
+                }
+            },
             persona_id=DEFAULT_PERSONA_ID,
         ),
     )
@@ -944,9 +1001,22 @@ def test_tool_options_cannot_drop_a_blocked_agent_link(
     tools = _build(
         db_session,
         user,
-        _configuration({mcp.id: {"actions": {"update": "blocked"}}}),
+        _configuration(
+            {
+                mcp.id: {
+                    "actions": {
+                        stored_action_id(db_session, mcp.id, "update"): "blocked"
+                    }
+                }
+            }
+        ),
         tool_options=ToolOptions(
-            allowed=[IntegrationEntry(integration_id=mcp.id, actions=["update"])]
+            allowed=[
+                IntegrationEntry(
+                    integration_id=mcp.id,
+                    action_ids=[stored_action_id(db_session, mcp.id, "update")],
+                )
+            ]
         ),
     )
 

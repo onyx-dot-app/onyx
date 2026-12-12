@@ -125,8 +125,9 @@ Its neighbours own:
 ```
 Admin config                                Turn time (integrations/chat_tools.py)
 Persona --persona__integration--> Integration resolve_call_credentials(integration, user)
-   (action_settings)               |            once per integration; a problem
-                                   +--integration_action (schemas, defaults)
+   (default_policy)                |            once per integration; a problem
+   persona__integration_action ----+--integration_action (id, key, available,
+   (setting, argument overrides)   |     schemas, defaults)
                                    +--integration_connection / oauth_client
                                    +--kind row: mcp_server | api_app
 MCP server kind  -> one MCPTool per offered action (mcp__<integration id>__...)
@@ -339,7 +340,10 @@ it.
 
 **Chat on integrations.** `db/tools.py:capture_persona_tool_configuration`
 copies the agent's built-in tools and its `persona__integration` links
-(integration id and `action_settings`). `integrations/chat_tools.py:build_integration_chat_tools`
+(integration id and `ActionSettings`: the link's `default_policy` and its
+`persona__integration_action` rows by action id,
+`db/integration_policy.py:list_persona_link_settings`). Only available
+actions become tools. `integrations/chat_tools.py:build_integration_chat_tools`
 then picks the integrations
 (`integrations/policy.py:agent_link_settings_by_integration`):
 - A non-default agent: each integration of its links that the user has access
@@ -613,22 +617,29 @@ because they are the user's only way to make an agent's Allow stricter again.
   `server/discover`); a description that
   an admin wrote stays. The chat refresh does not: a member's credential can
   return instructions about that member's account. If the changed server does not answer
-  with the acting user's credential, the update saves no actions until a
-  refresh, so the old server's actions do not stay. Their admin policies stay
-  and apply again when a refresh finds the actions. A refresh that the server
-  answers without an action deletes the policy of that action. A sign-in to a
-  server that has no actions also loads them
+  with the acting user's credential, its actions stay unavailable until a
+  refresh: the update first marks each MCP action unavailable
+  (`backend/onyx/db/integration.py:mark_actions_unavailable__no_commit`), and a
+  listing makes each action that it names available again with the same id.
+  Chat offers no unavailable action; its row, policies and agent and task
+  settings stay. Which listing deletes an action is in
+  [[#sync-upserts-by-key]]. A sign-in to a server that has no available action
+  also loads the actions
   (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
-  callback, a member's key and the organization key. It keeps the policies and
-  never replaces actions that are there. Until then the chat offers such a
-  server's connect tool unless its default policy is Blocked. No code reads MCP
+  callback, a member's key and the organization key. That listing only adds
+  and updates. Until then the chat offers such a server's connect tool unless
+  its default policy is Blocked. No code reads MCP
   `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the
   `persona__integration` links (null keeps them). An editor adds only an
   integration that the editor has access to. An old custom or MCP id in
   `tool_ids` adds its integration
   (`db/integration_policy.py:legacy_tool_integration_links`; MCP links get
-  `default: blocked` and each listed tool `inherit`). Built-in ids stay on
+  `default: blocked` and each listed tool's action id `inherit`). Each link
+  names its actions by id, and a save refuses an id that is not an action of
+  that integration
+  (`db/integration_policy.py:write_persona_integration_links__no_commit`).
+  Built-in ids stay on
   `persona__tool`. With `integrations` null, `tool_ids` replaces the links of
   the integrations that have a custom tool or an old MCP tool row; an MCP
   link whose selection did not change keeps its settings. Agent detail
@@ -699,8 +710,11 @@ follow redirects. `send_tool_request` also ends the body read at the read
 timeout through `utils/url.py:read_bounded_body`, which open_url shares, so a
 server that sends a few bytes at a time gives a timeout failure.
 
-**Action policies.** `PUT /admin/integrations/{id}/actions` writes the admin
-rows through `backend/onyx/db/integration.py:set_policy_rows__no_commit` under
+**Action policies.** `PUT /admin/integrations/{id}/actions` takes
+`actions: {action_id: policy}` and writes the admin rows through
+`backend/onyx/db/integration.py:set_policy_rows__no_commit`, one row for each
+action id (`integration_action_policy.action_id`, cascade on delete; NULL is
+the default row, "Default for New Actions"), under
 `MANAGE_ACTIONS` with `allow_scope=True`, so a scoped manager of the
 integration can write them. `backend/onyx/integrations/policy.py` resolves
 them. Policy precedence is in [[craft-external-apps]]. The sandbox proxy and the chat
@@ -711,10 +725,11 @@ gate below read the same policies.
 ```
 integrations/chat_tools.py:build_integration_chat_tools   once per model response
   (integrations/policy.py:resolve_action_policies for each integration and link)
-  Blocked -> tool not offered    Ask -> tool.approval = ToolApprovalScope(integration_id, action_id)
+  Blocked -> tool not offered    Ask -> tool.approval = ToolApprovalScope(integration_id,
+                                   integration_action_id)
   Auto -> the same scope with auto=True and the action's read_only hint; with
     no AUTO_APPROVAL model, Auto acts as Ask (Blocked with no approver)
-built-in tool: tool.approval = ToolApprovalScope(None, "onyx:<operation>"), set
+built-in tool: tool.approval = ToolApprovalScope(builtin_action="onyx:<operation>"), set
   where the tool is built; no policy covers it
   Tool.bind -> AgentTool.approval_required
 PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
@@ -734,8 +749,9 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
      -> tools/interface.py:Tool.approval_details(arguments), before any
         database work: None -> run; else the card's headline and payload
         (default: the tool's display name and the call's arguments); a
-        details action_id replaces the scope's key for this call, so its
-        session grant covers only that key (the Chrome site approvals)
+        details builtin_action replaces the scope's built-in key for this
+        call, so its session grant covers only that key (the Chrome site
+        approvals)
      -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
         run's thread with no database session (LLMFlow.AUTO_APPROVAL; a
         decision model's DecisionClient answers one predicate, safe at a
@@ -836,7 +852,7 @@ session load: db/chat_response.py:read_response_replay_data (ended and
 A decision row is the only channel between the API pod that takes the
 decision and the pod that owns the run. The `approval_request` row holds the
 session, the waiting response (`chat_message_id`), the `integration_id`, the
-action key, the decision, and for the saved record the step's call that shows the card
+action (`integration_action_id` or `builtin_action`), the decision, and for the saved record the step's call that shows the card
 (`tool_call_id`), the tool name, and the card's headline (`display_name`) and
 payload (`arguments`) from `Tool.approval_details`. The payload is the tool's
 `ToolApprovalDetails.payload` (`PendingToolInput.display_arguments`), or the
@@ -848,17 +864,17 @@ general, so future sandbox-proxy network approvals can reuse them. An
 "approve_session" decision is a session grant: it also approves the action's
 other pending rows of that integration and action in the chat session, and
 `chat/tool_approvals.py:open_tool_approval` lets later calls run with no row
-unless the policy is now Blocked. A new row leaves the old `gated_app_id`
-column NULL. Deleting an
-integration sets `integration_id` to NULL; an approval of that row saves a
-rejection by the policy. A built-in action's row also has no integration, and
-an `onyx:` action key (`tools/models.py:is_builtin_action`): no policy blocks
-it, and its session grant matches rows with no integration and the same key
-(`db/integration_policy.py:list_session_granted_actions`,
-`db/approval_request.py:grant_session_to_pending_requests__no_commit`). No
-integration action key starts with `onyx:`: `IntegrationActionSpec` refuses
-an MCP tool or OpenAPI operation with that name, so a deleted integration's
-row never matches a built-in grant. The code that builds a built-in tool must
+unless the policy is now Blocked. A row names its action by
+`integration_action_id` (`ON DELETE SET NULL`), and a built-in action by
+`builtin_action` (an `onyx:` key). A new row leaves the old `gated_app_id`
+column NULL. Deleting an integration or its action leaves the row with
+neither; an approval of that row saves a rejection by the policy
+(`db/approval_request.py:approval_scope`). No policy blocks a built-in
+action, and its session grant matches rows with the same `builtin_action`
+(`db/integration_policy.py:get_session_granted_builtin_actions`,
+`db/approval_request.py:grant_session_to_pending_requests__no_commit`); an
+integration grant matches rows with the same action id
+(`db/integration_policy.py:list_session_granted_actions`). The code that builds a built-in tool must
 resolve the run's `ApprovalMode`, as
 `integrations/policy.py:decide_action_policy` does for integrations: under
 `RUN_WITHOUT_ASKING` it sets no scope.
@@ -866,7 +882,7 @@ resolve the run's `ApprovalMode`, as
 **Policy order** (`integrations/policy.py`):
 strictness goes Allow < Auto < Ask < Blocked (`EffectivePolicy.stricter`).
 (1) the admin value: the admin row of the action, else the admin default row
-(action `''`), else `integration_action.default_policy`, else Allow for a
+(`action_id` NULL), else `integration_action.default_policy`, else Allow for a
 read-only action and Ask otherwise. (2) The admin value is
 locked when it is Blocked or `users_can_save_always_allow` is false. (3) The
 link setting of the agent or task: Blocked blocks; Ask asks unless the admin
@@ -930,10 +946,11 @@ default agent, is Blocked.
    (`POST /admin/integrations/{id}/actions/refresh`, which calls
    `backend/onyx/integrations/kinds/mcp_server.py:fetch_mcp_actions`), a
    create of a public server, or an update of the server URL or the transport.
-   An update to a server that does not answer clears the actions. Chat also
+   An update to a server that does not answer leaves its actions unavailable
+   until a refresh. Chat also
    refreshes by itself: `integrations/chat_tools.py:build_integration_chat_tools`
    calls `integrations/service.py:refresh_mcp_actions_in_background` for each
-   MCP integration that gave the turn tools, or that has no actions yet. A cache key
+   MCP integration that gave the turn tools, or that has no available action. A cache key
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
    no acting user: no member's saved values or `{user_email}` reach the
@@ -950,20 +967,18 @@ default agent, is Blocked.
    shorter one, changes nothing. The key holds a token of the refresh that
    set it, and only that refresh extends it (`renew_if_value`). An update
    that changes the server URL or the transport deletes the key, so a
-   refresh of the old server cannot hold back the new one. That refresh passes `keep_missing=True` to
-   `replace_integration_actions__no_commit`: it adds actions and updates the
-   descriptions and schemas of existing ones. It removes no action and no
-   policy, also not a policy that a failed sync kept without its action, and
-   it keeps each existing action's read-only mark and default policy: one
-   user's credential can see fewer tools than the server has, a dropped
-   Blocked row falls back to the default, and a server must not raise a
-   tool's default to Allow without an admin refresh. The chat refresh never
-   removes tools; an admin refresh or a server change does. An
+   refresh of the old server cannot hold back the new one. That refresh is
+   additive ([[#sync-upserts-by-key]]): it adds actions and updates the
+   descriptions and schemas of existing ones. It deletes no action, and it
+   keeps each existing action's read-only mark and default policy unless the
+   listing is more cautious: a server must not raise a tool's default to
+   Allow without an admin refresh. An
    individual-auth integration gets no chat refresh at all
-   (`integrations/service.py:_discover_and_sync` returns first): one
+   (`integrations/service.py:_refresh_mcp_actions` returns first): one
    member's credential can list tools, descriptions and argument choices
    about that member's account, and every member sees the catalog. There,
-   only an admin refresh changes the tools. A refusal in that refresh does not mark the
+   only an admin refresh changes the tools, and it only adds and updates
+   them. A refusal in that refresh does not mark the
    credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
    lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
    admin default row ("Default for New Actions") or their own default, with no
@@ -976,10 +991,27 @@ default agent, is Blocked.
    individual server. There, no usable connection, or a 401 or 403 from the
    server, gives a 400, and other failures give a 502; the chat refresh only
    logs them.
-6. `sync-matches-by-name` **Sync matches actions by key.**
-   `db/integration.py:replace_integration_actions__no_commit` treats a tool
-   that the remote server renames as a new action, and the policy rows and
-   agent settings of the old key no longer apply to it.
+6. `sync-upserts-by-key` **A listing upserts actions by key, and only an
+   authoritative listing deletes.**
+   `db/integration.py:replace_integration_actions__no_commit` upserts each
+   action by `(integration_id, key)` with ON CONFLICT and sets
+   `available`, so a row keeps its id while the tool exists. Every reference
+   uses that id: the policy rows, the agent and task settings, the approval
+   requests, the chat tool options and parked calls. The key is only a label.
+   One rule decides deletes. An authoritative listing sees each action of its
+   sources, and deletes the rows of those sources that it leaves out; the
+   cascade deletes their policies and agent and task settings, and an
+   approval request keeps no action (`ON DELETE SET NULL`). For MCP, only a
+   listing that an admin started with the organization connection or no
+   sign-in is authoritative (`integrations/service.py:_save_mcp_actions`:
+   `by_admin` and an `auth_mode` that is not individual). The API kinds
+   are authoritative over their sources, because the stored settings give
+   the whole list (`integrations/kinds/api.py:sync_integration_actions__no_commit`).
+   Each other listing (the chat refresh, a member's sign-in, an admin refresh
+   with an individual sign-in) only adds and updates, and cannot make an
+   existing action less cautious: one member's credential can see fewer
+   tools than the server has. A tool that the server renames is a new action
+   with a new id; the settings of the old key do not apply to it.
 7. `mcp-tool-user-id-none` **`Tool.user_id` is not the owner.** The owner is
    `integration.owner_user_id`. Check rights with
    `integrations/service.py:manages_integration`, never with
@@ -1324,8 +1356,9 @@ default agent, is Blocked.
     `ToolQuestionRequest`, set on `SavedToolApproval` and `SavedToolQuestion`
     from `ChatApprovals.agent_names`). Every request shows the
     arguments saved on its row, and the kind of its integration
-    (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`;
-    none for a built-in action) decides Approve for this chat by
+    and the key of its action (`SavedToolApproval.integration_kind` and
+    `action_key`, read by `load_chat_approvals`; none for a built-in action
+    or a deleted action) decide Approve for this chat by
     `always_asks`, so a replayed card equals
     the live one. An
     agent's request never shows in a live stream: the client sees
@@ -1390,17 +1423,23 @@ default agent, is Blocked.
 Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 ---
-21. `api-actions-built-on-read` **Read actions through
-    `integrations/actions.py:integration_actions`.** Migration `730bce2814a0`
-    writes no `integration_action` rows for an API integration, because only app
-    code can parse a spec or read a catalog.
-    `integrations/kinds/api.py:api_integration_actions` builds them from the
-    settings, unsaved, through the caller's session. A read path never writes:
-    a write there needs a second pool connection and the tenant context, which
-    the sandbox proxy does not set. An admin save of the actions, an edit or a
-    refresh writes the rows. A direct call to
-    `db/integration.py:list_integration_actions` sees no actions for that
-    integration, so chat offers no tools and every action falls back to Ask.
+21. `api-actions-written-by-a-periodic-check` **A GET view never writes
+    actions.** Migration `730bce2814a0` writes no `integration_action` rows
+    for an API integration, because only app code can parse a spec or read a
+    catalog. The beat entry `check-for-unwritten-api-actions` (every five
+    minutes, `background/celery/tasks/integration_actions/tasks.py`) calls
+    `integrations/kinds/api.py:write_unwritten_api_actions`, which finds each
+    API integration with no available action
+    (`db/integration.py:list_unwritten_api_integration_ids`) and writes its
+    actions from the stored settings with the same sync as an edit (no
+    network call; ON CONFLICT keeps one row for each key), one session for
+    each integration. The missing rows are the state, so a repeat run does
+    nothing. `integrations/actions.py:resolve_action_names` calls it for the
+    integrations whose action names a request sends, and an admin Refresh
+    writes them too. Every reader reads the stored rows
+    (`db/integration.py:list_integration_actions`), available or not;
+    `count_integration_actions` counts the available ones, and chat offers
+    only those. Until the check runs, such an integration shows no actions.
 22. `playground-integration-caps` **On the playground, adds are capped.**
    `create_integration__no_commit` refuses the MCP server or custom API
    (OpenAPI or GraphQL) past the tenant's playground cap through
@@ -1435,6 +1474,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   let a bot run it.
 - An MCP server or OpenAPI tool made through the admin MCP or tool routes has
   no integration, so chat offers none of its actions.
+- No listing of an MCP server with an individual sign-in is authoritative
+  ([[#sync-upserts-by-key]]), so a tool that such a server removed stays an
+  available action. Chat offers it, and its call fails at the server.
 - The temporary shapes of API apps are in the tech debt register:
   [the dual write to `tool`](../TECH-DEBT.md#dual-write-of-openapi-apps-to-tool) and
   [URL-pattern apps](../TECH-DEBT.md#url-pattern-apps).
@@ -1532,7 +1574,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   (`db/integration_access.py:load_user_integration_states`);
   `integration_status` must be connected for the user (a debug log "Skipping
   integration" names the problem); the policy must not be Blocked by the admin
-  or the agent; a bot run also drops Ask actions; and a tool that the remote
+  or the agent; a bot run also drops Ask actions; the action must be
+  available (`integration_action.available`; a server change makes it
+  unavailable until a listing confirms it); and a tool that the remote
   server added or renamed exists only after a sync ([[#mcp-schema-from-db]]).
 - `investigate-stuck-approval` **Investigate "I approved, but the call did not
   run".** Query `approval_request` for the response (`chat_message_id`). A

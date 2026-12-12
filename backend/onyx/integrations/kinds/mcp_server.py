@@ -305,6 +305,7 @@ class McpServerKindHandler(IntegrationKindHandler):
                 namespace_description=integration.description,
                 server_url=server.server_url,
                 transport=server.transport,
+                action_id=action.id,
                 tool_name=action.key,
                 display_name=action.display_name,
                 tool_description=action.description or "",
@@ -364,10 +365,10 @@ class McpServerKindHandler(IntegrationKindHandler):
                 prefix_length,
             )
 
-        defaults = {
-            action.key: action.default_policy
-            or mcp_action_default_policy(action.read_only)
+        stored = {
+            action.key: action
             for action in list_integration_actions(integration.id, db_session)
+            if action.available
         }
         counts: Counter[str] = Counter(classification.tool_names)
         actions = [
@@ -379,9 +380,12 @@ class McpServerKindHandler(IntegrationKindHandler):
                     f"Call the “{tool_name}” tool on {integration.name}."
                     + (f" This request invokes it {count} times." if count > 1 else "")
                 ),
-                default_policy=defaults.get(
-                    tool_name, IntegrationActionPolicyValue.ASK
+                default_policy=(
+                    action.default_policy or mcp_action_default_policy(action.read_only)
+                    if (action := stored.get(tool_name)) is not None
+                    else IntegrationActionPolicyValue.ASK
                 ),
+                action_id=action.id if action is not None else None,
             )
             for tool_name, count in counts.items()
         ]

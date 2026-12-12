@@ -36,7 +36,9 @@ export default function AlwaysAllowList({
         </Button>
       </Section>
     );
-  if (data.actions.length === 0) return null;
+  // An unavailable action is hidden; its saved setting stays.
+  const actions = data.actions.filter((action) => action.available);
+  if (actions.length === 0) return null;
   const loaded = data;
   const canSave = data.users_can_save_always_allow;
 
@@ -61,14 +63,14 @@ export default function AlwaysAllowList({
 
   // A choice shows at once, over the choices still saving, and goes back if
   // its save fails; the other rows stay usable while it saves.
-  async function save(choices: Record<string, PolicyValue>) {
+  async function save(choices: Record<number, PolicyValue>) {
     try {
       await mutate(saveMemberActionPolicies(integrationId, choices), {
         optimisticData: (_committed, shown = loaded) => ({
           ...shown,
           actions: shown.actions.map((action) =>
-            action.key in choices
-              ? { ...action, user_policy: choices[action.key] ?? null }
+            action.id in choices
+              ? { ...action, user_policy: choices[action.id] ?? null }
               : action
           ),
         }),
@@ -85,10 +87,10 @@ export default function AlwaysAllowList({
     }
   }
 
-  const runnable = data.actions.filter(
+  const runnable = actions.filter(
     (action) => action.effective_admin_policy !== "blocked"
   );
-  const adminBlocked = data.actions.length - runnable.length;
+  const adminBlocked = actions.length - runnable.length;
   const currents = new Set(runnable.map(currentPolicy));
   const overall = currents.size === 1 ? ([...currents][0] ?? null) : null;
   const reads = runnable.filter((action) => action.read_only === true);
@@ -109,7 +111,7 @@ export default function AlwaysAllowList({
           .filter(
             (action) => canPick(action, value) && action.user_policy !== value
           )
-          .map((action) => [action.key, value])
+          .map((action) => [action.id, value])
       )
     );
   }
@@ -165,12 +167,12 @@ export default function AlwaysAllowList({
                 >
                   {group.actions.map((action) => (
                     <ActionRow
-                      key={action.key}
+                      key={action.id}
                       action={action}
                       disabledValues={lockedValues([action])}
                       onChange={(value) => {
                         if (value !== action.user_policy)
-                          void save({ [action.key]: value });
+                          void save({ [action.id]: value });
                       }}
                     />
                   ))}

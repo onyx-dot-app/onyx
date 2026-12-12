@@ -1,9 +1,11 @@
 """The tool options saved on a chat, checked against Postgres."""
 
-from unittest.mock import patch
+from collections.abc import Callable, Generator
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import JsonValue
+from sqlalchemy import delete, text
 from sqlalchemy.orm import Session
 
 from onyx.chat.process_message import prepare_chat_turn
@@ -21,11 +23,14 @@ from onyx.db.models import (
     ChatMessage,
     ChatResponseCheckpoint,
     ChatSession,
+    Integration,
+    IntegrationAction,
     User,
 )
 from onyx.db.tools import get_builtin_tool
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.actions import resolve_action_names
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.models import AssistantMessage, TextContent
 from onyx.server.query_and_chat.chat_backend import (
@@ -34,6 +39,7 @@ from onyx.server.query_and_chat.chat_backend import (
 )
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.tools.models import (
+    ActionPreference,
     CapabilityEntry,
     IntegrationEntry,
     ToolOptions,
@@ -41,12 +47,27 @@ from onyx.tools.models import (
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_mcp_integration,
+    make_openapi_integration,
+    stored_action_id,
+)
 from tests.unit.onyx.agents.fakes import FakeModelClient
+
+_ORDERS_SPEC: dict[str, JsonValue] = {
+    "openapi": "3.0.0",
+    "info": {"title": "Orders", "description": "Orders", "version": "1"},
+    "servers": [{"url": "https://orders.example.com"}],
+    "paths": {
+        "/orders": {"get": {"operationId": "listOrders", "summary": "List orders"}}
+    },
+}
 
 SAVED = ToolOptions(
     allowed=[
         CapabilityEntry(tool_id=3),
-        IntegrationEntry(integration_id=7, actions=["hello"]),
+        IntegrationEntry(integration_id=7),
     ],
     preferred=CapabilityEntry(tool_id=3),
     internal_search_filters=BaseFilters(tags=[]),
@@ -200,7 +221,7 @@ def test_filters_naming_an_inaccessible_document_set_are_rejected(
             allowed=[
                 IntegrationEntry(
                     integration_id=7,
-                    actions=[str(i) for i in range(MAX_TOOL_OPTIONS_ITEMS + 1)],
+                    action_ids=list(range(MAX_TOOL_OPTIONS_ITEMS + 1)),
                 )
             ]
         ),
@@ -217,7 +238,9 @@ def test_oversized_options_are_rejected_before_they_are_stored(
 ) -> None:
     chat_session = _chat(db_session, owner)
     with pytest.raises(OnyxError) as raised:
-        update_chat_tool_options(chat_session.id, options, owner, db_session)
+        set_chat_session_tool_options__no_commit(
+            db_session, chat_session.id, options, owner
+        )
     assert raised.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
     db_session.rollback()
     assert _stored(db_session, chat_session) is None
@@ -228,7 +251,13 @@ def test_a_partial_update_is_rejected_when_the_merged_options_are_too_large(
 ) -> None:
     chat_session = _chat(db_session, owner)
     half = "x" * (MAX_TOOL_OPTIONS_BYTES // 2 + 1)
-    saved = ToolOptions(allowed=[IntegrationEntry(integration_id=7, actions=[half])])
+    saved = ToolOptions(
+        allowed=[
+            CapabilityEntry(tool_id=1_000_000_000 + i)
+            for i in range(MAX_TOOL_OPTIONS_ITEMS)
+        ]
+    )
+    assert len(saved.model_dump_json().encode()) > len(half)
     update_chat_tool_options(chat_session.id, saved, owner, db_session)
     with pytest.raises(OnyxError) as raised:
         update_chat_tool_options(
@@ -244,6 +273,156 @@ def test_a_partial_update_is_rejected_when_the_merged_options_are_too_large(
     assert raised.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
     db_session.rollback()
     assert _stored(db_session, chat_session) == saved
+
+
+@pytest.fixture
+def integration(db_session: Session) -> Generator[Integration, None, None]:
+    integration, _ = make_mcp_integration(db_session, tools=("hello", "bye"))
+    try:
+        yield integration
+    finally:
+        delete_integrations(db_session, [integration.id])
+
+
+def test_the_name_form_of_tool_options_is_saved_as_action_ids(
+    db_session: Session, owner: User, integration: Integration
+) -> None:
+    """The deprecated name form names each action by its key in its
+    integration. The chat stores only the action ids."""
+    chat_session = _chat(db_session, owner)
+    hello = stored_action_id(db_session, integration.id, "hello")
+    bye = stored_action_id(db_session, integration.id, "bye")
+    by_id = ToolOptions(
+        allowed=[IntegrationEntry(integration_id=integration.id, action_ids=[hello])],
+        preferred=ActionPreference(integration_id=integration.id, action_id=bye),
+    )
+
+    stored = update_chat_tool_options(
+        chat_session.id,
+        ToolOptions(
+            allowed=[
+                IntegrationEntry(integration_id=integration.id, actions=["hello"])
+            ],
+            preferred=ActionPreference(integration_id=integration.id, action="bye"),
+        ),
+        owner,
+        db_session,
+    )
+
+    assert stored == by_id
+    assert _stored(db_session, chat_session) == by_id
+    saved = db_session.execute(
+        text("SELECT tool_options FROM chat_session WHERE id = :id"),
+        {"id": chat_session.id},
+    ).scalar_one()
+    [entry] = saved["allowed"]
+    assert (entry["action_ids"], "actions" in entry) == ([hello], False)
+    assert saved["preferred"] == {
+        "type": "action",
+        "integration_id": integration.id,
+        "action_id": bye,
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "named"),
+    [
+        (
+            lambda integration_id: ToolOptions(
+                allowed=[
+                    IntegrationEntry(integration_id=integration_id, actions=["gone"])
+                ]
+            ),
+            "'gone'",
+        ),
+        (
+            lambda integration_id: ToolOptions(
+                preferred=ActionPreference(integration_id=integration_id, action="gone")
+            ),
+            "'gone'",
+        ),
+        (
+            lambda integration_id: ToolOptions(
+                allowed=[
+                    IntegrationEntry(
+                        integration_id=integration_id, action_ids=[2_000_000_000]
+                    )
+                ]
+            ),
+            "2000000000",
+        ),
+    ],
+    ids=["allowed_name", "preferred_name", "allowed_id"],
+)
+def test_a_tool_options_action_that_the_integration_does_not_have_is_refused(
+    db_session: Session,
+    owner: User,
+    integration: Integration,
+    options: Callable[[int], ToolOptions],
+    named: str,
+) -> None:
+    chat_session = _chat(db_session, owner)
+
+    with pytest.raises(OnyxError) as raised:
+        update_chat_tool_options(
+            chat_session.id, options(integration.id), owner, db_session
+        )
+
+    assert raised.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert named in raised.value.detail
+    db_session.rollback()
+    assert _stored(db_session, chat_session) is None
+
+
+def test_a_tool_options_action_name_that_names_two_actions_is_refused() -> None:
+    """A name that matches more than one stored action of its integration
+    names no single action, so the caller must send the id."""
+    stored = [MagicMock(id=action_id, key="hello") for action_id in (11, 12)]
+
+    with (
+        patch("onyx.integrations.actions.write_unwritten_api_actions"),
+        patch(
+            "onyx.integrations.actions.list_integration_actions_by_id",
+            return_value={7: stored},
+        ),
+        pytest.raises(OnyxError) as raised,
+    ):
+        resolve_action_names(
+            ToolOptions(allowed=[IntegrationEntry(integration_id=7, actions=["hello"])])
+        )
+
+    assert raised.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert "more than one action" in raised.value.detail
+
+
+def test_an_api_operation_name_resolves_before_its_actions_are_written(
+    db_session: Session,
+) -> None:
+    """A name of an operation of an API integration whose actions were never
+    written resolves: the resolution writes the actions first."""
+    api, _ = make_openapi_integration(db_session, openapi_schema=_ORDERS_SPEC)
+    try:
+        db_session.execute(
+            delete(IntegrationAction).where(IntegrationAction.integration_id == api.id)
+        )
+        db_session.commit()
+
+        resolved = resolve_action_names(
+            ToolOptions(
+                allowed=[
+                    IntegrationEntry(integration_id=api.id, actions=["listOrders"])
+                ]
+            )
+        )
+
+        assert resolved.allowed == [
+            IntegrationEntry(
+                integration_id=api.id,
+                action_ids=[stored_action_id(db_session, api.id, "listOrders")],
+            )
+        ]
+    finally:
+        delete_integrations(db_session, [api.id])
 
 
 def test_only_the_owner_of_a_live_chat_saves_options(

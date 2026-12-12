@@ -17,7 +17,6 @@ import {
   canSetAuto,
   effectiveSetting,
   lockReason,
-  ownSetting,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
 import type { PersonaSharingStatus } from "@/lib/agents/types";
@@ -119,7 +118,7 @@ function ActionRow({
   const navigation = useNavigation();
   const lock = lockReason(integration, action);
   const effective = effectiveSetting(integration, action, draft);
-  const value: SettingChoice = ownSetting(draft, action.key) ?? AGENT_DEFAULT;
+  const value: SettingChoice = draft.actions[action.id] ?? AGENT_DEFAULT;
 
   return (
     <Section gap={0.5} alignItems="stretch" height="auto">
@@ -205,12 +204,15 @@ function IntegrationCard({
 }: IntegrationCardProps) {
   const t = useTranslations("agents.editor.integrations");
   const name = draft.integration_name;
+  // An unavailable action is hidden; its setting stays in the draft.
+  const actions =
+    integration?.actions.filter((action) => action.available) ?? [];
 
-  function setAction(key: string, value: SettingChoice) {
-    const { [key]: _removed, ...rest } = draft.actions;
+  function setAction(id: number, value: SettingChoice) {
+    const { [id]: _removed, ...rest } = draft.actions;
     onChange({
       ...draft,
-      actions: value === AGENT_DEFAULT ? rest : { ...rest, [key]: value },
+      actions: value === AGENT_DEFAULT ? rest : { ...rest, [id]: value },
     });
   }
 
@@ -272,19 +274,19 @@ function IntegrationCard({
                 </Text>
               )}
             </Section>
-            {integration.actions.length === 0 ? (
+            {actions.length === 0 ? (
               <Text font="secondary-body" color="text-03">
                 {t("noActions")}
               </Text>
             ) : (
-              integration.actions.map((action) => (
+              actions.map((action) => (
                 <ActionRow
-                  key={action.key}
+                  key={action.id}
                   integration={integration}
                   action={action}
                   draft={draft}
                   canManageIntegrations={canManageIntegrations}
-                  onChange={(value) => setAction(action.key, value)}
+                  onChange={(value) => setAction(action.id, value)}
                 />
               ))
             )}

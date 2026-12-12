@@ -2,7 +2,8 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, delete, func, select, true, update
+from sqlalchemy import ColumnElement, Select, delete, func, select, true, tuple_, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import (
@@ -245,6 +246,53 @@ def get_mcp_tool_with_integration(
     return (row[0], row[1], row[2]) if row is not None else None
 
 
+def list_unwritten_api_integration_ids(
+    db_session: Session, integration_ids: Collection[int] | None = None
+) -> list[int]:
+    """The API integrations, of ``integration_ids`` when given, that have no
+    available action: their actions were never written from their settings."""
+    query = select(Integration.id).where(
+        Integration.kind == IntegrationKind.API,
+        ~select(IntegrationAction.id)
+        .where(
+            IntegrationAction.integration_id == Integration.id,
+            IntegrationAction.available,
+        )
+        .exists(),
+    )
+    if integration_ids is not None:
+        query = query.where(Integration.id.in_(integration_ids))
+    return list(db_session.scalars(query.order_by(Integration.id)))
+
+
+def check_integration_action_ids(
+    integration_id: int, action_ids: Collection[int], db_session: Session
+) -> None:
+    """Refuse an id that is not a stored action of the integration."""
+    if not action_ids:
+        return
+    known = set(
+        db_session.scalars(
+            select(IntegrationAction.id).where(
+                IntegrationAction.integration_id == integration_id,
+                IntegrationAction.id.in_(action_ids),
+            )
+        )
+    )
+    unknown = sorted(set(action_ids) - known)
+    if unknown:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Unknown actions: " + ", ".join(str(action_id) for action_id in unknown),
+        )
+
+
+def get_integration_action(
+    action_id: int, db_session: Session
+) -> IntegrationAction | None:
+    return db_session.get(IntegrationAction, action_id)
+
+
 def list_integration_actions(
     integration_id: int, db_session: Session
 ) -> list[IntegrationAction]:
@@ -265,7 +313,10 @@ def count_integration_actions(
         return counts
     for integration_id, count in db_session.execute(
         select(IntegrationAction.integration_id, func.count())
-        .where(IntegrationAction.integration_id.in_(integration_ids))
+        .where(
+            IntegrationAction.integration_id.in_(integration_ids),
+            IntegrationAction.available,
+        )
         .group_by(IntegrationAction.integration_id)
     ).tuples():
         counts[integration_id] = count
@@ -362,18 +413,6 @@ def list_mcp_servers_by_integration(
     )
 
 
-def _apply_spec(action: IntegrationAction, spec: IntegrationActionSpec) -> None:
-    action.source = spec.source
-    action.display_name = spec.display_name
-    action.description = spec.description
-    action.read_only = spec.read_only
-    action.default_policy = spec.default_policy
-    action.input_schema = spec.input_schema
-    action.output_schema = spec.output_schema
-    action.http_method = spec.http_method
-    action.path_template = spec.path_template
-
-
 def lock_integration__no_commit(integration_id: int, db_session: Session) -> None:
     """Locks the integration row, then expires the session, so the reads that
     follow see what other transactions committed before the lock. Raises
@@ -385,25 +424,6 @@ def lock_integration__no_commit(integration_id: int, db_session: Session) -> Non
     db_session.expire_all()
     if locked is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
-
-
-def integration_action_from_spec(
-    integration_id: int, spec: IntegrationActionSpec
-) -> IntegrationAction:
-    """A new row, not added to any session."""
-    return IntegrationAction(
-        integration_id=integration_id,
-        key=spec.key,
-        source=spec.source,
-        display_name=spec.display_name,
-        description=spec.description,
-        read_only=spec.read_only,
-        default_policy=spec.default_policy,
-        input_schema=spec.input_schema,
-        output_schema=spec.output_schema,
-        http_method=spec.http_method,
-        path_template=spec.path_template,
-    )
 
 
 _DEFAULT_POLICY_CAUTION: dict[IntegrationActionPolicyValue, int] = {
@@ -437,21 +457,23 @@ def _more_cautious(spec: IntegrationActionSpec, action: IntegrationAction) -> bo
 
 def replace_integration_actions__no_commit(
     integration_id: int,
-    source: IntegrationActionSource,
+    sources: Collection[IntegrationActionSource],
     specs: Sequence[IntegrationActionSpec],
     db_session: Session,
     *,
-    keep_policies: bool = False,
-    keep_missing: bool = False,
+    authoritative: bool,
 ) -> None:
-    """Locks the integration row, so two syncs of one integration run one at a
-    time. If two specs have the same key, the first one wins. The policies of
-    removed actions go too, unless ``keep_policies``: the specs are not the
-    server's list because the server did not answer. With ``keep_missing``,
-    the specs may not be the server's whole list: actions that they leave out
-    stay, no policy goes, also not one that a failed sync kept without its
-    action, and existing actions keep their read-only mark and default
-    policy unless the spec is more cautious."""
+    """Upsert each spec by its key and make its row available, so a row keeps
+    its id while the tool exists. If two specs have the same key, the first
+    one wins. Locks the integration row, so two syncs of one integration run
+    one at a time; the unique key and ON CONFLICT also keep one row for each
+    key.
+
+    An ``authoritative`` listing sees each action of ``sources``: it
+    deletes the rows of those sources that it leaves out, with their
+    policies and agent and task settings. Any other listing only adds and
+    updates rows, and cannot make an existing action less cautious (remove
+    its read-only mark or relax its default policy)."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -459,60 +481,92 @@ def replace_integration_actions__no_commit(
         action.key: action
         for action in list_integration_actions(integration_id, db_session)
     }
-
-    kept_keys: set[str] = set()
+    rows: dict[str, dict[str, Any]] = {}
     for spec in specs:
-        if spec.key in kept_keys:
+        if spec.key in rows:
             continue
-        kept_keys.add(spec.key)
         existing = existing_by_key.get(spec.key)
-        if existing is not None:
-            # The read-only mark sets the default policy. Only an
-            # authoritative listing may make it less cautious.
-            _apply_spec(
-                existing,
-                spec.model_copy(
-                    update={
-                        "read_only": existing.read_only,
-                        "default_policy": existing.default_policy,
-                    }
-                )
-                if keep_missing and not _more_cautious(spec, existing)
-                else spec,
+        # A row that no listing has confirmed takes the listing's values.
+        if (
+            existing is not None
+            and existing.available
+            and not authoritative
+            and not _more_cautious(spec, existing)
+        ):
+            spec = spec.model_copy(
+                update={
+                    "read_only": existing.read_only,
+                    "default_policy": existing.default_policy,
+                }
             )
-            continue
-        db_session.add(integration_action_from_spec(integration_id, spec))
-    if keep_missing:
-        kept_keys.update(existing_by_key)
-
-    stale = {
-        key: action.id
+        rows[spec.key] = {
+            "integration_id": integration_id,
+            "key": spec.key,
+            "source": spec.source,
+            "display_name": spec.display_name,
+            "description": spec.description,
+            "read_only": spec.read_only,
+            "default_policy": spec.default_policy,
+            "input_schema": spec.input_schema,
+            "output_schema": spec.output_schema,
+            "http_method": spec.http_method,
+            "path_template": spec.path_template,
+            "available": True,
+        }
+    if rows:
+        insert = pg_insert(IntegrationAction).values(list(rows.values()))
+        columns = [
+            column
+            for column in next(iter(rows.values()))
+            if column not in ("integration_id", "key")
+        ]
+        stored = IntegrationAction.__table__.c
+        db_session.execute(
+            insert.on_conflict_do_update(
+                index_elements=[
+                    IntegrationAction.integration_id,
+                    IntegrationAction.key,
+                ],
+                set_={
+                    **{column: insert.excluded[column] for column in columns},
+                    "updated_at": func.now(),
+                },
+                # A row that the listing does not change keeps its updated_at.
+                where=tuple_(*(stored[column] for column in columns)).is_distinct_from(
+                    tuple_(*(insert.excluded[column] for column in columns))
+                ),
+            )
+        )
+    stale = [
+        action.id
         for key, action in existing_by_key.items()
-        if action.source == source and key not in kept_keys
-    }
+        if authoritative and action.source in sources and key not in rows
+    ]
     if stale:
         db_session.execute(
             delete(IntegrationAction)
-            .where(IntegrationAction.id.in_(stale.values()))
-            .execution_options(synchronize_session="fetch")
-        )
-    if not keep_policies and not keep_missing:
-        # A policy of a removed action must not come back with the action.
-        removed: ColumnElement[bool] = IntegrationActionPolicy.action.in_(stale.keys())
-        if source is IntegrationActionSource.MCP:
-            # Also the policies that a failed MCP sync kept without their
-            # actions. Other sources keep policies without actions on purpose,
-            # such as the other-request action of a REST app.
-            removed = and_(
-                IntegrationActionPolicy.action != "",
-                IntegrationActionPolicy.action.not_in(kept_keys),
-            )
-        db_session.execute(
-            delete(IntegrationActionPolicy)
-            .where(IntegrationActionPolicy.integration_id == integration_id, removed)
-            .execution_options(synchronize_session="fetch")
+            .where(IntegrationAction.id.in_(stale))
+            .execution_options(synchronize_session=False)
         )
     db_session.flush()
+    for action in existing_by_key.values():
+        if action.id in stale:
+            db_session.expunge(action)
+        else:
+            db_session.expire(action)
+
+
+def mark_actions_unavailable__no_commit(
+    integration_id: int, db_session: Session
+) -> None:
+    """Chat stops offering the actions of the integration until a listing
+    confirms them again. Their rows and references stay."""
+    db_session.execute(
+        update(IntegrationAction)
+        .where(IntegrationAction.integration_id == integration_id)
+        .values(available=False)
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 def list_integrations_by_ids(
@@ -795,26 +849,27 @@ def set_policy_rows__no_commit(
     *,
     integration_id: int,
     user_id: UUID | None,
-    values: Mapping[str, IntegrationActionPolicyValue | None],
+    values: Mapping[int | None, IntegrationActionPolicyValue | None],
     db_session: Session,
 ) -> None:
     """Write the admin rows (``user_id`` None) or the rows of one user, by
-    action key. None deletes the row. The empty key is the default row."""
+    action id. None as a value deletes the row. The None action is the
+    default row."""
     owner = (
         IntegrationActionPolicy.user_id.is_(None)
         if user_id is None
         else IntegrationActionPolicy.user_id == user_id
     )
     stored = {
-        row.action: row
+        row.action_id: row
         for row in db_session.scalars(
             select(IntegrationActionPolicy).where(
                 IntegrationActionPolicy.integration_id == integration_id, owner
             )
         ).all()
     }
-    for action, value in values.items():
-        row = stored.get(action)
+    for action_id, value in values.items():
+        row = stored.get(action_id)
         if value is None:
             if row is not None:
                 db_session.delete(row)
@@ -822,7 +877,7 @@ def set_policy_rows__no_commit(
             db_session.add(
                 IntegrationActionPolicy(
                     integration_id=integration_id,
-                    action=action,
+                    action_id=action_id,
                     user_id=user_id,
                     policy=value,
                 )

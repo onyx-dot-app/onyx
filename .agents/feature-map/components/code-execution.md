@@ -1327,7 +1327,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     A dump from another program version (the Monty version plus the host
     interface version, `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`) stops the program with
     `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION_MESSAGE`. An approved call runs then, unless its
-    tool is gone, its function name now names another tool, or its parameters
+    tool is gone, its function name now names another tool or another
+    integration action (`CodeModeCall.integration_action_id`), or its parameters
     changed (`UNAVAILABLE_CALL_MESSAGE`); a
     rejected call raises the rejection in the program. The program's lifetime
     counts the time it ran before it parked, not the wait. A run that ends
