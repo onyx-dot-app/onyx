@@ -51,6 +51,7 @@ import {
 import { skillIcon } from "@/sections/customize/skillIcon";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
@@ -66,9 +67,7 @@ export default function CustomizeSkillsPage() {
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
-  const createAuthority = usePermissionAuthority(Permission.CREATE_PLUGINS);
-  const canCreate =
-    createAuthority.isGlobalHolder || createAuthority.isScopedManager;
+  const canCreate = useCanCreatePlugins();
   const { data, error, isLoading, refresh } = useUserSkills();
   const [query, setQuery] = useCatalogQuery("skills");
   const chatBuiltInIds = useChatBuiltInSkillIds();

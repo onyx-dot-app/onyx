@@ -1,11 +1,6 @@
 import asyncio
 import json
-from collections.abc import (
-    AsyncGenerator,
-    Awaitable,
-    Callable,
-    Iterator,
-)
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import suppress
 from typing import Literal, TypedDict
 
@@ -23,10 +18,7 @@ from onyx.server.features.mcp.models import (
     MCPUnreachableProbeResult,
 )
 from onyx.server.features.mcp.oauth_discovery import discover_oauth_capabilities
-from onyx.server.features.mcp.ssrf import (
-    ResponseBudget,
-    mcp_ssrf_httpx_client_factory,
-)
+from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure
 from onyx.utils.url import SSRFException
 

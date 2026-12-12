@@ -3,15 +3,8 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import {
-  BasicModalFooter,
-  Button,
-  Card,
-  Collapsible,
-  InputChoice,
-  Text,
-} from "@opal/components";
-import { Content, InputVertical, Section, toast } from "@opal/layouts";
+import { BasicModalFooter, Button, Card, Text } from "@opal/components";
+import { Content, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useNavigation } from "@opal/navigation";
 import {

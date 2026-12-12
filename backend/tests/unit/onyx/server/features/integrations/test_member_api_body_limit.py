@@ -4,6 +4,7 @@ reads all of it and parses it."""
 from collections.abc import Iterator
 from unittest.mock import patch
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -28,26 +29,23 @@ def _chunks(size: int) -> Iterator[bytes]:
     yield b'"}'
 
 
-def test_a_spec_body_over_the_limit_is_refused_before_the_parse() -> None:
+@pytest.mark.parametrize(
+    ("content", "declared"),
+    [
+        # A streamed body over the limit, refused before the parse.
+        (_chunks(_LIMIT + 1024 * 1024), {}),
+        # A declared length over the limit, refused before the read.
+        (b"{}", {"Content-Length": str(_LIMIT + 1)}),
+    ],
+)
+def test_a_body_over_the_limit_is_refused(
+    content: Iterator[bytes] | bytes, declared: dict[str, str]
+) -> None:
     with patch.object(api.admin_api, "import_openapi_spec") as import_spec:
         response = _client().post(
             "/integrations/openapi",
-            content=_chunks(_LIMIT + 1024 * 1024),
-            headers={"Content-Type": "application/json"},
-        )
-    assert response.status_code == 413
-    import_spec.assert_not_called()
-
-
-def test_a_declared_length_over_the_limit_is_refused_before_the_read() -> None:
-    with patch.object(api.admin_api, "import_openapi_spec") as import_spec:
-        response = _client().post(
-            "/integrations/openapi",
-            content=b"{}",
-            headers={
-                "Content-Type": "application/json",
-                "Content-Length": str(_LIMIT + 1),
-            },
+            content=content,
+            headers={"Content-Type": "application/json", **declared},
         )
     assert response.status_code == 413
     import_spec.assert_not_called()

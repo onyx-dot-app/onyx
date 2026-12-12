@@ -10,7 +10,7 @@ from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, Permission
 from onyx.db.integration import lock_integration__no_commit
-from onyx.db.models import Integration, User
+from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import (
@@ -107,17 +107,6 @@ def _refuse_organization_oauth(
         )
 
 
-def _own_private_integration(
-    user: User, integration_id: int, db_session: Session
-) -> Integration:
-    """The member routes change only the caller's own private integration.
-    Manager rights stay on the admin routes, where the token must allow
-    manage:actions."""
-    return get_manageable_integration(
-        user, integration_id, db_session, own_private=True
-    )
-
-
 @router.post("")
 def create_own_integration(
     request: IntegrationCreate,
@@ -143,7 +132,11 @@ def update_own_integration(
     # The checks below must read the state that the lock protects: an admin
     # can share the integration between an unlocked read and the update.
     lock_integration__no_commit(integration_id, db_session)
-    integration = _own_private_integration(user, integration_id, db_session)
+    # Only the caller's own private integration. Manager rights stay on the
+    # admin routes, where the token must allow manage:actions.
+    integration = get_manageable_integration(
+        user, integration_id, db_session, own_private=True
+    )
     fields = request.model_fields_set
     _refuse_organization_oauth(
         request.auth_mode

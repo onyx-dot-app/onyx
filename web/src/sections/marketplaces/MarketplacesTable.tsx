@@ -45,15 +45,15 @@ import MoreMenu from "@/sections/customize/MoreMenu";
 import MarketplaceDefaultAccessModal from "@/sections/marketplaces/MarketplaceDefaultAccessModal";
 import { SYNC_STATE_COLOR } from "@/sections/marketplaces/MarketplaceSyncStatus";
 import RemoveMarketplaceModal from "@/sections/marketplaces/RemoveMarketplaceModal";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 /** Sync, default access, login and remove for the marketplaces a user manages.
- * Render `modals` once. `canSync`: the user holds create:plugins, which a
- * sync needs because it can add plugins. */
+ * Render `modals` once. A sync can add plugins, so it needs create:plugins. */
 export function useMarketplaceActions(
   refresh: () => Promise<void>,
-  canSync: boolean,
   onRemoved?: () => void
 ) {
+  const canSync = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
   const marketplaceTitle = useMarketplaceTitle();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -199,30 +199,29 @@ export function useMarketplaceActions(
     </>
   );
 
-  return { busy, syncNow, remove, menu, modals };
+  return { busy, canSync, syncNow, remove, menu, modals };
 }
 
 interface MarketplacesTableProps {
   /** The page's one subscription, so a sync refreshes the skill lists once. */
   list: MarketplacesState;
   onOpen: (marketplace: MarketplaceSummary) => void;
-  /** The user holds create:plugins, so Sync now shows. */
-  canSync: boolean;
 }
 
 export default function MarketplacesTable({
   list,
   onOpen,
-  canSync,
 }: MarketplacesTableProps) {
   const t = useTranslations("plugins.marketplaces");
   const tableCopy = useTranslations("skills.adminTable");
   const marketplaceTitle = useMarketplaceTitle();
   const locale = useLocale();
   const { marketplaces, error, isLoading, refresh } = list;
-  const { busy, syncNow, menu, modals } = useMarketplaceActions(async () => {
-    await refresh();
-  }, canSync);
+  const { busy, canSync, syncNow, menu, modals } = useMarketplaceActions(
+    async () => {
+      await refresh();
+    }
+  );
   const columns: TableColumn<MarketplaceSummary>[] = [
     {
       kind: "data",

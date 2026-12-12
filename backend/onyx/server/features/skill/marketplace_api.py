@@ -24,10 +24,7 @@ from onyx.db.marketplace import (
     source_added_for,
 )
 from onyx.db.models import Marketplace, User
-from onyx.db.plugin import (
-    assert_can_create_plugins,
-    set_marketplace_default__no_commit,
-)
+from onyx.db.plugin import assert_can_create_plugins, set_marketplace_default__no_commit
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError

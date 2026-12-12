@@ -31,6 +31,7 @@ import MarketplaceSyncStatus, {
 import MarketplacesTable, {
   useMarketplaceActions,
 } from "@/sections/marketplaces/MarketplacesTable";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 export type MarketplacesView =
   | { kind: "list" }
@@ -59,8 +60,6 @@ interface MarketplacesPagesProps {
   onView: (view: MarketplacesView) => void;
   onOpenPlugin: (pluginId: string) => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
-  /** The user holds create:plugins: Add and Sync now show. */
-  canCreate: boolean;
 }
 
 /** The marketplaces of a Plugins page, each view a subpage under Plugins >
@@ -71,8 +70,8 @@ export default function MarketplacesPages({
   onView,
   onOpenPlugin,
   onAdded,
-  canCreate,
 }: MarketplacesPagesProps) {
+  const canCreate = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
   const pluginsCrumb = useListCrumb("plugins");
   const toList = () => onView({ kind: "list" });
@@ -94,7 +93,6 @@ export default function MarketplacesPages({
         trail={trail}
         onRemoved={toList}
         onOpenPlugin={onOpenPlugin}
-        canSync={canCreate}
       />
     );
 
@@ -116,7 +114,6 @@ export default function MarketplacesPages({
       <MarketplacesTable
         list={list}
         onOpen={(row) => onView({ kind: "detail", id: row.id })}
-        canSync={canCreate}
       />
     </CustomizePanel>
   );
@@ -130,7 +127,6 @@ interface MarketplaceDetailViewProps {
   trail: SettingsTrailItem[];
   onRemoved: () => void;
   onOpenPlugin: (pluginId: string) => void;
-  canSync: boolean;
 }
 
 function MarketplaceDetailView({
@@ -139,7 +135,6 @@ function MarketplaceDetailView({
   trail,
   onRemoved,
   onOpenPlugin,
-  canSync,
 }: MarketplaceDetailViewProps) {
   const t = useTranslations("plugins.marketplaces");
   const tabCopy = useTranslations("plugins.member.detail.tabs");
@@ -149,14 +144,11 @@ function MarketplaceDetailView({
   const marketplaceTitle = useMarketplaceTitle();
   const policyCopy = useInstallationPolicyCopy();
   const [tab, setTab] = useState<DetailTabValue>("overview");
-  const { busy, syncNow, remove, menu, modals } = useMarketplaceActions(
-    async () => {
+  const { busy, canSync, syncNow, remove, menu, modals } =
+    useMarketplaceActions(async () => {
       await Promise.all([refresh(), list.refresh()]);
       refreshPluginLists();
-    },
-    canSync,
-    onRemoved
-  );
+    }, onRemoved);
 
   const name = marketplace ? marketplaceTitle(marketplace) : t("detail.title");
   const menuLabel = t("menu", { name });

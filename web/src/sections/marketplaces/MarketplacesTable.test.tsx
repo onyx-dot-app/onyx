@@ -17,7 +17,13 @@ import {
 } from "@/sections/marketplaces/__fixtures__/marketplace";
 
 let mockIsMobile = false;
-let canCreate = true;
+let mockCanCreate = true;
+jest.mock("@/lib/permissions/hooks", () => ({
+  usePermissionAuthority: () => ({
+    isGlobalHolder: mockCanCreate,
+    isScopedManager: false,
+  }),
+}));
 jest.mock("@/hooks/useScreenSize", () => ({
   __esModule: true,
   default: () => ({ isMobile: mockIsMobile }),
@@ -32,17 +38,11 @@ function user() {
 afterEach(() => {
   jest.restoreAllMocks();
   mockIsMobile = false;
-  canCreate = true;
+  mockCanCreate = true;
 });
 
 function Table() {
-  return (
-    <MarketplacesTable
-      list={useMarketplaces()}
-      onOpen={jest.fn()}
-      canSync={canCreate}
-    />
-  );
+  return <MarketplacesTable list={useMarketplaces()} onOpen={jest.fn()} />;
 }
 
 test("lists each marketplace with its source, plugin count and sync", async () => {
@@ -143,7 +143,7 @@ test("a failed sync shows its reason and offers Sync now", async () => {
 });
 
 test("without create:plugins a failed sync offers no Sync now", async () => {
-  canCreate = false;
+  mockCanCreate = false;
   mockFetch({
     "/api/marketplaces": {
       marketplaces: [summaryFixture({ last_error: "Gone." })],

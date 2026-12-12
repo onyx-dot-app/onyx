@@ -28,10 +28,7 @@ from onyx.server.features.mcp.models import (
     MCPOAuthDiscoveryResponse,
     OAuthServerMetadata,
 )
-from onyx.server.features.mcp.ssrf import (
-    ResponseBudget,
-    mcp_ssrf_httpx_client_factory,
-)
+from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException
 

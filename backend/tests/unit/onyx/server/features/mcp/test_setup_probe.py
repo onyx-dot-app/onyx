@@ -443,22 +443,30 @@ def test_probe_route_checks_permission_before_network(
         probe.assert_not_called()
 
 
-def test_probe_stops_reading_a_huge_answer(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Any user who can add integrations can probe a URL, so the probe must
-    not read an unbounded body."""
-    sent = [0]
-    chunk = b" " * (1024 * 1024)
+_CHUNK = b" " * (1024 * 1024)
+
+
+def _huge_answer(sent: list[int]) -> httpx2.Response:
+    """A 64 MB JSON answer that counts in ``sent`` the bytes it sends."""
 
     class HugeBody(httpx2.AsyncByteStream):
         async def __aiter__(self) -> AsyncIterator[bytes]:
             for _ in range(64):
-                sent[0] += len(chunk)
-                yield chunk
+                sent[0] += len(_CHUNK)
+                yield _CHUNK
+
+    return httpx2.Response(
+        200, headers={"content-type": "application/json"}, stream=HugeBody()
+    )
+
+
+def test_probe_stops_reading_a_huge_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any user who can add integrations can probe a URL, so the probe must
+    not read an unbounded body."""
+    sent = [0]
 
     def respond(_request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(
-            200, headers={"content-type": "application/json"}, stream=HugeBody()
-        )
+        return _huge_answer(sent)
 
     monkeypatch.setattr(
         setup_probe,
@@ -468,7 +476,7 @@ def test_probe_stops_reading_a_huge_answer(monkeypatch: pytest.MonkeyPatch) -> N
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
     assert result.kind == "unreachable"
     # Each transport may read up to the limit and one chunk more.
-    assert sent[0] <= 2 * (setup_probe._MAX_PROBE_BYTES + len(chunk))
+    assert sent[0] <= 2 * (setup_probe._MAX_PROBE_BYTES + len(_CHUNK))
 
 
 def test_probe_oauth_discovery_stops_reading_a_huge_answer(
@@ -477,13 +485,6 @@ def test_probe_oauth_discovery_stops_reading_a_huge_answer(
     """A 401 sends the probe into OAuth discovery, whose metadata reads must
     have the same limit."""
     sent = [0]
-    chunk = b" " * (1024 * 1024)
-
-    class HugeBody(httpx2.AsyncByteStream):
-        async def __aiter__(self) -> AsyncIterator[bytes]:
-            for _ in range(64):
-                sent[0] += len(chunk)
-                yield chunk
 
     def respond(request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/mcp":
@@ -493,9 +494,7 @@ def test_probe_oauth_discovery_stops_reading_a_huge_answer(
                     "WWW-Authenticate": 'Bearer resource_metadata="https://mcp.example/metadata"'
                 },
             )
-        return httpx2.Response(
-            200, headers={"content-type": "application/json"}, stream=HugeBody()
-        )
+        return _huge_answer(sent)
 
     def factory(**_: object) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
@@ -504,51 +503,35 @@ def test_probe_oauth_discovery_stops_reading_a_huge_answer(
     monkeypatch.setattr(oauth_discovery, "mcp_ssrf_httpx_client_factory", factory)
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
     assert result.kind != "oauth"
-    assert sent[0] <= oauth_discovery._MAX_DISCOVERY_BYTES + len(chunk)
+    assert sent[0] <= oauth_discovery._MAX_DISCOVERY_BYTES + len(_CHUNK)
 
 
-def test_a_bounded_client_refuses_a_compressed_body() -> None:
+def test_a_bounded_client_asks_for_no_compression_and_refuses_a_compressed_body() -> (
+    None
+):
     """The limit counts bytes on the wire, and a small gzip body can decode
-    to a very large one."""
+    to a very large one. The MCP SDK sends OAuth metadata requests that it
+    builds itself, and those do not take the client headers."""
     seen: list[str | None] = []
     body = gzip.compress(b"0" * (16 * 1024 * 1024))
 
     def respond(request: httpx2.Request) -> httpx2.Response:
         seen.append(request.headers.get("accept-encoding"))
+        if request.url.path == "/plain":
+            return httpx2.Response(200, content=b"{}")
         return httpx2.Response(200, headers={"content-encoding": "gzip"}, content=body)
 
-    async def fetch() -> None:
+    async def fetch(path: str) -> None:
         client = ResponseBudget(1024 * 1024).attach(
             httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         )
         async with client:
-            await client.get("https://mcp.example/metadata")
-
-    with pytest.raises(ResponseTooLarge):
-        asyncio.run(fetch())
-    assert seen == ["identity"]
-
-
-def test_a_bounded_client_asks_for_no_compression_on_each_request() -> None:
-    """The MCP SDK sends OAuth metadata requests that it builds itself, and
-    those do not take the client headers."""
-    seen: list[str | None] = []
-
-    def respond(request: httpx2.Request) -> httpx2.Response:
-        seen.append(request.headers.get("accept-encoding"))
-        return httpx2.Response(200, content=b"{}")
-
-    async def fetch() -> None:
-        client = ResponseBudget(1024 * 1024).attach(
-            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
-        )
-        async with client:
-            await client.send(httpx2.Request("GET", "https://mcp.example/a"))
-            await client.send(
-                httpx2.Request(
-                    "GET", "https://mcp.example/b", headers={"Accept-Encoding": "gzip"}
-                )
+            request = httpx2.Request(
+                "GET", f"https://mcp.example{path}", headers={"Accept-Encoding": "gzip"}
             )
+            await client.send(request)
 
-    asyncio.run(fetch())
+    asyncio.run(fetch("/plain"))
+    with pytest.raises(ResponseTooLarge):
+        asyncio.run(fetch("/gzip"))
     assert seen == ["identity", "identity"]

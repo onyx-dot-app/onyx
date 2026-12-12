@@ -318,22 +318,21 @@ test("a member who cannot add integrations gets no Discover and Created by you f
   ).not.toBeInTheDocument();
 });
 
-test("a member with only create:integrations gets Add", async () => {
-  mockCreateOnly = true;
-  mockFetch({
-    "/api/integrations": integrations,
-    "/api/integrations/catalog": [],
-  });
-  render(<CustomizeIntegrationsPage />);
-  expect(
-    await screen.findByRole("button", {
-      name: messages.admin.integrations.add.label,
-    })
-  ).toBeInTheDocument();
-});
-
-test("a group manager with create:integrations only for their groups gets no Add, which the member route refuses", async () => {
-  mockScopedCreate = true;
+// The member route refuses a group manager with create:integrations only
+// for their groups.
+test.each([
+  [
+    "a member with only create:integrations gets",
+    () => (mockCreateOnly = true),
+    true,
+  ],
+  [
+    "a group manager of create:integrations gets no",
+    () => (mockScopedCreate = true),
+    false,
+  ],
+])("%s Add", async (_, grant, shown) => {
+  grant();
   mockFetch({
     "/api/integrations": integrations,
     "/api/integrations/catalog": [],
@@ -343,8 +342,8 @@ test("a group manager with create:integrations only for their groups gets no Add
   expect(
     screen.queryByRole("button", {
       name: messages.admin.integrations.add.label,
-    })
-  ).not.toBeInTheDocument();
+    }) !== null
+  ).toBe(shown);
 });
 
 test("From Onyx holds the integrations from the catalog, each one, and no setup card for an app it already shows", async () => {
@@ -579,7 +578,7 @@ test.each([
   ["a member", () => (mockCreateOnly = true)],
   ["an admin", () => (mockGlobalHolder = true)],
 ])(
-  "the plus of a catalog card opens the personal setup in Customize, for %s",
+  "the plus and the card of a catalog entry open the personal setup in Customize, for %s",
   async (_, grant) => {
     grant();
     mockFetch({
@@ -589,39 +588,23 @@ test.each([
     render(<CustomizeIntegrationsPage />);
 
     const card = await findCard("Notion");
-    const plus = within(card).getByRole("link", { name: "Set up Notion" });
-    expect(plus).toHaveAttribute(
+    const setUp = "/app/customize/integrations/new?catalog=notion";
+    expect(
+      within(card).getByRole("link", { name: "Set up Notion" })
+    ).toHaveAttribute("href", setUp);
+    // The name is the card's link for the keyboard, and a click anywhere on
+    // the card opens the setup, as on the other cards.
+    expect(within(card).getByRole("link", { name: "Notion" })).toHaveAttribute(
       "href",
-      "/app/customize/integrations/new?catalog=notion"
+      setUp
     );
-    await user().click(plus);
+    await user().click(within(card).getByText("Pages and databases"));
     await waitFor(() =>
       expect(window.location.pathname).toBe("/app/customize/integrations/new")
     );
     expect(window.location.search).toBe("?catalog=notion");
   }
 );
-
-test("a click anywhere on a catalog card opens its setup, as on the other cards", async () => {
-  mockCreateOnly = true;
-  mockFetch({
-    "/api/integrations": integrations,
-    "/api/integrations/catalog": [NOTION_ENTRY],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  const card = await findCard("Notion");
-  // The name is the card's link for the keyboard.
-  expect(within(card).getByRole("link", { name: "Notion" })).toHaveAttribute(
-    "href",
-    "/app/customize/integrations/new?catalog=notion"
-  );
-  await user().click(within(card).getByText("Pages and databases"));
-  await waitFor(() =>
-    expect(window.location.pathname).toBe("/app/customize/integrations/new")
-  );
-  expect(window.location.search).toBe("?catalog=notion");
-});
 
 const setupCopy = messages.admin.integrations.catalog;
 

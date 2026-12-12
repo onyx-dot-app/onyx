@@ -69,10 +69,7 @@ from onyx.server.features.mcp.models import (
     MCPCallResult,
     MCPToolListing,
 )
-from onyx.server.features.mcp.ssrf import (
-    ResponseBudget,
-    mcp_ssrf_httpx_client_factory,
-)
+from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import (

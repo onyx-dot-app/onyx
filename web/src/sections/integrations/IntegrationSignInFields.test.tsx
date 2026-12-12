@@ -36,20 +36,18 @@ function renderCard(
   );
 }
 
-test("a selected option with no fields opens no empty area under it", () => {
-  const { container } = renderCard({ oauthClient: null });
+test.each([
+  ["no fields opens no empty area", null],
+  ["fields shows them", <input key="id" aria-label="Client ID" />],
+])("a selected option with %s under it", (_, oauthClient) => {
+  const { container } = renderCard({ oauthClient });
 
   expect(
     screen.getByRole("radio", { name: "OAuth, each user signs in" })
   ).toHaveAttribute("aria-checked", "true");
-  expect(container.querySelector('[data-open="true"]')).toBeNull();
-});
-
-test("a selected option with fields shows them under it", () => {
-  const { container } = renderCard({
-    oauthClient: <input aria-label="Client ID" />,
-  });
-
-  expect(screen.getByRole("textbox", { name: "Client ID" })).toBeVisible();
-  expect(container.querySelector('[data-open="true"]')).not.toBeNull();
+  expect(container.querySelector('[data-open="true"]') !== null).toBe(
+    oauthClient !== null
+  );
+  if (oauthClient)
+    expect(screen.getByRole("textbox", { name: "Client ID" })).toBeVisible();
 });

@@ -30,8 +30,6 @@ import { needsAttention } from "@/lib/plugins/needs";
 import { isPartlySupported } from "@/lib/plugins/support";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
@@ -55,6 +53,7 @@ import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,
   type AdminSkillsFilters,
 } from "@/sections/skills/AdminSkillsTable";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 /** The Plugins tab is the catalog of plugins to install; the admin panel
  * lists every plugin the admin sees in one table. In both panels a plugin,
@@ -72,9 +71,7 @@ export default function CustomizePluginsPage() {
   const marketplaceList = useMarketplaces();
   const locale = useLocale();
   const { isAdmin } = useUser();
-  const createAuthority = usePermissionAuthority(Permission.CREATE_PLUGINS);
-  const canCreate =
-    createAuthority.isGlobalHolder || createAuthority.isScopedManager;
+  const canCreate = useCanCreatePlugins();
   const revalidate = useRefreshPluginLists();
   const { skills, entries } = usePluginEntries(panel);
   const [sharing, setSharing] = useState<CustomSkill | null>(null);
@@ -164,7 +161,6 @@ export default function CustomizePluginsPage() {
           onMarketplaceAdded(marketplace);
           openMarketplaces({ kind: "detail", id: marketplace.id });
         }}
-        canCreate={canCreate}
       />
     );
 

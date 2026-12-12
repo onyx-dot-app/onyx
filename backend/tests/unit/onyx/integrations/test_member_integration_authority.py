@@ -79,7 +79,10 @@ def test_only_an_integration_of_a_user_with_no_manager_authority_is_member_priva
     assert result is private
 
 
-def test_a_member_update_locks_the_integration_before_its_checks() -> None:
+@pytest.mark.parametrize("route", ["update", "delete"])
+def test_the_member_routes_change_only_through_the_own_private_check(
+    route: str,
+) -> None:
     steps = MagicMock()
     user = MagicMock()
     integration = _own_off_integration(user.id)
@@ -89,37 +92,10 @@ def test_a_member_update_locks_the_integration_before_its_checks() -> None:
     db_session = MagicMock()
     with (
         patch.object(
-            member_api,
-            "lock_integration__no_commit",
-            steps.lock_integration__no_commit,
-            create=True,
+            member_api, "lock_integration__no_commit", steps.lock, create=True
         ),
         patch.object(
             member_api, "get_manageable_integration", steps.get_manageable_integration
-        ),
-        patch.object(member_api, "update_integration__no_commit"),
-        patch.object(member_api, "admin_detail"),
-    ):
-        member_api.update_own_integration(7, IntegrationUpdate(), user, db_session)
-    assert steps.mock_calls[:2] == [
-        call.lock_integration__no_commit(7, db_session),
-        call.get_manageable_integration(user, 7, db_session, own_private=True),
-    ]
-
-
-@pytest.mark.parametrize("route", ["update", "delete"])
-def test_the_member_routes_change_only_through_the_own_private_check(
-    route: str,
-) -> None:
-    user = MagicMock()
-    integration = _own_off_integration(user.id)
-    integration.auth_mode = IntegrationAuthMode.INDIVIDUAL
-    integration.auth_method = IntegrationAuthMethod.API_KEY
-    db_session = MagicMock()
-    with (
-        patch.object(member_api, "lock_integration__no_commit", create=True),
-        patch.object(
-            member_api, "get_manageable_integration", return_value=integration
         ),
         patch.object(member_api, "update_integration__no_commit") as update,
         patch.object(member_api, "delete_integration_for_user__no_commit") as delete,
@@ -128,6 +104,11 @@ def test_the_member_routes_change_only_through_the_own_private_check(
         if route == "update":
             member_api.update_own_integration(7, IntegrationUpdate(), user, db_session)
             assert update.call_args.kwargs == {"own_private": True}
+            # The checks read the state that the lock protects.
+            assert steps.mock_calls[:2] == [
+                call.lock(7, db_session),
+                call.get_manageable_integration(user, 7, db_session, own_private=True),
+            ]
         else:
             member_api.delete_own_integration(7, user, db_session)
             assert delete.call_args.kwargs == {"own_private": True}
