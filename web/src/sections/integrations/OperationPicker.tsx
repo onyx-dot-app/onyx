@@ -2,11 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { Table } from "@opal/components";
-import { operationKey } from "@/sections/integrations/detectApi";
 
-/** The choice of which endpoint lines of a large spec become actions. */
+/** The choice of which endpoint lines of a large spec become actions. Each
+ * row is the operation key in `keys` at the index of its line. */
 export default function OperationPicker(props: {
   lines: string[];
+  keys: string[];
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: ReadonlySet<string>) => void;
 }) {
@@ -16,12 +17,12 @@ export default function OperationPicker(props: {
   return (
     <Table
       label={title}
-      items={props.lines.map((line) => ({ line }))}
+      items={props.keys.map((key, i) => ({ key, line: props.lines[i] ?? key }))}
       columns={[
         { kind: "qualifier", content: "checkbox" },
         { kind: "data", field: "line", title },
       ]}
-      getRowId={(row) => operationKey(row.line)}
+      getRowId={(row) => row.key}
       selectionBehavior="multi-select"
       values={props.selected}
       onSelectionChange={props.onSelectedChange}

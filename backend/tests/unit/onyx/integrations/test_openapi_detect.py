@@ -112,9 +112,70 @@ CODE = {"authorizationUrl": "https://a", "tokenUrl": "https://t", "scopes": {"r"
     ],
 )
 def test_security_schemes_map_to_a_sign_in(scheme: dict, expected: Any) -> None:
-    sign_in = detected_sign_in({"components": {"securitySchemes": {"s": scheme}}})
+    sign_in = detected_sign_in({"components": {"securitySchemes": {"s": scheme}}}, None)
     found = sign_in and (sign_in.header_template or sign_in.scopes)
     assert found == expected
+
+
+RELATIVE = {"authorizationUrl": "/oauth/authorize", "tokenUrl": "token", "scopes": 42}
+
+
+@pytest.mark.parametrize(
+    ("server", "expected"),
+    [
+        # Malformed scopes give no scopes, not an error.
+        (
+            "https://api.example.com/v1/",
+            (
+                "https://api.example.com/oauth/authorize",
+                "https://api.example.com/v1/token",
+                [],
+            ),
+        ),
+        # With no absolute server URL, a relative URL gives no sign-in.
+        ("/v1/", None),
+        (None, None),
+    ],
+)
+def test_relative_oauth_urls_resolve_against_the_server(
+    server: str | None, expected: Any
+) -> None:
+    scheme = {"type": "oauth2", "flows": {"authorizationCode": RELATIVE}}
+    sign_in = detected_sign_in(
+        {"components": {"securitySchemes": {"s": scheme}}}, server
+    )
+    found = sign_in and (sign_in.authorization_url, sign_in.token_url, sign_in.scopes)
+    assert found == expected
+
+
+def test_a_fetched_spec_resolves_relative_oauth_urls_from_its_url() -> None:
+    spec = {
+        **SPEC,
+        "servers": [{"url": "/api/v1"}],
+        "paths": {"/a": {"get": {"operationId": "a", "summary": "A"}}},
+        "components": {
+            "securitySchemes": {
+                "s": {"type": "oauth2", "flows": {"authorizationCode": RELATIVE}}
+            }
+        },
+    }
+    body = json.dumps(spec).encode()
+    with (
+        patch("onyx.integrations.service.get_security_settings"),
+        patch("onyx.integrations.service.outbound_ssrf_params"),
+        patch(
+            "onyx.integrations.service.ssrf_safe_get",
+            side_effect=lambda url, **_: _context(200, body, url),
+        ),
+    ):
+        view = import_openapi_document(Req(spec_url=f"{URL}/openapi.json"))
+    sign_in = view.detected_sign_in
+    assert sign_in is not None
+    assert (sign_in.authorization_url, sign_in.token_url) == (
+        "https://cloud.example.com/oauth/authorize",
+        "https://cloud.example.com/api/token",
+    )
+    assert view.operation_keys == ["GET /a"]
 
 
 @pytest.mark.parametrize("keep", [["GET /a"], ["DELETE /a"], []])
@@ -157,9 +218,15 @@ def test_the_kept_operations_fit_the_size_limit() -> None:
 
 
 def test_graphql_actions_take_a_description_when_the_field_has_none() -> None:
-    sdl = '"""A."""type C{a:ID} type Query{"""B."""b:C c:C d:[ID!]!}'
+    sdl = '"""A."""type C{a:ID} type Query{"""B."""b:C c:C d:[ID!]!" "e:[ID]}'
     assert [spec.description for spec in graphql_action_specs(sdl)] == [
         "B.",
         "A.",
         "GraphQL query d. Returns [ID!]!.",
+        "GraphQL query e. Returns [ID].",
     ]
+
+
+def test_a_blank_field_description_does_not_hide_the_type_one() -> None:
+    sdl = '"""Object info""" type C { id: ID } type Query { " " c: C }'
+    assert [spec.description for spec in graphql_action_specs(sdl)] == ["Object info"]

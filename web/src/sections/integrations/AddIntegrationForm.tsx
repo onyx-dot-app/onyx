@@ -61,7 +61,6 @@ import { streamMCPServerProbe } from "@/lib/mcp/svc";
 import type { MCPSetupProbeResult } from "@/lib/mcp/types";
 import {
   detectApi,
-  operationKey,
   isNotThisKind,
   restBaseUrl,
   SPEC_MAX_SIZE_KB,
@@ -382,7 +381,7 @@ export default function AddIntegrationForm({
     }
     if (detected.shape === "openapi") {
       setBaseUrl(detected.view.base_url);
-      const keys = detected.view.endpoints.map(operationKey);
+      const keys = detected.view.operation_keys ?? [];
       setOperations(new Set(keys.filter((key) => key.startsWith("GET "))));
     }
     if (detected.shape === "graphql") setBaseUrl(detected.config.endpoint_url);
@@ -764,6 +763,7 @@ export default function AddIntegrationForm({
             <Section gap={1} alignItems="stretch" height="auto">
               <OperationPicker
                 lines={found.view.endpoints}
+                keys={found.view.operation_keys ?? []}
                 selected={operations}
                 onSelectedChange={setOperations}
               />

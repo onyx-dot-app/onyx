@@ -279,6 +279,8 @@ class OpenApiConfigView(BaseModel):
     # Set on import only. spec_url is where Onyx found the spec. title is
     # the spec's ``info.title``, which names the new integration.
     spec_url: str | None = None
+    # "METHOD /path" of each endpoint line, in the same order.
+    operation_keys: list[str] = []
     title: str | None = None
     description: str | None = None
     detected_sign_in: DetectedSignIn | None = None

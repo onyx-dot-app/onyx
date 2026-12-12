@@ -201,6 +201,8 @@ export interface OpenApiConfigView {
   /** Set on import only. `spec_url` is where Onyx found the spec. `title` is
    * the spec's `info.title`. */
   spec_url?: string | null;
+  /** `METHOD /path` of each endpoint line, in the same order. */
+  operation_keys?: string[];
   title?: string | null;
   description?: string | null;
   detected_sign_in?: DetectedSignIn | null;

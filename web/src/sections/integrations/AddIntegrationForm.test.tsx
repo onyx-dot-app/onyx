@@ -1240,8 +1240,12 @@ describe("Custom API", () => {
   });
 
   test("a spec prefills the name, sign-in and description, and a large one shows the picker", async () => {
-    const lines = Array.from({ length: 31 }, (_, i) =>
-      i % 2 ? `POST /items/${i} Add` : `GET /items/${i}?q Read`
+    // A path with a space shows that the key comes from Onyx, not the line.
+    const keys = Array.from({ length: 31 }, (_, i) =>
+      i % 2 ? `POST /items/${i}` : `GET /items/${i} all`
+    );
+    const lines = keys.map((key, i) =>
+      i % 2 ? `${key} Add` : `${key}?q Read`
     );
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": {
@@ -1249,6 +1253,7 @@ describe("Custom API", () => {
         openapi_document: "{}",
         base_url: "https://cloud.example.com/api",
         endpoints: lines,
+        operation_keys: keys,
         skipped: [],
         title: "Onyx Cloud",
         description: "The Onyx API.",
@@ -1290,22 +1295,22 @@ describe("Custom API", () => {
         description: "The Onyx API.",
         header_template: { "X-Key": "{api_key}" },
         config: {
-          operations: lines.flatMap((_, i) =>
-            i % 2 ? [] : [`GET /items/${i}`]
-          ),
+          operations: keys.filter((key) => key.startsWith("GET ")),
         },
       })
     );
   });
 
   test("a large spec with no endpoint selected asks for one on Add", async () => {
-    const lines = Array.from({ length: 31 }, (_, i) => `POST /items/${i} Add`);
+    const keys = Array.from({ length: 31 }, (_, i) => `POST /items/${i}`);
+    const lines = keys.map((key) => `${key} Add`);
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://cloud.example.com/api",
         endpoints: lines,
+        operation_keys: keys,
         skipped: [],
         title: "Onyx Cloud",
       },

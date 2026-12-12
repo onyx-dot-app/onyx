@@ -34,11 +34,6 @@ export type DetectedApi =
 
 export const OPERATION_PICKER_THRESHOLD = 30;
 
-export function operationKey(line: string): string {
-  const [method, path = ""] = line.split(" ");
-  return `${method} ${path.split("?")[0]}`;
-}
-
 /** The largest spec or schema file, as the backend limits it. */
 export const SPEC_MAX_SIZE_KB = 5 * 1024;
 

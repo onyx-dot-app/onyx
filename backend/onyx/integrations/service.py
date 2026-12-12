@@ -5,7 +5,7 @@ import json
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from uuid import uuid4
 
 import requests
@@ -159,6 +159,7 @@ from onyx.integrations.openapi_endpoints import (
     drop_uncallable_operations,
     endpoint_lines,
     keep_operations,
+    operation_keys,
     spec_discovery_urls,
 )
 from onyx.integrations.policy import (
@@ -541,7 +542,7 @@ def _openapi_view(document: str, spec: dict[str, Any]) -> OpenApiConfigView:
     )
 
 
-def _imported_view(document: str) -> OpenApiConfigView:
+def _imported_view(document: str, spec_url: str | None) -> OpenApiConfigView:
     """The view of a spec to import, without the operations that no tool can
     call. Runs the checks of create except the server URL ones: the client
     may still set the URL. A document that is not a spec at all is
@@ -572,7 +573,14 @@ def _imported_view(document: str) -> OpenApiConfigView:
     line = text.strip().split("\n")[0] if isinstance(text, str) else ""
     plain = strip_markdown_for_tts(line)[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS]
     view.description = plain or None
-    view.detected_sign_in = detected_sign_in(spec)
+    view.operation_keys = operation_keys(spec)
+    # OpenAPI resolves a relative URL against the server URL, and a relative
+    # server URL against the spec URL.
+    try:
+        server_url: str | None = urljoin(spec_url or "", view.base_url or "/")
+    except ValueError:
+        server_url = None
+    view.detected_sign_in = detected_sign_in(spec, server_url)
     return view
 
 
@@ -583,7 +591,9 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
     GraphQL endpoint that only takes POST."""
     if request.openapi_document is not None:
         check_api_document_size(request.openapi_document, "spec")
-        return _checked_import(_imported_view(request.openapi_document), fetched=False)
+        return _checked_import(
+            _imported_view(request.openapi_document, None), fetched=False
+        )
     if request.spec_url is None:
         raise RuntimeError("Bug: the model requires the spec text or a URL.")
     spec_url = request.spec_url.strip()
@@ -652,7 +662,8 @@ def _import_spec_url(spec_url: str) -> OpenApiConfigView:
             OnyxErrorCode.BAD_GATEWAY, "Onyx could not connect to the spec URL."
         ) from e
     view = _checked_import(
-        _imported_view(body.decode("utf-8", errors="replace")), fetched=True
+        _imported_view(body.decode("utf-8", errors="replace"), found_at),
+        fetched=True,
     )
     view.spec_url = found_at
     return view

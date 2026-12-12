@@ -93,11 +93,13 @@ def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
 def graphql_action_description(key: str, field: GraphQLField) -> str:
     """The field's description, else its return type's, else a made one."""
     named = get_named_type(field.type)
-    return (
-        field.description
-        or (named.description if isinstance(named, GraphQLObjectType) else None)
-        or f"GraphQL {key.replace('.', ' ')}. Returns {field.type}."
-    ).strip()
+    for text in (
+        field.description,
+        named.description if isinstance(named, GraphQLObjectType) else None,
+    ):
+        if text and text.strip():
+            return text.strip()
+    return f"GraphQL {key.replace('.', ' ')}. Returns {field.type}."
 
 
 def graphql_action_specs(sdl: str) -> list[IntegrationActionSpec]:

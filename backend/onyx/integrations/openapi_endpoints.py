@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 from typing import Any
-from urllib.parse import quote, unquote, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 import yaml
 from pydantic import BaseModel
@@ -444,8 +444,27 @@ def spec_discovery_urls(url: str) -> list[str]:
     ]
 
 
-def detected_sign_in(spec: dict[str, Any]) -> DetectedSignIn | None:
-    """The first ``securitySchemes`` entry that Onyx can sign in with."""
+def operation_keys(spec: dict[str, Any]) -> list[str]:
+    """The ``METHOD /path`` key of each endpoint line, in the same order."""
+    return [_key(method, path) for method, path in _operations(spec)]
+
+
+def _absolute_url(url: Any, base_url: str | None) -> str | None:
+    """``url`` resolved against ``base_url``; None when it is not http(s)."""
+    try:
+        resolved = urljoin(base_url or "", str(url))
+    except ValueError:
+        return None
+    return resolved if urlsplit(resolved).scheme in ("http", "https") else None
+
+
+def detected_sign_in(
+    spec: dict[str, Any], base_url: str | None
+) -> DetectedSignIn | None:
+    """The first ``securitySchemes`` entry that Onyx can sign in with. A
+    relative OAuth URL resolves against ``base_url``, the server URL of the
+    spec, as OpenAPI says. A relative one with no http(s) base gives no
+    sign-in, so the admin enters it."""
     components = spec.get("components")
     schemes = components.get("securitySchemes") if isinstance(components, dict) else {}
     for scheme in schemes.values() if isinstance(schemes, dict) else []:
@@ -458,15 +477,19 @@ def detected_sign_in(spec: dict[str, Any]) -> DetectedSignIn | None:
             return DetectedSignIn(auth_method="api_key", header_template=header)
         flows = scheme.get("flows") if kind == "oauth2" else None
         code = flows.get("authorizationCode") if isinstance(flows, dict) else None
-        if (
-            isinstance(code, dict)
-            and code.get("authorizationUrl")
-            and code.get("tokenUrl")
+        if not isinstance(code, dict) or not (
+            code.get("authorizationUrl") and code.get("tokenUrl")
         ):
-            return DetectedSignIn(
-                auth_method="oauth2",
-                authorization_url=str(code["authorizationUrl"]),
-                token_url=str(code["tokenUrl"]),
-                scopes=[str(scope) for scope in code.get("scopes") or {}],
-            )
+            continue
+        authorization_url = _absolute_url(code["authorizationUrl"], base_url)
+        token_url = _absolute_url(code["tokenUrl"], base_url)
+        if authorization_url is None or token_url is None:
+            continue
+        scopes = code.get("scopes")
+        return DetectedSignIn(
+            auth_method="oauth2",
+            authorization_url=authorization_url,
+            token_url=token_url,
+            scopes=[str(s) for s in scopes] if isinstance(scopes, dict) else [],
+        )
     return None
