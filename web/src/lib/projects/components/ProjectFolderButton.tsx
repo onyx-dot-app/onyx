@@ -13,6 +13,11 @@ import { useTranslations } from "next-intl";
 import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import { useDroppable } from "@dnd-kit/core";
 import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { chatDragId, chatListId, useChatList } from "@/lib/sidebar/chatDrag";
+import {
   Button,
   Dropdown,
   Fold,
@@ -182,7 +187,8 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     if (isActiveProject) setOpen(true);
   }, [isActiveProject, setOpen]);
 
-  const dropId = `project-${project.id}`;
+  const dropId = chatListId(project.id);
+  const shownChats = useChatList(dropId, project.chat_sessions);
   const { setNodeRef, isOver } = useDroppable({
     id: dropId,
     data: {
@@ -316,14 +322,20 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
       </FolderIconProvider>
 
       <Fold open={open}>
-        {project.chat_sessions.map((chatSession) => (
-          <ChatButton
-            key={chatSession.id}
-            chatSession={chatSession}
-            project={project}
-            draggable
-          />
-        ))}
+        <SortableContext
+          id={dropId}
+          items={shownChats.map((chat) => chatDragId(chat.id))}
+          strategy={verticalListSortingStrategy}
+        >
+          {shownChats.map((chatSession) => (
+            <ChatButton
+              key={chatSession.id}
+              chatSession={chatSession}
+              project={project}
+              draggable
+            />
+          ))}
+        </SortableContext>
       </Fold>
     </div>
   );

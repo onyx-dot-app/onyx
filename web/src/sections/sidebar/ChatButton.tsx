@@ -2,8 +2,9 @@
 
 import React, { useState, memo, useMemo, useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { DragOverlay, useDraggable } from "@dnd-kit/core";
-import { createPortal } from "react-dom";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { chatDragId } from "@/lib/sidebar/chatDrag";
 import useChatSessions from "@/hooks/useChatSessions";
 import { deleteChatSession, renameChatSession } from "@/app/app/services/lib";
 import { ChatSession } from "@/app/app/types";
@@ -174,7 +175,7 @@ const ChatButton = memo(
       useState<number | null>(null);
 
     // Drag and drop setup for chat sessions
-    const dragId = `${DRAG_TYPES.CHAT}-${chatSession.id}`;
+    const dragId = chatDragId(chatSession.id);
     // The drag copy registers under its own id: dnd-kit keys its draggables by
     // id, so a copy that shared the row's id would unregister the row when it
     // unmounted, and the row could not be dragged again.
@@ -182,17 +183,20 @@ const ChatButton = memo(
     // `attributes` is intentionally dropped: it turns the wrapper into a
     // focusable role="button", which adds a second tab stop per row and lets
     // Enter/Space start a keyboard drag that looks like the chat is disabled.
-    // The row stays in place while dragged; the sidebar's drag overlay draws
+    // A sortable row in its list's `SortableContext`: while a chat is dragged
+    // over the list, the rows slide aside to open a gap under the pointer. The
+    // row itself stays in its slot, hidden; the sidebar's drag overlay draws
     // the copy that follows the pointer.
-    const { listeners, setNodeRef, isDragging } = useDraggable({
-      id: registeredDragId,
-      data: {
-        type: DRAG_TYPES.CHAT,
-        chatSession,
-        projectId: project?.id,
-      },
-      disabled: !draggable || renaming,
-    });
+    const { listeners, setNodeRef, isDragging, transform, transition } =
+      useSortable({
+        id: registeredDragId,
+        data: {
+          type: DRAG_TYPES.CHAT,
+          chatSession,
+          projectId: project?.id,
+        },
+        disabled: !draggable || renaming,
+      });
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
     useEffect(() => {
@@ -734,31 +738,16 @@ const ChatButton = memo(
         {draggable ? (
           <div
             ref={setNodeRef}
-            // Hidden while dragged: the overlay copy is the chat then.
-            style={{ opacity: isDragging ? 0 : 1 }}
+            style={{
+              transform: CSS.Translate.toString(transform),
+              transition,
+              // Hidden while dragged: its slot is the gap, and the overlay
+              // copy is the chat then.
+              opacity: isDragging ? 0 : 1,
+            }}
             {...(mounted ? listeners : {})}
           >
             {popover}
-            {/* The copy that follows the pointer, in a portal so no later
-                sidebar tab paints over it and no fold clips it. Only while
-                dragged, which is only in the browser. */}
-            {isDragging &&
-              typeof document !== "undefined" &&
-              createPortal(
-                // The floating shadow tells the row apart from a section
-                // whose drop highlight shares its fill.
-                <DragOverlay
-                  dropAnimation={null}
-                  className="rounded-08 shadow-box-01"
-                >
-                  <ChatButton
-                    chatSession={chatSession}
-                    project={project}
-                    dragPreview
-                  />
-                </DragOverlay>,
-                document.body
-              )}
           </div>
         ) : (
           popover
