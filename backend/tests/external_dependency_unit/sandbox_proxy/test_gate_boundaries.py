@@ -80,12 +80,20 @@ def proxy(
         socket,
         "getaddrinfo",
         lambda host, *a, **k: real(
-            "127.0.0.1" if host in {_APP, _WEB, _PUBLIC} else host, *a, **k
+            {_APP: "127.0.0.1", _PUBLIC: "127.0.0.1", _WEB: "127.0.0.2"}.get(
+                host, host
+            ),
+            *a,
+            **k,
         ),
     )
     monkeypatch.setattr(destination_policy, "is_internal", lambda _c, _a: False)
+    monkeypatch.setattr(
+        destination_policy, "onyx_addresses", destination_policy.OnyxAddresses()
+    )
     monkeypatch.setattr(server, "ONYX_SERVER_URL", "http://api.internal:8080")
-    monkeypatch.setattr(server, "WEB_DOMAIN", f"https://{_WEB}", raising=False)
+    monkeypatch.setattr(server, "WEB_DOMAIN", f"https://{_WEB}")
+    monkeypatch.setattr(server, "WEBHOOK_PUBLIC_URL", f"https://{_WEB}")
     monkeypatch.setattr(server, "SANDBOX_PROXY_LISTEN_HOST", "127.0.0.1")
     monkeypatch.setattr(server, "SANDBOX_PROXY_LISTEN_PORT", 0)
     monkeypatch.setattr(server, "_MITM_CONFDIR", str(tmp_path / "mitm"))

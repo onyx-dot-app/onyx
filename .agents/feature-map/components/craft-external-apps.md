@@ -84,8 +84,11 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     tenant SSRF settings that allow it; server_connect pins
                     the validated IPs (no second DNS lookup); a
                     /microvm/ path on the API host -> 403 (host-agent routes);
-                    the WEB_DOMAIN and WEBHOOK_PUBLIC_URL hosts, as target
-                    or Host header, -> 403 on any port
+                    WEB_DOMAIN and WEBHOOK_PUBLIC_URL block the target host,
+                    Host header, TLS server name, and matching IPs on any port;
+                    OnyxAddresses refreshes them every 30 s and keeps the
+                    last good answer; never resolved -> all egress refused
+                    except ONYX_SERVER_URL, which skips the address check
  3 identity         signed `Proxy-Authorization: Bearer` on the connection's
                     first request -> SignedIdentityVerifier, bound to the
                     client connection; else IdentityResolver.resolve_sandbox

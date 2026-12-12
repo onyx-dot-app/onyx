@@ -207,6 +207,11 @@ The chart does not create NetworkPolicies for Onyx pods. It creates policies onl
 - Chat sandbox pods can reach only DNS and the sandbox proxy.
 - Only the API server and the Celery workers that manage sandboxes can reach the daemon port of chat sandbox pods.
 
+The sandbox proxy blocks the hosts in `WEB_DOMAIN` and `WEBHOOK_PUBLIC_URL` by name and IP address.
+A site that shares an IP address with either host is also blocked. The proxy caches the addresses for 30 seconds.
+If a refresh fails, the proxy keeps the last addresses that resolved. If it has never resolved both hosts,
+it blocks all outbound connections except to the Onyx API server.
+
 The example below applies default deny to the Onyx namespace and then allows the traffic that Onyx needs.
 
 <Warning>

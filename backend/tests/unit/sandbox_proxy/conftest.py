@@ -36,6 +36,7 @@ from onyx.external_apps.matching.engine import (
     MatchedAction,
 )
 from onyx.integrations.models import ApiShape, UsableIntegrationIds
+from onyx.sandbox_proxy import destination_policy
 from onyx.sandbox_proxy.credential_injection import CredentialResolver
 from onyx.sandbox_proxy.models import InjectionContext
 from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
@@ -388,3 +389,11 @@ def bind_same_port(first: str, second: str) -> tuple[socket.socket, socket.socke
     finally:
         for sock in rejected:
             sock.close()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_onyx_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each test resolves the Onyx hosts with its own DNS stub."""
+    monkeypatch.setattr(
+        destination_policy, "onyx_addresses", destination_policy.OnyxAddresses()
+    )

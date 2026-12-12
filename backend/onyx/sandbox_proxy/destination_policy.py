@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
-from collections.abc import Iterable, Sequence
+import threading
+import time
+from collections.abc import Callable, Iterable, Sequence
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 from urllib.parse import SplitResult, urlsplit
@@ -89,6 +91,73 @@ def _hostname(value: str) -> str | None:
         return None
 
 
+def is_onyx_host(config: DestinationPolicyConfig, value: str | None) -> bool:
+    return value is not None and _hostname(value) in config.onyx_hosts
+
+
+def _resolve_addresses(host: str, port: int) -> list[IPAddress]:
+    try:
+        return [ipaddress.ip_address(host)]
+    except ValueError:
+        answers: Sequence[tuple[int, int, int, str, tuple[str | int | bytes, ...]]] = (
+            socket.getaddrinfo(
+                host,
+                port,
+                family=socket.AF_UNSPEC,
+                type=socket.SOCK_STREAM,
+                proto=socket.IPPROTO_TCP,
+            )
+        )
+        return [ipaddress.ip_address(str(answer[4][0])) for answer in answers]
+
+
+def _resolve_onyx_addresses(hosts: frozenset[str]) -> frozenset[IPAddress]:
+    addresses: set[IPAddress] = set()
+    for host in hosts:
+        try:
+            resolved = _resolve_addresses(host, 443)
+        except (OSError, ValueError) as exc:
+            logger.warning("Onyx address resolution failed host=%s: %s", host, exc)
+            return frozenset()
+        if not resolved:
+            logger.warning(
+                "Onyx address resolution returned no addresses host=%s", host
+            )
+            return frozenset()
+        addresses.update(_embedded_address(address) for address in resolved)
+    return frozenset(addresses)
+
+
+class OnyxAddresses:
+    """The addresses of the Onyx hosts, refreshed every `ttl_s`. A failed
+    refresh keeps the last good answer, so a DNS outage does not stop egress.
+    An empty result means the hosts never resolved."""
+
+    def __init__(
+        self, ttl_s: float = 30.0, timer: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._ttl_s = ttl_s
+        self._timer = timer
+        self._lock = threading.Lock()
+        self._entries: dict[frozenset[str], tuple[float, frozenset[IPAddress]]] = {}
+
+    def get(self, hosts: frozenset[str]) -> frozenset[IPAddress]:
+        now = self._timer()
+        with self._lock:
+            entry = self._entries.get(hosts)
+        if entry is not None and now < entry[0]:
+            return entry[1]
+        resolved = _resolve_onyx_addresses(hosts)
+        if not resolved and entry is not None:
+            resolved = entry[1]
+        with self._lock:
+            self._entries[hosts] = (now + self._ttl_s, resolved)
+        return resolved
+
+
+onyx_addresses = OnyxAddresses()
+
+
 def is_internal(config: DestinationPolicyConfig, address: IPAddress) -> bool:
     embedded: IPAddress = _embedded_address(address)
     return (
@@ -146,42 +215,32 @@ def resolve_destination(
     host = host.strip().lower()
     if not host or not 1 <= port <= 65535:
         return None
-    # A shared ingress or CDN routes by the Host header, not the target.
-    if {_hostname(host), _hostname(host_header or "")} & config.onyx_hosts:
+    if is_onyx_host(config, host) or is_onyx_host(config, host_header):
         return None
-    addresses: list[IPAddress]
-    if upstream_addresses:
-        try:
-            addresses = [ipaddress.ip_address(ip) for ip in upstream_addresses]
-        except ValueError:
-            return None
-    else:
-        try:
-            addresses = [ipaddress.ip_address(host)]
-        except ValueError:
-            try:
-                answers: Sequence[
-                    tuple[int, int, int, str, tuple[str | int | bytes, ...]]
-                ] = socket.getaddrinfo(
-                    host,
-                    port,
-                    family=socket.AF_UNSPEC,
-                    type=socket.SOCK_STREAM,
-                    proto=socket.IPPROTO_TCP,
-                )
-                addresses = [
-                    ipaddress.ip_address(str(answer[4][0])) for answer in answers
-                ]
-            except (OSError, ValueError) as exc:
-                logger.warning(
-                    "Destination resolution failed host=%s port=%s: %s", host, port, exc
-                )
-                return None
+    try:
+        addresses = (
+            [ipaddress.ip_address(ip) for ip in upstream_addresses]
+            if upstream_addresses
+            else _resolve_addresses(host, port)
+        )
+    except (OSError, ValueError) as exc:
+        logger.warning(
+            "Destination resolution failed host=%s port=%s: %s", host, port, exc
+        )
+        return None
     if not addresses:
         return None
     resolved = tuple(dict.fromkeys(str(address) for address in addresses))
-    is_api = host == config.api_host and port == config.api_port
-    if is_api or not any(is_internal(config, address) for address in addresses):
+    # The API host may share a load balancer with the Onyx web host.
+    if host == config.api_host and port == config.api_port:
+        return resolved
+    if config.onyx_hosts:
+        blocked = onyx_addresses.get(config.onyx_hosts)
+        if not blocked or any(
+            _embedded_address(address) in blocked for address in addresses
+        ):
+            return None
+    if not any(is_internal(config, address) for address in addresses):
         return resolved
 
     if integration_resolver is None or scheme not in {"http", "https"}:
