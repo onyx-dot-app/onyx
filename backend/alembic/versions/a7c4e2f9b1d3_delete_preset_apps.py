@@ -26,7 +26,7 @@ waits for the check does not show to a user. (3) The migration runs once per
 tenant schema; each check takes a bounded lock wait.
 
 Revision ID: a7c4e2f9b1d3
-Revises: 5c1e7a9b3d20
+Revises: e0b16b4fe0cf
 Create Date: 2026-12-10 12:00:00.000000
 
 """
@@ -41,7 +41,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "a7c4e2f9b1d3"
-down_revision = "5c1e7a9b3d20"
+down_revision = "e0b16b4fe0cf"
 branch_labels = None
 depends_on = None
 
