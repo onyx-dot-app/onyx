@@ -39,11 +39,9 @@ its item as fits. A fold elsewhere only opens and closes.
   Animating in JavaScript moves the height, the scroll and the area's height
   in the same frame.
 - Inside a `Fold.ScrollArea`, an opening fold's item is its parent element
-  (for a `Line` or a `Collapsible`, the header and the fold). Each frame the
-  area scrolls a share (12%) of what is hidden below, never past the item's
-  top, so it eases in a touch slower than the fold and settles after it: an
-  item that fits shows whole, and a taller one stops with its top at the
-  area's top.
+  (for a `Line` or a `Collapsible`, the header and the fold). The area scrolls
+  by what is newly hidden below, never past the item's top, so an item that
+  fits shows whole and a taller one stops with its top at the area's top.
 - Closed, the fold takes no space. In a flex parent with a `gap`, put the
   spacing inside the fold's content, or the gap stays around the closed fold.
 - Children stay mounted through the closing animation, then drop, so a closed

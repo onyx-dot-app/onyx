@@ -14,12 +14,6 @@ import { prefersReducedMotion } from "@opal/utils";
 /** How long a fold takes to open or close, in ms. */
 const FOLD_OPEN_MS: number = 220;
 
-/** The share of what is still hidden that an opening fold's scroll area
- *  scrolls each frame: a touch slower than the fold, and it settles after. */
-const PIN_SHARE: number = 0.12;
-/** The pin stops after this long, in case the item never settles in view. */
-const PIN_MAX_MS: number = 1500;
-
 /** Slow at both ends, even in the middle. */
 function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
@@ -141,54 +135,40 @@ function FoldRoot({
     const startOpacity = parseFloat(getComputedStyle(content).opacity);
     const container = scrollContainerRef?.current ?? null;
     const item = rootRef.current?.parentElement ?? null;
+    let height = from;
     const start = performance.now();
-    // Where the pin left the area's scroll: a scroll up from there is the
-    // user's, and stops the pin.
-    let pinnedTop = container?.scrollTop ?? 0;
-    let pinStopped = false;
     box.style.height = `${from}px`;
 
     const step = (now: number) => {
       frameRef.current = null;
-      const elapsed = now - start;
-      const t = Math.min(1, elapsed / FOLD_OPEN_MS);
-      if (t < 1) {
-        const eased = easeInOut(t);
-        box.style.height = `${from + (to - from) * eased}px`;
-        content.style.opacity = String(
-          startOpacity + ((open ? 1 : 0) - startOpacity) * eased
-        );
-      } else {
-        box.style.height = open ? "" : "0px";
-        content.style.opacity = open ? "" : "0";
-      }
+      const t = Math.min(1, (now - start) / FOLD_OPEN_MS);
+      const eased = easeInOut(t);
+      const next = from + (to - from) * eased;
+      box.style.height = `${next}px`;
+      content.style.opacity = String(
+        startOpacity + ((open ? 1 : 0) - startOpacity) * eased
+      );
       // Inside a scroll area, an opening fold shows as much of its item as
-      // fits: each frame the area scrolls a share of what is hidden below,
-      // never past the item's top, so it eases in a touch slower than the
-      // fold and settles after it.
-      let pinning = false;
-      if (container && container.scrollTop < pinnedTop - 1) pinStopped = true;
-      if (open && container && item && !pinStopped && elapsed < PIN_MAX_MS) {
+      // fits: the scroll grows with it, by what is newly hidden below, never
+      // past the item's top.
+      if (open && container && item) {
+        const gained = next - height;
         const itemBox = item.getBoundingClientRect();
         const areaBox = container.getBoundingClientRect();
         const hidden = Math.min(
           itemBox.bottom - areaBox.bottom,
           itemBox.top - areaBox.top
         );
-        if (hidden > 0.5) {
-          // At least a pixel, so the browser's rounding does not stall it.
-          container.scrollTop += Math.min(
-            hidden,
-            Math.max(1, hidden * PIN_SHARE)
-          );
-          pinnedTop = container.scrollTop;
-          pinning = true;
-        }
+        if (gained > 0 && hidden > 0)
+          container.scrollTop += Math.min(gained, hidden);
       }
-      if (t < 1 || pinning) {
+      height = next;
+      if (t < 1) {
         frameRef.current = requestAnimationFrame(step);
         return;
       }
+      box.style.height = open ? "" : "0px";
+      content.style.opacity = open ? "" : "0";
       if (!open) setClosing(false);
     };
     frameRef.current = requestAnimationFrame(step);
