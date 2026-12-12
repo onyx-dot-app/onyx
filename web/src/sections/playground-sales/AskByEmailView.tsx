@@ -29,8 +29,16 @@ export default function AskByEmailView({
   return (
     <>
       <Modal.Body>
-        <InputVertical title={t("email.emailLabel")}>
-          <InputTypeIn value={email} variant="readOnly" onChange={() => {}} />
+        <InputVertical
+          withLabel="talk-to-sales-email"
+          title={t("email.emailLabel")}
+        >
+          <InputTypeIn
+            id="talk-to-sales-email"
+            value={email}
+            variant="readOnly"
+            onChange={() => {}}
+          />
         </InputVertical>
         <InputVertical
           withLabel="talk-to-sales-message"

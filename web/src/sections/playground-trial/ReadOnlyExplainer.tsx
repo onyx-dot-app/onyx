@@ -50,6 +50,16 @@ function Column({ title, icon: Icon, iconClassName, items }: ColumnProps) {
 
 /** Explains the read-only week on the first page a user opens after the trial
  * ends, until they dismiss it in this browser. */
+/** Whether this user dismissed the explainer in this browser. Unreadable
+ * storage counts as not seen, so it shows. */
+function seenBefore(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export default function ReadOnlyExplainer() {
   const t = useTranslations("common.playground.readOnly.explainer");
   const readOnly = usePlaygroundReadOnly();
@@ -59,7 +69,7 @@ export default function ReadOnlyExplainer() {
   const seenKey = user ? `${SEEN_KEY_PREFIX}:${user.id}` : null;
 
   useEffect(() => {
-    if (readOnly && seenKey && !localStorage.getItem(seenKey)) setOpen(true);
+    if (readOnly && seenKey && !seenBefore(seenKey)) setOpen(true);
   }, [readOnly, seenKey]);
 
   // Gone once the workspace is open again, as after a sales extension.

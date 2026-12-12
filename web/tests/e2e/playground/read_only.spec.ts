@@ -7,9 +7,12 @@ import { signInAsPlaygroundCreator } from "@tests/e2e/utils/playground";
 // The control plane sets the status; a test deployment needs a command that
 // does the same, called as `<command> <email> <read_only|active>`.
 const STATUS_COMMAND = process.env.PLAYGROUND_E2E_STATUS_CMD;
+const STATUS_COMMAND_TIMEOUT_MS = 30_000;
 
 function setStatus(email: string, status: "read_only" | "active"): void {
-  execFileSync(STATUS_COMMAND ?? "", [email, status]);
+  execFileSync(STATUS_COMMAND ?? "", [email, status], {
+    timeout: STATUS_COMMAND_TIMEOUT_MS,
+  });
 }
 
 test.describe("Playground read-only week @playground", () => {

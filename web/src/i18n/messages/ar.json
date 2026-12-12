@@ -14538,7 +14538,7 @@
       },
       "trial": {
         "daysLeft": {
-          "title": "{count, plural, one {يتبقى يوم واحد} other {يتبقى # يوم}}",
+          "title": "{count, plural, zero {لم يتبقَّ أي يوم} one {يتبقى يوم واحد} two {يتبقى يومان} few {يتبقى # أيام} many {يتبقى # يومًا} other {يتبقى # يوم}}",
           "tooltip": "تنتهي الفترة التجريبية في {date}"
         },
         "lastDay": {
@@ -14601,7 +14601,7 @@
           "title": "للقراءة فقط",
           "tomorrow": "يُحذف غدًا",
           "today": "يُحذف اليوم",
-          "daysLeft": "{count, plural, one {يوم واحد} other {# أيام}} حتى حذف مساحة العمل",
+          "daysLeft": "{count, plural, zero {لا أيام} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}} حتى حذف مساحة العمل",
           "deletedOn": "تُحذف مساحة العمل في {date}"
         },
         "explainer": {

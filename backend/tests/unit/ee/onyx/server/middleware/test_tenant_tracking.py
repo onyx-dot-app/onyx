@@ -288,9 +288,10 @@ async def test_cloud_writes_skip_the_read_only_lookup(
     [
         "/api/connector/oauth/callback/confluence",
         "/api/manage/connector/google-drive/callback",
+        "/api/manage/admin/genai-api-key/validate",
     ],
 )
-async def test_a_read_only_tenant_cannot_save_an_oauth_credential(
+async def test_a_read_only_tenant_cannot_run_a_get_that_writes(
     monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
     ran, status, body, _ = await _send_through(monkeypatch, "GET", path)

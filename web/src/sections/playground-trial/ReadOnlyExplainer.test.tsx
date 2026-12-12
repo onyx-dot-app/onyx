@@ -88,4 +88,16 @@ describe("the read-only explainer", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     setItem.mockRestore();
   });
+
+  test("shows when the browser cannot read the dismissal", async () => {
+    const getItem = jest
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new Error("SecurityError");
+      });
+    render(<ReadOnlyExplainer />);
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    getItem.mockRestore();
+  });
 });
