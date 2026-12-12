@@ -178,6 +178,21 @@ export class CustomizePage {
     });
   }
 
+  /** Opens the personal setup of a catalog entry and waits for its one
+   * sign-in button. */
+  async openPersonalSetup(name: string, catalogKey: string): Promise<void> {
+    await this.setUpLink(name).click();
+    await expect(this.page).toHaveURL(
+      new RegExp(`/app/customize/integrations/new\\?catalog=${catalogKey}$`)
+    );
+    await expect(
+      this.page.getByRole("button", {
+        name: `Sign in with ${name}`,
+        exact: true,
+      })
+    ).toBeVisible();
+  }
+
   /** Waits for a member's state of an integration on the catalog, with the
    * same words as every surface: Connected has the badge and Disconnect in
    * the card's "…" menu; Required has the badge and its state and no

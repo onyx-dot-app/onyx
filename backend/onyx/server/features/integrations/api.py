@@ -10,7 +10,7 @@ from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, Permission
 from onyx.db.integration import lock_integration__no_commit
-from onyx.db.models import User
+from onyx.db.models import Integration, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import (
@@ -29,6 +29,7 @@ from onyx.integrations.service import (
     check_can_set_up_catalog_entry_personally,
     get_manageable_integration,
     get_member_integration,
+    is_off,
     list_member_integrations,
     load_unloaded_mcp_actions,
     member_detail,
@@ -103,6 +104,18 @@ def _refuse_organization_oauth(
         )
 
 
+def _own_private_integration(
+    user: User, integration_id: int, db_session: Session
+) -> Integration:
+    """The member routes change only the caller's own private integration.
+    Manager rights stay on the admin routes, where the token must allow
+    manage:actions."""
+    integration = get_manageable_integration(user, integration_id, db_session)
+    if integration.owner_user_id != user.id or not is_off(integration):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
+    return integration
+
+
 @router.post("")
 def create_own_integration(
     request: IntegrationCreate,
@@ -128,7 +141,7 @@ def update_own_integration(
     # The checks below must read the state that the lock protects: an admin
     # can share the integration between an unlocked read and the update.
     lock_integration__no_commit(integration_id, db_session)
-    integration = get_manageable_integration(user, integration_id, db_session)
+    integration = _own_private_integration(user, integration_id, db_session)
     fields = request.model_fields_set
     _refuse_organization_oauth(
         request.auth_mode
@@ -145,6 +158,7 @@ def delete_own_integration(
     user: User = Depends(_creator),
     db_session: Session = Depends(get_session),
 ) -> Response:
+    _own_private_integration(user, integration_id, db_session)
     return admin_api.delete_integration(integration_id, user, db_session)
 
 

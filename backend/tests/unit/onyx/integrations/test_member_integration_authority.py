@@ -81,13 +81,12 @@ def test_only_an_integration_of_a_user_with_no_manager_authority_is_member_priva
 
 def test_a_member_update_locks_the_integration_before_its_checks() -> None:
     steps = MagicMock()
-    integration = MagicMock(
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.API_KEY,
-    )
+    user = MagicMock()
+    integration = _own_off_integration(user.id)
+    integration.auth_mode = IntegrationAuthMode.INDIVIDUAL
+    integration.auth_method = IntegrationAuthMethod.API_KEY
     steps.get_manageable_integration.return_value = integration
     db_session = MagicMock()
-    user = MagicMock()
     with (
         patch.object(
             member_api,
@@ -105,3 +104,38 @@ def test_a_member_update_locks_the_integration_before_its_checks() -> None:
         call.lock_integration__no_commit(7, db_session),
         call.get_manageable_integration(user, 7, db_session),
     ]
+
+
+@pytest.mark.parametrize(
+    "integration",
+    [
+        # A manager manages another user's integration, but not on these routes.
+        _own_off_integration(uuid4()),
+        # The caller's own integration that is shared with the organization.
+        MagicMock(installation_policy=PluginInstallationPolicy.AVAILABLE),
+    ],
+)
+@pytest.mark.parametrize("route", ["update", "delete"])
+def test_the_member_routes_change_only_the_callers_own_private_integration(
+    integration: MagicMock, route: str
+) -> None:
+    user = MagicMock()
+    if integration.installation_policy is PluginInstallationPolicy.AVAILABLE:
+        integration.owner_user_id = user.id
+    db_session = MagicMock()
+    with (
+        patch.object(member_api, "lock_integration__no_commit", create=True),
+        patch.object(
+            member_api, "get_manageable_integration", return_value=integration
+        ),
+        patch.object(member_api.admin_api, "update_integration") as update,
+        patch.object(member_api.admin_api, "delete_integration") as delete,
+        pytest.raises(OnyxError) as error,
+    ):
+        if route == "update":
+            member_api.update_own_integration(7, IntegrationUpdate(), user, db_session)
+        else:
+            member_api.delete_own_integration(7, user, db_session)
+    assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+    update.assert_not_called()
+    delete.assert_not_called()
