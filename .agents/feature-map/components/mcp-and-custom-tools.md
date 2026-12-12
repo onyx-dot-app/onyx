@@ -157,9 +157,9 @@ asks each row that is on for its tools, in parallel; a row that fails gives
 none and does not stop the others. `McpServerActions.listed_server_ids` names
 the rows that answered, and an authoritative listing deletes only tools of
 those rows (`replace_integration_actions__no_commit(listed_mcp_server_ids=...)`):
-the actions of a row that is off or did not answer stay. With no
-OAuth sign-in it asks with none, as Google's servers allow for their tool
-list. Each `integration_action` records its row in `mcp_server_id`, and its
+the actions of a row that is off or did not answer stay. With no OAuth
+sign-in, `fetch_mcp_actions` asks with none, as Google's servers allow for
+their tool list. Each `integration_action` records its row in `mcp_server_id`, and its
 key is the tool name, unique on the row. Policies, agent and task settings,
 chat tool options and approvals name an action by its id, so two rows can
 have a tool of one name and a rename of a row changes no reference. A row
@@ -167,9 +167,9 @@ that goes off or changes its URL marks its actions unavailable; their ids
 and references stay. For a proxied request, `McpServerKindHandler.match_request`
 looks each called tool up among the available actions of the row that the
 request goes to and sets its `action_id`.
-`McpServerConfig.route` sends a call to the row of its action; an action of a row that is off or gone gives no tool. Each tool's SDK
-OAuth provider carries the id and URL of its own row, so a 401 of any row asks
-for a new sign-in.
+`McpServerConfig.route` sends a call to the row of its action; an action of a
+row that is off or gone gives no tool. Each tool's SDK OAuth provider carries
+the id and URL of its own row, so a 401 of any row asks for a new sign-in.
 
 **Integration catalog.** `integrations/integration_catalog.json`, read by
 `integrations/integration_catalog.py`, holds only what no server publishes: the products
@@ -197,9 +197,13 @@ catalog product with no row as off, at the catalog URL. A row at a URL that is
 no product of the entry makes the integration custom, and setup refuses the
 servers of two entries in one integration. The `sign_in_host` of a catalog
 integration is its entry key and the catalog's authorization server, so a
-product that comes on or goes off keeps the connections. The actions of a product that goes off, or whose URL or
-transport changed, are unavailable until a listing confirms them; their ids
-and references stay. A catalog integration with
+product that comes on or goes off keeps the connections. The actions of a
+product that goes off, or whose URL or transport changed, are unavailable
+until a listing confirms them; their ids and references stay. Two server URLs
+are one server when `integration_catalog.server_identity` gives them one key:
+the catalog URL's match key for a catalog product (its URL or a former one),
+else the URL's own; plugin needs, hook server names and linked URLs compare
+servers with it. A catalog integration with
 `needs_oauth_client`, no client ID and no Onyx client is not set up: the admin
 sees the reason `missing_client`, members cannot use it, and a sign-in does
 not start.
