@@ -758,8 +758,6 @@ export interface PluginBulkSelection {
     action: BulkPluginAction,
     sharing?: PluginShareUpdatePayload
   ) => Promise<void>;
-  /** Clears the selection and the failure report, as a filter change must. */
-  reset: () => void;
 }
 
 /** Selection plus bulk share and delete requests for an
@@ -911,9 +909,5 @@ export function usePluginBulkSelection({
     deleteModal,
     confirmDelete,
     run,
-    reset: () => {
-      setSelectedIds(new Set());
-      setFailures([]);
-    },
   };
 }

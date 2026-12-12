@@ -64,30 +64,7 @@ function ActionsRevalidator() {
   return null;
 }
 
-test("hides a description that only repeats the action name", async () => {
-  mockFetch({
-    [URL_ACTIONS]: {
-      default_policy: null,
-      actions: [
-        makeAction({
-          key: "list_orders",
-          display_name: "List orders",
-          description: "List orders.",
-        }),
-      ],
-    },
-  });
-  render(
-    <IntegrationActionsTab
-      integration={makeDetail()}
-      onOpenConfiguration={jest.fn()}
-    />
-  );
-  expect(await screen.findByText("List orders")).toBeInTheDocument();
-  expect(screen.queryByText("List orders.")).not.toBeInTheDocument();
-});
-
-test("groups actions with an unknown read-only state apart from write actions", async () => {
+test("groups actions with an unknown read-only state apart from write actions and hides a description that repeats the name", async () => {
   mockFetch({
     [URL_ACTIONS]: {
       default_policy: null,
@@ -97,6 +74,7 @@ test("groups actions with an unknown read-only state apart from write actions", 
           id: 4,
           key: "read_wiki",
           display_name: "Read wiki",
+          description: "Read wiki.",
           read_only: null,
           default_policy: "ask",
         }),
@@ -114,6 +92,8 @@ test("groups actions with an unknown read-only state apart from write actions", 
   ).toBeInTheDocument();
   expect(screen.getByText("Write Actions")).toBeInTheDocument();
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
+  expect(screen.getByText("Read wiki")).toBeInTheDocument();
+  expect(screen.queryByText("Read wiki.")).not.toBeInTheDocument();
 });
 
 test("an app lists its tools in one list, with no product name", async () => {

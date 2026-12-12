@@ -148,9 +148,7 @@ export default function IntegrationConfigurationTab({
   // The UI shows an app as one integration. A client change turns on each
   // product that the new client can serve and turns off the others.
   const productOn = (product: CatalogProductView) =>
-    ownClient === savedOwnClient
-      ? product.enabled && allowed(product)
-      : allowed(product);
+    allowed(product) && (product.enabled || ownClient !== savedOwnClient);
   const missingClientId =
     catalogSignIn &&
     !!entry?.needs_oauth_client &&
@@ -342,8 +340,6 @@ export default function IntegrationConfigurationTab({
           disabled={disabled}
         />
       </Card>
-      {/* An app from the catalog shows as one integration: its servers are
-          not shown. */}
       {catalogKey === null && (
         <Card padding={4}>
           <Section gap={4} alignItems="stretch" height="auto">

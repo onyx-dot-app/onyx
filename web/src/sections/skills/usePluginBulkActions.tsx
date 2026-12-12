@@ -25,8 +25,6 @@ export interface PluginBulkActions {
   selectedIds: ReadonlySet<string>;
   select: (ids: ReadonlySet<string>) => void;
   busy: boolean;
-  /** Clears the selection and the failure report, as a filter change must. */
-  reset: () => void;
   /** Opens the delete confirm for exactly these skills. */
   confirmDelete: (items: CustomSkill[]) => void;
   /** The bulk menu for the toolbar, or nothing with no selection. */
@@ -62,7 +60,6 @@ export function usePluginBulkActions({
     deleteModal,
     confirmDelete,
     run,
-    reset,
   } = usePluginBulkSelection({ items, enablement, noun });
 
   // A sync can remove every selected plugin; Share has nothing left to save.
@@ -188,7 +185,6 @@ export function usePluginBulkActions({
     selectedIds,
     select,
     busy,
-    reset,
     confirmDelete,
     toolbarActions,
     failures: failureReport,

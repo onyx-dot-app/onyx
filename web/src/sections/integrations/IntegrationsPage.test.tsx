@@ -470,9 +470,17 @@ test.each([
       "",
       "/admin/integrations/new?catalog=google_workspace"
     );
+    const [gmail, docs] = GOOGLE_ENTRY.products;
     const fetchMock = mockList({
       "/api/integrations/catalog": [
-        { ...GOOGLE_ENTRY, onyx_client_available: true },
+        {
+          ...GOOGLE_ENTRY,
+          onyx_client_available: true,
+          products: [
+            { ...gmail!, default_on: false },
+            { ...docs!, allowed: false, reason: "needs_own_client" },
+          ],
+        },
       ],
       "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
     });
@@ -504,57 +512,17 @@ test.each([
           provider_mode: providerMode,
           client_id: ownApp ? "own-id" : null,
         },
+        // Each product that the client can serve is on.
+        config: {
+          products: [
+            { key: "gmail", enabled: true },
+            { key: "docs", enabled: ownApp },
+          ],
+        },
       })
     );
   }
 );
-
-test("a catalog setup turns on each product that the client can serve", async () => {
-  window.history.replaceState(
-    null,
-    "",
-    "/admin/integrations/new?catalog=google_workspace"
-  );
-  const [gmail, docs] = GOOGLE_ENTRY.products;
-  const fetchMock = mockList({
-    "/api/integrations/catalog": [
-      {
-        ...GOOGLE_ENTRY,
-        onyx_client_available: true,
-        products: [
-          { ...gmail!, default_on: false },
-          { ...docs!, allowed: false, reason: "needs_own_client" },
-        ],
-      },
-    ],
-    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
-  });
-  render(<IntegrationsPage />);
-  const user = setupUser();
-
-  await screen.findByRole("heading", {
-    level: 1,
-    name: "Set up Google Workspace",
-  });
-  await user.click(
-    screen.getByRole("button", {
-      name: new RegExp(`^${catalogCopy.submit}$`),
-    })
-  );
-
-  await waitFor(() =>
-    expect(
-      requestBody(fetchMock, "POST", "/api/admin/integrations")
-    ).toMatchObject({
-      config: {
-        products: [
-          { key: "gmail", enabled: true },
-          { key: "docs", enabled: false },
-        ],
-      },
-    })
-  );
-});
 
 test("shows each integration with its type and its state", async () => {
   mockList();
