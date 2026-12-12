@@ -2334,11 +2334,12 @@ jobs:
           edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
           # Commits of main from newest to oldest. With an edge tag, only the
           # commits that contain it (--ancestry-path drops merged side-branch
-          # commits), then edge itself.
+          # commits), then edge itself. --date-order lists each commit before
+          # its parents, also when commit dates are out of order.
           if [ -n "${edge}" ]; then
-            commits="$(git rev-list --ancestry-path "${edge}..origin/main"; echo "${edge}")"
+            commits="$(git rev-list --date-order --ancestry-path "${edge}..origin/main"; echo "${edge}")"
           else
-            commits="$(git rev-list origin/main)"
+            commits="$(git rev-list --date-order origin/main)"
           fi
           # "<commit> <tag>" for each tagged commit of that list, newest first.
           # One join over all tags, so the walk needs no cap.
