@@ -179,6 +179,7 @@ export {
   Fold,
   FOLD_OPEN_MS,
   type FoldProps,
+  type FoldScrollAreaProps,
 } from "@opal/components/fold/components";
 
 /* CometEdge */

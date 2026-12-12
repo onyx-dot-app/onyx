@@ -1,38 +1,8 @@
 @reference "#reference.css";
 
-.opal-fold-grid {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 150ms ease-out 100ms;
-}
-
-.opal-fold-content {
-  opacity: 0;
-  transition: opacity 100ms ease-in;
-}
-
-.opal-fold-grid[data-open="true"] {
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 150ms ease-out;
-}
-
-.opal-fold-content[data-open="true"] {
-  opacity: 1;
-  transition: opacity 100ms ease-out 150ms;
-}
-
+/* The fold's box: `Fold` animates its height (Web Animations API) and clips
+   what is past it. Clipped, not a scroll container, so focus or
+   scrollIntoView cannot scroll the content while the height animates. */
 .opal-fold-inner {
-  /* Not a scroll container, so focus or scrollIntoView cannot scroll the
-     content while the height animates. */
-  @apply overflow-clip;
-  min-height: 0;
-}
-
-.opal-fold-grid,
-.opal-fold-grid[data-open="true"],
-.opal-fold-content,
-.opal-fold-content[data-open="true"] {
-  @variant motion-reduce {
-    transition: none;
-  }
+  overflow: clip;
 }
