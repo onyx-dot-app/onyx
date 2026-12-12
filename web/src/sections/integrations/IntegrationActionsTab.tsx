@@ -190,7 +190,7 @@ export default function IntegrationActionsTab({
     return Object.fromEntries(
       actions.flatMap((action) => {
         const value = current.actions[action.id];
-        return value ? [[String(action.id), value]] : [];
+        return value ? [[String(action.id), applied(action, value)]] : [];
       })
     );
   }
