@@ -55,6 +55,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 # onyx.main.get_application (defined at line 429, before line 706) resolves cleanly.
 import onyx.main  # noqa: E402, F401
 from onyx.background.celery.apps.client import celery_app  # noqa: E402
+from onyx.configs.app_configs import DISABLE_VECTOR_DB  # noqa: E402
 from onyx.configs.constants import CELERY_WORKER_QUEUES, DocumentSource  # noqa: E402
 from onyx.db.engine.sql_engine import (  # noqa: E402
     SqlEngine,
@@ -100,6 +101,7 @@ from tests.integration.common_utils.managers.user_group import (  # noqa: E402
 from tests.integration.common_utils.reset import (  # noqa: E402
     _seed_dev_license_if_set,
     alembic_config,
+    celery_worker_name,
     reset_all,
     reset_all_multitenant,
     restore_postgres_from_template,
@@ -185,7 +187,7 @@ def _start_celery_workers(
     # every wait_for_indexing_completion / pruning / export test times out.
     # Onyx-lite has no vector DB / indexing pipeline, so spawning the fleet
     # there is pure overhead.
-    if os.getenv("DISABLE_VECTOR_DB", "false").lower() == "true":
+    if DISABLE_VECTOR_DB:
         yield 0
         return
 
@@ -219,7 +221,7 @@ def _start_celery_workers(
             "-A",
             f"onyx.background.celery.versioned_apps.{app_name}",
             "worker",
-            f"--hostname={app_name}@%n",
+            f"--hostname={celery_worker_name(app_name)}",
             "--pool=threads",
             # Startup sync and event broadcasts between workers add seconds
             # to boot and nothing in the tests uses them.
