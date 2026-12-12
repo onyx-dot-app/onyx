@@ -305,8 +305,9 @@ Group or user restriction needs EE.
   icon), also on the admin list and detail page.
   `GET /integrations` returns the integrations the user can use, then each
   one an admin made available only to groups the user is not in. Those come
-  as `not_available` rows with no configuration or connection, and of the
-  owner only `created_by_you` (`integrations/service.py:_no_access_views`); the member page shows them
+  as `not_available` rows with no configuration, connection or owner
+  (`integrations/service.py:_no_access_views`). The creator of an
+  integration has access to it, so such a row is never `created_by_you`. The member page shows them
   as Not available cards with "Ask your admin for access." and no control.
   An Off integration that is not given to the user stays hidden.
   Members share nothing. A row opens
@@ -424,11 +425,12 @@ as every surface: `lib/plugins/needs.ts:liveNeedAccess` reads the state of the
 matched integration from `GET /integrations`, so a row follows a connect at
 once. The server sends each view's member state, reason and `can_set_up`; a
 need on a product that is off in its integration is the reason product_off on
-that integration's row. A match on an integration that the user cannot see
+that integration's row. An integration with the product on wins, unless the
+user can use or see only an integration with the product off. A match on an integration that the user cannot see
 (`MemberIntegration.listed` false) keeps the need's own name and no
 `integration_id`, with the reason no_access. Such a need is unmet: `plugin_needs._need_met` drives
 `available_count` and `unavailable_need_names`; "used by" counts off products
-(`with_plugin_users` calls `need_integration_ids(off_products=True)`), but hook
+(`with_plugin_users` calls `need_server_keys(..., off_products=True)`), but hook
 matching does not. Each row has the one member control, or for a server
 that no integration or catalog entry serves, Set up (the prefilled add form) or the reason line. The add form
 opened from a need (`start.kind: "prefill"`) shows
@@ -602,10 +604,11 @@ only the configuration of a chat that does not exist yet.
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
-   Only the admin access write (`PUT /admin/integrations/{id}/availability`,
-   from the State select and the Overview tab's access section) turns an
-   integration on or off. A query flag alone
-   must never enable tools for the whole workspace.
+   The admin access write (`PUT /admin/integrations/{id}/availability`,
+   from the State select and the Overview tab's access section) changes who
+   can use the integration. A member's sign-in and the member's switch turn
+   it on or off for that member. A query flag alone must never enable tools
+   for the whole workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
    `reauth_required`, and null only without a user. Whether Connect shows

@@ -3109,8 +3109,9 @@ def _no_access_views(
     listed: Collection[int],
     db_session: Session,
 ) -> list[MemberIntegration]:
-    """Only what a row shows: no configuration or connection, and of the
-    owner only ``created_by_you``. ``listed``: the integrations that the
+    """Only what a row shows: no configuration, connection or owner. The
+    creator of an integration has access to it, so no row is the user's own.
+    ``listed``: the integrations that the
     member list shows. A row is ``MemberIntegration.listed`` also when the
     user manages the integration."""
     shapes = _shapes(
@@ -3165,7 +3166,6 @@ def _no_access_views(
                 is not None
                 else None
             ),
-            created_by_you=integration.owner_user_id == user.id,
             listed=integration.id in listed or access[integration.id].can_manage,
             extra_server_urls=list(integration.extra_server_urls),
             mcp_servers=match_urls[integration.id][0],

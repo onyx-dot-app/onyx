@@ -566,6 +566,56 @@ def test_of_two_integrations_with_a_product_off_the_visible_one_wins() -> None:
         )
 
 
+def test_a_usable_integration_with_the_product_off_wins_over_one_without_access() -> (
+    None
+):
+    """Of two setups of one catalog entry, one has the product on and gives
+    the user no access, and one has the product off and gives access."""
+    files = "https://files.example.com/mcp"
+    need = PluginNeed(name="files", url=files, transport="http")
+    usable = _integration(7, IntegrationKind.MCP, None).model_copy(
+        update={"off_server_urls": [files]}
+    )
+    for listed in (False, True):
+        no_access = _no_access(
+            _integration(8, IntegrationKind.MCP, files),
+            listed=listed,
+            can_manage=False,
+        )
+        for integrations in ([usable, no_access], [no_access, usable]):
+            [view] = member_need_views([need], integrations, can_set_up=False)
+
+            assert (view.integration_id, view.state, view.reason) == (
+                7,
+                PluginNeedState.CONNECTED,
+                IntegrationStateReason.PRODUCT_OFF,
+            )
+
+
+def test_a_product_that_is_on_wins_over_one_that_is_off() -> None:
+    files = "https://files.example.com/mcp"
+    need = PluginNeed(name="files", url=files, transport="http")
+    off = _integration(7, IntegrationKind.MCP, None).model_copy(
+        update={"off_server_urls": [files]}
+    )
+    not_connected = _integration(8, IntegrationKind.MCP, files)
+    not_connected = not_connected.model_copy(
+        update={
+            "access": not_connected.access.model_copy(
+                update={"state": MemberIntegrationState.NOT_CONNECTED}
+            )
+        }
+    )
+
+    [view] = member_need_views([need], [off, not_connected], can_set_up=False)
+
+    assert (view.integration_id, view.state, view.reason) == (
+        8,
+        PluginNeedState.NOT_CONNECTED,
+        None,
+    )
+
+
 def test_on_a_tie_a_need_uses_a_visible_integration_then_a_managed_one() -> None:
     url = "https://tickets.test/mcp"
     need = PluginNeed(name="tickets", url=url, transport="http")

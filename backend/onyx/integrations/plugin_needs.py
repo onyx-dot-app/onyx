@@ -158,7 +158,9 @@ def member_need_views(
     joins the one closest to usable. The view takes the name of the
     integration or the catalog entry. A need on a
     product that is off in its integration joins that integration's view
-    with the reason product_off. Other needs keep a view each, as Not
+    with the reason product_off. An integration with the product on wins,
+    unless the user can use or see only an integration with the product
+    off. Other needs keep a view each, as Not
     available. A need on an integration that the user cannot see
     (``MemberIntegration.listed``) keeps the need's own name and no
     integration ID: it is Not available (no_access). `can_set_up`: the user
@@ -175,7 +177,9 @@ def member_need_views(
     for view in need_views(needs, integrations):
         server = server_identity(view.url) if view.url is not None else None
         added = view.state is PluginNeedState.NOT_ADDED
-        # A product that is on wins over a product that is off.
+        on_match = (
+            by_id.get(view.integration_id) if view.integration_id is not None else None
+        )
         off_match = (
             _closest_to_usable(
                 [
@@ -184,9 +188,19 @@ def member_need_views(
                     if server in off_keys[integration.id]
                 ]
             )
-            if added and server is not None
+            if server is not None
+            and view.state in (PluginNeedState.NOT_ADDED, PluginNeedState.NOT_AVAILABLE)
             else None
         )
+        # A product that is on wins over a product that is off, unless the
+        # user can use or see only the integration with the product off.
+        if (
+            on_match is not None
+            and off_match is not None
+            and (_STATE_RANK[on_match.access.state], not on_match.listed)
+            <= (_STATE_RANK[off_match.access.state], not off_match.listed)
+        ):
+            off_match = None
         product_off = off_match is not None
         match = (
             catalog_product_of(view.url)
@@ -194,11 +208,7 @@ def member_need_views(
             else None
         )
         entry = match.entry if match is not None else None
-        integration: MemberIntegration | None = None
-        if off_match is not None:
-            integration = off_match
-        elif view.integration_id is not None:
-            integration = by_id.get(view.integration_id)
+        integration = off_match if off_match is not None else on_match
         if integration is not None and not integration.listed:
             views.append(
                 view.model_copy(

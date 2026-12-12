@@ -461,7 +461,8 @@ it.
   integration that serves needs, named after it, and one for each catalog
   entry that no integration serves yet (`PluginNeedView.catalog_key`). When
   several integrations from one catalog entry serve a need, the need joins
-  the one closest to usable. Each view
+  the one closest to usable. An integration with the product on wins, unless
+  the user can use or see only an integration with the product off. Each view
   carries the viewer's member state, its `reason` and `can_set_up`: a need
   that no integration or catalog entry serves is Not available (`not_set_up`, or `not_supported` for
   a server Onyx cannot run), and a need on a product that is off in its
@@ -469,7 +470,7 @@ it.
   (`MemberIntegration.off_server_urls`, for matching only). Such a need is
   unmet (`plugin_needs._need_met` drives `available_count` and
   `unavailable_need_names`); "used by" counts off products
-  (`with_plugin_users` calls `need_integration_ids(off_products=True)`), but
+  (`with_plugin_users` calls `need_server_keys(..., off_products=True)`), but
   hook matching does not. Hooks and
   `requested_servers` keep one view for each need (`need_views`), because
   they map each server name of a plugin.

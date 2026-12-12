@@ -104,6 +104,7 @@ from onyx.server.features.integrations.models import (
     IntegrationStateReason,
     IntegrationUpdate,
     McpServerConfigInput,
+    MemberIntegration,
     MemberIntegrationState,
     OAuthClientInput,
     OpenApiConfigInput,
@@ -2040,25 +2041,34 @@ def test_the_member_list_marks_the_integrations_that_the_user_added(
     assert not by_member[integration_id].created_by_you
 
 
-def test_a_no_access_row_marks_the_integration_that_the_user_added(
-    db_session: Session, member: User, created: Created
+def test_the_creator_of_an_off_integration_gets_it_as_created_by_you(
+    db_session: Session, admin: User, member: User, created: Created
 ) -> None:
+    """The creator has access to an Off integration. Another user gets a
+    no-access row with no owner."""
     integration, _ = make_mcp_integration(db_session)
     created.add(integration.id)
     integration.owner_user_id = member.id
     integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
     db_session.commit()
 
-    [row] = [
-        row
-        for row in service.list_member_integrations(
-            member, db_session, each_integration=True
-        )
-        if row.id == integration.id
-    ]
+    def row_for(user: User) -> MemberIntegration:
+        [row] = [
+            row
+            for row in service.list_member_integrations(
+                user, db_session, each_integration=True
+            )
+            if row.id == integration.id
+        ]
+        return row
 
-    assert row.access.state is MemberIntegrationState.NOT_AVAILABLE
-    assert row.created_by_you
+    creator_row = row_for(member)
+    other_row = row_for(admin)
+
+    assert creator_row.access.state is not MemberIntegrationState.NOT_AVAILABLE
+    assert creator_row.created_by_you
+    assert other_row.access.state is MemberIntegrationState.NOT_AVAILABLE
+    assert not other_row.created_by_you
 
 
 def test_a_product_that_was_never_on_meets_no_need_but_names_its_integration(
