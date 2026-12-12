@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { ReadOnlyPage } from "@tests/e2e/pages/ReadOnlyPage";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { signInAsPlaygroundCreator } from "@tests/e2e/utils/playground";
