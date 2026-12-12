@@ -10045,6 +10045,7 @@
             "description": "Ein Endpunkt pro Zeile: Methode, Pfad, optionale Query-Parameter und ein Name. Jeder Endpunkt wird zu einer Aktion.",
             "placeholder": "GET /tickets?status&limit Tickets auflisten",
             "required": "Fügen Sie mindestens einen Endpunkt hinzu.",
+            "selectRequired": "Wählen Sie mindestens einen Endpunkt aus.",
             "lineError": "Zeile {line} ({text}): {message}"
           }
         },

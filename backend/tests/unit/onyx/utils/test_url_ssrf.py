@@ -277,6 +277,26 @@ class TestSsrfSafeGet:
                 assert adapter._hostname == "example.com"
                 assert response == mock_response
 
+    def test_response_url_is_the_url_after_redirects(self) -> None:
+        """The request goes to the IP address, but callers that resolve
+        relative URLs need the host name and the path of the last hop."""
+        redirect_response = MagicMock()
+        redirect_response.is_redirect = True
+        redirect_response.headers = {"Location": "/docs/openapi.json"}
+        final_response = MagicMock()
+        final_response.is_redirect = False
+
+        with (
+            patch("onyx.utils.url.socket.getaddrinfo") as mock_getaddrinfo,
+            patch("onyx.utils.url._NoRedirectSession.request") as mock_get,
+        ):
+            mock_getaddrinfo.return_value = [(2, 1, 6, "", ("93.184.216.34", 80))]
+            mock_get.side_effect = [redirect_response, final_response]
+            response = ssrf_safe_get("http://example.com/api/openapi.json")
+
+        assert mock_get.call_args[0][1] == "http://93.184.216.34/docs/openapi.json"
+        assert response.url == "http://example.com/docs/openapi.json"
+
     def test_passes_custom_headers(self) -> None:
         """Test that custom headers are passed through."""
         mock_response = MagicMock()

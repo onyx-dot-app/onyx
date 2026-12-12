@@ -95,7 +95,9 @@ export default function RestEndpointFields({
         onImportErrorChange(t("import.noActions"));
         return;
       }
-      const specUrl = "spec_url" in body ? body.spec_url : null;
+      // Onyx can find the spec under the URL or after a redirect.
+      const specUrl =
+        "spec_url" in body ? (view.spec_url ?? body.spec_url) : null;
       // A file gives no URL to resolve a relative server against, and a spec
       // with no single server gives no URL, so the Base URL stays.
       onChange({

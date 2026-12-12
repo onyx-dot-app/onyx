@@ -514,7 +514,10 @@ def _openapi_document(
             if document != stored:
                 check_api_document_size(document, "spec")
         if config.operations is not None:
-            document = keep_operations(document, config.operations)
+            document = keep_operations(
+                document, config.operations, max_bytes=_MAX_SPEC_BYTES
+            )
+            check_api_document_size(document, "spec")
         spec = parse_openapi_document(document)
     except EndpointLinesError as e:
         raise OnyxError(
@@ -623,6 +626,8 @@ def _import_spec_url(spec_url: str) -> OpenApiConfigView:
                 max_bytes=_MAX_SPEC_BYTES,
                 deadline_seconds=_SPEC_FETCH_TIMEOUT_SECONDS,
             ).content
+            # After redirects; a relative server URL resolves against it.
+            found_at = response.url
     except BodyReadError as e:
         if e.failure is BodyReadFailure.TOO_LARGE:
             raise OnyxError(
@@ -649,7 +654,7 @@ def _import_spec_url(spec_url: str) -> OpenApiConfigView:
     view = _checked_import(
         _imported_view(body.decode("utf-8", errors="replace")), fetched=True
     )
-    view.spec_url = spec_url
+    view.spec_url = found_at
     return view
 
 

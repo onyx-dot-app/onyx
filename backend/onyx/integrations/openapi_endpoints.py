@@ -410,18 +410,24 @@ def _key(method: str, path: str) -> str:
     return f"{method.upper()} {path}"
 
 
-def keep_operations(document: str, keys: list[str]) -> str:
+def keep_operations(document: str, keys: list[str], *, max_bytes: int) -> str:
     """``document`` with only the operations of ``keys`` (``METHOD /path``).
     Raises ``ValueError`` for no key or a key that names no operation."""
     spec = parse_openapi_document(document)
     operations = [(path, method) for path, _, method, _ in openapi_operations(spec)]
-    unknown = set(keys) - {_key(str(method), path) for path, method in operations}
+    kept = set(keys)
+    unknown = kept - {_key(str(method), path) for path, method in operations}
     if unknown or not keys:
         raise ValueError(f"Choose operations of the spec, not: {sorted(unknown)}.")
     for path, method in operations:
-        if _key(str(method), path) not in keys:
+        if _key(str(method), path) not in kept:
             _remove_operation(spec["paths"], path, method)
-    return _dump_like(document, spec)
+    text = _dump_like(document, spec)
+    if len(text.encode()) <= max_bytes:
+        return text
+    # A new dump can be larger than the source, for example JSON that gets
+    # indents.
+    return json.dumps(spec, separators=(",", ":"), ensure_ascii=False)
 
 
 # Tried in order under a URL that is not a spec.

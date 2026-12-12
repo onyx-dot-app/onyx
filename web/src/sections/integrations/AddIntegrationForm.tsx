@@ -761,11 +761,18 @@ export default function AddIntegrationForm({
             />
           </InputVertical>
           {found.shape === "openapi" && found.needsPicker && (
-            <OperationPicker
-              lines={found.view.endpoints}
-              selected={operations}
-              onSelectedChange={setOperations}
-            />
+            <Section gap={1} alignItems="stretch" height="auto">
+              <OperationPicker
+                lines={found.view.endpoints}
+                selected={operations}
+                onSelectedChange={setOperations}
+              />
+              {showErrors && operations.size === 0 && (
+                <InputErrorText type="error">
+                  {t("rest.endpoints.selectRequired")}
+                </InputErrorText>
+              )}
+            </Section>
           )}
           {found.shape === "openapi" && !found.needsPicker && (
             <Collapsible

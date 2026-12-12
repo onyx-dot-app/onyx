@@ -1298,6 +1298,39 @@ describe("Custom API", () => {
     );
   });
 
+  test("a large spec with no endpoint selected asks for one on Add", async () => {
+    const lines = Array.from({ length: 31 }, (_, i) => `POST /items/${i} Add`);
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "https://cloud.example.com/api",
+        endpoints: lines,
+        skipped: [],
+        title: "Onyx Cloud",
+      },
+      "POST /api/admin/integrations": makeDetail({ id: 16 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await user.click(
+      await screen.findByRole("textbox", { name: add.api.url.title })
+    );
+    await user.paste("https://x.example.com");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await submitWithoutSignIn(user);
+
+    expect(
+      await screen.findByText(add.rest.endpoints.selectRequired)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
+  });
+
   test("a new URL checks again and starts the setup over", async () => {
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": {

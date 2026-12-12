@@ -24,8 +24,9 @@ BIG = b" " * (5 * 1024 * 1024 + 1)
 BAD = json.dumps({**SPEC, "servers": ["x"]}).encode()
 
 
-def _context(status: int, body: bytes) -> MagicMock:
+def _context(status: int, body: bytes, url: str) -> MagicMock:
     context = MagicMock()
+    context.__enter__.return_value.url = url
     context.__enter__.return_value.status_code = status
     context.__enter__.return_value.headers = {}
     context.__enter__.return_value.raw.read1.side_effect = [body, b""]
@@ -49,7 +50,7 @@ def test_spec_discovery(at: str | None, body: bytes, result: Any, fetches: int) 
         f"{URL}/v3/api-docs": (200, body),
     }
     fetch = MagicMock(
-        side_effect=lambda url, **_: _context(*answers.get(url, (404, b"")))
+        side_effect=lambda url, **_: _context(*answers.get(url, (404, b"")), url)
     )
     with (
         patch("onyx.integrations.service.get_security_settings"),
@@ -63,6 +64,26 @@ def test_spec_discovery(at: str | None, body: bytes, result: Any, fetches: int) 
             found = e.error_code
     assert found == (f"{URL}{result}", "Onyx", "The API.") or found is result
     assert fetch.call_count == fetches
+
+
+def test_discovery_gives_the_spec_url_after_redirects() -> None:
+    """A relative server URL resolves against the spec URL, so the view names
+    where the spec is after redirects, not the URL that Onyx tried."""
+    moved = "https://cloud.example.com/docs/v2/openapi.json"
+    body = json.dumps({**SPEC, "servers": [{"url": "../api"}]}).encode()
+
+    def fetch(url: str, **_: Any) -> MagicMock:
+        if url == f"{URL}/openapi.json":
+            return _context(200, body, moved)
+        return _context(200, b"<html/>", url)
+
+    with (
+        patch("onyx.integrations.service.get_security_settings"),
+        patch("onyx.integrations.service.outbound_ssrf_params"),
+        patch("onyx.integrations.service.ssrf_safe_get", side_effect=fetch),
+    ):
+        view = import_openapi_document(Req(spec_url=URL))
+    assert (view.spec_url, view.base_url) == (moved, "../api")
 
 
 def test_a_blocked_url_gets_no_discovery() -> None:
@@ -104,6 +125,35 @@ def test_create_keeps_only_the_chosen_operations(keep: list[str]) -> None:
         assert keep == ["GET /a"] and list(spec["paths"]["/a"]) == ["get"]
     except OnyxError as e:
         assert keep != ["GET /a"] and e.error_code is OnyxErrorCode.VALIDATION_ERROR
+
+
+def test_the_kept_operations_fit_the_size_limit() -> None:
+    """JSON on more than one line dumps again with indents, which can make
+    the kept part larger than the 5 MB limit. The stored spec must fit, or
+    the next save of the configuration refuses it."""
+    names = {f"p{i}": {} for i in range(330_000)}
+    schema = {"type": "object", "properties": names}
+    answer = {
+        "200": {
+            "description": "OK",
+            "content": {"application/json": {"schema": schema}},
+        }
+    }
+    spec = {
+        **SPEC,
+        "paths": {
+            "/a": {
+                "get": {"operationId": "a", "summary": "A", "responses": answer},
+                "post": {},
+            }
+        },
+    }
+    document = "{\n" + json.dumps(spec, separators=(",", ":"))[1:]
+    assert len(document) < 5 * 1024 * 1024
+    config = OpenApiConfigInput(openapi_document=document, operations=["GET /a"])
+    stored, _ = _openapi_document(config, None, title="Onyx", description=None)
+    assert len(stored.encode()) <= 5 * 1024 * 1024
+    assert list(json.loads(stored)["paths"]["/a"]) == ["get"]
 
 
 def test_graphql_actions_take_a_description_when_the_field_has_none() -> None:

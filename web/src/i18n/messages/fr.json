@@ -10045,6 +10045,7 @@
             "description": "Mettez un endpoint par ligne : la méthode, le chemin, des paramètres de requête facultatifs et un nom. Chaque endpoint devient une action.",
             "placeholder": "GET /tickets?status&limit Lister les tickets",
             "required": "Ajoutez au moins un endpoint.",
+            "selectRequired": "Sélectionnez au moins un endpoint.",
             "lineError": "Ligne {line} ({text}) : {message}"
           }
         },
