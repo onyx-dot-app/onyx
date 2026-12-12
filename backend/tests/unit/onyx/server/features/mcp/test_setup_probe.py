@@ -467,3 +467,39 @@ def test_probe_stops_reading_a_huge_answer(monkeypatch: pytest.MonkeyPatch) -> N
     assert result.kind == "unreachable"
     # Each transport may read up to the limit and one chunk more.
     assert sent[0] <= 2 * (setup_probe._MAX_PROBE_BYTES + len(chunk))
+
+
+def test_probe_oauth_discovery_stops_reading_a_huge_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 401 sends the probe into OAuth discovery, whose metadata reads must
+    have the same limit."""
+    sent = [0]
+    chunk = b" " * (1024 * 1024)
+
+    class HugeBody(httpx2.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for _ in range(64):
+                sent[0] += len(chunk)
+                yield chunk
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/mcp":
+            return httpx2.Response(
+                401,
+                headers={
+                    "WWW-Authenticate": 'Bearer resource_metadata="https://mcp.example/metadata"'
+                },
+            )
+        return httpx2.Response(
+            200, headers={"content-type": "application/json"}, stream=HugeBody()
+        )
+
+    def factory(**_: object) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
+
+    monkeypatch.setattr(setup_probe, "mcp_ssrf_httpx_client_factory", factory)
+    monkeypatch.setattr(oauth_discovery, "mcp_ssrf_httpx_client_factory", factory)
+    result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
+    assert result.kind != "oauth"
+    assert sent[0] <= oauth_discovery._MAX_DISCOVERY_BYTES + len(chunk)
