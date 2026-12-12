@@ -175,13 +175,17 @@ const ChatButton = memo(
 
     // Drag and drop setup for chat sessions
     const dragId = `${DRAG_TYPES.CHAT}-${chatSession.id}`;
+    // The drag copy registers under its own id: dnd-kit keys its draggables by
+    // id, so a copy that shared the row's id would unregister the row when it
+    // unmounted, and the row could not be dragged again.
+    const registeredDragId = dragPreview ? `${dragId}-preview` : dragId;
     // `attributes` is intentionally dropped: it turns the wrapper into a
     // focusable role="button", which adds a second tab stop per row and lets
     // Enter/Space start a keyboard drag that looks like the chat is disabled.
     // The row stays in place while dragged; the sidebar's drag overlay draws
     // the copy that follows the pointer.
     const { listeners, setNodeRef, isDragging } = useDraggable({
-      id: dragId,
+      id: registeredDragId,
       data: {
         type: DRAG_TYPES.CHAT,
         chatSession,
