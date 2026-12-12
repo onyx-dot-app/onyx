@@ -55,6 +55,7 @@ GATE2_HELPERS: frozenset[str] = frozenset(
         "onyx.auth.scoped_permissions:assert_global",
         "onyx.auth.scoped_permissions:get_scoped_groups",
         "onyx.auth.scoped_permissions:get_visible_user_group_ids",
+        "onyx.auth.scoped_permissions:get_data_access_visible_user_group_ids",
         "onyx.auth.scoped_permissions:scope_data_access_group_ids",
         "onyx.db.scoped_permissions:scoped_group_ids_subquery",
         "onyx.db.scoped_permissions:fetch_managed_group_ids",

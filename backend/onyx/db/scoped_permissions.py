@@ -40,6 +40,20 @@ def fetch_managed_group_ids(user: User, db_session: Session) -> set[int]:
     return set(db_session.scalars(scoped_group_ids_subquery(user)).all())
 
 
+def fetch_member_group_ids(user: User, db_session: Session) -> set[int]:
+    """The ids of non-default groups ``user`` belongs to (as member or manager)."""
+    return set(
+        db_session.scalars(
+            select(User__UserGroup.user_group_id)
+            .join(UserGroup, UserGroup.id == User__UserGroup.user_group_id)
+            .where(
+                User__UserGroup.user_id == user.id,
+                UserGroup.is_default.is_(False),
+            )
+        ).all()
+    )
+
+
 def managed_group_member_ids_subquery(user: User) -> Select:
     """Subquery of the members of the groups ``user`` manages."""
     return select(User__UserGroup.user_id).where(

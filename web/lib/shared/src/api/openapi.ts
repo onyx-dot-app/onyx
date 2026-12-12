@@ -9617,6 +9617,9 @@ export interface paths {
          * @description ``manageable_for``: only the groups whose shares the user can change
          *     with that permission. A scoped manager gets the groups they manage, and a
          *     user without the permission gets none.
+         *     ``for_data_access``: the groups the user can pick for connector document
+         *     (data) access — every group for global ``READ_USER_GROUPS``, otherwise
+         *     every non-default group the user belongs to.
          */
         get: operations["list_minimal_user_groups"];
         put?: never;
@@ -20234,6 +20237,8 @@ export interface components {
             name: string;
             /** Is Default */
             is_default: boolean;
+            /** Member Count */
+            member_count?: number | null;
         };
         /** MinimalUserSnapshot */
         MinimalUserSnapshot: {
@@ -48662,6 +48667,7 @@ export interface operations {
             query?: {
                 include_default?: boolean;
                 manageable_for?: components["schemas"]["Permission"] | null;
+                for_data_access?: boolean;
                 tenant_id?: string | null;
             };
             header?: never;

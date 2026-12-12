@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import require_permission
 from onyx.auth.scoped_permissions import (
     assert_within_scope,
-    get_visible_user_group_ids,
+    get_data_access_visible_user_group_ids,
     scope_data_access_group_ids,
 )
 from onyx.background.celery.versioned_apps.client import app as client_app
@@ -240,7 +240,7 @@ def plan_cc_pair_edit(
     _authorize_pair_edit(db_session, user, cc_pair_id)
     current = fetch_current_pair_state(db_session, cc_pair_id)
     proposed = _proposed_state(
-        current, proposal, get_visible_user_group_ids(user, db_session)
+        current, proposal, get_data_access_visible_user_group_ids(user, db_session)
     )
     _authorize_proposed_state(db_session, user, current, proposed)
     stored = plan_connector_edit(

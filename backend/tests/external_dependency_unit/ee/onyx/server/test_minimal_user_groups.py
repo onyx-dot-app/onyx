@@ -43,7 +43,12 @@ def _offered(user: User, db_session: Session, groups: list[UserGroup]) -> set[in
 
 
 @pytest.mark.parametrize(
-    "permission", [None, Permission.MANAGE_ACTIONS, Permission.MANAGE_PLUGINS]
+    "permission",
+    [
+        None,
+        Permission.MANAGE_ACTIONS,
+        Permission.MANAGE_PLUGINS,
+    ],
 )
 def test_an_organization_wide_manager_picks_from_every_group(
     db_session: Session,
@@ -60,6 +65,57 @@ def test_an_organization_wide_manager_picks_from_every_group(
 
     expected = {mine.id} if permission is None else {mine.id, other.id}
     assert _offered(user, db_session, groups) == expected
+
+
+def test_for_data_access_expands_for_global_group_readers_only_when_requested(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    groups: list[UserGroup],
+) -> None:
+    mine, other = groups
+    user = make_test_user("global-group-reader-minimal")
+    add_user_to_group(db_session, user, mine)
+    user.effective_permissions = [Permission.READ_USER_GROUPS.value]
+    db_session.commit()
+
+    wanted = {mine.id, other.id}
+    # Default minimal endpoint keeps member-only scope for agent/integration pickers.
+    assert _offered(user, db_session, groups) == {mine.id}
+    # Connector data-access mode returns every group for global READ_USER_GROUPS.
+    data_access_offered = {
+        group.id
+        for group in list_minimal_user_groups(
+            False, user, db_session, for_data_access=True
+        )
+        if group.id in wanted
+    }
+    assert data_access_offered == {mine.id, other.id}
+
+
+def test_minimal_groups_returns_member_count_and_non_managed_member_groups(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    groups: list[UserGroup],
+) -> None:
+    managed, member_only = groups
+    user = make_test_user("scoped-manager-minimal")
+    user.is_group_manager = True
+    managed_link = add_user_to_group(db_session, user, managed)
+    managed_link.is_manager = True
+    add_user_to_group(db_session, user, member_only)
+    other_member = make_test_user("other-member-minimal")
+    add_user_to_group(db_session, other_member, member_only)
+    db_session.commit()
+
+    snapshots = {
+        group.id: group
+        for group in list_minimal_user_groups(False, user, db_session)
+        if group.id in {managed.id, member_only.id}
+    }
+
+    assert set(snapshots) == {managed.id, member_only.id}
+    assert snapshots[managed.id].member_count == 1
+    assert snapshots[member_only.id].member_count == 2
 
 
 @pytest.mark.parametrize(

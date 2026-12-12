@@ -145,6 +145,7 @@ def plan_connector_edit(
             access_type=proposed.access_type,
             data_access_group_ids=proposed.data_access_group_ids,
             current_access_type=current.access_type,
+            current_data_access_group_ids=current.data_access_group_ids,
         )
 
     credential = fetch_proposed_credential(
