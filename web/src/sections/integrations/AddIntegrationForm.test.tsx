@@ -1284,6 +1284,15 @@ describe("Custom API", () => {
     expect(detected).toHaveAttribute("aria-checked", "true");
     expect(detected).toHaveTextContent(copy.signIn.detected);
     expect(screen.getByText("16 items selected")).toBeInTheDocument();
+    // Each row shows the summary over the method and the path.
+    expect(screen.getByText("/items/1")).toBeInTheDocument();
+    expect(screen.getAllByText("POST").length).toBeGreaterThan(0);
+    // The checkbox shows the selection; the text keeps its own colour.
+    const selectedSummary = screen.getAllByText("all?q Read", {
+      selector: "p",
+    })[0]!;
+    expect(selectedSummary.closest("tr")).toHaveAttribute("data-selected");
+    expect(selectedSummary).toHaveClass("text-text-04");
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("secret");
     await submit(user);

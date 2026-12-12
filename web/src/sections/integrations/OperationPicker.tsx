@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Table } from "@opal/components";
+import EndpointLine from "@/sections/integrations/EndpointLine";
 
 /** The choice of which endpoint lines of a large spec become actions. Each
  * row is the operation key in `keys` at the index of its line. While `busy`,
@@ -26,7 +27,13 @@ export default function OperationPicker(props: {
           content: "checkbox",
           selectDisabledReason: () => busyReason,
         },
-        { kind: "data", field: "line", title },
+        {
+          kind: "data",
+          field: "line",
+          title,
+          truncate: true,
+          cell: (line) => <EndpointLine line={line} />,
+        },
       ]}
       getRowId={(row) => row.key}
       selectionBehavior="multi-select"
