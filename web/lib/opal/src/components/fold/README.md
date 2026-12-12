@@ -21,6 +21,8 @@ part of whatever surrounds it: rows folding inside a card stay in the card.
 - A CSS grid row moves between `0fr` and `1fr`; no height is measured. Opening
   expands the height fully (150ms), then fades the content in (100ms). Closing
   fades it out first, then collapses. Reduced motion turns the animation off.
+- The content is clipped, not scrolled, so focus or `scrollIntoView` inside
+  an opening fold does not move the content.
 - Closed, the fold takes no space. In a flex parent with a `gap`, put the
   spacing inside the fold's content, or the gap stays around the closed fold.
 - Children stay mounted through the closing animation, then drop, so a closed

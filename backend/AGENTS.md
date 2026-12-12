@@ -70,11 +70,12 @@ Run pytest from the repo root with `uv run`:
 - External dependency unit (`backend/tests/external_dependency_unit`, with
   `--env-file .vscode/.env`): real Postgres, Redis, S3, OpenSearch and LLMs; call the function
   directly; mock only what is flaky or must be observed.
-- Integration (`backend/tests/integration`, with `--env-file .vscode/.env`): a real deployment, no
-  mocks. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and the Manager
-  classes in `common_utils/` instead of raw `requests`.
+- Integration (`backend/tests/integration`, with `--env-file .vscode/.env`): a real deployment; do
+  not mock Onyx code. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and
+  the Manager classes in `common_utils/` instead of raw `requests`. They use the mock LLM server;
+  see `backend/tests/integration/README.md`.
 - Playwright: see `web/AGENTS.md`.
-- A real LLM call in a test takes its model from `backend/tests/common/models.py`: `CI_OPENAI_MODEL` or `CI_ANTHROPIC_MODEL`, and `CI_OPENAI_SECOND_MODEL` when a test needs two models from one provider.
+- A real LLM call in a test takes its model from `backend/tests/common/models.py`: `CI_OPENAI_MODEL` or `CI_ANTHROPIC_MODEL`.
 
 More detail: `backend/tests/README.md`.
 
