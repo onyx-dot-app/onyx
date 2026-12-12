@@ -1,10 +1,30 @@
 "use client";
 
 import "@opal/components/fold/styles.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** The whole close in `styles.css`: the fade, then the collapse. */
 const FOLD_CLOSE_MS: number = 250;
+/** Extra wait before the fallback unmount, past the close's own length. */
+const CLOSE_FALLBACK_SLACK_MS: number = 100;
+
+/** The longest `duration + delay` of an element's transitions, in ms: what
+ *  CSS actually runs, e.g. a slowed close. 0 when none runs. */
+function transitionMs(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  const toMs = (value: string): number =>
+    value.trim().endsWith("ms")
+      ? parseFloat(value)
+      : parseFloat(value) * 1000 || 0;
+  const durations = style.transitionDuration.split(",").map(toMs);
+  const delays = style.transitionDelay.split(",").map(toMs);
+  return Math.max(
+    0,
+    ...durations.map(
+      (duration, index) => duration + (delays[index % delays.length] ?? 0)
+    )
+  );
+}
 /** The height expansion of an open in `styles.css`. */
 const FOLD_OPEN_MS: number = 150;
 
@@ -44,15 +64,27 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
   // the window where the children must stay mounted though `open` is false.
   const [closing, setClosing] = useState<boolean>(false);
   const mounted: boolean = keepMounted || open || closing;
+  const gridRef = useRef<HTMLDivElement>(null);
 
+  // A close drops the children when the grid's height transition ends
+  // (`onTransitionEnd` below), so they never leave mid-animation, also when
+  // a busy frame delays the transition. The timer is a fallback for a close
+  // that runs no transition (reduced motion), sized from the transition CSS
+  // actually runs.
   useEffect(() => {
     if (open) {
       setClosing(true);
       return;
     }
+    const grid = gridRef.current;
+    const length = grid ? transitionMs(grid) : FOLD_CLOSE_MS;
+    if (length === 0) {
+      setClosing(false);
+      return;
+    }
     const timeout: ReturnType<typeof setTimeout> = setTimeout(
       () => setClosing(false),
-      FOLD_CLOSE_MS
+      length + CLOSE_FALLBACK_SLACK_MS
     );
     return () => clearTimeout(timeout);
   }, [open]);
@@ -91,7 +123,19 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
   // inside its clip, so the frame's own height follows the animation and its
   // bottom edge, border and all, rides the moving edge.
   const grid = (
-    <div className="opal-fold-grid" data-open={open ? "true" : "false"}>
+    <div
+      ref={gridRef}
+      className="opal-fold-grid"
+      data-open={open ? "true" : "false"}
+      onTransitionEnd={(event) => {
+        if (
+          !open &&
+          event.target === event.currentTarget &&
+          event.propertyName === "grid-template-rows"
+        )
+          setClosing(false);
+      }}
+    >
       <div className="opal-fold-inner">{mounted ? content : null}</div>
     </div>
   );

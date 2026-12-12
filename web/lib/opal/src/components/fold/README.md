@@ -25,6 +25,10 @@ part of whatever surrounds it: rows folding inside a card stay in the card.
   spacing inside the fold's content, or the gap stays around the closed fold.
 - Children stay mounted through the closing animation, then drop, so a closed
   fold holds nothing, unless `keepMounted`.
+- They drop when the grid's height transition ends (`transitionend`), not on a
+  timer, so a busy frame or a slowed transition never cuts the close short. A
+  fallback timer, sized from the transition the browser actually runs, covers
+  a close with no transition (reduced motion drops them at once).
 - The root carries `data-open` (open now), `data-visible` (open or still
   closing, so it has height) and `data-mounted` (its children are mounted,
   which `keepMounted` makes always true). Style on `data-visible` for anything
