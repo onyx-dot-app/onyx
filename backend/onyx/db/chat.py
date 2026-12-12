@@ -2610,6 +2610,22 @@ def create_new_chat_message(
 _UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
+def readable_library_descriptors(
+    db_session: Session, user_id: UUID, descriptors: Sequence[FileDescriptor]
+) -> list[FileDescriptor]:
+    """The descriptors that name a version of a Library file (their
+    `library_file_id`) that the user can still read."""
+    readable: list[FileDescriptor] = []
+    for descriptor in descriptors:
+        library_file_id = descriptor.get("library_file_id")
+        if not library_file_id:
+            continue
+        file = get_user_published_file(db_session, user_id, file_id=descriptor["id"])
+        if file is not None and str(file.library_file_id) == library_file_id:
+            readable.append(descriptor)
+    return readable
+
+
 def get_chat_session_file_descriptors(
     chat_session_id: UUID, db_session: Session
 ) -> list[FileDescriptor]:

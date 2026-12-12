@@ -289,13 +289,16 @@ def place_chat_files(
     uploads: Sequence[UserFile],
     context_files: ContextUserFiles,
     descriptors: Sequence[FileDescriptor],
+    library_files: Sequence[FileDescriptor] = (),
 ) -> PlacedChatFiles:
     """The chat files in the chat's sandbox, with their paths relative to the
     chat's working directory: the chat's uploads (on every branch) in
     attachments/, the project's and the agent's files in
     attachments/project/ and attachments/agent/, and the files that tools
     returned in earlier turns (the tool output among `descriptors`, the
-    chat's file descriptors) in attachments/tools/.
+    chat's file descriptors) in attachments/tools/. `library_files`, the
+    Library file versions that the user can read, go in attachments/ as
+    uploads do.
 
     Each file's name in its directory is `chat_file_name`'s."""
     vm_chat_files: list[VmChatFile] = []
@@ -311,6 +314,11 @@ def place_chat_files(
             vm_chat_files.append(VmChatFile(file_id=file_id, path=path))
             if directory == CHAT_FILES_DIR:
                 upload_paths[file_id] = path
+    for descriptor in library_files:
+        file_id = descriptor["id"]
+        path = f"{CHAT_FILES_DIR}/{chat_file_name(file_id, descriptor.get('name'))}"
+        vm_chat_files.append(VmChatFile(file_id=file_id, path=path))
+        upload_paths[file_id] = path
     tool_files = {
         descriptor["id"]: descriptor.get("name")
         for descriptor in descriptors

@@ -64,6 +64,14 @@
 - **Versions are for power users.** A file opens in a new chat's panel with
   no versions panel: a file with more than one version has Version history in
   its menu, a dialog with Open, Restore and Compare.
+- **A chat started from a file has the file.** The first message sent from a
+  file's new-chat panel attaches the version that the panel shows
+  (`web/src/lib/chat/rightPanel.ts:draftLibraryFiles`, a file descriptor with
+  `library_file_id`). `verify_user_files` refuses a version of a file that
+  the user cannot read, and each turn copies the version into the sandbox's
+  `attachments/`, as an upload, while the user can still read it
+  (`backend/onyx/db/chat.py:readable_library_descriptors`,
+  `backend/onyx/chat/files.py:place_chat_files`).
 
 ## Scope
 

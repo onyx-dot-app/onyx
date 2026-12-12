@@ -94,6 +94,9 @@ class FileDescriptor(TypedDict):
     # A file that a tool returned, on the assistant message of its turn. Its
     # text is in the saved tool result, so it is never an attachment.
     tool_output: NotRequired[bool]
+    # A version of a Library file that a chat started from it attached; each
+    # turn copies it into the sandbox while the user can still read it.
+    library_file_id: NotRequired[str | None]
 
 
 class UserFileMetadata(BaseModel):

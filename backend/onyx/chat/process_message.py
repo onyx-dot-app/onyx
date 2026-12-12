@@ -98,6 +98,7 @@ from onyx.db.chat import (
     get_chat_session_file_descriptors,
     get_chat_session_user_files,
     load_message_branch,
+    readable_library_descriptors,
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
@@ -1075,7 +1076,12 @@ def prepare_chat_turn(
                 place_chat_files(
                     get_chat_session_user_files(chat_session.id, db_session),
                     context_files,
-                    get_chat_session_file_descriptors(chat_session.id, db_session),
+                    session_descriptors := get_chat_session_file_descriptors(
+                        chat_session.id, db_session
+                    ),
+                    readable_library_descriptors(
+                        db_session, user.id, session_descriptors
+                    ),
                 )
                 if sandbox_tools
                 else None
