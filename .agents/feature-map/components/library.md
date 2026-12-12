@@ -104,6 +104,10 @@
   [[chat-persistence]] owns the save of a version (`save_chat_artifact`) and
   the chat delete; [[file-store-and-user-files]] owns the blobs and the file
   route; [[chat-frontend]] owns the Library page.
+- Not yet built, planned for the sidebar: Shared with me (with Library
+  sharing, `library_grant`), Chats with files (the chats that made the
+  user's files), Pinned files (a pin flag) and storage use (with a quota).
+  With Spaces, the sidebar's top lists My Library and each Space.
 
 ## Architecture
 
