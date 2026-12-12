@@ -379,8 +379,8 @@ sign-in. A custom API URL or uploaded spec goes through
 then `POST /admin/integrations/graphql-introspect`, else a REST base URL that
 takes endpoint lines (`EndpointLinesField`). Only a 400 answer means "not
 this kind": a non-2xx answer to the spec GET is a 400, so detection tries
-GraphQL next. A 502 (the URL is blocked, times out or fails to connect, or the
-GraphQL POST gives a non-2xx answer) stops detection and opens REST setup with
+GraphQL next, after the import tries `SPEC_DISCOVERY_PATHS`. A 502 from the
+spec GET (blocked, timed out or no connection) opens REST setup with
 a warning that holds the server's detail (`detected.restUnreachable`). A 413
 from the import of a URL (an answer over 5 MB, read before Onyx knows if it is
 a spec) also opens REST setup, with `detected.restTooLarge`. Any other failure

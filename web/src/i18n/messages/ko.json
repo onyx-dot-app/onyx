@@ -10045,6 +10045,7 @@
             "description": "한 줄에 엔드포인트 하나씩 입력하세요: 메서드, 경로, 선택적 쿼리 매개변수, 이름. 각 엔드포인트는 작업이 됩니다.",
             "placeholder": "GET /tickets?status&limit 티켓 목록",
             "required": "엔드포인트를 하나 이상 추가하세요.",
+            "selectRequired": "엔드포인트를 하나 이상 선택하세요.",
             "lineError": "{line}번째 줄 ({text}): {message}"
           }
         },

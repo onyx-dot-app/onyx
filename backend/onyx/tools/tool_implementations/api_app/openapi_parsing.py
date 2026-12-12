@@ -456,6 +456,13 @@ def openapi_to_url(openapi_schema: dict[str, Any]) -> str:
     """The one server URL of an OpenAPI schema, with its variables set to
     their defaults and no trailing slash: each path starts with one. Raises
     ``ValueError`` unless there is exactly one."""
+    return openapi_server_url(openapi_schema).rstrip("/")
+
+
+def openapi_server_url(openapi_schema: dict[str, Any]) -> str:
+    """The one server URL of an OpenAPI schema as written, with its
+    variables set to their defaults. Relative URLs in the spec resolve
+    against it. Raises ``ValueError`` unless there is exactly one."""
     urls: list[str] = []
 
     servers = openapi_schema.get("servers", [])
@@ -471,7 +478,7 @@ def openapi_to_url(openapi_schema: dict[str, Any]) -> str:
             f"Expected exactly one URL in OpenAPI schema, but found {urls}"
         )
 
-    return urls[0].rstrip("/")
+    return urls[0]
 
 
 def validate_openapi_schema(

@@ -80,6 +80,7 @@ import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion
 import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
 import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import EndpointLine from "@/sections/integrations/EndpointLine";
+import OperationPicker from "@/sections/integrations/OperationPicker";
 import {
   EndpointLinesField,
   SkippedOperations,
@@ -88,6 +89,7 @@ import {
   DEFAULT_SIGN_IN,
   normalizedUrl,
   SIGN_IN_METHODS,
+  signInDraftFromDetected,
   signInErrors,
   signInPayload,
   type SignInDraft,
@@ -222,6 +224,7 @@ export default function AddIntegrationForm({
   const [endpoints, setEndpoints] = useState("");
   // The base URL of a REST API, or the endpoint of a GraphQL API.
   const [baseUrl, setBaseUrl] = useState("");
+  const [operations, setOperations] = useState<ReadonlySet<string>>(new Set());
   const [lineErrors, setLineErrors] = useState<EndpointLineError[]>([]);
   const [showErrors, setShowErrors] = useState(badPrefillUrl);
   const [busy, setBusy] = useState(false);
@@ -376,7 +379,11 @@ export default function AddIntegrationForm({
       setStep("connect");
       return;
     }
-    if (detected.shape === "openapi") setBaseUrl(detected.view.base_url);
+    if (detected.shape === "openapi") {
+      setBaseUrl(detected.view.base_url);
+      const keys = detected.view.operation_keys ?? [];
+      setOperations(new Set(keys.filter((key) => key.startsWith("GET "))));
+    }
     if (detected.shape === "graphql") setBaseUrl(detected.config.endpoint_url);
     // A check again of the same REST API keeps the draft.
     const sameRestApi =
@@ -394,7 +401,9 @@ export default function AddIntegrationForm({
       detected,
       sameRestApi
         ? signIn
-        : { ...DEFAULT_SIGN_IN, authMode: "shared", authMethod: "api_key" },
+        : detected.shape === "openapi" && detected.signIn
+          ? signInDraftFromDetected(detected.signIn)
+          : { ...DEFAULT_SIGN_IN, authMode: "shared", authMethod: "api_key" },
       detected.shape === "rest" && detected.warning !== null
         ? null
         : { url: apiUrl, file },
@@ -440,11 +449,13 @@ export default function AddIntegrationForm({
       case "openapi": {
         const base = restBaseUrl(baseUrl);
         if (!base) return null;
+        if (detection.needsPicker && operations.size === 0) return null;
         return {
           shape: "openapi",
           openapi_document: detection.view.openapi_document,
           base_url: base,
           endpoints: detection.view.endpoints,
+          operations: detection.needsPicker ? [...operations] : null,
         };
       }
       case "rest": {
@@ -505,7 +516,10 @@ export default function AddIntegrationForm({
     try {
       const request: IntegrationCreate = {
         name: name.trim(),
-        description: null,
+        description:
+          detection?.shape === "openapi"
+            ? (detection.view.description ?? null)
+            : null,
         ...signInPayload(signIn),
         config: body,
         state: showAudience ? audience : undefined,
@@ -745,7 +759,23 @@ export default function AddIntegrationForm({
               }}
             />
           </InputVertical>
-          {found.shape === "openapi" && (
+          {found.shape === "openapi" && found.needsPicker && (
+            <Section gap={1} alignItems="stretch" height="auto">
+              <OperationPicker
+                lines={found.view.endpoints}
+                keys={found.view.operation_keys ?? []}
+                selected={operations}
+                onSelectedChange={setOperations}
+                busy={busy}
+              />
+              {showErrors && operations.size === 0 && (
+                <InputErrorText type="error">
+                  {t("rest.endpoints.selectRequired")}
+                </InputErrorText>
+              )}
+            </Section>
+          )}
+          {found.shape === "openapi" && !found.needsPicker && (
             <Collapsible
               defaultOpen={false}
               title={t("detected.openapi", {
@@ -811,7 +841,12 @@ export default function AddIntegrationForm({
           showErrors={showErrors}
           disabled={busy}
           keyValues={keyValues}
-          detected={found.shape === "mcp_server" ? detected : undefined}
+          detected={
+            found.shape === "mcp_server" ||
+            (found.shape === "openapi" && found.signIn)
+              ? detected
+              : undefined
+          }
           onKeyValuesChange={(values) => {
             setKeyValues(values);
             setError(null);

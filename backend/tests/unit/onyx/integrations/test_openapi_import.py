@@ -639,7 +639,8 @@ def test_removing_a_line_from_a_compact_spec_near_5_mb_saves(char: str) -> None:
 def test_a_fetched_spec_with_a_query_in_its_server_url_is_refused() -> None:
     spec = _callable_spec()
     spec["servers"] = [{"url": "https://pets.example.com/api?key=1"}]
-    response = MagicMock(status_code=200, headers={})
+    url = "https://pets.example.com/openapi.json"
+    response = MagicMock(status_code=200, headers={}, url=url)
     response.raw.read1.side_effect = [json.dumps(spec).encode(), b""]
     fetch = MagicMock()
     fetch.return_value.__enter__.return_value = response
@@ -650,9 +651,7 @@ def test_a_fetched_spec_with_a_query_in_its_server_url_is_refused() -> None:
         patch("onyx.integrations.service.ssrf_safe_get", fetch),
         pytest.raises(OnyxError, match="cannot have a query") as error,
     ):
-        import_openapi_document(
-            OpenApiEndpointsRequest(spec_url="https://pets.example.com/openapi.json")
-        )
+        import_openapi_document(OpenApiEndpointsRequest(spec_url=url))
 
     assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR
 

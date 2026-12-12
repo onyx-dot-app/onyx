@@ -10045,6 +10045,7 @@
             "description": "Put one endpoint on each line: the method, the path, optional query parameters and a name. Each endpoint becomes an action.",
             "placeholder": "GET /tickets?status&limit List tickets",
             "required": "Add at least one endpoint.",
+            "selectRequired": "Select at least one endpoint.",
             "lineError": "Line {line} ({text}): {message}"
           }
         },

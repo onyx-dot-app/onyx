@@ -1217,7 +1217,7 @@ describe("Custom API", () => {
     ).toBeInTheDocument();
   });
 
-  test("an endpoint that Onyx cannot introspect warns and is a REST base URL", async () => {
+  test("an endpoint whose introspection fails is a REST base URL with no warning", async () => {
     const detail = "The URL did not answer in time.";
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": () => failure(400),
@@ -1234,12 +1234,156 @@ describe("Custom API", () => {
       "https://billing.example.com/graphql"
     );
 
-    expect(
-      await screen.findByText(
-        add.detected.restUnreachable.replace("{detail}", detail)
-      )
-    ).toBeInTheDocument();
+    // The spec GET reached the URL, so Onyx does not say it cannot reach it.
+    expect(await screen.findByText(add.detected.rest)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("a spec prefills the name, sign-in and description, and a large one shows the picker", async () => {
+    // A path with a space shows that the key comes from Onyx, not the line.
+    const keys = Array.from({ length: 31 }, (_, i) =>
+      i % 2 ? `POST /items/${i}` : `GET /items/${i} all`
+    );
+    const lines = keys.map((key, i) =>
+      i % 2 ? `${key} Add` : `${key}?q Read`
+    );
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "https://cloud.example.com/api",
+        endpoints: lines,
+        operation_keys: keys,
+        skipped: [],
+        title: "Onyx Cloud",
+        description: "The Onyx API.",
+        detected_sign_in: {
+          auth_method: "api_key",
+          header_template: { "X-Key": "{api_key}" },
+          authorization_url: null,
+          token_url: null,
+          scopes: [],
+        },
+      },
+      "POST /api/admin/integrations": makeDetail({ id: 15 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await user.click(
+      await screen.findByRole("textbox", { name: add.api.url.title })
+    );
+    await user.paste("https://x.example.com");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+
+    expect(
+      await screen.findByRole("textbox", { name: add.name.title })
+    ).toHaveValue("Onyx Cloud");
+    const detected = screen.getByRole("radio", {
+      name: "API key, one key for everyone",
+    });
+    expect(detected).toHaveAttribute("aria-checked", "true");
+    expect(detected).toHaveTextContent(copy.signIn.detected);
+    expect(screen.getByText("16 items selected")).toBeInTheDocument();
+    // Each row shows the summary over the method and the path.
+    expect(screen.getByText("/items/1")).toBeInTheDocument();
+    expect(screen.getAllByText("POST").length).toBeGreaterThan(0);
+    // The checkbox shows the selection; the text keeps its own colour.
+    const selectedSummary = screen.getAllByText("all?q Read", {
+      selector: "p",
+    })[0]!;
+    expect(selectedSummary.closest("tr")).toHaveAttribute("data-selected");
+    expect(selectedSummary).toHaveClass("text-text-04");
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("secret");
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        name: "Onyx Cloud",
+        description: "The Onyx API.",
+        header_template: { "X-Key": "{api_key}" },
+        config: {
+          operations: keys.filter((key) => key.startsWith("GET ")),
+        },
+      })
+    );
+  });
+
+  test("a large spec with no endpoint selected asks for one on Add", async () => {
+    const keys = Array.from({ length: 31 }, (_, i) => `POST /items/${i}`);
+    const lines = keys.map((key) => `${key} Add`);
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "https://cloud.example.com/api",
+        endpoints: lines,
+        operation_keys: keys,
+        skipped: [],
+        title: "Onyx Cloud",
+      },
+      "POST /api/admin/integrations": makeDetail({ id: 16 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await user.click(
+      await screen.findByRole("textbox", { name: add.api.url.title })
+    );
+    await user.paste("https://x.example.com");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await submitWithoutSignIn(user);
+
+    expect(
+      await screen.findByText(add.rest.endpoints.selectRequired)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
+  });
+
+  test("the endpoints cannot change while Add is pending", async () => {
+    const keys = Array.from({ length: 31 }, (_, i) => `GET /items/${i}`);
+    let finish: (value: Response) => void = () => {};
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "https://cloud.example.com/api",
+        endpoints: keys.map((key) => `${key} Read`),
+        operation_keys: keys,
+        skipped: [],
+        title: "Onyx Cloud",
+      },
+      "POST /api/admin/integrations": () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await user.click(
+      await screen.findByRole("textbox", { name: add.api.url.title })
+    );
+    await user.paste("https://x.example.com");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await submitWithoutSignIn(user);
+
+    expect(
+      await screen.findByRole("button", { name: add.adding })
+    ).toBeInTheDocument();
+    const row = screen.getAllByRole("checkbox", { name: "Select row" })[0]!;
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-checked", "true");
+
+    finish(new Response(null, { status: 500 }));
+    await waitFor(() => expect(row).not.toHaveAttribute("aria-disabled"));
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-checked", "false");
   });
 
   test("a new URL checks again and starts the setup over", async () => {
@@ -1639,10 +1783,10 @@ describe("Review screen", () => {
   const SPEC = {
     shape: "openapi",
     openapi_document: '{"info": {"title": "Pet Store"}}',
-    title: "Pet Store",
     base_url: "https://pets.example.com",
     endpoints: ["GET /pets List pets"],
     skipped: [],
+    title: "Pet Store",
   };
 
   async function review(kind: "mcp_server" | "api", url: string, spec = true) {

@@ -864,6 +864,47 @@ test("resolves a relative server of a spec imported from a URL", async () => {
   );
 });
 
+test("resolves a relative server against the URL where Onyx found the spec", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      kind: "api",
+      shape: "openapi",
+      auth_mode: "none",
+      auth_method: null,
+      oauth_client: null,
+      config: OPENAPI_VIEW,
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail(),
+    "POST /api/admin/integrations/openapi-import": {
+      ...OPENAPI_VIEW,
+      base_url: "api",
+      spec_url: "https://pets.example.com/docs/v3/openapi.json",
+    },
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.type(
+    await view.findByRole("textbox", { name: copy.add.rest.import.url }),
+    "https://pets.example.com/docs"
+  );
+  await u.click(
+    view.getByRole("button", { name: copy.add.rest.import.submit })
+  );
+  await waitFor(() =>
+    expect(
+      view.getByRole("textbox", { name: copy.add.rest.baseUrl.title })
+    ).toHaveValue("https://pets.example.com/docs/v3/api")
+  );
+  await u.click(view.getByRole("button", { name: "Save the connection" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      config: { base_url: "https://pets.example.com/docs/v3/api" },
+    })
+  );
+});
+
 test("a server URL with a port variable and no default stays editable", async () => {
   mockFetch({
     [URL_DETAIL]: makeDetail({

@@ -10045,6 +10045,7 @@
             "description": "每行一个端点：方法、路径、可选的查询参数和名称。每个端点都会成为一个操作。",
             "placeholder": "GET /tickets?status&limit 列出工单",
             "required": "请至少添加一个端点。",
+            "selectRequired": "请至少选择一个端点。",
             "lineError": "第 {line} 行（{text}）：{message}"
           }
         },

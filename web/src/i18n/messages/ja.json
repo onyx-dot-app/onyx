@@ -10045,6 +10045,7 @@
             "description": "1 行に 1 つのエンドポイントを入力します: メソッド、パス、任意のクエリパラメーター、名前。各エンドポイントがアクションになります。",
             "placeholder": "GET /tickets?status&limit チケットを一覧表示",
             "required": "エンドポイントを 1 つ以上追加してください。",
+            "selectRequired": "エンドポイントを 1 つ以上選択してください。",
             "lineError": "{line} 行目 ({text}): {message}"
           }
         },

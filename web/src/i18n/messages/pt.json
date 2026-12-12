@@ -10045,6 +10045,7 @@
             "description": "Coloque um endpoint por linha: o método, o caminho, parâmetros de consulta opcionais e um nome. Cada endpoint vira uma ação.",
             "placeholder": "GET /tickets?status&limit Listar tickets",
             "required": "Adicione pelo menos um endpoint.",
+            "selectRequired": "Selecione pelo menos um endpoint.",
             "lineError": "Linha {line} ({text}): {message}"
           }
         },

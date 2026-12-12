@@ -5,7 +5,7 @@ import json
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from uuid import uuid4
 
 import requests
@@ -155,8 +155,12 @@ from onyx.integrations.models import (
 from onyx.integrations.openapi_endpoints import (
     EndpointLinesError,
     apply_endpoint_lines,
+    detected_sign_in,
     drop_uncallable_operations,
     endpoint_lines,
+    keep_operations,
+    operation_keys,
+    spec_discovery_urls,
 )
 from onyx.integrations.policy import (
     DEFAULT_ACTION_KEY,
@@ -228,6 +232,7 @@ from onyx.tools.argument_overrides import (
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
+    openapi_server_url,
     openapi_to_url,
     parse_openapi_document,
     validate_openapi_schema,
@@ -508,8 +513,15 @@ def _openapi_document(
                 base_url=(config.base_url or "").strip(),
                 lines=config.endpoints,
             )
-            if document != stored:
+            # The kept operations can make a document that is too large fit,
+            # so with operations only the final document is checked.
+            if document != stored and config.operations is None:
                 check_api_document_size(document, "spec")
+        if config.operations is not None:
+            document = keep_operations(
+                document, config.operations, max_bytes=_MAX_SPEC_BYTES
+            )
+            check_api_document_size(document, "spec")
         spec = parse_openapi_document(document)
     except EndpointLinesError as e:
         raise OnyxError(
@@ -533,7 +545,7 @@ def _openapi_view(document: str, spec: dict[str, Any]) -> OpenApiConfigView:
     )
 
 
-def _imported_view(document: str) -> OpenApiConfigView:
+def _imported_view(document: str, spec_url: str | None) -> OpenApiConfigView:
     """The view of a spec to import, without the operations that no tool can
     call. Runs the checks of create except the server URL ones: the client
     may still set the URL. A document that is not a spec at all is
@@ -558,8 +570,27 @@ def _imported_view(document: str) -> OpenApiConfigView:
     view = _openapi_view(document, spec)
     view.skipped = skipped
     info = spec.get("info")
-    title = info.get("title") if isinstance(info, dict) else None
+    info = info if isinstance(info, dict) else {}
+    title, text = info.get("title"), info.get("description")
     view.title = title.strip() or None if isinstance(title, str) else None
+    line = text.strip().split("\n")[0] if isinstance(text, str) else ""
+    plain = strip_markdown_for_tts(line)[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS]
+    view.description = plain or None
+    view.operation_keys = operation_keys(spec)
+    # OpenAPI resolves a relative URL against the server URL, and a relative
+    # server URL against the spec URL. The base URL of the view has no
+    # trailing slash, which would drop the last path segment. With no server
+    # URL, OpenAPI uses "/". With several, none is the base, so a relative
+    # OAuth URL gives no sign-in.
+    try:
+        server: str | None = openapi_server_url(spec)
+    except ValueError:
+        server = None if spec.get("servers") else "/"
+    try:
+        server_url = None if server is None else urljoin(spec_url or "", server)
+    except ValueError:
+        server_url = None
+    view.detected_sign_in = detected_sign_in(spec, server_url)
     return view
 
 
@@ -570,10 +601,40 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
     GraphQL endpoint that only takes POST."""
     if request.openapi_document is not None:
         check_api_document_size(request.openapi_document, "spec")
-        return _checked_import(_imported_view(request.openapi_document), fetched=False)
+        return _checked_import(
+            _imported_view(request.openapi_document, None), fetched=False
+        )
     if request.spec_url is None:
         raise RuntimeError("Bug: the model requires the spec text or a URL.")
     spec_url = request.spec_url.strip()
+    try:
+        return _import_spec_url(spec_url)
+    except OnyxError as not_a_spec:
+        if not_a_spec.error_code is not OnyxErrorCode.INVALID_INPUT:
+            raise
+        unreachable: tuple[str, OnyxError] | None = None
+        for candidate in spec_discovery_urls(spec_url):
+            try:
+                return _import_spec_url(candidate)
+            except OnyxError as e:
+                if e.error_code in (
+                    OnyxErrorCode.VALIDATION_ERROR,
+                    OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                ):
+                    raise
+                if e.error_code is OnyxErrorCode.BAD_GATEWAY and unreachable is None:
+                    unreachable = (candidate, e)
+        if unreachable is not None:
+            tried, cause = unreachable
+            raise OnyxError(
+                OnyxErrorCode.BAD_GATEWAY,
+                f"{not_a_spec.detail} Onyx could not reach "
+                f"{urlparse(tried).path} to look for a spec there.",
+            ) from cause
+        raise
+
+
+def _import_spec_url(spec_url: str) -> OpenApiConfigView:
     policy = outbound_ssrf_params(get_security_settings().ssrf_protection_level)
     try:
         with ssrf_safe_get(
@@ -595,6 +656,8 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
                 max_bytes=_MAX_SPEC_BYTES,
                 deadline_seconds=_SPEC_FETCH_TIMEOUT_SECONDS,
             ).content
+            # After redirects; a relative server URL resolves against it.
+            found_at = response.url
     except BodyReadError as e:
         if e.failure is BodyReadFailure.TOO_LARGE:
             raise OnyxError(
@@ -618,9 +681,12 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, "Onyx could not connect to the spec URL."
         ) from e
-    return _checked_import(
-        _imported_view(body.decode("utf-8", errors="replace")), fetched=True
+    view = _checked_import(
+        _imported_view(body.decode("utf-8", errors="replace"), found_at),
+        fetched=True,
     )
+    view.spec_url = found_at
+    return view
 
 
 def _checked_import(view: OpenApiConfigView, *, fetched: bool) -> OpenApiConfigView:
@@ -685,8 +751,9 @@ def introspect_graphql_endpoint(
         ) from e
     if not response.ok:
         raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            f"The endpoint answered with HTTP {response.status_code}.",
+            OnyxErrorCode.INVALID_INPUT,
+            f"This is not a GraphQL endpoint: the introspection query "
+            f"answered with HTTP {response.status_code}.",
         )
     if response.truncated:
         raise OnyxError(

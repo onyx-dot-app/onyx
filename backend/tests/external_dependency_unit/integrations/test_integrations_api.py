@@ -2872,7 +2872,9 @@ def test_a_scheme_relative_server_url_with_a_blocked_host_is_refused_on_fetch() 
     for document in (blocked, with_query):
         import_openapi_document(OpenApiEndpointsRequest(openapi_document=document))
 
-    response = MagicMock(status_code=200, headers={})
+    response = MagicMock(
+        status_code=200, headers={}, url="https://specs.example.com/openapi.json"
+    )
     response.raw.read1.side_effect = [blocked.encode(), b""]
     get = MagicMock()
     get.return_value.__enter__.return_value = response
@@ -2918,7 +2920,9 @@ def test_a_spec_with_a_blocked_server_url_is_refused_on_import() -> None:
     assert view.base_url == "/api?version=1"
 
     # The client resolves the relative URL of a fetched spec, query included.
-    response = MagicMock(status_code=200, headers={})
+    response = MagicMock(
+        status_code=200, headers={}, url="https://pets.example.com/spec.json"
+    )
     response.raw.read1.side_effect = [json.dumps(with_query).encode(), b""]
     get = MagicMock()
     get.return_value.__enter__.return_value = response

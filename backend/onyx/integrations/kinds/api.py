@@ -2,6 +2,7 @@ import re
 from collections.abc import Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from graphql import GraphQLField, GraphQLObjectType, get_named_type
 from mitmproxy import http
 from sqlalchemy.orm import Session
 
@@ -89,6 +90,18 @@ def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
     )
 
 
+def graphql_action_description(key: str, field: GraphQLField) -> str:
+    """The field's description, else its return type's, else a made one."""
+    named = get_named_type(field.type)
+    for text in (
+        field.description,
+        named.description if isinstance(named, GraphQLObjectType) else None,
+    ):
+        if text and text.strip():
+            return text.strip()
+    return f"GraphQL {key.replace('.', ' ')}. Returns {field.type}."
+
+
 def graphql_action_specs(sdl: str) -> list[IntegrationActionSpec]:
     """One action per root field: a query runs, a mutation asks."""
     try:
@@ -107,7 +120,7 @@ def graphql_action_specs(sdl: str) -> list[IntegrationActionSpec]:
             key=key,
             source=IntegrationActionSource.GRAPHQL,
             display_name=key.split(".", 1)[1],
-            description=field.description,
+            description=graphql_action_description(key, field),
             read_only=key.startswith("query."),
             default_policy=(
                 IntegrationActionPolicyValue.ALLOW
