@@ -1,7 +1,6 @@
 import pytest
 
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.reset import reset_all
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
 
@@ -12,11 +11,6 @@ MESSAGE = "Hi"
 def reset_for_module() -> None:
     """Reset all data once before running any tests in this module."""
     reset_all()
-
-
-@pytest.fixture
-def llm_provider(admin_user: DATestUser) -> DATestLLMProvider:
-    return LLMProviderManager.create(user_performing_action=admin_user)
 
 
 def test_soft_delete_chat_session(

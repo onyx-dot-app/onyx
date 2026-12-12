@@ -567,7 +567,13 @@ def test_automations_update_peek_and_run_now(
             ),
             stop=stop_before_delay(90),
             wait=wait_fixed(0.2),
-        )(lambda: http.get(f"/scheduled-tasks/{task['id']}/runs").json()["items"])
+        )(
+            lambda: (
+                http.get(f"/scheduled-tasks/{task['id']}/runs")
+                .raise_for_status()
+                .json()["items"]
+            )
+        )
         _send(http, UUID(run["chat_session_id"]), f"And the summary? {follow_nonce}")
         mock_llm.wait_for_requests(
             follow_nonce,
@@ -1234,9 +1240,11 @@ def test_a_queued_turn_uses_the_time_zone_of_the_turn_before_it(
             stop=stop_before_delay(60),
             wait=wait_fixed(0.2),
         )(
-            lambda: http.get(f"/chat/get-chat-session/{session.id}").json()[
-                "is_processing"
-            ]
+            lambda: (
+                http.get(f"/chat/get-chat-session/{session.id}")
+                .raise_for_status()
+                .json()["is_processing"]
+            )
         )
         _decide(http, session.id, str(approval.id), "approve_once")
         created = json.loads(_result(mock_llm, nonce, "queued-create"))["task"]

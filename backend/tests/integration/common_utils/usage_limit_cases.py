@@ -71,7 +71,8 @@ class LimitCase(BaseModel):
     fill: Callable[[DATestUser], None]
     # Tries one more.
     attempt: Callable[[DATestUser], LimitAttempt]
-    # Off the playground the attempt calls a real LLM, so that test skips it.
+    # Off the playground the attempt chats through the tenant's provisioned
+    # OpenAI provider, which has no usable key in CI, so that test skips it.
     calls_llm: bool = False
 
 
