@@ -306,6 +306,14 @@ def _saved(
     )
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _gmail_tool(
     chat_session_id: UUID | None = None,
     *,
@@ -318,7 +326,9 @@ def _gmail_tool(
         integration_id=integration_id,
         integration_name="Google Workspace",
         namespace_description=None,
+        server_name="Gmail",
         server_url=server_url,
+        mcp_server_id=integration_id,
         transport=None,
         action_id=action_id,
         tool_name=tool_name,
