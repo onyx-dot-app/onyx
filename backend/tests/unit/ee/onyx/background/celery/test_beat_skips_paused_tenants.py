@@ -21,6 +21,7 @@ def _dispatched(skip_gated: bool) -> list[str]:
             "get_paused_tenants",
             return_value={"t_gated", "t_read_only"},
         ),
+        patch.object(cloud_tasks, "get_deleting_tenants", return_value=set()),
     ):
         cloud_tasks.cloud_beat_task_generator.run(
             task_name="test_task",  # ty: ignore[invalid-argument-type]
