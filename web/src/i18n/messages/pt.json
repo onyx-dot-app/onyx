@@ -11218,6 +11218,8 @@
         "playgroundEmailUsed": "Você já usou seu acesso ao playground.",
         "playgroundFreeMail": "Use seu e-mail de trabalho.",
         "playgroundLimitReached": "Sua empresa já usou seu acesso ao playground.",
+        "playgroundSignupFull": "As inscrições de hoje estão esgotadas. Enviamos um e-mail para você. Volte amanhã.",
+        "playgroundStillBuilding": "Isso está demorando mais do que o normal. Enviaremos um e-mail quando seu espaço de trabalho estiver pronto. Você pode fechar esta página.",
         "serverError": "Seu provedor de identidade encontrou um erro. Tente novamente.",
         "staleSignIn": "Este link de acesso expirou ou não é mais válido. Entre novamente.",
         "temporarilyUnavailable": "Seu provedor de identidade está temporariamente indisponível. Tente novamente mais tarde."
@@ -11399,9 +11401,6 @@
       "differentEmailButton": {
         "label": "Usar outro e-mail"
       },
-      "redeeming": {
-        "text": "Entrando…"
-      },
       "requestButton": {
         "label": "Receber um link por e-mail"
       },
@@ -11557,6 +11556,16 @@
       },
       "google": {
         "label": "Continuar com o Google"
+      }
+    },
+    "signInProgress": {
+      "settingUp": {
+        "description": "Isso costuma levar alguns segundos. Um espaço de trabalho novo pode levar até três minutos.",
+        "hint": "Você pode fechar esta página. Se demorar mais, enviaremos um e-mail quando seu espaço de trabalho estiver pronto.",
+        "title": "Configurando seu espaço de trabalho"
+      },
+      "signingIn": {
+        "text": "Entrando…"
       }
     },
     "signup": {

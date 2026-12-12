@@ -6,7 +6,9 @@ import {
   shouldAutoStartSso,
   showsPlaygroundCard,
   showsSignupCodeNotice,
+  signInFailureCode,
 } from "@/lib/auth/utils";
+import { FetchError } from "@/lib/fetcher";
 import {
   type AuthTypeMetadata,
   SessionEndReason,
@@ -122,6 +124,34 @@ describe("session rejection", () => {
     expect(sessionEndReasonFromErrorCode(undefined)).toBeNull();
     expect(sessionEndReasonFromErrorCode("")).toBeNull();
     expect(sessionEndReasonFromErrorCode("UNAUTHORIZED")).toBeNull();
+  });
+});
+
+describe("signInFailureCode", () => {
+  const offline = new TypeError("offline");
+  const timedOut = new FetchError("Request failed", 504, null);
+  const refused = new FetchError("PLAYGROUND_EMAIL_USED", 403, {
+    detail: "PLAYGROUND_EMAIL_USED",
+  });
+  const unavailable = new FetchError("Could not check.", 503, {
+    detail: "Could not check.",
+  });
+
+  test.each([offline, timedOut])(
+    "on the playground an unanswered request is still building",
+    (error) => {
+      expect(signInFailureCode(error, true)).toBe("PLAYGROUND_STILL_BUILDING");
+    }
+  );
+
+  test("an answer from the backend keeps its own message", () => {
+    expect(signInFailureCode(refused, true)).toBe("PLAYGROUND_EMAIL_USED");
+    expect(signInFailureCode(unavailable, true)).toBe("Could not check.");
+  });
+
+  test("off the playground nothing promises an email", () => {
+    expect(signInFailureCode(offline, false)).toBeNull();
+    expect(signInFailureCode(timedOut, false)).toBe("Request failed");
   });
 });
 

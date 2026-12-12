@@ -1,7 +1,11 @@
 import type { AuthConfigResponse } from "@onyx-ai/shared/api";
-import { type AuthTypeMetadata, SessionEndReason } from "@/lib/auth/types";
+import {
+  type AuthTypeMetadata,
+  PlaygroundSignupNotice,
+  SessionEndReason,
+} from "@/lib/auth/types";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
-import type { ErrorResponseBody } from "@/lib/fetcher";
+import { type ErrorResponseBody, FetchError } from "@/lib/fetcher";
 
 export function authTypeMetadataFromResponse(
   data: AuthConfigResponse
@@ -40,6 +44,32 @@ export function sessionEndReasonFromErrorCode(
   errorCode: string | null | undefined
 ): SessionEndReason | null {
   return errorCode && isSessionEndReason(errorCode) ? errorCode : null;
+}
+
+export function isPlaygroundSignupNotice(
+  code: string | null
+): code is PlaygroundSignupNotice {
+  return Object.values(PlaygroundSignupNotice).some(
+    (notice) => notice === code
+  );
+}
+
+/**
+ * The `/auth/error` code for a sign-in request that failed, or null for the
+ * page's general message. On the playground, a lost connection or a gateway
+ * timeout means the server is still building the workspace and emails the
+ * person when it is ready.
+ */
+export function signInFailureCode(
+  error: unknown,
+  isPlayground: boolean
+): string | null {
+  const stillBuilding = isPlayground
+    ? PlaygroundSignupNotice.STILL_BUILDING
+    : null;
+  if (!(error instanceof FetchError)) return stillBuilding;
+  if (error.status === 504 && stillBuilding) return stillBuilding;
+  return error.message;
 }
 
 /** True when the server rejected the session itself, not only the request.

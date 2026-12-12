@@ -11218,6 +11218,8 @@
         "playgroundEmailUsed": "您已使用过 playground 访问权限。",
         "playgroundFreeMail": "请使用您的工作邮箱。",
         "playgroundLimitReached": "贵公司已使用过 playground 访问权限。",
+        "playgroundSignupFull": "今天的注册名额已满。我们已向您发送了电子邮件。请明天再来。",
+        "playgroundStillBuilding": "这比平时花费的时间更长。工作区准备就绪后，我们会发送电子邮件通知您。您可以关闭此页面。",
         "serverError": "您的身份提供方遇到错误。请重试。",
         "staleSignIn": "此登录链接已过期或已失效。请重新登录。",
         "temporarilyUnavailable": "您的身份提供方暂时不可用。请稍后重试。"
@@ -11399,9 +11401,6 @@
       "differentEmailButton": {
         "label": "使用其他邮箱"
       },
-      "redeeming": {
-        "text": "正在登录…"
-      },
       "requestButton": {
         "label": "通过邮件获取链接"
       },
@@ -11557,6 +11556,16 @@
       },
       "google": {
         "label": "使用 Google 继续"
+      }
+    },
+    "signInProgress": {
+      "settingUp": {
+        "description": "通常只需几秒钟。新工作区最多可能需要三分钟。",
+        "hint": "您可以关闭此页面。如果耗时较长，我们会在工作区准备就绪后发送电子邮件通知您。",
+        "title": "正在设置您的工作区"
+      },
+      "signingIn": {
+        "text": "正在登录…"
       }
     },
     "signup": {
