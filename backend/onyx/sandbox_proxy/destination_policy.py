@@ -148,9 +148,11 @@ class OnyxAddresses:
         if entry is not None and now < entry[0]:
             return entry[1]
         resolved = _resolve_onyx_addresses(hosts)
-        if not resolved and entry is not None:
-            resolved = entry[1]
         with self._lock:
+            # A concurrent lookup may have saved addresses while this one ran.
+            current = self._entries.get(hosts)
+            if not resolved and current is not None:
+                resolved = current[1]
             self._entries[hosts] = (now + self._ttl_s, resolved)
         return resolved
 

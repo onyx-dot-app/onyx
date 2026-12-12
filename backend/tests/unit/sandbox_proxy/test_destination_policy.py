@@ -288,6 +288,31 @@ def test_onyx_dns_refresh_keeps_the_last_good_answer(
     assert resolve_destination(config, "9.9.9.9", 443) == ("9.9.9.9",)
 
 
+def test_a_failed_lookup_keeps_addresses_a_concurrent_lookup_saved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache = destination_policy.OnyxAddresses()
+    hosts = frozenset({"onyx.example"})
+    saved = frozenset({ipaddress.ip_address("8.8.8.8")})
+    calls = 0
+
+    def resolve(
+        _hosts: frozenset[str],
+    ) -> frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            assert cache.get(hosts) == saved
+            return frozenset()
+        return saved
+
+    monkeypatch.setattr(destination_policy, "_resolve_onyx_addresses", resolve)
+
+    assert cache.get(hosts) == saved
+    assert cache.get(hosts) == saved
+    assert calls == 2
+
+
 def test_onyx_hosts_that_never_resolve_block_egress_but_not_the_api(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
