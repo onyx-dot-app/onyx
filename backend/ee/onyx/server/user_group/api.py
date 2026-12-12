@@ -59,6 +59,7 @@ from onyx.auth.permissions import (
 from onyx.auth.scoped_permissions import (
     assert_manages_group,
     assert_within_scope,
+    get_data_access_visible_user_group_ids,
     get_scoped_groups,
     get_visible_user_group_ids,
     manages_group,
@@ -212,11 +213,24 @@ def list_minimal_user_groups(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
     manageable_for: Permission | None = None,
+    for_data_access: bool = False,
 ) -> list[MinimalUserGroupSnapshot]:
     """``manageable_for``: only the groups whose shares the user can change
     with that permission. A scoped manager gets the groups they manage, and a
-    user without the permission gets none."""
-    if manageable_for is not None and not (
+    user without the permission gets none.
+    ``for_data_access``: the groups the user can pick for connector document
+    (data) access — every group for global ``READ_USER_GROUPS``, otherwise
+    every non-default group the user belongs to."""
+    if for_data_access:
+        visible_ids = get_data_access_visible_user_group_ids(user, db_session)
+        user_groups = [
+            user_group
+            for user_group in fetch_user_groups(
+                db_session, only_up_to_date=False, include_default=include_default
+            )
+            if visible_ids is None or user_group.id in visible_ids
+        ]
+    elif manageable_for is not None and not (
         Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
         or has_global_permission(user, manageable_for)
     ):
@@ -233,10 +247,9 @@ def list_minimal_user_groups(
             if user_group.id in managed
         ]
     elif (
-        # An organization-wide group reader, skill manager, or action manager
-        # sets the access of any group, so it picks from every group.
+        # An organization-wide skill or action manager sets the access of any
+        # group, so it picks from every group.
         Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
-        or has_global_permission(user, Permission.READ_USER_GROUPS)
         or any(
             has_global_permission(user, permission)
             for permission in (Permission.MANAGE_PLUGINS, Permission.MANAGE_ACTIONS)

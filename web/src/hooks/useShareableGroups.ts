@@ -21,15 +21,18 @@ export interface MinimalUserGroupSnapshot {
  * that permission. */
 export default function useShareableGroups(
   enabled = true,
-  manageableFor?: Permission
+  manageableFor?: Permission,
+  forDataAccess = false
 ) {
   const settings = useSettings();
   const isPaidEnterpriseFeaturesEnabled =
     !settings.isLoading && settings.enterprise !== null;
 
-  const key = manageableFor
-    ? SWR_KEYS.shareableGroupsManageableFor(manageableFor)
-    : SWR_KEYS.shareableGroups;
+  const key = forDataAccess
+    ? SWR_KEYS.shareableGroupsForDataAccess
+    : manageableFor
+      ? SWR_KEYS.shareableGroupsManageableFor(manageableFor)
+      : SWR_KEYS.shareableGroups;
   const { data, error, isLoading } = useSWR<MinimalUserGroupSnapshot[]>(
     isPaidEnterpriseFeaturesEnabled && enabled ? key : null,
     errorHandlingFetcher

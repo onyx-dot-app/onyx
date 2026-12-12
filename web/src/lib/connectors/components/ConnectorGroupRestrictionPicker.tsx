@@ -27,7 +27,7 @@ const GROUP_IDS_FIELD: FieldName = "restriction_group_ids";
  */
 export default function ConnectorGroupRestrictionPicker() {
   const t = useTranslations("admin.connector.groupRestriction");
-  const { data: userGroups } = useShareableGroups();
+  const { data: userGroups } = useShareableGroups(true, undefined, true);
   const [restrict, , restrictHelpers] = useField<boolean>(RESTRICT_FIELD);
   const [groupIds, , groupIdsHelpers] = useField<number[]>(GROUP_IDS_FIELD);
 

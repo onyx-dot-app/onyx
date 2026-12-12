@@ -265,6 +265,8 @@ export const SWR_KEYS = {
   adminUserGroupsWithDefault:
     "/api/manage/admin/user-group?include_default=true",
   shareableGroups: "/api/manage/user-groups/minimal",
+  shareableGroupsForDataAccess:
+    "/api/manage/user-groups/minimal?for_data_access=true",
   shareableGroupsManageableFor: (permission: string) =>
     `/api/manage/user-groups/minimal?manageable_for=${encodeURIComponent(permission)}`,
   shareableUsers: (includeApiKeys: boolean) =>
