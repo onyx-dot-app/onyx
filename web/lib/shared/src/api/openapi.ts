@@ -18895,7 +18895,7 @@ export interface components {
          *     ``message`` next to it may give the service's own words.
          * @enum {string}
          */
-        IntegrationStateReason: "no_access" | "not_set_up" | "missing_client" | "missing_header_template" | "organization_not_connected" | "turned_off" | "never_connected" | "sign_in_expired" | "sign_in_revoked" | "sign_in_settings_changed" | "needs_more_access" | "onyx_login_unavailable" | "needs_own_client" | "tools_not_loaded";
+        IntegrationStateReason: "no_access" | "not_set_up" | "missing_client" | "missing_header_template" | "organization_not_connected" | "turned_off" | "never_connected" | "sign_in_expired" | "sign_in_revoked" | "sign_in_settings_changed" | "needs_more_access" | "onyx_login_unavailable" | "needs_own_client" | "tools_not_loaded" | "not_supported" | "product_off";
         /** IntegrationStatus */
         IntegrationStatus: {
             state: components["schemas"]["ConnectionState"];
@@ -20135,6 +20135,16 @@ export interface components {
              * @default []
              */
             products: components["schemas"]["MemberProductView"][];
+            /**
+             * Created By You
+             * @default false
+             */
+            created_by_you: boolean;
+            /**
+             * Used By Plugins
+             * @default []
+             */
+            used_by_plugins: string[];
         };
         /** MemberIntegrationDetail */
         MemberIntegrationDetail: {
@@ -20173,6 +20183,16 @@ export interface components {
              * @default []
              */
             products: components["schemas"]["MemberProductView"][];
+            /**
+             * Created By You
+             * @default false
+             */
+            created_by_you: boolean;
+            /**
+             * Used By Plugins
+             * @default []
+             */
+            used_by_plugins: string[];
             /** Actions */
             actions: components["schemas"]["MemberAction"][];
         };
@@ -21832,6 +21852,14 @@ export interface components {
             state: components["schemas"]["PluginNeedState"];
             /** Integration Id */
             integration_id: number | null;
+            /** Catalog Key */
+            catalog_key?: string | null;
+            reason?: components["schemas"]["IntegrationStateReason"] | null;
+            /**
+             * Can Set Up
+             * @default false
+             */
+            can_set_up: boolean;
             /** Supported */
             readonly supported: boolean;
         };
