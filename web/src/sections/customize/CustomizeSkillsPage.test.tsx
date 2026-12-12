@@ -135,12 +135,15 @@ test("the header explains the tab, and the user's own skills are only under Crea
   expect(within(organization).getByText("team-notes")).toBeInTheDocument();
   expect(screen.queryByText("my-notes")).not.toBeInTheDocument();
 
-  const mine = screen.getByRole("link", { name: catalogCopy.filters.mine });
-  expect(mine).toHaveAttribute("href", "/app/customize/skills?filter=mine");
-  expect(mine).not.toHaveAttribute("aria-current");
+  const mine = screen.getByRole("tab", { name: catalogCopy.filters.mine });
+  expect(mine).toHaveAttribute("aria-selected", "false");
   expect(
-    screen.getByRole("link", { name: catalogCopy.filters.discover })
-  ).toHaveAttribute("aria-current", "page");
+    screen.getByRole("tab", { name: catalogCopy.filters.discover })
+  ).toHaveAttribute("aria-selected", "true");
+  await user().click(mine);
+  expect(`${window.location.pathname}${window.location.search}`).toBe(
+    "/app/customize/skills?filter=mine"
+  );
 });
 
 test("Created by you shows only the user's own skills", async () => {
@@ -493,20 +496,17 @@ test("the user's own skill that cannot be turned on shows under Created by you w
   ).not.toBeInTheDocument();
 });
 
-test("a card's name links to its page, and the card itself is no tab stop", async () => {
+test("a card is the tab stop and opens its page", async () => {
   open([own("own", "notes", { description: "Take notes" })], {
     path: "/app/customize/skills?filter=mine",
   });
 
-  const link = await screen.findByRole("link", { name: "notes" });
-  expect(link).toHaveAttribute("href", "/app/customize/skills/own");
-  const card = link.closest<HTMLElement>(".opal-select-card");
-  if (!card) throw new Error("No card");
-  expect(card).not.toHaveAttribute("role");
-  expect(card).not.toHaveAttribute("aria-label");
-  expect(card).not.toHaveAttribute("tabindex", "0");
-  // A click anywhere on the card opens the page too.
-  await user().click(screen.getByText("Take notes"));
+  const card = await screen.findByLabelText("notes", {
+    selector: ".opal-select-card",
+  });
+  expect(card).toHaveAttribute("tabindex", "0");
+  card.focus();
+  await user().keyboard("{Enter}");
   expect(window.location.pathname).toBe("/app/customize/skills/own");
 });
 
@@ -573,13 +573,15 @@ describe("the list crumb returns to the list as the user left it", () => {
     open(sharedSkills(2));
     await user().type(await screen.findByRole("searchbox"), "shared-01");
     expect(window.location.search).toBe("?q=shared-01");
-    // The filter links keep the search.
-    expect(
-      screen.getByRole("link", { name: catalogCopy.filters.mine })
-    ).toHaveAttribute("href", "/app/customize/skills?filter=mine&q=shared-01");
-    expect(
-      screen.getByRole("link", { name: catalogCopy.filters.discover })
-    ).toHaveAttribute("href", "/app/customize/skills?q=shared-01");
+    // The filters keep the search.
+    await user().click(
+      screen.getByRole("tab", { name: catalogCopy.filters.mine })
+    );
+    expect(window.location.search).toBe("?filter=mine&q=shared-01");
+    await user().click(
+      screen.getByRole("tab", { name: catalogCopy.filters.discover })
+    );
+    expect(window.location.search).toBe("?q=shared-01");
     await user().clear(screen.getByRole("searchbox"));
     expect(window.location.href).toBe(
       `${window.location.origin}/app/customize/skills`

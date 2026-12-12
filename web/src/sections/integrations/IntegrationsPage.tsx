@@ -14,7 +14,6 @@ import {
 import { SvgXCircle } from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useScreenSize } from "@opal/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -178,7 +177,6 @@ export default function IntegrationsPage() {
 
   return (
     <CustomizeLayout
-      icon={ADMIN_ROUTES.INTEGRATIONS.icon}
       tab="integrations"
       description={t("description")}
       controls={

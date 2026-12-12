@@ -168,7 +168,7 @@ export class AdminIntegrationsPage {
       .fill(app);
     await this.page
       .getByRole("region", { name: "From Onyx", exact: true })
-      .getByRole("button", { name: `Set up ${app}`, exact: true })
+      .getByRole("button", { name: `Add ${app}`, exact: true })
       .first()
       .click();
     await expect(this.page).toHaveURL(/\/integrations\/new\?preset=/);

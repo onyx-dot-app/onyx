@@ -3,41 +3,56 @@
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { InputTypeIn } from "@opal/components";
+import { useSearchableGrid } from "@opal/hooks";
+import { SvgBlocks, SvgLink, SvgPlug } from "@opal/icons";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import type { CustomizeTab } from "@/lib/customize/paths";
+import { GridSearchInput } from "@/lib/common/components";
+
+export const CUSTOMIZE_TAB_ICONS = {
+  skills: SvgBlocks,
+  integrations: SvgLink,
+  plugins: SvgPlug,
+} satisfies Record<CustomizeTab, IconFunctionComponent>;
 
 interface CustomizeLayoutProps {
   tab: CustomizeTab;
   description?: string | RichStr;
-  headerChildren?: ReactNode;
-  /** With `onQueryChange`, the header has the search field. The admin pages
-   * leave it out: their table has the search. */
+  /** With `onQueryChange`, the search field is under the title. The admin
+   * pages leave it out: their table has the search. */
   query?: string;
   onQueryChange?: (query: string) => void;
+  /** To the right of the search field, at their own width. */
+  filters?: ReactNode;
   controls?: ReactNode;
-  icon?: IconFunctionComponent;
   loading?: boolean;
   error?: string | false;
   testId?: string;
   children: ReactNode;
 }
 
-/** The page of a Customize tab, in Customize or in the admin panel. */
+/** The page of a Customize tab, in Customize or in the admin panel. With the
+ * search, the field takes focus, and the arrow keys move between the items
+ * (`data-customize-item`) and back to the field. */
 export default function CustomizeLayout({
   tab,
   description,
-  headerChildren,
   query = "",
   onQueryChange,
+  filters,
   controls,
-  icon,
   loading = false,
   error = false,
   testId,
   children,
 }: CustomizeLayoutProps) {
   const t = useTranslations("customize");
+  const search = useSearchableGrid({
+    query,
+    setQuery: (next) => onQueryChange?.(next),
+    itemSelector: "[data-customize-item]",
+  });
+  const { gridRef } = search;
   return (
     <SettingsLayouts.Root
       width="lg"
@@ -46,22 +61,11 @@ export default function CustomizeLayout({
       data-testid={testId}
     >
       <SettingsLayouts.Header
-        icon={icon}
+        icon={CUSTOMIZE_TAB_ICONS[tab]}
         title={t(`tabs.${tab}`)}
         description={description}
         stackActionsOnMobile
         actions={[
-          onQueryChange && (
-            <Section key="search" height="auto" basis={16}>
-              <InputTypeIn
-                icon="search"
-                value={query}
-                placeholder={t(`${tab}.search`)}
-                aria-label={t(`${tab}.search`)}
-                onChange={(event) => onQueryChange(event.target.value)}
-              />
-            </Section>
-          ),
           <Section
             key="controls"
             flexDirection="row"
@@ -74,10 +78,38 @@ export default function CustomizeLayout({
           </Section>,
         ]}
       >
-        {headerChildren}
+        {onQueryChange && (
+          <Section
+            flexDirection="row"
+            alignItems="center"
+            height="auto"
+            gap={2}
+          >
+            <Section height="auto" grow={1}>
+              <GridSearchInput
+                search={search}
+                value={query}
+                onChange={onQueryChange}
+                item={t(`${tab}.searchItem`)}
+              />
+            </Section>
+            {filters && (
+              <Section width="fit" height="auto" shrink={false}>
+                {filters}
+              </Section>
+            )}
+          </Section>
+        )}
       </SettingsLayouts.Header>
       <SettingsLayouts.Body paddingTop={onQueryChange ? 6 : 2}>
-        {children}
+        <Section
+          ref={onQueryChange ? gridRef : undefined}
+          gap={8}
+          alignItems="stretch"
+          height="fit"
+        >
+          {children}
+        </Section>
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );

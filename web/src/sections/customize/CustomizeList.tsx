@@ -8,19 +8,25 @@ import {
   Button,
   type BadgeProps,
   Card,
-  SelectButton,
   SelectCard,
+  Tabs,
   Tag,
   Text,
 } from "@opal/components";
-import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
+import {
+  CardGrid,
+  Content,
+  ContentAction,
+  IllustrationContent,
+  Section,
+} from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
 import {
   SvgBubbleText,
   SvgChevronDown,
   SvgChevronUp,
+  SvgExternalLink,
   SvgPlus,
-  SvgSettings,
   SvgXCircle,
 } from "@opal/icons";
 import {
@@ -129,8 +135,7 @@ interface InstallControlProps {
   disabled?: boolean;
 }
 
-/** A card's control at its end, for every install state: + to install;
- * Set up; the Required badge, then Sign in when it needs one; "Always on"
+/** A card's control at its end, for every install state: Install; Add (an app nobody added yet); the Required badge, then Sign in when it needs one; "Always on"
  * or "Needs setup"; and the "…" menu of an item the user has, with Try in
  * chat and Uninstall. An unavailable item has none; its page says why. */
 export function InstallControl({
@@ -147,20 +152,23 @@ export function InstallControl({
   if (state === "install")
     return (
       <Button
-        size="sm"
         prominence="tertiary"
-        icon={SvgPlus}
+        rightIcon={SvgPlus}
+        // The card is the tab stop; its page has the same action.
+        tabIndex={-1}
         aria-label={t("installLabel", { name })}
-        tooltip={t("installLabel", { name })}
         disabled={disabled}
         onClick={onInstall}
-      />
+      >
+        {t("install")}
+      </Button>
     );
   if (state === "setUp")
     return (
       <Button
-        size="sm"
-        prominence="secondary"
+        prominence="tertiary"
+        rightIcon={SvgPlus}
+        tabIndex={-1}
         aria-label={t("setUpLabel", { name })}
         disabled={disabled}
         onClick={onInstall}
@@ -184,8 +192,8 @@ export function InstallControl({
       {requiredBadge && <Badge {...requiredBadge} />}
       {state === "requiredSignIn" && (
         <Button
-          size="sm"
-          prominence="secondary"
+          prominence="tertiary"
+          tabIndex={-1}
           aria-label={t("signInLabel", { name })}
           disabled={disabled}
           onClick={onInstall}
@@ -256,10 +264,11 @@ export interface CatalogCard {
   control?: ReactNode;
 }
 
-/** One catalog item: its icon, name and control, then its description as
- * the main content. */
+/** One catalog item, as the AI Providers page's cards: its icon, name and
+ * one line of description, with its control at the end. The card is the
+ * keyboard's tab stop and grid item; the control keeps its own. */
 function CatalogItem({
-  icon: Icon,
+  icon,
   title,
   description,
   note,
@@ -268,93 +277,43 @@ function CatalogItem({
   control,
 }: CatalogCard) {
   const navigation = useNavigation();
-  // The name is the card's link for the keyboard and screen readers; the
-  // card answers the mouse only and takes no role or name, so its buttons
-  // keep theirs.
   return (
     <SelectCard
-      padding={4}
       state="empty"
-      pointerOnly
+      padding={2}
+      rounding={4}
+      // The control's buttons name the item in their own labels, so an exact
+      // match on the bare name reaches the card alone.
+      aria-label={title}
+      // The arrow keys move between the cards.
+      data-customize-item=""
       onClick={() => navigation.go(href)}
     >
-      <Section
-        gap={2}
-        alignItems="stretch"
-        height="full"
-        justifyContent="start"
-      >
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="center"
-          height="auto"
-          gap={2}
-        >
-          <Section width="fit" height="auto">
-            <Card padding={1.5} rounding={2} border="solid">
-              <Icon size={20} />
-            </Card>
-          </Section>
-          <Section gap={0} alignItems="stretch" height="auto" grow={1}>
-            <Section
-              flexDirection="row"
-              justifyContent="start"
-              alignItems="center"
-              height="auto"
-              gap={0.5}
-            >
-              <NavLink
-                href={href}
-                className="min-w-0"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <Text
-                  as="p"
-                  font="main-ui-action"
-                  color="text-05"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {title}
-                </Text>
-              </NavLink>
-              {badge && <Tag title={badge} />}
-            </Section>
-            {note && (
-              <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
-                {note}
-              </Text>
-            )}
-          </Section>
-          {control && (
+      <ContentAction
+        font="main-ui-action"
+        icon={icon}
+        title={title}
+        suffix={note}
+        badge={badge ? { title: badge } : undefined}
+        description={description}
+        titleMaxLines={1}
+        descriptionMaxLines={1}
+        padding={2}
+        rightChildren={
+          control && (
+            // Top-aligned, as the AI Providers cards' buttons.
             <Section
               width="fit"
               height="auto"
+              justifyContent="start"
+              alignItems="end"
               onClick={(event) => event.stopPropagation()}
             >
               {control}
             </Section>
-          )}
-        </Section>
-        {typeof description === "string" ? (
-          <Text
-            as="p"
-            font="secondary-body"
-            color="text-03"
-            maxLines={2}
-            overflowTooltip
-          >
-            {description}
-          </Text>
-        ) : (
-          description && (
-            <Text as="p" font="secondary-body" color="text-03" maxLines={2}>
-              {description}
-            </Text>
           )
-        )}
-      </Section>
+        }
+      />
     </SelectCard>
   );
 }
@@ -365,7 +324,7 @@ interface CatalogCardsProps {
 
 function CatalogCards({ items }: CatalogCardsProps) {
   return (
-    <CardGrid columns="one-to-two" gap={3} equalRows>
+    <CardGrid columns="one-to-two" gap={2}>
       {items.map((item) => (
         <CatalogItem key={item.id} {...item} />
       ))}
@@ -420,27 +379,21 @@ function CatalogSectionBlock({
         height="auto"
         gap={2}
       >
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="center"
-          width="auto"
-          height="auto"
-          gap={1}
-        >
-          <Text as="h2" font="heading-section" color="text-04">
-            {title}
-          </Text>
-          {"marketplace" in key && (
-            <Text font="secondary-body" color="text-03" maxLines={1}>
-              {key.marketplace.repository
+        <Content
+          font="main-content-emphasis"
+          headingLevel={2}
+          title={title}
+          description={
+            "marketplace" in key
+              ? key.marketplace.repository
                 ? t("marketplaceFrom", {
                     repository: key.marketplace.repository,
                   })
-                : t("marketplaceHint")}
-            </Text>
-          )}
-        </Section>
+                : t("marketplaceHint")
+              : undefined
+          }
+          descriptionMaxLines={1}
+        />
         {section.link && (
           <Button
             size="sm"
@@ -491,7 +444,7 @@ interface CustomizeCatalogProps {
   emptyState: ReactNode;
   /** Above the sections during a search, such as matches on another tab. */
   searchHint?: ReactNode;
-  /** A gear to this tab's admin page. */
+  /** A button to this tab's admin page, for admins. */
   adminLink?: boolean;
   controls?: ReactNode;
   loading?: boolean;
@@ -563,53 +516,44 @@ export function CustomizeCatalog({
       onQueryChange={onQueryChange}
       loading={loading}
       error={error}
-      headerChildren={
+      filters={
         canCreate && (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            height="auto"
-            gap={0.5}
-          >
-            {(["discover", "mine"] as const).map((option) => {
+          <Tabs
+            value={filter}
+            onValueChange={(value) => {
               // The search stays; Show all starts closed.
               const params = new URLSearchParams();
-              if (option === "mine") params.set("filter", "mine");
+              if (value === "mine") params.set("filter", "mine");
               if (query.trim()) params.set("q", query);
-              const link = navigation.linkTo(
+              navigation.go(
                 params.size > 0
                   ? `${customizeTabHref(tab)}?${params}`
                   : customizeTabHref(tab),
                 { scroll: false, shallow: true }
               );
-              return (
-                <SelectButton
-                  key={option}
-                  size="lg"
-                  rounding="full"
-                  variant="select-heavy"
-                  state={option === filter ? "selected" : "empty"}
-                  aria-current={option === filter ? "page" : undefined}
-                  href={link.href}
-                  onClick={link.onClick}
-                >
+            }}
+          >
+            <Tabs.List>
+              {(["discover", "mine"] as const).map((option) => (
+                <Tabs.Trigger key={option} value={option}>
                   {t(`catalog.filters.${option}`)}
-                </SelectButton>
-              );
-            })}
-          </Section>
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+          </Tabs>
         )
       }
       controls={
         <>
           {adminLink && (
             <Button
-              prominence="tertiary"
-              icon={SvgSettings}
-              aria-label={t(`${tab}.adminSettings`)}
-              tooltip={t(`${tab}.adminSettings`)}
+              prominence="secondary"
+              // It leads to another page.
+              rightIcon={SvgExternalLink}
               {...navigation.linkTo(`/admin/${tab}` as const)}
-            />
+            >
+              {t(`${tab}.adminSettings`)}
+            </Button>
           )}
           {controls}
         </>

@@ -7,7 +7,7 @@ import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useFocusOnMount } from "@opal/hooks";
 import { useNavigation, usePathname } from "@opal/navigation";
-import { SvgBlocks, SvgLink, SvgPlug, SvgSearch } from "@opal/icons";
+import { SvgSearch } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
 import { isInstalled, searchItems } from "@/lib/customize/catalog";
@@ -37,12 +37,7 @@ import { awaitsReview } from "@/lib/skills/sharing";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
-
-const CUSTOMIZE_TAB_ICONS = {
-  skills: SvgBlocks,
-  integrations: SvgLink,
-  plugins: SvgPlug,
-} satisfies Record<CustomizeTab, IconFunctionComponent>;
+import { CUSTOMIZE_TAB_ICONS } from "@/sections/customize/CustomizeLayout";
 
 interface InstalledItem {
   key: string;
