@@ -83,9 +83,15 @@ def validate_pairing_access(
                 "connectors.",
             )
         visible_group_ids = get_data_access_visible_user_group_ids(user, db_session)
-        added_group_ids = set(data_access_group_ids) - set(
-            current_data_access_group_ids or ()
+        # Preserved hidden groups keep their existing access only when the access
+        # type itself is unchanged (e.g. switching SYNC_RESTRICTED -> PRIVATE
+        # would broaden hidden groups' access and must still be authorized).
+        preserved_group_ids = (
+            set(current_data_access_group_ids)
+            if current_data_access_group_ids and access_type == current_access_type
+            else set()
         )
+        added_group_ids = set(data_access_group_ids) - preserved_group_ids
         if visible_group_ids is not None and not visible_group_ids.issuperset(
             added_group_ids
         ):
