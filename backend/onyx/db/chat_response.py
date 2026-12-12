@@ -76,7 +76,7 @@ from onyx.db.chat import (
     visible_message_ids,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import record_mode_persists_content
+from onyx.db.enums import IntegrationKind, record_mode_persists_content
 from onyx.db.models import (
     AcceptedChatInput,
     ApprovalRequest,
@@ -107,7 +107,7 @@ from onyx.server.query_and_chat.chat_utils import (
     mime_type_to_chat_file_type,
     tool_output_chat_file_type,
 )
-from onyx.tools.models import ToolCallInfo
+from onyx.tools.models import CustomToolCallSummary, ToolCallInfo
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     SavedCodeCell,
@@ -1456,6 +1456,49 @@ def read_suspended_response_replay(
     )
 
 
+def _stored_integration_kinds(
+    response: ResponseRecord, db_session: Session
+) -> dict[tuple[str, str], IntegrationKind]:
+    """The stored kind of the integration of each result, by (message ID,
+    call ID), that was saved before results carried their integration's kind,
+    so the chat shows it as it showed it live."""
+    unkinded: dict[tuple[str, str], int] = {}
+    unread = [response]
+    while unread:
+        current = unread.pop()
+        unread.extend(current.child_runs)
+        for step in current.steps:
+            for call_id, call_execution in step.tools.items():
+                details = (
+                    call_execution.result.details
+                    if call_execution.result is not None
+                    else None
+                )
+                if (
+                    step.message.id is not None
+                    and isinstance(details, CustomToolCallSummary)
+                    and details.integration_kind is None
+                    and details.integration_id is not None
+                ):
+                    unkinded[(step.message.id, call_id)] = details.integration_id
+    if not unkinded:
+        return {}
+    kinds = dict(
+        db_session.execute(
+            select(Integration.id, Integration.kind).where(
+                Integration.id.in_(set(unkinded.values()))
+            )
+        )
+        .tuples()
+        .all()
+    )
+    return {
+        key: kinds[integration_id]
+        for key, integration_id in unkinded.items()
+        if integration_id in kinds
+    }
+
+
 def read_response_replay_data(
     execution: ChatExecutionRecord,
     tool_calls: Mapping[int, ToolCall],
@@ -1517,6 +1560,8 @@ def read_response_replay_data(
     ):
         raise ValueError("Tool replay reference is not part of this response")
 
+    kinds = _stored_integration_kinds(execution.response, db_session)
+
     # The session replay prefetches these tool calls' search docs; load them
     # only for calls that do not have them yet, in one query.
     unloaded_ids = [
@@ -1538,9 +1583,11 @@ def read_response_replay_data(
         ]
         for document in search_docs:
             documents.setdefault(document.document_id, document)
-        tools[(reference.message_id, reference.tool_call_id)] = ToolReplayData(
+        key = (reference.message_id, reference.tool_call_id)
+        tools[key] = ToolReplayData(
             tool_id=tool.tool_id,
             search_docs=search_docs,
+            integration_kind=kinds.get(key),
         )
     approvals: dict[tuple[str, str], list[SavedToolApproval]] = {}
     questions: dict[tuple[str, str], list[SavedToolQuestion]] = {}

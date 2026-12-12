@@ -122,11 +122,11 @@ def test_sends_the_request_of_its_action_with_the_credential() -> None:
     [
         (
             {"method": "POST", "url": "https://api.github.com/repos/o/r/issues"},
-            "app__7__github_issues_create",
+            "mcp__GitHub__github_issues_create",
         ),
         (
             {"method": "DELETE", "url": "https://api.github.com/repos/o/r"},
-            "app__7__request",
+            "mcp__GitHub__request",
         ),
         (
             {"method": "GET", "url": "https://api.github.com.evil.example/user"},
@@ -278,7 +278,7 @@ def test_a_graphql_body_does_not_make_another_request_its_action(
 
     send.assert_not_called()
     assert result.is_error
-    assert "app__7__request" in result.content
+    assert "mcp__GitHub__request" in result.content
 
 
 def test_request_tool_takes_only_a_request_that_is_no_other_action() -> None:
@@ -290,7 +290,7 @@ def test_request_tool_takes_only_a_request_that_is_no_other_action() -> None:
     assert not other.is_error
     assert send.call_count == 1
     assert known.is_error
-    assert "app__7__github_issues_read" in known.content
+    assert "mcp__GitHub__github_issues_read" in known.content
 
 
 def test_a_blocked_action_is_not_named() -> None:

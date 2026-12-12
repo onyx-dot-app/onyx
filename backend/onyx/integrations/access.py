@@ -1,37 +1,40 @@
-"""The access settings of an integration: the user's on/off choice, the
-company install setting, the shares and publishing. Each function flushes
-and never commits."""
+"""The access settings of an integration: the user's on/off choice, and who
+gets it (the company and group settings and the user grants). Each function
+flushes and never commits."""
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
 from onyx.chat.mention_models import Mention, RecordedIntegrationMention
-from onyx.db.enums import Permission, PluginInstallationPolicy
-from onyx.db.integration import list_integrations_by_ids
+from onyx.db.enums import IntegrationAuthMode, Permission, PluginInstallationPolicy
+from onyx.db.integration import (
+    list_integrations_by_ids,
+    list_mcp_servers_by_integration,
+)
 from onyx.db.integration_access import (
-    UserIntegrationState,
-    load_integration_shares,
     load_user_integration_states,
-    replace_integration_shares__no_commit,
-    set_integration_group_settings__no_commit,
     set_integration_preferences__no_commit,
 )
+from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import Integration, User
 from onyx.db.persona import get_persona_by_id
+from onyx.db.scoped_permissions import (
+    fetch_managed_group_ids,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.connection_models import ConnectionState
+from onyx.integrations.connections import integration_status
 from onyx.integrations.policy import (
     agent_integration_ids,
     unchosen_chat_integrations,
 )
 from onyx.server.features.integrations.models import (
-    IntegrationGroupShare,
-    IntegrationSharesView,
-    IntegrationUserShare,
+    IntegrationAccessScope,
 )
 
 
@@ -56,15 +59,6 @@ def agent_integration_ids_for_user(
     )
 
 
-def check_user_choice(state: UserIntegrationState, enabled: bool) -> None:
-    """A user cannot turn off an integration that is Required for them."""
-    if not enabled and state.installation_policy == PluginInstallationPolicy.REQUIRED:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Your admin made this integration Required. You cannot turn it off.",
-        )
-
-
 def mentionable_integrations(
     user: User,
     persona_id: int | None,
@@ -86,28 +80,55 @@ def mentionable_integrations(
         list_persona_link_settings(db_session, persona_id),
         for_everyone_only=user.is_anonymous,
     )
+    servers = list_mcp_servers_by_integration(ids, db_session)
     return {
         integration.id: RecordedIntegrationMention(
             integration_id=integration.id,
             name=integration.name,
             kind=integration.kind,
+            server_names=[server.name for server in servers.get(integration.id, [])],
         )
         for integration in list_integrations_by_ids(ids, db_session)
     }
 
 
-def set_integration_enabled__no_commit(
-    user: User, integration_id: int, enabled: bool, db_session: Session
+def set_member_on__no_commit(
+    user_id: UUID, integration: Integration, on: bool, db_session: Session
 ) -> None:
-    """Save the user's on/off choice. NOT_FOUND when the user has no
-    access."""
-    states = load_user_integration_states([user.id], db_session, [integration_id])
+    """The path of a member's Connect and Disconnect (through
+    ``set_member_switch__no_commit``) and of each sign-in. Connect and a
+    sign-in turn the integration on for the user, also over a saved Off.
+    Disconnect turns it off and deletes the user's connection of an
+    individual sign-in. A member cannot disconnect a Required integration.
+    NOT_FOUND when the user has no access, before a sign-in saves anything."""
+    states = load_user_integration_states([user_id], db_session, [integration.id])
     if not states:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
-    check_user_choice(states[0], enabled)
-    set_integration_preferences__no_commit(
-        user.id, [integration_id], enabled, db_session
-    )
+    if not on:
+        if states[0].installation_policy == PluginInstallationPolicy.REQUIRED:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"Your admin made {integration.name} Required. You cannot disconnect "
+                "it.",
+            )
+        if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+            delete_connection__no_commit(db_session, integration.id, user_id)
+    set_integration_preferences__no_commit(user_id, [integration.id], on, db_session)
+
+
+def set_member_switch__no_commit(
+    user: User, integration: Integration, on: bool, db_session: Session
+) -> None:
+    """A member's Connect or Disconnect switch. An individual sign-in that is
+    not connected connects through its own sign-in."""
+    if on and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+        status = integration_status(integration, user, db_session)
+        if status.state is not ConnectionState.CONNECTED:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                status.reason or f"Sign in to {integration.name} to connect it.",
+            )
+    set_member_on__no_commit(user.id, integration, on, db_session)
 
 
 def turn_on_after_connect__no_commit(
@@ -117,93 +138,26 @@ def turn_on_after_connect__no_commit(
     chat_session_id: UUID,
     db_session: Session,
 ) -> None:
-    """Save "on" for an integration that the user connected from a chat that
-    asked for it as one of ``unchosen_chat_integrations``, so the chat then
-    uses it. Each other integration keeps its state: a saved "off" stays, and
-    a sign-in from another agent does not turn its integration on in default
-    Chat."""
+    """Save "on" for an integration that a chat asked the user to connect
+    (one of ``unchosen_chat_integrations``: no saved choice), so the chat
+    then uses it. A sign-in from the card already turned it on; this covers a
+    sign-in that the user made before, which saved no choice."""
     if integration_id in unchosen_chat_integrations(
         db_session, user.id, persona_id, chat_session_id
     ):
         set_integration_preferences__no_commit(
-            user.id, [integration_id], True, db_session, keep_saved=True
+            user.id, [integration_id], True, db_session
         )
 
 
-def set_company_policy__no_commit(
-    integration: Integration, policy: PluginInstallationPolicy, db_session: Session
-) -> None:
-    """Set the company install setting of a locked integration.
-    NOT_AVAILABLE makes it private: only its owner and its shares keep
-    access."""
-    integration.installation_policy = policy
-    db_session.flush()
-
-
-def set_group_settings__no_commit(
-    user: User,
-    integration: Integration,
-    settings: Mapping[int, PluginInstallationPolicy | None],
-    db_session: Session,
-) -> None:
-    """Set the install setting of groups on a locked integration. The most
-    open setting of a user's groups and the company setting wins."""
-    set_integration_group_settings__no_commit(integration, settings, user, db_session)
-
-
-def check_private(integration: Integration) -> None:
-    """Only a private integration has shares and can be published."""
-    if integration.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "This integration is available to the organization. Change its "
-            "install setting instead.",
-        )
-
-
-def integration_shares_view(
-    integration: Integration, db_session: Session
-) -> IntegrationSharesView:
-    shares = load_integration_shares(integration.id, db_session)
-    return IntegrationSharesView(
-        integration_id=integration.id,
-        user_shares=[
-            IntegrationUserShare(user_id=share.user_id, email=share.email)
-            for share in shares.user_shares
-        ],
-        group_shares=[
-            IntegrationGroupShare(group_id=share.group_id, group_name=share.group_name)
-            for share in shares.group_shares
-        ],
-    )
-
-
-def share_integration__no_commit(
-    user: User,
-    integration: Integration,
-    user_ids: Collection[UUID],
-    group_ids: Collection[int],
-    db_session: Session,
-) -> None:
-    """Replace the shares of a locked integration that the caller checked
-    the user manages. Each share lets a person use the integration. The
-    Sharing setting and the group scope rules of skills apply."""
-    replace_integration_shares__no_commit(
-        integration, user_ids, group_ids, user, db_session
-    )
-
-
-def publish_integration__no_commit(
-    user: User, integration: Integration, db_session: Session
-) -> None:
-    """Make a locked private integration Available to the organization. The
-    shares stay."""
-    if not has_global_permission(user, Permission.MANAGE_ACTIONS):
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only an organization-wide action manager can make an integration "
-            "available to the organization.",
-        )
-    set_company_policy__no_commit(
-        integration, PluginInstallationPolicy.AVAILABLE, db_session
+def availability_scope(user: User, db_session: Session) -> IntegrationAccessScope:
+    """What ``user`` may change of who gets an integration. An
+    organization-wide action manager changes each setting. A scoped manager
+    changes only the settings of the groups that it manages and the grants of
+    their members."""
+    if has_global_permission(user, Permission.MANAGE_ACTIONS):
+        return IntegrationAccessScope(can_set_company_access=True, group_ids=None)
+    return IntegrationAccessScope(
+        can_set_company_access=False,
+        group_ids=sorted(fetch_managed_group_ids(user, db_session)),
     )

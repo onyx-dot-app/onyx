@@ -76,7 +76,6 @@ from onyx.db.enums import (
     ApprovalDecision,
     ChatSessionSharedStatus,
     IncognitoRecordMode,
-    PluginInstallationPolicy,
     SandboxStatus,
     UserFileStatus,
 )
@@ -309,7 +308,7 @@ from tests.external_dependency_unit.mock_search_provider import (
     use_mock_web_provider,
 )
 from tests.unit.onyx.agents.fakes import ScriptedLLM
-from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
+from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, FakeTool
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -699,7 +698,9 @@ def test_a_program_call_whose_saved_output_is_cut_is_marked_truncated(
 
 
 @pytest.fixture
-def gated_integration(db_session: Session) -> Generator[tuple[int, int], None, None]:
+def gated_integration(
+    db_session: Session, chat: SandboxChat
+) -> Generator[tuple[int, int], None, None]:
     """The integration id and the id of its `ACTION`."""
     integration, _ = make_mcp_integration(
         db_session,
@@ -707,9 +708,7 @@ def gated_integration(db_session: Session) -> Generator[tuple[int, int], None, N
         name=f"sandbox_gate_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
     integration_id = integration.id
     yield integration_id, stored_action_id(db_session, integration_id, ACTION)
     assert chat_turn_work.wait_idle(timeout=30)
@@ -3444,11 +3443,17 @@ def test_a_publish_of_too_many_files_publishes_none(
     assert _published_records(db_session, tools.ref.session_id) == []
 
 
-def _offer_mcp_tool(
-    monkeypatch: pytest.MonkeyPatch, name: str, text: Callable[[str], str]
-) -> None:
-    """Add to the turn's tools an MCP tool whose result for a call is
-    `text(call_id)`, in the shape of MCPTool's results."""
+def _offer_result_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    text: Callable[[str], str],
+    *,
+    builtin: bool = False,
+) -> str:
+    """Add to the turn's tools a tool whose result for a call is
+    `text(call_id)`, in the shape of MCPTool's results: an MCP tool, or with
+    `builtin` a tool that the model calls by `name` itself. Returns the name
+    that the model calls the tool by."""
 
     def run(invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
         value: dict[str, JsonValue] = {"tool_result": text(invocation.call_id)}
@@ -3459,12 +3464,18 @@ def _offer_mcp_tool(
             ),
         )
 
-    tool = FakeMCPTool(name, run, {"type": "object", "properties": {}})
+    parameters: dict[str, JsonValue] = {"type": "object", "properties": {}}
+    tool: Tool = (
+        FakeTool(name, run, parameters=parameters)
+        if builtin
+        else FakeMCPTool(name, run, parameters)
+    )
     real_construct_tools = construct_tools
     monkeypatch.setattr(
         "onyx.chat.execution.construct_tools",
         lambda **kwargs: [*real_construct_tools(**kwargs), tool],
     )
+    return tool.name
 
 
 def _calls_step(name: str, call_ids: Sequence[str]) -> Delta:
@@ -3543,8 +3554,8 @@ def test_a_large_mcp_result_spills_to_the_vm_and_the_history_keeps_the_preview(
     node: RunningFakeAgent,
     chat: SandboxChat,
 ) -> None:
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     parts = chat.send(llm)
 
     full = json.dumps({"tool_result": _big("big")})
@@ -3591,9 +3602,9 @@ def test_results_after_the_step_budget_is_used_up_spill(
     def text(call_id: str) -> str:
         return call_id + "x" * 45_000
 
-    _offer_mcp_tool(monkeypatch, "fetch_page", text)
+    fetch_page = _offer_result_tool(monkeypatch, "fetch_page", text)
     call_ids = [f"page{index}" for index in range(5)]
-    llm = ChatLLM([_calls_step("fetch_page", call_ids), Delta(content="Done.")])
+    llm = ChatLLM([_calls_step(fetch_page, call_ids), Delta(content="Done.")])
     chat.send(llm)
 
     shown = {call_id: last_tool_text(llm, call_id) for call_id in call_ids}
@@ -3622,8 +3633,8 @@ def test_a_large_result_that_the_vm_cannot_take_keeps_its_head_and_tail(
     node.agent.write_failures[ANY_PATH] = WriteFailure(
         SandboxDaemonErrorReason.INTERNAL
     )
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     chat.send(llm)
 
     full = json.dumps({"tool_result": _big("big")})
@@ -3651,7 +3662,7 @@ def test_a_large_citeable_tool_result_stays_whole(
     chat: SandboxChat,
     name: str,
 ) -> None:
-    _offer_mcp_tool(monkeypatch, name, _big)
+    _offer_result_tool(monkeypatch, name, _big, builtin=True)
     llm = ChatLLM([tool_step(name, "found", {}), Delta(content="Done.")])
     chat.send(llm)
 
@@ -4031,8 +4042,8 @@ def test_a_chat_without_a_sandbox_keeps_a_large_result_whole(
     chat: SandboxChat,
 ) -> None:
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     chat.send(llm)
 
     value = {"tool_result": _big("big")}
@@ -4113,7 +4124,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     steps: list[Delta],
 ) -> None:
     monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
             user=user,
@@ -4127,7 +4138,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     for chat in chats:
         chat.send(
             ChatLLM(
-                [*steps, tool_step("fetch_report", "big", {}), Delta(content="Done.")]
+                [*steps, tool_step(fetch_report, "big", {}), Delta(content="Done.")]
             )
         )
     ref = chats[0].ref(db_session)
@@ -4153,7 +4164,7 @@ def test_the_oldest_spilled_results_of_any_chat_go_past_the_vm_limit(
 ) -> None:
     # Two results of about 60,000 bytes do not fit.
     monkeypatch.setattr(spill, "TOOL_RESULTS_MAX_BYTES", 100_000)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
             user=user,
@@ -4171,9 +4182,7 @@ def test_the_oldest_spilled_results_of_any_chat_go_past_the_vm_limit(
         return [path for path in _spills(node, ref) if path.startswith(prefix)]
 
     for chat in chats:
-        chat.send(
-            ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
-        )
+        chat.send(ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")]))
         # Eviction runs after the write returns.
         _wait_until(lambda: sum(map(len, _spills(node, ref).values())) <= 100_000)
 

@@ -26,6 +26,20 @@ ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
 )
 
 
+def default_action_policy(
+    read_only: bool | None, confirms_actions: bool = False
+) -> IntegrationActionPolicyValue:
+    """The default policy of an action with none stored: a tool that its
+    server marks read-only runs, and so does each tool of a server that asks
+    the user to confirm its actions itself (``CatalogProduct.confirms_actions``);
+    each other action asks."""
+    return (
+        IntegrationActionPolicyValue.ALLOW
+        if read_only or confirms_actions
+        else IntegrationActionPolicyValue.ASK
+    )
+
+
 class IntegrationActionSpec(BaseModel):
     """One action as its kind finds it. The action sync writes it to
     ``integration_action``, keyed by ``key``."""
@@ -42,6 +56,8 @@ class IntegrationActionSpec(BaseModel):
     output_schema: dict[str, Any] | None = None
     http_method: str | None = None
     path_template: str | None = None
+    # The server of an MCP tool.
+    mcp_server_id: int | None = None
 
 
 class MatchedIntegrationAction(BaseModel):
@@ -70,24 +86,60 @@ class RequestMatch(BaseModel):
     path_prefix_length: int = 0
 
 
-class McpServerConfig(BaseModel):
-    """The settings of an ``mcp_server`` integration, from its ``mcp_server`` row."""
+class McpEndpoint(BaseModel):
+    """One ``mcp_server`` row of an MCP integration. All servers of an
+    integration share its sign-in."""
 
     model_config = ConfigDict(frozen=True)
 
     mcp_server_id: int
-    server_url: str
+    # The catalog product name, or the name that the admin gave the server.
+    name: str
+    url: str
     transport: MCPTransport | None
     sends_chat_file_ids: bool = False
+    enabled: bool = True
+
+
+class McpServerConfig(BaseModel):
+    """The settings of an MCP integration: its ``mcp_server`` rows, oldest
+    first, whether on or off."""
+
+    model_config = ConfigDict(frozen=True)
+
+    endpoints: tuple[McpEndpoint, ...]
+
+    @property
+    def enabled_endpoints(self) -> tuple[McpEndpoint, ...]:
+        return tuple(endpoint for endpoint in self.endpoints if endpoint.enabled)
+
+    @property
+    def sign_in_endpoint(self) -> McpEndpoint | None:
+        """The server whose metadata a sign-in discovers OAuth from: the
+        oldest server that is on, else the oldest server."""
+        return next(iter(self.enabled_endpoints), next(iter(self.endpoints), None))
+
+    def route(self, mcp_server_id: int | None) -> McpEndpoint | None:
+        """The server of an action. None when the server is off or gone."""
+        return next(
+            (
+                endpoint
+                for endpoint in self.enabled_endpoints
+                if endpoint.mcp_server_id == mcp_server_id
+            ),
+            None,
+        )
 
 
 class McpServerActions(BaseModel):
-    """An MCP server's tools as actions, and its instructions."""
+    """The tools of the MCP servers of an integration that answered, as
+    actions, their instructions, and the servers that answered."""
 
     actions: list[IntegrationActionSpec]
     instructions: str | None
     # How long the tool listing stays fresh, from the public `ttlMs` hint.
     refresh_ttl_seconds: int | None = None
+    listed_server_ids: list[int] = []
 
 
 class ApiShape(str, Enum):
@@ -253,10 +305,11 @@ class PersonaIntegrationSnapshot(PersonaIntegrationLink):
 
 
 class PluginNeedState(str, Enum):
-    ON = "on"
-    TURN_ON = "turn_on"
-    SIGN_IN = "sign_in"
-    NO_ACCESS = "no_access"
+    """The member state of the matching integration, or why none matches."""
+
+    CONNECTED = "connected"
+    NOT_CONNECTED = "not_connected"
+    NOT_AVAILABLE = "not_available"
     NOT_ADDED = "not_added"
     NOT_SUPPORTED = "not_supported"
 
@@ -274,9 +327,13 @@ class RequestedPlugin(BaseModel):
 
 
 class RequestedServer(BaseModel):
+    """A server that plugins need and no integration serves, or a catalog
+    entry (``catalog_key``) for all the servers of the entry that they need."""
+
     name: str
     url: str
     transport: str | None
+    catalog_key: str | None = None
     plugins: list[RequestedPlugin]
 
 

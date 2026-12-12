@@ -386,7 +386,7 @@ def action_now_blocked(
 def disabled_result(display_name: str) -> ToolResult:
     """The result of a call whose action the policies now disable. It names
     the action as its approval card does: the model may quote it to the user,
-    and the internal tool name (custom__<id>__<action>) means nothing to them."""
+    and the internal tool name (mcp__<app>__<action>) means less to them."""
     return ToolResult(
         content=f'"{display_name}" is blocked, so this call did not run.',
         is_error=True,

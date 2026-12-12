@@ -1,5 +1,6 @@
 import asyncio
 import secrets
+from collections.abc import Sequence
 
 import httpx2
 from mcp.client.auth import PKCEParameters
@@ -9,10 +10,14 @@ from mcp.client.auth.utils import (
     build_protected_resource_metadata_discovery_urls,
     create_oauth_metadata_request,
     extract_resource_metadata_from_www_auth,
+    extract_scope_from_www_auth,
+    get_client_metadata_scopes,
     handle_auth_metadata_response,
     handle_protected_resource_response,
 )
+from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_server_url
+from pydantic import BaseModel
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -39,6 +44,36 @@ async def discover_oauth_capabilities(
             return await _discover_oauth_capabilities(server_url, challenge_url)
     except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
         return MCPOAuthDiscoveryResponse(status="unreachable")
+
+
+async def discover_servers_scopes(server_urls: Sequence[str]) -> list[str]:
+    """The scopes that one sign-in asks for to use all of ``server_urls``,
+    discovered in parallel. For each server, the SDK's scope selection of the
+    MCP spec: the scope of its WWW-Authenticate challenge, else the
+    scopes_supported of its protected resource metadata, else those of its
+    authorization server. A server that cannot be reached adds none."""
+    discovered = await asyncio.gather(
+        *(_discover_server_scopes(server_url) for server_url in server_urls)
+    )
+    return list(dict.fromkeys(scope for scopes in discovered for scope in scopes))
+
+
+async def _discover_server_scopes(server_url: str) -> list[str]:
+    try:
+        async with (
+            asyncio.timeout(15),
+            mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5)) as client,
+        ):
+            metadata = await _discover_metadata(client, server_url, None)
+    except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
+        logger.warning("Could not discover the scopes of an MCP server")
+        return []
+    scope = get_client_metadata_scopes(
+        metadata.challenge_scope,
+        metadata.resource_metadata,
+        metadata.authorization_server,
+    )
+    return scope.split() if scope else []
 
 
 async def authorization_request_accepted(authorization_url: str) -> bool | None:
@@ -80,54 +115,80 @@ async def _client_metadata_accepted(
     return await authorization_request_accepted(str(authorization_url))
 
 
+class _ServerMetadata(BaseModel):
+    challenge_scope: str | None = None
+    resource_metadata: ProtectedResourceMetadata | None = None
+    authorization_server: OAuthMetadata | None = None
+    saw_server_error: bool = False
+
+
+async def _discover_metadata(
+    client: httpx2.AsyncClient, server_url: str, challenge_url: str | None
+) -> _ServerMetadata:
+    """The challenge, the protected resource metadata (path-suffixed URL
+    first, and a ``resource`` that is a prefix of the server URL, as the SDK
+    accepts: Google publishes ``.../mcp`` for ``.../mcp/v1``) and the
+    authorization server metadata of one MCP server."""
+    found = _ServerMetadata()
+    if challenge_url is None:
+        # An SSE endpoint can keep a GET body open forever.
+        async with client.stream("GET", server_url) as response:
+            challenge_url = extract_resource_metadata_from_www_auth(response)
+            found.challenge_scope = extract_scope_from_www_auth(response)
+    for url in build_protected_resource_metadata_discovery_urls(
+        challenge_url, server_url
+    ):
+        response = await client.send(create_oauth_metadata_request(url))
+        found.saw_server_error |= response.status_code >= 500
+        resource_metadata = await handle_protected_resource_response(response)
+        if resource_metadata and check_resource_allowed(
+            requested_resource=resource_url_from_server_url(server_url),
+            configured_resource=str(resource_metadata.resource),
+        ):
+            found.resource_metadata = resource_metadata
+            break
+    for url in build_oauth_authorization_server_metadata_discovery_urls(
+        (
+            str(found.resource_metadata.authorization_servers[0])
+            if found.resource_metadata is not None
+            else None
+        ),
+        server_url,
+    ):
+        response = await client.send(create_oauth_metadata_request(url))
+        found.saw_server_error |= response.status_code >= 500
+        _, metadata = await handle_auth_metadata_response(response)
+        if metadata:
+            found.authorization_server = metadata
+            break
+    return found
+
+
 async def _discover_oauth_capabilities(
     server_url: str, challenge_url: str | None
 ) -> MCPOAuthDiscoveryResponse:
-    saw_server_error = False
     async with mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5)) as client:
-        if challenge_url is None:
-            # An SSE endpoint can keep a GET body open forever.
-            async with client.stream("GET", server_url) as response:
-                challenge_url = extract_resource_metadata_from_www_auth(response)
-        auth_server_url: str | None = None
-        for url in build_protected_resource_metadata_discovery_urls(
-            challenge_url, server_url
-        ):
-            response = await client.send(create_oauth_metadata_request(url))
-            saw_server_error |= response.status_code >= 500
-            resource_metadata = await handle_protected_resource_response(response)
-            if resource_metadata and check_resource_allowed(
-                requested_resource=resource_url_from_server_url(server_url),
-                configured_resource=str(resource_metadata.resource),
-            ):
-                auth_server_url = str(resource_metadata.authorization_servers[0])
-                break
-        for url in build_oauth_authorization_server_metadata_discovery_urls(
-            auth_server_url, server_url
-        ):
-            response = await client.send(create_oauth_metadata_request(url))
-            saw_server_error |= response.status_code >= 500
-            _, metadata = await handle_auth_metadata_response(response)
-            if metadata:
-                supports_client_metadata = (
-                    await _client_metadata_accepted(
-                        str(metadata.authorization_endpoint), server_url
-                    )
-                    if metadata.client_id_metadata_document_supported
-                    else False
-                )
-                return MCPOAuthDiscoveryResponse(
-                    status="metadata_found",
-                    supports_automatic_registration=bool(
-                        metadata.registration_endpoint
-                        or supports_client_metadata is not False
-                    ),
-                    supports_client_metadata=supports_client_metadata,
-                    authorization_endpoint=str(metadata.authorization_endpoint),
-                    token_endpoint=str(metadata.token_endpoint),
-                )
+        found = await _discover_metadata(client, server_url, challenge_url)
+    metadata = found.authorization_server
+    if metadata is None:
+        return MCPOAuthDiscoveryResponse(
+            status="unreachable" if found.saw_server_error else "metadata_missing"
+        )
+    supports_client_metadata = (
+        await _client_metadata_accepted(
+            str(metadata.authorization_endpoint), server_url
+        )
+        if metadata.client_id_metadata_document_supported
+        else False
+    )
     return MCPOAuthDiscoveryResponse(
-        status="unreachable" if saw_server_error else "metadata_missing"
+        status="metadata_found",
+        supports_automatic_registration=bool(
+            metadata.registration_endpoint or supports_client_metadata is not False
+        ),
+        supports_client_metadata=supports_client_metadata,
+        authorization_endpoint=str(metadata.authorization_endpoint),
+        token_endpoint=str(metadata.token_endpoint),
     )
 
 

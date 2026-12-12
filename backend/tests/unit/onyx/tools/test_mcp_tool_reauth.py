@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import httpx2
 import pytest
+from mcp.types import TextContent
 
 from onyx.agents.tools import ToolInvocation
 from onyx.db.enums import IntegrationAuthMethod
@@ -17,6 +18,7 @@ from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.tools.models import (
@@ -27,6 +29,14 @@ from onyx.tools.models import (
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 
 MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
+
+
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
 
 
 def _http_error(
@@ -47,9 +57,11 @@ def _wrapped_unauthorized() -> Exception:
 
 def _tool(credentials: CallCredentials) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=5,
         integration_name="test",
         namespace_description=None,
+        server_name="test",
         server_url="https://mcp.example/mcp",
         transport=None,
         action_id=1,
@@ -328,3 +340,37 @@ def test_an_unexplained_failure_is_a_failed_step() -> None:
     assert isinstance(response.details, CustomToolCallSummary)
     assert response.details.response_type == CUSTOM_TOOL_ERROR_RESPONSE_TYPE
     assert response.details.error is None
+
+
+@pytest.mark.parametrize(
+    ("method", "scope_error"),
+    [
+        (IntegrationAuthMethod.OAUTH2, True),
+        (IntegrationAuthMethod.API_KEY, False),
+        (None, False),
+    ],
+)
+def test_only_an_oauth_sign_in_reads_a_tool_error_as_a_missing_scope(
+    method: IntegrationAuthMethod | None, scope_error: bool
+) -> None:
+    text = "Request had insufficient authentication scopes."
+    with (
+        patch(
+            f"{MODULE}.call_mcp_tool",
+            return_value=MCPCallResult(
+                content=[TextContent(type="text", text=text)], is_error=True
+            ),
+        ),
+        patch(f"{MODULE}.scope_step_up", return_value=False) as step_up,
+        patch(f"{MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        response = _run(_tool(_credentials(method)))
+
+    assert response.is_error
+    assert step_up.called is scope_error
+    assert ("does not allow" in response.text) is scope_error
+    # The server's own result stays, so a program receives its CallToolResult.
+    assert text in response.text
+    assert isinstance(response.details, CustomToolCallSummary)
+    assert response.details.call_result is not None
+    assert response.details.call_result["isError"] is True

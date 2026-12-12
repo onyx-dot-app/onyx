@@ -1,4 +1,6 @@
+import { createHash } from "crypto";
 import { type Page, expect } from "@playwright/test";
+import type { IntegrationAction } from "@/lib/integrations/types";
 import {
   getToolPacketCounts,
   sendMessageAndCaptureStreamPackets,
@@ -9,21 +11,50 @@ import {
   mockLlmToolCallReply,
 } from "@tests/e2e/utils/mockLlm";
 
-/** The name the LLM sees for an MCP tool; it matches `MCPTool.name` in the backend. */
+const sanitize = (name: string): string => name.replace(/[^a-zA-Z0-9_-]/g, "_");
+
+/** The name the LLM sees for an MCP tool; it matches `model_tool_name` in
+ * the backend. An MCP server added with a sign-in takes the integration's
+ * name. A server name too long to leave 24 characters for the tool name
+ * becomes its start and a short hash of it; then the tool name is cut to
+ * fit. */
 export function qualifiedMcpToolName(
-  integrationId: number,
   serverName: string,
   toolName: string
 ): string {
-  const sanitize = (name: string): string =>
-    name.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const qualified = `mcp__${integrationId}__${sanitize(serverName)}__${toolName}`;
-  if (sanitize(qualified) !== qualified || qualified.length > 64) {
+  const maxLength = 64;
+  const hashLength = 8;
+  const minToolLength = 24;
+  let namespace = sanitize(serverName);
+  if (`mcp__${namespace}__`.length + minToolLength > maxLength) {
+    const digest = createHash("sha256")
+      .update(serverName)
+      .digest("hex")
+      .slice(0, hashLength);
+    const start = maxLength - "mcp_____".length - hashLength - minToolLength;
+    namespace = `${namespace.slice(0, start)}_${digest}`;
+  }
+  const prefix = `mcp__${namespace}__`;
+  return prefix + sanitize(toolName).slice(0, maxLength - prefix.length);
+}
+
+/** An MCP tool in the action list of an integration (with one MCP server).
+ * Admin policies and agent settings name it by its id. */
+export function mcpToolAction(
+  actions: IntegrationAction[],
+  toolName: string
+): IntegrationAction {
+  const action = actions.find(
+    ({ key, mcp_server_id }) => mcp_server_id != null && key === toolName
+  );
+  if (!action) {
     throw new Error(
-      `Use a shorter MCP tool name without symbols: ${qualified}`
+      `Missing MCP tool ${toolName}. Saw: ${actions
+        .map(({ key }) => key)
+        .join(", ")}`
     );
   }
-  return qualified;
+  return action;
 }
 
 /**

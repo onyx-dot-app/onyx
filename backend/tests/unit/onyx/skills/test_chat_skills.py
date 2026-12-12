@@ -352,7 +352,10 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
         version_id=version_id,
     )
     github = RecordedIntegrationMention(
-        integration_id=7, name="GitHub", kind=IntegrationKind.MCP
+        integration_id=7,
+        name="Google Workspace",
+        kind=IntegrationKind.MCP,
+        server_names=["Gmail", "Drive"],
     )
     stripe = RecordedIntegrationMention(
         integration_id=8, name="Stripe", kind=IntegrationKind.API
@@ -397,9 +400,12 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
         f"chat:1:skill:{version_id}:",
         "chat:1:integration:8",
     ]
-    assert "<name>GitHub</name>" in history[0].text
-    assert "`mcp__7__` or `app__7__`" in history[0].text
-    assert "`app__8__` or `custom__8__`" in history[2].text
+    assert "<name>Google Workspace</name>" in history[0].text
+    assert (
+        "start with `mcp__Gmail__` or `mcp__Drive__` or `mcp__Google_Workspace`."
+        in history[0].text
+    )
+    assert "start with `mcp__Stripe__`." in history[2].text
 
 
 def test_send_request_accepts_a_recorded_mention_on_resend() -> None:

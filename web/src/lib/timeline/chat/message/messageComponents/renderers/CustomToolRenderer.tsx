@@ -44,7 +44,7 @@ import {
   useQuestionRecord,
 } from "@/lib/timeline/chat/renderers/question/QuestionRecord";
 import { useToolIntegration } from "@/lib/integrations/hooks";
-import { integrationLogo, isMcpToolName } from "@/lib/integrations/registry";
+import { integrationLogo } from "@/lib/integrations/registry";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -74,7 +74,7 @@ function constructCustomToolState(
   const error = latestDelta?.error || null;
   const toolId = toolStart?.tool_id ?? latestDelta?.tool_id ?? null;
   const integrationId = latestDelta?.integration_id ?? null;
-  const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
+  const fromMcp = latestDelta?.integration_kind === "mcp";
 
   let connectName: string | null = null;
   let connectNeedsAdmin = false;
@@ -98,7 +98,7 @@ function constructCustomToolState(
     toolName,
     toolId,
     integrationId,
-    qualifiedName,
+    fromMcp,
     connectName,
     connectNeedsAdmin,
     connected,
@@ -334,7 +334,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     toolName,
     toolId,
     integrationId,
-    qualifiedName,
+    fromMcp,
     connectName,
     connectNeedsAdmin,
     connected,
@@ -348,7 +348,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     isComplete,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
   const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
-  const fromMcp = qualifiedName !== undefined && isMcpToolName(qualifiedName);
+  // An MCP tool's payload wraps its output; another tool's payload is the
+  // output itself.
   const data = useMemo(
     () => (fromMcp ? toolOutput(rawData, toolFailed) : rawData),
     [rawData, toolFailed, fromMcp]

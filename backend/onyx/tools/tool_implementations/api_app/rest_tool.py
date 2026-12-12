@@ -51,7 +51,7 @@ from onyx.tools.tool_implementations.http_request import (
     send_tool_request,
     tool_request_ssrf_params,
 )
-from onyx.tools.tool_name import api_app_tool_name
+from onyx.tools.tool_name import model_tool_name
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import validate_outbound_http_url
 
@@ -95,7 +95,7 @@ class ApiTool(Tool):
         integration_id: int,
         action_id: int,
         action_key: str,
-        name: str,
+        name_parts: tuple[str, str],
         display_name: str,
         description: str,
         parameters: dict[str, JsonValue],
@@ -110,12 +110,11 @@ class ApiTool(Tool):
         self.integration_action = IntegrationActionRef(
             integration_id=integration_id, action_id=action_id, key=action_key
         )
-        self._name = name
+        self.model_name_source = (*name_parts, f"action:{action_id}")
+        self._name = model_tool_name(*name_parts)
         self._display_name = display_name
         self._description = description
-        self._tool_definition = ToolDefinition(
-            name=name, description=description, parameters=parameters
-        )
+        self._parameters = parameters
         self._extra_headers = headers
         self._credentials = credentials
         self._acting_user_id = acting_user_id
@@ -151,7 +150,12 @@ class ApiTool(Tool):
         return self._display_name
 
     def tool_definition(self) -> ToolDefinition:
-        return self._tool_definition
+        return ToolDefinition(
+            name=self._name, description=self._description, parameters=self._parameters
+        )
+
+    def rename(self, name: str) -> None:
+        self._name = name
 
     def _save_and_get_file_references(
         self, file_content: bytes | str, content_type: str
@@ -295,6 +299,7 @@ class RestTool(ApiTool):
     def __init__(
         self,
         integration_id: int,
+        integration_name: str,
         method_spec: MethodSpec,
         base_url: str,
         headers: dict[str, str],
@@ -309,7 +314,7 @@ class RestTool(ApiTool):
             integration_id=integration_id,
             action_id=action_id,
             action_key=action_key,
-            name=api_app_tool_name(integration_id, action_key),
+            name_parts=(integration_name, action_key),
             display_name=method_spec.display_name,
             description=method_spec.summary,
             parameters=method_spec.to_tool_definition().parameters,
@@ -359,11 +364,12 @@ class RestTool(ApiTool):
 def build_rest_tools(
     integration_id: int,
     action_ids: Mapping[str, int],
+    integration_name: str,
     openapi_schema: dict[str, Any],
     dynamic_schema_info: DynamicSchemaInfo,
     headers: dict[str, str],
     credentials: CallCredentials,
-    approval_for: Callable[[str], ToolApprovalScope | None] | None = None,
+    approval_for: Callable[[int], ToolApprovalScope | None] | None = None,
     acting_user_id: UUID | None = None,
 ) -> list[RestTool]:
     """Build RestTool instances from an OpenAPI schema.
@@ -414,10 +420,13 @@ def build_rest_tools(
         tools.append(
             RestTool(
                 integration_id=integration_id,
+                integration_name=integration_name,
                 method_spec=method_spec,
                 base_url=url,
                 headers=headers,
-                approval=approval_for(action_key) if approval_for else None,
+                approval=(
+                    approval_for(action_ids[action_key]) if approval_for else None
+                ),
                 action_id=action_ids[action_key],
                 action_key=action_key,
                 credentials=credentials,

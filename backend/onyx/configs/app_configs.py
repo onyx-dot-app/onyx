@@ -1983,6 +1983,11 @@ DEV_MODE = os.environ.get("DEV_MODE", "").lower() == "true"
 
 INTEGRATION_TESTS_MODE = os.environ.get("INTEGRATION_TESTS_MODE", "").lower() == "true"
 
+# Tests only: the path of an integration catalog file that replaces the bundled
+# onyx/integrations/integration_catalog.json, so the catalog's products are the
+# servers of a mock MCP vendor. Never set it in a deployment.
+TEST_INTEGRATION_CATALOG_PATH = os.environ.get("TEST_INTEGRATION_CATALOG_PATH") or None
+
 #####
 # Captcha Configuration (for cloud signup protection)
 #####
@@ -2265,6 +2270,19 @@ EXT_APP_HUBSPOT_CLIENT_ID = os.environ.get("EXT_APP_HUBSPOT_CLIENT_ID", "")
 EXT_APP_HUBSPOT_CLIENT_SECRET = os.environ.get("EXT_APP_HUBSPOT_CLIENT_SECRET", "")
 EXT_APP_NOTION_CLIENT_ID = os.environ.get("EXT_APP_NOTION_CLIENT_ID", "")
 EXT_APP_NOTION_CLIENT_SECRET = os.environ.get("EXT_APP_NOTION_CLIENT_SECRET", "")
+
+# Onyx's own OAuth client for each vendor of the integration catalog, for
+# cloud (MULTI_TENANT) tenants that do not bring their own. Empty: tenants enter their own client.
+ONYX_OAUTH_GOOGLE_CLIENT_ID = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_ID", "")
+ONYX_OAUTH_GOOGLE_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_SECRET", "")
+ONYX_OAUTH_SLACK_CLIENT_ID = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_ID", "")
+ONYX_OAUTH_SLACK_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_SECRET", "")
+ONYX_OAUTH_GITHUB_CLIENT_ID = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_ID", "")
+ONYX_OAUTH_GITHUB_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_SECRET", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_ID = os.environ.get("ONYX_OAUTH_HUBSPOT_CLIENT_ID", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_SECRET = os.environ.get(
+    "ONYX_OAUTH_HUBSPOT_CLIENT_SECRET", ""
+)
 
 INSTANCE_TYPE = (
     "managed"

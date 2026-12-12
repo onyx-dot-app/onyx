@@ -578,10 +578,13 @@ picks are accepted once, by `skills/chat.py:accept_picks`, in picked order.
 An integration pick is kept when the integration is one that chat tool
 construction gives the user for the agent
 (`integrations/access.py:mentionable_integrations`, read only when a message
-picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind).
-It stores no message: `chat/models.py:mention_messages` builds its
-`<integration>` message (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`,
-the integration's name and its tool name prefixes, such as `mcp__<id>__`)
+picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind
+and, for an MCP integration, the names of its servers). It stores no message:
+`chat/models.py:mention_messages` builds its `<integration>` message
+(`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`, the integration's name
+and its tool name prefixes from `model_tool_name`: `mcp__<server>__` for each
+MCP server and the code mode namespace `mcp__<integration>`, else
+`mcp__<app>__`)
 from the record each time history loads. Skill picks are accepted against a
 skill list: it resolves each skill in that list and reads the SKILL.md of all
 picks in one batched read with the user's current access
@@ -1195,8 +1198,9 @@ the app from the same rule
     UI. `need_views` checks a saved URL again, so a version saved before a
     rule existed does not show it.
     `integrations/plugin_needs.py:need_views` matches it at read time against
-    the integrations of `integrations_for_needs`, so a private integration
-    the user cannot see is `not_added`. The match key
+    the integrations of `integrations_for_needs`, which has a no-access row
+    for each integration that the user cannot use, so such a need is
+    `not_available`, and only a server with no integration is `not_added`. The match key
     (`utils/url.py:mcp_server_match_key`) drops the fragment and the `client`
     query parameter and keeps the other parameters, sorted, and
     an integration matches on its MCP `server_url` or on any URL a manager
@@ -1205,7 +1209,9 @@ the app from the same rule
     group-limited integration is `no_access`; the member list never shows that
     URL. A need takes the member state of its match; with several
     matches, the one closest to usable (on, turn on, sign in, turned off,
-    no access; `integrations/plugin_needs.py:_STATE_RANK`). The save
+    no access; `integrations/plugin_needs.py:_STATE_RANK`); among matches
+    with the same state, one with a connected sign-in wins over one that is
+    not connected or needs a reconnect. The save
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
     plugin with the same name that the user authored and that is not a skill:
     the user's uploads first, then the Organization library
@@ -1511,9 +1517,9 @@ the app from the same rule
 
 ## Decisions
 
-- **App lifecycle keeps skill settings.** Disconnecting an app deletes only
-  the user's connection
-  (`backend/onyx/server/features/integrations/api.py:delete_member_connection`).
+- **App lifecycle keeps skill settings.** Disconnecting an app turns it off
+  for the user and deletes only the user's connection
+  (`backend/onyx/integrations/access.py:set_member_on__no_commit`).
   Deleting an app keeps the skills of its plugins with their settings and
   choices (`db/external_app.py:delete_external_app__no_commit`).
 

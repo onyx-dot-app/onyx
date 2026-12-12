@@ -25,8 +25,12 @@ from onyx.db.enums import (
 from onyx.db.integration import (
     count_integration_actions,
     get_integration_by_kind_row,
+    get_integration_of_mcp_server,
 )
-from onyx.db.integration_access import load_integration_group_settings
+from onyx.db.integration_access import (
+    load_integration_group_settings,
+    load_integration_user_grants,
+)
 from onyx.db.integration_connection import get_connection
 from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import (
@@ -44,8 +48,9 @@ from onyx.integrations.connection_models import read_connection_secret
 from onyx.integrations.models import ActionSettings
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
+    IntegrationAvailability,
+    IntegrationAvailabilityUpdate,
     IntegrationGroupSettingChange,
-    IntegrationGroupSettingsUpdate,
 )
 from onyx.server.features.mcp import api as mcp_api
 from onyx.server.features.mcp.models import (
@@ -125,9 +130,7 @@ def _upsert(db_session: Session, admin: User, created: list[int], **fields: Any)
 
 
 def _integration(db_session: Session, server_id: int) -> Integration:
-    integration = get_integration_by_kind_row(
-        Integration.mcp_server_id, server_id, db_session
-    )
+    integration = get_integration_of_mcp_server(server_id, db_session)
     assert integration is not None
     return integration
 
@@ -388,6 +391,80 @@ def test_a_per_user_template_keeps_literals_and_survives_a_switch_to_shared(
     assert read_connection_secret(shared).fields == {"api_key": "a-shared-token"}
 
 
+def test_a_private_per_user_server_saves_the_admins_own_key(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    """The admin's own sign-in needs access, which the user list gives in the
+    same request."""
+    server_id = _upsert(
+        db_session,
+        admin,
+        created,
+        is_public=False,
+        users=[admin.id],
+        auth_type=MCPAuthenticationType.API_TOKEN,
+        auth_performer=MCPAuthenticationPerformer.PER_USER,
+        auth_template=MCPAuthTemplate(headers={"X-Api-Key": "{api_key}"}),
+        admin_credentials={"api_key": "the-admins-own-key"},
+        admin_credentials_changed={"api_key": True},
+    )
+
+    integration = _integration(db_session, server_id)
+    assert _installation_policy(db_session, integration.id) is (
+        PluginInstallationPolicy.NOT_AVAILABLE
+    )
+    own = get_connection(db_session, integration.id, admin.id)
+    assert own is not None
+    assert read_connection_secret(own).fields == {"api_key": "the-admins-own-key"}
+
+
+def test_a_new_shared_server_saves_its_token_and_its_access_in_one_request(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    """The organization token comes first, so the server is set up when the
+    request gives it to users and groups."""
+    group = make_group(db_session)
+    db_session.commit()
+    try:
+        server_id = _upsert(
+            db_session,
+            admin,
+            created,
+            is_public=False,
+            users=[admin.id],
+            groups=[group.id],
+            auth_type=MCPAuthenticationType.API_TOKEN,
+            auth_performer=MCPAuthenticationPerformer.ADMIN,
+            api_token="the-organization-token",
+            api_token_changed=True,
+        )
+
+        integration = _integration(db_session, server_id)
+        assert integration.auth_mode is IntegrationAuthMode.SHARED
+        shared = get_connection(db_session, integration.id, None)
+        assert shared is not None
+        assert read_connection_secret(shared).fields == {
+            "api_key": "the-organization-token"
+        }
+        assert [
+            grant.user_id
+            for grant in load_integration_user_grants(integration.id, db_session)
+        ] == [admin.id]
+        assert [
+            (setting.group_id, setting.installation_policy)
+            for setting in load_integration_group_settings(integration.id, db_session)
+        ] == [(group.id, PluginInstallationPolicy.AVAILABLE)]
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(Integration__UserGroup).where(
+                Integration__UserGroup.user_group_id == group.id
+            )
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id == group.id))
+        db_session.commit()
+
+
 def test_a_private_user_list_round_trips_and_clears(
     db_session: Session,
     admin: User,
@@ -411,6 +488,50 @@ def test_a_private_user_list_round_trips_and_clears(
         existing_server_id=server_id,
     )
     assert mcp_api.get_mcp_server_alias(server_id, db_session, admin).users == []
+
+
+def test_a_public_edit_keeps_the_user_grants_of_a_public_server(
+    db_session: Session,
+    admin: User,
+    make_test_user: MakeTestUser,
+    created: list[int],
+) -> None:
+    other = make_test_user("mcp-alias-granted")
+    server_id = _upsert(db_session, admin, created)
+    integration = _integration(db_session, server_id)
+    admin_api.set_integration_availability(
+        integration.id,
+        IntegrationAvailabilityUpdate(
+            state=IntegrationAvailability.AVAILABLE,
+            group_settings=[],
+            user_ids=[other.id],
+        ),
+        admin,
+        db_session,
+    )
+
+    def granted() -> list[object]:
+        return [
+            grant.user_id
+            for grant in load_integration_user_grants(integration.id, db_session)
+        ]
+
+    mcp_api.update_mcp_server_alias(
+        server_id, MCPServerSimpleUpdateRequest(is_public=True), db_session, admin
+    )
+    assert granted() == [other.id]
+
+    # A private server that turns public loses its user grants.
+    mcp_api.update_mcp_server_alias(
+        server_id,
+        MCPServerSimpleUpdateRequest(is_public=False, users=[other.id]),
+        db_session,
+        admin,
+    )
+    mcp_api.update_mcp_server_alias(
+        server_id, MCPServerSimpleUpdateRequest(is_public=True), db_session, admin
+    )
+    assert granted() == []
 
 
 def test_agent_tool_ids_round_trip_through_the_integration_links(
@@ -528,15 +649,15 @@ def test_a_private_server_lists_each_group_with_access(
     try:
         server_id = _upsert(db_session, admin, created)
         integration = _integration(db_session, server_id)
-        admin_api.set_integration_group_settings(
+        admin_api.set_integration_availability(
             integration.id,
-            IntegrationGroupSettingsUpdate(
+            IntegrationAvailabilityUpdate(
+                state=IntegrationAvailability.AVAILABLE,
                 group_settings=[
                     IntegrationGroupSettingChange(
-                        group_id=group.id,
-                        installation_policy=PluginInstallationPolicy.AVAILABLE,
+                        group_id=group.id, state=IntegrationAvailability.AVAILABLE
                     )
-                ]
+                ],
             ),
             admin,
             db_session,

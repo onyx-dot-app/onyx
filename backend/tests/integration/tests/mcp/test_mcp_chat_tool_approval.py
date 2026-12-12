@@ -715,7 +715,11 @@ def test_a_personal_always_policy_applies_only_where_users_can_manage(
 ) -> None:
     """A user's saved Always allow runs an Ask action, only where the admin
     lets users save it."""
-    save_always_allow(connected_mcp_server.integration_id, UUID(admin_user.id), "hello")
+    save_always_allow(
+        connected_mcp_server.integration_id,
+        UUID(admin_user.id),
+        "hello",
+    )
     if not users_can_manage:
         _set_policies(connected_mcp_server, admin_user, users_can_manage_policies=False)
     name = uuid4().hex

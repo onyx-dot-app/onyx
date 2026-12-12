@@ -85,7 +85,7 @@ def test_file_renderer_substitutes_the_configured_account(
     monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
     monkeypatch.setattr(
         "onyx.skills.rendering.get_integration_by_kind_row",
-        lambda *_: SimpleNamespace(id=1),
+        lambda *_: SimpleNamespace(id=1, name="GitHub"),
     )
     monkeypatch.setattr(
         "onyx.skills.rendering.preset_organization_values",
@@ -118,7 +118,7 @@ def test_an_unresolvable_app_config_still_renders(
     monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
     monkeypatch.setattr(
         "onyx.skills.rendering.get_integration_by_kind_row",
-        lambda *_: SimpleNamespace(id=1),
+        lambda *_: SimpleNamespace(id=1, name="GitHub"),
     )
     monkeypatch.setattr(
         "onyx.skills.rendering.preset_organization_values",
@@ -151,7 +151,7 @@ def test_a_helper_template_is_rendered_beside_the_skill(
     monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
     monkeypatch.setattr(
         "onyx.skills.rendering.get_integration_by_kind_row",
-        lambda *_: SimpleNamespace(id=1),
+        lambda *_: SimpleNamespace(id=1, name="GitHub"),
     )
     monkeypatch.setattr(
         "onyx.skills.rendering.preset_organization_values",
@@ -230,7 +230,7 @@ def test_rendered_files_withhold_secret_credential_fields(
     monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
     monkeypatch.setattr(
         "onyx.skills.rendering.get_integration_by_kind_row",
-        lambda *_: SimpleNamespace(id=1),
+        lambda *_: SimpleNamespace(id=1, name="GitHub"),
     )
     monkeypatch.setattr(
         "onyx.skills.rendering.preset_organization_values",
@@ -260,10 +260,10 @@ def test_each_app_skill_tells_the_model_when_to_use_the_app_tools() -> None:
     for skill_id in ("github", "linear", "slack"):
         template = (BUILTIN_SKILLS_PATH / skill_id / "SKILL.md.template").read_text()
         app_type = ExternalAppType(skill_id.upper())
-        with_tools = render_external_app_skill(template, app_type, set(), {}, 12)
+        with_tools = render_external_app_skill(template, app_type, set(), {}, "GitHub")
         without = render_external_app_skill(template, app_type, set(), {})
 
-        assert "`app__12__`" in with_tools
+        assert "`mcp__GitHub__`" in with_tools
         assert "approval_needs_tool" in with_tools
         assert (
             f"up to **{SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS} seconds**" in with_tools

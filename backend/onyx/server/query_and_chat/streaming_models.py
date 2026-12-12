@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, JsonValue, PrivateAttr
 
 from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
+from onyx.db.enums import IntegrationKind
 from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.models import (
@@ -319,6 +320,8 @@ class CustomToolDelta(BaseObj):
     tool_name: str
     tool_id: int | None = None
     integration_id: int | None = None
+    # "mcp" for an MCP tool, whose payload the chat shows without its wrapper.
+    integration_kind: IntegrationKind | None = None
     response_type: str
     data: dict | list | str | int | float | bool | None = None
     file_ids: list[str] | None = None

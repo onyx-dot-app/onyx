@@ -290,6 +290,11 @@ class Tool(abc.ABC):
     post_tool_use: Callable[[dict[str, JsonValue], ToolResult], ToolResult] | None = (
         None
     )
+    # The namespace (its MCP server's or its app's name), the own name and a
+    # stable identity of an integration's tool. Its name is model_tool_name
+    # of the first two, and model_tool_names renames the tools of a turn that
+    # share one.
+    model_name_source: tuple[str, str, str] | None = None
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
@@ -348,6 +353,12 @@ class Tool(abc.ABC):
     @abc.abstractmethod
     def name(self) -> str:
         raise NotImplementedError
+
+    def rename(self, name: str) -> None:
+        """Give the tool another name for the model, when two tools of a turn
+        share one (``tool_name.model_tool_names``). Only the tools of
+        integrations take one."""
+        raise NotImplementedError(f"{type(self).__name__} keeps its name")
 
     @property
     @abc.abstractmethod

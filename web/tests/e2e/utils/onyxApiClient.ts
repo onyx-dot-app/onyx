@@ -1275,7 +1275,7 @@ export class OnyxApiClient {
   /** Sets the admin policy of each action, named by its key. */
   async setIntegrationActionPolicies(
     integrationId: number,
-    actions: Record<string, PolicyValue | null>,
+    actions: Record<number, PolicyValue | null>,
     defaultPolicy: PolicyValue | null = null
   ): Promise<void> {
     const current = await this.getIntegrationActions(integrationId);

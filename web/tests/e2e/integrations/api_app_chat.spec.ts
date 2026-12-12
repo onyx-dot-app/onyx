@@ -12,6 +12,7 @@ import {
   ticketsOpenApiSpec,
 } from "@tests/e2e/utils/apiAppUpstream";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 
@@ -108,7 +109,7 @@ test.describe("REST app actions in chat @code-mode", () => {
         mockLlmToolCallReply([
           {
             id: callId,
-            name: `custom__${integrationId}__${operationId}`,
+            name: qualifiedMcpToolName(appName, operationId),
             arguments: args(nonce),
           },
         ]),

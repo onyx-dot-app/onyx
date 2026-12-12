@@ -22,7 +22,7 @@ from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.kinds import api as api_kind
-from onyx.integrations.kinds.api import ApiKindHandler, chat_tool_name
+from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import ApiShape
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
@@ -377,12 +377,12 @@ def test_openapi_build_chat_tools_keeps_names_placeholders_and_approval(
     tools = HANDLER.build_chat_tools(integration, actions, ctx, DB)
 
     assert all(isinstance(t, RestTool) for t in tools)
-    by_key = {t.name.removeprefix("custom__21__"): t for t in tools}
+    by_key = {t.name.removeprefix("mcp__Orders_API__"): t for t in tools}
     assert set(by_key) == {"getOrder", "createOrder"}
     get_order = by_key["getOrder"]
     # The chat shows the action's name: the summary, else the operationId.
     assert get_order.display_name == "Get one order for pat@example.com"
-    assert get_order.name == "custom__21__getOrder"
+    assert get_order.name == "mcp__Orders_API__getOrder"
     assert get_order.approval == scope
     assert by_key["createOrder"].approval is None
     assert get_order.description == "Get one order for pat@example.com"
@@ -421,9 +421,7 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     assert tools[0].integration_action == IntegrationActionRef(
         integration_id=integration.id, action_id=1, key="get_USER_ID"
     )
-    assert tools[0].name == chat_tool_name(
-        ApiShape.OPENAPI, integration.id, "get_USER_ID"
-    )
+    assert tools[0].name == "mcp__Orders_API__get_USER_ID"
 
 
 def test_openapi_build_chat_tools_with_no_actions_is_empty(
@@ -529,8 +527,8 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
     )
 
     assert [tool.name for tool in tools] == [
-        "app__21__github_user_read",
-        "app__21__request",
+        "mcp__Orders_API__github_user_read",
+        "mcp__Orders_API__request",
     ]
     assert tools[0].approval is None
     assert tools[1].approval == ToolApprovalScope(

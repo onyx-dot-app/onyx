@@ -113,6 +113,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 )
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tools.tool_name import model_tool_name
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -178,10 +179,14 @@ def skill_message_id(message_id: str, version_id: UUID, path: str) -> str:
 def _integration_message(
     message_id: str, mention: RecordedIntegrationMention
 ) -> UserMessage:
+    # A tool name starts with its MCP server's or its app's name; a server
+    # of a catalog integration has its product's name. The code mode
+    # namespace of an MCP integration's tools is the integration's.
     prefixes = (
-        [f"mcp__{mention.integration_id}__", f"app__{mention.integration_id}__"]
-        if mention.kind == IntegrationKind.MCP
-        else [f"app__{mention.integration_id}__", f"custom__{mention.integration_id}__"]
+        [model_tool_name(server, "") for server in mention.server_names]
+        + [model_tool_name(mention.name, "").removesuffix("__")]
+        if mention.kind == IntegrationKind.MCP and mention.server_names
+        else [model_tool_name(mention.name, "")]
     )
     content = MENTIONED_INTEGRATION_PROMPT.format(
         name=mention.name,
@@ -1230,6 +1235,9 @@ class ToolReplayData(BaseModel):
 
     tool_id: int | None
     search_docs: list[SearchDoc] = Field(default_factory=list)
+    # The stored kind of the integration of a result saved before results
+    # carried `integration_kind`.
+    integration_kind: IntegrationKind | None = None
 
 
 class SavedToolApproval(BaseModel):

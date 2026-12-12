@@ -65,12 +65,16 @@ function packets(
 function withData(
   responseType: string,
   data: Record<string, unknown>,
-  toolName = "mcp__4__reports__get_meta_data"
+  integrationKind: "mcp" | "api" = "mcp"
 ): CustomToolPacket[] {
-  return packets(null, toolName, "get_meta_data", responseType).map((packet) =>
-    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
-      ? ({ ...packet, obj: { ...packet.obj, data } } as CustomToolPacket)
-      : packet
+  return packets(null, "get_meta_data", "get_meta_data", responseType).map(
+    (packet) =>
+      packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+        ? ({
+            ...packet,
+            obj: { ...packet.obj, data, integration_kind: integrationKind },
+          } as CustomToolPacket)
+        : packet
   );
 }
 
@@ -143,7 +147,7 @@ describe("CustomToolRenderer", () => {
         placement,
         obj: {
           type: PacketType.CUSTOM_TOOL_START,
-          tool_name: "mcp__4__reports__lookup",
+          tool_name: "mcp__reports__lookup",
           display_name: "lookup",
         },
       },
@@ -151,7 +155,8 @@ describe("CustomToolRenderer", () => {
         placement,
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
-          tool_name: "mcp__4__reports__lookup",
+          tool_name: "mcp__reports__lookup",
+          integration_kind: "mcp",
           response_type: "json",
           data: { structured_content: value },
         },
@@ -177,6 +182,7 @@ describe("CustomToolRenderer", () => {
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
           tool_name: "chart",
+          integration_kind: "mcp",
           response_type: "json",
           data: { tool_result: "Q2 sales" },
           file_ids: ["img-1", "pdf-1", "svg-1"],
@@ -221,6 +227,7 @@ describe("CustomToolRenderer", () => {
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
           tool_name: "chart",
+          integration_kind: "mcp",
           response_type: "json",
           data: { tool_result: "Here is the chart." },
           file_ids: ["img-1"],
@@ -264,6 +271,7 @@ describe("CustomToolRenderer", () => {
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
           tool_name: "report",
+          integration_kind: "mcp",
           response_type: "json",
           data: { tool_result: "Here is the report." },
           file_ids: ["pdf-1"],
@@ -316,9 +324,8 @@ describe("CustomToolRenderer", () => {
   });
 
   test("an API tool's response keeps a field named like the envelope", () => {
-    renderPackets(
-      withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
-    );
+    // The integration kind decides, not the tool name.
+    renderPackets(withData("json", { tool_result: "kept" }, "api"));
     expect(screen.getByText("tool_result:")).toBeInTheDocument();
   });
 
@@ -382,7 +389,7 @@ describe("CustomToolRenderer", () => {
   });
 
   function connectPackets(labels: string[] | null): CustomToolPacket[] {
-    const [start, , end] = packets(null, "app__9__connect", "GitHub");
+    const [start, , end] = packets(null, "mcp__App9__connect", "GitHub");
     const question = {
       placement,
       obj: {
@@ -592,9 +599,9 @@ describe("CustomToolRenderer", () => {
   });
 
   test.each([
-    ["mcp__3__my__srv__create_issue", "create_issue"],
+    ["mcp__my__srv__create_issue", "create_issue"],
     [
-      "mcp__3__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
+      "mcp__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
       "Create issue",
     ],
   ])("labels the call %s with its display name", (toolName, displayName) => {

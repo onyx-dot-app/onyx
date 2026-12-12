@@ -664,6 +664,9 @@ async def connect_mcp_client(
 # Code mode shows the first line, so a longer text is cut here, before it is
 # stored.
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
+# A server's own name starts the model names of its tools, which stop at 64
+# characters.
+MAX_SERVER_NAME_CHARS = 48
 
 
 # A server that pages its tool list longer than this is broken or hostile.
@@ -721,10 +724,16 @@ async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     )
     pages = await _list_all_tools(session)
     instructions = (session.instructions or "").strip()
+    info = session.server_info
     return MCPToolListing(
         tools=[tool for page in pages for tool in page.tools],
         instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
         refresh_ttl_seconds=_listing_ttl_seconds(pages),
+        server_name=(
+            (info.title or info.name).strip()[:MAX_SERVER_NAME_CHARS] or None
+            if info
+            else None
+        ),
     )
 
 

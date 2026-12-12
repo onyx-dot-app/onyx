@@ -25,7 +25,7 @@ from onyx.integrations.connections import preset_organization_values
 from onyx.integrations.policy import admin_blocked_actions
 from onyx.skills.built_in import iter_builtin_skill_files
 from onyx.skills.bundle import SKILL_MD_NAME, TEMPLATE_SUFFIX
-from onyx.tools.tool_name import preset_tool_name
+from onyx.tools.tool_name import model_tool_name
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -81,11 +81,11 @@ def build_action_availability_section(
     return "\n".join([header, "", *(f"- {name}" for name in unavailable)])
 
 
-def build_app_tools_section(integration_id: int) -> str:
+def build_app_tools_section(app_name: str) -> str:
     """How the commands of the skill and the chat tools of the app divide the
     work. A chat has one tool for each action of the app. A tool, and a
     command that exec_command waits on, can ask the user for approval."""
-    prefix = preset_tool_name(integration_id, "")
+    prefix = model_tool_name(app_name, "")
     client_timeout = (
         SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS + SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS
     )
@@ -130,13 +130,13 @@ def render_external_app_skill(
     app_type: ExternalAppType,
     blocked: Collection[str],
     app_values: Mapping[str, str] | None = None,
-    integration_id: int | None = None,
+    app_name: str | None = None,
 ) -> str:
     """Pure template rendering for an external-app SKILL.md: apply the cloud
     description override, resolve the cloud-scope blocks, substitute the
     provider's ``{{APP:<key>}}`` values, then fill the action-availability
-    placeholder with the chat tools of the app (``integration_id``) and the
-    unavailable actions."""
+    placeholder with the chat tools of the app (its integration's
+    ``app_name``) and the unavailable actions."""
     is_cloud = uses_cloud_scope(app_type)
 
     cloud_description = _CLOUD_DESCRIPTION_RE.search(template)
@@ -156,7 +156,7 @@ def render_external_app_skill(
     section = "\n\n".join(
         part
         for part in (
-            build_app_tools_section(integration_id) if integration_id else "",
+            build_app_tools_section(app_name) if app_name else "",
             build_action_availability_section(app_type, blocked),
         )
         if part
@@ -245,7 +245,7 @@ def render_external_app_files(
             app_type,
             blocked,
             values,
-            integration_id,
+            integration.name if integration is not None else None,
         )
     }
     for path in iter_builtin_skill_files(source_dir):

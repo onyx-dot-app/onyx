@@ -1179,6 +1179,18 @@ class IntegrationOAuthProviderMode(str, PyEnum):
     PRESET = "preset"
     MANUAL = "manual"
     DISCOVERY = "discovery"
+    # Onyx's own client of a catalog entry, which an admin picked. The
+    # deployment gives its ID and secret at each use; the servers publish the
+    # endpoints, as with discovery.
+    ONYX = "onyx"
+
+    @property
+    def discovers(self) -> bool:
+        """The MCP servers publish the OAuth endpoints and scopes."""
+        return self in (
+            IntegrationOAuthProviderMode.DISCOVERY,
+            IntegrationOAuthProviderMode.ONYX,
+        )
 
 
 class IntegrationConnectionStatus(str, PyEnum):

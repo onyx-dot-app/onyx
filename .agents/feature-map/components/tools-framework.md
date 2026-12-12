@@ -129,9 +129,10 @@ Two tools are added outside the built-in loop. `SearchTool` is added when the
 request forces search on (`SearchToolUsage.ENABLED`), `DISABLE_VECTOR_DB` is
 off, and the loop did not build it. `MemoryTool` is added when the
 user's `enable_memory_tool` preference is set ([[#memory-tool-bypasses-filters]]). MCP and
-OpenAPI actions receive stable qualified names with the integration id
-(`mcp__<integration id>__<name>__<tool>`, `custom__<integration id>__<operationId>`),
-independent of the other selected tools, and have `id = None`.
+OpenAPI actions receive one name format, `mcp__<server or app name>__<tool or operation>`
+(`tools/tool_name.py:model_tool_name`), with a short hash only when two tools of
+the turn share a name (`model_tool_names`), and have `id = None`.
+A server or app name too long to leave 24 characters for the tool becomes its start and a short hash of it, whatever the tool, so `model_tool_name(name, "")` starts each tool name of that server or app; then a tool name that does not fit is cut.
 
 **Tool order.** The construction order does not reach the model. Each concrete
 `Tool` class sets `rank` (`tools/ordering.py:ToolRank`), and
@@ -173,8 +174,9 @@ builds it when the call starts.
 
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
-`DIRECT`), `code_mode_function_name` (MCP tools add their server as a
-namespace and the integration's description as `namespace_description`)
+`DIRECT`), `code_mode_function_name` (an MCP tool gives its per-turn model
+name as `qualified_name`, and its integration as the namespace that groups it,
+with the integration's description as `namespace_description`)
 and `code_mode_result` (the value and stub type a program receives); see
 [[code-execution]]. A tool that must not run twice sets `interrupted_result`:
 on restore, the runtime saves it as the result of a call that a lost
@@ -556,13 +558,13 @@ as `generate_report`, that have no `Tool` row, and
    `chat/execution.py:ChatTurnExecution._run_response` find tools by name, so
    two tools with one name make one unreachable. OpenAI and Bedrock accept only
    `[a-zA-Z0-9_-]`. Tools that take user-supplied names, such as MCP and OpenAPI
-   tools, use `tools/tool_name.py:normalize_external_tool_name`. MCP names are
-   `mcp__<server id>__<server name>__<tool>`; OpenAPI names are
-   `custom__<tool id>__<operation>`. The ID comes first, so a user-chosen name
-   cannot make two tools collide. Saved calls keep the name, so a renamed
+   tools, use `tools/tool_name.py:model_tool_name`: `mcp__<server or app
+   name>__<tool or operation>`. `integrations/chat_tools.py` passes the names of a
+   turn through `model_tool_names`, which adds a short stable hash only to a
+   name that two tools share. Saved calls keep the name, so a renamed
    tool needs its old name in `chat/renderer.py:ToolRenderer` too, or its
    saved calls replay as a generic card (`add_memory` is one).
-   Names fit 64 characters; sanitation and truncation add a stable hash.
+   Names fit 64 characters. A server or app name too long to leave 24 characters for the tool becomes its start and a short hash of it, whatever the tool, so `model_tool_name(name, "")` starts each tool name of that server or app; then a tool name that does not fit is cut.
    Execution retains the original upstream name. Users see the tool's
    `display_name`. Each call's `ToolExecutionRecord.display_name` keeps it,
    and `tool_call.display_name` saves it, so replay reads it from the call.

@@ -20,7 +20,6 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     IntegrationLegacyFormat,
     IntegrationOAuthProviderMode,
-    PluginInstallationPolicy,
 )
 from onyx.db.integration_connection import get_oauth_client
 from onyx.db.models import ExternalApp, Integration, IntegrationConnection, User
@@ -51,6 +50,7 @@ from onyx.server.features.integrations.models import (
     PresetConfigInput,
 )
 from onyx.tools.models import IntegrationChatRequest, IntegrationLinkConfiguration
+from onyx.tools.tool_name import model_tool_name
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
@@ -175,7 +175,6 @@ def _zendesk(
     keeps the format that the upgrade copied."""
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=True,
             name=f"zendesk-{uuid4().hex[:8]}",
             auth_mode=auth_mode,
             auth_method=IntegrationAuthMethod.OAUTH2,
@@ -199,9 +198,7 @@ def _zendesk(
         oauth_client.client_secret = None
         oauth_client.additional_params = None
         oauth_client.registration = _HOST_CREDENTIALS  # ty: ignore[invalid-assignment]
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration])
     db_session.commit()
     return integration
 
@@ -283,6 +280,7 @@ def test_only_a_host_change_resets_the_connections_of_a_preset(
     admin = make_test_user("preset-host-admin", is_admin=True)
     member = make_test_user("preset-host-member")
     integration = _zendesk(db_session, admin, auth_mode, legacy)
+    give_access(db_session, [integration], turned_on_for=[member.id])
     add_connection(
         db_session,
         integration,
@@ -328,7 +326,7 @@ def test_only_a_host_change_resets_the_connections_of_a_preset(
         }
         connected_tools = _chat_tool_names(db_session, integration, member)
         assert connected_tools
-        assert f"app__{integration.id}__connect" not in connected_tools
+        assert model_tool_name(integration.name, "connect") not in connected_tools
 
         # A resolve would now refresh the token at the token URL of the host.
         for connection_id in connection_ids:
@@ -352,7 +350,7 @@ def test_only_a_host_change_resets_the_connections_of_a_preset(
         assert isinstance(problem, ConnectionProblem)
         assert problem.code is ConnectionState.NEEDS_RECONNECT
         assert _chat_tool_names(db_session, integration, member) == [
-            f"app__{integration.id}__connect"
+            model_tool_name(integration.name, "connect")
         ]
 
         # The sandbox proxy: the new host gets no credential, and a request

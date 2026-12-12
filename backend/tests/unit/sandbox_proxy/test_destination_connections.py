@@ -442,7 +442,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
     from onyx.db.models import Integration, User
     from onyx.integrations.call_credentials import CallCredentials
     from onyx.integrations.kinds import mcp_server as mcp_kind
-    from onyx.integrations.models import EffectivePolicy
+    from onyx.integrations.models import EffectivePolicy, McpEndpoint, McpServerConfig
     from onyx.sandbox_proxy import request_evaluator
     from onyx.sandbox_proxy import usable_integrations as usable
     from onyx.sandbox_proxy.resolvers import integration as integration_resolver
@@ -469,6 +469,20 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
             )
             monkeypatch.setattr(mcp_kind, "list_integration_actions", lambda *_: [])
             monkeypatch.setattr(
+                mcp_kind,
+                "load_mcp_server_config",
+                lambda *_: McpServerConfig(
+                    endpoints=(
+                        McpEndpoint(
+                            mcp_server_id=1,
+                            name="Tickets",
+                            url=server_url,
+                            transport=None,
+                        ),
+                    )
+                ),
+            )
+            monkeypatch.setattr(
                 usable, "list_mcp_server_urls", lambda *_: [(1, server_url)]
             )
             monkeypatch.setattr(usable, "list_api_apps", lambda *_: [])
@@ -490,7 +504,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
             monkeypatch.setattr(
                 gate,
                 "resolve_gate_policies",
-                lambda *_args, **_kwargs: {"delete_records": EffectivePolicy.BLOCKED},
+                lambda *_args, **_kwargs: {"1:delete_records": EffectivePolicy.BLOCKED},
             )
             credentials = MagicMock(
                 return_value=CallCredentials(

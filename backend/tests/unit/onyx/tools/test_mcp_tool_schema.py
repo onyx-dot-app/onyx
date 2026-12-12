@@ -17,6 +17,7 @@ from mcp.types import TextContent
 
 from onyx.agents.tools import ToolInvocation
 from onyx.integrations.call_credentials import CallCredentials
+from onyx.integrations.chat_tools import give_unique_model_names
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.server.features.mcp.models import MCPCallResult
@@ -31,7 +32,16 @@ from onyx.tools.tool_implementations.mcp.mcp_tool import (
     MCPTool,
     _normalize_parameters_schema,
 )
+from onyx.tools.tool_name import model_tool_name, model_tool_names
 from tests.unit.fakes import NO_CREDENTIALS
+
+
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
 
 
 class TestNormalizeParametersSchema:
@@ -124,14 +134,17 @@ def _make_tool(
     tool_name: str = "aws___list_regions",
     server_name: str = "aws-knowledge",
     server_id: int = 1,
+    action_id: int | None = None,
 ) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=server_id,
         integration_name=server_name,
         namespace_description=None,
+        server_name=server_name,
         server_url="http://mcp.example",
         transport=None,
-        action_id=1,
+        action_id=action_id if action_id is not None else server_id,
         tool_name=tool_name,
         tool_description="List AWS regions",
         tool_definition=input_schema,
@@ -188,7 +201,7 @@ class TestMCPToolDefinition:
 
 
 class TestMCPToolLLMNames:
-    def test_external_names_are_stable_and_distinct(self) -> None:
+    def test_a_tool_name_is_its_server_or_app_name_and_its_own_name(self) -> None:
         method = MethodSpec(
             name="shared",
             raw_name="shared",
@@ -197,41 +210,78 @@ class TestMCPToolLLMNames:
             method="get",
             spec={},
         )
-        custom_tools = [
-            RestTool(
-                integration_id=id,
-                method_spec=method,
-                base_url="https://example.com",
-                headers={},
-                approval=None,
-                action_id=1,
-                action_key=method.raw_name,
-                credentials=NO_CREDENTIALS,
-            )
-            for id in (1, 2)
-        ]
-        mcp_tools = [
-            _make_tool({}, tool_name="shared", server_name="same name", server_id=id)
-            for id in (1, 2)
-        ]
-        tools: list[Tool] = [_StaticTool("shared"), *custom_tools, *mcp_tools]
+        rest = RestTool(
+            integration_id=1,
+            integration_name="Shop",
+            method_spec=method,
+            base_url="https://example.com",
+            headers={},
+            approval=None,
+            action_id=100,
+            action_key=method.raw_name,
+            credentials=NO_CREDENTIALS,
+        )
+        mcp = _make_tool({}, tool_name="list issues", server_name="Linear MCP")
+        tools: list[Tool] = [_StaticTool("shared"), rest, mcp]
         names = [tool.name for tool in tools]
-        assert names == [
-            "shared",
-            "custom__1__shared",
-            "custom__2__shared",
-            "mcp__1__same_name__shared",
-            "mcp__2__same_name__shared",
-        ]
+        assert names == ["shared", "mcp__Shop__shared", "mcp__Linear_MCP__list_issues"]
         assert [tool.tool_definition().name for tool in tools] == names
-        assert all(tool.display_name == "shared" for tool in tools)
-        assert method.name == "shared"
-        assert method.raw_name == "shared"
         stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
         assert set(stubs.functions) == set(names)
-        assert all(
-            function.tool.name == name for name, function in stubs.functions.items()
-        )
+
+    def test_only_a_name_that_two_tools_of_a_turn_share_gets_a_hash(self) -> None:
+        # Two integrations with a server named Gmail, and a name that only
+        # the cleaning makes equal.
+        pairs = [
+            ("Gmail", "search"),
+            ("Gmail", "search"),
+            ("Gmail", "send"),
+            ("a.b", "x"),
+            ("a_b", "x"),
+        ]
+        identities = ["1:5:search", "2:9:search", "1:5:send", "3:x", "4:x"]
+        names = model_tool_names(pairs, identities)
+        assert names[2] == "mcp__Gmail__send"
+        assert len(set(names)) == len(names)
+        assert all(name.startswith("mcp__Gmail__search_") for name in names[:2])
+        assert all(name.startswith("mcp__a_b__x_") for name in names[3:])
+        # The hash comes from each tool's identity, so the order of a turn
+        # changes no name.
+        assert model_tool_names(pairs[::-1], identities[::-1]) == names[::-1]
+
+    def test_a_long_server_name_is_shortened_not_refused(self) -> None:
+        server = "Health pw-" + "0123456789abcdef" * 3
+        name = model_tool_name(server, "check_service_health")
+        # web/tests/e2e/mcp/mcpToolInvocation.ts pins the same case.
+        assert name == "mcp__Health_pw-0123456789abcd_aff9e499__check_service_health"
+        # Another server whose name starts the same gives another name.
+        assert model_tool_name(server + "x", "check_service_health") != name
+        assert len(model_tool_name(server, "t" * 80)) == 64
+
+    @pytest.mark.parametrize(
+        "server", ["Gmail", "x" * 33, "x" * 34, "Health pw-" + "0123456789abcdef" * 3]
+    )
+    @pytest.mark.parametrize("tool", ["", "a", "check_service_health", "t" * 80])
+    def test_the_namespace_name_starts_each_tool_name_of_it(
+        self, server: str, tool: str
+    ) -> None:
+        name = model_tool_name(server, tool)
+        assert name.startswith(model_tool_name(server, ""))
+        assert len(name) <= 64
+
+    def test_code_mode_calls_each_tool_by_its_model_name(self) -> None:
+        tools: list[Tool] = [
+            _make_tool({}, tool_name="search", server_name="Gmail", server_id=1),
+            _make_tool({}, tool_name="search", server_name="Gmail", server_id=2),
+            _make_tool({}, tool_name="list_" + "x" * 70, server_name="Drive"),
+        ]
+        give_unique_model_names(tools)
+        assert len({tool.name for tool in tools}) == 3
+        assert all(len(tool.name) <= 64 for tool in tools)
+
+        stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
+
+        assert set(stubs.functions) == {tool.name for tool in tools}
 
     @pytest.mark.parametrize("names", [("a" * 58, "a" * 57 + "b"), ("a.b", "a_b")])
     def test_qualified_names_fit_provider_limits_without_collisions(
@@ -251,17 +301,24 @@ class TestMCPToolLLMNames:
                 [
                     RestTool(
                         integration_id=1,
+                        integration_name="Shop",
                         method_spec=method,
                         base_url="https://example.com",
                         headers={},
                         approval=None,
-                        action_id=1,
+                        action_id=100 + len(tools),
                         action_key=method.raw_name,
                         credentials=NO_CREDENTIALS,
                     ),
-                    _make_tool({}, tool_name=name, server_name="server" * 20),
+                    _make_tool(
+                        {},
+                        tool_name=name,
+                        server_name="server" * 20,
+                        action_id=200 + len(tools),
+                    ),
                 ]
             )
+        give_unique_model_names(tools)
         assert len({tool.name for tool in tools}) == len(tools)
         for tool in tools:
             assert len(tool.name) <= 64

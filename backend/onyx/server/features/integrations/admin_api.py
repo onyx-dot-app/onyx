@@ -9,20 +9,15 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
-from onyx.integrations.access import (
-    set_company_policy__no_commit,
-    set_group_settings__no_commit,
-)
 from onyx.integrations.connections import (
     IntegrationStatus,
+    integration_catalog_entry,
 )
 from onyx.integrations.models import RequestedServer
 from onyx.integrations.plugin_needs import requested_servers
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
-    check_company_setting_change,
-    check_group_setting_changes,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -39,6 +34,7 @@ from onyx.integrations.service import (
     refuse_wider_access_while_needs_setup,
     save_connection_fields__no_commit,
     set_admin_actions__no_commit,
+    set_availability__no_commit,
     unlink_server_url__no_commit,
     update_integration__no_commit,
 )
@@ -50,9 +46,8 @@ from onyx.server.features.integrations.models import (
     GraphQLIntrospectRequest,
     IntegrationActionsResponse,
     IntegrationActionsUpdate,
+    IntegrationAvailabilityUpdate,
     IntegrationCreate,
-    IntegrationGroupSettingsUpdate,
-    IntegrationInstallationPolicy,
     IntegrationUpdate,
     OpenApiConfigView,
     OpenApiEndpointsRequest,
@@ -122,6 +117,10 @@ def create_integration(
             "setup, then make it Required.",
         )
     db_session.commit()
+    if integration_catalog_entry(integration, db_session) is not None:
+        # No one signed in yet: the MCP servers that list their tools with
+        # no sign-in, as Google's do, give them now.
+        load_unloaded_mcp_actions(integration.id, user, db_session)
     return admin_detail(user, integration, db_session)
 
 
@@ -160,43 +159,17 @@ def delete_integration(
     return Response(status_code=204)
 
 
-@router.put("/{integration_id}/installation-policy")
-def set_integration_installation_policy(
+@router.put("/{integration_id}/availability")
+def set_integration_availability(
     integration_id: int,
-    request: IntegrationInstallationPolicy,
-    user: User = Depends(require_permission(Permission.MANAGE_ACTIONS)),
-    db_session: Session = Depends(get_session),
-) -> IntegrationInstallationPolicy:
-    integration = get_manageable_integration(
-        user, integration_id, db_session, lock=True
-    )
-    check_company_setting_change(integration, request.installation_policy, db_session)
-    set_company_policy__no_commit(integration, request.installation_policy, db_session)
-    db_session.commit()
-    return request
-
-
-@router.put("/{integration_id}/group-settings")
-def set_integration_group_settings(
-    integration_id: int,
-    request: IntegrationGroupSettingsUpdate,
-    user: User = Depends(require_permission(Permission.MANAGE_ACTIONS)),
+    request: IntegrationAvailabilityUpdate,
+    user: User = Depends(_manager),
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
     integration = get_manageable_integration(
         user, integration_id, db_session, lock=True
     )
-    changes = {
-        setting.group_id: setting.installation_policy
-        for setting in request.group_settings
-    }
-    company = request.installation_policy
-    if company is not None:
-        check_company_setting_change(integration, company, db_session)
-    check_group_setting_changes(integration, changes, db_session, company)
-    if company is not None:
-        set_company_policy__no_commit(integration, company, db_session)
-    set_group_settings__no_commit(user, integration, changes, db_session)
+    set_availability__no_commit(user, integration, request, db_session)
     db_session.commit()
     return admin_detail(user, integration, db_session)
 

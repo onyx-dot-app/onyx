@@ -11,7 +11,10 @@ import {
   mockLlmToolCallReply,
   type MockLlmReply,
 } from "@tests/e2e/utils/mockLlm";
-import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
+import {
+  mcpToolAction,
+  qualifiedMcpToolName,
+} from "@tests/e2e/mcp/mcpToolInvocation";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
@@ -73,9 +76,8 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     );
     expect(connect.ok(), await connect.text()).toBeTruthy();
     const { actions } = await admin.refreshIntegrationActions(approval.id);
-    const tool = actions.find((action) => action.key === "tool_0");
-    if (!tool) throw new Error("The approval server has no tool_0");
-    approvalTool = qualifiedMcpToolName(approval.id, approvalName, "tool_0");
+    mcpToolAction(actions, "tool_0");
+    approvalTool = qualifiedMcpToolName(approvalName, "tool_0");
 
     agentName = `PW Resume Agent ${stamp}`;
     agentId = await admin.createAgentWithIntegrations(
