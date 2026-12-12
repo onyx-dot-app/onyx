@@ -1336,6 +1336,47 @@ describe("Custom API", () => {
     ).toBe(false);
   });
 
+  test("the endpoints cannot change while Add is pending", async () => {
+    const keys = Array.from({ length: 31 }, (_, i) => `GET /items/${i}`);
+    let finish: (value: Response) => void = () => {};
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "https://cloud.example.com/api",
+        endpoints: keys.map((key) => `${key} Read`),
+        operation_keys: keys,
+        skipped: [],
+        title: "Onyx Cloud",
+      },
+      "POST /api/admin/integrations": () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await user.click(
+      await screen.findByRole("textbox", { name: add.api.url.title })
+    );
+    await user.paste("https://x.example.com");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await submitWithoutSignIn(user);
+
+    expect(
+      await screen.findByRole("button", { name: add.adding })
+    ).toBeInTheDocument();
+    const row = screen.getAllByRole("checkbox", { name: "Select row" })[0]!;
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-checked", "true");
+
+    finish(new Response(null, { status: 500 }));
+    await waitFor(() => expect(row).not.toHaveAttribute("aria-disabled"));
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-checked", "false");
+  });
+
   test("a new URL checks again and starts the setup over", async () => {
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": {

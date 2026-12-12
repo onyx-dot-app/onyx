@@ -766,6 +766,7 @@ export default function AddIntegrationForm({
                 keys={found.view.operation_keys ?? []}
                 selected={operations}
                 onSelectedChange={setOperations}
+                busy={busy}
               />
               {showErrors && operations.size === 0 && (
                 <InputErrorText type="error">

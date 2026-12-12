@@ -579,13 +579,15 @@ def _imported_view(document: str, spec_url: str | None) -> OpenApiConfigView:
     view.operation_keys = operation_keys(spec)
     # OpenAPI resolves a relative URL against the server URL, and a relative
     # server URL against the spec URL. The base URL of the view has no
-    # trailing slash, which would drop the last path segment.
+    # trailing slash, which would drop the last path segment. With no server
+    # URL, OpenAPI uses "/". With several, none is the base, so a relative
+    # OAuth URL gives no sign-in.
     try:
-        server = openapi_server_url(spec)
+        server: str | None = openapi_server_url(spec)
     except ValueError:
-        server = ""
+        server = None if spec.get("servers") else "/"
     try:
-        server_url: str | None = urljoin(spec_url or "", server or "/")
+        server_url = None if server is None else urljoin(spec_url or "", server)
     except ValueError:
         server_url = None
     view.detected_sign_in = detected_sign_in(spec, server_url)
@@ -610,6 +612,7 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
     except OnyxError as not_a_spec:
         if not_a_spec.error_code is not OnyxErrorCode.INVALID_INPUT:
             raise
+        unreachable: tuple[str, OnyxError] | None = None
         for candidate in spec_discovery_urls(spec_url):
             try:
                 return _import_spec_url(candidate)
@@ -619,6 +622,15 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
                     OnyxErrorCode.PAYLOAD_TOO_LARGE,
                 ):
                     raise
+                if e.error_code is OnyxErrorCode.BAD_GATEWAY and unreachable is None:
+                    unreachable = (candidate, e)
+        if unreachable is not None:
+            tried, cause = unreachable
+            raise OnyxError(
+                OnyxErrorCode.BAD_GATEWAY,
+                f"{not_a_spec.detail} Onyx could not reach "
+                f"{urlparse(tried).path} to look for a spec there.",
+            ) from cause
         raise
 
 

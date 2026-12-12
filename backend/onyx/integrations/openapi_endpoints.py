@@ -114,6 +114,53 @@ def _remove_operation(paths: dict[str, Any], path: str, method_key: str) -> None
         del paths[path]
 
 
+def _remove_operations(spec: dict[str, Any], targets: list[tuple[str, str]]) -> None:
+    """Remove each ``(path, method key)`` operation of ``targets``. A local
+    ``$ref`` into a removed part, such as a shared parameter at
+    ``#/paths/~1b/post/parameters/0``, gets a copy of its target, so a kept
+    operation keeps its parameters."""
+    if not targets:
+        return
+    paths: dict[str, Any] = spec["paths"]
+    before = {
+        "paths": {
+            path: dict(item) if isinstance(item, dict) else item
+            for path, item in paths.items()
+        }
+    }
+    for path, method_key in targets:
+        _remove_operation(paths, path, method_key)
+    _inline_lost_refs(spec, spec, before, frozenset())
+
+
+def _inline_lost_refs(
+    node: Any, spec: dict[str, Any], before: dict[str, Any], open_refs: frozenset[str]
+) -> None:
+    children = (
+        node.items()
+        if isinstance(node, dict)
+        else enumerate(node)
+        if isinstance(node, list)
+        else []
+    )
+    for key, child in list(children):
+        ref = child.get("$ref") if isinstance(child, dict) else None
+        if (
+            isinstance(ref, str)
+            and ref.startswith("#/paths/")
+            and ref not in open_refs
+            and resolve_ref(spec, child) is child
+            and (target := resolve_ref(before, child)) is not child
+        ):
+            siblings = {k: v for k, v in child.items() if k != "$ref"}
+            copied = copy.deepcopy(target)
+            child = {**copied, **siblings} if isinstance(copied, dict) else copied
+            node[key] = child
+            _inline_lost_refs(child, spec, before, open_refs | {ref})
+        else:
+            _inline_lost_refs(child, spec, before, open_refs)
+
+
 def _endpoint_line(
     spec: dict[str, Any], method: str, path: str, operation: dict[str, Any]
 ) -> str:
@@ -340,10 +387,14 @@ def apply_endpoint_lines(
         item = paths.setdefault(path, {})
         stored_key = next((key for key in item if str(key).upper() == method), None)
         item[stored_key or method.lower()] = operation
-    for method, path in existing:
-        if (method, path) not in wanted:
-            method_key = next(key for key in paths[path] if str(key).upper() == method)
-            _remove_operation(paths, path, method_key)
+    _remove_operations(
+        spec,
+        [
+            (path, next(key for key in paths[path] if str(key).upper() == method))
+            for method, path in existing
+            if (method, path) not in wanted
+        ],
+    )
     servers = spec.get("servers")
     if isinstance(servers, list) and servers and isinstance(servers[0], dict):
         spec["servers"] = [{**servers[0], "url": base_url}]
@@ -391,6 +442,7 @@ def drop_uncallable_operations(
             del path_item["$ref"]
             if not path_item:
                 del spec["paths"][path]
+    uncallable: list[tuple[str, str]] = []
     for path, path_item, method, operation in openapi_operations(spec):
         try:
             method_spec = openapi_to_method_spec(
@@ -400,7 +452,8 @@ def drop_uncallable_operations(
             check_unique_name(method_spec, seen_names)
         except (ValueError, TypeError, KeyError, AttributeError) as e:
             skipped.append(f"{str(method).upper()} {path}: {e}")
-            _remove_operation(spec["paths"], path, method)
+            uncallable.append((path, method))
+    _remove_operations(spec, uncallable)
     if not skipped:
         return document, []
     return _dump_like(document, spec), skipped
@@ -419,9 +472,14 @@ def keep_operations(document: str, keys: list[str], *, max_bytes: int) -> str:
     unknown = kept - {_key(str(method), path) for path, method in operations}
     if unknown or not keys:
         raise ValueError(f"Choose operations of the spec, not: {sorted(unknown)}.")
-    for path, method in operations:
-        if _key(str(method), path) not in kept:
-            _remove_operation(spec["paths"], path, method)
+    _remove_operations(
+        spec,
+        [
+            (path, method)
+            for path, method in operations
+            if _key(str(method), path) not in kept
+        ],
+    )
     text = _dump_like(document, spec)
     if len(text.encode()) <= max_bytes:
         return text

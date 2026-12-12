@@ -3,15 +3,23 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.kinds.api import graphql_action_specs
-from onyx.integrations.openapi_endpoints import detected_sign_in, endpoint_lines
+from onyx.integrations.openapi_endpoints import (
+    detected_sign_in,
+    endpoint_lines,
+    operation_keys,
+)
 from onyx.integrations.service import _openapi_document, import_openapi_document
 from onyx.server.features.integrations.models import OpenApiConfigInput
 from onyx.server.features.integrations.models import OpenApiEndpointsRequest as Req
 from onyx.server.security.models import SSRFProtectionLevel
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    operation_parameters,
+)
 
 URL = "https://cloud.example.com/api"
 SPEC = {
@@ -84,6 +92,29 @@ def test_discovery_gives_the_spec_url_after_redirects() -> None:
     ):
         view = import_openapi_document(Req(spec_url=URL))
     assert (view.spec_url, view.base_url) == (moved, "../api")
+
+
+def test_discovery_reports_a_candidate_that_onyx_cannot_reach() -> None:
+    """The URL answers 404, and a candidate does not connect. The error says
+    so, not that no spec is there."""
+
+    def fetch(url: str, **_: Any) -> MagicMock:
+        if url == f"{URL}/swagger.json":
+            raise requests.ConnectionError("refused")
+        return _context(404, b"", url)
+
+    with (
+        patch("onyx.integrations.service.get_security_settings"),
+        patch("onyx.integrations.service.outbound_ssrf_params"),
+        patch("onyx.integrations.service.ssrf_safe_get", side_effect=fetch),
+        pytest.raises(OnyxError) as error,
+    ):
+        import_openapi_document(Req(spec_url=URL))
+    assert error.value.error_code is OnyxErrorCode.BAD_GATEWAY
+    assert error.value.detail == (
+        "The spec URL answered with HTTP 404. Onyx could not reach "
+        "/api/swagger.json to look for a spec there."
+    )
 
 
 def test_a_blocked_url_gets_no_discovery() -> None:
@@ -176,6 +207,34 @@ def test_a_fetched_spec_resolves_relative_oauth_urls_from_its_url() -> None:
         "https://cloud.example.com/api/token",
     )
     assert view.operation_keys == ["GET /a"]
+
+
+def test_several_servers_give_no_relative_oauth_urls() -> None:
+    """No server of several is the base of a relative OAuth URL. An absolute
+    one still gives a sign-in."""
+    relative = {"type": "oauth2", "flows": {"authorizationCode": RELATIVE}}
+    absolute = {"type": "oauth2", "flows": {"authorizationCode": CODE}}
+    spec = {
+        **SPEC,
+        "servers": [{"url": "https://api.example.com/v1/"}, {"url": "/v2"}],
+        "paths": {"/a": {"get": {"operationId": "a", "summary": "A"}}},
+    }
+    found = []
+    for schemes in ({"r": relative}, {"r": relative, "a": absolute}):
+        spec["components"] = {"securitySchemes": schemes}
+        body = json.dumps(spec).encode()
+        with (
+            patch("onyx.integrations.service.get_security_settings"),
+            patch("onyx.integrations.service.outbound_ssrf_params"),
+            patch(
+                "onyx.integrations.service.ssrf_safe_get",
+                side_effect=lambda url, body=body, **_: _context(200, body, url),
+            ),
+        ):
+            view = import_openapi_document(Req(spec_url=f"{URL}/openapi.json"))
+        sign_in = view.detected_sign_in
+        found.append(sign_in and sign_in.token_url)
+    assert found == [None, "https://t"]
 
 
 @pytest.mark.parametrize(
@@ -296,3 +355,53 @@ def test_graphql_actions_take_a_description_when_the_field_has_none() -> None:
 def test_a_blank_field_description_does_not_hide_the_type_one() -> None:
     sdl = '"""Object info""" type C { id: ID } type Query { " " c: C }'
     assert [spec.description for spec in graphql_action_specs(sdl)] == ["Object info"]
+
+
+SHARED_QUERY = {
+    "name": "q",
+    "in": "query",
+    "required": True,
+    "schema": {"type": "string"},
+}
+
+
+@pytest.mark.parametrize("by_lines", [False, True])
+def test_a_kept_operation_keeps_a_parameter_of_a_removed_one(by_lines: bool) -> None:
+    """``GET /a`` uses a parameter of ``POST /b``. Removing ``POST /b`` must
+    not remove the parameter from ``GET /a``."""
+    spec = {
+        **SPEC,
+        "paths": {
+            "/a": {
+                "get": {
+                    "operationId": "a",
+                    "summary": "A",
+                    "parameters": [{"$ref": "#/paths/~1b/post/parameters/0"}],
+                }
+            },
+            "/b": {
+                "post": {
+                    "operationId": "b",
+                    "summary": "B",
+                    "parameters": [SHARED_QUERY],
+                }
+            },
+            **{
+                f"/c{i}": {"get": {"operationId": f"c{i}", "summary": f"C{i}"}}
+                for i in range(29)
+            },
+        },
+    }
+    lines = [line for line in endpoint_lines(spec) if not line.startswith("POST")]
+    config = OpenApiConfigInput(
+        openapi_document=json.dumps(spec),
+        base_url=URL if by_lines else None,
+        endpoints=lines if by_lines else None,
+        operations=None
+        if by_lines
+        else [k for k in operation_keys(spec) if k != "POST /b"],
+    )
+    _, saved = _openapi_document(config, None, title="Onyx", description=None)
+    assert "/b" not in saved["paths"]
+    item = saved["paths"]["/a"]
+    assert operation_parameters(saved, item, item["get"]) == [SHARED_QUERY]
