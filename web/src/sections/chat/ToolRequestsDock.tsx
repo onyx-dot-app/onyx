@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Presence } from "@opal/components";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
@@ -44,8 +45,8 @@ interface ToolRequestsDockProps {
 /**
  * The chat's requests that wait for the user, above the input bar: tool
  * approvals and questions, from every reply, its background subagents and
- * multi-model answers, newest first. It shows one request at a time; a
- * decision or an answer moves to the next one.
+ * multi-model answers, newest first. It shows one request at a time, each in
+ * its own card; a decision or an answer swaps in the next one.
  */
 export default function ToolRequestsDock(props: ToolRequestsDockProps) {
   // Each chat has its own selection and its own known requests.
@@ -65,6 +66,10 @@ function ChatRequestsDock({
   const index = dockIndex(ids, selected);
   const shown = requests[index];
   const shownId = shown?.id ?? null;
+  // The card on screen. It stays after the last request leaves, so the card
+  // can play its exit (`Presence`) before the dock closes.
+  const [lastShown, setLastShown] = useState(shown);
+  if (shown !== undefined && shown !== lastShown) setLastShown(shown);
   const nudged = useToolRequestUi((state) => state.nudge?.requestId ?? null);
 
   // Keep the request on screen at its current position, so a newer request
@@ -115,8 +120,11 @@ function ChatRequestsDock({
 
   const dockRef = useRef<HTMLDivElement>(null);
   // When the card on screen changes, the focus that it took along moves to
-  // the next card's title, or to the input when none waits.
+  // the next card's title, or to the input when none waits. The next card
+  // mounts only after the old one has swapped out, so its ref takes the
+  // focus (`focusCard`).
   const previousId = useRef<string | null>(null);
+  const focusOnMount = useRef<string | null>(null);
   const cardMountedAt = useRef(0);
   useLayoutEffect(() => {
     const left = previousId.current;
@@ -124,17 +132,21 @@ function ChatRequestsDock({
     cardMountedAt.current = performance.now();
     if (left === null || left === shownId) return;
     const focus = document.activeElement;
-    if (focus !== null && focus !== document.body) return;
+    const inDock =
+      focus instanceof Node && dockRef.current?.contains(focus) === true;
+    if (focus !== null && focus !== document.body && !inDock) return;
     if (shownId === null) onEmptied?.();
-    else
-      // The title, or the card when it marks none: never a decision that
-      // Enter would submit.
-      (
-        dockRef.current?.querySelector<HTMLElement>(
-          "[data-dock-card] [data-request-title]"
-        ) ?? dockRef.current?.querySelector<HTMLElement>("[data-dock-card]")
-      )?.focus();
+    else focusOnMount.current = shownId;
   }, [shownId]);
+  // The title, or the card when it marks none: never a decision that Enter
+  // would submit.
+  const focusCard = (id: string) => (element: HTMLDivElement | null) => {
+    if (element === null || focusOnMount.current !== id) return;
+    focusOnMount.current = null;
+    (
+      element.querySelector<HTMLElement>("[data-request-title]") ?? element
+    ).focus();
+  };
 
   const hasCard = shownId !== null;
   useEffect(() => {
@@ -164,9 +176,9 @@ function ChatRequestsDock({
     };
   }, [hasCard]);
 
-  if (shown === undefined) return null;
-  const model = shown.multiModel
-    ? getMultiModelLabel(shown.response, modelProviderLookup)
+  if (lastShown === undefined) return null;
+  const model = lastShown.multiModel
+    ? getMultiModelLabel(lastShown.response, modelProviderLookup)
     : undefined;
   return (
     <div
@@ -174,26 +186,40 @@ function ChatRequestsDock({
       data-testid="tool-requests-dock"
       role="region"
       aria-label={t("label")}
-      className="pb-2"
     >
       <div aria-live="polite" className="sr-only">
         <span key={announcement.seq}>{announcement.text}</span>
       </div>
-      <div
-        data-dock-card=""
-        key={shown.id}
-        tabIndex={-1}
-        className="outline-none"
+      {/* The first card opens the dock's height and fades in; the last
+          one fades out and the height closes before the dock goes. */}
+      <Presence
+        show={shown !== undefined}
+        appear
+        grow
+        onExited={() => setLastShown(undefined)}
       >
-        {shown.kind === "approval" ? (
-          <ToolApprovalCard request={shown.request} model={model} />
-        ) : (
-          <ToolQuestionCard
-            request={shown.request}
-            requester={model?.displayName}
-          />
-        )}
-      </div>
+        {/* Each request has its own card: a decided one swaps out, and the
+            next one swaps in. A card animates its own height as it
+            unfolds; the dock sits on the input bar, so it opens upward. */}
+        <Presence.Swap swapKey={lastShown.id} smoothResize={false}>
+          <div
+            data-dock-card=""
+            key={lastShown.id}
+            ref={focusCard(lastShown.id)}
+            tabIndex={-1}
+            className="outline-none pb-2"
+          >
+            {lastShown.kind === "approval" ? (
+              <ToolApprovalCard request={lastShown.request} model={model} />
+            ) : (
+              <ToolQuestionCard
+                request={lastShown.request}
+                requester={model?.displayName}
+              />
+            )}
+          </div>
+        </Presence.Swap>
+      </Presence>
     </div>
   );
 }

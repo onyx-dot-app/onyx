@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Line, Presence, Text } from "@opal/components";
-import { LineLoader } from "@opal/loaders";
+import { LineLoader, TextLoader } from "@opal/loaders";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
@@ -163,11 +163,18 @@ export function RunStep({
           status === "error" || note ? (
             <>
               {headerAccessory}
-              {note && (
-                <Text font="secondary-body" color="text-03" maxLines={1}>
-                  {note}
-                </Text>
-              )}
+              {/* A step that waits on the user shimmers its note, as running
+                  work shimmers its title. */}
+              {note &&
+                (status === "waiting" ? (
+                  <TextLoader font="figure-small-label" truncate>
+                    {note}
+                  </TextLoader>
+                ) : (
+                  <Text font="secondary-body" color="text-03" maxLines={1}>
+                    {note}
+                  </Text>
+                ))}
               {status === "error" && (
                 <Text
                   font="secondary-body"
