@@ -65,6 +65,7 @@ jest.mock("@/providers/UserProvider", () => ({
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   mockChatId = "abc";
   mockActiveAgent = undefined;
   mockUser = SIGNED_IN;
@@ -234,6 +235,22 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
     leave();
     const { result: again } = renderHook(() => useToolConfiguration(7));
     expect(again.current.filters.selectedSources).toBeNull();
+  });
+
+  test("keeps its approval mode for the next new chat, for each account", () => {
+    const { result, unmount } = renderHook(() => useToolConfiguration(7));
+    act(() => result.current.setApprovalMode("auto"));
+    unmount();
+
+    const { result: back, unmount: leave } = renderHook(() =>
+      useToolConfiguration(7)
+    );
+    expect(back.current.approvalMode).toBe("auto");
+    leave();
+
+    mockUser = { ...SIGNED_IN, id: "another-user" };
+    const { result: other } = renderHook(() => useToolConfiguration(7));
+    expect(other.current.approvalMode).toBe("default");
   });
 });
 

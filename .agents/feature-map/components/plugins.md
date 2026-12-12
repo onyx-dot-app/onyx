@@ -274,6 +274,8 @@ Group or user restriction needs EE.
   (`integrations/policy.py`). The approvals menu of the composer
   (`sections/approvals/ChatApprovalModeMenu.tsx`) sets the chat's approval
   mode in `tool_options.approval_mode`: Manual (stored as `default`) or Auto.
+  A new chat takes the mode last picked for a new chat, kept for each account in
+  `localStorage` (`lib/tools/hooks.ts:readNewChatApprovalMode`).
   It shows only when an Auto Approve Model is set. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
   credential gives the model no action, so the user can keep chatting.

@@ -360,6 +360,37 @@ function writeConfiguration(key: string, configuration: ChatConfiguration) {
   } catch {}
 }
 
+/**
+ * A new chat's approval mode, for each account in this browser. Unlike the
+ * rest of a new chat's configuration it stays: each new chat starts in the
+ * mode the user last picked for one, also after a send or a reload. A chat
+ * that exists keeps its own mode on the server.
+ */
+function newChatApprovalModeKey(userId: string): string {
+  return `${STORAGE_PREFIX}:new-chat-approval-mode:${userId}`;
+}
+
+function readNewChatApprovalMode(userId: string): ChatApprovalMode {
+  try {
+    return window.localStorage.getItem(newChatApprovalModeKey(userId)) ===
+      "auto"
+      ? "auto"
+      : "default";
+  } catch {
+    return "default";
+  }
+}
+
+function writeNewChatApprovalMode(userId: string, mode: ChatApprovalMode) {
+  try {
+    if (mode === "default") {
+      window.localStorage.removeItem(newChatApprovalModeKey(userId));
+    } else {
+      window.localStorage.setItem(newChatApprovalModeKey(userId), mode);
+    }
+  } catch {}
+}
+
 /** The options a chat runs with: the server's copy under unsaved edits. */
 function effectiveOptions(
   saved: ChatToolOptions | null | undefined,
@@ -821,16 +852,24 @@ export function useToolConfiguration(
 
   // Storage is only reachable on the client, so the first paint shows neutral
   // and this corrects it.
+  // Storage is per account, and an anonymous user has no id.
+  const storageUserId = user?.id ?? "anonymous";
   useEffect(() => {
     if (key !== null && isChatKey(key)) return;
     // Kept only until it is read: a chat that does not exist yet keeps
-    // nothing.
+    // nothing, apart from its approval mode.
     setEntry({
       key,
-      configuration: key === null ? NEUTRAL : readConfiguration(key),
+      configuration:
+        key === null
+          ? NEUTRAL
+          : {
+              ...readConfiguration(key),
+              approvalMode: readNewChatApprovalMode(storageUserId),
+            },
     });
     if (key !== null) clearConfiguration(key);
-  }, [key]);
+  }, [key, storageUserId]);
 
   useEffect(() => {
     if (
@@ -984,6 +1023,7 @@ export function useToolConfiguration(
         );
         return;
       }
+      writeNewChatApprovalMode(storageUserId, approvalMode);
       setEntry((previous) => {
         if (previous.key !== key) return previous;
         const current = previous.configuration;
@@ -991,7 +1031,7 @@ export function useToolConfiguration(
         return { key, configuration: { ...current, approvalMode } };
       });
     },
-    [key, editChat]
+    [key, editChat, storageUserId]
   );
 
   // Lands before the position that follows reaches this hook, so the key
