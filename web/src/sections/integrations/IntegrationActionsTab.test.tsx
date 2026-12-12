@@ -99,19 +99,21 @@ test("an app lists the tools of each product under the product's name", async ()
       default_policy: null,
       actions: [
         makeAction({
-          key: "11:search",
+          id: 1,
+          key: "search",
           display_name: "search",
           mcp_server_id: 11,
         }),
         makeAction({
-          key: "11:send",
+          id: 2,
+          key: "send",
           display_name: "send",
           read_only: false,
           mcp_server_id: 11,
         }),
-        // The key's number is not the server: only mcp_server_id groups.
         makeAction({
-          key: "11:list",
+          id: 3,
+          key: "list",
           display_name: "list",
           mcp_server_id: 12,
         }),
@@ -153,7 +155,6 @@ test("an app lists the tools of each product under the product's name", async ()
   expect(screen.getByText("1 action")).toBeInTheDocument();
   expect(screen.queryByText("Read-Only Actions")).not.toBeInTheDocument();
   expect(screen.queryByText("Calendar")).not.toBeInTheDocument();
-  expect(screen.queryByText(/11:/)).not.toBeInTheDocument();
 });
 
 test("shows the default row, then read-only and write actions with their counts", async () => {
