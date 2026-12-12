@@ -14,10 +14,8 @@ import { prefersReducedMotion } from "@opal/utils";
 /** How long a fold takes to open or close, in ms. */
 const FOLD_OPEN_MS: number = 220;
 
-/** Slow at both ends, even in the middle. */
-function easeInOut(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-}
+/** Slow at both ends, even in the middle (a cubic ease-in-out). */
+const FOLD_EASING = "cubic-bezier(0.65, 0, 0.35, 1)";
 
 /** The scroll area that the folds inside `Fold.ScrollArea` live in. */
 const FoldScrollAreaContext = createContext<
@@ -64,8 +62,8 @@ type FoldProps = {
 
 /**
  * Content that opens and closes as an accordion item: its height animates in
- * JavaScript, one curve each way (`FOLD_OPEN_MS`, ease-in-out) with the fade
- * alongside. It paints nothing of its own, so the content stays part of
+ * the Web Animations API, one curve each way (`FOLD_OPEN_MS`, ease-in-out)
+ * with the fade alongside. It paints nothing of its own, so the content stays part of
  * whatever surrounds it.
  *
  * Inside a `Fold.ScrollArea`, an opening fold also scrolls that area in the
@@ -99,15 +97,20 @@ function FoldRoot({
   }
   const mounted: boolean = keepMounted || open || closing;
 
+  // The running height and fade animations, and the pin's frame.
+  const animationsRef = useRef<Animation[]>([]);
   useEffect(
     () => () => {
+      animationsRef.current.forEach((animation) => animation.cancel());
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     },
     []
   );
 
   // The effect owns the box's height and the content's opacity. Open from the
-  // start, the fold shows at once, with no animation.
+  // start, the fold shows at once, with no animation. The animations run in
+  // the Web Animations API, so devtools (and a test through CDP) can pause or
+  // slow them.
   const firstRun = useRef(true);
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -119,66 +122,72 @@ function FoldRoot({
       content.style.opacity = open ? "" : "0";
       return;
     }
+    // A change mid-animation continues from the current (animated) height
+    // and opacity, read before the running animations stop.
+    const from = box.getBoundingClientRect().height;
+    const startOpacity = parseFloat(getComputedStyle(content).opacity);
+    animationsRef.current.forEach((animation) => animation.cancel());
+    animationsRef.current = [];
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
 
+    // The resting styles; the animations play over them.
+    box.style.height = open ? "" : "0px";
+    content.style.opacity = open ? "" : "0";
     if (prefersReducedMotion()) {
-      box.style.height = open ? "" : "0px";
-      content.style.opacity = open ? "" : "0";
       if (!open) setClosing(false);
       return;
     }
-
-    // A change mid-animation continues from the current height and opacity.
-    const from = box.getBoundingClientRect().height;
     const to = open ? content.offsetHeight : 0;
-    const startOpacity = parseFloat(getComputedStyle(content).opacity);
-    const container = scrollContainerRef?.current ?? null;
-    const item = rootRef.current?.parentElement ?? null;
-    let height = from;
-    const start = performance.now();
-    box.style.height = `${from}px`;
-
-    const step = (now: number) => {
-      frameRef.current = null;
-      const t = Math.min(1, (now - start) / FOLD_OPEN_MS);
-      const eased = easeInOut(t);
-      const next = from + (to - from) * eased;
-      box.style.height = `${next}px`;
-      content.style.opacity = String(
-        startOpacity + ((open ? 1 : 0) - startOpacity) * eased
-      );
-      // Inside a scroll area, an opening fold shows as much of its item as
-      // fits: the scroll grows with it, by what is newly hidden below, never
-      // past the item's top.
-      if (open && container && item) {
-        const gained = next - height;
-        const itemBox = item.getBoundingClientRect();
-        const areaBox = container.getBoundingClientRect();
-        const hidden = Math.min(
-          itemBox.bottom - areaBox.bottom,
-          itemBox.top - areaBox.top
-        );
-        if (gained > 0 && hidden > 0)
-          container.scrollTop += Math.min(gained, hidden);
-      }
-      height = next;
-      if (t < 1) {
-        frameRef.current = requestAnimationFrame(step);
-        return;
-      }
-      box.style.height = open ? "" : "0px";
-      content.style.opacity = open ? "" : "0";
+    const timing = { duration: FOLD_OPEN_MS, easing: FOLD_EASING };
+    const height = box.animate(
+      // oxlint-disable-next-line react-doctor/no-layout-property-animation -- an accordion moves layout: the content below and the scroll area follow the fold's height
+      [{ height: `${from}px` }, { height: `${to}px` }],
+      timing
+    );
+    const fade = content.animate(
+      [{ opacity: startOpacity }, { opacity: open ? 1 : 0 }],
+      timing
+    );
+    animationsRef.current = [height, fade];
+    height.onfinish = () => {
+      animationsRef.current = [];
       if (!open) setClosing(false);
     };
-    frameRef.current = requestAnimationFrame(step);
+
+    // Inside a scroll area, an opening fold shows as much of its item as
+    // fits: each frame the area scrolls by what the fold grew, by what is
+    // newly hidden below, never past the item's top.
+    const container = scrollContainerRef?.current ?? null;
+    const item = rootRef.current?.parentElement ?? null;
+    if (!open || !container || !item) return;
+    let shown = from;
+    const pin = () => {
+      frameRef.current = null;
+      const next = box.getBoundingClientRect().height;
+      const gained = next - shown;
+      shown = next;
+      const itemBox = item.getBoundingClientRect();
+      const areaBox = container.getBoundingClientRect();
+      const hidden = Math.min(
+        itemBox.bottom - areaBox.bottom,
+        itemBox.top - areaBox.top
+      );
+      if (gained > 0 && hidden > 0)
+        container.scrollTop += Math.min(gained, hidden);
+      if (height.playState !== "finished" && height.playState !== "idle")
+        frameRef.current = requestAnimationFrame(pin);
+    };
+    frameRef.current = requestAnimationFrame(pin);
   }, [open, scrollContainerRef]);
 
   // The fade is on the content alone, so a frame around it stays visible.
   const box = (
-    <div ref={boxRef} className="opal-fold-grid">
-      <div ref={contentRef} className="opal-fold-content">
-        {mounted ? children : null}
+    <div className="opal-fold-grid">
+      <div ref={boxRef} className="opal-fold-inner">
+        <div ref={contentRef} className="opal-fold-content">
+          {mounted ? children : null}
+        </div>
       </div>
     </div>
   );

@@ -53,7 +53,6 @@
 2 backend/tests/external_dependency_unit/voice/test_openai_streaming.py
 3 backend/tests/integration/common_utils/http_client.py
 9 backend/tests/integration/common_utils/managers/cc_pair.py
-1 backend/tests/integration/common_utils/managers/document.py
 1 backend/tests/integration/common_utils/managers/document_set.py
 2 backend/tests/integration/common_utils/managers/index_attempt.py
 1 backend/tests/integration/common_utils/managers/query_history.py

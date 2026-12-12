@@ -255,7 +255,7 @@ def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
     from sqlalchemy import text
 
     from onyx.db.engine.sql_engine import get_session_with_current_tenant
-    from onyx.db.kv_store import add_kv_store_row__no_commit, fetch_kv_store_row
+    from onyx.db.kv_store import fetch_kv_store_row, upsert_kv_store_row__no_commit
 
     kv_key = PERIODIC_TASK_KV_PREFIX + task_def.name
 
@@ -275,11 +275,9 @@ def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
             if elapsed < task_def.interval_seconds:
                 return False
 
-        now_ts = datetime.now(timezone.utc).isoformat()
-        if row:
-            row.value = now_ts
-        else:
-            add_kv_store_row__no_commit(db_session, kv_key, now_ts)
+        upsert_kv_store_row__no_commit(
+            db_session, kv_key, datetime.now(timezone.utc).isoformat()
+        )
         db_session.commit()
 
     return True

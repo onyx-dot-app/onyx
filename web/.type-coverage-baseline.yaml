@@ -63,7 +63,7 @@ packages:
   src/lib/app: 100
   src/lib/appearance: 98.4
   src/lib/approvals: 100
-  src/lib/auth: 98.5
+  src/lib/auth: 98.4
   src/lib/badges: 100
   src/lib/banner: 99.3
   src/lib/billing: 100

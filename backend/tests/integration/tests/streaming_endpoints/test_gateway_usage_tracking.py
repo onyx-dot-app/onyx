@@ -1,14 +1,14 @@
 import time
 
 from onyx.db.enums import Permission
-from tests.common.models import CI_OPENAI_MODEL
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import MOCK_LLM_MODEL_NAME
 from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.test_models import DATestUser
 
-_GATEWAY_MODEL = CI_OPENAI_MODEL
+_GATEWAY_MODEL = MOCK_LLM_MODEL_NAME
 # Drain thread flushes on a ~2s interval; give it generous headroom.
 _POLL_TIMEOUT_SECONDS = 45
 
@@ -55,9 +55,7 @@ def _gateway_pat(user: DATestUser, name: str) -> str:
 def test_gateway_streamed_completion_records_per_user_usage(
     admin_user: DATestUser,
 ) -> None:
-    provider = LLMProviderManager.create(
-        default_model_name=_GATEWAY_MODEL, user_performing_action=admin_user
-    )
+    provider = LLMProviderManager.create(user_performing_action=admin_user)
     token = _gateway_pat(admin_user, "gateway-usage-streaming")
 
     baseline_tokens = _usage_tokens_for_model(admin_user, _GATEWAY_MODEL)
@@ -100,9 +98,7 @@ def test_gateway_streamed_completion_records_per_user_usage(
 def test_gateway_non_streaming_completion_records_per_user_usage(
     admin_user: DATestUser,
 ) -> None:
-    provider = LLMProviderManager.create(
-        default_model_name=_GATEWAY_MODEL, user_performing_action=admin_user
-    )
+    provider = LLMProviderManager.create(user_performing_action=admin_user)
     token = _gateway_pat(admin_user, "gateway-usage-non-streaming")
 
     baseline_tokens = _usage_tokens_for_model(admin_user, _GATEWAY_MODEL)

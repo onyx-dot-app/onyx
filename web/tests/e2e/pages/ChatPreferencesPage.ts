@@ -2,7 +2,7 @@
  * Page Object Model for the admin "Chat Preferences" page
  * (/admin/chat-preferences).
  *
- * Covers editing the default system prompt.
+ * Covers editing the default system prompt and opening Advanced Options.
  */
 
 import {
@@ -70,6 +70,56 @@ export class ChatPreferencesPage {
         new URL(response.url()).pathname === pathname &&
         response.request().method() === "PATCH"
     );
+  }
+
+  private get advancedOptions(): Locator {
+    return this.page.locator(".opal-collapsible", {
+      has: this.page.getByText("Advanced Options", { exact: true }),
+    });
+  }
+
+  /** Opens Advanced Options with every animation frozen at its start, so
+   * the fold stays shorter than its content. */
+  async openAdvancedOptionsFrozen(): Promise<void> {
+    // Reduced motion turns the fold's transition off, so it would open at
+    // once.
+    await this.page.emulateMedia({ reducedMotion: "no-preference" });
+    const cdp = await this.page.context().newCDPSession(this.page);
+    await cdp.send("Animation.enable");
+    await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 });
+    await this.page.getByText("Advanced Options", { exact: true }).click();
+    await expect(this.advancedOptions).toHaveAttribute("data-state", "open");
+    const inner = this.advancedOptions.locator(".opal-fold-inner").first();
+    const switchEl = this.page.locator("#disable_default_assistant");
+    await expect(switchEl).toBeAttached();
+    await expect
+      .poll(async () => {
+        const [innerBox, switchBox] = await Promise.all([
+          inner.boundingBox(),
+          switchEl.boundingBox(),
+        ]);
+        return (
+          !!innerBox &&
+          !!switchBox &&
+          switchBox.y + switchBox.height > innerBox.y + innerBox.height
+        );
+      })
+      .toBe(true);
+  }
+
+  /** Scrolls a setting inside Advanced Options into view, as focus or a
+   * script does. */
+  async scrollToDisableDefaultChatSwitch(): Promise<void> {
+    await this.page
+      .locator("#disable_default_assistant")
+      .evaluate((element) => element.scrollIntoView({ block: "end" }));
+  }
+
+  /** The fold's content sits at its top, unscrolled. */
+  async expectAdvancedOptionsUnscrolled(): Promise<void> {
+    await expect(
+      this.advancedOptions.locator(".opal-fold-inner").first()
+    ).toHaveJSProperty("scrollTop", 0);
   }
 
   async expectToast(message: string | RegExp): Promise<void> {

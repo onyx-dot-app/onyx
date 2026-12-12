@@ -1,7 +1,8 @@
 @reference "#reference.css";
 
-/* The fold's box: `Fold` animates its height in JavaScript and clips what is
-   past it. The content's opacity animates alongside. */
-.opal-fold-grid {
-  overflow: hidden;
+/* The fold's box: `Fold` animates its height (Web Animations API) and clips
+   what is past it. Clipped, not a scroll container, so focus or
+   scrollIntoView cannot scroll the content while the height animates. */
+.opal-fold-inner {
+  overflow: clip;
 }

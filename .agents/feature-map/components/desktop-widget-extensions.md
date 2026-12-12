@@ -221,6 +221,10 @@ request: the `tokenProvider` result, else the API key, else it throws. The
 widget reads a `tokenProvider` at request time because the host page often
 sets it after the element mounts. In passthrough mode the backend verifies the
 JWT (RS256) in `backend/onyx/auth/jwt.py:verify_jwt_token`.
+A host can also assign `headersProvider`; `ApiService.getHeaders` merges its
+headers into each request but keeps its own `Authorization` and
+`Content-Type`. The page controls these headers, so a tool that must trust a
+header value (such as a Pendo visitor ID) needs the proxy to set it.
 
 **Chrome extension.** The popup, options, welcome, side panel and new tab
 pages are React pages built with Opal (`extensions/chrome/src/ui/pages/`).
