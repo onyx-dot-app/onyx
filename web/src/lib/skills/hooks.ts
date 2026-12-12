@@ -233,11 +233,15 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
 /** Drives the trigger-character entry picker over a contentEditable input or
  * a textarea. The host forwards the input's input events; their
  * `currentTarget` is read for the text around the caret and the caret
- * position. Only typing or deleting opens the picker or changes its query; a
- * paste or drop ends the session. Any selection change that leaves the caret
- * elsewhere than the last input put it ends the session. When `entries`
- * change while open, the query is matched again, and a query that matches
- * nothing ends the session. */
+ * position. Typing or deleting opens the picker or changes its query, and so
+ * can entries that arrive later (see below); a paste or drop ends the
+ * session. When `entries` change while open, the query is matched again,
+ * and a query that matches nothing ends the session. When they change
+ * without a session, the last input is matched again until a picker opens
+ * or is dismissed, so a trigger typed before the entries load opens the
+ * picker. Any selection change that leaves the caret elsewhere than the last
+ * input put it ends the session and that pending match; leaving the input
+ * ends the pending match too. */
 export function useEntryPicker({
   trigger,
   entries,
@@ -252,6 +256,9 @@ export function useEntryPicker({
     node: Node;
     offset: number;
   } | null>(null);
+  // The last input opened no picker and was not dismissed, so entries that
+  // arrive later can still match it.
+  const pendingRef = useRef(false);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const hasEntries = useMemo(
     () => flattenSections(entries).length > 0,
@@ -262,31 +269,24 @@ export function useEntryPicker({
     sessionRef.current = next;
     setSession(next);
   }, []);
-  const reset = useCallback(() => commit(INITIAL_PICKER_SESSION), [commit]);
+  const reset = useCallback(() => {
+    pendingRef.current = false;
+    commit(INITIAL_PICKER_SESSION);
+  }, [commit]);
   const onEscape = useCallback(
     () => commit(reduceOnEscape(sessionRef.current)),
     [commit]
   );
 
-  const onInput = useCallback(
-    (event: SyntheticEvent<HTMLElement>) => {
-      if (!hasEntries) return;
-      // A paste, yank or drop is not typing, so like a caret move it closes
-      // an open picker and keeps an Esc suppression.
-      if (
-        event.nativeEvent instanceof InputEvent &&
-        /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
-      ) {
-        if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
-        return;
-      }
-      const input = event.currentTarget;
+  // Matches the text at `caret`, where the last input in `input` left it.
+  const matchAtCaret = useCallback(
+    (input: HTMLElement, caret: { node: Node; offset: number } | null) => {
       let text: CaretText | null;
       if (input instanceof HTMLTextAreaElement) {
-        const caret = input.selectionStart;
-        const tail = input.value.slice(caret);
+        const index = input.selectionStart;
+        const tail = input.value.slice(index);
         text = {
-          before: input.value.slice(0, caret),
+          before: input.value.slice(0, index),
           after: tail.slice(0, tail.search(/\s|$/)),
         };
       } else {
@@ -295,7 +295,6 @@ export function useEntryPicker({
         // word before the caret in its text node holds it, or the word can
         // start in an earlier node.
         if (sessionRef.current.triggerIndex === null) {
-          const caret = readCaret(input);
           if (!caret) return;
           if (caret.node.nodeType === Node.TEXT_NODE) {
             const before = (caret.node.textContent ?? "").slice(
@@ -317,8 +316,6 @@ export function useEntryPicker({
         filter(entries, query)
       );
       if (next.open) {
-        const caret = readCaret(input);
-        caretRef.current = caret && { input, ...caret };
         // A textarea anchors at itself. A caret on an empty line has an
         // empty rect, so it anchors at the input too.
         let rect = input.getBoundingClientRect();
@@ -338,41 +335,88 @@ export function useEntryPicker({
       }
       commit(next);
     },
-    [hasEntries, trigger, filter, entries, commit]
+    [trigger, filter, entries, commit]
   );
 
+  const onInput = useCallback(
+    (event: SyntheticEvent<HTMLElement>) => {
+      // A paste, yank or drop is not typing, so like a caret move it closes
+      // an open picker and keeps an Esc suppression.
+      if (
+        event.nativeEvent instanceof InputEvent &&
+        /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
+      ) {
+        pendingRef.current = false;
+        if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
+        return;
+      }
+      const input = event.currentTarget;
+      const caret = readCaret(input);
+      caretRef.current = caret && { input, ...caret };
+      if (hasEntries) matchAtCaret(input, caret);
+      pendingRef.current =
+        !sessionRef.current.open && !sessionRef.current.suppressed;
+    },
+    [hasEntries, matchAtCaret, commit]
+  );
+
+  // Entries can arrive after the user typed the trigger. New entries match
+  // the last input while it opened no picker, was not dismissed, and its
+  // input keeps the focus and the caret where it left it.
   useEffect(() => {
     const current = sessionRef.current;
-    if (!current.open) return;
-    const sections = filter(entries, current.query);
-    commit(
-      flattenSections(sections).length > 0
-        ? { ...current, sections }
-        : INITIAL_PICKER_SESSION
-    );
-  }, [entries, filter, commit]);
+    if (current.open) {
+      const sections = filter(entries, current.query);
+      commit(
+        flattenSections(sections).length > 0
+          ? { ...current, sections }
+          : INITIAL_PICKER_SESSION
+      );
+      return;
+    }
+    if (!hasEntries || !pendingRef.current) return;
+    const last = caretRef.current;
+    const caret = last && readCaret(last.input);
+    if (!caret || caret.node !== last?.node || caret.offset !== last.offset) {
+      pendingRef.current = false;
+      return;
+    }
+    matchAtCaret(last.input, caret);
+    pendingRef.current =
+      !sessionRef.current.open && !sessionRef.current.suppressed;
+  }, [entries, filter, commit, hasEntries, matchAtCaret]);
 
   // `selectionchange` follows every caret move, including the one an input
   // makes, so only a caret that left the place where the last input put it
-  // ends the session. Text controls fire it at the element, so listen in the
-  // capture phase.
+  // ends the session and the pending match. Text controls fire it at the
+  // element, so listen in the capture phase. Leaving the input also ends the
+  // pending match.
   useEffect(() => {
-    if (!session.open) return;
+    function handleFocusOut(event: FocusEvent) {
+      const input = caretRef.current?.input;
+      if (event.target instanceof Node && input?.contains(event.target))
+        pendingRef.current = false;
+    }
     function handleSelectionChange() {
+      if (!sessionRef.current.open && !pendingRef.current) return;
       const last = caretRef.current;
       const caret = last && readCaret(last.input);
       if (caret && caret.node === last?.node && caret.offset === last.offset)
         return;
-      commit(INITIAL_PICKER_SESSION);
+      pendingRef.current = false;
+      if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
     }
     document.addEventListener("selectionchange", handleSelectionChange, true);
-    return () =>
+    document.addEventListener("focusout", handleFocusOut, true);
+    return () => {
       document.removeEventListener(
         "selectionchange",
         handleSelectionChange,
         true
       );
-  }, [session.open, commit]);
+      document.removeEventListener("focusout", handleFocusOut, true);
+    };
+  }, [commit]);
 
   const handleSelect = useCallback(
     (entry: PickerEntry) => {

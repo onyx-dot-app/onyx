@@ -5,6 +5,7 @@ and ExternalGroupPermissionSyncAttempt models, along with shared utilities.
 """
 
 from datetime import datetime, timedelta
+from enum import Enum
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -45,6 +46,16 @@ _SYNC_OUTCOME_STATUSES = (
 _AttemptModel = (
     type[DocPermissionSyncAttempt] | type[ExternalGroupPermissionSyncAttempt]
 )
+
+
+class SyncNotQueued(Enum):
+    """Why a sync dispatch queued nothing."""
+
+    ALREADY_RUNNING = "already_running"
+    PAUSED = "paused"
+    # The cc_pair is being deleted or pruned.
+    CONNECTOR_BUSY = "connector_busy"
+    DISPATCH_FAILED = "dispatch_failed"
 
 
 class DocPermissionSyncProgress(BaseModel):

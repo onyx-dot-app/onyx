@@ -47,6 +47,9 @@ const (
 	Shared   Mode = "shared"
 	Isolated Mode = "isolated"
 	Frontend Mode = "frontend"
+	// SharedModelServer marks the inventory row of a model server project
+	// that stacks share. It is not a mode of a worktree stack.
+	SharedModelServer Mode = "model-server"
 )
 
 // Stack identifies a checkout and its selected lifecycle state.
@@ -144,17 +147,20 @@ func gitOutput(dir string, args ...string) (string, error) {
 
 // State is the persisted record of a stack.
 type State struct {
-	SettleTime    time.Duration     `json:"settle_time,omitempty"`
-	SchemaVersion int               `json:"schema_version"`
-	Root          string            `json:"root"`
-	Project       string            `json:"project"`
-	Profile       string            `json:"profile"`
-	Phase         string            `json:"phase"`
-	Ports         map[string]int    `json:"ports"`
-	Services      []ServiceRecord   `json:"services"`
-	Errors        []string          `json:"errors,omitempty"`
-	UpdatedAt     time.Time         `json:"updated_at"`
-	Extra         map[string]string `json:"extra,omitempty"`
+	SettleTime    time.Duration   `json:"settle_time,omitempty"`
+	SchemaVersion int             `json:"schema_version"`
+	Root          string          `json:"root"`
+	Project       string          `json:"project"`
+	Profile       string          `json:"profile"`
+	Phase         string          `json:"phase"`
+	Ports         map[string]int  `json:"ports"`
+	Services      []ServiceRecord `json:"services"`
+	Errors        []string        `json:"errors,omitempty"`
+	// ModelServer is the Compose project of the shared model server that the
+	// stack's services use, or "" when the stack uses none.
+	ModelServer string            `json:"model_server,omitempty"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+	Extra       map[string]string `json:"extra,omitempty"`
 }
 
 // ReadState returns the persisted state, or nil when the stack has none.

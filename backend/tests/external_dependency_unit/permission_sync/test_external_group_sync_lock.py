@@ -15,10 +15,17 @@ from ee.onyx.background.celery.tasks.external_group_syncing import (
     tasks as group_tasks,
 )
 from ee.onyx.db.external_perm import ExternalUserGroup
+from ee.onyx.server.documents.cc_pair import sync_cc_pair_groups
 from onyx.configs.constants import PERMISSION_SYNC_TASK_EXPIRES, DocumentSource
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, PermissionSyncStatus
-from onyx.db.models import ConnectorCredentialPair, ExternalGroupPermissionSyncAttempt
+from onyx.db.models import (
+    ConnectorCredentialPair,
+    ExternalGroupPermissionSyncAttempt,
+    User,
+)
 from onyx.db.permission_sync_attempt import (
+    SyncNotQueued,
     cancel_open_external_group_sync_attempt,
     get_cc_pair_ids_with_open_external_group_sync_attempt,
     get_external_group_sync_attempt,
@@ -26,9 +33,12 @@ from onyx.db.permission_sync_attempt import (
     mark_external_group_sync_attempt_failed,
     try_create_external_group_sync_attempt,
 )
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from shared_configs.configs import (
     POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE as TEST_TENANT_ID,
 )
+from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 from tests.external_dependency_unit.permission_sync.conftest import (
     create_test_connector_credential_pair,
 )
@@ -69,6 +79,42 @@ def test_one_open_attempt_per_cc_pair(
     )
 
 
+@pytest.fixture
+def admin(db_session: Session) -> Generator[User, None, None]:
+    user = create_test_user(db_session, "group_sync_admin", is_admin=True)
+    yield user
+    db_session.rollback()
+    delete_test_user(db_session, user)
+    db_session.commit()
+
+
+@pytest.mark.usefixtures("enable_ee")
+def test_manual_group_sync_that_loses_the_race_to_the_beat_is_a_conflict(
+    cc_pair: ConnectorCredentialPair, admin: User, db_session: Session
+) -> None:
+    """The beat can open an attempt after the endpoint's checks and before its
+    own insert. The request then gets a conflict, not a server error."""
+    create_attempt = group_tasks.try_create_external_group_sync_attempt
+
+    def beat_opens_an_attempt_first(
+        cc_pair_id: int, celery_task_id: str, session: Session
+    ) -> int | None:
+        with get_session_with_current_tenant() as beat_session:
+            assert create_attempt(cc_pair_id, "beat-task", beat_session) is not None
+        return create_attempt(cc_pair_id, celery_task_id, session)
+
+    with (
+        patch.object(
+            group_tasks,
+            "try_create_external_group_sync_attempt",
+            side_effect=beat_opens_an_attempt_first,
+        ),
+        pytest.raises(OnyxError) as raised,
+    ):
+        sync_cc_pair_groups(cc_pair.id, user=admin, db_session=db_session)
+    assert raised.value.error_code == OnyxErrorCode.CONFLICT
+
+
 def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
     cc_pair: ConnectorCredentialPair, db_session: Session
 ) -> None:
@@ -77,7 +123,7 @@ def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
     attempt_id = group_tasks.try_creating_external_group_sync_task(
         app, cc_pair.id, TEST_TENANT_ID
     )
-    assert attempt_id is not None
+    assert isinstance(attempt_id, int)
     sent = app.send_task.call_args.kwargs
     assert sent["kwargs"]["attempt_id"] == attempt_id
     assert sent["expires"] == PERMISSION_SYNC_TASK_EXPIRES
@@ -91,7 +137,7 @@ def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
         group_tasks.try_creating_external_group_sync_task(
             app, cc_pair.id, TEST_TENANT_ID
         )
-        is None
+        == SyncNotQueued.ALREADY_RUNNING
     )
     app.send_task.assert_not_called()
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
@@ -113,7 +114,7 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	result := &ProjectResult{Row: row}
 	var stack *Stack
 	if row.StateDir != "" && pathExists(row.StateDir) {
-		stack = &Stack{StateDir: row.StateDir, Project: row.Project, Mode: row.Mode, Root: row.Root}
+		stack = &Stack{StateDir: row.StateDir, Project: row.Project, Mode: row.Mode, Root: row.Root, Registry: registry}
 		release, err := stack.Lock(ctx, "stack down --project", opts.LockWait)
 		if err != nil {
 			return nil, err
@@ -131,6 +132,16 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 			return nil, err
 		}
 		defer release()
+	}
+	// The listing can be old, so the users are read again under the lock.
+	if row.Mode == SharedModelServer && !opts.Force && registry != nil {
+		users, err := modelServerUsers(registry, row.Project, "")
+		if err != nil {
+			return nil, err
+		}
+		if len(users) > 0 {
+			return nil, fmt.Errorf("the shared model server %s serves %s; it stops with the last of them, or add --force to stop it now", row.Project, strings.Join(users, ", "))
+		}
 	}
 
 	if stack != nil {
@@ -198,6 +209,15 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 			return result, err
 		}
 		result.ComposeDown = true
+		if stack != nil && registry != nil {
+			st, err := stack.ReadState()
+			if err == nil && st != nil {
+				err = stack.leaveModelServer(ctx, st, compose, opts.LockWait)
+			}
+			if err != nil {
+				return result, err
+			}
+		}
 		if opts.Volumes {
 			// Compose exits 0 when Docker keeps a volume that a container uses.
 			listVolumes := opts.Discover.ListVolumes

@@ -1,5 +1,6 @@
 /** The proxy stamps the request path and query into ORIGINAL_PATH_HEADER on
  * pass-through and on the EE rewrite; requireAuth() turns it into `next`. */
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 import { NextRequest } from "next/server";
 import { cookies, headers } from "next/headers";
 import { proxy } from "@/proxy";
@@ -24,6 +25,25 @@ jest.mock("next/headers", () => ({
 
 const mockHeaders = headers as jest.MockedFunction<typeof headers>;
 const mockCookies = cookies as jest.MockedFunction<typeof cookies>;
+
+const AUTH_CONFIG: AuthConfigResponse = {
+  multi_tenant: false,
+  requires_verification: false,
+  password_min_length: 8,
+  password_max_length: 64,
+  password_require_uppercase: false,
+  password_require_lowercase: false,
+  password_require_digit: false,
+  password_require_special_char: false,
+  has_users: true,
+  oauth_enabled: false,
+  password_auth_enabled: true,
+  magic_link_enabled: false,
+  is_playground: false,
+  signup_code_required: false,
+  sso_providers: [],
+  auth_cookie_name: "fastapiusersauth",
+};
 
 function jsonResponse(status: number, body: unknown): Response {
   return {
@@ -88,11 +108,7 @@ describe("requireAuth turns the stamped path into next", () => {
             ? input.href
             : input.url;
       return url.endsWith("/auth/type")
-        ? jsonResponse(200, {
-            multi_tenant: false,
-            requires_verification: false,
-            has_users: true,
-          })
+        ? jsonResponse(200, AUTH_CONFIG)
         : jsonResponse(403, { detail: "Forbidden" });
     });
   });

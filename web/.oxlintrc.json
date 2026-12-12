@@ -856,6 +856,7 @@
     "build",
     "public",
     "lib/opal/dist",
+    "lib/shared/src/api/openapi.ts",
     "tools/oxlint/anti-slop",
     "tools/oxlint/i18n",
     "tools/oxlint/opal",

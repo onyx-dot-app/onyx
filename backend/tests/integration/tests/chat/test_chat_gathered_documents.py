@@ -7,7 +7,6 @@ from uuid import uuid4
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.document import DocumentManager
 from tests.integration.common_utils.managers.mock_llm import (
     MockLLMScript,
     tool_call_reply,
@@ -45,7 +44,6 @@ def test_two_searches_show_each_document_once_live_and_on_reload(
     contents = [f"{term} budget notes", f"{term} staffing notes"]
     seeded = document_builder(contents)
     seeded_ids = {document.id for document in seeded}
-    DocumentManager.wait_until_searchable(contents, admin_user)
 
     first = ToolCall(
         id="call_search_1", name="internal_search", arguments={"queries": [term]}
