@@ -97,7 +97,7 @@ reject an id that belongs to a user file
 on the playground: check the chunk limit (429 when used up)
 run_indexing_pipeline(ignore_time_skip=True) on the primary index, then the secondary if one is building
 on the playground: count the primary index's chunks toward the chunk limit
--> IngestionResult(already_existed = new_docs == 0)
+-> IngestionResult(already_existed = new_docs == 0, warnings = one message when the request had no cc_pair_id)
 ```
 
 `delete_ingestion_doc` refuses a document that a connector wrote, checks every
