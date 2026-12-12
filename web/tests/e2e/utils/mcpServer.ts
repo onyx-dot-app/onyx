@@ -53,8 +53,12 @@ export class McpServerProcess {
     if (this.process.exitCode !== null || this.process.signalCode !== null)
       return;
     return new Promise((resolve) => {
+      // `killed` turns true once any signal is sent, so check for an exit.
       const timeout = setTimeout(() => {
-        if (!this.process.killed) {
+        if (
+          this.process.exitCode === null &&
+          this.process.signalCode === null
+        ) {
           this.process.kill("SIGKILL");
         }
         resolve();
@@ -150,7 +154,7 @@ async function readyServer(
   try {
     await ready;
   } catch (error) {
-    await server.stop();
+    await server.stop("SIGKILL");
     throw error;
   }
   return server;
