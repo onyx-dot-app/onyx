@@ -183,10 +183,11 @@ def _policies(db_session: Session, integration_id: int) -> dict[str, Any]:
     }
 
 
-def _fake_spec_get(document: bytes) -> MagicMock:
+def _fake_spec_get(document: bytes, url: str) -> MagicMock:
     response = MagicMock()
     response.status_code = 200
     response.headers = {}
+    response.url = url
     response.raw.read1.side_effect = [document, b""]
     get = MagicMock()
     get.return_value.__enter__.return_value = response
@@ -199,12 +200,15 @@ def _rest_config(source: str) -> OpenApiConfigInput:
         return OpenApiConfigInput(
             base_url="https://pets.example.com/v1", endpoints=PETS_LINES
         )
-    with patch(_SPEC_GET, _fake_spec_get(json.dumps(PETS_SPEC).encode())) as get:
+    spec_url = "https://pets.example.com/spec.json"
+    with patch(
+        _SPEC_GET, _fake_spec_get(json.dumps(PETS_SPEC).encode(), spec_url)
+    ) as get:
         view = admin_api.import_openapi_spec(
-            OpenApiEndpointsRequest(spec_url="https://pets.example.com/spec.json"),
+            OpenApiEndpointsRequest(spec_url=spec_url),
             MagicMock(),
         )
-    assert get.call_args.args == ("https://pets.example.com/spec.json",)
+    assert get.call_args.args == (spec_url,)
     assert view.base_url == "https://pets.example.com/v1"
     return OpenApiConfigInput(
         openapi_document=view.openapi_document,

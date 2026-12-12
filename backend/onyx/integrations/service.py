@@ -232,6 +232,7 @@ from onyx.tools.argument_overrides import (
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
+    openapi_server_url,
     openapi_to_url,
     parse_openapi_document,
     validate_openapi_schema,
@@ -512,7 +513,9 @@ def _openapi_document(
                 base_url=(config.base_url or "").strip(),
                 lines=config.endpoints,
             )
-            if document != stored:
+            # The kept operations can make a document that is too large fit,
+            # so with operations only the final document is checked.
+            if document != stored and config.operations is None:
                 check_api_document_size(document, "spec")
         if config.operations is not None:
             document = keep_operations(
@@ -575,9 +578,14 @@ def _imported_view(document: str, spec_url: str | None) -> OpenApiConfigView:
     view.description = plain or None
     view.operation_keys = operation_keys(spec)
     # OpenAPI resolves a relative URL against the server URL, and a relative
-    # server URL against the spec URL.
+    # server URL against the spec URL. The base URL of the view has no
+    # trailing slash, which would drop the last path segment.
     try:
-        server_url: str | None = urljoin(spec_url or "", view.base_url or "/")
+        server = openapi_server_url(spec)
+    except ValueError:
+        server = ""
+    try:
+        server_url: str | None = urljoin(spec_url or "", server or "/")
     except ValueError:
         server_url = None
     view.detected_sign_in = detected_sign_in(spec, server_url)

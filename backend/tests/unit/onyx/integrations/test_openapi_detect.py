@@ -7,7 +7,7 @@ import pytest
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.kinds.api import graphql_action_specs
-from onyx.integrations.openapi_endpoints import detected_sign_in
+from onyx.integrations.openapi_endpoints import detected_sign_in, endpoint_lines
 from onyx.integrations.service import _openapi_document, import_openapi_document
 from onyx.server.features.integrations.models import OpenApiConfigInput
 from onyx.server.features.integrations.models import OpenApiEndpointsRequest as Req
@@ -178,6 +178,36 @@ def test_a_fetched_spec_resolves_relative_oauth_urls_from_its_url() -> None:
     assert view.operation_keys == ["GET /a"]
 
 
+@pytest.mark.parametrize(
+    ("server", "token_url"),
+    [
+        ("https://api.example.com/v1/", "https://api.example.com/v1/token"),
+        ("https://api.example.com/v1", "https://api.example.com/token"),
+    ],
+)
+def test_an_imported_spec_keeps_the_trailing_slash_of_its_server_url(
+    server: str, token_url: str
+) -> None:
+    spec = {
+        **SPEC,
+        "servers": [{"url": server}],
+        "paths": {"/a": {"get": {"operationId": "a", "summary": "A"}}},
+        "components": {
+            "securitySchemes": {
+                "s": {"type": "oauth2", "flows": {"authorizationCode": RELATIVE}}
+            }
+        },
+    }
+    view = import_openapi_document(Req(openapi_document=json.dumps(spec)))
+    sign_in = view.detected_sign_in
+    assert sign_in is not None
+    assert (sign_in.authorization_url, sign_in.token_url) == (
+        "https://api.example.com/oauth/authorize",
+        token_url,
+    )
+    assert view.base_url == server.rstrip("/")
+
+
 @pytest.mark.parametrize("keep", [["GET /a"], ["DELETE /a"], []])
 def test_create_keeps_only_the_chosen_operations(keep: list[str]) -> None:
     config = OpenApiConfigInput(openapi_document=json.dumps(SPEC), operations=keep)
@@ -215,6 +245,42 @@ def test_the_kept_operations_fit_the_size_limit() -> None:
     stored, _ = _openapi_document(config, None, title="Onyx", description=None)
     assert len(stored.encode()) <= 5 * 1024 * 1024
     assert list(json.loads(stored)["paths"]["/a"]) == ["get"]
+
+
+def test_endpoint_lines_with_kept_operations_check_only_the_final_size() -> None:
+    """A new server URL dumps multiline JSON again with indents, which can
+    make the document larger than 5 MB before the kept operations compact
+    it."""
+    names = {f"p{i}": {} for i in range(330_000)}
+    schema = {"type": "object", "properties": names}
+    answer = {
+        "200": {
+            "description": "OK",
+            "content": {"application/json": {"schema": schema}},
+        }
+    }
+    spec = {
+        **SPEC,
+        "servers": [{"url": "/api"}],
+        "paths": {
+            "/a": {
+                "get": {"operationId": "a", "summary": "A", "responses": answer},
+                "post": {"operationId": "b", "summary": "B"},
+            }
+        },
+    }
+    document = "{\n" + json.dumps(spec, separators=(",", ":"))[1:]
+    assert len(document) < 5 * 1024 * 1024
+    config = OpenApiConfigInput(
+        openapi_document=document,
+        base_url=URL,
+        endpoints=endpoint_lines(json.loads(document)),
+        operations=["GET /a"],
+    )
+    stored, saved = _openapi_document(config, None, title="Onyx", description=None)
+    assert len(stored.encode()) <= 5 * 1024 * 1024
+    assert list(saved["paths"]["/a"]) == ["get"]
+    assert saved["servers"] == [{"url": URL}]
 
 
 def test_graphql_actions_take_a_description_when_the_field_has_none() -> None:
