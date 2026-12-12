@@ -157,9 +157,8 @@ so a mail scanner that fetches the link cannot use it up; it shows the
 playground's join-or-new question itself. While the POST runs, the playground
 page says the workspace is being set up, because a sign-up without a ready
 tenant builds one inside the request
-(`web/src/sections/auth/SignInProgress.tsx`). On the playground a lost
-connection or a gateway timeout opens `PLAYGROUND_STILL_BUILDING` on
-`/auth/error` (`web/src/lib/auth/utils.ts:signInFailureCode`), because the
+(`web/src/sections/auth/SignInProgress.tsx`). On the playground a gateway
+timeout opens `PLAYGROUND_STILL_BUILDING` on `/auth/error` (`web/src/lib/auth/utils.ts:signInFailureCode`), because the
 build goes on on the server. The request sets an HttpOnly cookie in
 the asking browser and the record keeps its hash
 (`onyx/auth/magic_link.py:opened_where_requested`). Redeeming in that browser

@@ -265,14 +265,10 @@ describe("MagicLinkRedeem", () => {
       ).toBeInTheDocument();
     });
 
-    test.each([
-      ["a lost connection", () => Promise.reject(new TypeError("offline"))],
-      [
-        "a gateway timeout",
-        () => Promise.resolve(jsonResponse(504, "<html>timeout</html>")),
-      ],
-    ])("%s opens the still-building page", async (_name, answer) => {
-      jest.spyOn(global, "fetch").mockImplementation(answer);
+    test("a gateway timeout opens the still-building page", async () => {
+      jest
+        .spyOn(global, "fetch")
+        .mockResolvedValue(jsonResponse(504, "<html>timeout</html>"));
 
       render(<MagicLinkRedeem isPlayground={playground} />);
 
@@ -281,6 +277,16 @@ describe("MagicLinkRedeem", () => {
           "/auth/error?error=PLAYGROUND_STILL_BUILDING",
           { replace: true }
         )
+      );
+    });
+
+    test("a lost connection keeps the general message", async () => {
+      jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("offline"));
+
+      render(<MagicLinkRedeem isPlayground={playground} />);
+
+      await waitFor(() =>
+        expect(mockGo).toHaveBeenCalledWith("/auth/error", { replace: true })
       );
     });
 

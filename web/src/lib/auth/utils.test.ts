@@ -137,12 +137,13 @@ describe("signInFailureCode", () => {
     detail: "Could not check.",
   });
 
-  test.each([offline, timedOut])(
-    "on the playground an unanswered request is still building",
-    (error) => {
-      expect(signInFailureCode(error, true)).toBe("PLAYGROUND_STILL_BUILDING");
-    }
-  );
+  test("on the playground a gateway timeout is still building", () => {
+    expect(signInFailureCode(timedOut, true)).toBe("PLAYGROUND_STILL_BUILDING");
+  });
+
+  test("a lost connection keeps the general message", () => {
+    expect(signInFailureCode(offline, true)).toBeNull();
+  });
 
   test("an answer from the backend keeps its own message", () => {
     expect(signInFailureCode(refused, true)).toBe("PLAYGROUND_EMAIL_USED");

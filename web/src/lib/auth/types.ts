@@ -13,8 +13,8 @@ export enum MagicLinkRefusal {
 
 /** Playground sign-up pages that say what happens next. They do not point to sales. */
 export enum PlaygroundSignupNotice {
-  // The request timed out or lost its connection while the workspace was
-  // being built. The server finishes it and emails the person.
+  // The request timed out at the gateway while the workspace was being
+  // built. The server finishes it and emails the person.
   STILL_BUILDING = "PLAYGROUND_STILL_BUILDING",
   // Today's sign-ups reached the daily cap.
   SIGNUP_FULL = "PLAYGROUND_SIGNUP_FULL",

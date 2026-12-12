@@ -56,19 +56,18 @@ export function isPlaygroundSignupNotice(
 
 /**
  * The `/auth/error` code for a sign-in request that failed, or null for the
- * page's general message. On the playground, a lost connection or a gateway
- * timeout means the server is still building the workspace and emails the
- * person when it is ready.
+ * page's general message. On the playground a gateway timeout means the
+ * server is still building the workspace and emails the person when it is
+ * ready. A lost connection proves nothing, so it keeps the general message.
  */
 export function signInFailureCode(
   error: unknown,
   isPlayground: boolean
 ): string | null {
-  const stillBuilding = isPlayground
-    ? PlaygroundSignupNotice.STILL_BUILDING
-    : null;
-  if (!(error instanceof FetchError)) return stillBuilding;
-  if (error.status === 504 && stillBuilding) return stillBuilding;
+  if (!(error instanceof FetchError)) return null;
+  if (isPlayground && error.status === 504) {
+    return PlaygroundSignupNotice.STILL_BUILDING;
+  }
   return error.message;
 }
 
