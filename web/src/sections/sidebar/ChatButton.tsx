@@ -99,6 +99,9 @@ export interface ChatButtonProps {
   project?: Project;
   draggable?: boolean;
   jumpShortcut?: { label: string; width: string };
+  /** The copy that follows the pointer in a drag: it keeps the hover fill,
+   *  as the pointer can leave it while the sidebar clamps it. */
+  dragPreview?: boolean;
 }
 
 const ChatButton = memo(
@@ -107,6 +110,7 @@ const ChatButton = memo(
     project,
     draggable = false,
     jumpShortcut,
+    dragPreview = false,
   }: ChatButtonProps) => {
     const t = useTranslations("sidebar");
     const locale = useLocale();
@@ -637,7 +641,7 @@ const ChatButton = memo(
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : handleClick}
             selected={active}
-            interaction={renaming ? "hover" : undefined}
+            interaction={renaming || dragPreview ? "hover" : undefined}
             loading={runStatus === "working" || regeneratingTitle}
             // While renaming, no menu: the title keeps its room on hover.
             rightChildren={renaming ? undefined : (jumpHint ?? rightMenu)}
@@ -742,7 +746,11 @@ const ChatButton = memo(
                   dropAnimation={null}
                   className="rounded-08 shadow-box-01"
                 >
-                  <ChatButton chatSession={chatSession} project={project} />
+                  <ChatButton
+                    chatSession={chatSession}
+                    project={project}
+                    dragPreview
+                  />
                 </DragOverlay>,
                 document.body
               )}
