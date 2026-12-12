@@ -315,13 +315,21 @@ test("Search connected on integrations matches the description that the card sho
         name: "Docs Server",
         description: null,
         server_url: "https://mcp.example.com/mcp",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({ state: "connected", reason: null }),
       }),
       makeMemberIntegration({
         id: 8,
         name: "Team Linear",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         access: makeAccess({ state: "connected", reason: null }),
       }),
     ],

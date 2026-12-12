@@ -2,7 +2,7 @@ import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
 import type {
   AdminIntegration,
   AdminIntegrationDetail,
-  IntegrationAction,
+  IntegrationActionView,
 } from "@/lib/integrations/types";
 
 export function makeIntegration(
@@ -67,8 +67,8 @@ export function makeDetail(
 }
 
 export function makeAction(
-  overrides: Partial<IntegrationAction> = {}
-): IntegrationAction {
+  overrides: Partial<IntegrationActionView> = {}
+): IntegrationActionView {
   return {
     id: 1,
     key: "list_issues",

@@ -13,6 +13,7 @@ import {
   type IntegrationShape,
   type IntegrationStateReason,
 } from "@/lib/integrations/types";
+import type { PluginNeedState, PluginNeedView } from "@onyx-ai/shared/api";
 import { needUnmet } from "@/lib/plugins/needs";
 
 export const INTEGRATION_SHAPE_ICONS: Record<
@@ -71,12 +72,12 @@ export function useIntegrationStateCopy() {
     /** One sentence on why the user is not connected, or null. Not available
      * always says what to ask the admin. */
     const memberReason = (
-      access: Pick<IntegrationAccess, "state" | "reason"> & {
+      access: Pick<PluginNeedView, "state" | "reason"> & {
         message?: string | null;
       }
     ): string | null => {
       if (!needUnmet(access)) return null;
-      const reason = known(access.reason);
+      const reason = known(access.reason ?? null);
       const text = t("memberReason", { reason });
       if (text) return text;
       if (reason === "other" && access.message) return access.message;
@@ -85,18 +86,17 @@ export function useIntegrationStateCopy() {
         : null;
     };
     return {
-      memberLabel: (state: IntegrationAccess["state"]) =>
-        t("member", { state }),
+      memberLabel: (state: PluginNeedState) => t("member", { state }),
       /** The one text color of a member state on every surface. */
-      memberColor: (state: IntegrationAccess["state"]) =>
+      memberColor: (state: PluginNeedState) =>
         state === "connected"
           ? ("status-success-05" as const)
           : ("text-03" as const),
       /** Only setup fixes this state: a user who can set it up gets Set up in
        * place of the "Ask your admin" line. */
-      needsSetup: (access: Pick<IntegrationAccess, "state" | "reason">) =>
+      needsSetup: (access: Pick<PluginNeedView, "state" | "reason">) =>
         access.state === "not_available" &&
-        (access.reason === null || SETUP_REASONS.includes(access.reason)),
+        (!access.reason || SETUP_REASONS.includes(access.reason)),
       memberReason,
       /** The one text color of a member reason on every surface. Only a new
        * Onyx sign-in fixes an Onyx login that does not work, so it shows as
@@ -127,7 +127,7 @@ export function useIntegrationStateCopy() {
         value: Pick<IntegrationAccess, "reason" | "message">
       ): string | null =>
         value.message &&
-        value.reason !== null &&
+        value.reason &&
         SERVICE_WORD_REASONS.includes(value.reason)
           ? value.message
           : null,

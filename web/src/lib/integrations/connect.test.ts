@@ -65,7 +65,7 @@ test.each([
         makeMemberIntegration({
           auth_method,
           auth_mode,
-          status: { state, reason: null },
+          status: { state, reason: null, uses_organization_connection: false },
         })
       )
     ).toBe(step);

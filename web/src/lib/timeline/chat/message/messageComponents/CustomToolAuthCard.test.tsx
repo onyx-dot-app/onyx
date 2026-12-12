@@ -146,7 +146,11 @@ test("links to the page when the sign-in works, whatever the user's on/off choic
   const github = makeMemberIntegration({
     id: 9,
     name: "GitHub",
-    status: { state: "connected", reason: null },
+    status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
     access: makeAccess({
       reason: "turned_off",
       user_choice: false,
@@ -252,7 +256,11 @@ test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as 
             id: 9,
             name: "Wiki",
             auth_method: "onyx_login",
-            status: { state: "not_connected", reason: serverReason },
+            status: {
+              state: "not_connected",
+              reason: serverReason,
+              uses_organization_connection: false,
+            },
             access: makeAccess({
               reason: "onyx_login_unavailable",
               message: serverReason,

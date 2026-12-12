@@ -33,7 +33,11 @@ export function makeMemberIntegration(
     auth_mode: "individual",
     auth_method: "oauth2",
     credential_fields: [],
-    status: { state: "not_connected", reason: null },
+    status: {
+      state: "not_connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
     access: makeAccess(),
     users_can_save_always_allow: false,
     credential_values: {},

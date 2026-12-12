@@ -196,7 +196,11 @@ test("an admin card offers the sign-in once the integration needs only the user'
 test("an unavailable integration offers no Continue, though its sign-in works", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "not_available", reason: "no_access" }),
     }),
   ];
@@ -250,7 +254,11 @@ test("the response continues once the integration becomes connected", async () =
   await act(async () => {});
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "connected", reason: null }),
     }),
   ];
@@ -267,7 +275,11 @@ test("a sign-in that already works waits for the user's Continue", async () => {
   const fetchSpy = answered();
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "connected", reason: null }),
     }),
   ];
@@ -289,7 +301,11 @@ test("a working sign-in offers Continue whatever the user's on/off choice", asyn
   // turned it off.
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({
         reason: "turned_off",
         user_choice: false,
@@ -316,7 +332,11 @@ test("a Continue that the server refuses reads the status again", async () => {
   );
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "connected", reason: null }),
     }),
   ];
@@ -327,7 +347,11 @@ test("a Continue that the server refuses reads the status again", async () => {
   mockRead.current = async () => {
     mockIntegrations.current = [
       makeMemberIntegration({
-        status: { state: "needs_reconnect", reason: "The sign-in expired." },
+        status: {
+          state: "needs_reconnect",
+          reason: "The sign-in expired.",
+          uses_organization_connection: false,
+        },
         access: makeAccess({
           state: "not_connected",
           reason: "sign_in_expired",
@@ -357,7 +381,11 @@ test("Not now does not wait for the status read after a refused Continue", async
   );
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "connected", reason: null }),
     }),
   ];
@@ -405,7 +433,11 @@ test("an integration that left the user's list links to its page", async () => {
 test("a failed status read offers a retry, not a stale Continue", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "connected", reason: null }),
     }),
   ];
@@ -439,7 +471,11 @@ test("a sign-in that lands while Not now is sent does not send Connect", async (
   await user.click(screen.getByRole("button", { name: "Not now" }));
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "connected", reason: null }),
     }),
   ];

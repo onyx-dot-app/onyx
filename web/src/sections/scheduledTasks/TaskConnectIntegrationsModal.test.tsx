@@ -27,6 +27,7 @@ test("lists only the integrations that Connect can fix", async () => {
         status: {
           state: "not_connected",
           reason: "Sign in to Onyx with single sign-on to use Wiki.",
+          uses_organization_connection: false,
         },
       }),
     ],
@@ -51,7 +52,11 @@ test("shows the member reason, not the server's status text", async () => {
       makeMemberIntegration({
         id: 1,
         name: "Linear",
-        status: { state: "not_connected", reason: "token_expired: 401" },
+        status: {
+          state: "not_connected",
+          reason: "token_expired: 401",
+          uses_organization_connection: false,
+        },
         access: makeAccess({ reason: "sign_in_expired" }),
       }),
     ],

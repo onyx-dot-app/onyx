@@ -331,7 +331,11 @@ it("connects an integration from the connect modal and adds it to the task", asy
     makeMemberIntegration({
       id: 9,
       name: "Jira",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "not_connected", reason: "turned_off" }),
     }),
   ];
@@ -361,7 +365,11 @@ it("does not add an integration whose connect ends after the user turned it off"
     makeMemberIntegration({
       id: 9,
       name: "Jira",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "not_connected", reason: "turned_off" }),
     }),
   ];
@@ -463,7 +471,11 @@ it("does not add a readied integration that the user turns off before the list r
     makeMemberIntegration({
       id: 9,
       name: "Jira",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ state: "not_connected", reason: "turned_off" }),
     }),
   ];
@@ -689,7 +701,11 @@ it.each<[string, RestoredIntegrations, TaskIntegrationLink[]]>([
 
 it("offers Connect and the task switch on a row whose integration needs sign-in", async () => {
   const user = setupUser();
-  const signedOut = { state: "not_connected", reason: null } as const;
+  const signedOut = {
+    state: "not_connected",
+    reason: null,
+    uses_organization_connection: false,
+  } as const;
   mockMembers = [
     makeMemberIntegration({
       id: 7,
@@ -720,7 +736,11 @@ it("offers a retry on a signed-out row when the member data fails to load", asyn
       ? Promise.resolve(new Response("{}", { status: 500 }))
       : serve(input, init)
   );
-  const signedOut = { state: "not_connected", reason: null } as const;
+  const signedOut = {
+    state: "not_connected",
+    reason: null,
+    uses_organization_connection: false,
+  } as const;
   mockData = [integrationView({ status: signedOut })];
   render(<Form taskId="task-1" />);
 

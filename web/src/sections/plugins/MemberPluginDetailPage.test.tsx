@@ -6,7 +6,7 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
-import type { PluginNeed } from "@/lib/plugins/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import {
   builtinFixture,
@@ -44,9 +44,9 @@ afterEach(() => jest.restoreAllMocks());
 function integrationNeed(
   name: string,
   integrationId: number,
-  state: PluginNeed["state"],
-  reason: PluginNeed["reason"] = null
-): PluginNeed {
+  state: PluginNeedView["state"],
+  reason: PluginNeedView["reason"] = null
+): PluginNeedView {
   return {
     kind: "mcp",
     name,
@@ -108,7 +108,7 @@ test("the member page does not open a plugin that members cannot see", async () 
 
 test("an uploaded plugin lists its needs and turning it on shows the ones not connected", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
-  const needs: PluginNeed[] = [
+  const needs: PluginNeedView[] = [
     {
       kind: "mcp",
       name: "linear",
@@ -195,7 +195,7 @@ test("turning on a plugin refreshes the states of its integration rows", async (
     "",
     `/app/customize/plugins/${PLUGIN_ID}?tab=integrations`
   );
-  const searchNeed = (state: PluginNeed["state"]): PluginNeed => ({
+  const searchNeed = (state: PluginNeedView["state"]): PluginNeedView => ({
     kind: "mcp",
     name: "search",
     url: "https://example.com/search",
@@ -229,7 +229,11 @@ test("turning on a plugin refreshes the states of its integration rows", async (
       name: "Search",
       auth_mode: "none",
       auth_method: null,
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: enabled
         ? makeAccess({ state: "connected", reason: null })
         : makeAccess({ reason: "turned_off", user_enabled: false }),
@@ -266,7 +270,10 @@ test("turning on a plugin refreshes the states of its integration rows", async (
 
 test("the turn-on dialog lists only the integrations that are not connected", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
-  const need = (name: string, state: PluginNeed["state"]): PluginNeed => ({
+  const need = (
+    name: string,
+    state: PluginNeedView["state"]
+  ): PluginNeedView => ({
     kind: "mcp",
     name,
     url: `https://example.com/${name}`,

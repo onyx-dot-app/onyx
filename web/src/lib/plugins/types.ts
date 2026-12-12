@@ -1,7 +1,4 @@
-import type {
-  IntegrationStateReason,
-  MemberIntegrationState,
-} from "@/lib/integrations/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
 
 export type PluginUnusedPart =
   | "commands"
@@ -31,26 +28,6 @@ export interface PluginManifest {
   unused_parts: PluginUnusedPart[];
 }
 
-export type PluginNeedUrlProblem = "variable" | "credential" | "invalid";
-
-export interface PluginNeed {
-  kind: "mcp";
-  name: string;
-  url: string | null;
-  transport: string | null;
-  url_problem: PluginNeedUrlProblem | null;
-  supported: boolean;
-  /** The user's member state of the integration that serves the need. */
-  state: MemberIntegrationState;
-  reason: IntegrationStateReason | null;
-  integration_id: number | null;
-  /** The catalog entry that serves the need, when no integration does. */
-  catalog_key: string | null;
-  /** The user can set the need up: the catalog entry, the integration or
-   * the server. */
-  can_set_up: boolean;
-}
-
 export interface PluginSkillSummary {
   path: string;
   name: string;
@@ -76,7 +53,7 @@ export interface PluginHook {
 export interface PluginDetail {
   manifest: PluginManifest | null;
   skills: PluginSkillSummary[];
-  needs: PluginNeed[];
+  needs: PluginNeedView[];
   hooks: PluginHook[];
 }
 
@@ -98,7 +75,7 @@ export type PluginUploadTarget =
 export interface PluginUploadPreview {
   manifest: PluginManifest;
   skills: PluginUploadSkill[];
-  needs: PluginNeed[];
+  needs: PluginNeedView[];
   hooks: PluginHook[];
   warnings: string[];
   target: PluginUploadTarget;

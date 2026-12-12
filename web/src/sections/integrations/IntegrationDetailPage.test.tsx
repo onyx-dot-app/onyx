@@ -564,12 +564,20 @@ test.each([
   ["missing_client", null, true],
   [
     "organization_not_connected",
-    { state: "not_set_up", reason: null } as const,
+    {
+      state: "not_set_up",
+      reason: null,
+      uses_organization_connection: false,
+    } as const,
     true,
   ],
   [
     "organization_not_connected",
-    { state: "needs_reconnect", reason: null } as const,
+    {
+      state: "needs_reconnect",
+      reason: null,
+      uses_organization_connection: false,
+    } as const,
     false,
   ],
   ["needs_own_client", null, false],
@@ -1912,6 +1920,7 @@ test("connects the organization account with an API key", async () => {
     organization_status: {
       state: "not_set_up",
       reason: null,
+      uses_organization_connection: false,
     },
     setup_reason: "organization_not_connected",
   });
@@ -1960,7 +1969,11 @@ test("client credentials get a new organization token and cannot disconnect", as
     },
     header_template: null,
     credential_fields: [],
-    organization_status: { state: "connected", reason: null },
+    organization_status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
   });
   const fetchMock = mockFetch({
     [URL_DETAIL]: shared,
@@ -2023,7 +2036,11 @@ test.each([
     mockFetch({
       [URL_DETAIL]: makeDetail({
         auth_mode: "shared",
-        organization_status: { state: "connected", reason: null },
+        organization_status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
         ...access,
       }),
     });

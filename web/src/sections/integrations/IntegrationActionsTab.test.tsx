@@ -444,6 +444,7 @@ test("asks to connect an MCP server before its actions load", async () => {
         organization_status: {
           state: "not_set_up",
           reason: null,
+          uses_organization_connection: false,
         },
       })}
       onOpenConfiguration={onOpenConfiguration}

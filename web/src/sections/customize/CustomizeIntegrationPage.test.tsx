@@ -67,7 +67,11 @@ function open(
   return fetchMock;
 }
 
-const connected = { state: "connected", reason: null } as const;
+const connected = {
+  state: "connected",
+  reason: null,
+  uses_organization_connection: false,
+} as const;
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -344,7 +348,11 @@ test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as 
     makeMemberIntegration({
       auth_mode: "individual",
       auth_method: "onyx_login",
-      status: { state: "not_connected", reason: serverReason },
+      status: {
+        state: "not_connected",
+        reason: serverReason,
+        uses_organization_connection: false,
+      },
       access: makeAccess({
         reason: "onyx_login_unavailable",
         message: serverReason,
@@ -411,7 +419,11 @@ test("closing the API key form of an integration that is on leaves it on", async
       name: "Reports API",
       auth_method: "api_key",
       credential_fields: [{ key: "token", label: "API Token", secret: true }],
-      status: { state: "needs_reconnect", reason: null },
+      status: {
+        state: "needs_reconnect",
+        reason: null,
+        uses_organization_connection: false,
+      },
       access: makeAccess({ reason: "sign_in_expired" }),
     }),
     { "PUT /api/integrations/2/enabled": {} }
@@ -434,7 +446,11 @@ test("closing the API key form of an integration that is on leaves it on", async
 test("an expired sign-in shows its reason and Connect", async () => {
   open(
     makeMemberIntegration({
-      status: { state: "needs_reconnect", reason: "The token expired." },
+      status: {
+        state: "needs_reconnect",
+        reason: "The token expired.",
+        uses_organization_connection: false,
+      },
       access: makeAccess({ reason: "sign_in_expired" }),
     })
   );
@@ -470,7 +486,11 @@ test("an organization sign-in that an admin must fix shows the reason and no Con
   open(
     makeMemberIntegration({
       auth_mode: "shared",
-      status: { state: "needs_reconnect", reason: "The token expired." },
+      status: {
+        state: "needs_reconnect",
+        reason: "The token expired.",
+        uses_organization_connection: false,
+      },
       access: makeAccess({
         state: "not_available",
         reason: "organization_not_connected",
