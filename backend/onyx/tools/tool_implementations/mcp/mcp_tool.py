@@ -660,7 +660,10 @@ class MCPTool(Tool):
             # HTTP error, not as MCPInsufficientScope.
             if credentials is not None and (
                 isinstance(e, MCPInsufficientScope)
-                or has_insufficient_scope_response(e)
+                or (
+                    credentials.auth_method is IntegrationAuthMethod.OAUTH2
+                    and has_insufficient_scope_response(e)
+                )
             ):
                 outcome = MCPToolCallStatus.AUTH_ERROR
                 return self._scope_refused(

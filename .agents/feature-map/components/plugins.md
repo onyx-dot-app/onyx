@@ -29,7 +29,7 @@ Group or user restriction needs EE.
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
-  one row per `mcp_server_match_key`, or one row per catalog entry (`catalog_product_of` of the URL)
+  one row per `integration_catalog.server_identity` key, or one row per catalog entry (`catalog_product_of` of the URL)
   for the servers of the entry, filtered by the page search, with an
   Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only; a server that any integration serves, also one that is Off, is not requested) (Install Setting is shown as Not
   available and locked while its `setup_reason` is set; `PUT .../availability`
@@ -355,8 +355,10 @@ manages has the same brand logo as the server
 (`sections/integrations/integrationLogo.ts:serverBrandLogo`, host then name); "Use <name>" links the
 need's URL to it (`PUT /admin/integrations/{id}/server-urls`, stored in
 `integration.extra_server_urls`). `plugin_needs.need_views` matches on
+`integrations/integration_catalog.py:server_identity`, which wraps
 `utils/url.py:mcp_server_match_key` (the normalized URL without the fragment
-or the `client` parameter; other query parameters stay, sorted) against the URL of each MCP server that is on (`MemberIntegration.mcp_server_urls`, `exclude=True`) and every integration's
+or the `client` parameter; other query parameters stay, sorted) and gives a
+catalog product's URL and former URLs one key, against the URL of each MCP server that is on (`MemberIntegration.mcp_servers`, `exclude=True`) and every integration's
 linked URLs. Each `GET /plugins` row carries `integration_ids` (the matched
 integrations), which the integration page reads for "Used by N plugins";
 the admin Overview tab lists the linked URLs
