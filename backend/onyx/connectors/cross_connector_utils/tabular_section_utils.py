@@ -86,15 +86,20 @@ def tabular_file_to_sections(
         ]
 
     try:
-        text = file_io_to_text(file).strip()
+        text = file_io_to_text(file)
     except Exception:
         logger.exception("Failure decoding %s", file_name)
         raise
 
-    if not text:
+    if not text.strip():
         return []
     if lowered.endswith(".tsv"):
+        # strip() also removes the tab of an empty first cell, which moves
+        # the header one column to the left.
+        text = text.strip("\r\n")
         text = _tsv_to_csv(text)
+    else:
+        text = text.strip()
     csv_file_id = stage(io.BytesIO(text.encode("utf-8")), "text/csv")
     return [
         TabularSection(csv_file_id=csv_file_id, link=_section_link(link, file_name))
