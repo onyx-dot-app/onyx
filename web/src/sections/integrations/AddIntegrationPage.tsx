@@ -20,8 +20,10 @@ export default function AddIntegrationPage() {
   const catalogKey = searchParams.get("catalog");
   if (searchParams.get("browse") !== null && from === "admin")
     return <CatalogBrowsePage />;
-  if (catalogKey !== null && from === "admin")
-    return <CatalogSetupPage key={catalogKey} catalogKey={catalogKey} />;
+  if (catalogKey !== null)
+    return (
+      <CatalogSetupPage key={catalogKey} catalogKey={catalogKey} from={from} />
+    );
   return (
     <AddIntegrationForm
       key={searchParams.toString()}

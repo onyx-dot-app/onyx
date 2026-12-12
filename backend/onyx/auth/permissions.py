@@ -7,6 +7,7 @@ at read time — only directly granted permissions are persisted.
 """
 
 from collections.abc import Callable, Coroutine
+from contextvars import ContextVar
 from typing import Any
 
 from fastapi import Depends, Request
@@ -63,6 +64,10 @@ IMPLIED_PERMISSIONS: dict[str, set[str]] = {
     },
     Permission.MANAGE_ACTIONS.value: {
         Permission.READ_USER_GROUPS.value,
+        Permission.CREATE_INTEGRATIONS.value,
+    },
+    Permission.MANAGE_PLUGINS.value: {
+        Permission.CREATE_PLUGINS.value,
     },
     # basic grants the search/chat surfaces; admin grants read:admin (and the
     # rest) via the FULL_ADMIN_PANEL_ACCESS short-circuit in
@@ -101,7 +106,12 @@ NON_TOGGLEABLE_PERMISSIONS: frozenset[Permission] = frozenset(
 # The only grants an admin may switch on or off for the seeded Basic group, which
 # holds the whole org. Everything else on a default group stays fixed by migrations.
 DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS: frozenset[Permission] = frozenset(
-    {Permission.CREATE_USER_API_KEYS, Permission.ADD_AGENTS}
+    {
+        Permission.CREATE_USER_API_KEYS,
+        Permission.ADD_AGENTS,
+        Permission.CREATE_INTEGRATIONS,
+        Permission.CREATE_PLUGINS,
+    }
 )
 
 # The permissions that give resources to users and groups. A user picker or
@@ -118,6 +128,8 @@ RESOURCE_GRANTING_PERMISSIONS: frozenset[Permission] = frozenset(
 CE_UNGATED_PERMISSIONS: frozenset[Permission] = frozenset(
     {
         Permission.ADD_AGENTS,
+        Permission.CREATE_INTEGRATIONS,
+        Permission.CREATE_PLUGINS,
     }
 )
 
@@ -202,6 +214,20 @@ PERMISSION_REGISTRY: list[PermissionRegistryEntry] = [
         display_name="Manage Actions",
         description="Add and update custom tools and MCP/OpenAPI actions.",
         permissions=[Permission.MANAGE_ACTIONS],
+        group=0,
+    ),
+    PermissionRegistryEntry(
+        id="create_integrations",
+        display_name="Create Integrations",
+        description="Add the user's own integrations, private until an admin shares them.",
+        permissions=[Permission.CREATE_INTEGRATIONS],
+        group=0,
+    ),
+    PermissionRegistryEntry(
+        id="create_plugins",
+        display_name="Create Plugins and Skills",
+        description="Upload and create the user's own plugins and skills.",
+        permissions=[Permission.CREATE_PLUGINS],
         group=0,
     ),
     # Group 1 — User & Access Management
@@ -358,15 +384,36 @@ def has_explicit_permission(user: User, permission: Permission) -> bool:
     return permission in parse_permission_values(user.effective_permissions or [])
 
 
-def token_allows(request: Request, permission: Permission) -> bool:
-    """Whether the token of the request allows ``permission``. A session or
-    an unrestricted token has no cap."""
+# The permissions that the token of the running request allows, set by
+# ``require_permission``. A scoped token reaches only routes with that gate.
+_TOKEN_ALLOWED: ContextVar[frozenset[str] | None] = ContextVar(
+    "token_allowed_permissions", default=None
+)
+
+
+def _token_allowed(request: Request) -> frozenset[str] | None:
     token_scopes: list[Permission] | None = getattr(  # ods: ignore[getattr]
         request.state, "token_scopes", None
     )
-    return token_scopes is None or permission.value in resolve_effective_permissions(
-        {scope.value for scope in token_scopes}
+    if token_scopes is None:
+        return None
+    return frozenset(
+        resolve_effective_permissions({scope.value for scope in token_scopes})
     )
+
+
+def token_allows(request: Request, permission: Permission) -> bool:
+    """Whether the token of the request allows ``permission``. A session or
+    an unrestricted token has no cap."""
+    allowed = _token_allowed(request)
+    return allowed is None or permission.value in allowed
+
+
+def request_token_allows(permission: Permission) -> bool:
+    """``token_allows`` for the running request, for code that has no
+    request. Outside a request there is no cap."""
+    allowed = _TOKEN_ALLOWED.get()
+    return allowed is None or permission.value in allowed
 
 
 def require_permission(
@@ -390,6 +437,7 @@ def require_permission(
     base_user = current_chat_accessible_user if allow_anonymous else current_user
 
     async def dependency(request: Request, user: User = Depends(base_user)) -> User:
+        _TOKEN_ALLOWED.set(_token_allowed(request))
         authority = has_permission(user, required)
         # allow_scope: GATE 1 lets a SCOPED manager reach the route; default GLOBAL-only.
         if allow_scope:

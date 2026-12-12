@@ -9993,6 +9993,7 @@
       "open": "Ouvrir {name}",
       "loadFailed": "Impossible de charger les intégrations.",
       "add": {
+        "personal": "{share, select, yes {Vous seul pouvez l'utiliser. Vous pouvez le partager plus tard.} other {Vous seul pouvez l'utiliser.}}",
         "label": "Ajouter",
         "created": "{name} a été ajoutée.",
         "createFailed": "Impossible d’ajouter l’intégration.",
@@ -10359,6 +10360,8 @@
         "loadFailed": "Impossible de charger le catalogue Onyx.",
         "notFound": "Le catalogue Onyx ne contient pas cette entrée.",
         "cannotSetUp": "Vous ne pouvez pas configurer d'intégrations depuis le catalogue Onyx.",
+        "askAdmin": "{name} nécessite une application OAuth enregistrée par un administrateur. Demandez à un administrateur de la configurer.",
+        "ownSignIn": "Onyx ouvre {name} dans un nouvel onglet. Vous vous connectez avec votre propre compte {name} et approuvez l'accès.",
         "products": {
           "title": "Produits",
           "description": "Le chat peut utiliser les outils de chaque produit que vous activez.",

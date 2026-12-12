@@ -137,6 +137,8 @@ class MemberIntegration(BaseModel):
     products: list[MemberProductView] = []
     # The user added this integration.
     created_by_you: bool = False
+    # The user added it and it is Off, given to nobody else.
+    private_to_you: bool = False
     # The names of the user's installed plugins that need this integration.
     # Only the member list and page fill it (plugin_needs.with_plugin_users).
     used_by_plugins: list[str] = []
@@ -436,8 +438,10 @@ class CatalogIntegrationView(BaseModel):
     needs_oauth_client: bool
     # Onyx's own client can sign in, so the admin can leave the client out.
     onyx_client_available: bool
-    # The caller can add integrations, so it can set up the entry.
+    # The caller can set up the entry for the organization or as their own.
     can_set_up: bool
+    # The caller can set up the entry as their own, through POST /integrations.
+    can_set_up_personally: bool
     # The redirect URI to register with the vendor's OAuth client.
     redirect_uri: str
     console_url: str | None

@@ -6,7 +6,11 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import {
+  makeDetail,
+  mockFetch,
+  requestBody,
+} from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
   makeMemberIntegration,
@@ -34,10 +38,14 @@ jest.mock("@opal/navigation", () => ({
   loadPage: (url: string) => mockLoadPage(url),
 }));
 let mockGlobalHolder = false;
+let mockCreateOnly = false;
+let mockScopedCreate = false;
 jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: mockGlobalHolder,
-    isScopedManager: false,
+  usePermissionAuthority: (permission: string) => ({
+    isGlobalHolder:
+      mockGlobalHolder ||
+      (mockCreateOnly && permission === "create:integrations"),
+    isScopedManager: mockScopedCreate && permission === "create:integrations",
   }),
 }));
 
@@ -71,6 +79,7 @@ const NOTION_ENTRY: CatalogEntry = {
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
+  can_set_up_personally: true,
   products: [
     {
       key: "notion",
@@ -90,6 +99,8 @@ const SALESFORCE_ENTRY: CatalogEntry = {
   description: "Accounts and deals",
   category: "productivity",
   needs_oauth_client: true,
+  // Only an admin sets it up, for the organization.
+  can_set_up_personally: false,
 };
 
 function user() {
@@ -108,6 +119,8 @@ async function findCard(name: string): Promise<HTMLElement> {
 
 beforeEach(() => {
   mockGlobalHolder = false;
+  mockCreateOnly = false;
+  mockScopedCreate = false;
   window.history.replaceState(null, "", "/app/customize/integrations");
 });
 afterEach(() => {
@@ -199,6 +212,36 @@ test("Created by you lists only the integrations that the user added", async () 
     expect(screen.queryByText(name)).not.toBeInTheDocument();
 });
 
+test("Created by you shows the connected integrations first, each group by name", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?filter=mine"
+  );
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ id: 21, name: "Alpha", created_by_you: true }),
+      makeMemberIntegration({
+        id: 22,
+        name: "Zeta",
+        created_by_you: true,
+        status: connected,
+        access: makeAccess({ state: "connected", reason: null }),
+      }),
+      makeMemberIntegration({ id: 23, name: "Beta", created_by_you: true }),
+    ],
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await findCard("Zeta");
+  const titles = screen
+    .getAllByText(/^(Alpha|Beta|Zeta)$/)
+    .map((element) => element.textContent);
+  expect(titles).toEqual(["Zeta", "Alpha", "Beta"]);
+});
+
 test("an integration that the user set up from the catalog is under Created by you, and its entry stays under From Onyx", async () => {
   mockGlobalHolder = true;
   const routes = {
@@ -223,7 +266,7 @@ test("an integration that the user set up from the catalog is under Created by y
   const builtin = await screen.findByRole("region", { name: sections.builtin });
   expect(within(builtin).getByText("Team Notion")).toBeInTheDocument();
   expect(
-    within(builtin).getByRole("button", { name: "Set up Notion" })
+    within(builtin).getByRole("link", { name: "Set up Notion" })
   ).toBeInTheDocument();
   expect(screen.queryByText("My Notion")).not.toBeInTheDocument();
   unmount();
@@ -257,6 +300,40 @@ test("a member who cannot add integrations gets no Discover and Created by you f
   expect(
     screen.queryByRole("link", { name: catalogCopy.filters.mine })
   ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.admin.integrations.add.label,
+    })
+  ).not.toBeInTheDocument();
+});
+
+test("a member with only create:integrations gets Add", async () => {
+  mockCreateOnly = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+  expect(
+    await screen.findByRole("button", {
+      name: messages.admin.integrations.add.label,
+    })
+  ).toBeInTheDocument();
+});
+
+test("a group manager with create:integrations only for their groups gets no Add, which the member route refuses", async () => {
+  mockScopedCreate = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+  expect(await screen.findByText("Asana")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.admin.integrations.add.label,
+    })
+  ).not.toBeInTheDocument();
 });
 
 test("From Onyx holds the integrations from the catalog, each one, and the entry to set up again", async () => {
@@ -280,7 +357,7 @@ test("From Onyx holds the integrations from the catalog, each one, and the entry
   expect(within(builtin).getAllByText("Notion")).toHaveLength(2);
   expect(within(builtin).getByText("Notion Support")).toBeInTheDocument();
   expect(
-    within(builtin).getByRole("button", { name: "Set up Notion" })
+    within(builtin).getByRole("link", { name: "Set up Notion" })
   ).toBeInTheDocument();
   const organization = screen.getByRole("region", {
     name: sections.organization,
@@ -294,14 +371,16 @@ test("a member who cannot set up gets no catalog entries, only integrations", as
     "/api/integrations": [
       makeMemberIntegration({ id: 12, name: "Notion", catalog_key: "notion" }),
     ],
-    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
+    "/api/integrations/catalog": [
+      { ...NOTION_ENTRY, can_set_up: false, can_set_up_personally: false },
+    ],
   });
   render(<CustomizeIntegrationsPage />);
 
   const builtin = await screen.findByRole("region", { name: sections.builtin });
   expect(within(builtin).getAllByText("Notion")).toHaveLength(1);
   expect(
-    screen.queryByRole("button", { name: "Set up Notion" })
+    screen.queryByRole("link", { name: "Set up Notion" })
   ).not.toBeInTheDocument();
 });
 
@@ -315,10 +394,21 @@ test("Disconnect on a connected card sends one request that turns the integratio
 
   const asana = await findCard("Asana");
   expect(within(asana).getByText("Connected")).toBeVisible();
-  await user().click(
-    within(asana).getByRole("button", {
+  // As on a plugin card, Disconnect is in the card's "…" menu.
+  expect(
+    within(asana).queryByRole("button", {
       name: connectionCopy.disconnect.ariaLabel.replace("{name}", "Asana"),
     })
+  ).not.toBeInTheDocument();
+  const u = user();
+  await u.click(
+    within(asana).getByRole("button", { name: "More actions for Asana" })
+  );
+  expect(
+    screen.queryByRole("menuitem", { name: "Delete" })
+  ).not.toBeInTheDocument();
+  await u.click(
+    screen.getByRole("menuitem", { name: connectionCopy.disconnect.label })
   );
   await waitFor(() =>
     expect(
@@ -457,29 +547,245 @@ test("Connect on an integration that needs no sign-in turns it on in one click",
   expect(window.location.pathname).toBe("/app/customize/integrations");
 });
 
-test("Set up on a catalog entry opens its setup page", async () => {
+test("Customize shows no catalog entry that only an admin sets up, also to an admin", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": integrations,
-    "/api/integrations/catalog": [SALESFORCE_ENTRY],
+    "/api/integrations/catalog": [NOTION_ENTRY, SALESFORCE_ENTRY],
   });
   render(<CustomizeIntegrationsPage />);
 
-  const card = await findCard("Salesforce");
-  expect(within(card).getByText("Accounts and deals")).toBeVisible();
-  expect(within(card).queryByText("Not available")).not.toBeInTheDocument();
+  expect(await findCard("Notion")).toBeVisible();
+  expect(screen.queryByText("Salesforce")).not.toBeInTheDocument();
   expect(
     screen.getByRole("link", {
       name: "Manage integrations for your organization",
     })
   ).toHaveAttribute("href", "/admin/integrations");
-  await user().click(
-    within(card).getByRole("button", { name: "Set up Salesforce" })
+});
+
+test.each([
+  ["a member", () => (mockCreateOnly = true)],
+  ["an admin", () => (mockGlobalHolder = true)],
+])(
+  "the plus of a catalog card opens the personal setup in Customize, for %s",
+  async (_, grant) => {
+    grant();
+    mockFetch({
+      "/api/integrations": integrations,
+      "/api/integrations/catalog": [NOTION_ENTRY],
+    });
+    render(<CustomizeIntegrationsPage />);
+
+    const card = await findCard("Notion");
+    const plus = within(card).getByRole("link", { name: "Set up Notion" });
+    expect(plus).toHaveAttribute(
+      "href",
+      "/app/customize/integrations/new?catalog=notion"
+    );
+    await user().click(plus);
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/new")
+    );
+    expect(window.location.search).toBe("?catalog=notion");
+  }
+);
+
+test("a click anywhere on a catalog card opens its setup, as on the other cards", async () => {
+  mockCreateOnly = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const card = await findCard("Notion");
+  // The name is the card's link for the keyboard.
+  expect(within(card).getByRole("link", { name: "Notion" })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/new?catalog=notion"
   );
+  await user().click(within(card).getByText("Pages and databases"));
   await waitFor(() =>
-    expect(window.location.pathname).toBe("/admin/integrations/new")
+    expect(window.location.pathname).toBe("/app/customize/integrations/new")
   );
-  expect(window.location.search).toBe("?catalog=salesforce");
+  expect(window.location.search).toBe("?catalog=notion");
+});
+
+const setupCopy = messages.admin.integrations.catalog;
+
+/** A blank tab that records each step of the sign-in in `events`. */
+function mockSignInTab(events: string[]) {
+  const tab = {
+    closed: false,
+    close: jest.fn(),
+    location: { href: "" },
+    sessionStorage: { setItem: jest.fn() },
+  };
+  const open = jest.spyOn(window, "open").mockImplementation(() => {
+    events.push("open");
+    return tab as never;
+  });
+  return { tab, open };
+}
+
+test.each([
+  ["a member", () => (mockCreateOnly = true), "Only you can use it."],
+  [
+    "an admin",
+    () => (mockGlobalHolder = true),
+    "Only you can use it. You can share it later.",
+  ],
+])(
+  "%s connects a catalog entry as their own in one step, through the member routes",
+  async (_, grant, personal) => {
+    grant();
+    window.history.replaceState(
+      null,
+      "",
+      "/app/customize/integrations/new?catalog=notion"
+    );
+    const events: string[] = [];
+    const { tab, open } = mockSignInTab(events);
+    const fetchMock = mockFetch({
+      "/api/integrations": [],
+      "/api/integrations/catalog": [NOTION_ENTRY],
+      "POST /api/integrations": () => {
+        events.push("create");
+        return makeDetail({ id: 14, name: "Notion" });
+      },
+      "POST /api/integrations/14/oauth/start": () => {
+        events.push("start");
+        return { authorization_url: AUTHORIZATION_URL };
+      },
+    });
+    render(<CustomizeIntegrationsPage />);
+
+    expect(
+      await screen.findByText(
+        messages.plugins.member.connection.connect.ariaLabel.replace(
+          "{name}",
+          "Notion"
+        )
+      )
+    ).toBeVisible();
+    expect(screen.getByText(personal)).toBeVisible();
+    // The card says how the user signs in. No name, no access choice and no
+    // server URLs.
+    expect(
+      screen.getByText(setupCopy.ownSignIn.replaceAll("{name}", "Notion"))
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("textbox", {
+        name: messages.admin.integrations.add.name.title,
+      })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(messages.admin.integrations.access.title)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(messages.admin.integrations.add.advanced)
+    ).not.toBeInTheDocument();
+
+    await user().click(
+      screen.getByRole("button", {
+        name: messages.admin.credentials.oauth.signIn.title.replace(
+          "{source}",
+          "Notion"
+        ),
+      })
+    );
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/14")
+    );
+    await waitFor(() => expect(tab.location.href).toBe(AUTHORIZATION_URL));
+    // A popup blocker allows only a tab opened inside the click.
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(events).toEqual(["open", "create", "start"]);
+    const body = requestBody(fetchMock, "POST", "/api/integrations");
+    expect(body).toMatchObject({
+      name: "Notion",
+      auth_mode: "individual",
+      auth_method: "oauth2",
+      oauth_client: null,
+      config: { shape: "mcp_server", catalog_key: "notion" },
+    });
+    expect(body).not.toHaveProperty("state");
+    expect(
+      requestBody(fetchMock, "POST", "/api/integrations/14/oauth/start")
+    ).toEqual({
+      organization: false,
+      return_path: "/app/customize/integrations/14",
+    });
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).includes("/api/admin")
+      )
+    ).toBe(false);
+  }
+);
+
+test("a failed setup closes the sign-in tab, shows the error and lets the user try again", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=notion"
+  );
+  const { tab } = mockSignInTab([]);
+  const fetchMock = mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/integrations": () =>
+      new Response(JSON.stringify({ detail: "The vendor is down." }), {
+        status: 502,
+      }),
+  });
+  render(<CustomizeIntegrationsPage />);
+  const signIn = await screen.findByRole("button", {
+    name: messages.admin.credentials.oauth.signIn.title.replace(
+      "{source}",
+      "Notion"
+    ),
+  });
+
+  await user().click(signIn);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The vendor is down."
+  );
+  expect(tab.close).toHaveBeenCalled();
+  expect(signIn).toBeEnabled();
+  expect(window.location.pathname).toBe("/app/customize/integrations/new");
+  expect(
+    fetchMock.mock.calls.some(([input]) => String(input).includes("/oauth/"))
+  ).toBe(false);
+});
+
+test("a member gets Ask an admin for a catalog entry that needs an organization OAuth app", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=salesforce"
+  );
+  mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [{ ...SALESFORCE_ENTRY, can_set_up: false }],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByText(
+      messages.admin.integrations.catalog.askAdmin.replace(
+        "{name}",
+        "Salesforce"
+      )
+    )
+  ).toBeVisible();
 });
 
 test.each([
@@ -567,18 +873,75 @@ test("an integration that an installed plugin needs says Used by and has no Disc
   });
   render(<CustomizeIntegrationsPage />);
 
-  const asana = within(await findCard("Asana"));
-  expect(asana.getByText("Used by tracker")).toBeInTheDocument();
+  await user().click(
+    within(await findCard("Asana")).getByRole("button", {
+      name: "More actions for Asana",
+    })
+  );
   expect(
-    asana.getByLabelText("Uninstall tracker to disconnect this integration.")
-  ).toBeInTheDocument();
-  expect(
-    asana.queryByRole("button", { name: "Disconnect Asana" })
-  ).not.toBeInTheDocument();
-  // Required keeps its own rule: its badge, and no Used by.
+    screen.getByRole("menuitem", { name: connectionCopy.disconnect.label })
+  ).toHaveAttribute("aria-disabled", "true");
+  // Required keeps its own rule: no Disconnect, so no menu.
   const box = within(await findCard("Box"));
-  expect(box.queryByText("Used by tracker")).not.toBeInTheDocument();
-  expect(
-    box.queryByRole("button", { name: "Disconnect Box" })
-  ).not.toBeInTheDocument();
+  expect(box.getByText("Connected")).toBeVisible();
+  expect(box.queryByRole("button")).not.toBeInTheDocument();
 });
+
+test.each([
+  ["connected", true],
+  ["not connected", false],
+])(
+  "the user's own private %s integration has Delete in its card menu",
+  async (_label, isConnected) => {
+    mockCreateOnly = true;
+    window.history.replaceState(
+      null,
+      "",
+      "/app/customize/integrations?filter=mine"
+    );
+    const fetchMock = mockFetch({
+      "/api/integrations": [
+        makeMemberIntegration({
+          id: 4,
+          name: "Reports",
+          created_by_you: true,
+          private_to_you: true,
+          ...(isConnected && {
+            status: connected,
+            access: makeAccess({ state: "connected", reason: null }),
+          }),
+        }),
+      ],
+      "/api/integrations/catalog": [],
+      "DELETE /api/integrations/4": null,
+    });
+    render(<CustomizeIntegrationsPage />);
+
+    const card = within(await findCard("Reports"));
+    // A card that is not connected keeps its main action.
+    expect(
+      card.queryByRole("button", { name: "Connect Reports" }) !== null
+    ).toBe(!isConnected);
+    expect(card.queryByText("Connected") !== null).toBe(isConnected);
+    const u = user();
+    await u.click(
+      card.getByRole("button", { name: "More actions for Reports" })
+    );
+    expect(
+      screen.queryByRole("menuitem", {
+        name: connectionCopy.disconnect.label,
+      }) !== null
+    ).toBe(isConnected);
+    await u.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await u.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url) === "/api/integrations/4" && init?.method === "DELETE"
+        )
+      ).toBe(true)
+    );
+  }
+);

@@ -9993,6 +9993,7 @@
       "open": "{name} を開く",
       "loadFailed": "連携を読み込めませんでした。",
       "add": {
+        "personal": "{share, select, yes {使用できるのはあなただけです。後で共有できます。} other {使用できるのはあなただけです。}}",
         "label": "追加",
         "created": "{name} を追加しました。",
         "createFailed": "連携を追加できませんでした。",
@@ -10359,6 +10360,8 @@
         "loadFailed": "Onyx カタログを読み込めませんでした。",
         "notFound": "Onyx カタログにこのエントリはありません。",
         "cannotSetUp": "Onyx カタログから連携をセットアップすることはできません。",
+        "askAdmin": "{name} には管理者が登録する OAuth アプリが必要です。管理者にセットアップを依頼してください。",
+        "ownSignIn": "Onyx が新しいタブで {name} を開きます。ご自身の {name} アカウントでサインインし、アクセスを承認します。",
         "products": {
           "title": "プロダクト",
           "description": "オンにした各プロダクトのツールをチャットで使えます。",

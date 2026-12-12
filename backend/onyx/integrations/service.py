@@ -60,6 +60,7 @@ from onyx.db.integration_access import (
     group_limited_integration_ids,
     inaccessible_integration_ids,
     integrations_outside_manager_scope,
+    is_member_private,
     load_integration_group_settings,
     load_integration_user_grants,
     load_user_integration_states,
@@ -314,7 +315,17 @@ def managed_integration_ids(
 def manages_integration(
     user: User, integration: Integration, db_session: Session
 ) -> bool:
-    return integration.id in managed_integration_ids(user, [integration], db_session)
+    """Also the creator's own private integration, which the member routes
+    change. The lists keep ``can_manage`` for managers only."""
+    if integration.id in managed_integration_ids(user, [integration], db_session):
+        return True
+    return (
+        has_permission(user, Permission.CREATE_INTEGRATIONS)
+        is not PermissionAuthority.NONE
+        and integration.owner_user_id == user.id
+        and is_off(integration)
+        and not integrations_outside_manager_scope(user, [integration.id], db_session)
+    )
 
 
 def _integration_or_404(
@@ -396,15 +407,34 @@ def _shapes(
     return shapes
 
 
+def _can_set_up_personally(user: User, entry: CatalogIntegration) -> bool:
+    """A private integration needs no OAuth client that the organization
+    registers in the vendor's console: with none, it could never connect."""
+    return has_global_permission(user, Permission.CREATE_INTEGRATIONS) and (
+        not entry.needs_oauth_client or onyx_client(entry) is not None
+    )
+
+
+def check_can_set_up_catalog_entry_personally(user: User, key: str) -> None:
+    entry = _catalog_entry(key)
+    if not _can_set_up_personally(user, entry):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            f"{entry.name} needs an OAuth client that an admin registers. "
+            "Set it up for the organization in Admin, Integrations.",
+        )
+
+
 def catalog_views(user: User) -> list[CatalogIntegrationView]:
-    """The entries of the Onyx integration catalog. A caller who can add
-    integrations can set up each entry, as many times as needed."""
+    """The entries of the Onyx integration catalog. An action manager sets up
+    each entry for the organization, as many times as needed."""
     manages = has_permission(user, Permission.MANAGE_ACTIONS) is not (
         PermissionAuthority.NONE
     )
     views: list[CatalogIntegrationView] = []
     for entry in sorted(CATALOG.values(), key=lambda entry: entry.name):
         onyx = onyx_client(entry) is not None
+        personal = _can_set_up_personally(user, entry)
         views.append(
             CatalogIntegrationView(
                 key=entry.key,
@@ -413,7 +443,8 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
-                can_set_up=manages,
+                can_set_up=manages or personal,
+                can_set_up_personally=personal,
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,
                 setup_steps=list(entry.setup.steps),
@@ -462,6 +493,29 @@ def _check_server_url(server_url: str, *, allow_relative: bool = False) -> None:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"Server URL '{server_url}' is not allowed: {e}",
+        ) from e
+
+
+def _check_member_private_url(integration: Integration, db_session: Session) -> None:
+    """The server URL of a member's private API integration gets the admin
+    SSRF level, as its calls do."""
+    if integration.kind is not IntegrationKind.API:
+        return
+    db_session.flush()
+    app = get_api_app_for_integration(integration.id, db_session)
+    if (
+        app is None
+        or not app.base_url
+        or not is_member_private(integration, db_session)
+    ):
+        return
+    try:
+        validate_api_app_url(app.base_url, resolve_dns=False, member_private=True)
+    except (SSRFException, ValueError) as e:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            f"Server URL '{app.base_url}' is not allowed: {e}"
+            f"{ssrf_error_hint(app.base_url, e)}",
         ) from e
 
 
@@ -1420,6 +1474,7 @@ def create_integration__no_commit(
     if mcp_actions is not None:
         _save_mcp_actions(integration.id, mcp_actions, db_session)
     elif shape is not IntegrationShape.MCP_SERVER:
+        _check_member_private_url(integration, db_session)
         sync_integration_actions__no_commit(integration, db_session)
 
     capped = _CAPPED_SHAPES.get(shape)
@@ -1638,6 +1693,7 @@ def update_integration__no_commit(
         if config is not None
         else False
     )
+    _check_member_private_url(integration, db_session)
     db_session.flush()
 
     new_token = _apply_sign_in_change(
@@ -2726,6 +2782,10 @@ def _member_views(
         db_session,
     )
     saved_values = _saved_credential_values(user, integrations, db_session)
+    own_off = [i.id for i in integrations if i.owner_user_id == user.id and is_off(i)]
+    private = set(own_off) - integrations_outside_manager_scope(
+        user, own_off, db_session
+    )
     views: list[MemberIntegration] = []
     for integration in integrations:
         servers = mcp_servers.get(integration.id, [])
@@ -2766,6 +2826,7 @@ def _member_views(
                     if server.enabled and server.product_key is not None
                 ],
                 created_by_you=integration.owner_user_id == user.id,
+                private_to_you=integration.id in private,
                 extra_server_urls=list(integration.extra_server_urls),
                 mcp_server_urls=on_urls,
                 off_server_urls=off_urls,

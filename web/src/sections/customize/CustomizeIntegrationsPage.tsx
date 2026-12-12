@@ -11,7 +11,11 @@ import {
   searchItems,
   sortByName,
 } from "@/lib/customize/catalog";
-import { integrationHref, customizeTabHref } from "@/lib/customize/paths";
+import {
+  integrationHref,
+  customizeTabHref,
+  setUpCatalogEntryHref,
+} from "@/lib/customize/paths";
 import {
   useIntegrationCatalog,
   useMemberIntegrations,
@@ -30,7 +34,10 @@ import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabe
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import { IntegrationCardControl } from "@/sections/customize/IntegrationAccessControls";
+import {
+  CatalogEntryCardControl,
+  IntegrationCardControl,
+} from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeCatalog,
   CustomizeEmpty,
@@ -39,10 +46,13 @@ import {
 } from "@/sections/customize/CustomizeList";
 
 /** A card of the Integrations list: an integration, or a catalog entry that
- * the user can set up. */
+ * the user can set up as their own. */
 type IntegrationCatalogItem =
   | { type: "integration"; integration: MemberIntegration }
   | { type: "entry"; entry: CatalogEntry };
+
+const isConnected = (item: IntegrationCatalogItem) =>
+  item.type === "integration" && item.integration.access.state === "connected";
 
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
@@ -55,10 +65,15 @@ export default function CustomizeIntegrationsPage() {
   const selected = Number(params.integrationId);
   const { data, error, isLoading } = useMemberIntegrations();
   const catalog = useIntegrationCatalog();
-  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
-    Permission.MANAGE_ACTIONS
+  const createAuthority = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
   );
-  const canAdd = isGlobalHolder || isScopedManager;
+  // The member add route needs create:integrations outright. A group manager
+  // sets up integrations for their groups on the admin page.
+  const canAdd = createAuthority.isGlobalHolder;
+  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const canManage =
+    manageAuthority.isGlobalHolder || manageAuthority.isScopedManager;
   const [query, setQuery] = useCatalogQuery("integrations");
   // A sign-in that continues in this tab returns to the list as it shows.
   const returnPath = locationKey(
@@ -72,7 +87,7 @@ export default function CustomizeIntegrationsPage() {
   );
 
   // Every integration that the member sees, and each catalog entry that the
-  // user can set up, by name. An organization can set up one entry many
+  // user can set up as their own, by name. One entry can be set up many
   // times, so an entry stays beside its integrations.
   const items = useMemo(
     () =>
@@ -83,7 +98,7 @@ export default function CustomizeIntegrationsPage() {
             integration,
           })),
           ...(catalog.data ?? [])
-            .filter((entry) => entry.can_set_up)
+            .filter((entry) => entry.can_set_up_personally)
             .map((entry) => ({ type: "entry" as const, entry })),
         ],
         (item) =>
@@ -117,9 +132,8 @@ export default function CustomizeIntegrationsPage() {
         icon: catalogLogo(entry),
         title: entry.name,
         description: description(item),
-        control: (
-          <IntegrationCardControl target={{ entry }} returnPath={returnPath} />
-        ),
+        href: setUpCatalogEntryHref(entry.key, "customize"),
+        control: <CatalogEntryCardControl entry={entry} />,
       };
     }
     const { integration } = item;
@@ -132,6 +146,9 @@ export default function CustomizeIntegrationsPage() {
       id: String(integration.id),
       icon: entry ? catalogLogo(entry) : integrationLogo(integration),
       title: integration.name,
+      badge: isConnected(item)
+        ? { title: stateCopy.memberLabel("connected"), color: "success" }
+        : undefined,
       description:
         text === stateCopy.memberReason(integration.access)
           ? richNodes(<MemberReasonText access={integration.access} />)
@@ -139,7 +156,7 @@ export default function CustomizeIntegrationsPage() {
       href: integrationHref(integration.id),
       control: (
         <IntegrationCardControl
-          target={{ integration }}
+          integration={integration}
           returnPath={returnPath}
         />
       ),
@@ -163,7 +180,15 @@ export default function CustomizeIntegrationsPage() {
             : "organization",
     }),
     locale
-  ).map((section) => ({ ...section, items: section.items.map(card) }));
+  ).map((section) => ({
+    ...section,
+    // Created by you shows the connected integrations first. The sort is
+    // stable, so each group keeps the name order.
+    items: (section.id === "mine"
+      ? [...section.items].sort((a, b) => +isConnected(b) - +isConnected(a))
+      : section.items
+    ).map(card),
+  }));
 
   return (
     <CustomizeCatalog
@@ -188,7 +213,7 @@ export default function CustomizeIntegrationsPage() {
       // the integrations show without them.
       loading={isLoading}
       error={error ? t("loadFailed") : false}
-      adminLink={canAdd}
+      adminLink={canManage}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
     />
   );

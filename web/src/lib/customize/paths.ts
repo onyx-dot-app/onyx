@@ -158,12 +158,17 @@ export function browseIntegrationCatalogHref(): `/admin/integrations/new?${strin
   return `${ADMIN_NEW_INTEGRATION_PATH}?browse=1`;
 }
 
-/** The admin setup page of a catalog entry. Each visit sets up a new
- * integration from the entry. */
+/** The setup page of a catalog entry. Each visit sets up a new integration
+ * from the entry: in Customize, the user's own. */
 export function setUpCatalogEntryHref(
-  key: string
-): `/admin/integrations/new?${string}` {
-  return `${ADMIN_NEW_INTEGRATION_PATH}?${new URLSearchParams({ catalog: key })}`;
+  key: string,
+  panel: CustomizePanel = "admin"
+):
+  | `/admin/integrations/new?${string}`
+  | `/app/customize/integrations/new?${string}` {
+  const path =
+    panel === "admin" ? ADMIN_NEW_INTEGRATION_PATH : NEW_INTEGRATION_PATH;
+  return `${path}?${new URLSearchParams({ catalog: key })}`;
 }
 
 export type PluginPagePath =

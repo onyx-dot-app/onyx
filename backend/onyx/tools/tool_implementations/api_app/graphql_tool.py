@@ -240,6 +240,7 @@ class GraphQLTool(ApiTool):
         approval: ToolApprovalScope | None,
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
+        member_private: bool = False,
     ) -> None:
         operation, field_name = action_key.split(".", 1)
         super().__init__(
@@ -254,6 +255,7 @@ class GraphQLTool(ApiTool):
             approval=approval,
             credentials=credentials,
             acting_user_id=acting_user_id,
+            member_private=member_private,
         )
         self._schema = schema
         self._operation = operation

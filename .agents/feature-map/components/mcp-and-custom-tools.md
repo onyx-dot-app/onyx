@@ -142,9 +142,14 @@ OpenAPI kind     -> one RestTool per offered operation (custom__<integration id>
 
 **MCP setup.** An admin adds an MCP server through
 `POST /admin/integrations` (see "Integrations API" below). The add form uses
-`POST /admin/mcp/probe` and `POST /admin/mcp/oauth/discover`
-(`server/features/mcp/api.py`). Sign-in uses the one flow in
-`integrations/oauth.py`.
+`POST /mcp/probe` (gated by `create:integrations`) and `POST /admin/mcp/oauth/discover`
+(`server/features/mcp/api.py`). The probe and OAuth discovery read at most
+5 MB of response bodies, tool discovery reads at most 16 MB, and all of
+them ask for no compression on each request and refuse a compressed body
+(`server/features/mcp/ssrf.py:ResponseBudget`). Sign-in uses the one flow in
+`integrations/oauth.py`. Only an action manager connects the organization
+account (`integrations/oauth.py:_check_may_connect`); the creator of a private
+integration cannot.
 
 **MCP servers of an integration.** An MCP integration has one or more
 `mcp_server` rows (`mcp_server.integration_id`, oldest first). All rows share
@@ -190,9 +195,17 @@ its actions and keeps its policies. A catalog integration with
 sees the reason `missing_client`, members cannot use it, and a sign-in does
 not start.
 `GET /integrations/catalog` lists the catalog entries for every user
-(`service.catalog_views`): the facts of each entry, and `can_set_up` when the
-caller manages actions. Only an action manager sets up
-an entry (`POST /admin/integrations`); members add no integration. The member
+(`service.catalog_views`): the facts of each entry, `can_set_up_personally`
+(`service._can_set_up_personally`): true for a global
+`create:integrations` holder, managers included, when the entry needs no OAuth
+client of the organization (`needs_oauth_client` false, or Onyx's own client
+serves it), and `can_set_up`: true for an
+action manager, else `can_set_up_personally`. An action manager sets up an
+entry for the organization through `POST /admin/integrations`. Any creator,
+a manager too, sets one up as their own private integration through
+`POST /integrations`, which refuses an entry that cannot be set up personally
+(`service.check_can_set_up_catalog_entry_personally`) and keeps the other
+member rules (private, no organization OAuth). The member
 view of a catalog integration has no `server_url`: its products are its
 servers. A catalog integration signs in in DISCOVERY mode: with the admin's
 client, with DCR or CIMD, or, on cloud, with Onyx's own client
@@ -613,7 +626,8 @@ create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
 `/action-policies/integration/{id}` GET/PUT for the user's own Allow, Auto, Ask
-or Blocked). The
+or Blocked). The `/integrations` routes refuse a request body over 20 MB
+before FastAPI parses it (`server/utils.py:bounded_body_route`). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
@@ -670,8 +684,8 @@ because they are the user's only way to make an agent's Allow stricter again.
   adds a minimal one whose `operationId` comes from the method and path. A
   line error names its line in `extra.line_errors`. The admin config view
   gives the document, the base URL and the lines
-  (`backend/onyx/integrations/openapi_endpoints.py:endpoint_lines`). `POST /admin/integrations/openapi-import`
-  reads the base URL and lines of a pasted spec or of a spec URL, fetched with
+  (`backend/onyx/integrations/openapi_endpoints.py:endpoint_lines`). `POST /integrations/openapi`
+  (and its admin twin `POST /admin/integrations/openapi-import`) reads the base URL and lines of a pasted spec or of a spec URL, fetched with
   `utils/url.py:ssrf_safe_get`. It drops each operation that no tool can call
   (`backend/onyx/integrations/openapi_endpoints.py:drop_uncallable_operations`) and names it in
   `skipped`. A line writes a query name with a space or `&?=#%` as `%XX`,
@@ -691,7 +705,8 @@ because they are the user's only way to make an agent's Allow stricter again.
   with `api_app_id` and no `tool_id` as GRAPHQL. Its actions
   (`integrations/kinds/api.py:graphql_action_specs`, source `graphql`) are
   `query.<field>` (Allow) and `mutation.<field>` (Ask).
-  `POST /admin/integrations/graphql-introspect` sends an introspection query
+  `POST /integrations/graphql` (and its admin twin
+  `POST /admin/integrations/graphql-introspect`) sends an introspection query
   with no credential through `send_tool_request` and returns the SDL; a
   non-2xx answer is `INVALID_INPUT`. An import also tries `SPEC_DISCOVERY_PATHS`.
   The creator is recorded as the owner. An organization-wide action manager
@@ -718,7 +733,11 @@ because they are the user's only way to make an agent's Allow stricter again.
   manage:actions manages each integration. A scoped holder manages one only
   while it is the owner (`integration.owner_user_id`) and the integration is
   private (`installation_policy` NOT_AVAILABLE), so a publish ends the right
-  of a scoped owner. Only
+  of a scoped owner. A creator with `create:integrations` gets the same
+  right only through the member routes (`POST /integrations`, `PATCH`/`DELETE
+  /integrations/{id}`), never `/admin`. `POST /integrations` always gives the
+  creator access, and the member routes refuse OAuth with one account for the
+  organization, which only a manager can connect. Only
   organization-wide manage:actions adds for the organization or sets
   `onyx_login`. Manage-plugins scope gives no right on an integration.
 - PATCH compares `sign_in_settings_for` before and after and calls
@@ -818,7 +837,11 @@ when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
 `tools/tool_implementations/http_request.py:tool_request_ssrf_params`:
 self-hosted allows private targets at every level and loopback only at
 `DISABLED`, cloud blocks all internal targets, and `ssrf_safe_request` does not
-follow redirects. `send_tool_request` also ends the body read at the read
+follow redirects. A member's private integration
+(`db/integration_access.py:is_member_private`: Off, owner without global or
+scoped manage:actions, given to nobody outside the owner's scope) gets the admin SSRF
+level instead, for its calls and for its server URL on create and update
+(`integrations/service.py:_check_member_private_url`). `send_tool_request` also ends the body read at the read
 timeout through `utils/url.py:read_bounded_body`, which open_url shares, so a
 server that sends a few bytes at a time gives a timeout failure.
 
@@ -1065,8 +1088,11 @@ default agent, is Blocked.
    the caller's credential does not list. Discovery
    (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
    tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
-   it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
-   or too many pages raises, so no sync runs on a partial list.
+   it: a cursor is opaque, and `""` is one. All responses of one discovery
+   (`discover_mcp_tools`, for create, refresh and the key check) share a
+   16 MB limit (`MAX_TOOL_LIST_BYTES`). A failed
+   page, a repeated cursor, too many pages or too many bytes raises, so no
+   sync runs on a partial list.
    A 2026-07-28 server can send a `ttlMs`
    cache hint on its tool list; a public hint longer than the hour holds the
    key that long, up to a day (`_refresh_mcp_actions`). A private hint, or a

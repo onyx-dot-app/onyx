@@ -7,6 +7,8 @@ client, so every request it makes — each redirect hop, discovery,
 registration, and token request — connects only to an allowed address.
 """
 
+from collections.abc import AsyncIterator
+
 import httpx2
 
 from onyx.auth.oauth_token_manager import validate_oauth_endpoint_url
@@ -71,6 +73,57 @@ class _OAuthChallengeTransport(httpx2.AsyncBaseTransport):
 
     async def aclose(self) -> None:
         await self._delegate.aclose()
+
+
+class ResponseTooLarge(httpx2.HTTPError):
+    def __init__(self) -> None:
+        super().__init__("The response is larger than the limit.")
+
+
+class ResponseBudget:
+    """A byte limit that the response bodies of the clients attached to it
+    share."""
+
+    def __init__(self, max_bytes: int) -> None:
+        self.max_bytes = max_bytes
+        self.read = 0
+
+    def attach(self, client: httpx2.AsyncClient) -> httpx2.AsyncClient:
+        """The limit counts bytes on the wire, and a small compressed body
+        can decode to a very large one. So the client asks for no
+        compression and refuses a compressed body. A request built outside
+        the client, such as an OAuth metadata request of the MCP SDK, does not
+        take the client headers, so a hook sets the header on each request."""
+
+        async def identity(request: httpx2.Request) -> None:
+            request.headers["Accept-Encoding"] = "identity"
+
+        async def bound(response: httpx2.Response) -> None:
+            encoding = response.headers.get("Content-Encoding", "identity")
+            if encoding.strip().lower() not in ("", "identity"):
+                raise ResponseTooLarge
+            if isinstance(response.stream, httpx2.AsyncByteStream):
+                response.stream = _BoundedStream(response.stream, self)
+
+        client.event_hooks["request"].append(identity)
+        client.event_hooks["response"].append(bound)
+        return client
+
+
+class _BoundedStream(httpx2.AsyncByteStream):
+    def __init__(self, stream: httpx2.AsyncByteStream, budget: ResponseBudget) -> None:
+        self._stream = stream
+        self._budget = budget
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for chunk in self._stream:
+            self._budget.read += len(chunk)
+            if self._budget.read > self._budget.max_bytes:
+                raise ResponseTooLarge
+            yield chunk
+
+    async def aclose(self) -> None:
+        await self._stream.aclose()
 
 
 def mcp_ssrf_httpx_client_factory(

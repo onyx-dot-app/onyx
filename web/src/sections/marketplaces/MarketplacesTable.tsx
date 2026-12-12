@@ -47,9 +47,11 @@ import { SYNC_STATE_COLOR } from "@/sections/marketplaces/MarketplaceSyncStatus"
 import RemoveMarketplaceModal from "@/sections/marketplaces/RemoveMarketplaceModal";
 
 /** Sync, default access, login and remove for the marketplaces a user manages.
- * Render `modals` once. */
+ * Render `modals` once. `canSync`: the user holds create:plugins, which a
+ * sync needs because it can add plugins. */
 export function useMarketplaceActions(
   refresh: () => Promise<void>,
+  canSync: boolean,
   onRemoved?: () => void
 ) {
   const t = useTranslations("plugins.marketplaces");
@@ -110,7 +112,7 @@ export function useMarketplaceActions(
   ): DropdownMenuItem[] {
     const disabled = busy.has(row.id);
     const items: DropdownMenuRow[] = [];
-    if (!besideButtons)
+    if (!besideButtons && canSync)
       items.push({
         kind: "action",
         id: "sync",
@@ -204,11 +206,14 @@ interface MarketplacesTableProps {
   /** The page's one subscription, so a sync refreshes the skill lists once. */
   list: MarketplacesState;
   onOpen: (marketplace: MarketplaceSummary) => void;
+  /** The user holds create:plugins, so Sync now shows. */
+  canSync: boolean;
 }
 
 export default function MarketplacesTable({
   list,
   onOpen,
+  canSync,
 }: MarketplacesTableProps) {
   const t = useTranslations("plugins.marketplaces");
   const tableCopy = useTranslations("skills.adminTable");
@@ -217,7 +222,7 @@ export default function MarketplacesTable({
   const { marketplaces, error, isLoading, refresh } = list;
   const { busy, syncNow, menu, modals } = useMarketplaceActions(async () => {
     await refresh();
-  });
+  }, canSync);
   const columns: TableColumn<MarketplaceSummary>[] = [
     {
       kind: "data",
@@ -326,15 +331,17 @@ export default function MarketplacesTable({
             title={t("attention.failedTitle", { name: marketplaceTitle(row) })}
             description={row.last_error ?? undefined}
             rightChildren={
-              <Button
-                prominence="secondary"
-                size="sm"
-                icon={SvgRefreshCw}
-                disabled={busy.has(row.id)}
-                onClick={() => syncNow(row)}
-              >
-                {t("sync.now")}
-              </Button>
+              canSync && (
+                <Button
+                  prominence="secondary"
+                  size="sm"
+                  icon={SvgRefreshCw}
+                  disabled={busy.has(row.id)}
+                  onClick={() => syncNow(row)}
+                >
+                  {t("sync.now")}
+                </Button>
+              )
             }
           />
         ))}

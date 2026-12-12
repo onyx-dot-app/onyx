@@ -104,6 +104,7 @@ const NOTION_ENTRY: CatalogEntry = {
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
+  can_set_up_personally: true,
   products: [
     {
       key: "notion",
@@ -319,7 +320,7 @@ test("a setup opens the new integration on the tab that it needs", async () => {
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const submit = await screen.findByRole("button", {
     name: new RegExp(`^${catalogCopy.submit}$`),
   });
@@ -343,7 +344,7 @@ test("a setup sends the name that the admin enters, and needs a name", async () 
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
   const name = await screen.findByRole("textbox", {
     name: copy.add.name.title,
@@ -379,7 +380,7 @@ test("Enter in the name field sends the setup once, also when pressed again whil
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": () => new Promise<never>(() => {}),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
   const name = await screen.findByRole("textbox", {
     name: copy.add.name.title,

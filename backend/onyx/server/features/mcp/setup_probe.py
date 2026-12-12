@@ -1,6 +1,11 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Iterator,
+)
 from contextlib import suppress
 from typing import Literal, TypedDict
 
@@ -18,7 +23,10 @@ from onyx.server.features.mcp.models import (
     MCPUnreachableProbeResult,
 )
 from onyx.server.features.mcp.oauth_discovery import discover_oauth_capabilities
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import (
+    ResponseBudget,
+    mcp_ssrf_httpx_client_factory,
+)
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure
 from onyx.utils.url import SSRFException
 
@@ -35,6 +43,10 @@ class MCPProbeCompletion(TypedDict):
 
 
 Progress = Callable[[MCPProbeProgress], Awaitable[None]]
+
+# Any user with create:integrations can probe a URL, so the server must not
+# read an unbounded body into memory for them.
+_MAX_PROBE_BYTES = 5 * 1024 * 1024
 
 
 async def stream_mcp_probe(server_url: str) -> AsyncGenerator[str, None]:
@@ -130,6 +142,8 @@ async def _probe_transport(
 ) -> MCPSetupProbeResult | None:
     challenges: list[httpx2.Response] = []
     sse_established = False
+    # The responses of one transport attempt share the limit.
+    budget = ResponseBudget(_MAX_PROBE_BYTES)
 
     async def record_challenge(response: httpx2.Response) -> None:
         # The SSE SDK logs message-POST errors instead of propagating them.
@@ -150,8 +164,8 @@ async def _probe_transport(
         timeout: httpx2.Timeout | None = None,
         auth: httpx2.Auth | None = None,
     ) -> httpx2.AsyncClient:
-        client = mcp_ssrf_httpx_client_factory(
-            headers=headers, timeout=timeout, auth=auth
+        client = budget.attach(
+            mcp_ssrf_httpx_client_factory(headers=headers, timeout=timeout, auth=auth)
         )
         client.event_hooks["response"].append(record_challenge)
         return client

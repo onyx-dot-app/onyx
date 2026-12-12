@@ -353,8 +353,10 @@ export interface CatalogEntry {
   redirect_uri: string;
   setup_steps: CatalogSetupStep[];
   enable_command: string | null;
-  /** The caller can add integrations, so it can set up the entry. */
+  /** The caller can set up the entry for the organization or as their own. */
   can_set_up: boolean;
+  /** The caller can set up the entry as their own, on Customize. */
+  can_set_up_personally: boolean;
   products: CatalogEntryProduct[];
 }
 
@@ -429,6 +431,8 @@ export interface MemberIntegration {
   products: MemberProductView[];
   /** The user added this integration. */
   created_by_you: boolean;
+  /** The user added it and it is Off, given to nobody else. */
+  private_to_you: boolean;
   /** The user's installed plugins that need this integration. The user
    * disconnects it after uninstalling them. */
   used_by_plugins: string[];

@@ -3,8 +3,10 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { integrationHref } from "@/lib/customize/paths";
+import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import {
+  useCanDeleteIntegration,
   useMemberActionPolicies,
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
@@ -51,6 +53,8 @@ export default function CustomizeIntegrationPage({
     (actions.error !== undefined && !actions.data);
 
   const requiredBadge = useRequiredBadge(integration?.access.required ?? false);
+  const manages = integration?.access.can_manage ?? false;
+  const canDelete = useCanDeleteIntegration(integration);
 
   const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
   const pageHref = integrationHref(integrationId);
@@ -69,13 +73,26 @@ export default function CustomizeIntegrationPage({
       status={integration && <IntegrationStatus integration={integration} />}
       actions={
         integration && (
-          <IntegrationConnectButton
-            integration={integration}
-            returnPath={pageHref}
-            prominence="primary"
-            allowDisconnect
-            hideReason
-          />
+          <>
+            {canDelete && (
+              <IntegrationAdminMenu
+                integration={{ ...integration, can_delete: true }}
+                own={!manages}
+                placement="header"
+                onDeleted={() =>
+                  navigation.go(customizeTabHref("integrations"))
+                }
+              />
+            )}
+            <IntegrationConnectButton
+              integration={integration}
+              returnPath={pageHref}
+              prominence="primary"
+              header
+              allowDisconnect
+              hideReason
+            />
+          </>
         )
       }
       tabs={

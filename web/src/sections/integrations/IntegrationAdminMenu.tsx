@@ -11,7 +11,8 @@ import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
 interface IntegrationAdminMenuProps {
-  integration: AdminIntegration;
+  integration: Pick<AdminIntegration, "id" | "name" | "can_delete">;
+  own?: boolean;
   /** Runs after a delete, for example to leave the deleted integration's page. */
   onDeleted?: () => void;
   /** A table row gets the "…" menu. A page header gets the actions as
@@ -19,13 +20,17 @@ interface IntegrationAdminMenuProps {
   placement?: "row" | "header";
   /** Opens the integration's page; a table row passes it for View details. */
   onOpen?: () => void;
+  /** Rows between View details and Delete, such as Disconnect on a card. */
+  extraItems?: DropdownMenuItem[];
 }
 
 export default function IntegrationAdminMenu({
   integration,
+  own = false,
   onDeleted,
   placement = "row",
   onOpen,
+  extraItems = [],
 }: IntegrationAdminMenuProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const tableCopy = useTranslations("skills.adminTable");
@@ -36,7 +41,7 @@ export default function IntegrationAdminMenu({
   async function remove() {
     setBusy(true);
     try {
-      await deleteIntegration(integration.id);
+      await deleteIntegration(integration.id, own);
       await refreshIntegrationLists();
       toast.success(t("deleted", { name: integration.name }));
       setConfirmDelete(false);
@@ -58,6 +63,7 @@ export default function IntegrationAdminMenu({
       title: tableCopy("viewDetails"),
       onSelect: onOpen,
     },
+    ...extraItems,
     integration.can_delete && {
       kind: "action",
       id: "delete",

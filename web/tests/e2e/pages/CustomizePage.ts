@@ -143,19 +143,63 @@ export class CustomizePage {
     });
   }
 
-  disconnectButton(name: string): Locator {
+  /** The "…" of an integration card, with Disconnect and Delete. */
+  integrationMenuButton(name: string): Locator {
     return this.page.getByRole("button", {
-      name: `Disconnect ${name}`,
+      name: `More actions for ${name}`,
       exact: true,
     });
   }
 
+  private disconnectMenuItem(): Locator {
+    return this.page.getByRole("menuitem", { name: "Disconnect", exact: true });
+  }
+
+  /** Whether the "…" menu of an integration card has Disconnect. A card
+   * with no Disconnect and no Delete has no menu. */
+  private async expectDisconnectInMenu(
+    name: string,
+    present: boolean
+  ): Promise<void> {
+    const menu = this.integrationMenuButton(name);
+    if (!present && (await menu.count()) === 0) return;
+    await menu.click();
+    await expect(this.disconnectMenuItem()).toHaveCount(present ? 1 : 0);
+    await this.page.keyboard.press("Escape");
+    await expect(this.disconnectMenuItem()).toHaveCount(0);
+  }
+
+  /** The plus of a catalog entry card: a link to the personal setup page,
+   * as is the whole card. */
+  setUpLink(name: string): Locator {
+    return this.integrationRow(name).getByRole("link", {
+      name: `Set up ${name}`,
+      exact: true,
+    });
+  }
+
+  /** Opens the personal setup of a catalog entry and waits for its one
+   * sign-in button. */
+  async openPersonalSetup(name: string, catalogKey: string): Promise<void> {
+    await this.setUpLink(name).click();
+    await expect(this.page).toHaveURL(
+      new RegExp(`/app/customize/integrations/new\\?catalog=${catalogKey}$`)
+    );
+    await expect(
+      this.page.getByRole("button", {
+        name: `Sign in with ${name}`,
+        exact: true,
+      })
+    ).toBeVisible();
+  }
+
   /** Waits for a member's state of an integration on the catalog, with the
-   * same words as every surface: Connected has Disconnect; Required has the
-   * badge and its state and no Disconnect; Not connected has Connect; Not
-   * available has its reason and no action, or Set up for a user who can
-   * set it up; an integration the user cannot see is absent. `reason` is
-   * the card's line of a Not available card. */
+   * same words as every surface: Connected has the badge and Disconnect in
+   * the card's "…" menu; Required has the badge and its state and no
+   * Disconnect; Not connected has Connect; Not available has its reason
+   * and no action; a catalog entry that the user can set up as their own
+   * has the Set up plus; an integration the user cannot see is absent.
+   * `reason` is the card's line of a Not available card. */
   async expectIntegrationState(
     name: string,
     state:
@@ -189,9 +233,7 @@ export class CustomizePage {
     await expect(this.connectButton(name)).toHaveCount(0);
     if (state === "set_up") {
       // A user who can set it up sees only Set up, not the member state.
-      await expect(
-        row.getByRole("button", { name: `Set up ${name}`, exact: true })
-      ).toBeVisible();
+      await expect(this.setUpLink(name)).toBeVisible();
       await expect(row.getByText("Not available", { exact: true })).toHaveCount(
         0
       );
@@ -210,11 +252,11 @@ export class CustomizePage {
     }
     if (state === "connected") {
       await expect(row.getByText("Connected", { exact: true })).toBeVisible();
-      await expect(this.disconnectButton(name)).toBeVisible();
+      await this.expectDisconnectInMenu(name, true);
       return;
     }
     await expect(row.getByText("Required", { exact: true })).toBeVisible();
-    await expect(this.disconnectButton(name)).toHaveCount(0);
+    await this.expectDisconnectInMenu(name, false);
   }
 
   /** The card is in a section of the catalog, such as "From Onyx". */
@@ -248,9 +290,10 @@ export class CustomizePage {
     return tab;
   }
 
-  /** Disconnects an integration from its card. */
+  /** Disconnects an integration from the "…" menu of its card. */
   async disconnectIntegration(name: string): Promise<void> {
-    await this.disconnectButton(name).click();
+    await this.integrationMenuButton(name).click();
+    await this.disconnectMenuItem().click();
     await this.expectIntegrationState(name, "not_connected");
   }
 

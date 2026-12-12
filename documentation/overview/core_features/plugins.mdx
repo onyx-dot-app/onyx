@@ -172,9 +172,10 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 
 **Set up** opens one of these pages:
 
-- For an app from the Onyx catalog that no integration serves, the setup page of the app. After you click **Set up**
-  on that page, Onyx opens the **Actions** tab of the new integration,
-  or its **Configuration** tab if the setup is not complete.
+- For an app from the Onyx catalog that no integration serves, the setup page of the app. If you manage integrations,
+  the page is in the Admin Panel. After you click **Set up** on that page,
+  Onyx opens the **Actions** tab of the new integration, or its **Configuration** tab if the setup is not complete.
+  Otherwise, the page is **Connect** _app_ in **Customize → Integrations**, where you click **Sign in with** _app_.
 - For an integration that needs setup, the **Configuration** tab of the integration.
 - For a URL that no integration has, the **Add** _name_ form, for example **Add Linear**,
   with the name and the URL of the MCP server filled in. After you click **Add**, Onyx opens the plugin again.
@@ -471,7 +472,30 @@ Click **Customize → Integrations**. **Discover** has these sections:
 | Section | Integrations |
 | --- | --- |
 | **From your organization** | The integrations that your admin gave to everyone, to your groups, or to you |
-| **From Onyx** | The integrations from the Onyx catalog. If you can add integrations, each app in the catalog also has a card with **Set up**, which opens the setup page of the app. You can set up one app more than once. |
+| **From Onyx** | The integrations from the Onyx catalog. If you can add integrations, each app that you can set up for yourself also has a card with **+**. Click the card or **+** to open the **Connect** _app_ page. You can set up one app more than once. |
+
+To connect an app from the catalog:
+
+<Steps>
+  <Step title="Open the Connect page">
+    On the **From Onyx** card of the app, click **+**. The **Connect** _app_ page opens, for example **Connect Linear**.
+  </Step>
+
+  <Step title="Sign in">
+    Click **Sign in with** _app_. Onyx opens the app in a new tab.
+  </Step>
+
+  <Step title="Approve access">
+    In the new tab, sign in with your own account of the app and approve access.
+  </Step>
+</Steps>
+
+Onyx adds the integration and opens its page. When you finish the sign-in, the integration shows as connected.
+If your browser blocks the new tab, the sign-in continues in the same tab and then returns to the integration.
+
+An integration that you add in **Customize → Integrations**, from the catalog or with **Add**, is private.
+Only you can use it. If you manage integrations, you can share it later in **Admin Panel → Integrations**.
+An app that needs an OAuth app of your organization does not show here. Your admin sets it up.
 
 The sidebar lists your connected integrations under **Connected**. To search them, point to **Connected**,
 then click the search icon.
@@ -481,10 +505,11 @@ Each card shows your state and one action:
 | Card | State |
 | --- | --- |
 | **+** | Not connected. Click **+** to connect the integration. If it needs your own account, **+** also signs you in. |
-| **Connected** and the remove icon | Connected. Click the remove icon to disconnect. |
-| **Connected** and **Used by** with plugin names | Connected, and an installed plugin needs the integration. To disconnect the integration, uninstall those plugins first. |
+| A green **Connected** tag next to the name | Connected. To disconnect, click the **...** menu on the card, then click **Disconnect**. If an installed plugin needs the integration, **Disconnect** is not available. Point to it to see the plugin names, and uninstall those plugins first. |
 | **Required** | Your admin requires the integration. You cannot disconnect it. |
 | **Not available** | Only an admin can fix this. The card says what to ask your admin. |
+
+If you added a private integration, its **...** menu also has **Delete**.
 
 An integration that your admin gave only to groups that you are not in shows **Not available** and **Ask your admin for
 access.** Other integrations that your admin did not give to you do not show.

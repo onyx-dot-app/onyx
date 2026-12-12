@@ -1,41 +1,67 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Badge, IconTooltip, Text } from "@opal/components";
+import { Badge, Button, IconTooltip, Text } from "@opal/components";
+import { SvgPlus, SvgUnplug } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
+import { integrationHref, setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { useCanDeleteIntegration } from "@/lib/integrations/hooks";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
-import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
+import type {
+  AuthMode,
+  CatalogEntry,
+  MemberIntegration,
+} from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton, {
-  type CatalogEntryTarget,
+  useIntegrationDisconnect,
 } from "@/sections/plugins/IntegrationConnectButton";
 
+interface CatalogEntryCardControlProps {
+  entry: Pick<CatalogEntry, "key" | "name">;
+}
+
+/** The plus of a catalog card, as Connect on the card of an integration
+ * that is not connected: it opens the setup page, as the card does. */
+export function CatalogEntryCardControl({
+  entry,
+}: CatalogEntryCardControlProps) {
+  const t = useTranslations("admin.integrations.catalog");
+  const navigation = useNavigation();
+  const label = t("setUpLabel", { name: entry.name });
+  return (
+    <Button
+      size="sm"
+      prominence="tertiary"
+      icon={SvgPlus}
+      aria-label={label}
+      tooltip={label}
+      {...navigation.linkTo(setUpCatalogEntryHref(entry.key, "customize"))}
+    />
+  );
+}
+
 interface IntegrationCardControlProps {
-  /** An integration, or a catalog entry that the user can set up. */
-  target:
-    | { integration: MemberIntegration; entry?: never }
-    | { entry: CatalogEntryTarget; integration?: never };
+  integration: MemberIntegration;
   returnPath: string;
 }
 
-/** The control of a catalog card, from the member state: the Required
- * badge, the state, and the one member control (Connect, Disconnect or Set
- * up). The card's line holds the reason. */
+/** The control of an integration card, from the member state: the Required
+ * badge, the main action while the integration is not connected (Connect or
+ * Set up), and the "…" menu with Disconnect and Delete. The card shows
+ * Connected beside the name, and its line holds the reason. */
 export function IntegrationCardControl({
-  target,
+  integration,
   returnPath,
 }: IntegrationCardControlProps) {
   const stateCopy = useIntegrationStateCopy();
-  const requiredBadge = useRequiredBadge(
-    target.integration?.access.required ?? false
-  );
-  const access = target.integration?.access;
+  const { access } = integration;
+  const requiredBadge = useRequiredBadge(access.required);
   // A user who can set it up gets only Set up, with no state beside it.
-  const setUp = target.integration
-    ? target.integration.access.can_manage &&
-      stateCopy.needsSetup(target.integration.access)
-    : target.entry.can_set_up;
+  const setUp = access.can_manage && stateCopy.needsSetup(access);
   return (
     <Section
       flexDirection="row"
@@ -46,7 +72,7 @@ export function IntegrationCardControl({
       gap={0.5}
     >
       {requiredBadge && <Badge {...requiredBadge} />}
-      {access && access.state !== "not_connected" && !setUp && (
+      {access.state === "not_available" && !setUp && (
         <Text
           font="secondary-action"
           color={stateCopy.memberColor(access.state)}
@@ -55,15 +81,57 @@ export function IntegrationCardControl({
           {stateCopy.memberLabel(access.state)}
         </Text>
       )}
-      <IntegrationConnectButton
-        {...target}
-        returnPath={returnPath}
-        size="sm"
-        iconOnly
-        allowDisconnect
-        hideReason
-      />
+      {access.state !== "connected" && (
+        <IntegrationConnectButton
+          integration={integration}
+          returnPath={returnPath}
+          size="sm"
+          iconOnly
+          hideReason
+        />
+      )}
+      <IntegrationCardMenu integration={integration} />
     </Section>
+  );
+}
+
+/** The "…" menu of an integration card, as on a plugin card: Disconnect
+ * while connected and not Required, and Delete with the detail page's
+ * rules. A card with neither gets no menu. */
+function IntegrationCardMenu({
+  integration,
+}: {
+  integration: MemberIntegration;
+}) {
+  const t = useTranslations("plugins.member.connection");
+  const navigation = useNavigation();
+  const canDelete = useCanDeleteIntegration(integration);
+  const { disconnecting, disconnect, usedBy } =
+    useIntegrationDisconnect(integration);
+  const { access } = integration;
+  const canDisconnect = access.state === "connected" && !access.required;
+  if (!canDisconnect && !canDelete) return null;
+  return (
+    <IntegrationAdminMenu
+      integration={{ ...integration, can_delete: canDelete }}
+      own={!access.can_manage}
+      onOpen={() => navigation.go(integrationHref(integration.id))}
+      extraItems={
+        canDisconnect
+          ? [
+              {
+                kind: "action",
+                id: "disconnect",
+                icon: SvgUnplug,
+                title: t("disconnect.label"),
+                disabled: disconnecting || usedBy !== undefined,
+                tooltip: usedBy && t("usedByTooltip", { plugins: usedBy }),
+                onSelect: disconnect,
+              },
+            ]
+          : []
+      }
+    />
   );
 }
 

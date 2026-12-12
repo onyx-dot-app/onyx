@@ -65,7 +65,26 @@ Group or user restriction needs EE.
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
   `/admin/integrations/new?catalog=<key>`
   (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
-  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). It always
+  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). The page
+  decides who an integration is for: Admin sets up for the organization;
+  Customize (`/app/customize/integrations/new?catalog=<key>` and the Add
+  form, `AddIntegrationForm` with `from="customize"`) always adds the user's
+  own private integration, for a manager too, through `POST /integrations`.
+  The personal setup page ("Connect <app>") has one sign-in card with the
+  logo ("Sign in with <app>"), the product checklist when there is more than
+  one product, and no name field, organization OAuth, client fields, access
+  select or More options. Its description reads "Only you can use it." and
+  adds "You can share it later." for an action manager, who shares it in
+  Admin. Its button (`CatalogSetupForm.submit` with `own`) opens a
+  blank tab in the click, creates the integration with the entry's name, then
+  starts the user's OAuth in that tab (`lib/integrations/connect.ts:connectWithOAuth`
+  with `startUserOAuth`) and opens `/app/customize/integrations/<id>`. A
+  failed create closes the tab and shows the error on the page. Creation on Customize starts
+  private; sharing is a later step. An entry that needs the organization's
+  OAuth client has no `can_set_up_personally`, so Customize shows its card to
+  nobody, admins included; it shows only in Admin, Browse apps. A direct
+  Customize link reads "Ask an admin to set it up". `CatalogSuggestion` reads
+  `can_set_up_personally` on Customize and `can_set_up` in Admin. Admin always
   opens the create form for a user with `can_set_up`, also when integrations
   from the entry exist; other users read why they cannot set it up. The form
   has the product checklist, all on by default (a product that the client in use
@@ -242,10 +261,13 @@ Group or user restriction needs EE.
   `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns. Every integration shows:
   Created by you holds each integration with `created_by_you`, also one from
-  the catalog; of the others, From Onyx holds the integrations with a
-  `catalog_key` (several can come from one catalog entry), and for a user
-  with `can_set_up` each entry of `GET /integrations/catalog` as a card with
-  Set up; From your organization holds the integrations whose `catalog_key`
+  the catalog, the connected ones first and each group by name
+  (`sections/customize/CustomizeIntegrationsPage.tsx:isConnected`); of the others, From Onyx holds the integrations with a
+  `catalog_key` (several can come from one catalog entry), and each entry of
+  `GET /integrations/catalog` with `can_set_up_personally` as a card. The
+  whole card and its plus (`sections/customize/IntegrationAccessControls.tsx:CatalogEntryCardControl`,
+  a link named "Set up <app>") open the personal setup page in Customize, for
+  every user; From your organization holds the integrations whose `catalog_key`
   is null. Page loading and the load error come from `GET /integrations`
   only: while the catalog loads or after it fails, the list shows without
   the entry cards. Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
@@ -253,18 +275,23 @@ Group or user restriction needs EE.
   and plugin needs). Each card shows the member state that the server computes
   (`access.state`, drawn by
   `sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`):
-  the Required badge, the state, then the one member control
+  the Required badge, then the one member control
   (`sections/plugins/IntegrationConnectButton.tsx`, also on the page header,
   the chat connect card, the required gate and plugin needs): Connect (the
   plus icon of the Skills and Plugins install action) when Not connected,
-  Disconnect (their red remove icon) when Connected and not Required, else
-  the reason line. While an installed plugin of the user needs a connected
-  integration that is not Required, "Used by {plugins}" (tooltip: uninstall
-  the plugin to disconnect it) takes Disconnect's place on the Integrations
-  card and page (`MemberIntegration.used_by_plugins`, which
+  Disconnect when Connected and not Required, else the reason line. A
+  connected card shows a green Connected badge after the name and keeps
+  Disconnect in its "…" menu, as a plugin card keeps Uninstall; the menu also
+  holds Delete for the user's own private integration (`useCanDeleteIntegration`,
+  the detail page's rule). In the page header Disconnect is a neutral button
+  of the header size beside the red Delete (`header`). While an installed
+  plugin of the user needs a connected integration that is not Required,
+  "Used by {plugins}" (tooltip: uninstall the plugin to disconnect it) takes
+  Disconnect's place on the page, and the card menu's Disconnect is disabled
+  with that tooltip (`MemberIntegration.used_by_plugins`, which
   `integrations/plugin_needs.py:with_plugin_users` fills for
   `GET /integrations` and `GET /integrations/{id}`); uninstalling the plugin
-  does not disconnect; on a card both are icons named in a tooltip (`iconOnly`);
+  does not disconnect; on a card Connect is an icon named in a tooltip (`iconOnly`);
   where a member would read "Ask your admin to set this up", a user who can set
   it up gets Set up (the integration's configuration or the entry's setup page). The copy of each state and reason code comes from
   `sections/integrations/integrationLabels.ts:useIntegrationStateCopy`, the
@@ -373,10 +400,10 @@ and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 `sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse apps,
 `web/src/sections/integrations/CatalogBrowsePage.tsx`) asks only for the URL,
 then detects the rest. An
-MCP URL goes through `POST /admin/mcp/probe` for the transport and the
+MCP URL goes through `POST /mcp/probe` for the transport and the
 sign-in. A custom API URL or uploaded spec goes through
-`sections/integrations/detectApi.ts`: `POST /admin/integrations/openapi-import`,
-then `POST /admin/integrations/graphql-introspect`, else a REST base URL that
+`sections/integrations/detectApi.ts`: `POST /integrations/openapi`,
+then `POST /integrations/graphql`, else a REST base URL that
 takes endpoint lines (`EndpointLinesField`). Only a 400 answer means "not
 this kind": a non-2xx answer to the spec GET is a 400, so detection tries
 GraphQL next, after the import tries `SPEC_DISCOVERY_PATHS`. A 502 from the

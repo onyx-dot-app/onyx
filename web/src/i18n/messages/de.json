@@ -9993,6 +9993,7 @@
       "open": "{name} öffnen",
       "loadFailed": "Die Integrationen konnten nicht geladen werden.",
       "add": {
+        "personal": "{share, select, yes {Nur Sie können es verwenden. Sie können es später freigeben.} other {Nur Sie können es verwenden.}}",
         "label": "Hinzufügen",
         "created": "{name} wurde hinzugefügt.",
         "createFailed": "Die Integration konnte nicht hinzugefügt werden.",
@@ -10359,6 +10360,8 @@
         "loadFailed": "Der Onyx-Katalog konnte nicht geladen werden.",
         "notFound": "Der Onyx-Katalog enthält diesen Eintrag nicht.",
         "cannotSetUp": "Sie können keine Integrationen aus dem Onyx-Katalog einrichten.",
+        "askAdmin": "{name} benötigt eine OAuth-App, die ein Administrator registriert. Bitten Sie einen Administrator, es einzurichten.",
+        "ownSignIn": "Onyx öffnet {name} in einem neuen Tab. Sie melden sich mit Ihrem eigenen {name}-Konto an und erlauben den Zugriff.",
         "products": {
           "title": "Produkte",
           "description": "Der Chat kann die Tools jedes Produkts verwenden, das Sie aktivieren.",

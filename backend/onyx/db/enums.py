@@ -828,7 +828,9 @@ class Permission(str, PyEnum):
 
     READ_AGENT_ANALYTICS = "read:agent_analytics"
     MANAGE_ACTIONS = "manage:actions"
+    CREATE_INTEGRATIONS = "create:integrations"
     MANAGE_PLUGINS = "manage:plugins"
+    CREATE_PLUGINS = "create:plugins"
     READ_QUERY_HISTORY = "read:query_history"
     MANAGE_USER_GROUPS = "manage:user_groups"
     CREATE_USER_API_KEYS = "create:user_api_keys"

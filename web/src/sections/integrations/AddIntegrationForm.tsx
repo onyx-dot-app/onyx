@@ -167,7 +167,7 @@ function suggestedName(found: Detection, url: string): string {
 }
 
 interface AddIntegrationFormProps {
-  /** Admin adds to either library; Customize adds to the user's own. */
+  /** Admin adds for the organization; Customize adds the user's own. */
   from: "admin" | "customize";
   start: AddIntegrationStart;
   /** Back to the list. */
@@ -189,7 +189,13 @@ export default function AddIntegrationForm({
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
+    Permission.MANAGE_ACTIONS
+  );
+  // Customize adds the user's own private integration, for a manager too.
+  const own = from === "customize";
+  // A manager shares an integration in Admin after the add.
+  const canShare = isGlobalHolder || isScopedManager;
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
@@ -527,7 +533,7 @@ export default function AddIntegrationForm({
           ? Object.fromEntries(keys.map((key) => [key, keyValues[key] ?? ""]))
           : null,
       };
-      const created = await createIntegration(request);
+      const created = await createIntegration(request, own);
       toast.success(t("created", { name: created.name }));
       await refreshIntegrationLists();
       // Replace the add page, so Back does not open it again.
@@ -851,6 +857,7 @@ export default function AddIntegrationForm({
             setKeyValues(values);
             setError(null);
           }}
+          noOrganizationOAuth={own}
         />
         {showAudience && (
           <AudienceCard
@@ -902,7 +909,11 @@ export default function AddIntegrationForm({
   );
 
   const description =
-    step !== "setup" ? t(`modal.${flow}.description`) : undefined;
+    step !== "setup"
+      ? t(`modal.${flow}.description`)
+      : own
+        ? t("personal", { share: canShare ? "yes" : "no" })
+        : undefined;
   const body = flowAtCap ? (
     <MessageCard
       variant="warning"

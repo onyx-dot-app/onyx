@@ -24,6 +24,8 @@ import type { AdminIntegration } from "@/lib/integrations/types";
 const ENTRY = "Google Workspace";
 // A catalog entry that needs an OAuth client that no admin enters here.
 const NOT_SET_UP = "Slack";
+// A catalog entry whose sign-in registers its own client.
+const SELF_SERVE = "Linear";
 
 async function withAdmin<T>(
   browser: Browser,
@@ -188,21 +190,24 @@ test.describe("Integration catalog @exclusive", () => {
     }
   });
 
-  test("a user who can set up integrations gets Set up on a catalog entry", async ({
+  test("an admin on Customize sets up only what a member can, as their own", async ({
     page,
   }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
-    await customize.expectIntegrationState(NOT_SET_UP, "set_up");
+    await customize.expectIntegrationState(SELF_SERVE, "set_up");
+    // An entry that needs the organization's OAuth app is set up only in
+    // Admin, so Customize shows it to nobody.
+    await customize.expectIntegrationState(NOT_SET_UP, "absent");
     await expectScreenshot(page, {
       name: "integration-catalog-manager-set-up-on-customize",
       fullPage: true,
     });
   });
 
-  test("a member sees the integrations, not the catalog entries", async ({
+  test("a member sees the integrations and sets up catalog entries in Customize", async ({
     page,
   }, testInfo) => {
     await page.context().clearCookies();
@@ -211,11 +216,18 @@ test.describe("Integration catalog @exclusive", () => {
     await customize.goto("Integrations");
 
     await customize.expectIntegrationState(ENTRY, "not_connected");
+    // A member sets up an entry that needs no OAuth app of the organization.
+    await customize.expectIntegrationState(SELF_SERVE, "set_up");
+    // An entry that needs the organization's OAuth app is for an admin to
+    // set up, so the member gets no card that leads nowhere.
     await customize.expectIntegrationState(NOT_SET_UP, "absent");
     await expectScreenshot(page, {
       name: "integration-catalog-member-not-connected",
       fullPage: true,
     });
+
+    await customize.openPersonalSetup(SELF_SERVE, "linear");
+    await customize.goto("Integrations");
 
     await finishSignIn(await customize.startOAuthConnect(ENTRY));
     await customize.expectIntegrationState(ENTRY, "connected");

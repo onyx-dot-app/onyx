@@ -1415,7 +1415,12 @@ publishes.
     `web/src/lib/marketplaces/` (`web/src/lib/marketplaces/hooks.ts` reads the list again every 3 s
     while a marketplace syncs, and refreshes the skill lists when a sync
     changes plugins).
-
+24. `create-plugins-gate` **Each new plugin or skill needs `create:plugins`.**
+    `db/plugin.py:create_plugin__no_commit` checks it, so upload, editor, bundles
+    and chat authoring refuse; so do personal marketplace add, sync and
+    `create_synced_plugin__no_commit`. A new version needs no token. The token
+    of the request must allow it too (`auth/permissions.py:request_token_allows`).
+    Without the token, Manage marketplaces hides Add and Sync now.
 ---
 
 ## Decisions

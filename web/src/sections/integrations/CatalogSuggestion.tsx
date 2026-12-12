@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import { useNavigation } from "@opal/navigation";
+import { usePanel } from "@/lib/customize/hooks";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import { useIntegrationCatalog } from "@/lib/integrations/hooks";
 import type { CatalogEntry } from "@/lib/integrations/types";
@@ -42,9 +43,14 @@ export default function CatalogSuggestion({
 }: CatalogSuggestionProps) {
   const t = useTranslations("admin.integrations");
   const navigation = useNavigation();
+  const panel = usePanel();
   const { data } = useIntegrationCatalog();
   const entry = catalogEntryForServer(data ?? [], serverUrl);
-  if (!entry?.can_set_up) return null;
+  if (
+    !entry ||
+    !(panel === "customize" ? entry.can_set_up_personally : entry.can_set_up)
+  )
+    return null;
 
   return (
     <MessageCard
@@ -57,7 +63,7 @@ export default function CatalogSuggestion({
       rightChildren={
         <Button
           prominence="secondary"
-          onClick={() => navigation.go(setUpCatalogEntryHref(entry.key))}
+          onClick={() => navigation.go(setUpCatalogEntryHref(entry.key, panel))}
         >
           {t("catalog.setUpLabel", { name: entry.name })}
         </Button>

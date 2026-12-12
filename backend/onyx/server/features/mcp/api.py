@@ -88,11 +88,11 @@ router.include_router(client_metadata_router)
 admin_router = APIRouter(prefix="/admin/mcp")
 
 
-@admin_router.post("/probe")
-async def stream_admin_mcp_probe(
+@router.post("/probe")
+async def stream_mcp_setup_probe(
     request: MCPSetupProbeRequest,
     _user: User = Depends(
-        require_permission(Permission.MANAGE_ACTIONS, allow_scope=True)
+        require_permission(Permission.CREATE_INTEGRATIONS, allow_scope=True)
     ),
 ) -> StreamingResponse:
     return StreamingResponse(
