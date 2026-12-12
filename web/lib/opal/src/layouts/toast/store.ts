@@ -64,6 +64,8 @@ export const MAX_VISIBLE_TOASTS = 3;
 // 300ms collapse in step with the pile's transitions.
 const LEAVE_SLIDE_MS = 200;
 const LEAVE_DURATION_MS = 500;
+/** The gap between each toast's exit when all close, top to bottom. */
+const CLOSE_ALL_STAGGER_MS = 50;
 const DEFAULT_DURATION = 4000;
 const TOAST_CONSOLE_METHOD: Record<
   ToastLevel,
@@ -225,6 +227,21 @@ function markLeaving(id: string): void {
   notify();
 }
 
+/**
+ * Animates every toast out, one after another from the top, each with its own
+ * exit (`closeToast`). A toast fired meanwhile stays.
+ */
+function closeAll(): void {
+  const order = [
+    ...shownToasts(toasts),
+    ...toasts.filter((t) => !shownToasts(toasts).includes(t)),
+  ].map((t) => t.id);
+  order.forEach((id, index) => {
+    if (index === 0) closeToast(id);
+    else setTimeout(() => closeToast(id), index * CLOSE_ALL_STAGGER_MS);
+  });
+}
+
 function clearAll(): void {
   running.forEach((run) => clearTimeout(run.timer));
   running.clear();
@@ -264,6 +281,8 @@ interface ToastFn {
   ) => string;
   /** Animates the toast out, then removes it. */
   dismiss: (id: string) => void;
+  /** Animates every toast out, one after another from the top. */
+  closeAll: () => void;
   /** Removes every toast at once, without animating. */
   clearAll: () => void;
   /**
@@ -292,6 +311,7 @@ export const toast: ToastFn = Object.assign(toastBase, {
   info: (message: string, opts?: Omit<ToastOptions, "message" | "level">) =>
     addToast({ ...opts, message, level: "info" }),
   dismiss: closeToast,
+  closeAll,
   clearAll,
   setAutoDismiss,
   setPersistentByDefault: (persistent: boolean) => {
