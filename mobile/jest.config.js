@@ -1,5 +1,9 @@
 const expoPreset = require("jest-expo/jest-preset");
 
+// A fixed zone that is not UTC, so that tests of local time fail on a wrong conversion on every
+// machine. Workers inherit it.
+process.env.TZ = "America/Los_Angeles";
+
 module.exports = {
   preset: "jest-expo",
   moduleNameMapper: {

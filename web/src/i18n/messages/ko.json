@@ -12971,6 +12971,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent}이(가) 답변을 요청합니다",
         "other": {
           "placeholder": "기타: 직접 답변 입력",
           "ariaLabel": "{header}에 대한 기타 답변"
@@ -12985,10 +12986,16 @@
           "unanswered": "{count, plural, one {보내려면 질문 {numbers}에 답하세요.} other {보내려면 질문 {numbers}에 답하세요.}}"
         },
         "submitError": "답변을 보내지 못했습니다. 다시 시도하세요.",
+        "elicitation": {
+          "header": "{server}에서 입력을 요청합니다",
+          "decline": "거부",
+          "skippedTime": "이 시간은 현재 시간대에 존재하지 않습니다. 다른 시간을 입력하세요."
+        },
         "record": {
           "answeredCount": "{count, plural, other {질문 #개에 답변함}}",
           "answeredInChat": "채팅에서 답변함",
           "cancelled": "답변하지 않음",
+          "declined": "거부됨",
           "optionAndNote": "{option} ({note})"
         },
         "step": {

@@ -35,6 +35,7 @@ export const CLOSED_QUESTION: QuestionResolution = { outcome: "cancelled" };
 
 const OUTCOMES: ReadonlySet<string> = new Set<ToolQuestionResolved["outcome"]>([
   "answered",
+  "declined",
   "cancelled",
 ]);
 
@@ -71,6 +72,7 @@ export function waitingQuestionIds(
   return readToolQuestions(reply.packets)
     .filter(
       (entry) =>
+        !entry.request.agent_name &&
         entry.resolved === null &&
         !localStatuses.has(entry.request.question_request_id),
     )

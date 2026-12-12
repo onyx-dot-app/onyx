@@ -44,6 +44,7 @@ from onyx.server.features.mcp.client import (
     call_mcp_tool,
     discover_mcp_tools,
 )
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.conftest import MakeTestUser
 
@@ -209,6 +210,8 @@ def test_a_current_server_speaks_2026_07_28(modern_server_url: str) -> None:
     assert listing.refresh_ttl_seconds == PUBLIC_TTL_SECONDS
 
     result = call_mcp_tool(modern_server_url, "hello", {"name": "Ada"})
+
+    assert isinstance(result, MCPCallResult)
     assert not result.is_error
     assert _text(result) == "Hello, Ada!"
 
@@ -219,6 +222,7 @@ def test_a_call_sends_the_headers_that_the_tool_declares(
     # Each call opens a new session that has not listed the tool, so the
     # client learns the x-mcp-header of `region` only when the server asks.
     result = call_mcp_tool(modern_server_url, "weather", {"region": "Oslo"})
+    assert isinstance(result, MCPCallResult)
     assert not result.is_error
     assert _text(result) == "Sunny in Oslo"
 
@@ -234,6 +238,8 @@ def test_an_older_server_gets_the_initialize_handshake(
     assert listing.refresh_ttl_seconds is None
 
     result = call_mcp_tool(server_url, "hello", {"name": "Ada"}, transport=transport)
+
+    assert isinstance(result, MCPCallResult)
     assert not result.is_error
     assert _text(result) == "Hello, Ada!"
 

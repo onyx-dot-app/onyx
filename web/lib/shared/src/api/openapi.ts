@@ -793,10 +793,17 @@ export interface paths {
          *     `answers` answer this request's questions from its card: each question
          *     once, with its option labels, a note, or both. A question takes one option
          *     label at most, or several when its `multi_select` is true. A `message` is text
-         *     that the user typed in the chat instead: it answers every question of the
-         *     response that waits, and the agent reads it as the user typed it. A
-         *     message is a conflict (APPROVAL_PENDING) while an approval request of the
-         *     response, or of a foreground run that it waits for, waits.
+         *     that the user typed in the chat instead: it answers every waiting question
+         *     of the turn's root response, or of the background agent that the request
+         *     belongs to, and of its foreground agents. The agent reads it as the user
+         *     typed it, and `answered_question_request_ids` names the questions that
+         *     it answered; the other questions still wait. A message is a conflict
+         *     (APPROVAL_PENDING) while an approval request of those responses waits.
+         *
+         *     The questions of an MCP server's form (`elicitation` on the request)
+         *     take values that the form allows: a field question takes its text as
+         *     its `value`, and a question that is not required can stay empty. `decline`
+         *     declines the form.
          *
          *     The answer is saved. Once nothing of its response waits, the response
          *     continues under a new stream ID; `continuation` names that stream when
@@ -14413,14 +14420,18 @@ export interface components {
         /**
          * ChatQuestionAnswersRequest
          * @description The user's answers to a question request's questions, from its card, or
-         *     a message that the user typed in the chat instead, which answers every
-         *     question of the response that waits.
+         *     a message that the user typed in the chat instead, which answers the
+         *     questions that `QuestionAnswersResponse.answered_question_request_ids`
+         *     names. `decline` declines the form of an
+         *     MCP server from its card.
          */
         ChatQuestionAnswersRequest: {
             /** Answers */
             answers?: components["schemas"]["ToolQuestionAnswer"][] | null;
             /** Message */
             message?: string | null;
+            /** Decline */
+            decline?: true | null;
             /** Mcp Headers */
             mcp_headers?: {
                 [key: string]: string;
@@ -16886,6 +16897,17 @@ export interface components {
             allowances: components["schemas"]["EffectiveSpendingLimit"][];
             /** Pools */
             pools: components["schemas"]["EffectiveSpendingLimit"][];
+        };
+        /**
+         * ElicitationPrompt
+         * @description What the card of an MCP server's form shows above its questions: the
+         *     server that asks, and its Markdown message.
+         */
+        ElicitationPrompt: {
+            /** Server Name */
+            server_name: string;
+            /** Message */
+            message: string;
         };
         /**
          * EmailInviteStatus
@@ -22173,6 +22195,8 @@ export interface components {
              * Format: uuid
              */
             question_request_id: string;
+            /** Answered Question Request Ids */
+            answered_question_request_ids: string[];
             continuation?: components["schemas"]["CurrentStreamInfo"] | null;
         };
         /** RawSearchRequest */
@@ -25835,7 +25859,8 @@ export interface components {
          * @description One question as the card shows it and the row saves it, whatever
          *     shape asked it. Each shape limits its questions within these bounds. `id`
          *     names the question in the answers and in the result that the model
-         *     reads: a snake_case ID, or the question text for Claude's shape.
+         *     reads: a snake_case ID, or the question text for Claude's shape. A
+         *     question has options, or an `input` field.
          */
         ToolQuestion: {
             /** Id */
@@ -25845,18 +25870,29 @@ export interface components {
             /** Question */
             question: string;
             /** Options */
-            options: components["schemas"]["ToolQuestionOption"][];
+            options?: components["schemas"]["ToolQuestionOption"][];
             /**
              * Multi Select
              * @default false
              */
             multi_select: boolean;
+            input?: components["schemas"]["ToolQuestionInput"] | null;
+            /**
+             * Optional
+             * @default false
+             */
+            optional: boolean;
+            /** Defaults */
+            defaults?: string[];
+            /** Description */
+            description?: string | null;
             connect?: components["schemas"]["ConnectTarget"] | null;
         };
         /**
          * ToolQuestionAnswer
          * @description The user's answer to one question: its chosen options, a note, or
-         *     both. A single-select question has at most one chosen option.
+         *     both, or the `value` of an `input` field. A single-select question has
+         *     at most one chosen option.
          */
         ToolQuestionAnswer: {
             /** Question Id */
@@ -25865,6 +25901,30 @@ export interface components {
             option_labels?: string[];
             /** User Note */
             user_note?: string | null;
+            /** Value */
+            value?: string | null;
+        };
+        /**
+         * ToolQuestionInput
+         * @description A typed field that the user fills in place of choosing options, with
+         *     the limits of an MCP form field.
+         */
+        ToolQuestionInput: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "string" | "number" | "integer";
+            /** Format */
+            format?: ("email" | "uri" | "date" | "date-time") | null;
+            /** Min Length */
+            min_length?: number | null;
+            /** Max Length */
+            max_length?: number | null;
+            /** Minimum */
+            minimum?: number | null;
+            /** Maximum */
+            maximum?: number | null;
         };
         /** ToolQuestionOption */
         ToolQuestionOption: {
@@ -25892,6 +25952,9 @@ export interface components {
             tool_call_id: string;
             /** Questions */
             questions: components["schemas"]["ToolQuestion"][];
+            /** Agent Name */
+            agent_name?: string | null;
+            elicitation?: components["schemas"]["ElicitationPrompt"] | null;
         };
         /** ToolQuestionResolved */
         ToolQuestionResolved: {
@@ -25906,7 +25969,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "answered" | "cancelled";
+            outcome: "answered" | "declined" | "cancelled";
             /** Answered Via */
             answered_via?: ("card" | "message") | null;
             /** Answers */
@@ -28026,6 +28089,7 @@ export type EditorState = components['schemas']['EditorState'];
 export type EffectivePolicy = components['schemas']['EffectivePolicy'];
 export type EffectiveSpendingLimit = components['schemas']['EffectiveSpendingLimit'];
 export type EffectiveSpendingLimitsResponse = components['schemas']['EffectiveSpendingLimitsResponse'];
+export type ElicitationPrompt = components['schemas']['ElicitationPrompt'];
 export type EmailInviteStatus = components['schemas']['EmailInviteStatus'];
 export type EmbeddingModelDetail = components['schemas']['EmbeddingModelDetail'];
 export type EmbeddingProvider = components['schemas']['EmbeddingProvider'];
@@ -28659,6 +28723,7 @@ export type ToolOptionsInput = components['schemas']['ToolOptions-Input'];
 export type ToolOptionsOutput = components['schemas']['ToolOptions-Output'];
 export type ToolQuestion = components['schemas']['ToolQuestion'];
 export type ToolQuestionAnswer = components['schemas']['ToolQuestionAnswer'];
+export type ToolQuestionInput = components['schemas']['ToolQuestionInput'];
 export type ToolQuestionOption = components['schemas']['ToolQuestionOption'];
 export type ToolQuestionRequest = components['schemas']['ToolQuestionRequest'];
 export type ToolQuestionResolved = components['schemas']['ToolQuestionResolved'];

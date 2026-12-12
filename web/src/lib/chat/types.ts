@@ -1,6 +1,5 @@
 import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
-import type { ToolQuestionAnswer } from "@/app/app/services/streamingModels";
 import type { ProjectFile } from "@/lib/projects/types";
 import type { IntegrationKind } from "@/lib/integrations/types";
 
@@ -168,19 +167,6 @@ export interface ChatSessionQueue {
   ) => Promise<boolean>;
   withdraw: (id: string) => Promise<PendingChatMessage | null>;
   interrupt: (id: string) => Promise<void>;
-}
-
-/** The card's answers to a question request's questions, or text that the
- * user typed in the chat instead, which answers every question of the
- * response that waits. */
-export type QuestionAnswersBody =
-  | { answers: ToolQuestionAnswer[] }
-  | { message: string };
-
-export interface QuestionAnswersResponse {
-  question_request_id: string;
-  /** The stream that continues the response, when it runs. */
-  continuation: ChatStream | null;
 }
 
 export interface ApprovalDecisionResponse {

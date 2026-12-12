@@ -32,7 +32,6 @@ from onyx.agents.models import (
 )
 from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
-    AgentToolApproval,
     ChatApprovals,
     ChatExecutionRecord,
     ChatResponseSnapshot,
@@ -1543,6 +1542,7 @@ def read_response_replay_data(
             search_docs=search_docs,
         )
     approvals: dict[tuple[str, str], list[SavedToolApproval]] = {}
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = {}
     status = execution.response.status
     shows_requests = (
         show_requests or status.is_terminal or status == RunStatus.SUSPENDED
@@ -1551,38 +1551,35 @@ def read_response_replay_data(
         for run_id in run_ids:
             for request in chat_approvals.requests.get(int(run_id), []):
                 approvals.setdefault((run_id, request.tool_call_id), []).append(request)
-    # Only the root run asks questions.
-    questions = (
-        {
-            (execution.response.run_id, question.tool_call_id): question
-            for question in chat_approvals.questions.get(root.id, [])
-        }
-        if accepted and (status.is_terminal or status == RunStatus.SUSPENDED)
-        else {}
-    )
-    # Background agents wait independently of this response's status; the
-    # runs whose records the response shows are left out.
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = {}
+            for question in chat_approvals.questions.get(int(run_id), []):
+                questions.setdefault((run_id, question.tool_call_id), []).append(
+                    question
+                )
+    # Background agents wait independently of this response's status, and
+    # their requests show on the call that started them; the runs whose
+    # records the response shows are left out.
     if starts_agents:
         for agent_response_id, anchor_call_id in chat_approvals.started_runs.get(
             root.id, []
         ):
             if str(agent_response_id) in run_ids:
                 continue
-            agent_approvals.setdefault((str(root.id), anchor_call_id), []).extend(
-                AgentToolApproval(
-                    approval=request,
-                    agent_name=chat_approvals.agent_names.get(agent_response_id, ""),
-                )
+            named = {"agent_name": chat_approvals.agent_names[agent_response_id]}
+            anchor = (str(root.id), anchor_call_id)
+            approvals.setdefault(anchor, []).extend(
+                request.model_copy(update=named)
                 for request in chat_approvals.requests.get(agent_response_id, [])
             )
-        for shown in agent_approvals.values():
-            shown.sort(key=lambda agent: (agent.approval.created_at, agent.approval.id))
+            questions.setdefault(anchor, []).extend(
+                question.model_copy(update=named)
+                for question in chat_approvals.questions.get(agent_response_id, [])
+            )
+        for shown in [*approvals.values(), *questions.values()]:
+            shown.sort(key=lambda request: (request.created_at, request.id))
     return ResponseReplayData(
         tools=tools,
         documents=documents,
         approvals=approvals,
-        agent_approvals=agent_approvals,
         questions=questions,
     )
 
@@ -1590,11 +1587,10 @@ def read_response_replay_data(
 def load_chat_approvals(
     db_session: Session, chat_session_id: UUID, response_ids: Collection[int]
 ) -> ChatApprovals:
-    """The approval requests of `response_ids` and of the runs that they
-    started, directly or through the runs they started, and the questions of
-    `response_ids`, for the replays of those responses. Requests and
-    questions always belong to the root chat session; a chat without them
-    reads nothing else."""
+    """The approval requests and questions of `response_ids` and of the runs
+    that they started, directly or through the runs they started, for the
+    replays of those responses. Requests and questions always belong to the
+    root chat session; a chat without them reads nothing else."""
     approvals = ChatApprovals()
     if not response_ids:
         return approvals
@@ -1604,12 +1600,7 @@ def load_chat_approvals(
             exists().where(QuestionRequest.chat_session_id == chat_session_id),
         )
     ).one()
-    if has_questions:
-        for question in get_response_question_requests(db_session, response_ids):
-            approvals.questions.setdefault(question.chat_message_id, []).append(
-                SavedToolQuestion.model_validate(question)
-            )
-    if not has_approvals:
+    if not (has_approvals or has_questions):
         return approvals
     question = aliased(ChatMessage)
     started = (
@@ -1634,31 +1625,46 @@ def load_chat_approvals(
         .where(child.id > started.c.response_id)
     )
     started_runs = db_session.execute(
-        select(started.c.response_id, started.c.root_id, started.c.anchor_call_id)
-    ).all()
-    rows = db_session.execute(
         select(
-            ApprovalRequest,
-            ChatMessage.chat_session_id,
+            started.c.response_id,
+            started.c.root_id,
+            started.c.anchor_call_id,
             ChatSession.agent_name,
-            Integration.kind,
-            Integration.name,
         )
-        .join(ChatMessage, ChatMessage.id == ApprovalRequest.chat_message_id)
+        .join(ChatMessage, ChatMessage.id == started.c.response_id)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
-        .outerjoin(Integration, Integration.id == ApprovalRequest.integration_id)
-        .where(
-            ApprovalRequest.chat_session_id == chat_session_id,
-            ApprovalRequest.chat_message_id.in_(
-                {*response_ids, *(run.response_id for run in started_runs)}
-            ),
-        )
-        .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
     ).all()
-    waiting_calls = _waiting_program_calls(
-        db_session, {request.chat_message_id for request, *_ in rows}
+    run_ids = {*response_ids, *(run.response_id for run in started_runs)}
+    question_rows = (
+        get_response_question_requests(db_session, run_ids) if has_questions else []
     )
-    for request, session_id, agent_name, integration_kind, app_name in rows:
+    rows = (
+        db_session.execute(
+            select(ApprovalRequest, Integration.kind, Integration.name)
+            .outerjoin(Integration, Integration.id == ApprovalRequest.integration_id)
+            .where(
+                ApprovalRequest.chat_session_id == chat_session_id,
+                ApprovalRequest.chat_message_id.in_(run_ids),
+            )
+            .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
+        ).all()
+        if has_approvals
+        else []
+    )
+    waiting_calls = _waiting_program_calls(
+        db_session,
+        {
+            *(request.chat_message_id for request, *_ in rows),
+            *(question.chat_message_id for question in question_rows),
+        },
+    )
+    for question in question_rows:
+        approvals.questions.setdefault(question.chat_message_id, []).append(
+            SavedToolQuestion.model_validate(question).model_copy(
+                update={"waiting_call": waiting_calls.get(str(question.id))}
+            )
+        )
+    for request, integration_kind, app_name in rows:
         approvals.requests.setdefault(request.chat_message_id, []).append(
             SavedToolApproval.model_validate(request).model_copy(
                 update={
@@ -1668,13 +1674,12 @@ def load_chat_approvals(
                 }
             )
         )
-        if session_id != chat_session_id:
-            approvals.agent_names[request.chat_message_id] = agent_name or ""
-    for response_id, root_id, anchor_call_id in started_runs:
-        if response_id in approvals.requests:
+    for response_id, root_id, anchor_call_id, agent_name in started_runs:
+        if response_id in approvals.requests or response_id in approvals.questions:
             approvals.started_runs.setdefault(root_id, []).append(
                 (response_id, anchor_call_id)
             )
+            approvals.agent_names[response_id] = agent_name or ""
     return approvals
 
 
@@ -1706,6 +1711,14 @@ def _waiting_program_calls(
             continue
         for cell in cells:
             by_index = {record.call.index: record.call for record in cell.calls}
+            # A call keeps the IDs of its earlier requests, such as the forms
+            # of its earlier rounds.
+            for call in by_index.values():
+                for request_id in (
+                    *([call.approval_id] if call.approval_id else []),
+                    *call.question_request_ids,
+                ):
+                    calls[request_id] = call
             for index, nested in cell.requests.items():
                 call = by_index.get(index)
                 if call is not None:
@@ -1730,21 +1743,8 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
             ),
         )
     ).one()
-    # Only root responses ask, so a waiting question's response is a reply.
-    asking = (
-        set(
-            db_session.scalars(
-                select(QuestionRequest.chat_message_id).where(
-                    QuestionRequest.chat_session_id == chat_session_id,
-                    QuestionRequest.outcome.is_(None),
-                )
-            )
-        )
-        if questions_wait
-        else set()
-    )
-    if not approvals_wait:
-        return asking
+    if not (approvals_wait or questions_wait):
+        return set()
     approvals = load_chat_approvals(
         db_session,
         chat_session_id,
@@ -1759,13 +1759,13 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
         response_id
         for response_id, requests in approvals.requests.items()
         if any(request.decision is None for request in requests)
+    } | {
+        response_id
+        for response_id, questions in approvals.questions.items()
+        if any(question.outcome is None for question in questions)
     }
-    return (
-        asking
-        | waiting
-        | {
-            root_id
-            for root_id, runs in approvals.started_runs.items()
-            if any(run_id in waiting for run_id, _ in runs)
-        }
-    )
+    return waiting | {
+        root_id
+        for root_id, runs in approvals.started_runs.items()
+        if any(run_id in waiting for run_id, _ in runs)
+    }

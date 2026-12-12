@@ -39,6 +39,10 @@ type questionServerOptions struct {
 	// answer.
 	saved        bool
 	answerStatus int
+	// event is the question request; questionEvent() when nil.
+	event map[string]any
+	// refused is the detail of a 400 that the first answer gets.
+	refused string
 }
 
 type questionRun struct {
@@ -56,6 +60,9 @@ func newQuestionServer(t *testing.T, opts questionServerOptions) *questionRun {
 	t.Helper()
 	if opts.answerStatus == 0 {
 		opts.answerStatus = http.StatusOK
+	}
+	if opts.event == nil {
+		opts.event = questionEvent()
 	}
 	run := &questionRun{bodies: make(chan []byte, 4), sent: make(chan struct{}), statusRead: make(chan struct{})}
 	var statusReadOnce sync.Once
@@ -77,12 +84,18 @@ func newQuestionServer(t *testing.T, opts questionServerOptions) *questionRun {
 		fmt.Fprintf(w, "{\"chat_session_id\":%q}\n", testSessionID)
 		fmt.Fprintln(w, `{"user_message_id":1,"reserved_assistant_message_id":2}`)
 		fmt.Fprintln(w, streamLine("message_delta", map[string]any{"content": "Drafting. "}))
-		fmt.Fprintln(w, streamLine("tool_question_request", questionEvent()))
+		fmt.Fprintln(w, streamLine("tool_question_request", opts.event))
 		fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_user"}))
 	})
 	mux.HandleFunc("POST /api/chat/question-requests/{id}/answers", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		run.bodies <- body
+		if opts.refused != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, `{"error_code":"INVALID_INPUT","detail":%q}`, opts.refused)
+			opts.refused = ""
+			return
+		}
 		if opts.answerStatus != http.StatusOK {
 			w.WriteHeader(opts.answerStatus)
 			fmt.Fprint(w, `{"error_code":"CONFLICT","detail":"This question was already answered or is no longer waiting"}`)
@@ -121,7 +134,7 @@ func newQuestionServer(t *testing.T, opts questionServerOptions) *questionRun {
 		fmt.Fprintln(w, `{"stream_id":3,"next_cursor":0,"replay_complete":false}`)
 		fmt.Fprintln(w, `{"user_message_id":1,"reserved_assistant_message_id":2}`)
 		fmt.Fprintln(w, streamLine("message_delta", map[string]any{"content": "Drafting."}))
-		fmt.Fprintln(w, streamLine("tool_question_request", questionEvent()))
+		fmt.Fprintln(w, streamLine("tool_question_request", opts.event))
 		fmt.Fprintln(w, resolved())
 		fmt.Fprintln(w, streamLine("replay_end", nil))
 		fmt.Fprintln(w, resolved())
@@ -135,7 +148,7 @@ func newQuestionServer(t *testing.T, opts questionServerOptions) *questionRun {
 		defer mu.Unlock()
 		packets := []string{
 			streamLine("message_delta", map[string]any{"content": "Drafting. "}),
-			streamLine("tool_question_request", questionEvent()),
+			streamLine("tool_question_request", opts.event),
 		}
 		text := "Drafting. "
 		version := "v1"
@@ -374,5 +387,282 @@ func TestAsk_QuestionPromptEndsWhenAnotherClientAnswers(t *testing.T) {
 	}
 	if strings.Count(errOut.String(), questionPromptText) != 1 {
 		t.Errorf("ask prompted again after the answer: %q", errOut.String())
+	}
+}
+
+func formEvent() map[string]any {
+	return map[string]any{
+		"question_request_id": "q1",
+		"tool_call_id":        "call-q1",
+		"elicitation":         map[string]any{"server_name": "Tracker", "message": "File the ticket"},
+		"questions": []any{
+			map[string]any{"id": "labels", "header": "Labels", "question": "Labels", "multi_select": true, "options": []any{
+				map[string]any{"label": "bug", "description": ""},
+				map[string]any{"label": "ui", "description": ""},
+				map[string]any{"label": "docs", "description": ""},
+			}},
+			map[string]any{"id": "code", "header": "Code", "question": "Code", "description": "The team's one-letter code", "options": []any{}, "input": map[string]any{"type": "string"}},
+		},
+	}
+}
+
+func TestAsk_FormTakesSeveralOptionsAndAnyValue(t *testing.T) {
+	run := newQuestionServer(t, questionServerOptions{event: formEvent()})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3", 1)
+	go func() { _, _ = io.WriteString(typed, "1,3\n") }()
+	waitForText(t, errOut, "type the value", 1)
+	// " d " is the field's value as typed, not a decline.
+	go func() { _, _ = io.WriteString(typed, " d \n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []map[string]any{
+		{"question_id": "labels", "option_labels": []any{"bug", "docs"}},
+		{"question_id": "code", "value": " d "},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
+	}
+	if !strings.Contains(errOut.String(), "Question: Code\n  The team's one-letter code\n") {
+		t.Errorf("the field's description does not show: %q", errOut.String())
+	}
+}
+
+func TestAsk_FormAsksAgainForAValueThatTheServerRefuses(t *testing.T) {
+	run := newQuestionServer(t, questionServerOptions{event: formEvent(), refused: "code: 'two' is too long"})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options", 1)
+	go func() { _, _ = io.WriteString(typed, "1\n") }()
+	waitForText(t, errOut, "type the value", 1)
+	go func() { _, _ = io.WriteString(typed, "two\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "The form does not accept these answers: code: 'two' is too long\nAnswer the form again.\n", 1)
+	waitForText(t, errOut, "choose one or more options", 2)
+	go func() { _, _ = io.WriteString(typed, "2\n") }()
+	waitForText(t, errOut, "type the value", 2)
+	go func() { _, _ = io.WriteString(typed, "x\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 2)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	within(t, run.bodies)
+	want := []map[string]any{
+		{"question_id": "labels", "option_labels": []any{"ui"}},
+		{"question_id": "code", "value": "x"},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
+	}
+}
+
+func TestAsk_FormDeclinesWhenTheInputEnds(t *testing.T) {
+	run := newQuestionServer(t, questionServerOptions{event: formEvent()})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options", 1)
+	go func() { _, _ = io.WriteString(typed, "1\n") }()
+	waitForText(t, errOut, "type the value", 1)
+	go func() { _ = typed.Close() }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(within(t, run.bodies), &body); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"decline": true}; !reflect.DeepEqual(body, want) {
+		t.Errorf("body = %v, want %v", body, want)
+	}
+}
+
+func TestAsk_FormDeclinesAtItsOwnPrompt(t *testing.T) {
+	run := newQuestionServer(t, questionServerOptions{event: formEvent()})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options", 1)
+	go func() { _, _ = io.WriteString(typed, "1\n") }()
+	waitForText(t, errOut, "type the value", 1)
+	go func() { _, _ = io.WriteString(typed, "x\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "d\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(within(t, run.bodies), &body); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"decline": true}; !reflect.DeepEqual(body, want) {
+		t.Errorf("body = %v, want %v", body, want)
+	}
+}
+
+func TestAsk_FormFieldPromptShowsItsFormat(t *testing.T) {
+	event := formEvent()
+	event["questions"] = []any{
+		map[string]any{"id": "due", "header": "Due", "question": "Due", "options": []any{}, "input": map[string]any{"type": "string", "format": "date"}},
+		map[string]any{"id": "start", "header": "Start", "question": "Start", "options": []any{}, "input": map[string]any{"type": "string", "format": "date-time"}},
+	}
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "type a date as YYYY-MM-DD, such as 2026-12-10: ", 1)
+	go func() { _, _ = io.WriteString(typed, "2026-12-10\n") }()
+	waitForText(t, errOut, "type a date and time in RFC 3339 with an offset, such as 2026-12-10T15:00:00-08:00: ", 1)
+	go func() { _, _ = io.WriteString(typed, "2026-12-10T15:00:00-08:00\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []map[string]any{
+		{"question_id": "due", "value": "2026-12-10"},
+		{"question_id": "start", "value": "2026-12-10T15:00:00-08:00"},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
+	}
+}
+
+func TestAsk_RequiredFormFieldAsksAgainForAnEmptyAnswer(t *testing.T) {
+	event := formEvent()
+	questions := event["questions"].([]any)
+	questions[0].(map[string]any)["optional"] = true
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3 / [Enter] leave it empty: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "type the value: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "This field needs a value. [Enter] answer it / [d] decline the form: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "type the value: ", 2)
+	go func() { _, _ = io.WriteString(typed, "x\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []map[string]any{
+		{"question_id": "labels"},
+		{"question_id": "code", "value": "x"},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
+	}
+}
+
+func TestAsk_RequiredFormFieldCanDeclineTheForm(t *testing.T) {
+	event := formEvent()
+	questions := event["questions"].([]any)
+	questions[0].(map[string]any)["optional"] = true
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3 / [Enter] leave it empty: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "type the value: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "[d] decline the form: ", 1)
+	go func() { _, _ = io.WriteString(typed, "d\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(within(t, run.bodies), &body); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"decline": true}; !reflect.DeepEqual(body, want) {
+		t.Errorf("body = %v, want %v", body, want)
+	}
+}
+
+func TestAsk_FormKeepsItsDefaults(t *testing.T) {
+	event := formEvent()
+	questions := event["questions"].([]any)
+	questions[0].(map[string]any)["defaults"] = []any{"bug", "docs"}
+	questions[1].(map[string]any)["defaults"] = []any{"x"}
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3 / [Enter] keep bug, docs: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "type the value / [Enter] keep x: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []map[string]any{
+		{"question_id": "labels", "option_labels": []any{"bug", "docs"}},
+		{"question_id": "code", "value": "x"},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
+	}
+	if !strings.Contains(errOut.String(), "  3. docs (default)\n") {
+		t.Errorf("the default option is not marked: %q", errOut.String())
+	}
+}
+
+func TestAsk_OptionalFormFieldWithADefaultCanBeLeftEmpty(t *testing.T) {
+	event := formEvent()
+	questions := event["questions"].([]any)
+	questions[1].(map[string]any)["defaults"] = []any{"x"}
+	questions[1].(map[string]any)["optional"] = true
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3", 1)
+	go func() { _, _ = io.WriteString(typed, "1\n") }()
+	waitForText(t, errOut, "type the value / [Enter] keep x / [-] leave it empty: ", 1)
+	go func() { _, _ = io.WriteString(typed, "-\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []map[string]any{
+		{"question_id": "labels", "option_labels": []any{"bug"}},
+		{"question_id": "code"},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
 	}
 }

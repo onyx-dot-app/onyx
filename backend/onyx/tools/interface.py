@@ -547,6 +547,31 @@ class Tool(abc.ABC):
             observation.tool_failed(kind)
         return result
 
+    @final
+    def resume(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        """Continue a call that waited for input with `resume_with_input`,
+        with tracing and error results as `run` has."""
+        continue_with_input = self.resume_with_input
+        if continue_with_input is None:
+            raise ValueError(f"{self.name} does not continue after input")
+        # A call that waited for nested input, such as an approval, completes
+        # here, so its post hooks run here too.
+        return _invoke_tool(
+            self.name,
+            invocation,
+            lambda: _after_call(
+                self,
+                invocation,
+                invocation.arguments,
+                continue_with_input(invocation, context, answers),
+            ),
+        )
+
     def bind(self, get_context: Callable[[], ToolContext]) -> AgentTool:
         """Bind runtime callbacks; resolve application context only when they
         execute."""
@@ -565,26 +590,13 @@ class Tool(abc.ABC):
                     lambda: convert_child_results(invocation, context, children),
                 )
 
-        continue_with_input = self.resume_with_input
         resume_with_input = None
-        if continue_with_input is not None:
+        if self.resume_with_input is not None:
 
             def resume_with_input(
                 invocation: ToolInvocation, answers: list[NestedInputAnswer]
             ) -> ToolOutcome:
-                context = get_context()
-                # A call that waited for nested input, such as an approval,
-                # completes here, so its post hooks run here too.
-                return _invoke_tool(
-                    self.name,
-                    invocation,
-                    lambda: _after_call(
-                        self,
-                        invocation,
-                        invocation.arguments,
-                        continue_with_input(invocation, context, answers),
-                    ),
-                )
+                return self.resume(invocation, get_context(), answers)
 
         take_open_input = self.continue_open_input
         continue_open_input = None

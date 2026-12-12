@@ -149,7 +149,7 @@ export function readToolRequests(packets: Packet[]): ToolRequestEntry[] {
         kind: "question",
         id: entry.request.question_request_id,
         turnIndex: entry.turnIndex,
-        agentName: null,
+        agentName: entry.request.agent_name,
         request: entry.request,
         outcome: entry.resolution?.outcome ?? null,
       })

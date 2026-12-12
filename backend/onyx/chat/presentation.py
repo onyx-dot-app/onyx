@@ -32,7 +32,6 @@ from onyx.agents.models import (
 from onyx.chat.citation_processor import CitationMapping, DynamicCitationProcessor
 from onyx.chat.emitter import Emitter
 from onyx.chat.models import (
-    AgentToolApproval,
     ChatMessageMetadata,
     ChatResponseSnapshot,
     CitationMode,
@@ -90,6 +89,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     nested_call_index,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
+from onyx.tools.tool_implementations.question.models import ElicitationPrompt
 from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
@@ -101,10 +101,7 @@ logger = setup_logger()
 _NO_APPROVALS: Mapping[tuple[str, str], Sequence[SavedToolApproval]] = MappingProxyType(
     {}
 )
-_NO_AGENT_APPROVALS: Mapping[tuple[str, str], Sequence[AgentToolApproval]] = (
-    MappingProxyType({})
-)
-_NO_QUESTIONS: Mapping[tuple[str, str], SavedToolQuestion] = MappingProxyType({})
+_NO_QUESTIONS: Mapping[tuple[str, str], list[SavedToolQuestion]] = MappingProxyType({})
 
 
 def _message_identity(message: AssistantMessage) -> str:
@@ -462,7 +459,6 @@ class ResponsePresenter:
             replay.documents,
             self.layout,
             approvals=replay.approvals,
-            agent_approvals=replay.agent_approvals,
             questions=replay.questions,
             open_calls=self.tools,
             run_documents=self.run_documents,
@@ -570,12 +566,12 @@ def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
     return OverallStop(stop_reason="user_cancelled")
 
 
-def _program_calls_by_approval(response: ResponseRecord) -> dict[str, int]:
-    """The index of each code mode program call that asked for approval, by
-    its request's ID. A program that a wait call continued reports its later
-    calls in the wait call's result, while their requests can belong to the
-    call that started the program, so every observation of the response
-    counts."""
+def _program_calls_by_request(response: ResponseRecord) -> dict[str, int]:
+    """The index of each code mode program call that asked for approval or
+    asked a question, by its request's ID. A program that a wait call
+    continued reports its later calls in the wait call's result, while their
+    requests can belong to the call that started the program, so every
+    observation of the response counts."""
     asking: dict[str, int] = {}
     for step in response.steps:
         for execution in step.tools.values():
@@ -585,9 +581,48 @@ def _program_calls_by_approval(response: ResponseRecord) -> dict[str, int]:
                 continue
             closing = details.closing.calls if details.closing is not None else []
             for program_call in (*details.calls, *closing):
-                if program_call.approval_id is not None:
-                    asking[program_call.approval_id] = program_call.index
+                for request_id in (
+                    *([program_call.approval_id] if program_call.approval_id else []),
+                    *program_call.question_request_ids,
+                ):
+                    asking[request_id] = program_call.index
     return asking
+
+
+def _request_placement(
+    request: SavedToolApproval | SavedToolQuestion,
+    tool_placement: Placement,
+    asking_calls: Mapping[str, int],
+    started_calls: set[int],
+) -> tuple[Placement, list[Packet]]:
+    """Where a saved approval request or question of a call shows: on the
+    program call that asked, as the live stream showed it. A parked program
+    has saved no result that names its waiting call, so that call starts here
+    once (`started_calls`). A background agent's request shows on the call
+    that started the agent."""
+    request_id = str(request.id)
+    waiting = request.waiting_call if request.agent_name is None else None
+    call_index = (
+        None
+        if request.agent_name is not None
+        else asking_calls[request_id]
+        if request_id in asking_calls
+        else nested_call_index(waiting.id)
+        if waiting is not None
+        else None
+    )
+    if call_index is None:
+        return tool_placement, []
+    placement = tool_placement.model_copy(update={"sub_turn_index": call_index})
+    if waiting is None or request_id in asking_calls or call_index in started_calls:
+        return placement, []
+    started_calls.add(call_index)
+    return placement, ToolRenderer(
+        ToolCall(id=waiting.id, name=waiting.tool_name, arguments=waiting.arguments),
+        placement,
+        waiting.tool_id,
+        waiting.display_name,
+    ).start()
 
 
 def replay_response(
@@ -599,21 +634,17 @@ def replay_response(
     parent: Placement | None = None,
     *,
     approvals: Mapping[tuple[str, str], Sequence[SavedToolApproval]] = _NO_APPROVALS,
-    agent_approvals: Mapping[
-        tuple[str, str], Sequence[AgentToolApproval]
-    ] = _NO_AGENT_APPROVALS,
-    questions: Mapping[tuple[str, str], SavedToolQuestion] = _NO_QUESTIONS,
+    questions: Mapping[tuple[str, str], list[SavedToolQuestion]] = _NO_QUESTIONS,
     open_calls: dict[tuple[str, str, str], ToolRenderer] | None = None,
     run_documents: dict[str, RunDocuments] | None = None,
 ) -> list[Packet]:
     """Render saved accepted steps using detached tool records and source documents.
 
     `approvals` holds the response's approval requests by run ID and tool call
-    ID; each shows in its call's card, with its decision once it has one.
-    `agent_approvals` holds the requests of the background agents that a call
-    started, which show in that call's card the same way. `questions` holds
-    the response's questions by run ID and the call that asked, which show
-    the same way. The
+    ID; each shows in its call's card, with its decision once it has one. A
+    background agent's request shows in the card of the call that started the
+    agent, with the agent's name. `questions` holds the response's questions
+    by run ID and the call that asked, which show the same way. The
     calls of a suspended response that have no result stay open, as its stream
     left them. With `open_calls`, the replay starts a stream that continues the
     response: it collects the renderer of each call it draws, ended or open
@@ -627,7 +658,7 @@ def replay_response(
     layout = layout or ResponseLayout()
     packets: list[Packet] = []
     documents_so_far = RunDocuments()
-    asking_calls = _program_calls_by_approval(response)
+    asking_calls = _program_calls_by_request(response)
     for step in response.steps:
         packets.extend(user_message_packets(step.input_messages, layout, parent))
         message = step.message
@@ -674,56 +705,15 @@ def replay_response(
             )
             packets.extend(renderer_of_call.start())
             waits = result is None and response.status == RunStatus.SUSPENDED
-            shown = [
-                (approval, None)
-                for approval in approvals.get((response.run_id, call.id), ())
-            ] + [
-                (agent.approval, agent.agent_name)
-                for agent in agent_approvals.get((response.run_id, call.id), ())
-            ]
             # A parked program has saved no result that names its waiting
             # call: the call shows as the live stream started it.
             started_calls: set[int] = set()
-            for approval, agent_name in shown:
+            for approval in approvals.get((response.run_id, call.id), ()):
                 approval_id = str(approval.id)
-                # A background agent's request shows on the call that started
-                # the agent.
-                waiting = approval.waiting_call if agent_name is None else None
-                call_index = (
-                    None
-                    if agent_name is not None
-                    else asking_calls[approval_id]
-                    if approval_id in asking_calls
-                    else nested_call_index(waiting.id)
-                    if waiting is not None
-                    else None
+                approval_placement, waiting_start = _request_placement(
+                    approval, tool_placement, asking_calls, started_calls
                 )
-                approval_placement = (
-                    tool_placement
-                    if call_index is None
-                    else tool_placement.model_copy(
-                        update={"sub_turn_index": call_index}
-                    )
-                )
-                if (
-                    waiting is not None
-                    and call_index is not None
-                    and approval_id not in asking_calls
-                    and call_index not in started_calls
-                ):
-                    started_calls.add(call_index)
-                    packets.extend(
-                        ToolRenderer(
-                            ToolCall(
-                                id=waiting.id,
-                                name=waiting.tool_name,
-                                arguments=waiting.arguments,
-                            ),
-                            approval_placement,
-                            waiting.tool_id,
-                            waiting.display_name,
-                        ).start()
-                    )
+                packets.extend(waiting_start)
                 packets.append(
                     Packet(
                         placement=approval_placement,
@@ -738,7 +728,7 @@ def replay_response(
                             and not always_asks(
                                 approval.integration_kind, approval.action_id
                             ),
-                            agent_name=agent_name,
+                            agent_name=approval.agent_name,
                             app_name=approval.app_name,
                             reason=approval.reason,
                         ),
@@ -763,22 +753,32 @@ def replay_response(
                         ),
                     )
                 )
-            question = questions.get((response.run_id, call.id))
-            if question is not None:
+            for question in questions.get((response.run_id, call.id), []):
+                question_placement, waiting_start = _request_placement(
+                    question, tool_placement, asking_calls, started_calls
+                )
+                packets.extend(waiting_start)
                 packets.append(
                     Packet(
-                        placement=tool_placement,
+                        placement=question_placement,
                         obj=ToolQuestionRequest(
                             question_request_id=str(question.id),
                             tool_call_id=call.id,
                             questions=question.questions,
+                            agent_name=question.agent_name,
+                            elicitation=ElicitationPrompt(
+                                server_name=question.elicitation.server_name,
+                                message=question.elicitation.message,
+                            )
+                            if question.elicitation is not None
+                            else None,
                         ),
                     )
                 )
                 if question.outcome is not None:
                     packets.append(
                         Packet(
-                            placement=tool_placement,
+                            placement=question_placement,
                             obj=question_resolved(
                                 str(question.id),
                                 question_answer(question.id, question),
@@ -802,6 +802,7 @@ def replay_response(
                         layout,
                         tool_placement,
                         approvals=approvals,
+                        questions=questions,
                         open_calls=open_calls,
                         run_documents=run_documents,
                     )

@@ -278,9 +278,23 @@
   The step joins several chosen options as a list. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
-  Waiting questions show in the requests dock with the approvals; a
-  question has no model label, since only a single-model reply's root agent
-  asks. The question call is a step of the reply
+  The form of an MCP server (`elicitation` on the request) names the
+  server, shows its Markdown message with links as text, has up to 6
+  options, no Other field, typed fields for text and numbers, defaults and
+  optional questions, and a Decline button. A field shows its full title,
+  and its description only when it says more (`description`, set by
+  `tools/tool_implementations/mcp/elicitation.py`); the mobile card and the
+  CLI do the same. A form waits on the step of the MCP call that asked,
+  and that step (`CustomToolRenderer`) keeps a record of each form that
+  the call asked, with its own outcome: each field with its value, a time in
+  local time, or "Declined". The record
+  (`lib/timeline/chat/renderers/question/QuestionRecord.tsx`) is shared with
+  the question call's step.
+  Waiting questions show in the requests dock with the approvals, the
+  replies' own and their subagents' alike. A background subagent's card
+  (`agent_name` set) names the subagent and takes answers only on the card;
+  a foreground subagent's question has no `agent_name` and counts as the
+  reply's own, so composer text can answer it. The question call is a step of the reply
   (`lib/timeline/chat/renderers/question/QuestionToolRenderer.tsx`):
   "Question" (or "N questions") with the note "Waiting for your answer" while
   it waits, then "Answered N questions", "Answered in the chat" or "Not
@@ -295,13 +309,16 @@
   the local statuses of both and the nudge. An answer takes the question out
   of the dock at once, and the card follows the continuation, or a 409 or
   404, exactly as an approval card does
-  (`lib/chat/hooks.ts:useFollowUserInput`). While a question waits, the
-  timeline header reads "Waiting for your answer" (`useAwaitingUser`). The options of a page are one radio
+  (`lib/chat/hooks.ts:useFollowUserInput`). While a question of the reply's
+  own runs waits, the timeline header reads "Waiting for your answer"
+  (`useAwaitingUser`). The options of a page are one radio
   group: one tab stop, arrow keys, Home and End move the choice. The
   composer and `useShowPendingRequest` read the waiting questions from
   `readWaitingToolRequests`, so a question that this client answered no
-  longer waits for the user. While such a question waits on the selected branch, text sent from
-  the composer answers every waiting question of that reply instead of
+  longer waits for the user. While a question of a reply's own runs waits
+  on the selected branch (a background subagent's question takes answers
+  only on its card), text sent from the composer answers the waiting questions that the
+  server names in `answered_question_request_ids` instead of
   starting a turn, also while a foreground part of the reply still runs
   (`useWaitingQuestionIds`, `useAnswerWithMessage`); the questions then
   show as answered until their resolution arrives. Stop stays next to the

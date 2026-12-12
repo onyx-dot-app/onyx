@@ -12971,6 +12971,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent} があなたの回答を求めています",
         "other": {
           "placeholder": "その他: 独自の回答を入力",
           "ariaLabel": "{header} へのその他の回答"
@@ -12985,10 +12986,16 @@
           "unanswered": "{count, plural, one {送信するには質問 {numbers} に回答してください。} other {送信するには質問 {numbers} に回答してください。}}"
         },
         "submitError": "回答を送信できませんでした。もう一度お試しください。",
+        "elicitation": {
+          "header": "{server} が入力を求めています",
+          "decline": "拒否",
+          "skippedTime": "この時刻はお使いのタイムゾーンに存在しません。別の時刻を入力してください。"
+        },
         "record": {
           "answeredCount": "{count, plural, other {# 件の質問に回答済み}}",
           "answeredInChat": "チャットで回答済み",
           "cancelled": "未回答",
+          "declined": "拒否しました",
           "optionAndNote": "{option}（{note}）"
         },
         "step": {

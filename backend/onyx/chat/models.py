@@ -102,6 +102,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     SavedCodeCell,
 )
 from onyx.tools.tool_implementations.question.models import (
+    SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
 )
@@ -485,6 +486,9 @@ class ResponseAncestry(BaseModel):
     parent_response_id: int | None
     # For a child run, the agent's previous run; it can belong to a later turn.
     previous_response_id: int | None = None
+    # A run with a result row works in the background: its invoker does not
+    # wait for it.
+    delivers_result: bool
 
 
 class AgentResultState(BaseModel):
@@ -1258,6 +1262,9 @@ class SavedToolApproval(BaseModel):
     # that names the call, so the replay shows this call with the request, as
     # the live stream did. None for any other request.
     waiting_call: CodeModeCall | None = None
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
 
 
 class SavedToolQuestion(BaseModel):
@@ -1271,18 +1278,16 @@ class SavedToolQuestion(BaseModel):
     questions: list[ToolQuestion]
     answers: list[ToolQuestionAnswer] | None
     message: str | None
+    elicitation: SavedElicitation | None = None
     outcome: QuestionOutcome | None
     answered_via: QuestionAnsweredVia | None
     created_at: datetime
     resolved_at: datetime | None
-
-
-class AgentToolApproval(BaseModel):
-    """A background agent's approval request, shown at the root response's
-    call that started the agent."""
-
-    approval: SavedToolApproval
-    agent_name: str
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
+    # The program's call that waits for the question, as on SavedToolApproval.
+    waiting_call: CodeModeCall | None = None
 
 
 class ChatApprovals(BaseModel):
@@ -1294,8 +1299,8 @@ class ChatApprovals(BaseModel):
     requests: dict[int, list[SavedToolApproval]] = Field(default_factory=dict)
     agent_names: dict[int, str] = Field(default_factory=dict)
     started_runs: dict[int, list[tuple[int, str]]] = Field(default_factory=dict)
-    # The questions of the responses, by response, in the order they were
-    # asked. Only root responses ask.
+    # The questions of the responses and of the runs that they started, by
+    # response, in the order they were asked.
     questions: dict[int, list[SavedToolQuestion]] = Field(default_factory=dict)
 
 
@@ -1306,9 +1311,12 @@ class ResponseReplayData(BaseModel):
     tools: dict[tuple[str, str], ToolReplayData]
     documents: dict[str, SearchDoc]
     # The approval requests of an ended or suspended response, in the order
-    # they were made, by response run ID and tool call ID.
+    # they were made, by response run ID and tool call ID, and those of the
+    # background agents that its calls started, by the starting call.
     approvals: dict[tuple[str, str], list[SavedToolApproval]]
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = Field(
+    # The questions of an ended or suspended response, in the order they were
+    # asked, by response run ID and tool call ID, and those of the background
+    # agents that its calls started, by the starting call.
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )
-    questions: dict[tuple[str, str], SavedToolQuestion] = Field(default_factory=dict)

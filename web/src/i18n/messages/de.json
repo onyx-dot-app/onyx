@@ -12971,6 +12971,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent} möchte Ihre Antwort",
         "other": {
           "placeholder": "Sonstiges: eigene Antwort eingeben",
           "ariaLabel": "Andere Antwort auf {header}"
@@ -12985,10 +12986,16 @@
           "unanswered": "{count, plural, one {Beantworte Frage {numbers}, um zu senden.} other {Beantworte die Fragen {numbers}, um zu senden.}}"
         },
         "submitError": "Ihre Antworten konnten nicht gesendet werden. Versuchen Sie es erneut.",
+        "elicitation": {
+          "header": "{server} bittet um Ihre Eingabe",
+          "decline": "Ablehnen",
+          "skippedTime": "Diese Uhrzeit gibt es in Ihrer Zeitzone nicht. Geben Sie eine andere Uhrzeit ein."
+        },
         "record": {
           "answeredCount": "{count, plural, one {# Frage beantwortet} other {# Fragen beantwortet}}",
           "answeredInChat": "Im Chat beantwortet",
           "cancelled": "Nicht beantwortet",
+          "declined": "Abgelehnt",
           "optionAndNote": "{option} ({note})"
         },
         "step": {

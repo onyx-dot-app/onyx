@@ -198,6 +198,7 @@ describe("findChatMatches", () => {
         placement: { turn_index: 1 },
         obj: {
           type: "tool_question_request",
+          agent_name: null,
           question_request_id: id,
           tool_call_id: `call-${id}`,
           questions: [],

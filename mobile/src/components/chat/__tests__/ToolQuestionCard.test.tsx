@@ -23,10 +23,14 @@ import {
   QuestionResolution,
   ToolQuestion,
   useToolQuestionUi,
+  waitingQuestionIds,
 } from "@/chat/toolQuestions";
 import { MessageRow } from "@/components/chat/MessageRow";
 import { ToolQuestionCard } from "@/components/chat/ToolQuestionCard";
-import { recoverChatSession } from "@/hooks/useChatSessionController";
+import {
+  recoverChatSession,
+  watchBackgroundAgents,
+} from "@/hooks/useChatSessionController";
 import { useChatSessionStore } from "@/state/chatSessionStore";
 
 jest.mock("@/api/chat/questions", () => ({ postQuestionAnswers: jest.fn() }));
@@ -244,7 +248,11 @@ describe("ToolQuestionCard", () => {
   });
 
   it("submits one choice per question and follows the continuation", async () => {
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const view = render(question());
 
     fireEvent.press(view.getByText("Small (Recommended)"));
@@ -273,7 +281,11 @@ describe("ToolQuestionCard", () => {
   });
 
   it("takes several options and a note on a multi-select question", async () => {
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const value: ToolQuestion = {
       turnIndex: 0,
       request: {
@@ -323,7 +335,11 @@ describe("ToolQuestionCard", () => {
   });
 
   it("sends a label that a saved question repeats once", async () => {
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const value: ToolQuestion = {
       turnIndex: 0,
       request: {
@@ -401,6 +417,69 @@ describe("ToolQuestionCard", () => {
     },
   );
 
+  it("names the subagent that asks while its questions wait", () => {
+    const agentRequest = { ...request, agent_name: "Researcher" };
+    const waiting = render(
+      <ToolQuestionCard
+        question={{ turnIndex: 0, request: agentRequest, resolution: null }}
+        showsTypedAnswer
+      />,
+    );
+    expect(waiting.getByText("Researcher wants your answer")).toBeTruthy();
+
+    const answered = render(
+      <ToolQuestionCard
+        question={{
+          turnIndex: 0,
+          request: agentRequest,
+          resolution: { outcome: "cancelled" },
+        }}
+        showsTypedAnswer
+      />,
+    );
+    expect(answered.queryByText("Researcher wants your answer")).toBeNull();
+  });
+
+  it("leaves a subagent's questions out of typed input", () => {
+    const reply = assistant([
+      {
+        placement: { turn_index: 0 },
+        obj: {
+          ...request,
+          question_request_id: "agent",
+          agent_name: "Researcher",
+        },
+      },
+      { placement: { turn_index: 1 }, obj: request },
+    ]);
+    expect(waitingQuestionIds([reply], new Map())).toEqual(["q1"]);
+  });
+
+  it("watches the background agents after answering an agent's questions", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation: null,
+    });
+    const view = render(
+      <ToolQuestionCard
+        question={{
+          turnIndex: 0,
+          request: { ...request, agent_name: "Researcher" },
+          resolution: null,
+        }}
+        showsTypedAnswer
+      />,
+    );
+
+    answerBoth(view);
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(watchBackgroundAgents).toHaveBeenCalled());
+    expect(jest.mocked(watchBackgroundAgents).mock.calls[0]?.[0]).toBe("s");
+    expect(recoverMock).not.toHaveBeenCalled();
+  });
+
   // A message from the composer won the race; the server then refuses the card's answers.
   it("keeps an answer that already won when the server answers 409", async () => {
     let refuse: (reason: unknown) => void = () => {};
@@ -462,7 +541,11 @@ describe("ToolQuestionCard", () => {
     useChatSessionStore
       .getState()
       .setAbortController("s", new AbortController());
-    postMock.mockResolvedValue({ question_request_id: "q1", continuation });
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation,
+    });
     const view = render(question());
 
     answerBoth(view);
@@ -581,5 +664,295 @@ describe("MessageRow questions", () => {
     );
     expect(view.getAllByText("Answered in chat")).toHaveLength(2);
     expect(view.getAllByText("Keep it small")).toHaveLength(1);
+  });
+});
+
+const form: ToolQuestionRequest = {
+  type: "tool_question_request",
+  question_request_id: "f1",
+  tool_call_id: "c2",
+  elicitation: {
+    server_name: "Google Workspace · Gmail",
+    message: "**Send a message** to Ann",
+  },
+  questions: [
+    {
+      id: "approval_choice",
+      header: "Approval ch…",
+      question: "Approval choice",
+      options: [
+        { label: "Allow once", description: "" },
+        { label: "Deny", description: "" },
+      ],
+      multi_select: false,
+    },
+    {
+      id: "note",
+      header: "Note",
+      question: "Note",
+      description: "A note for the owner",
+      options: [],
+      multi_select: false,
+      input: { type: "string" },
+      optional: true,
+    },
+  ],
+};
+
+describe("ToolQuestionCard with an MCP server's form", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useToolQuestionUi.setState({ localStatuses: new Map() });
+    openPausedResponse();
+  });
+
+  function formCard(resolution: QuestionResolution | null = null) {
+    return (
+      <ToolQuestionCard
+        question={{ turnIndex: 0, request: form, resolution }}
+        showsTypedAnswer
+      />
+    );
+  }
+
+  it("names the server, shows the message and sends a field as its value", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f1",
+      answered_question_request_ids: ["f1"],
+      continuation: null,
+    });
+    const view = render(formCard());
+
+    expect(
+      view.getByText("Google Workspace · Gmail asks for your input"),
+    ).toBeTruthy();
+    // A field with no description shows its title once, not its short header.
+    expect(view.queryByText("Approval ch…")).toBeNull();
+    expect(view.getByTestId("tool-question-form-message")).toBeTruthy();
+    expect(view.queryByText("Other")).toBeNull();
+    // React Native has no required state, so each field's label says it.
+    expect(view.getByLabelText("Approval choice, required")).toBeTruthy();
+    fireEvent.press(view.getByText("Allow once"));
+    fireEvent.press(view.getByLabelText("Next question"));
+    // A field shows its description under its title.
+    expect(view.getByText("A note for the owner")).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Note, optional"), " Thanks ");
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        { question_id: "approval_choice", option_labels: ["Allow once"] },
+        { question_id: "note", option_labels: [], value: " Thanks " },
+      ],
+    });
+  });
+
+  it("clears a single-select field that is not required when the user chooses its choice again", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f1",
+      answered_question_request_ids: ["f1"],
+      continuation: null,
+    });
+    const choiceField = { ...form.questions[0]!, defaults: ["Deny"] };
+    const view = render(
+      <ToolQuestionCard
+        question={{
+          turnIndex: 0,
+          request: {
+            ...form,
+            questions: [
+              choiceField,
+              { ...choiceField, id: "kept", optional: true },
+            ],
+          },
+          resolution: null,
+        }}
+        showsTypedAnswer
+      />,
+    );
+    const deny = () => view.getByRole("radio", { name: /^Deny/ });
+
+    fireEvent.press(deny());
+    expect(deny().props.accessibilityState.checked).toBe(true);
+    fireEvent.press(view.getByLabelText("Next question"));
+    fireEvent.press(deny());
+    expect(deny().props.accessibilityState.checked).toBe(false);
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        { question_id: "approval_choice", option_labels: ["Deny"] },
+        { question_id: "kept", option_labels: [] },
+      ],
+    });
+  });
+
+  it("declines the form", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f1",
+      answered_question_request_ids: ["f1"],
+      continuation: null,
+    });
+    const view = render(formCard());
+
+    fireEvent.press(view.getByText("Decline"));
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith("f1", { decline: true }),
+    );
+  });
+
+  it("records a declined form as declined", () => {
+    const view = render(formCard({ outcome: "declined" }));
+
+    expect(view.getByText("Declined")).toBeTruthy();
+  });
+});
+
+// Jest runs in America/Los_Angeles, eight hours behind UTC in December.
+describe("ToolQuestionCard with a date-time field", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useToolQuestionUi.setState({ localStatuses: new Map() });
+    openPausedResponse();
+  });
+
+  function startCard(
+    defaults: string[],
+    resolution: QuestionResolution | null = null,
+  ) {
+    const value: ToolQuestion = {
+      turnIndex: 0,
+      request: {
+        ...form,
+        question_request_id: "f2",
+        questions: [
+          {
+            id: "start",
+            header: "Start",
+            question: "Start",
+            options: [],
+            multi_select: false,
+            input: { type: "string", format: "date-time" },
+            defaults,
+          },
+        ],
+      },
+      resolution,
+    };
+    return <ToolQuestionCard question={value} showsTypedAnswer />;
+  }
+
+  it("shows its default in local time and sends a timestamp with a time zone", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f2",
+      answered_question_request_ids: ["f2"],
+      continuation: null,
+    });
+    const view = render(startCard(["2026-12-10T22:30:45Z"]));
+
+    const field = view.getByPlaceholderText("YYYY-MM-DD HH:MM");
+    expect(field.props.accessibilityLabel).toBe("Start, required");
+    expect(field.props.value).toBe("2026-12-10 14:30");
+    fireEvent.changeText(field, "2026-12-11 09:05");
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        {
+          question_id: "start",
+          option_labels: [],
+          value: "2026-12-11T17:05:00.000Z",
+        },
+      ],
+    });
+  });
+
+  it("sends an unchanged default as the server sent it", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f2",
+      answered_question_request_ids: ["f2"],
+      continuation: null,
+    });
+    const view = render(startCard(["2026-12-10T22:30:45Z"]));
+
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        {
+          question_id: "start",
+          option_labels: [],
+          value: "2026-12-10T22:30:45Z",
+        },
+      ],
+    });
+  });
+
+  it("keeps a local time that the clocks skip invalid", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f2",
+      answered_question_request_ids: ["f2"],
+      continuation: null,
+    });
+    const view = render(startCard([]));
+    const submit = () => view.getByLabelText("Submit your answers");
+
+    // Los Angeles moves its clocks from 02:00 to 03:00 on 8 March 2026.
+    const field = view.getByPlaceholderText("YYYY-MM-DD HH:MM");
+    fireEvent.changeText(field, "2026-03-08 02:30");
+
+    expect(
+      view.getByText(
+        "This time does not exist in your time zone. Enter another time.",
+      ),
+    ).toBeTruthy();
+    expect(submit().props.accessibilityState.disabled).toBe(true);
+
+    fireEvent.changeText(field, "2026-03-08 03:30");
+    expect(
+      view.queryByText(
+        "This time does not exist in your time zone. Enter another time.",
+      ),
+    ).toBeNull();
+    fireEvent.press(submit());
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        {
+          question_id: "start",
+          option_labels: [],
+          value: "2026-03-08T10:30:00.000Z",
+        },
+      ],
+    });
+  });
+
+  it("leaves the field empty when its default is not a time", () => {
+    const view = render(startCard(["next week"]));
+
+    expect(view.getByPlaceholderText("YYYY-MM-DD HH:MM").props.value).toBe("");
+  });
+
+  it("records its value in local time", () => {
+    const view = render(
+      startCard(["2026-12-10T22:30:45Z"], {
+        outcome: "answered",
+        answered_via: "card",
+        answers: [
+          {
+            question_id: "start",
+            option_labels: [],
+            value: "2026-12-10T22:30:45Z",
+          },
+        ],
+      }),
+    );
+
+    expect(view.getByText("Start: 2026-12-10 14:30")).toBeTruthy();
   });
 });

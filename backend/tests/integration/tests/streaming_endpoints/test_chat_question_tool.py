@@ -390,11 +390,11 @@ def test_a_typed_message_answers_every_waiting_question(
     admin_user: DATestUser, mock_llm: MockLLMScript, streaming_api: str
 ) -> None:
     """Two calls ask. The card answers the first, and the response still
-    waits. A message that the user types, sent for the first question,
-    answers the second; the model reads it as the user typed it, and the
-    record keeps it so the chat shows it as the user's message. The
-    continued response asks again; a retry of the message returns it and
-    answers nothing new."""
+    waits. A message that the user types, sent for the question that still
+    waits, answers it; the model reads it as the user typed it, and the
+    record keeps it so the chat shows it as the user's message. A message
+    sent for the answered question is refused. The continued response asks
+    again; a retry of the message returns it and answers nothing new."""
     nonce = uuid4().hex
     typed = "Only Ana and Raj, please."
     mock_llm.conversation(
@@ -428,7 +428,11 @@ def test_a_typed_message_answers_every_waiting_question(
         answered.raise_for_status()
         assert answered.json()["continuation"] is None
 
-        answered = http.post(first_url, json={"message": typed})
+        refused = http.post(first_url, json={"message": typed})
+        assert refused.status_code == 409
+
+        second_url = f"/chat/question-requests/{second.question_request_id}/answers"
+        answered = http.post(second_url, json={"message": typed})
         answered.raise_for_status()
         continued = _follow(http, session.id, answered.json()["continuation"])
         assert _stops(continued)[-1] == AWAITING_USER
@@ -451,7 +455,7 @@ def test_a_typed_message_answers_every_waiting_question(
             if asked.tool_call_id == "call_third"
         ]
 
-        retried = http.post(first_url, json={"message": typed})
+        retried = http.post(second_url, json={"message": typed})
         assert retried.status_code == 200
         assert retried.json()["continuation"] is None
         saved = {

@@ -12971,6 +12971,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "يريد {agent} إجابتك",
         "other": {
           "placeholder": "أخرى: اكتب إجابتك الخاصة",
           "ariaLabel": "إجابة أخرى عن {header}"
@@ -12985,10 +12986,16 @@
           "unanswered": "{count, plural, one {أجب عن السؤال {numbers} للإرسال.} other {أجب عن الأسئلة {numbers} للإرسال.}}"
         },
         "submitError": "تعذر إرسال إجاباتك. حاول مرة أخرى.",
+        "elicitation": {
+          "header": "يطلب {server} إدخالك",
+          "decline": "رفض",
+          "skippedTime": "هذا الوقت غير موجود في منطقتك الزمنية. أدخل وقتًا آخر."
+        },
         "record": {
           "answeredCount": "{count, plural, zero {لم تتم الإجابة عن أي سؤال} one {تمت الإجابة عن سؤال واحد} two {تمت الإجابة عن سؤالين} few {تمت الإجابة عن # أسئلة} many {تمت الإجابة عن # سؤالًا} other {تمت الإجابة عن # سؤال}}",
           "answeredInChat": "تمت الإجابة في الدردشة",
           "cancelled": "لم تتم الإجابة",
+          "declined": "مرفوض",
           "optionAndNote": "{option} ({note})"
         },
         "step": {

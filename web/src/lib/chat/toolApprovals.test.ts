@@ -57,6 +57,7 @@ function question(questionRequestId: string, turnIndex = 1): Packet {
     placement: { turn_index: turnIndex, tab_index: 0 },
     obj: {
       type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: null,
       question_request_id: questionRequestId,
       tool_call_id: `call-${questionRequestId}`,
       questions: [

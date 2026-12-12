@@ -12971,6 +12971,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent} wants your answer",
         "other": {
           "placeholder": "Other: type your own answer",
           "ariaLabel": "Other answer to {header}"
@@ -12985,10 +12986,16 @@
           "unanswered": "{count, plural, one {Answer question {numbers} to submit.} other {Answer questions {numbers} to submit.}}"
         },
         "submitError": "Could not send your answers. Try again.",
+        "elicitation": {
+          "header": "{server} asks for your input",
+          "decline": "Decline",
+          "skippedTime": "This time does not exist in your time zone. Enter another time."
+        },
         "record": {
           "answeredCount": "{count, plural, one {Answered # question} other {Answered # questions}}",
           "answeredInChat": "Answered in the chat",
           "cancelled": "Not answered",
+          "declined": "Declined",
           "optionAndNote": "{option} ({note})"
         },
         "step": {

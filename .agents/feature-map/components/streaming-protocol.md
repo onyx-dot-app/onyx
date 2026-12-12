@@ -167,8 +167,8 @@ citations, one family per tool, tool approval, tool question, and deep research.
 come from the runtime's `input_required` and `input_ended` events
 (`chat/renderer.py:ToolRenderer.consume`) at the call's placement, only for
 requests that `ToolApprovals` opened (`PendingToolInput.approval`). A
-background agent's request shows at the card of the root response's call that
-started the agent, with `agent_name` set
+background agent's request or question shows at the card of the root
+response's call that started the agent, with `agent_name` set
 ([[mcp-and-custom-tools#chat-approval-records-replay]]).
 `app_name` is the action's integration name, live (`chat/tool_approvals.py`)
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
@@ -240,18 +240,20 @@ from a stop. A turn-level Stop drops packets after it, except
 each request's resolution precedes the `stop` packet. For a code mode
 program's call, the events carry `nested_call`, and the packet sits on that
 call, at the run or wait card's placement with `sub_turn_index` = the call's
-index (`chat/renderer.py:CodeModeRenderer._approval_placement`), with the
+index (`chat/renderer.py:CodeModeRenderer._request_placement`), with the
 nested call's name. The index comes from the nested call's ID
 (`tools/tool_implementations/code_mode/models.py:nested_call_index`). The
-program's call keeps its request's ID (`CodeModeCall.approval_id`), so replay
+program's call keeps its request's ID (`CodeModeCall.approval_id`, and
+`CodeModeCall.question_request_ids` for its questions and forms), so replay
 places the saved request on the same call, found in any observation of the
 response, since a wait call can report a call whose request belongs to the
 call that started the program
-(`chat/presentation.py:_program_calls_by_approval`). A parked program has
+(`chat/presentation.py:_program_calls_by_request`). A parked program has
 saved no result that names its waiting call: the parked cell in the
 checkpoint records the call and its request
 (`db/chat_response.py:_waiting_program_calls`, read into
-`SavedToolApproval.waiting_call`), so the reload starts that call with its
+`SavedToolApproval.waiting_call` and `SavedToolQuestion.waiting_call`), so
+the reload starts that call with its
 tool, as the live stream did, and shows its request on it. The load reads
 only the parked code cells; a checkpoint that this version cannot read names
 no call, and its requests show on the program. A result saved

@@ -387,6 +387,7 @@ describe("CustomToolRenderer", () => {
       placement,
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "connect-1",
         tool_call_id: "call-1",
         questions: [
@@ -424,6 +425,92 @@ describe("CustomToolRenderer", () => {
     renderPackets(connectPackets(labels));
     expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
+  });
+
+  function formPackets(
+    outcome: "answered" | "declined",
+    answers: { question_id: string; value: string }[] | null
+  ): CustomToolPacket[] {
+    const [start, delta, end] = withData("json", { tool_result: "Booked" });
+    return [
+      start,
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_QUESTION_REQUEST,
+          agent_name: null,
+          question_request_id: "form-1",
+          tool_call_id: "call-1",
+          elicitation: { server_name: "Calendar", message: "Book it" },
+          questions: [
+            {
+              id: "start",
+              header: "Start",
+              question: "Meeting start",
+              options: [],
+              multi_select: false,
+              input: { type: "string", format: "date-time" },
+            },
+          ],
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_QUESTION_RESOLVED,
+          question_request_id: "form-1",
+          outcome,
+          answered_via: answers ? "card" : null,
+          answers: answers?.map((answer) => ({
+            ...answer,
+            option_labels: [],
+            user_note: null,
+          })),
+        },
+      },
+      delta,
+      end,
+    ] as unknown as CustomToolPacket[];
+  }
+
+  // Jest runs in America/Los_Angeles, eight hours behind UTC in December.
+  test("an MCP call shows its answered form with local times", () => {
+    renderPackets(
+      formPackets("answered", [
+        { question_id: "start", value: "2026-12-10T22:30:45Z" },
+      ])
+    );
+
+    expect(screen.getByText("Answered 1 question")).toBeInTheDocument();
+    expect(screen.getByText("Meeting start")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-10 14:30")).toBeInTheDocument();
+  });
+
+  test("an MCP call shows its declined form", () => {
+    renderPackets(formPackets("declined", null));
+
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getByText("Meeting start")).toBeInTheDocument();
+  });
+
+  test("an MCP call shows how each of its forms ended", () => {
+    const answered = formPackets("answered", [
+      { question_id: "start", value: "2026-12-10T22:30:45Z" },
+    ]);
+    const declined = formPackets("declined", null).map((packet) =>
+      "question_request_id" in packet.obj
+        ? { ...packet, obj: { ...packet.obj, question_request_id: "form-2" } }
+        : packet
+    );
+    renderPackets([
+      ...answered.slice(0, 3),
+      ...declined.slice(1, 3),
+      ...answered.slice(3),
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText("Answered 1 question")).toBeInTheDocument();
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getAllByText("Meeting start")).toHaveLength(2);
   });
 
   test("a call with no integration, or a custom one, keeps the tool icon", () => {

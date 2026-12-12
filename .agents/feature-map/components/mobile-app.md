@@ -255,6 +255,9 @@ with attachments, a 409 `APPROVAL_PENDING` (an approval of the response
 waits) or another refusal keeps the draft; a 404 or 409 closes the questions
 and reloads the session. The card and the composer follow the `continuation`
 through `mobile/src/hooks/followUserAnswer.ts`, as an approval decision does.
+A subagent's question card (`agent_name`) shows the label "{agent} wants
+your answer" and takes answers only on the card, not from the composer; its card answer, which names no `continuation`, starts
+`watchBackgroundAgents`, as a decision on an agent's approval card does.
 An answer made on the device shows until its resolution packet arrives
 (`mobile/src/chat/toolQuestions.ts:useToolQuestionUi`); a question that
 already has a local status keeps it, so the answer that the server took

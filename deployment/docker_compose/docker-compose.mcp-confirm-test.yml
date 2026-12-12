@@ -1,0 +1,29 @@
+name: onyx
+
+services:
+  mcp_confirm_server:
+    image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:latest}
+    restart: on-failure
+    working_dir: /workspace
+    environment:
+      - MCP_CONFIRM_TEST_PORT=${MCP_CONFIRM_TEST_PORT:-8009}
+    command: >
+      /bin/sh -c "
+      python backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_confirm.py ${MCP_CONFIRM_TEST_PORT:-8009}
+      "
+    ports:
+      - "${MCP_CONFIRM_TEST_PORT:-8009}:${MCP_CONFIRM_TEST_PORT:-8009}"
+    volumes:
+      - ../..:/workspace:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ['MCP_CONFIRM_TEST_PORT']}/healthz\")",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s

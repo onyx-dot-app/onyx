@@ -136,6 +136,7 @@ from onyx.db.chat_response import (
     save_chat_turn,
     save_response_content,
     save_response_record__no_commit,
+    waiting_approval_reply_ids,
     write_response_items,
 )
 from onyx.db.chat_subagents import (
@@ -157,6 +158,7 @@ from onyx.db.models import (
 )
 from onyx.db.models import SearchDoc as StoredSearchDoc
 from onyx.db.models import ToolCall as StoredToolCall
+from onyx.db.question_request import create_question_request__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType, FileDescriptor
@@ -188,6 +190,7 @@ from onyx.server.query_and_chat.streaming_models import (
     PythonToolDelta,
     SearchToolDocumentsDelta,
     SearchToolQueriesDelta,
+    ToolQuestionRequest,
 )
 from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.models import (
@@ -3268,6 +3271,72 @@ def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
         db_session.rollback()
         db_session.execute(delete(ChatSession).where(ChatSession.id == root_id))
         db_session.commit()
+
+
+@pytest.mark.parametrize("claimed", [False, True], ids=["reload", "claimed"])
+def test_a_foreground_agents_form_shows_on_its_call_as_its_approvals_do(
+    db_session: Session, conversation: ChatSession, claimed: bool
+) -> None:
+    """A form that a call of a foreground agent opened waits under the
+    agent's response. A reload of the chat and the stream of a claimed
+    continuation show it on that call."""
+    response = _response(db_session, conversation)
+    record = _record(response)
+    child = _child_record(db_session, record, uuid4(), "Child")
+    child.steps = _steps(
+        child.run_id,
+        [AssistantMessage(content=[ToolCall(id="send", name="send", arguments={})])],
+    )
+    _save(db_session, response, record)
+    response.response_status = RunStatus.RUNNING if claimed else RunStatus.SUSPENDED
+    question_id = uuid4()
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=question_id,
+        chat_session_id=conversation.id,
+        chat_message_id=int(child.run_id),
+        tool_call_id="send",
+        questions=[
+            {
+                "id": "note",
+                "header": "Note",
+                "question": "Note",
+                "options": [],
+                "input": {"type": "string"},
+            }
+        ],
+    )
+    db_session.commit()
+    db_session.expire_all()
+
+    if claimed:
+        execution, replay = read_suspended_response_replay(
+            db_session, response.id, claimed=True
+        )
+        packets = replay_response(
+            execution.response,
+            replay.tools,
+            execution.presentation,
+            replay.documents,
+            questions=replay.questions,
+        )
+    else:
+        saved = db_session.get(ChatMessage, response.id)
+        assert saved is not None
+        packets = translate_assistant_message_to_packets(
+            saved,
+            load_session_tools([saved], db_session),
+            db_session,
+            load_chat_approvals(db_session, conversation.id, [saved.id]),
+            child_responses=load_child_responses(db_session, [saved]),
+        )
+        assert response.id in waiting_approval_reply_ids(db_session, conversation.id)
+
+    assert [
+        (packet.obj.question_request_id, packet.obj.tool_call_id)
+        for packet in packets
+        if isinstance(packet.obj, ToolQuestionRequest)
+    ] == [(str(question_id), "send")]
 
 
 def test_public_message_read_does_not_fetch_response_items(

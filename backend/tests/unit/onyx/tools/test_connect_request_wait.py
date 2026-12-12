@@ -10,6 +10,7 @@ import pytest
 
 from onyx.agents.events import InputEndedEvent, InputRequiredEvent
 from onyx.agents.tools import (
+    InputKind,
     InputMode,
     PendingToolInput,
     ToolInvocation,
@@ -69,6 +70,7 @@ REQUEST = PendingToolInput(
     mode=InputMode.RESULT,
     display_name="GitHub",
     display_arguments={"questions": [QUESTION.model_dump(mode="json")]},
+    input_kind=InputKind.CONNECT,
 )
 
 
@@ -441,8 +443,10 @@ def test_an_mcp_call_does_not_wait_for_a_sign_in_that_an_admin_must_set_up(
 def test_a_live_run_does_not_take_the_answer_of_a_connect_request() -> None:
     """Its answer waits for the run to park, so the resume builds the tools."""
     assert _is_connect_request(REQUEST)
-    question = REQUEST.model_copy(update={"display_arguments": None})
+    question = REQUEST.model_copy(update={"input_kind": InputKind.QUESTION})
     assert not _is_connect_request(question)
+    form = REQUEST.model_copy(update={"input_kind": InputKind.FORM})
+    assert not _is_connect_request(form)
     approval = REQUEST.model_copy(update={"approval": True})
     assert not _is_connect_request(approval)
 

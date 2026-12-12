@@ -86,19 +86,21 @@ async function answerQuestionsWithMessage(
 ): Promise<void> {
   const { recordStatuses } = useToolQuestionUi.getState();
   let continuation: ChatStream | null = null;
+  let answeredIds: string[] = [];
   try {
     const response = await postQuestionAnswers(questionRequestIds[0]!, {
       message: text,
     });
     continuation = response.continuation;
+    answeredIds = response.answered_question_request_ids;
   } catch (error) {
     if (isApiError(error) && error.code === APPROVAL_PENDING_ERROR_CODE) {
       showPendingWait("Approve or reject the pending tool calls first.");
       return;
     }
     if (isApiError(error) && (error.status === 404 || error.status === 409)) {
-      // The questions no longer wait; the saved session shows how they ended. The draft stays.
-      recordStatuses(questionRequestIds, CLOSED_QUESTION);
+      // The question no longer waits; the saved session shows how it ended. The draft stays.
+      recordStatuses([questionRequestIds[0]!], CLOSED_QUESTION);
       toast.warning("The question no longer waits for an answer.");
       followUserAnswer(sessionId, null, server.serverUrl, server.queryClient);
       return;
@@ -108,7 +110,7 @@ async function answerQuestionsWithMessage(
     return;
   }
   onAccepted?.();
-  recordStatuses(questionRequestIds, {
+  recordStatuses(answeredIds, {
     outcome: "answered",
     answered_via: "message",
     message: text,

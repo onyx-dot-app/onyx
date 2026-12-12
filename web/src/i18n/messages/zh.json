@@ -12971,6 +12971,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent} 需要你的回答",
         "other": {
           "placeholder": "其他：输入您自己的答案",
           "ariaLabel": "{header} 的其他答案"
@@ -12985,10 +12986,16 @@
           "unanswered": "{count, plural, one {请回答问题 {numbers} 后提交。} other {请回答问题 {numbers} 后提交。}}"
         },
         "submitError": "无法发送你的答案。请重试。",
+        "elicitation": {
+          "header": "{server} 请求您输入",
+          "decline": "拒绝",
+          "skippedTime": "此时间在您的时区中不存在。请输入其他时间。"
+        },
         "record": {
           "answeredCount": "{count, plural, other {已回答 # 个问题}}",
           "answeredInChat": "已在聊天中回答",
           "cancelled": "未回答",
+          "declined": "已拒绝",
           "optionAndNote": "{option}（{note}）"
         },
         "step": {

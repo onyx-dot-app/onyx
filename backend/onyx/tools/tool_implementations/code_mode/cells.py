@@ -29,6 +29,7 @@ from onyx.agents.tool_execution import (
 from onyx.agents.tools import (
     BeforeToolCallFailed,
     InputDecision,
+    InputKind,
     NestedCallGate,
     NestedInputAnswer,
     NestedInputRequest,
@@ -367,9 +368,21 @@ class CitationAllocator:
 
 
 def _call_result(
-    tool: Tool, invocation: ToolInvocation, context: ToolContext
-) -> ToolResult:
-    outcome = tool.run(invocation, context)
+    tool: Tool,
+    invocation: ToolInvocation,
+    context: ToolContext,
+    resumed: NestedInputAnswer | None,
+) -> ToolResult | NestedInputRequest:
+    """The call's result, or the request that it opened while it ran, such as
+    an MCP server's form. `resumed` continues the call with the answer to
+    that request."""
+    outcome = (
+        tool.run(invocation, context)
+        if resumed is None
+        else tool.resume(invocation, context, [resumed])
+    )
+    if isinstance(outcome, NestedInputWait) and len(outcome.requests) == 1:
+        return outcome.requests[0]
     if not isinstance(outcome, ToolResult):
         # Tools that wait for child runs are DIRECT, never program functions.
         raise TypeError(f"{tool.name} returned no result inside a program")
@@ -992,10 +1005,15 @@ class CodeCell:
                 and function.tool.tool_definition().parameters
                 == parked.parameters.get(record.call.tool_name)
             )
-            # A denial stands; an approval runs only an unchanged tool.
+            # A denial stands; an approval runs, and a form's answer
+            # continues, only an unchanged tool.
             self._answers[index] = (
                 answered
-                if unchanged or answered.answer.decision != InputDecision.APPROVE
+                if unchanged
+                or (
+                    answered.answer.decision != InputDecision.APPROVE
+                    and answered.request.request.input_kind is not InputKind.FORM
+                )
                 else ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True)
             )
         self._requests.clear()
@@ -1571,9 +1589,10 @@ class CodeCell:
                     is_error=True,
                 )
             self._requests.clear()
-        if self._gate is not None:
+        ender = self._gate or self._source.input_requests
+        if ender is not None:
             for request in requests:
-                self._gate.withdraw(request)
+                ender.withdraw(request)
         return False
 
     def _release_slot(self) -> None:
@@ -1635,9 +1654,10 @@ class CodeCell:
         finally:
             with self._lock:
                 self._release_slot()
-            if self._gate is not None:
+            ender = self._gate or self._source.input_requests
+            if ender is not None:
                 for request in requests:
-                    self._gate.withdraw(request)
+                    ender.withdraw(request)
 
     def _print(self, text: str) -> None:
         with self._lock:
@@ -1657,12 +1677,19 @@ class CodeCell:
         with self._lock:
             record = self._calls.get(external.index)
             answered = self._answers.pop(external.index, None)
+        resumed = (
+            answered
+            if isinstance(answered, NestedInputAnswer)
+            and answered.request.request.input_kind is InputKind.FORM
+            else None
+        )
         answer: ToolResult | None = (
             answered
             if isinstance(answered, ToolResult)
             else answered.answer.result
             or ToolResult(content=DENIED_CALL_MESSAGE, is_error=True)
             if answered is not None
+            and resumed is None
             and answered.answer.decision != InputDecision.APPROVE
             else None
         )
@@ -1765,13 +1792,19 @@ class CodeCell:
             if isinstance(decided, NestedInputRequest):
                 with self._lock:
                     self._requests[external.index] = decided
-                    if decided.request.approval:
-                        # The call keeps its request's ID through its end, so
-                        # replay shows the request on the call.
-                        waiting = self._calls[external.index]
-                        waiting.call = waiting.call.model_copy(
-                            update={"approval_id": decided.request.request_id}
-                        )
+                    # The call keeps its request's ID through its end, so
+                    # replay shows the request on the call.
+                    waiting = self._calls[external.index]
+                    waiting.call = waiting.call.model_copy(
+                        update={"approval_id": decided.request.request_id}
+                        if decided.request.approval
+                        else {
+                            "question_request_ids": [
+                                *waiting.call.question_request_ids,
+                                decided.request.request_id,
+                            ]
+                        }
+                    )
                 return AWAITS_INPUT
             return self._run_call(
                 function,
@@ -1781,6 +1814,7 @@ class CodeCell:
                 source,
                 decided,
                 arguments_prepared=prepared,
+                resumed=resumed,
             )
         except AgentCancelled as error:
             # The program sees an error; the cell's end records the call as
@@ -1817,6 +1851,7 @@ class CodeCell:
         decided: ToolResult | None,
         *,
         arguments_prepared: bool = False,
+        resumed: NestedInputAnswer | None = None,
     ) -> object:
         cites = function.result.cites and decided is None
         start = (
@@ -1829,7 +1864,7 @@ class CodeCell:
             if decided is not None:
                 result = decided
             else:
-                result = self._tool_result(
+                outcome = self._tool_result(
                     function,
                     started,
                     arguments,
@@ -1837,7 +1872,22 @@ class CodeCell:
                     source,
                     start,
                     arguments_prepared=arguments_prepared,
+                    resumed=resumed,
                 )
+                if isinstance(outcome, NestedInputRequest):
+                    with self._lock:
+                        self._requests[started.index] = outcome
+                        waiting = self._calls[started.index]
+                        waiting.call = waiting.call.model_copy(
+                            update={
+                                "question_request_ids": [
+                                    *waiting.call.question_request_ids,
+                                    outcome.request.request_id,
+                                ]
+                            }
+                        )
+                    return AWAITS_INPUT
+                result = outcome
             details = durable_details(result.details)
             if isinstance(details, SearchDocsResponse):
                 used = dict(details.citation_mapping)
@@ -1874,7 +1924,8 @@ class CodeCell:
         citation_start: int,
         *,
         arguments_prepared: bool = False,
-    ) -> ToolResult:
+        resumed: NestedInputAnswer | None = None,
+    ) -> ToolResult | NestedInputRequest:
         inner_tool = function.tool
         inner_context = context.model_copy(
             update={
@@ -1892,6 +1943,7 @@ class CodeCell:
             arguments=arguments,
             arguments_prepared=arguments_prepared,
             in_program=True,
+            input_requests=source.input_requests,
             cancellation=self._stopping,
             update=lambda progress: self._send(
                 CodeModeCallProgress(
@@ -1918,7 +1970,7 @@ class CodeCell:
             else nullcontext(),
             cancellation_scope(self._stopping),
         ):
-            return _call_result(inner_tool, inner_invocation, inner_context)
+            return _call_result(inner_tool, inner_invocation, inner_context, resumed)
 
     def _record(self, call: CodeModeCall) -> None:
         """Bound, keep and send an ended call; the caller holds the lock."""
