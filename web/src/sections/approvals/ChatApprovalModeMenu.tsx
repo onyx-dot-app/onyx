@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Dropdown, SelectButton, type DropdownItem } from "@opal/components";
+import { Button, Dropdown, type DropdownItem } from "@opal/components";
 import { SvgCheckCircle, SvgSparkle } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
@@ -22,7 +23,8 @@ interface ChatApprovalModeMenuProps {
 /**
  * The composer's approvals menu: how this chat decides the actions that ask.
  * Manual asks the user each time; Auto lets the Auto Approval Model approve
- * safe calls first. With no Auto Approval Model, there is no choice, so the
+ * safe calls first. Its trigger is a text button with the mode's name, Auto
+ * in blue. With no Auto Approval Model, there is no choice, so the
  * menu does not show. A mode applies on the click.
  */
 export default function ChatApprovalModeMenu({
@@ -32,6 +34,7 @@ export default function ChatApprovalModeMenu({
   const t = useTranslations("chat.input.approvalMode");
   const { defaultAutoApproval } = useLanguageModels();
   const { approvalMode, setApprovalMode } = toolConfiguration;
+  const [open, setOpen] = useState(false);
 
   if (!defaultAutoApproval) return null;
 
@@ -46,19 +49,20 @@ export default function ChatApprovalModeMenu({
 
   return (
     <>
-      <Dropdown align="end">
+      <Dropdown align="end" open={open} onOpenChange={setOpen}>
         <Dropdown.Trigger asChild>
-          <SelectButton
-            variant="select-light"
+          {/* A text button with the mode's name: Auto in blue. It keeps its
+              hover look while the menu is open. */}
+          <Button
+            prominence="tertiary"
+            variant={approvalMode === "auto" ? "action" : "default"}
+            interaction={open ? "hover" : "rest"}
             disabled={disabled}
-            icon={MODE_ICONS[approvalMode]}
-            state={approvalMode === "default" ? "empty" : "selected"}
-            foldable={approvalMode === "default"}
             aria-label={label}
             data-testid="approval-mode-toggle"
           >
             {t(`modes.${approvalMode}.title`)}
-          </SelectButton>
+          </Button>
         </Dropdown.Trigger>
         <Dropdown.Data
           label={label}
