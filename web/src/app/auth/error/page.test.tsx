@@ -229,4 +229,30 @@ describe("auth error page", () => {
       screen.getByRole("link", { name: "Get a new link" })
     ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
   });
+
+  test.each([
+    [
+      "PLAYGROUND_STILL_BUILDING",
+      "This is taking longer than usual. We will email you when your workspace is ready. You can close this page.",
+    ],
+    [
+      "PLAYGROUND_SIGNUP_FULL",
+      "Today's sign-ups are full. We have sent you an email. Come back tomorrow.",
+    ],
+  ])("%s says what happens next, without sales", async (code, text) => {
+    mockError = code;
+
+    render(<Page />);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByText("Onyx Playground")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Return to Login Page" })
+    ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
+    expect(
+      screen.queryByRole("link", { name: "Contact sales" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/support@onyx\.app/)).not.toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
 });
