@@ -20,9 +20,15 @@ from onyx.server.features.integrations.models import (
 )
 from onyx.server.features.integrations.models import OpenApiEndpointsRequest as Req
 from onyx.server.security.models import SSRFProtectionLevel
+from onyx.tools.tool_implementations.api_app.graphql_tool import (
+    GraphQLTool,
+    graphql_root_fields,
+    parse_graphql_schema,
+)
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     operation_parameters,
 )
+from tests.unit.fakes import NO_CREDENTIALS
 
 URL = "https://cloud.example.com/api"
 SPEC = {
@@ -180,6 +186,14 @@ def test_relative_oauth_urls_resolve_against_the_server(
     assert found == expected
 
 
+@pytest.mark.parametrize("server", ["https://api.example.com/v1/", None])
+def test_a_malformed_oauth_url_gives_no_sign_in(server: str | None) -> None:
+    code = {**RELATIVE, "authorizationUrl": "https://[broken"}
+    scheme = {"type": "oauth2", "flows": {"authorizationCode": code}}
+    spec = {"components": {"securitySchemes": {"s": scheme}}}
+    assert detected_sign_in(spec, server) is None
+
+
 def _oauth_spec(servers: list[str], **flows: dict[str, Any]) -> dict[str, Any]:
     return {
         **SPEC,
@@ -312,6 +326,25 @@ def test_graphql_actions_take_a_description_when_the_field_has_none(
     sdl: str, descriptions: list[str]
 ) -> None:
     assert [spec.description for spec in graphql_action_specs(sdl)] == descriptions
+    # The chat tool tells the model the same description.
+    schema = parse_graphql_schema(sdl)
+    tools = [
+        GraphQLTool(
+            integration_id=1,
+            action_id=1,
+            integration_name="Shop",
+            action_key=key,
+            schema=schema,
+            field=field,
+            parameters={},
+            endpoint_url=URL,
+            headers={},
+            approval=None,
+            credentials=NO_CREDENTIALS,
+        )
+        for key, field in graphql_root_fields(schema)
+    ]
+    assert [tool.tool_definition().description for tool in tools] == descriptions
 
 
 SHARED_QUERY = {

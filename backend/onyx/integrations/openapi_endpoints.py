@@ -537,9 +537,10 @@ def _absolute_url(url: Any, base_url: str | None) -> str | None:
         return None
     try:
         resolved = urljoin(base_url or "", str(url))
+        scheme = urlsplit(resolved).scheme
     except ValueError:
         return None
-    return resolved if urlsplit(resolved).scheme in ("http", "https") else None
+    return resolved if scheme in ("http", "https") else None
 
 
 def detected_sign_in(

@@ -2,7 +2,6 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from graphql import GraphQLField, GraphQLObjectType, get_named_type
 from mitmproxy import http
 from sqlalchemy.orm import Session
 
@@ -49,6 +48,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import DynamicSchemaInfo
 from onyx.tools.tool_implementations.api_app.graphql_tool import (
     GraphQLTool,
+    graphql_action_description,
     graphql_action_parameters,
     graphql_root_fields,
     parse_graphql_schema,
@@ -88,17 +88,6 @@ def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
         else input_schema,
         http_method=method_spec.method.upper(),
         path_template=method_spec.path,
-    )
-
-
-def graphql_action_description(key: str, field: GraphQLField) -> str:
-    """The field's description, else its return type's, else a made one."""
-    named = get_named_type(field.type)
-    type_text = named.description if isinstance(named, GraphQLObjectType) else None
-    return (
-        (field.description or "").strip()
-        or (type_text or "").strip()
-        or f"GraphQL {key.replace('.', ' ')}. Returns {field.type}."
     )
 
 

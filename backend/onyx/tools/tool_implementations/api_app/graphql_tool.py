@@ -223,6 +223,17 @@ def graphql_failed(tool_result: CustomToolUserFileSnapshot | JsonValue) -> bool:
     )
 
 
+def graphql_action_description(key: str, field: GraphQLField) -> str:
+    """The field's description, else its return type's, else a made one."""
+    named = get_named_type(field.type)
+    type_text = named.description if isinstance(named, GraphQLObjectType) else None
+    return (
+        (field.description or "").strip()
+        or (type_text or "").strip()
+        or f"GraphQL {key.replace('.', ' ')}. Returns {field.type}."
+    )
+
+
 class GraphQLTool(ApiTool):
     """One root field of a GraphQL app. It sends and reads like a REST
     operation; only the request differs."""
@@ -249,7 +260,7 @@ class GraphQLTool(ApiTool):
             action_key=action_key,
             name_parts=(integration_name, action_key),
             display_name=field_name,
-            description=field.description or f"The GraphQL {operation} {field_name}.",
+            description=graphql_action_description(action_key, field),
             parameters=parameters,
             base_url=endpoint_url,
             headers=headers,
