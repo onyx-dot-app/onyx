@@ -1062,6 +1062,7 @@ jobs:
             -e DISABLE_TELEMETRY=true \
             -e DEV_MODE=true \
             -e IS_PLAYGROUND=true \
+            -e PLAYGROUND_DAILY_SIGNUP_CAP=1000 \
             -e DATA_PLANE_SECRET=pg-test-secret \
             -e EXPECTED_API_KEY=pg-test-key \
             -e CONTROL_PLANE_API_BASE_URL=http://127.0.0.1:18099 \

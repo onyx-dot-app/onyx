@@ -88,6 +88,11 @@ class FakeCache(CacheBackend):
             self.expiries[key] = ex
         return count
 
+    def decr(self, key: str) -> int:
+        count = int(self.store.get(key, b"0")) - 1
+        self.store[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self.store.pop(key, None)
         self.sets.pop(key, None)

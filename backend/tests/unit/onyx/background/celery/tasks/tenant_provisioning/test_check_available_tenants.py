@@ -209,3 +209,61 @@ class TestCheckAvailableTenants:
         _check_available_tenants()
 
         assert mock_pre_provision.call_count == 1
+
+
+_TASKS = "ee.onyx.background.celery.tasks.tenant_provisioning.tasks"
+
+
+@pytest.fixture()
+def mock_tell(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    mock = MagicMock(return_value=(0, 0))
+    monkeypatch.setattr("ee.onyx.server.tenants.signup_cap.tell_refused_signups", mock)
+    return mock
+
+
+@pytest.mark.usefixtures("_enable_multi_tenant", "mock_redis", "mock_pre_provision")
+class TestTellRefusedSignups:
+    """At the end of a run, the playground tells yesterday's refused sign-ups
+    that workspaces are available."""
+
+    @pytest.mark.parametrize(
+        ("playground", "available", "target", "tells"),
+        [
+            (True, 3, 3, True),
+            (True, 0, 2, True),
+            (True, 0, 0, False),
+            (False, 3, 3, False),
+        ],
+    )
+    def test_tells_only_on_the_playground_with_tenants_in_the_pool(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        mock_tell: MagicMock,
+        playground: bool,
+        available: int,
+        target: int,
+        tells: bool,
+    ) -> None:
+        monkeypatch.setattr(f"{_TASKS}.IS_PLAYGROUND", playground)
+        monkeypatch.setattr(f"{_TASKS}.TARGET_AVAILABLE_TENANTS", target)
+        _mock_available_count(monkeypatch, available)
+
+        _check_available_tenants()
+
+        assert mock_tell.called is tells
+
+    def test_a_failure_does_not_stop_the_run(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        mock_redis: MagicMock,
+        mock_tell: MagicMock,
+    ) -> None:
+        mock_tell.side_effect = ConnectionError("cache down")
+        monkeypatch.setattr(f"{_TASKS}.IS_PLAYGROUND", True)
+        monkeypatch.setattr(f"{_TASKS}.TARGET_AVAILABLE_TENANTS", 1)
+        _mock_available_count(monkeypatch, 1)
+
+        _check_available_tenants()
+
+        mock_tell.assert_called_once()
+        mock_redis.lock.return_value.release.assert_called_once()

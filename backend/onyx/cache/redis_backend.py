@@ -104,6 +104,9 @@ class RedisCacheBackend(CacheBackend):
             count, _ = pipeline.execute()
         return int(count)
 
+    def decr(self, key: str) -> int:
+        return int(self._r.incr(key, -1))
+
     def delete(self, key: str) -> None:
         self._r.delete(key)
 

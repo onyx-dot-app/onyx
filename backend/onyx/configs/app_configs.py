@@ -2026,6 +2026,10 @@ MAX_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS = 24 * 60 * 60
 
 TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 
+# Playground only: new workspaces per UTC day. The API server refuses to start
+# on the playground without a positive value.
+PLAYGROUND_DAILY_SIGNUP_CAP = int(os.environ.get("PLAYGROUND_DAILY_SIGNUP_CAP", "0"))
+
 # Master switch for the tenant work-gating feature. Controls the `enabled`
 # axis only — flipping this True puts the feature in shadow mode (compute
 # the gate, log skip counts, but do not actually skip). The `enforce` axis

@@ -1,6 +1,7 @@
 import asyncio
 import secrets
 import uuid
+from time import monotonic
 
 import aiohttp
 import httpx
@@ -30,11 +31,16 @@ from ee.onyx.server.tenants.models import (
     TenantCreationPayload,
     TenantDeletionPayload,
 )
+from ee.onyx.server.tenants.playground_emails import PLAYGROUND_READY_EMAIL
 from ee.onyx.server.tenants.schema_management import (
     build_tenant_schema,
     create_schema_if_not_exists,
     drop_schema,
     run_alembic_migrations,
+)
+from ee.onyx.server.tenants.signup_cap import (
+    playground_signup_slot,
+    send_email_quietly,
 )
 from onyx.auth.free_mail_email_validator import is_free_mail_email
 from onyx.configs.app_configs import (
@@ -110,6 +116,9 @@ logger = setup_logger()
 # Matches billing.py. Without it a hung control plane pins the caller forever.
 _CONTROL_PLANE_TIMEOUT_S = 30
 
+# An inline build past this many seconds is logged as a warning.
+_SLOW_BUILD_WARN_SECONDS = 120
+
 
 async def get_or_provision_tenant(
     email: str,
@@ -144,11 +153,28 @@ async def get_or_provision_tenant(
     if tenant_id:
         return tenant_id
 
-    # Before the try below: a refusal must reach the person, not become a 500.
+    # Before the provisioning below: a refusal must reach the person, not
+    # become a 500.
     check_cloud_signup_code(signup_code)
     if IS_PLAYGROUND:
         await check_playground_sign_up(email, start_new_team)
 
+    async with playground_signup_slot(email):
+        tenant_id, built_inline = await _provision_new_tenant(email, referral_source)
+
+    if IS_PLAYGROUND and built_inline:
+        # The build can outlast the page, so the person may have left.
+        await send_email_quietly(email, PLAYGROUND_READY_EMAIL)
+    return tenant_id
+
+
+async def _provision_new_tenant(
+    email: str, referral_source: str | None
+) -> tuple[str, bool]:
+    """Takes a tenant from the pool, or builds one when the pool is empty, and
+    registers it with the control plane. Returns the tenant and whether it was
+    built in this request."""
+    built_inline = False
     try:
         tenant_id = await get_available_tenant()
 
@@ -181,7 +207,12 @@ async def get_or_provision_tenant(
                 "Assigned pre-provisioned tenant %s to user %s", tenant_id, email
             )
         else:
+            started = monotonic()
             tenant_id = await create_tenant(email, referral_source)
+            built_inline = True
+            took = monotonic() - started
+            if took > _SLOW_BUILD_WARN_SECONDS:
+                logger.warning("Tenant built at sign-up in %.0f s", took)
 
     except Exception as e:
         error_msg = "Failed to provision tenant"
@@ -194,7 +225,7 @@ async def get_or_provision_tenant(
     if not DEV_MODE:
         await register_tenant_with_control_plane(tenant_id, email, referral_source)
 
-    return tenant_id
+    return tenant_id, built_inline
 
 
 # Stable text: alerts match on it.

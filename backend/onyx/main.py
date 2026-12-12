@@ -48,6 +48,7 @@ from onyx.configs.app_configs import (
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_ENABLED,
+    PLAYGROUND_DAILY_SIGNUP_CAP,
     POSTGRES_API_SERVER_POOL_OVERFLOW,
     POSTGRES_API_SERVER_POOL_SIZE,
     POSTGRES_API_SERVER_READ_ONLY_POOL_OVERFLOW,
@@ -407,10 +408,19 @@ def validate_no_vector_db_settings() -> None:
         )
 
 
+def validate_playground_settings() -> None:
+    """The playground needs a daily sign-up cap; there is no "no cap" value."""
+    if IS_PLAYGROUND and PLAYGROUND_DAILY_SIGNUP_CAP <= 0:
+        raise RuntimeError(
+            "PLAYGROUND_DAILY_SIGNUP_CAP must be a positive number on the playground."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     validate_no_vector_db_settings()
     validate_cache_backend_settings()
+    validate_playground_settings()
     validate_registry()
 
     # Set recursion limit
