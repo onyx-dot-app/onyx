@@ -6,8 +6,6 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
-  Collapsible,
-  InputCheckbox,
   InputSwitch,
   InputTypeIn,
   MessageCard,

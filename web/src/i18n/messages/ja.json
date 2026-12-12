@@ -10264,7 +10264,6 @@
             "serverUrlError": "有効なサーバー URL を入力してください。"
           },
           "signIn": {
-            "title": "ログイン",
             "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",
             "clientCredentialsDescription": "ログイン設定の変更を保存すると、Onyx は新しいトークンを取得します。ユーザーが接続する必要はありません。"
           },
@@ -10394,10 +10393,6 @@
           "id": "クライアント ID",
           "secret": "クライアントシークレット",
           "required": "クライアント ID を入力してください。"
-        },
-        "access": {
-          "title": "アクセス",
-          "description": "組織内でこの連携を接続できるユーザー。"
         },
         "ownClient": {
           "title": "独自の OAuth アプリを使用",

@@ -10264,7 +10264,6 @@
             "serverUrlError": "Enter a valid server URL."
           },
           "signIn": {
-            "title": "Sign-in",
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
             "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect."
           },
@@ -10394,10 +10393,6 @@
           "id": "Client ID",
           "secret": "Client Secret",
           "required": "Enter the client ID."
-        },
-        "access": {
-          "title": "Access",
-          "description": "Who in the organization can connect this integration."
         },
         "ownClient": {
           "title": "Use Your Own OAuth App",

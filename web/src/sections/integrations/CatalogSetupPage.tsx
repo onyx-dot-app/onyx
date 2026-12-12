@@ -2,15 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  BasicModalFooter,
-  Button,
-  Card,
-  Collapsible,
-  InputChoice,
-  Text,
-} from "@opal/components";
-import { InputVertical, Section, toast } from "@opal/layouts";
+import { BasicModalFooter, Button, Card, Text } from "@opal/components";
+import { Section, toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { browseIntegrationCatalogHref } from "@/lib/customize/paths";
 import { connectWithOAuth } from "@/lib/integrations/connect";

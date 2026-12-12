@@ -10264,7 +10264,6 @@
             "serverUrlError": "Saisissez une URL de serveur valide."
           },
           "signIn": {
-            "title": "Connexion",
             "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
             "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter."
           },
@@ -10394,10 +10393,6 @@
           "id": "ID client",
           "secret": "Secret client",
           "required": "Saisissez l'ID client."
-        },
-        "access": {
-          "title": "Accès",
-          "description": "Qui dans l'organisation peut connecter cette intégration."
         },
         "ownClient": {
           "title": "Utiliser votre propre app OAuth",

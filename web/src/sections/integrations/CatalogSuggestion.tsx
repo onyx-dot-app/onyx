@@ -19,8 +19,7 @@ function serverKey(value: string): string | null {
   }
 }
 
-/** The catalog entry with a product at the server URL, if any. */
-export function catalogEntryForServer(
+function catalogEntryForServer(
   entries: CatalogIntegrationView[],
   serverUrl: string
 ): CatalogIntegrationView | undefined {

@@ -110,8 +110,6 @@ export async function refreshIntegrationActions(
   return res.json();
 }
 
-/** A safe call with the caller's credential: the action `actionId`, or
- * the first safe call that Onyx finds. */
 export async function testIntegrationConnection(
   id: number,
   actionId?: number

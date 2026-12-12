@@ -28,7 +28,6 @@ interface PolicyEditorProps {
   items: PolicyEditorItem[];
   policies: Record<string, EffectivePolicy>;
   onChange: (policies: Record<string, EffectivePolicy>) => void;
-  /** Each choice shows its name beside its icon. */
   showLabels?: boolean;
   /** A control before an item's choices, such as Test. */
   itemAction?: (item: PolicyEditorItem) => ReactNode;

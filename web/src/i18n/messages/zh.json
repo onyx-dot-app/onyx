@@ -10264,7 +10264,6 @@
             "serverUrlError": "请输入有效的服务器 URL。"
           },
           "signIn": {
-            "title": "登录",
             "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",
             "clientCredentialsDescription": "保存登录设置的更改后，Onyx 会获取新的令牌。用户无需连接。"
           },
@@ -10394,10 +10393,6 @@
           "id": "客户端 ID",
           "secret": "客户端密钥",
           "required": "请输入客户端 ID。"
-        },
-        "access": {
-          "title": "访问权限",
-          "description": "组织中可以连接此集成的人员。"
         },
         "ownClient": {
           "title": "使用你自己的 OAuth 应用",

@@ -10264,7 +10264,6 @@
             "serverUrlError": "Insira uma URL de servidor válida."
           },
           "signIn": {
-            "title": "Login",
             "description": "Se você alterar o método de login, o cliente, as URLs ou os escopos, cada usuário precisará se conectar novamente.",
             "clientCredentialsDescription": "Quando você salva uma alteração nas configurações de login, o Onyx obtém um novo token. Os usuários não precisam se conectar."
           },
@@ -10394,10 +10393,6 @@
           "id": "ID do cliente",
           "secret": "Segredo do cliente",
           "required": "Insira o ID do cliente."
-        },
-        "access": {
-          "title": "Acesso",
-          "description": "Quem na organização pode conectar esta integração."
         },
         "ownClient": {
           "title": "Usar seu próprio app OAuth",

@@ -8,7 +8,6 @@ import {
   Card,
   Collapsible,
   FilePickerButton,
-  InputChoice,
   InputSingleSelect,
   InputTextArea,
   InputTypeIn,
@@ -40,7 +39,6 @@ import {
 import type {
   IntegrationAuthMethod,
   EndpointLineError,
-  IntegrationAvailability,
   IntegrationConfig,
   IntegrationCreate,
   IntegrationShape,
@@ -129,6 +127,12 @@ interface DetectionInputs {
 }
 
 const TRANSPORTS: readonly McpTransport[] = ["STREAMABLE_HTTP", "SSE"];
+const MCP_PROBE_KEYS = {
+  oauth: "oauth",
+  auth_unknown: "authUnknown",
+  unreachable: "unreachable",
+  forbidden: "forbidden",
+} as const;
 
 /** Sign-in from the probe. The method is set even with no sign-in, so a
  * later choice of sign-in starts from a working method. */
@@ -175,7 +179,6 @@ interface AddIntegrationFormProps {
   /** Admin adds to either library; Customize adds to the user's own. */
   from: "admin" | "customize";
   start: AddIntegrationStart;
-  /** Back to the list. */
   onClose: () => void;
 }
 
@@ -242,11 +245,10 @@ export default function AddIntegrationForm({
   // Continue with these inputs again returns to the setup step as it was.
   // Null after a failed check, so Continue checks again.
   const detectedFrom = useRef<DetectionInputs | null>(null);
-  // The MCP URL that the last check probed. The transport and sign-in come
-  // from that check, so an edit of the URL on review checks it again.
+  // The MCP URL that the last check probed. The transport, the sign-in and
+  // the entered key come from that check, so an edit of the URL on review
+  // checks it again.
   const probedUrl = useRef<string | null>(null);
-  // The MCP server that the entered key values are for.
-  const keyServer = useRef<string | null>(null);
 
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
@@ -311,7 +313,6 @@ export default function AddIntegrationForm({
     const controller = newRun();
     setUrl(serverUrl);
     setStep("detecting");
-    probedUrl.current = null;
     let probe: McpProbe;
     try {
       probe = await streamMCPServerProbe(
@@ -328,10 +329,9 @@ export default function AddIntegrationForm({
           : { kind: "unreachable", reason: "connection_failed" };
     }
     if (controller.signal.aborted) return;
-    probedUrl.current = normalizedUrl(serverUrl);
     // The key of another server must not go to this one.
-    if (keyServer.current !== probedUrl.current) setKeyValues({});
-    keyServer.current = probedUrl.current;
+    if (probedUrl.current !== normalizedUrl(serverUrl)) setKeyValues({});
+    probedUrl.current = normalizedUrl(serverUrl);
     // A probe with no transport falls back to the default, not to the
     // transport of the server before Back.
     const found =
@@ -567,41 +567,11 @@ export default function AddIntegrationForm({
     }
   }
 
-  function probeSummary(probe: McpProbe): string {
-    switch (probe.kind) {
-      case "public":
-        return t("mcp.probe.public", { count: probe.tool_count });
-      case "oauth":
-        return t("mcp.probe.oauth");
-      case "auth_unknown":
-        return t("mcp.probe.authUnknown");
-      case "unreachable":
-        return t("mcp.probe.unreachable");
-      case "forbidden":
-        return t("mcp.probe.forbidden");
-    }
-  }
-
   // The review step names what it adds, as a confirm step does.
   const title =
     prefill || (step === "setup" && name.trim())
       ? t("modal.namedTitle", { name: name.trim() || (prefill?.name ?? "") })
       : t(`modal.${flow}.title`);
-
-  function descriptionField(disabled = false) {
-    return (
-      <InputVertical title={t("description.title")} suffix="optional">
-        <InputTextArea
-          aria-label={t("description.title")}
-          placeholder={t("description.placeholder")}
-          rows={3}
-          value={integrationDescription}
-          variant={disabled ? "disabled" : "primary"}
-          onChange={(event) => setIntegrationDescription(event.target.value)}
-        />
-      </InputVertical>
-    );
-  }
 
   function connectStep() {
     const apiUrl = normalizedUrl(url);
@@ -707,7 +677,9 @@ export default function AddIntegrationForm({
   function summary(found: Detection): string {
     switch (found.shape) {
       case "mcp_server":
-        return probeSummary(found.probe);
+        return found.probe.kind === "public"
+          ? t("mcp.probe.public", { count: found.probe.tool_count })
+          : t(`mcp.probe.${MCP_PROBE_KEYS[found.probe.kind]}`);
       case "openapi":
         return t("detected.openapi", { count: found.view.endpoints.length });
       case "rest":
@@ -826,7 +798,18 @@ export default function AddIntegrationForm({
               showErrors={showErrors}
               disabled={busy}
             />
-            {descriptionField(busy)}
+            <InputVertical title={t("description.title")} suffix="optional">
+              <InputTextArea
+                aria-label={t("description.title")}
+                placeholder={t("description.placeholder")}
+                rows={3}
+                value={integrationDescription}
+                variant={busy ? "disabled" : "primary"}
+                onChange={(event) =>
+                  setIntegrationDescription(event.target.value)
+                }
+              />
+            </InputVertical>
           </Section>
         </Card>
         {foundCard(found)}

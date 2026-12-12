@@ -247,7 +247,7 @@ test("a scoped manager sets up a catalog entry with no access for everyone, and 
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
   expect(
-    screen.queryByRole("combobox", { name: catalogCopy.access.title })
+    screen.queryByRole("button", { name: copy.add.onlyMe })
   ).not.toBeInTheDocument();
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })

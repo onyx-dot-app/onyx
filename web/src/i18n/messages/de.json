@@ -10264,7 +10264,6 @@
             "serverUrlError": "Geben Sie eine gültige Server-URL ein."
           },
           "signIn": {
-            "title": "Anmeldung",
             "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",
             "clientCredentialsDescription": "Wenn Sie eine Änderung an den Anmeldeeinstellungen speichern, holt Onyx ein neues Token. Nutzer müssen sich nicht verbinden."
           },
@@ -10394,10 +10393,6 @@
           "id": "Client-ID",
           "secret": "Client-Secret",
           "required": "Geben Sie die Client-ID ein."
-        },
-        "access": {
-          "title": "Zugriff",
-          "description": "Wer in der Organisation diese Integration verbinden kann."
         },
         "ownClient": {
           "title": "Eigene OAuth-App verwenden",

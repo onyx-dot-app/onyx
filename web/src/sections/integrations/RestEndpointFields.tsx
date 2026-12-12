@@ -323,22 +323,31 @@ export function readEndpointLine(line: string): ParsedEndpointLine | null {
   };
 }
 
-/** The method tag and the path, on one line. */
-export function EndpointMethodPath({
-  method,
-  path,
-}: {
-  method: string;
-  path: string;
-}) {
+/** The method tag and the path of an endpoint line, on one line. A line in
+ * another shape shows as it is. */
+export function EndpointMethodPath({ line }: { line: string }) {
+  const parsed = readEndpointLine(line);
+  if (!parsed) {
+    return (
+      <Text
+        as="p"
+        font="secondary-mono"
+        color="text-03"
+        maxLines={1}
+        overflowTooltip
+      >
+        {line}
+      </Text>
+    );
+  }
   return (
     <Section flexDirection="row" justifyContent="start" gap={2} height="auto">
       {/* A fixed width, so that the paths of a list align. */}
       <Section width={3.5} shrink={false} alignItems="start" height="auto">
-        <Badge title={method} />
+        <Badge title={parsed.method} />
       </Section>
       <Text font="secondary-mono" color="text-03" maxLines={1} overflowTooltip>
-        {path}
+        {parsed.path}
       </Text>
     </Section>
   );
@@ -365,22 +374,9 @@ export function SkippedOperations({ lines }: { lines: string[] }) {
           const split = line.indexOf(": ");
           const operation = split < 0 ? line : line.slice(0, split);
           const reason = split < 0 ? "" : line.slice(split + 2);
-          const parsed = readEndpointLine(operation);
           return (
             <Section key={line} gap={0.5} alignItems="stretch" height="auto">
-              {parsed ? (
-                <EndpointMethodPath method={parsed.method} path={parsed.path} />
-              ) : (
-                <Text
-                  as="p"
-                  font="secondary-mono"
-                  color="text-03"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {operation}
-                </Text>
-              )}
+              <EndpointMethodPath line={operation} />
               {reason && (
                 <Text as="p" font="secondary-body" color="text-03">
                   {reason}

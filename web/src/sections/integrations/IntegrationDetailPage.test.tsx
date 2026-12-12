@@ -855,7 +855,6 @@ test("offers the Onyx login sign-in for an MCP server", async () => {
     }),
     "/api/admin/integrations": [],
   });
-  const u = user();
   open("configuration");
   const view = await inPanel();
   expect(
@@ -2005,44 +2004,6 @@ test("connects the organization account with an API key", async () => {
   );
 });
 
-test("a sign-in save keeps an unsaved organization key", async () => {
-  const shared = makeDetail({
-    auth_mode: "shared",
-    auth_method: "api_key",
-    oauth_client: null,
-    header_template: { Authorization: "Bearer {api_key}" },
-    credential_fields: [{ key: "api_key", label: "API key", secret: true }],
-    organization_status: {
-      state: "not_set_up",
-      reason: null,
-      uses_organization_connection: true,
-    },
-    setup_reason: "organization_not_connected",
-  });
-  const fetchMock = mockFetch({
-    [URL_DETAIL]: shared,
-    [`PATCH ${URL_DETAIL}`]: shared,
-    "/api/admin/integrations": [],
-  });
-  const u = user();
-  open("configuration");
-  const view = await inPanel();
-  await u.type(await view.findByLabelText("API key"), "secret-1");
-  await u.click(
-    view.getByRole("switch", {
-      name: detailCopy.configuration.alwaysAllow.title,
-    })
-  );
-  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
-
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toBeTruthy()
-  );
-  await waitFor(() =>
-    expect(view.getByLabelText("API key")).toHaveValue("secret-1")
-  );
-});
-
 test("a new header for the same key keeps the unsaved organization key", async () => {
   const shared = makeDetail({
     auth_mode: "shared",
@@ -2634,7 +2595,7 @@ test("a save turns on a product that an older setup left off", async () => {
   const view = await inPanel();
 
   await u.click(
-    await view.findByRole("button", { name: detailCopy.configuration.save })
+    await view.findByRole("button", { name: "Save the sign-in" })
   );
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));

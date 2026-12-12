@@ -4,16 +4,6 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 /** The rows of the Add menu on an integrations list. */
 export type AddIntegrationKind = "Browse apps" | "MCP server" | "Custom API";
 
-/** The sign-in radio cards of the review screen and the Configuration tab. */
-export type SignInOption =
-  | "No sign-in"
-  | "API key, one key for everyone"
-  | "API key, each user adds their own key"
-  | "OAuth, each user signs in"
-  | "OAuth, one account for the organization"
-  | "OAuth, machine to machine"
-  | "Onyx login";
-
 /** The integrations at /admin/integrations and the add form, a page of its
  * own. */
 export class AdminIntegrationsPage {
@@ -204,7 +194,7 @@ export class AdminIntegrationsPage {
   /** Picks a sign-in radio card on the review, or in `scope` when given.
    * The fields of the card show below it. */
   async selectSignIn(
-    option: SignInOption,
+    option: string,
     scope: Locator = this.addForm
   ): Promise<void> {
     const card = scope.getByRole("radio", { name: option, exact: true });

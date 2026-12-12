@@ -145,28 +145,13 @@ describe("MCP server", () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     mockFetch({
       "/api/admin/integrations": [],
+      // Only the fields that the suggestion reads.
       "/api/integrations/catalog": [
         {
           key: "linear",
           name: "Linear",
-          description: "Issues, projects and cycles.",
-          category: "development",
-          needs_oauth_client: false,
-          onyx_client_available: true,
-          redirect_uri: "https://onyx.example.com/mcp/oauth/callback",
-          setup_steps: [],
-          enable_command: null,
           can_set_up: true,
-          products: [
-            {
-              key: "linear",
-              name: "Linear",
-              url: "https://mcp.linear.app/mcp",
-              default_on: true,
-              allowed: true,
-              reason: null,
-            },
-          ],
+          products: [{ url: "https://mcp.linear.app/mcp" }],
         },
       ],
     });
@@ -1786,22 +1771,9 @@ describe("Review screen", () => {
     expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-123");
   });
 
-  test("a shared key does not go to the API of a new check", async () => {
+  test("a shared key does not go to an edited Base URL or a new check", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
-    await user.click(await screen.findByLabelText(copy.signIn.keyTitle));
-    await user.paste("sk-123");
-    await user.click(screen.getByRole("button", { name: add.back }));
-    const url = screen.getByRole("textbox", { name: add.api.url.title });
-    await user.clear(url);
-    await user.click(url);
-    await user.paste("https://other.example.com/o.json");
-    await user.click(screen.getByRole("button", { name: add.continue }));
-
-    expect(await screen.findByLabelText(copy.signIn.keyTitle)).toHaveValue("");
-  });
-
-  test("a shared key does not go to an edited Base URL", async () => {
-    const { user } = await review("api", "https://pets.example.com/o.json");
+    const key = () => screen.getByLabelText(copy.signIn.keyTitle);
     await user.click(await screen.findByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
     const baseUrl = screen.getByRole("textbox", {
@@ -1809,12 +1781,21 @@ describe("Review screen", () => {
     });
     // The same API: the key stays.
     await user.type(baseUrl, " ");
-    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-123");
+    expect(key()).toHaveValue("sk-123");
     await user.clear(baseUrl);
     await user.click(baseUrl);
     await user.paste("https://other.example.com");
+    expect(key()).toHaveValue("");
 
-    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("");
+    await user.click(key());
+    await user.paste("sk-123");
+    await user.click(screen.getByRole("button", { name: add.back }));
+    const url = screen.getByRole("textbox", { name: add.api.url.title });
+    await user.clear(url);
+    await user.click(url);
+    await user.paste("https://other.example.com/o.json");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    expect(await screen.findByLabelText(copy.signIn.keyTitle)).toHaveValue("");
   });
 
   test("literal braces in a header are not a credential field", async () => {
@@ -1837,7 +1818,7 @@ describe("Review screen", () => {
     expect(screen.queryByLabelText("literal")).toBeNull();
   });
 
-  test("a blank custom header name says why Add does nothing", async () => {
+  test("a custom header needs a name and stays custom when named Authorization-Token", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
     await user.click(
       await screen.findByRole("combobox", { name: copy.signIn.sendAsTitle })
@@ -1846,25 +1827,14 @@ describe("Review screen", () => {
       await screen.findByRole("option", { name: "Custom header" })
     );
     await submit(user);
-
     expect(
       await screen.findByText(copy.signIn.header.name.error)
     ).toBeVisible();
-  });
 
-  test("a custom header named Authorization-Token stays a custom header", async () => {
-    const { user } = await review("api", "https://pets.example.com/o.json");
-    await user.click(
-      await screen.findByRole("combobox", { name: copy.signIn.sendAsTitle })
+    await user.type(
+      screen.getByRole("textbox", { name: copy.signIn.header.name.title }),
+      "Authorization-Token"
     );
-    await user.click(
-      await screen.findByRole("option", { name: "Custom header" })
-    );
-    const headerName = screen.getByRole("textbox", {
-      name: copy.signIn.header.name.title,
-    });
-    await user.type(headerName, "Authorization-Token");
-
     expect(
       screen.getByRole("textbox", { name: copy.signIn.header.name.title })
     ).toHaveValue("Authorization-Token");

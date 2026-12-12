@@ -44,20 +44,20 @@ const OPTIONS = [
   method: IntegrationAuthMethod | null;
   mode: SignInDraft["authMode"];
 }[];
-type Option = (typeof OPTIONS)[number];
-export type SignInOption = Option["key"];
+export type SignInOption = (typeof OPTIONS)[number]["key"];
 
-function optionOf({ authMode, authMethod }: SignInDraft): Option {
+export function signInOptionOf({
+  authMode,
+  authMethod,
+}: SignInDraft): SignInOption {
   return (
     OPTIONS.find(
       (option) =>
         option.mode === authMode &&
         (authMode === "none" || option.method === authMethod)
     ) ?? OPTIONS[0]
-  );
+  ).key;
 }
-
-export const signInOptionOf = (draft: SignInDraft) => optionOf(draft).key;
 
 const KEY = "{api_key}";
 /** The ways to send an API key, as a header template each. */
@@ -299,7 +299,6 @@ function SignInMethodFields({
     return errors.includes(field) ? message : undefined;
   }
 
-  if (draft.authMode === "none") return null;
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       {draft.authMethod === "api_key" && headerTemplate && (

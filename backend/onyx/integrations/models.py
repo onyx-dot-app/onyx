@@ -447,7 +447,6 @@ class CatalogIntegration(BaseModel):
     key: str
     name: str
     description: str
-    # The group of the entry on the catalog page.
     category: str
     # Names the Onyx client of the vendor, for cloud.
     vendor: str
