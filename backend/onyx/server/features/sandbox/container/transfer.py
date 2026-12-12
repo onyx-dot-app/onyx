@@ -12,6 +12,7 @@ from uuid import UUID
 
 from onyx.configs.constants import FileOrigin
 from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.microvm.archive_crypt import ArchiveCryptError, decrypt_archive
 from onyx.microvm.daemon_client import SandboxDaemonClient
 from onyx.microvm.models import DaemonCaptureSummary
 from onyx.server.features.sandbox.firecracker.models import (
@@ -25,6 +26,7 @@ from onyx.server.features.sandbox.firecracker.session_saves import (
     SessionSaveCancelledError,
     SessionSaveError,
     SessionTransfer,
+    unwrap_data_key,
 )
 
 # The spool keeps an archive in memory up to this size, then on disk.
@@ -111,12 +113,31 @@ class FileStoreSessionTransfer(SessionTransfer):
         if save.file_id is None:
             raise RuntimeError("Bug: a restore of a save without an archive")
         data = self._archives.open(save.file_id)
+        size_bytes, sha256 = save.size_bytes, save.sha256
         try:
+            if save.wrapped_data_key:
+                # A Firecracker save: the host agent encrypted it.
+                encrypted = data
+                data = tempfile.SpooledTemporaryFile(max_size=_SPOOL_MEMORY_BYTES)
+                try:
+                    decrypt_archive(
+                        encrypted,
+                        data,
+                        unwrap_data_key(save.wrapped_data_key).get_secret_value(),
+                    )
+                except ArchiveCryptError as e:
+                    raise SessionSaveError(
+                        f"the archive of session {session_id} does not open: {e}"
+                    ) from e
+                finally:
+                    encrypted.close()
+                data.seek(0)
+                size_bytes, sha256 = save.plain_size_bytes, save.plain_sha256
             self._daemon.restore_session(
                 session_id=str(session_id),
                 data=data,
-                size_bytes=save.size_bytes,
-                sha256=save.sha256,
+                size_bytes=size_bytes,
+                sha256=sha256,
                 roots=save.roots,
             )
         finally:

@@ -55,8 +55,17 @@ from onyx.db.engine import shard_registry, tenant_utils
 from onyx.db.engine.shard_registry import get_default_shard_name, get_engine_for_shard
 from onyx.db.engine.sql_engine import SqlEngine, get_session_for_schema_on_shard
 from onyx.db.enums import SandboxStatus
-from onyx.db.models import Credential, InternetSearchProvider, Sandbox
+from onyx.db.models import ChatSession, Credential, InternetSearchProvider, Sandbox
 from onyx.microvm.registry import get_sandbox_daemon_key, set_sandbox_daemon_key
+from onyx.server.features.sandbox.firecracker.harness_state import (
+    get_session_save,
+    set_session_save,
+)
+from onyx.server.features.sandbox.firecracker.models import SessionSave
+from onyx.server.features.sandbox.firecracker.session_saves import (
+    unwrap_data_key,
+    wrap_data_key,
+)
 from shared_configs.configs import TENANT_TEMPLATE_SCHEMA
 from tests.external_dependency_unit.db.shard_test_utils import DEFAULT_SHARD
 
@@ -73,7 +82,8 @@ NONE = build_keyring("", "", "")
 CREDENTIAL_TABLE = cast(Table, Credential.__table__)
 PROVIDER_TABLE = cast(Table, InternetSearchProvider.__table__)
 SANDBOX_TABLE = cast(Table, Sandbox.__table__)
-SCRATCH_TABLES = (CREDENTIAL_TABLE, PROVIDER_TABLE, SANDBOX_TABLE)
+CHAT_SESSION_TABLE = cast(Table, ChatSession.__table__)
+SCRATCH_TABLES = (CREDENTIAL_TABLE, PROVIDER_TABLE, SANDBOX_TABLE, CHAT_SESSION_TABLE)
 CREDENTIAL_JSON = '{"api_key": "sk-test-1234",  "endpoint": "https://example.com"}'
 
 
@@ -754,6 +764,54 @@ class TestSandboxDaemonKeys:
                 tenant_cache,
             )
         assert counts(reports, SANDBOX_DAEMON_KEY_COLUMN) == {ValueOutcome.CURRENT: 1}
+
+    def test_saved_data_keys_are_re_wrapped_in_place(
+        self, schema: str, tenant_cache: Any
+    ) -> None:
+        owner, sandbox_id, chat_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        with session_on(schema) as db_session:
+            db_session.execute(
+                SANDBOX_TABLE.insert().values(
+                    id=sandbox_id, user_id=owner, status=SandboxStatus.RUNNING
+                )
+            )
+            db_session.execute(
+                CHAT_SESSION_TABLE.insert().values(id=chat_id, user_id=owner)
+            )
+            db_session.commit()
+        # The browser profile (sandbox ID) and a chat of the sandbox's owner.
+        data_keys = {sandbox_id: b"p" * 32, chat_id: b"c" * 32}
+        with patch(f"{EE_MODULE}.get_keyring", return_value=OLD):
+            for session_id, data_key in data_keys.items():
+                set_session_save(
+                    tenant_cache,
+                    session_id,
+                    SessionSave(
+                        file_id="f",
+                        size_bytes=1,
+                        sha256="s",
+                        roots=["."],
+                        saved_at=0.0,
+                        wrapped_data_key=wrap_data_key(data_key),
+                    ),
+                )
+
+        for keyring, mode, outcome in (
+            (NEW, RotationMode.EXECUTE, ValueOutcome.CONVERTED),
+            (RETIRED, RotationMode.VERIFY, ValueOutcome.CURRENT),
+        ):
+            with session_on(schema) as db_session:
+                reports, _ = rotate_schema(
+                    db_session, schema, keyring, SCRATCH_COLUMNS, mode, tenant_cache
+                )
+            assert counts(reports, rotation.SESSION_SAVE_KEY_COLUMN) == {outcome: 2}
+        with patch(f"{EE_MODULE}.get_keyring", return_value=RETIRED):
+            for session_id, data_key in data_keys.items():
+                save = get_session_save(tenant_cache, session_id)
+                assert save is not None
+                assert unwrap_data_key(save.wrapped_data_key).get_secret_value() == (
+                    data_key
+                )
 
 
 SECOND_SHARD = "shard-rotation-b"

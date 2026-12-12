@@ -228,6 +228,19 @@ def set_session_save(cache: CacheBackend, session_id: UUID, save: SessionSave) -
     cache.set(SESSION_SAVE_PREFIX + str(session_id), save.model_dump_json())
 
 
+def read_session_save_raw(cache: CacheBackend, session_id: UUID) -> bytes | None:
+    return cache.get(SESSION_SAVE_PREFIX + str(session_id))
+
+
+def replace_session_save_if(
+    cache: CacheBackend, session_id: UUID, expected: bytes, save: SessionSave
+) -> bool:
+    """Replace the save record only while its raw value is still `expected`."""
+    return cache.replace_if_value(
+        SESSION_SAVE_PREFIX + str(session_id), expected, save.model_dump_json()
+    )
+
+
 def pop_session_save(cache: CacheBackend, session_id: UUID) -> SessionSave | None:
     """Delete the save record and return it (None: there was none)."""
     key = SESSION_SAVE_PREFIX + str(session_id)
