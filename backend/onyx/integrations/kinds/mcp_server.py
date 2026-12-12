@@ -365,10 +365,11 @@ class McpServerKindHandler(IntegrationKindHandler):
                 prefix_length,
             )
 
+        # An unavailable action keeps its id, so its saved settings apply;
+        # its default is Ask until a listing confirms it.
         stored = {
             action.key: action
             for action in list_integration_actions(integration.id, db_session)
-            if action.available
         }
         counts: Counter[str] = Counter(classification.tool_names)
         actions = [
@@ -383,6 +384,7 @@ class McpServerKindHandler(IntegrationKindHandler):
                 default_policy=(
                     action.default_policy or mcp_action_default_policy(action.read_only)
                     if (action := stored.get(tool_name)) is not None
+                    and action.available
                     else IntegrationActionPolicyValue.ASK
                 ),
                 action_id=action.id if action is not None else None,

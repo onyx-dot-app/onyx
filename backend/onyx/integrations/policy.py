@@ -125,7 +125,10 @@ def action_always_asks(
 
 
 def action_default_policy(action: IntegrationAction | None) -> EffectivePolicy:
-    if action is None:
+    """The default of an action. A request with no stored action, and an
+    action that no listing has confirmed since its server changed, ask: an
+    old catalog default never makes a call less strict."""
+    if action is None or action.available is False:
         return EffectivePolicy.ASK
     if action.default_policy is not None:
         return STORED_TO_EFFECTIVE[action.default_policy]
