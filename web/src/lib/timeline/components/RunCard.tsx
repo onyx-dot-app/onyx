@@ -3,15 +3,22 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { Line, Presence, Text } from "@opal/components";
+import {
+  FOLD_OPEN_MS,
+  Line,
+  Presence,
+  Text,
+  ShadowDiv,
+} from "@opal/components";
 import { SvgSparkle } from "@opal/icons";
 import { formatDurationSeconds } from "@opal/time";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import { Section } from "@opal/layouts";
@@ -19,6 +26,7 @@ import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot"
 import { MemoryTagWithTooltip } from "@/lib/timeline/components/headers/MemoryTagWithTooltip";
 import type { MemoryChange } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
+import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import {
   findRunStepRow,
   RunStepOpenContext,
@@ -86,20 +94,56 @@ function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 }
 
+/** The share of what is still hidden that the list scrolls each frame while
+ *  a step that opens eases into view. */
+const OPEN_EASE_SHARE = 0.1;
+/** The opening ease stops after this long, in case it never settles. */
+const EASE_MAX_MS = 1500;
+
 /**
- * Scrolls the step list as its content grows. While the run works and the
- * user is at the end, the list stays at the end. Otherwise it keeps the step
- * the user last opened in view. A scroll up stops both.
+ * How far the list should scroll to show as much of an opened step as fits:
+ * the part hidden below, but no further than its top reaching the list's
+ * top. A step that fits shows whole; a taller one shows its top and as much
+ * of its body as the list holds.
  */
-function useStepListScroll(isRunning: boolean) {
+function fitDelta(list: HTMLElement, row: HTMLElement): number {
+  const rowBox = row.getBoundingClientRect();
+  const listBox = list.getBoundingClientRect();
+  return Math.min(rowBox.bottom - listBox.bottom, rowBox.top - listBox.top);
+}
+
+/**
+ * Scrolls the step list as a step opens or closes, and keeps it at its end while the run works and the user is at the end (opening a step or
+ * a scroll up stops that).
+ *
+ * A step that opens eases into view while its fold opens, once, showing as
+ * much of it as fits (`easeOpened`). A step that closes is an accordion: its
+ * fold closes, the content below follows, and nothing scrolls on its own.
+ */
+function useStepListScroll(
+  listRef: React.RefObject<HTMLDivElement | null>,
+  isRunning: boolean
+) {
+  // The list element, as state, so the effects below attach once it mounts.
   const [list, setList] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (listRef.current !== list) setList(listRef.current);
+  });
   const runningRef = useRef(isRunning);
   useEffect(() => {
     runningRef.current = isRunning;
   }, [isRunning]);
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
-  const revealIdRef = useRef<string | null>(null);
+  // A scroll up stops a step's opening ease.
+  const scrolledUpRef = useRef(false);
+  // The frame of a step's opening ease.
+  const frameRef = useRef<number | null>(null);
+  const cancelPending = useCallback(() => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+  }, []);
+  useEffect(() => cancelPending, [cancelPending]);
 
   useEffect(() => {
     if (!list) return;
@@ -111,22 +155,6 @@ function useStepListScroll(isRunning: boolean) {
         list.scrollTop = list.scrollHeight;
         // Recorded now, so a user scroll before the scroll event still reads
         // as a scroll up.
-        lastTopRef.current = list.scrollTop;
-        return;
-      }
-      const row =
-        revealIdRef.current === null
-          ? null
-          : findRunStepRow(list, revealIdRef.current);
-      if (!row) return;
-      const rowBox = row.getBoundingClientRect();
-      const listBox = list.getBoundingClientRect();
-      const delta = Math.min(
-        rowBox.bottom - listBox.bottom,
-        rowBox.top - listBox.top
-      );
-      if (delta > 0) {
-        list.scrollTop += delta;
         lastTopRef.current = list.scrollTop;
       }
     });
@@ -144,23 +172,58 @@ function useStepListScroll(isRunning: boolean) {
       atEndRef.current = true;
     } else if (list.scrollTop < lastTopRef.current) {
       atEndRef.current = false;
-      revealIdRef.current = null;
+      scrolledUpRef.current = true;
     }
     lastTopRef.current = list.scrollTop;
   }, [list]);
 
+  // While a step opens, the list scrolls a share of what is still hidden
+  // each frame (`fitDelta`), so it moves with the growing step in one motion
+  // and settles once as much of the step shows as fits. It runs once.
+  const easeOpened = useCallback((list: HTMLElement, id: string) => {
+    scrolledUpRef.current = false;
+    const start = performance.now();
+    const ease = (now: number) => {
+      frameRef.current = null;
+      const row = findRunStepRow(list, id);
+      if (!row || scrolledUpRef.current || now - start > EASE_MAX_MS) return;
+      const delta = fitDelta(list, row);
+      if (delta > 0.5) {
+        // At least a pixel, so the browser's rounding does not stall it.
+        list.scrollTop += Math.min(delta, Math.max(1, delta * OPEN_EASE_SHARE));
+        lastTopRef.current = list.scrollTop;
+      } else if (now - start > FOLD_OPEN_MS) {
+        return;
+      }
+      frameRef.current = requestAnimationFrame(ease);
+    };
+    frameRef.current = requestAnimationFrame(ease);
+  }, []);
+
   // Opening a step stops the follow until the user scrolls back to the end.
   // Closing one at the end follows again: no scroll happens to say so.
-  const reveal = useCallback(
-    (id: string | null) => {
-      revealIdRef.current = id;
-      if (id !== null) atEndRef.current = false;
+  const onStepToggle = useCallback(
+    (id: string, open: boolean) => {
+      cancelPending();
+      if (open) atEndRef.current = false;
       else if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
+      if (!list) return;
+      if (!prefersReducedMotion()) {
+        if (open) easeOpened(list, id);
+        return;
+      }
+      // Reduced motion: the fold moves at once; an opened step moves once.
+      if (!open) return;
+      const row = findRunStepRow(list, id);
+      requestAnimationFrame(() => {
+        const delta = row ? fitDelta(list, row) : 0;
+        if (delta > 0) list.scrollTop += delta;
+      });
     },
-    [list]
+    [list, cancelPending, easeOpened]
   );
 
-  return { listRef: setList, onScroll, reveal };
+  return { onScroll, onStepToggle };
 }
 
 /**
@@ -199,8 +262,10 @@ export function RunCard<S extends RunCardStep>({
   const [initialStepIds] = useState(
     () => new Set(steps.map((step) => step.id))
   );
-  const { listRef, onScroll, reveal } = useStepListScroll(isRunning);
+  const listRef = useRef<HTMLDivElement>(null);
+  const { onScroll, onStepToggle } = useStepListScroll(listRef, isRunning);
   const { rowRef, onToggle } = useRevealOnOpen();
+  const scrollContainer = useOptionalScrollContainer();
   // Kept here, so each step's open state survives a fold of the card.
   const ownOpenState = useRunStepOpenState();
   const { openIds, setOpen } = sharedOpenState ?? ownOpenState;
@@ -209,20 +274,16 @@ export function RunCard<S extends RunCardStep>({
       openIds,
       contained: true,
       setOpen: (id, open) => {
-        // The list keeps an opened step in view, and the chat the card.
-        reveal(open ? id : null);
-        onToggle(open);
+        // The list scrolls for a step; the chat does not. A chat that follows
+        // its end stops following, so the card's change of height does not
+        // snap it to the end.
+        scrollContainer?.releaseFollowing();
+        onStepToggle(id, open);
         setOpen(id, open);
       },
     }),
-    [openIds, setOpen, reveal, onToggle]
+    [openIds, setOpen, onStepToggle, scrollContainer]
   );
-  // A card that mounts with an open step (a handover) keeps the latest one
-  // in view.
-  const [initialOpenId] = useState(() => Array.from(openIds).at(-1));
-  useEffect(() => {
-    if (initialOpenId !== undefined) reveal(initialOpenId);
-  }, [initialOpenId, reveal]);
   // A card the user folded or opened keeps their choice.
   const userToggled = useRef(startOpen);
   const toggle = () => {
@@ -341,16 +402,23 @@ export function RunCard<S extends RunCardStep>({
               </>
             )
           }
+          bodyInset="edge"
           expandable
           expanded={isOpen}
           expandedContent={
             // The steps, 0.25rem apart. A step card
             // inside has no padding of its own, so its title lines up with
             // the card's own title.
-            <div
-              ref={listRef}
+            // A shadow at the top under the header, and a mask at the open
+            // end, while the list scrolls. The body spans the card's edges
+            // (`bodyInset="edge"`), so the shadow does too; the list pads
+            // its steps by the card's padding (px-1), so they keep their
+            // place.
+            <ShadowDiv
+              scrollContainerRef={listRef}
               onScroll={onScroll}
-              className={cn(RUN_STEP_LIST_MAX_HEIGHT_CLASS, "overflow-y-auto")}
+              className={cn(RUN_STEP_LIST_MAX_HEIGHT_CLASS, "px-1")}
+              variant={{ top: "shadow", bottom: "mask" }}
             >
               <RunStepOpenContext.Provider value={stepOpenState}>
                 <Section alignItems="stretch" gap={1} height="auto">
@@ -371,7 +439,7 @@ export function RunCard<S extends RunCardStep>({
                   ))}
                 </Section>
               </RunStepOpenContext.Provider>
-            </div>
+            </ShadowDiv>
           }
           // The card's own title, the same header a hoisted run card has.
           // It swaps when the run's state changes (working, done);

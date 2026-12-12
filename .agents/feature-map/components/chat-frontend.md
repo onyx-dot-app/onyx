@@ -1577,14 +1577,24 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     when it ends. Do not write `scrollTop` while the user scrolls: a following
     view catches up once the input settles. Keep native scroll anchoring on: a
     script write stops a trackpad fling.
-    **Opening a step reveals it.** When the user opens a run card or a step,
-    `lib/chatScroll/hooks.ts:useRevealOnOpen` waits `FOLD_OPEN_MS` for the fold
-    to reach its full height, then the action from the container's `prepareReveal` scrolls by the smaller of
-    the part of the row hidden below and the room above it. The footer's height (a
+    **Opening a card reveals it.** When the user opens a run card, or a step
+    outside one (a hoisted step),
+    `lib/chatScroll/hooks.ts:useRevealOnOpen` starts the action from the
+    container's `prepareReveal` at once: while the fold opens, each frame
+    scrolls a share (`REVEAL_EASE_SHARE`) of the smaller of the part of the row
+    hidden below and the room above it, so the row and the view move together.
+    Scroll input stops it. Inside an open run card, a step that opens
+    eases into view once, showing as much of it as fits (its top stays in
+    view); a step that closes is an accordion: its fold closes, the content
+    below follows, and nothing scrolls on its own;
+    the chat reveals the card only when the card itself opens, and a step's
+    toggle only stops a following view (`releaseFollowing`), so the card's
+    new height does not snap it to the end
+    (`lib/timeline/components/RunCard.tsx:useStepListScroll`). The footer's height (a
     spacer the height of the composer laid over the view) counts as hidden.
     It does nothing while the view follows a streaming reply (`isStreaming`) with
-    auto-scroll on, or when the user closes the row again during the wait, and
-    jumps instead of gliding under reduced motion. Otherwise it makes the view a
+    auto-scroll on, or when the user closes the row again, and jumps instead
+    of easing under reduced motion. Otherwise it makes the view a
     reading one, so the click's catch-up does not jump a following idle view to
     the end.
     **Turn anchoring is layout.** `sections/chat/ChatUI.tsx` groups each turn (a
