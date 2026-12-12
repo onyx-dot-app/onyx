@@ -68,6 +68,7 @@ import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 
 interface ChatTitleProps {
   sessionId: string;
@@ -672,6 +673,7 @@ export default function AppChrome({ children }: AppChromeProps) {
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>
         </div>
+        <ReadOnlyExplainer />
       </RootLayout.App>
     </RootLayoutRightPanelSlotContext.Provider>
   );

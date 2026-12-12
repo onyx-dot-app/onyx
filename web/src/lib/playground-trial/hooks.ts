@@ -5,7 +5,10 @@ import { mutate } from "swr";
 import { useNowMinute } from "@opal/hooks";
 import { useVisibilityGatedInterval } from "@/hooks/useVisibilityGatedInterval";
 import { daysLeftOn, trialPhase } from "@/lib/playground-trial/days";
-import type { PlaygroundTrial } from "@/lib/playground-trial/types";
+import type {
+  PlaygroundDeletion,
+  PlaygroundTrial,
+} from "@/lib/playground-trial/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { ApplicationStatus } from "@/lib/settings/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -17,11 +20,17 @@ const TRIAL_REFRESH_MS = 15 * 60 * 1000;
  * while it is unknown. */
 function useTrialEnd(): Date | null {
   const { is_playground, playground_trial_end } = useSettings();
-  return useMemo(() => {
-    if (!is_playground || !playground_trial_end) return null;
-    const trialEnd = new Date(playground_trial_end);
-    return Number.isNaN(trialEnd.getTime()) ? null : trialEnd;
-  }, [is_playground, playground_trial_end]);
+  return useMemo(
+    () => (is_playground ? parseDate(playground_trial_end) : null),
+    [is_playground, playground_trial_end]
+  );
+}
+
+/** A date from the settings, or null when it is missing or not a date. */
+function parseDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /** Whether the playground is in the read-only week after its trial: reads
@@ -31,6 +40,24 @@ export function usePlaygroundReadOnly(): boolean {
   return (
     Boolean(is_playground) && application_status === ApplicationStatus.READ_ONLY
   );
+}
+
+/** When a read-only workspace is deleted, following the clock. Null unless
+ * the playground is read-only with a known delete date. */
+export function usePlaygroundDeletion(): PlaygroundDeletion | null {
+  const readOnly = usePlaygroundReadOnly();
+  const { playground_delete_at } = useSettings();
+  const trialEnd = useTrialEnd();
+  const now = useNowMinute();
+  return useMemo(() => {
+    const deleteAt = parseDate(playground_delete_at);
+    if (!readOnly || !deleteAt) return null;
+    return {
+      deleteAt,
+      daysLeft: daysLeftOn(deleteAt, new Date(now)),
+      weekDays: trialEnd ? daysLeftOn(deleteAt, trialEnd) : null,
+    };
+  }, [readOnly, playground_delete_at, trialEnd, now]);
 }
 
 /** Whether the trial can be shown: on the playground, with a known end. */

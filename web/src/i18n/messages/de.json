@@ -9106,8 +9106,7 @@
         "toasts": {
           "inviteFailed": "Die Benutzer konnten nicht eingeladen werden",
           "invited": "{count, plural, one {# Benutzer eingeladen} other {# Benutzer eingeladen}}",
-          "noValidEmails": "Bitte fügen Sie mindestens eine gültige E-Mail-Adresse hinzu",
-          "talkToSales": "Vertrieb kontaktieren"
+          "noValidEmails": "Bitte fügen Sie mindestens eine gültige E-Mail-Adresse hinzu"
         }
       },
       "modals": {
@@ -14596,6 +14595,32 @@
           "description": "Eine Kalendereinladung ist unterwegs an {email}."
         },
         "done": "Zurück zu Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Schreibgeschützt",
+          "tomorrow": "Wird morgen gelöscht",
+          "today": "Wird heute gelöscht",
+          "daysLeft": "{count, plural, one {# Tag} other {# Tage}} bis Ihr Workspace gelöscht wird",
+          "deletedOn": "Ihr Workspace wird am {date} gelöscht"
+        },
+        "explainer": {
+          "title": "Schreibgeschützt",
+          "description": "Die Testphase ist beendet. Sie kann noch verlängert werden.",
+          "stillWorks": {
+            "title": "Funktioniert weiter",
+            "chats": "Ihre Chats öffnen",
+            "agents": "Ihre Agenten und Einstellungen ansehen",
+            "copy": "Kopieren, was Sie brauchen"
+          },
+          "paused": {
+            "title": "Pausiert",
+            "messages": "Neue Nachrichten und Suche",
+            "uploads": "Uploads und neue Quellen",
+            "changes": "Einladungen und Änderungen"
+          },
+          "continue": "Schreibgeschützt fortfahren"
+        }
       }
     },
     "placeholders": {

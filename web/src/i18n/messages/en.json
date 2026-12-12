@@ -9106,8 +9106,7 @@
         "toasts": {
           "inviteFailed": "Failed to invite users",
           "invited": "{count, plural, one {Invited # user} other {Invited # users}}",
-          "noValidEmails": "Please add at least one valid email address",
-          "talkToSales": "Talk to sales"
+          "noValidEmails": "Please add at least one valid email address"
         }
       },
       "modals": {
@@ -14596,6 +14595,32 @@
           "description": "A calendar invite is on its way to {email}."
         },
         "done": "Back to Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Read-only",
+          "tomorrow": "Deleted tomorrow",
+          "today": "Deleted today",
+          "daysLeft": "{count, plural, one {# day} other {# days}} until your workspace is deleted",
+          "deletedOn": "Your workspace is deleted on {date}"
+        },
+        "explainer": {
+          "title": "Read-only",
+          "description": "The trial has ended. It can still be extended.",
+          "stillWorks": {
+            "title": "Still works",
+            "chats": "Open your chats",
+            "agents": "See your agents and settings",
+            "copy": "Copy what you need"
+          },
+          "paused": {
+            "title": "Paused",
+            "messages": "New messages and search",
+            "uploads": "Uploads and new sources",
+            "changes": "Invites and changes"
+          },
+          "continue": "Continue read-only"
+        }
       }
     },
     "placeholders": {

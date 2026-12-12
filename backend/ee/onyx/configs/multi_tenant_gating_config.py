@@ -63,11 +63,13 @@ READ_ONLY_ALLOWED_WRITES: frozenset[str] = frozenset(
 )
 
 # GET routes that write, refused for a read-only playground tenant like any
-# other write. Each OAuth callback saves the credential it receives.
+# other write. Each OAuth callback saves the credential it receives; the model
+# key check calls the model and stores when it last passed.
 READ_ONLY_REFUSED_READS: frozenset[str] = frozenset(
     {
         "/connector/oauth/callback",
         "/manage/connector/gmail/callback",
         "/manage/connector/google-drive/callback",
+        "/manage/admin/genai-api-key/validate",
     }
 )

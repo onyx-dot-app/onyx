@@ -1,24 +1,6 @@
-import { expect, test, type Page } from "@tests/e2e/fixtures/base";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { TalkToSalesPanel } from "@tests/e2e/pages/TalkToSalesPanel";
-import { apiLogin } from "@tests/e2e/utils/auth";
-import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
-
-interface SalesSettings {
-  playground_sales_cal_link?: string | null;
-  playground_sales_email_enabled?: boolean;
-}
-
-/** A new workspace's creator, signed in, past the onboarding questions. */
-async function signInAsCreator(page: Page): Promise<SalesSettings> {
-  const email = `e2e-${Date.now()}@playground-e2e.com`;
-  const password = "TestPassword123!";
-  await new OnyxApiClient(page.request).registerUser(email, password);
-  await apiLogin(page, email, password);
-  await page.request.patch("/api/playground/onboarding", {
-    data: { step: "done" },
-  });
-  return (await page.request.get("/api/settings")).json();
-}
+import { signInAsPlaygroundCreator } from "@tests/e2e/utils/playground";
 
 // Needs a playground deployment (IS_PLAYGROUND, MULTI_TENANT), a trial end
 // from the control plane, and PLAYGROUND_SALES_EMAIL with a mail sender.
@@ -35,7 +17,7 @@ test.describe("Playground Talk to sales @playground", () => {
   test("an admin sees the days left and asks sales by email", async ({
     page,
   }) => {
-    const settings = await signInAsCreator(page);
+    const { settings } = await signInAsPlaygroundCreator(page);
     test.skip(
       !settings.playground_sales_email_enabled,
       "Set PLAYGROUND_SALES_EMAIL and a mail sender."
@@ -49,7 +31,7 @@ test.describe("Playground Talk to sales @playground", () => {
   });
 
   test("the booking page opens inside the panel", async ({ page }) => {
-    const settings = await signInAsCreator(page);
+    const { settings } = await signInAsPlaygroundCreator(page);
     test.skip(!settings.playground_sales_cal_link, "No booking link is set.");
     const sales = new TalkToSalesPanel(page);
 
@@ -63,7 +45,7 @@ test.describe("Playground Talk to sales @playground", () => {
   test("a link with talk-to-sales opens the panel on any page", async ({
     page,
   }) => {
-    await signInAsCreator(page);
+    await signInAsPlaygroundCreator(page);
     const sales = new TalkToSalesPanel(page);
 
     await sales.goto("/admin/connectors?talk-to-sales=deep-link");

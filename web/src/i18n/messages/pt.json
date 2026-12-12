@@ -9106,8 +9106,7 @@
         "toasts": {
           "inviteFailed": "Falha ao convidar usuários",
           "invited": "{count, plural, one {# usuário convidado} other {# usuários convidados}}",
-          "noValidEmails": "Adicione pelo menos um endereço de e-mail válido",
-          "talkToSales": "Falar com vendas"
+          "noValidEmails": "Adicione pelo menos um endereço de e-mail válido"
         }
       },
       "modals": {
@@ -14596,6 +14595,32 @@
           "description": "Um convite de calendário está a caminho de {email}."
         },
         "done": "Voltar ao Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Só de leitura",
+          "tomorrow": "Eliminado amanhã",
+          "today": "Eliminado hoje",
+          "daysLeft": "{count, plural, one {# dia} other {# dias}} até o seu espaço de trabalho ser eliminado",
+          "deletedOn": "O seu espaço de trabalho é eliminado a {date}"
+        },
+        "explainer": {
+          "title": "Só de leitura",
+          "description": "A avaliação terminou. Ainda pode ser prolongada.",
+          "stillWorks": {
+            "title": "Continua a funcionar",
+            "chats": "Abrir os seus chats",
+            "agents": "Ver os seus agentes e definições",
+            "copy": "Copiar o que precisar"
+          },
+          "paused": {
+            "title": "Em pausa",
+            "messages": "Novas mensagens e pesquisa",
+            "uploads": "Carregamentos e novas fontes",
+            "changes": "Convites e alterações"
+          },
+          "continue": "Continuar só de leitura"
+        }
       }
     },
     "placeholders": {

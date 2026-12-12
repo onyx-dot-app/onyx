@@ -1304,7 +1304,7 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
         or event.get("channel_type") == "im"
     )
     should_notify = (
-        not is_bot_event and addressed
+        not is_bot_event and addressed and _slack_bot_enabled(client)
         if notice == _READ_ONLY_NOTICE
         else not is_bot_event and not is_duplicate_mention
     )
@@ -1329,6 +1329,16 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
         get_current_tenant_id(),
     )
     return True
+
+
+def _slack_bot_enabled(client: TenantSocketModeClient) -> bool:
+    """Whether the bot behind this socket still exists and is enabled. A
+    disabled bot's socket can still deliver events, and the bot stays silent."""
+    with get_session_with_current_tenant() as db_session:
+        slack_bot = fetch_slack_bot_or_none(
+            db_session=db_session, slack_bot_id=client.slack_bot_id
+        )
+    return slack_bot is not None and slack_bot.enabled
 
 
 def create_process_slack_event() -> Callable[

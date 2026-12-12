@@ -9106,8 +9106,7 @@
         "toasts": {
           "inviteFailed": "邀请用户失败",
           "invited": "{count, plural, one {已邀请 # 位用户} other {已邀请 # 位用户}}",
-          "noValidEmails": "请至少添加一个有效的邮箱地址",
-          "talkToSales": "联系销售"
+          "noValidEmails": "请至少添加一个有效的邮箱地址"
         }
       },
       "modals": {
@@ -14596,6 +14595,32 @@
           "description": "日历邀请正在发送到 {email}。"
         },
         "done": "返回 Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "只读",
+          "tomorrow": "明天删除",
+          "today": "今天删除",
+          "daysLeft": "{count, plural, other {距离工作区删除还有 # 天}}",
+          "deletedOn": "工作区将于 {date} 删除"
+        },
+        "explainer": {
+          "title": "只读",
+          "description": "试用已结束。仍可延长。",
+          "stillWorks": {
+            "title": "仍可使用",
+            "chats": "打开你的对话",
+            "agents": "查看你的代理和设置",
+            "copy": "复制你需要的内容"
+          },
+          "paused": {
+            "title": "已暂停",
+            "messages": "新消息和搜索",
+            "uploads": "上传和新来源",
+            "changes": "邀请和更改"
+          },
+          "continue": "继续只读"
+        }
       }
     },
     "placeholders": {

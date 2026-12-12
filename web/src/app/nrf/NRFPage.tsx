@@ -72,7 +72,10 @@ import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { resendFiles } from "@/lib/projects/utils";
-import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
+import {
+  usePlaygroundReadOnly,
+  useRefreshPlaygroundTrial,
+} from "@/lib/playground-trial/hooks";
 
 const SearchUI = paidTierGated(EESearchUI);
 
@@ -84,6 +87,9 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
   const { appName, chrome_browser_available } = useSettings();
   const playgroundReadOnly = usePlaygroundReadOnly();
+  // The NRF routes mount no chrome, so they refresh the trial themselves: an
+  // extension unlocks the composer without a reload.
+  useRefreshPlaygroundTrial();
   const { setUseOnyxAsNewTab } = useNRFPreferences();
 
   const searchParams = useSearchParams();

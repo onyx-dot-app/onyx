@@ -111,6 +111,11 @@ class TestCheckTenantGated:
         with patch(f"{_LISTENER}.get_current_tenant_id", return_value="public"):
             yield
 
+    @pytest.fixture(autouse=True)
+    def _patch_bot_enabled(self) -> Any:
+        with patch(f"{_LISTENER}._slack_bot_enabled", return_value=True) as mock:
+            yield mock
+
     def _call(
         self,
         _mock_fetch_ee: MagicMock,
@@ -198,6 +203,25 @@ class TestCheckTenantGated:
 
         assert result is True
         assert mock_respond.called is notified
+
+    @patch(f"{_LISTENER}.respond_in_thread_or_channel")
+    @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
+    def test_a_disabled_bot_stays_silent_in_the_read_only_week(
+        self,
+        mock_fetch_ee: MagicMock,
+        mock_respond: MagicMock,
+        _patch_bot_enabled: MagicMock,
+    ) -> None:
+        mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
+        _patch_bot_enabled.return_value = False
+
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            result, _ = self._call(
+                mock_fetch_ee, event={"type": "app_mention", "channel": "C1", "ts": "1"}
+            )
+
+        assert result is True
+        mock_respond.assert_not_called()
 
     @patch(f"{_LISTENER}.respond_in_thread_or_channel")
     @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")

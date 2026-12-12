@@ -258,12 +258,15 @@ opens the app-wide panel (`SalesPanelProvider` in `web/src/providers/AppProvider
 an end-side Opal `Modal`); `?talk-to-sales=<source>` opens it from a link.
 The panel offers a call on the cal.com booking page (`PLAYGROUND_SALES_CAL_LINK`,
 loaded by `web/src/lib/calcom/embed.ts`; the strict CSP in `web/src/proxy.ts`
-allows `app.cal.com`) and a question by email; a booked call also sends a lead.
+allows `app.cal.com`) and a question by email (`PLAYGROUND_SALES_EMAIL`); a booked
+call also sends a lead when sales email is set.
 `useSalesHandoff` (`web/src/lib/playground-sales/`) is how any surface hands off to
-sales: an admin opens the panel, a member reads "Contact your admin.", and off
-the playground there is no handoff. The server's playground sentences state the
+sales: an admin opens the panel when the deployment offers a call or email, a
+member reads "Contact your admin.", and off the playground, or with neither
+choice set up for an admin, there is no handoff. The server's playground sentences state the
 fact only; the web adds the handoff. A surface with room for a control (the caps
-notice, a restricted feature's notice, the chat limit banner, a refusal toast)
+notice, a restricted feature's notice, the chat limit banner, a refusal toast,
+the invite modal)
 gives an admin the Talk to sales button and a member the sentence; a tooltip
 ends with the sentence. `usePlaygroundRefusalToast` shows a refused request
 (`policy: "playground"` or `PLAYGROUND_RESTRICTED`) that way. A new surface

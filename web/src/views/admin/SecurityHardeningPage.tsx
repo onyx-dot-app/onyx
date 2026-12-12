@@ -419,7 +419,10 @@ export default function SecurityHardeningPage() {
                   description={anonymousAccess.description}
                   rightChildren={
                     anonymousAccess.action && (
-                      <SalesActionButton action={anonymousAccess.action} />
+                      <SalesActionButton
+                        action={anonymousAccess.action}
+                        size="sm"
+                      />
                     )
                   }
                 />
