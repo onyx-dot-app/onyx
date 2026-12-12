@@ -122,9 +122,9 @@ def env(db_session: Session, tenant_context: None) -> Generator[_Env, None, None
             ),
         ]
     )
-    for user in (manager, owner, other_manager):
-        user.is_group_manager = True
     db_session.commit()
+    for user in (manager, owner, other_manager):
+        db_session.refresh(user)
 
     yield _Env(
         owner=owner,

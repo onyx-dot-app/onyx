@@ -34,8 +34,8 @@ group admin API: permission grants on groups and group managers.
 ## Scope
 
 This component owns route authorization and the permission model: the
-`Permission` values and their implications, group grants and their stored
-projection on `User`, group-manager scope (GATE 1 and GATE 2), the list of PAT
+`Permission` values and their implications, group grants and how a `User`
+loads them, group-manager scope (GATE 1 and GATE 2), the list of PAT
 scopes a user can pick and the cap they put on a request, and the read-side
 permission map the UI uses to hide controls.
 
@@ -88,11 +88,13 @@ implied by the token's scopes as well as held by the user. Before that,
 `onyx/auth/users.py:_scoped_pat_permitted_on_route` refuses a scoped PAT on a
 route that has neither `require_permission` nor `scope_exempt`.
 
-**Storage.** `PermissionGrant` rows on groups are the source.
-`db/permissions.py:recompute_user_permissions__no_commit` writes the union of a
-user's grants to `User.effective_permissions` and refreshes
-`User.is_group_manager`. Implied permissions expand at read time only. A
-service account in no group gets `WRITE_CHAT` from `account_derived_permissions`.
+**Storage.** `PermissionGrant` rows on groups and `User__UserGroup` rows are
+the only source; nothing stores a copy. `User.effective_permissions` (the union
+of a user's grants) and `User.is_group_manager` are SQL subqueries mapped on
+`User` in `db/models.py`, so every load of a user row reads them in the same
+statement, and a refresh or expiry reads them again. A service account in no
+group gets `WRITE_CHAT`. Implied permissions expand at read time only. A change
+to grants or membership applies on the user's next load.
 
 **Projection.** `onyx/auth/permission_projection.py` stamps a per-resource map,
 such as `edit`, `delete` and `publish`, on resource DTOs. `/me` returns
@@ -148,13 +150,13 @@ the guards decide.
    | Custom skill | Owner, editor share, manager scope, or global `MANAGE_PLUGINS` | Any editor of a private skill; a published skill needs global `MANAGE_PLUGINS`, not the scoped permission; a required skill needs global `MANAGE_PLUGINS` too (`db/skill.py:delete_skill_for_user__no_commit`) | Owner or global `MANAGE_PLUGINS` (`db/skill.py:ensure_can_edit_org_visibility`). One-way: no unpublish, no organization edit |
    | Integration (MCP server, custom action, app) | Global `MANAGE_ACTIONS`, or a scoped holder that owns it while it is private (`integrations/service.py:manages_integration`) | Same as edit | Global `MANAGE_ACTIONS` sets its install setting above NOT_AVAILABLE (`integrations/access.py:publish_integration__no_commit`); a scoped owner does not manage a public integration |
    | User group | Manager of that group, or global `MANAGE_USER_GROUPS` | Global `MANAGE_USER_GROUPS`; never a default group | Grants: full admin only |
-6. `recompute-on-grant-change` **Every change to grants or membership must
-   recompute permissions.** `effective_permissions` and `is_group_manager` are
-   stored copies. A new write path that changes `PermissionGrant` or
-   `User__UserGroup` must call
-   `db/permissions.py:recompute_user_permissions__no_commit` or
-   `db/permissions.py:recompute_permissions_for_group__no_commit`, or the user keeps the old
-   rights.
+6. `skip-permissions-in-bulk-loads` **A bulk user load that never checks
+   permissions skips them.** Each `User` row runs the two permission subqueries.
+   A list of many users that does not check their permissions passes
+   `db/permissions.py:SKIP_USER_PERMISSIONS`; a later read on one of those users
+   costs one query. Do not read them in a loop over such a list. The values are a
+   snapshot of the load: after a membership or grant write in the same session,
+   refresh the user.
 7. `no-privilege-amplification` **Adding a member must not raise the actor's
    own power.** `ee/onyx/db/user_group.py:_assert_no_privilege_amplification`
    blocks a `MANAGE_USER_GROUPS` holder from adding anyone to a group whose
@@ -212,8 +214,9 @@ the guards decide.
 
 - **Group grants instead of user roles.** Capabilities come from
   `PermissionGrant` rows on groups, so an IdP that syncs group membership
-  through SCIM also decides capability. The granted set is stored on `User`,
-  so every auth query loads it with no join. The same `Permission` values scope
+  through SCIM also decides capability. The granted set loads in the
+  user's own statement, so a request makes no extra round trip, and no copy can
+  go stale. The same `Permission` values scope
   PATs, so one check (`require_permission`) covers users and tokens.
 - **Scope is never stored.** The scoped bundle is not written to
   `effective_permissions`, and managed groups are read live. A group rename,

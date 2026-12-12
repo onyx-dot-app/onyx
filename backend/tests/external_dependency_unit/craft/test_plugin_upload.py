@@ -34,7 +34,6 @@ from onyx.db.models import (
     UserGroup,
     UserIntegrationPreference,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     PluginAccessChange,
     PluginUserGrant,
@@ -1017,9 +1016,8 @@ def test_a_plugin_manager_uploads_a_new_version_of_another_users_plugin(
             grant_source=GrantSource.USER,
         )
     )
-    recompute_user_permissions__no_commit(manager.id, db_session)
     db_session.commit()
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     try:
         assert has_global_permission(manager, Permission.MANAGE_PLUGINS)
         assert not has_global_permission(manager, Permission.FULL_ADMIN_PANEL_ACCESS)
@@ -1065,9 +1063,8 @@ def test_a_group_manager_uploads_a_new_version_of_a_plugin_in_scope(
     db_session.add(
         User__UserGroup(user_id=manager.id, user_group_id=managed.id, is_manager=True)
     )
-    recompute_user_permissions__no_commit(manager.id, db_session)
     db_session.commit()
-    db_session.refresh(manager)
+    db_session.refresh(manager, ["effective_permissions", "is_group_manager"])
     try:
         in_scope_id = _save(
             author, _plugin_zip("scoped-kit", ["one"]), db_session

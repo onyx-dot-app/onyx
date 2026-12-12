@@ -30,7 +30,6 @@ import pytest
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User__UserGroup
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
@@ -55,7 +54,7 @@ class _ScopedEnv(NamedTuple):
 
 
 def _promote_to_manager(user_id: str, group_id: int) -> None:
-    """Flip is_manager on the (user, group) edge and recompute the cached flag."""
+    """Flip is_manager on the (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         updated = (
             db_session.query(User__UserGroup)
@@ -70,8 +69,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
         assert updated == 1, (
             f"no User__UserGroup edge for user {user_id} in group {group_id}"
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 

@@ -3,7 +3,7 @@
 no password.
 
 Prefer ``/me/permissions`` plus a real gated route when the subject can log in:
-that proves the whole chain, a column read only proves the projection.
+that proves the whole chain, a direct read only proves the derivation.
 """
 
 from uuid import UUID
@@ -25,7 +25,7 @@ def effective_permissions(user_id: str | UUID) -> set[str]:
 
 
 def is_group_manager(user_id: str | UUID) -> bool:
-    """The cached rollup the route gate reads."""
+    """The flag the route gate reads."""
     with get_session_with_current_tenant() as db_session:
         value = db_session.scalar(
             select(User.is_group_manager).where(
@@ -37,8 +37,7 @@ def is_group_manager(user_id: str | UUID) -> bool:
 
 
 def managed_group_ids(user_id: str | UUID) -> set[int]:
-    """Edges carrying is_manager — the source the rollup derives from. Assert on
-    both; they can disagree."""
+    """Edges carrying is_manager — the source the flag derives from."""
     with get_session_with_current_tenant() as db_session:
         return set(
             db_session.scalars(

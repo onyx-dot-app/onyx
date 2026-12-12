@@ -18,6 +18,7 @@ from onyx.db.engine.async_sql_engine import (
 )
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
+from onyx.db.permissions import holds_granted_permission
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation_with_fallback,
 )
@@ -67,9 +68,7 @@ def _add_live_user_count_where_clause(
 
     if only_admin_users:
         return select_stmt.where(
-            User.effective_permissions.contains(
-                [Permission.FULL_ADMIN_PANEL_ACCESS.value]
-            )
+            holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS)
         )
 
     return select_stmt.where(

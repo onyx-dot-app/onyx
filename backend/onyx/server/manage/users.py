@@ -87,6 +87,7 @@ from onyx.db.users import (
     fetch_scim_synced_user_ids,
     fetch_user_by_id,
     get_all_accepted_users,
+    get_all_user_emails,
     get_all_users,
     get_page_of_filtered_users,
     get_total_filtered_users_count,
@@ -379,7 +380,7 @@ def list_invited_users(
 ) -> list[InvitedUserSnapshot]:
     invited_emails = get_invited_users()
 
-    active_user_emails = {user.email for user in get_all_users(db_session)}
+    active_user_emails = set(get_all_user_emails(db_session))
     filtered_invited_emails = [
         email for email in invited_emails if email not in active_user_emails
     ]
@@ -443,6 +444,7 @@ def list_all_users(
         db_session,
         email_filter_string=q,
         include_api_key_users=include_api_keys,
+        with_permissions=is_global,
     )
 
     slack_users: list[User] = []
@@ -578,7 +580,7 @@ def bulk_invite_users(
     with team_admission(tenant_id):
         # Count only new users (not already invited or existing) that need
         # seats.
-        existing_users = {user.email for user in get_all_users(db_session)}
+        existing_users = set(get_all_user_emails(db_session))
         already_invited = set(get_invited_users())
         emails_needing_seats = [
             e

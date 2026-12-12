@@ -99,8 +99,8 @@ def _group(
     )
     for member in members:
         db_session.add(User__UserGroup(user_id=member.id, user_group_id=group.id))
-    manager.is_group_manager = True
     db_session.commit()
+    db_session.refresh(manager)
     return group.id
 
 

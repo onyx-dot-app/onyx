@@ -34,7 +34,6 @@ def _make_db_session(
     return db_session
 
 
-@patch("ee.onyx.db.user_group.recompute_user_permissions__no_commit")
 @patch("ee.onyx.db.user_group._add_user__user_group_relationships__no_commit")
 @patch(
     "ee.onyx.db.user_group.fetch_users_by_ids",
@@ -52,7 +51,6 @@ def test_update_user_group_emits_on_membership_change(
     _modifiable: MagicMock,
     _fetch: MagicMock,
     _add_rel: MagicMock,
-    _recompute: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     existing = uuid4()
@@ -89,7 +87,6 @@ def test_update_user_group_emits_on_membership_change(
     assert events[0]["extra"]["is_default"] is False
 
 
-@patch("ee.onyx.db.user_group.recompute_user_permissions__no_commit")
 @patch("ee.onyx.db.user_group._add_user_group__cc_pair_relationships__no_commit")
 @patch(
     "ee.onyx.db.user_group._mark_user_group__cc_pair_relationships_outdated__no_commit"
@@ -99,7 +96,6 @@ def test_update_user_group_cc_pair_only_emits_nothing(
     _modifiable: MagicMock,
     _mark: MagicMock,
     _add_cc: MagicMock,
-    _recompute: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     existing = uuid4()

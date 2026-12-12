@@ -1,0 +1,12 @@
+# Per-file counts of User row loads that predate the check in
+# backend/lint/check_user_load_permissions.py. Do not add entries or raise a
+# count. After you remove loads, regenerate with:
+#   python3 backend/lint/check_user_load_permissions.py --write-baseline
+backend/ee/onyx/db/scim.py 5
+backend/ee/onyx/db/usage_export.py 1
+backend/ee/onyx/db/user_tenant_mapping.py 1
+backend/onyx/db/api_key.py 4
+backend/onyx/db/oauth_provider.py 2
+backend/onyx/db/pat.py 1
+backend/onyx/db/persona.py 1
+backend/onyx/db/users.py 10

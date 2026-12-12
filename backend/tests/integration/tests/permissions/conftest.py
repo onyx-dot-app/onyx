@@ -48,10 +48,8 @@ def _attach_group_with_permission(
     group_name: str,
 ) -> None:
     """Create a fresh user group containing ``user_ids`` and grant it exactly
-    one permission. Synchronous: permission is written to every member's
-    ``effective_permissions`` column before this returns — no celery sync
-    needed because ``set_group_permissions_bulk__no_commit`` calls
-    ``recompute_permissions_for_group__no_commit`` in-process.
+    one permission. Members hold it as soon as the grant commits; no celery
+    sync is needed.
     """
     group = UserGroupManager.create(
         name=group_name,

@@ -60,10 +60,7 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import (
-    lock_group_membership,
-    recompute_user_permissions__no_commit,
-)
+from onyx.db.permissions import lock_group_membership
 from onyx.db.plugin import (
     get_or_create_organization_library__no_commit,
     publish_plugin__no_commit,
@@ -440,8 +437,6 @@ def remove_custom_user_groups__no_commit(db_session: Session) -> int:
     for link in _UNCASCADED_GROUP_LINKS:
         db_session.execute(delete(link).where(link.user_group_id.in_(group_ids)))
     db_session.execute(delete(UserGroup).where(UserGroup.id.in_(group_ids)))
-
-    recompute_user_permissions__no_commit(member_ids, db_session)
     return len(group_ids)
 
 

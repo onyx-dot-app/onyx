@@ -52,7 +52,6 @@ from onyx.db.models import (
     UserFile,
     UserGroup,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.skill import replace_skill_shares, set_skill_public_permission
 from onyx.db.users import (
     DEFAULT_ADMIN_GROUP_NAME,
@@ -160,10 +159,7 @@ def test_groups_are_removed_and_members_keep_a_group(db_session: Session) -> Non
         db_session.add(rate_limit)
         db_session.flush()
         rate_limit_id = rate_limit.id
-        recompute_user_permissions__no_commit(
-            [basic_member.id, custom_only_member.id], db_session
-        )
-        db_session.refresh(basic_member)
+        db_session.refresh(basic_member, ["effective_permissions", "is_group_manager"])
         assert basic_member.is_group_manager
 
         removed = remove_custom_user_groups__no_commit(db_session)
@@ -180,7 +176,7 @@ def test_groups_are_removed_and_members_keep_a_group(db_session: Session) -> Non
             select(TokenRateLimit.id).where(TokenRateLimit.id == rate_limit_id)
         ).all()
         for member in (basic_member, custom_only_member):
-            db_session.refresh(member)
+            db_session.refresh(member, ["effective_permissions", "is_group_manager"])
             assert not member.is_group_manager
         assert (
             custom_only_member.effective_permissions
@@ -217,7 +213,7 @@ def test_an_admin_through_a_custom_group_stays_admin(
         remove_custom_user_groups__no_commit(db_session)
 
         assert admin_group_id in _group_ids_of(db_session, admin.id)
-        db_session.refresh(admin)
+        db_session.refresh(admin, ["effective_permissions"])
         assert Permission.FULL_ADMIN_PANEL_ACCESS.value in admin.effective_permissions
     finally:
         db_session.rollback()
