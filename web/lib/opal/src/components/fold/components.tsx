@@ -158,4 +158,4 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
   );
 }
 
-export { Fold, FOLD_CLOSE_MS, FOLD_OPEN_MS, type FoldProps };
+export { Fold, FOLD_OPEN_MS, type FoldProps };
