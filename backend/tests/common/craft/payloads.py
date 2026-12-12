@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from onyx.db.enums import ActionPolicy
-from onyx.external_apps.matching.engine import MatchedAction
+from onyx.sandbox_proxy.matching import MatchedAction
 
 
 def action_entry(

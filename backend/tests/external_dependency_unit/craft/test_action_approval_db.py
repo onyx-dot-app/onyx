@@ -10,7 +10,6 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from onyx.db.action_approval import (
@@ -23,18 +22,17 @@ from onyx.db.enums import (
     ActionPolicy,
     ApprovalDecidedVia,
     ApprovalDecision,
-    ExternalAppType,
-    IntegrationAuthMode,
-    IntegrationKind,
 )
 from onyx.db.models import (
     ActionApproval,
-    ExternalApp,
-    Integration,
 )
 from tests.common.craft.payloads import action_entry, default_action_entries
 from tests.external_dependency_unit.craft.db_helpers import (
     make_user,
+)
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_app_integration,
 )
 
 
@@ -156,36 +154,19 @@ def test_get_action_approval(
 
 
 @pytest.mark.parametrize("pre_decided", [False, True])
-def test_deleting_app_preserves_action_approval(
+def test_deleting_an_integration_preserves_action_approval(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     pre_decided: bool,
 ) -> None:
     chat_session_id = _chat_session_id(db_session)
-    app = ExternalApp(
-        name="Audit test",
-        app_type=ExternalAppType.CUSTOM,
-        enabled=True,
-        upstream_url_patterns=[],
-        auth_template={},
-        organization_credentials={},
-    )
-    db_session.add(app)
-    db_session.flush()
-    integration = Integration(
-        kind=IntegrationKind.API,
-        name="Audit test",
-        auth_mode=IntegrationAuthMode.NONE,
-        external_app_id=app.id,
-    )
-    db_session.add(integration)
-    db_session.flush()
+    integration, _ = make_app_integration(db_session, name="Audit test")
     row = insert_action_approval(
         db_session,
         chat_session_id=chat_session_id,
         command_id=uuid4(),
         actions=default_action_entries(),
-        app_name=app.name,
+        app_name=integration.name,
         payload={},
         integration_id=integration.id,
         decision=ApprovalDecision.APPROVED if pre_decided else None,
@@ -201,8 +182,7 @@ def test_deleting_app_preserves_action_approval(
         assert row.decision is None
         assert row.decided_via is None
         assert row.decided_at is None
-    db_session.execute(delete(ExternalApp).where(ExternalApp.id == app.id))
-    db_session.commit()
+    delete_integrations(db_session, [integration.id])
     db_session.refresh(row)
     assert row.integration_id is None
     assert row.app_name == "Audit test"

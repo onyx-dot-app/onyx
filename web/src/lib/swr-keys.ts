@@ -278,7 +278,6 @@ export const SWR_KEYS = {
 
   agentIntegrationCatalog: "/api/integrations/agent-catalog",
   adminIntegrations: "/api/admin/integrations",
-  adminIntegrationPresets: "/api/admin/integrations/presets",
   adminRequestedIntegrations: "/api/admin/integrations/requested",
   integrationCatalog: "/api/integrations/catalog",
   adminIntegration: (integrationId: number) =>

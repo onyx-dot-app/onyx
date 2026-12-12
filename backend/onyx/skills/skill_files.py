@@ -30,7 +30,6 @@ from onyx.skills.bundle import (
     PLUGIN_BUNDLE_LAYOUT,
     SKILL_BUNDLE_LAYOUT,
     SKILL_MD_NAME,
-    TEMPLATE_SUFFIX,
     open_bundle_zip,
 )
 from onyx.skills.limits import (
@@ -69,9 +68,6 @@ def _add_static_builtin(
 ) -> None:
     source_dir = definition.source_dir
     for path in iter_builtin_skill_files(source_dir):
-        # Template sources are rendered separately; never ship them raw.
-        if path.suffix == TEMPLATE_SUFFIX:
-            continue
         sandbox_path = _sandbox_path(path.relative_to(source_dir).as_posix(), folders)
         if sandbox_path is not None:
             files[sandbox_path] = path.read_bytes()

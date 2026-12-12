@@ -14,7 +14,6 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import CodeModeExposure, ToolCallException, ToolContext
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.api_app.graphql_tool import GraphQLTool
-from onyx.tools.tool_implementations.api_app.preset_tool import PresetActionTool
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
@@ -99,9 +98,7 @@ def test_nothing_is_counted_off_the_playground() -> None:
     backend.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "tool_class", [MCPTool, RestTool, GraphQLTool, PresetActionTool]
-)
+@pytest.mark.parametrize("tool_class", [MCPTool, RestTool, GraphQLTool])
 def test_tools_that_call_out_are_counted(tool_class: type[Tool]) -> None:
     assert tool_class.counts_as_action_call
 

@@ -525,7 +525,7 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   const u = user();
   render(
     <IntegrationActionsTab
-      integration={makeDetail({ kind: "api", shape: "custom" })}
+      integration={makeDetail({ kind: "api", shape: "openapi" })}
       onOpenConfiguration={jest.fn()}
     />
   );
@@ -553,5 +553,36 @@ test("locks Allow for an action that always asks, with the reason", async () => 
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
       actions: { 1: "allow" },
     })
+  );
+});
+
+test("shows Ask for a stored Allow on an action that always asks", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: "allow",
+      actions: [
+        makeAction({
+          id: 5,
+          key: "unspecified",
+          display_name: "Other requests",
+          read_only: false,
+          default_policy: "ask",
+          admin_policy: "allow",
+          effective_admin_policy: "ask",
+          always_asks: true,
+        }),
+      ],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({ kind: "api", shape: "openapi" })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const other = within(await waitFor(() => rowOf("Other requests")));
+  expect(other.getByRole("button", { name: labels.ask.label })).toHaveAttribute(
+    "aria-pressed",
+    "true"
   );
 });

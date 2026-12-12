@@ -94,7 +94,6 @@ export default function RequestedIntegrations({
           icon={integrationLogo({
             name,
             shape: "mcp_server",
-            preset_id: null,
             server_url: server.url,
           })}
           title={name}

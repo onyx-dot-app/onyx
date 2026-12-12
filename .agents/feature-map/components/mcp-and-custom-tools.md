@@ -122,7 +122,7 @@ Its neighbours own:
 - [[tools-framework]]: the `Tool` interface and per-turn construction.
 - [[plugins]]: the plugin UI, Default Chat selection and personal preferences.
 - [[auth-and-identity]]: the OAuth attempt store.
-- [[craft-external-apps]]: action policy storage and precedence, and the
+- [[sandbox-egress-proxy]]: action policy storage and precedence, and the
   sandbox proxy gate.
 - [[chat-frontend]]: the requests dock, its approval and question cards, and
   the step states of a call that waits or did not run.
@@ -312,14 +312,15 @@ lets a root issuer match with or without its trailing slash: Google lists
 `https://accounts.google.com`. Each other issuer must match exactly.
 
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
-stores, refreshes and applies the credentials of every integration (MCP server,
-OpenAPI tool, external app). Queries are in `db/integration_connection.py`.
+stores, refreshes and applies the credentials of every integration (MCP server
+or API app). Queries are in `db/integration_connection.py`.
 - `resolve_connection(integration, acting_user)` reads `auth_mode`: `none` needs
   no credential, `shared` reads the organization row (`user_id IS NULL`, else
   Not set up), `individual` reads the acting user's row (else Not connected).
-  It never falls back from one mode to the other, with one exception: an old
-  custom app in `individual` mode uses the organization values until the user
-  saves their own (see Old secret formats). One query reads the user's row and
+  It never falls back from one mode to the other, with one exception: a custom
+  API that a migration made from a URL-pattern app, in `individual` mode, uses
+  the organization values until the user saves their own (see Old secret
+  formats). One query reads the user's row and
   the organization row together. `onyx_login` stores no row: it
   sends the user's Onyx login token and refreshes it with no web request
   (`auth/oauth_refresher.py:refresh_oauth_account_sync`).
@@ -364,11 +365,7 @@ The one sign-in flow is `integrations/oauth.py`, served by
 `POST /integrations/{integration_id}/oauth/start` and
 `POST /integrations/oauth/callback`. The attempt store namespace is
 `integration`. Each kind keeps the redirect URI admins registered before:
-`/mcp/oauth/callback`, `/craft/v1/apps/oauth/callback` (presets) and
-`/oauth-config/callback` (manual clients). A preset reads its host values, such
-as the Zendesk subdomain, from the OAuth client only
-(`integrations/connections.py:preset_host_values`): `additional_params`, or the tagged
-registration of an old client. MCP servers use the SDK with
+`/mcp/oauth/callback` and `/oauth-config/callback` (manual clients). MCP servers use the SDK with
 `server/features/mcp/oauth.py:IntegrationTokenStorage`, which keeps the grant in
 `integration_connection` and the DCR or CIMD client and discovered metadata in
 `integration_oauth_client.registration`.
@@ -377,14 +374,16 @@ registration of an old client. MCP servers use the SDK with
 encrypted bytes and names the old shape in `legacy_format` on
 `integration_connection` and `integration_oauth_client` (`db/enums.py:IntegrationLegacyFormat`:
 `mcp_config`, `external_app_org`, `external_app_user`, `oauth_user_token`,
-`tool_headers`). `integrations/connection_models.py:read_connection`,
+`tool_headers`; the two `external_app_*` formats are the field values of custom
+APIs that a migration made from URL-pattern apps). `integrations/connection_models.py:read_connection`,
 `read_oauth_client` and `legacy_organization_defaults` are the only readers.
 The first two give the same `ConnectionSecret`, expiry, scopes and status for
 both formats (`reauth_required` reads as Needs reconnect). `resolve_connection`
 also applies what an old organization row gave each user: the header template
-of an MCP admin config, or the field values of a custom app that the user's
-values override (`legacy_organization_defaults`). A custom app user with no row
-calls with the organization values when they fill the template; an MCP server with no sign-in
+of an MCP admin config, or the field values of such a custom API that the
+user's values override (`legacy_organization_defaults`). A user of that custom
+API with no row calls with the organization values when they fill the template;
+an MCP server with no sign-in
 whose template needs values that the user did not save is Not connected. Every secret write
 (`upsert_connection__no_commit`, `update_connection_secret__no_commit`,
 `set_oauth_client_credentials__no_commit`) saves the new format and clears the
@@ -393,15 +392,15 @@ decrypts one thing: the admin config of a per-user API key MCP server, to copy
 its header template (or `Authorization: Bearer {api_key}` when it has none)
 into `integration.header_template` and `credential_fields`.
 
-Chat and the sandbox proxy read only the integration tables. The old
-MCP, OAuth config, user OAuth token, Craft external app and tool status routes
-are removed. The old sign-in, policy and preference tables stay for a
+Chat and the sandbox proxy read only the integration tables. The
+MCP, OAuth config, user OAuth token and tool status routes of the old tables do
+not exist. The old sign-in, policy and preference tables stay for a
 rollback but have no model (`backend/alembic/env.py` notes it). The models that
 remain for old tables are `OAuthConfig` and `MCPConnectionConfig` (the targets
 of `Tool.oauth_config_id` and `MCPServer.admin_connection_config_id`),
 `GatedApp` (the rollback key on approval rows) and `MCPServer__UserGroup` (a
 group delete and the community downgrade remove its rows). The old sign-in
-columns of `MCPServer` and `ExternalApp.organization_credentials` are mapped
+columns of `MCPServer` are mapped
 with `deferred_raiseload`, so a read raises.
 `backend/tests/unit/onyx/db/test_old_sign_in_tables_are_not_read.py` checks
 that, and fails when `onyx/` or `ee/` names an old sign-in table.
@@ -525,8 +524,7 @@ then picks the integrations
   sign-in.
 - An integration that is Required for the user stays when the tool options
   leave its id out.
-- Only integrations with `enabled = true`. An old URL-pattern app (a CUSTOM
-  `external_app`; `ApiShape.has_chat_tools` is false) gives no chat tool. An agent has one link for each integration.
+- Only integrations with `enabled = true`. An agent has one link for each integration.
 
 For each integration, `integrations/call_credentials.py:resolve_call_credentials`
 calls `resolve_connection` and renders the `header_template`. An OAuth2 or Onyx
@@ -541,7 +539,7 @@ login token that expires within `REFRESH_SKEW` resolves again
 (`integrations/call_credentials.py:resolve_fresh_call_credentials`), and so does
 each call with an OAuth provider, because the provider sends the stored token.
 A credential resolved again whose `sign_in_host` differs from construction's is
-a problem: the call still holds the old endpoint. The REST and preset tools use
+a problem: the call still holds the old endpoint. The REST and GraphQL tools use
 the same check. Before each call, for every sign-in method, an MCP tool reads
 its own server by id (`integrations/call_credentials.py:mcp_server_problem`); the call is a
 problem when that server is gone, off, or at another URL. Another server of
@@ -560,7 +558,7 @@ which the SDK can have renewed during the call, with the stored one. A failed re
 answers "refused the credential", not "Could not reach", and marks the shared
 credential Needs reconnect only when every server that is on refused it; a
 timeout or other failure of one server keeps it.
-`RestTool`, `GraphQLTool` and `PresetActionTool` do the same refresh and mark
+`RestTool` and `GraphQLTool` do the same refresh and mark
 through `fresh_call_credentials` and `note_rejected_credential`
 (`tools/tool_implementations/http_request.py`).
 Request MCP headers do not stand in for a missing connection. The kind handler (`build_chat_tools`) builds the tools:
@@ -569,15 +567,12 @@ Request MCP headers do not stand in for a missing connection. The kind handler (
 session and the catalog's file fields of the tool, from the catalog product that the server URL matches, `integrations/integration_catalog.py:catalog_product_of`), one `RestTool` per operation for an OpenAPI spec,
 one `GraphQLTool` (`tools/tool_implementations/api_app/graphql_tool.py`, an
 `ApiTool` that writes a one-root-field document with variables and an
-optional `selection`) per root field of a GraphQL app, and one `PresetActionTool` (`tools/tool_implementations/api_app/preset_tool.py`)
-per catalog action of a preset, plus `mcp__<app name>__request` for the other-request (`unspecified`)
-action. A preset tool sends a raw request only when the URL is in the
-preset's URL scope and the request matches only its own action. The
+optional `selection`) per root field of a GraphQL app. No chat tool sends the other-request (`unspecified`)
+action. The
 `unspecified` action always asks (`integrations/policy.py:always_asks`): no
 setting, chat grant or run mode makes it Allow, it is Blocked with no person to
-answer, and its card offers no approval for the whole chat. `ApiTool` (REST and GraphQL) and
-`PresetActionTool` send through `tools/tool_implementations/http_request.py:send_tool_request`,
-which refuses redirects and caps the response. An MCP server or a preset, REST or GraphQL app whose
+answer, and its card offers no approval for the whole chat. `ApiTool` (REST and GraphQL) sends through `tools/tool_implementations/http_request.py:send_tool_request`,
+which refuses redirects and caps the response. An MCP server or a REST or GraphQL app whose
 credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `mcp__<app name>__connect`).
 The default agent also gets that tool for an integration that it does not use
 because the user saved no on/off choice (Available, never turned on), when the
@@ -671,7 +666,7 @@ with its status. Only an error without a status is checked for auth words.
 
 **Integrations API.** One API serves every integration. Routes:
 `server/features/integrations/admin_api.py` (`/admin/integrations`: list,
-presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
+create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
 `/action-policies/integration/{id}` GET/PUT for the user's own Allow, Auto, Ask
@@ -679,7 +674,7 @@ or Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
-`db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A
+`db/integration_policy.py`. A
 delete goes through `delete_integration_for_user__no_commit`, which first
 records the integration on each scheduled task that links it
 ([[craft-scheduled-tasks]]); a new delete path must call it, not
@@ -713,9 +708,8 @@ because they are the user's only way to make an agent's Allow stricter again.
   `GET /integrations/agents/{id}` gives the integration ids that a chat of
   the agent uses for the user.
 - Create (`create_integration__no_commit`) writes, in one transaction, the
-  API kind row (the OpenAPI `tool` row, the GraphQL `api_app` row, or the
-  preset `external_app`), then the `integration` row with exactly one of
-  `tool_id`, `api_app_id` or `external_app_id` (none for an MCP integration),
+  API kind row (the OpenAPI `tool` row or the GraphQL `api_app` row), then the
+  `integration` row with `tool_id` or `api_app_id` (none for an MCP integration),
   then the `mcp_server` rows of an MCP integration, the OAuth client and the
   actions. It writes no plugin row. An OpenAPI integration also gets
   an `api_app` row (`integration.api_app_id`) with the spec text as the admin
@@ -743,10 +737,7 @@ because they are the user's only way to make an agent's Allow stricter again.
   `INVALID_INPUT`; a spec that fails is `VALIDATION_ERROR`, which stops the
   add form at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
   path-level `parameters` into each operation and resolves local parameter
-  `$ref`s. Users cannot create a URL-pattern app
-  (a CUSTOM `external_app`). Only legacy ones exist: migration `933a21d46472`
-  made each one with a single `https://host/path/*` pattern a REST app and
-  kept the others; a kept one stays editable. The readers of the spec
+  `$ref`s. The readers of the spec
   (chat tools, the action sync, the admin config, the proxy match targets,
   `sign_in_host` and the `/tool` snapshots) read `api_app.openapi_document`
   through `tools/tool_implementations/api_app/openapi_parsing.py:parse_openapi_document`, which takes JSON or
@@ -766,7 +757,7 @@ because they are the user's only way to make an agent's Allow stricter again.
   502 and saves nothing. An MCP server with a sign-in starts with no actions.
 - The admin list, the member list, the agent catalog and `GET /tool` read
   each kind of row (OAuth clients, connections, action counts or actions,
-  admin policy rows, external app types) in one query for all integrations
+  admin policy rows) in one query for all integrations
   (`backend/onyx/integrations/connections.py:integration_statuses`,
   `backend/onyx/integrations/service.py:_shapes`). `GET /tool` reads the
   organization connection with the tool row. A test keeps the query count
@@ -779,11 +770,6 @@ because they are the user's only way to make an agent's Allow stricter again.
   (`backend/tests/external_dependency_unit/integrations/test_unknown_shape_in_lists.py`).
 - Delete (`db/integration.py:delete_integration__no_commit`) deletes the
   integration, then its kind row and its `api_app` row. A deleted kind row deletes its integration by cascade.
-- A preset keeps its client id, secret and host settings (Zendesk
-  `subdomain`) on `integration_oauth_client`; the host settings are in
-  `additional_params`, which
-  `backend/onyx/integrations/connections.py:preset_host_values` reads.
-  `external_app.organization_credentials` is not written.
 - Who manages: `backend/onyx/integrations/service.py:manages_integration`. Organization-wide
   manage:actions manages each integration. A scoped holder manages one only
   while it is the owner (`integration.owner_user_id`) and the integration is
@@ -905,7 +891,7 @@ action id (`integration_action_policy.action_id`, cascade on delete; NULL is
 the default row, "Default for New Actions"), under
 `MANAGE_ACTIONS` with `allow_scope=True`, so a scoped manager of the
 integration can write them. `backend/onyx/integrations/policy.py` resolves
-them. Policy precedence is in [[craft-external-apps]]. The sandbox proxy and the chat
+them. Policy precedence is in [[sandbox-egress-proxy]]. The sandbox proxy and the chat
 gate below read the same policies.
 
 **Chat approvals.**
@@ -1047,7 +1033,7 @@ payload (`arguments`) from `Tool.approval_details`. The payload is the tool's
 call's arguments when the tool gives none (`chat/renderer.py`). The live card reads the
 same two values from `PendingToolInput`, so a live card and a replayed card are
 the same, and a built-in tool's card needs no client change. The sandbox proxy keeps its own `action_approval` table
-([[craft-external-apps]]). The table, the decision route and the card are
+([[sandbox-egress-proxy]]). The table, the decision route and the card are
 general, so future sandbox-proxy network approvals can reuse them. An
 "approve_session" decision is a session grant: it also approves the action's
 other pending rows of that integration and action in the chat session, and
@@ -1224,7 +1210,7 @@ default agent, is Blocked.
    setting resets connections.** `integrations/connections.py:sign_in_settings_for`
    includes `sign_in_host`: the catalog key and its authorization server, the URLs of the MCP servers of a custom integration (on or off), or the OpenAPI server URL
    (without a trailing slash, which older releases kept), the
-   GraphQL endpoint URL, the app URL patterns and the preset host values. An admin PATCH that changes it
+   GraphQL endpoint URL. An admin PATCH that changes it
    sets every connection to Needs reconnect. A new destination must never
    receive credentials that were given for the old one. Only a global action
    manager can change the destination or headers of an Onyx login
@@ -1638,7 +1624,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
    (OpenAPI or GraphQL) past the tenant's playground cap through
    `check_integration_cap`, last, after every remote call and a flush. It
    locks and counts in the caller's transaction, the new row included, so the
-   caller must commit in that transaction. Catalog presets are not capped
+   caller must commit in that transaction. An integration whose servers are catalog products
+   (`integrations/integration_catalog.py:catalog_entry_of` of its server URLs) does not count (`db/usage.py:count_mcp_servers`), also when it is the new
+   row.
    ([[rate-and-usage-limits]]).
 
 23. `mcp-file-fields` **The model never reads or writes file content.**
@@ -1712,9 +1700,8 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   server.
 - The sandbox proxy matches each MCP server row on its own URL; an action key
   of a product's tool gets the product prefix of the matched row.
-- The temporary shapes of API apps are in the tech debt register:
-  [the dual write to `tool`](../TECH-DEBT.md#dual-write-of-openapi-apps-to-tool) and
-  [URL-pattern apps](../TECH-DEBT.md#url-pattern-apps).
+- The temporary shape of API apps is in the tech debt register:
+  [the dual write to `tool`](../TECH-DEBT.md#dual-write-of-openapi-apps-to-tool).
 
 - Schema placeholders are a plain string replace.
   `build_rest_tools` replaces
@@ -1767,8 +1754,8 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - [[editions-and-gating]]: the EE `make_mcp_server_private`, and the
   encryption used for setup attempts.
 - [[agents-personas]]: `Persona__Tool` attaches these tools to agents.
-- [[craft-external-apps]]: action policies (`GatedApp`) on MCP servers and
-  their resolution, which the chat gate calls.
+- [[sandbox-egress-proxy]]: action policies (`IntegrationActionPolicy`, by
+  integration, MCP server, action and user scope) and their resolution, which the chat gate calls.
 - [[agent-runtime]]: `AgentTool.approval_required`, `ToolApprovals`,
   `NestedCallGate`, `Agent.resume(answers=...)`, which continues a parked
   run with its saved decisions, and `Run.submit`, which gives a live run a

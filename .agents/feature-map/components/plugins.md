@@ -1,8 +1,7 @@
 # Plugins
 
-> The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins
-> pages that also host external apps, and the rules that decide whether a plugin
-> is on in Default Chat.
+> The admin and member surfaces for MCP servers and API apps (OpenAPI and
+> GraphQL), and the rules that decide whether a plugin is on in Default Chat.
 
 **Verified against:** `a4e97fcea1` (2026-10-29)
 **Edition:** CE.
@@ -107,8 +106,7 @@ Group or user restriction needs EE.
   of a catalog integration with their on/off checkboxes, which
   `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
-  scopes that the server publishes), the preset
-  account settings and the organization connection (no Disconnect while the
+  scopes that the server publishes) and the organization connection (no Disconnect while the
   integration is Required for the company or a group: a line says to change
   the access first, and the server refuses the DELETE); a catalog integration keeps its
   saved sign-in on a save that does not change it (a change sends `onyx` for
@@ -296,14 +294,14 @@ Group or user restriction needs EE.
   access. For a user who can set it up, a card that needs setup
   (`needsSetup`) shows Set up and the description, not the reason; for
   other cards the line is the reason line,
-  else the integration's own description, else its ready-made app's, else its
-  kind and host (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
+  else the integration's own description, else its kind and host
+  (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
   cards in a section are all one height (`CardGrid` `equalRows`). The
   sidebar lists the connected integrations
   (`lib/customize/integrations.ts:connectedIntegrations`). The header has a
   gear to `/admin/integrations`
   for that user. Each logo comes from `sections/integrations/integrationLogo.ts`
-  (preset, then server host, then a brand word in the name, else the kind's
+  (server host, then a brand word in the name, else the kind's
   icon), also on the admin list and detail page.
   `GET /integrations` returns the integrations the user can use, then each
   one an admin made available only to groups the user is not in. Those come
@@ -360,7 +358,7 @@ Its neighbours own:
 - [[agents-personas]]: the default assistant and its `Persona__Tool` rows.
 - [[chat-preferences]]: Admin > Chat Preferences, the other editor of the
   Default Chat tool list.
-- [[craft-external-apps]]: what an action policy means at request time in the
+- [[sandbox-egress-proxy]]: what an action policy means at request time in the
   sandbox proxy, and approvals.
 - [[chat-frontend]]: the composer that hosts the plugin menu.
 
@@ -497,10 +495,9 @@ The gate is UI only: the chat API does not check Required integrations.
 `return_path`; the admin Configuration tab passes `organization: true`) through `lib/oauth/launch.ts:launchOAuth`: a new tab on the
 web, the system browser in the desktop app. When the browser blocks the tab,
 it loads the provider in the same tab. Each redirect URI
-(`/craft/v1/apps/oauth/callback` for presets, `/oauth-config/callback` for
+(`/oauth-config/callback` for
 manual clients, `/mcp/oauth/callback` for MCP) renders
-`sections/oauth/IntegrationOAuthCallback.tsx`. The preset URI is a
-`next.config.js` rewrite to `/mcp/oauth/callback`; the Craft page is gone.
+`sections/oauth/IntegrationOAuthCallback.tsx`.
 It posts the response parameters (`state`, `code`, `iss`, and `error` with
 `error_description`) to `POST /integrations/oauth/callback`, reports to the
 waiting tab, and goes to `return_path` (a path of this app) or
@@ -551,8 +548,7 @@ already applies the user's on/off choice (only the default agent follows it),
 so in a chat a working sign-in is connected and any other one is not connected. A tool sign-in
 card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.
 The card names the call's integration. A tool step's title names it too
-("Executed get_me in GitHub"), and a step of a preset integration shows the
-integration's logo. All resolve the integration through `useToolIntegration`
+("Executed get_me in GitHub"). Both resolve the integration through `useToolIntegration`
 (`web/src/lib/integrations/hooks.ts`): from the call's integration ID, which
 each result of an integration tool carries, else the tool list. A tool's
 qualified name is no source, since saved chats hold names with other IDs. An MCP tool's step shows the tool's output without the
@@ -642,7 +638,7 @@ only the configuration of a chat that does not exist yet.
 11. `action-policies-mcp-and-craft` **Action policies apply to the sandbox proxy and to MCP
     and OpenAPI tools in Chat.** The Allow, Auto, Ask and Blocked
     settings in the plugin editors go to the sandbox proxy
-    ([[craft-external-apps]]) and to the chat approval gate
+    ([[sandbox-egress-proxy]]) and to the chat approval gate
     ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
     `integrations/chat_tools.py:build_integration_chat_tools` gives each
     integration tool, REST and GraphQL too, the approval scope of an Ask action and
@@ -670,7 +666,7 @@ only the configuration of a chat that does not exist yet.
   Both use `web/src/lib/agents/hooks.ts:useDefaultAssistantConfiguration` and
   write through `PATCH /admin/default-assistant/tools`.
 - [[chat-frontend]]: hosts the Actions menu and the credentials prompt.
-- [[craft-external-apps]]: the meaning of the approval settings in the same UI.
+- [[sandbox-egress-proxy]]: the meaning of the approval settings in the same UI.
 - [[auth-and-identity]]: OpenAPI per-tool OAuth status for member connections.
 
 ---

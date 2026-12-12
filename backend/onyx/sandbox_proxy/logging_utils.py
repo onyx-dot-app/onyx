@@ -5,7 +5,7 @@ from uuid import UUID
 from mitmproxy import http
 
 from onyx.db.enums import ActionPolicy
-from onyx.external_apps.matching.engine import AllMatchedActions
+from onyx.sandbox_proxy.matching import AllMatchedActions
 from onyx.sandbox_proxy.models import InjectionOutcome
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 

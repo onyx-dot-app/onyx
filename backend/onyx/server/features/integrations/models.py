@@ -28,8 +28,6 @@ class IntegrationShape(str, Enum):
     MCP_SERVER = "mcp_server"
     OPENAPI = "openapi"
     GRAPHQL = "graphql"
-    PRESET = "preset"
-    CUSTOM = "custom"
 
 
 class CredentialField(BaseModel):
@@ -96,7 +94,7 @@ class IntegrationActionView(BaseModel):
     # The identity that every reference to the action uses.
     id: int
     # The action's name: the MCP tool name, the OpenAPI operationId, the
-    # GraphQL root field or the preset action. A label, not an identity.
+    # GraphQL root field. A label, not an identity.
     key: str
     # False: no listing has confirmed the action since its server changed or
     # stopped answering. Chat does not offer it; its settings stay.
@@ -133,7 +131,6 @@ class MemberIntegration(BaseModel):
     shape: IntegrationShape
     name: str
     description: str | None
-    preset_id: str | None
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
     credential_fields: list[CredentialField]
@@ -141,8 +138,6 @@ class MemberIntegration(BaseModel):
     access: IntegrationAccess
     users_can_save_always_allow: bool
     credential_values: dict[str, str]
-    external_app_id: int | None
-    service_urls: list[str]
     # The URL of an MCP server added by URL. None for a catalog integration:
     # its products are its servers.
     server_url: str | None
@@ -315,34 +310,14 @@ class GraphQLIntrospectRequest(BaseModel):
     endpoint_url: str
 
 
-class PresetConfigInput(BaseModel):
-    shape: Literal[IntegrationShape.PRESET] = IntegrationShape.PRESET
-    preset_id: str
-    organization_credentials: dict[str, str] | None = None
-
-
-class CustomConfigView(BaseModel):
-    shape: Literal[IntegrationShape.CUSTOM] = IntegrationShape.CUSTOM
-    upstream_url_patterns: list[str]
-
-
 IntegrationConfigInput = Annotated[
-    McpServerConfigInput | OpenApiConfigInput | GraphQLConfigInput | PresetConfigInput,
+    McpServerConfigInput | OpenApiConfigInput | GraphQLConfigInput,
     Field(discriminator="shape"),
 ]
 
 
-class PresetConfigView(BaseModel):
-    shape: Literal[IntegrationShape.PRESET] = IntegrationShape.PRESET
-    preset_id: str
-
-
 IntegrationConfigView = Annotated[
-    McpServerConfigView
-    | OpenApiConfigView
-    | GraphQLConfigInput
-    | PresetConfigView
-    | CustomConfigView,
+    McpServerConfigView | OpenApiConfigView | GraphQLConfigInput,
     Field(discriminator="shape"),
 ]
 
@@ -353,7 +328,6 @@ class AdminIntegration(BaseModel):
     shape: IntegrationShape
     name: str
     description: str | None
-    preset_id: str | None
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
     access: IntegrationAccess
@@ -369,7 +343,7 @@ class AdminIntegration(BaseModel):
     # The catalog entry whose products all servers of the integration are,
     # also when an admin added them by URL. None for another integration.
     catalog_key: str | None
-    # False when the user cannot manage it, or when Onyx provides the app.
+    # The user can delete it: the same as `can_manage`.
     can_delete: bool
 
 
@@ -471,19 +445,6 @@ class CatalogIntegrationView(BaseModel):
     apis_to_enable: list[str]
     enable_command: str | None
     products: list[CatalogEntryProduct]
-
-
-class PresetView(BaseModel):
-    id: str
-    name: str
-    auth_methods: list[IntegrationAuthMethod | None]
-    required_org_credential_fields: list[CredentialField]
-    setup_steps: list[str]
-    # The vendor page where the admin creates the OAuth app.
-    setup_url: str | None
-    # The redirect URI to register with the service. None without OAuth.
-    callback_url: str | None
-    scopes: list[str]
 
 
 class IntegrationCreate(BaseModel):

@@ -10156,8 +10156,6 @@
       "shape": {
         "mcp_server": "Serveur MCP",
         "openapi": "App REST",
-        "preset": "Application",
-        "custom": "Application à modèles d'URL",
         "graphql": "App GraphQL"
       },
       "signInSummary": "{mode, select, none {Aucune connexion} shared {{method, select, oauth2 {Compte de l’organisation (OAuth)} api_key {Clé API de l’organisation} onyx_login {Connexion Onyx} managed {Géré par Onyx} other {Compte de l’organisation}}} individual {{method, select, oauth2 {Chaque utilisateur (OAuth)} api_key {Chaque utilisateur (clé API)} onyx_login {Connexion Onyx} managed {Géré par Onyx} other {Chaque utilisateur}}} other {Inconnu}}",
@@ -10197,8 +10195,7 @@
           "providerMode": {
             "title": "Client OAuth",
             "manual": "Saisir les informations du client",
-            "discovery": "Enregistrer un client automatiquement",
-            "preset": "Utiliser le client du modèle"
+            "discovery": "Enregistrer un client automatiquement"
           },
           "authorizationUrl": "URL d’autorisation",
           "tokenUrl": "URL du jeton",
@@ -10245,10 +10242,6 @@
           "deleteFailed": "Impossible de supprimer l'intégration.",
           "saveFailed": "Impossible d’enregistrer la modification.",
           "menu": "Plus d’actions",
-          "urlPatternApp": {
-            "title": "Cette app utilise des modèles d'URL",
-            "description": "Onyx n'ajoute plus d'apps à modèles d'URL. Pour remplacer cette app, ajoutez une app REST personnalisée pour chaque hôte que ses modèles d'URL atteignent. Suivez les étapes de configuration de la documentation avant de supprimer cette app."
-          },
           "linkedUrls": {
             "title": "Serveurs de plugins liés",
             "remove": "Retirer {url}",
@@ -10288,11 +10281,6 @@
             "failed": "Impossible de modifier la connexion de l’organisation.",
             "newToken": "Obtenir un nouveau jeton",
             "requiredNoDisconnect": "Vous ne pouvez pas déconnecter le compte de l'organisation d'une intégration obligatoire. Modifiez d'abord son accès."
-          },
-          "preset": {
-            "title": "Paramètres du compte",
-            "description": "Saisissez de nouvelles valeurs pour remplacer les paramètres du compte et le client OAuth enregistrés. Laissez les champs vides pour les conserver.",
-            "credentialRequired": "Remplissez chaque champ pour remplacer les paramètres du compte."
           }
         },
         "actions": {
@@ -17320,24 +17308,11 @@
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "Appli",
-        "custom": "Appli"
+        "graphql": "GraphQL"
       },
       "description": "Connexions à des serveurs MCP et à des API qui permettent à l’assistant d’utiliser vos autres outils.",
       "search": "Rechercher des intégrations",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "Recherchez des messages et publiez dans les canaux Slack.",
-        "GOOGLE_CALENDAR": "Trouvez, créez et modifiez des événements dans Google Agenda.",
-        "GOOGLE_DRIVE": "Recherchez et lisez des fichiers dans Google Drive.",
-        "GMAIL": "Recherchez, lisez et rédigez des e-mails dans Gmail.",
-        "LINEAR": "Trouvez, créez et modifiez des tickets et projets Linear.",
-        "GITHUB": "Travaillez avec les dépôts, tickets et pull requests GitHub.",
-        "HUBSPOT": "Consultez et modifiez les contacts, entreprises et transactions HubSpot.",
-        "NOTION": "Recherchez, lisez et modifiez des pages et bases de données Notion.",
-        "ZENDESK": "Recherchez et modifiez des tickets Zendesk."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "Impossible de charger vos plugins.",

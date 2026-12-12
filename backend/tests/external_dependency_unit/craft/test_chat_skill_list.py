@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
     PluginInstallationPolicy,
     SkillSharePermission,
 )
@@ -45,13 +47,16 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_chat_custom_skill,
-    make_external_app,
     make_group,
     make_skill,
     make_user,
     set_current_version_validity,
     share_plugin_with_group,
     share_plugin_with_user,
+)
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_app_integration,
 )
 
 
@@ -201,27 +206,39 @@ def test_chat_skills_keep_app_skills_and_leave_out_invalid_skills(
     user, _ = users
     # The app's plugin holds the skill; the user has not connected the app.
     app_skill = make_skill(db_session, is_public=True)
-    make_external_app(db_session, skill=app_skill, auth_template={"token": "{token}"})
-    invalid_skill = make_skill(db_session, is_public=True)
-    valid_skill = make_skill(db_session, is_public=True)
-    for skill in (app_skill, invalid_skill, valid_skill):
-        set_skill_enabled_for_user(
-            skill_id=skill.id, enabled=True, user=user, db_session=db_session
-        )
-    set_current_version_validity(db_session, invalid_skill.id, False)
+    integration, _ = make_app_integration(
+        db_session,
+        name=app_skill.name,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"Authorization": "Bearer {token}"},
+    )
+    try:
+        invalid_skill = make_skill(db_session, is_public=True)
+        valid_skill = make_skill(db_session, is_public=True)
+        for skill in (app_skill, invalid_skill, valid_skill):
+            set_skill_enabled_for_user(
+                skill_id=skill.id, enabled=True, user=user, db_session=db_session
+            )
+        set_current_version_validity(db_session, invalid_skill.id, False)
 
-    runtime_names = {
-        runtime.name
-        for runtime in list_runtime_skills_for_user(db_session=db_session, user=user)
-    }
-    chat_names = {
-        skill.name for skill in list_chat_skills(db_session, user, with_sandbox=False)
-    }
+        runtime_names = {
+            runtime.name
+            for runtime in list_runtime_skills_for_user(
+                db_session=db_session, user=user
+            )
+        }
+        chat_names = {
+            skill.name
+            for skill in list_chat_skills(db_session, user, with_sandbox=False)
+        }
 
-    assert {app_skill.name, valid_skill.name} <= runtime_names
-    assert invalid_skill.name not in runtime_names
-    assert {app_skill.name, valid_skill.name} <= chat_names
-    assert invalid_skill.name not in chat_names
+        assert {app_skill.name, valid_skill.name} <= runtime_names
+        assert invalid_skill.name not in runtime_names
+        assert {app_skill.name, valid_skill.name} <= chat_names
+        assert invalid_skill.name not in chat_names
+    finally:
+        delete_integrations(db_session, [integration.id])
 
 
 def test_chat_skills_follow_install_settings_and_their_names(

@@ -17,6 +17,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
     PluginInstallationPolicy,
     SkillAccessLevel,
     SkillSharePermission,
@@ -55,13 +57,16 @@ from onyx.skills.bundle import SKILL_MD_NAME, build_single_file_bundle, build_sk
 from onyx.skills.naming import RESERVED_NAME_DETAIL
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
-    make_external_app,
     make_group,
     make_skill,
     make_user,
     set_plugin_created_at,
     share_skill_with_group,
     share_skill_with_user,
+)
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_app_integration,
 )
 
 
@@ -118,27 +123,31 @@ def test_app_skill_can_be_turned_on_before_the_app_is_connected(
 ) -> None:
     user = make_user(db_session, standard_account=True)
     skill = make_skill(db_session, is_public=True)
-    make_external_app(
+    integration, _ = make_app_integration(
         db_session,
-        skill=skill,
-        auth_template={"Authorization": "Bearer {token}"},
+        name=skill.name,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"Authorization": "Bearer {token}"},
     )
+    try:
+        disconnected = fetch_skill_for_current_user(
+            skill.id,
+            user=user,
+            db_session=db_session,
+        )
+        assert disconnected.enabled is False
+        assert disconnected.can_toggle is True
 
-    disconnected = fetch_skill_for_current_user(
-        skill.id,
-        user=user,
-        db_session=db_session,
-    )
-    assert disconnected.enabled is False
-    assert disconnected.can_toggle is True
-
-    selected = set_skill_enabled_for_current_user(
-        skill.id,
-        SkillEnableRequest(enabled=True),
-        user=user,
-        db_session=db_session,
-    )
-    assert selected.enabled is True
+        selected = set_skill_enabled_for_current_user(
+            skill.id,
+            SkillEnableRequest(enabled=True),
+            user=user,
+            db_session=db_session,
+        )
+        assert selected.enabled is True
+    finally:
+        delete_integrations(db_session, [integration.id])
 
 
 def test_viewer_share_cannot_patch_skill(

@@ -8034,23 +8034,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/integrations/presets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Integration Presets */
-        get: operations["list_integration_presets"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/integrations/openapi-import": {
         parameters: {
             query?: never;
@@ -12370,7 +12353,7 @@ export interface components {
         /**
          * ActionPolicy
          * @description What the egress layer does with an outbound request once it has been
-         *     matched to an action of a connected external app.
+         *     matched to an action of a connected integration.
          * @enum {string}
          */
         ActionPolicy: "ALWAYS" | "ASK" | "DENY";
@@ -12463,8 +12446,6 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             access: components["schemas"]["IntegrationAccess"];
@@ -12494,8 +12475,6 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             access: components["schemas"]["IntegrationAccess"];
@@ -12515,7 +12494,7 @@ export interface components {
             /** Can Delete */
             can_delete: boolean;
             /** Config */
-            config: components["schemas"]["McpServerConfigView"] | components["schemas"]["OpenApiConfigView"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["PresetConfigView"] | components["schemas"]["CustomConfigView"];
+            config: components["schemas"]["McpServerConfigView"] | components["schemas"]["OpenApiConfigView"] | components["schemas"]["GraphQLConfigInput"];
             /** Credential Fields */
             credential_fields: components["schemas"]["CredentialField"][];
             /** Header Template */
@@ -15982,16 +15961,6 @@ export interface components {
             /** Response Ids */
             response_ids?: number[];
         };
-        /** CustomConfigView */
-        CustomConfigView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            shape: "custom";
-            /** Upstream Url Patterns */
-            upstream_url_patterns: string[];
-        };
         /**
          * CustomProviderOption
          * @description A provider slug + human-friendly label for the custom-provider picker.
@@ -17260,18 +17229,6 @@ export interface components {
             /** Is Public */
             is_public: boolean;
         };
-        /**
-         * ExternalAppType
-         * @description Discriminator for the External Apps OAuth dispatch layer.
-         *
-         *     Each built-in value names a provider with its own configured
-         *     authorize URL, token URL, scope, and response parser in
-         *     `external_apps.providers`. `CUSTOM` is for admin-defined apps
-         *     that don't go through any built-in OAuth flow (static-token
-         *     integrations, internal services, etc.).
-         * @enum {string}
-         */
-        ExternalAppType: "GOOGLE_CALENDAR" | "GOOGLE_DRIVE" | "GMAIL" | "SLACK" | "LINEAR" | "GITHUB" | "HUBSPOT" | "NOTION" | "ZENDESK" | "CUSTOM";
         /** ExternalGroupSyncAttemptSnapshot */
         ExternalGroupSyncAttemptSnapshot: {
             /** Id */
@@ -18756,7 +18713,7 @@ export interface components {
             } | null;
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
-            config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["PresetConfigInput"];
+            config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"];
         };
         /** IntegrationEnableRequest */
         IntegrationEnableRequest: {
@@ -18868,7 +18825,7 @@ export interface components {
          * IntegrationOAuthProviderMode
          * @enum {string}
          */
-        IntegrationOAuthProviderMode: "preset" | "manual" | "discovery" | "onyx";
+        IntegrationOAuthProviderMode: "manual" | "discovery" | "onyx";
         /** IntegrationOAuthStartRequest */
         IntegrationOAuthStartRequest: {
             /**
@@ -18888,7 +18845,7 @@ export interface components {
          * IntegrationShape
          * @enum {string}
          */
-        IntegrationShape: "mcp_server" | "openapi" | "graphql" | "preset" | "custom";
+        IntegrationShape: "mcp_server" | "openapi" | "graphql";
         /**
          * IntegrationStateReason
          * @description Why a member state, an admin state or a product is not fully usable.
@@ -18928,7 +18885,7 @@ export interface components {
             users_can_save_always_allow?: boolean | null;
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
-            config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["PresetConfigInput"]) | null;
+            config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"]) | null;
         };
         /** IntegrationUserGrantView */
         IntegrationUserGrantView: {
@@ -20108,8 +20065,6 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             /** Credential Fields */
@@ -20122,10 +20077,6 @@ export interface components {
             credential_values: {
                 [key: string]: string;
             };
-            /** External App Id */
-            external_app_id: number | null;
-            /** Service Urls */
-            service_urls: string[];
             /** Server Url */
             server_url: string | null;
             /** Catalog Key */
@@ -20156,8 +20107,6 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             /** Credential Fields */
@@ -20170,10 +20119,6 @@ export interface components {
             credential_values: {
                 [key: string]: string;
             };
-            /** External App Id */
-            external_app_id: number | null;
-            /** Service Urls */
-            service_urls: string[];
             /** Server Url */
             server_url: string | null;
             /** Catalog Key */
@@ -22042,49 +21987,6 @@ export interface components {
             query?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
-        };
-        /** PresetConfigInput */
-        PresetConfigInput: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            shape: "preset";
-            /** Preset Id */
-            preset_id: string;
-            /** Organization Credentials */
-            organization_credentials?: {
-                [key: string]: string;
-            } | null;
-        };
-        /** PresetConfigView */
-        PresetConfigView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            shape: "preset";
-            /** Preset Id */
-            preset_id: string;
-        };
-        /** PresetView */
-        PresetView: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Auth Methods */
-            auth_methods: (components["schemas"]["IntegrationAuthMethod"] | null)[];
-            /** Required Org Credential Fields */
-            required_org_credential_fields: components["schemas"]["CredentialField"][];
-            /** Setup Steps */
-            setup_steps: string[];
-            /** Setup Url */
-            setup_url: string | null;
-            /** Callback Url */
-            callback_url: string | null;
-            /** Scopes */
-            scopes: string[];
         };
         /**
          * ProcessingMode
@@ -25588,7 +25490,8 @@ export interface components {
             /** Name */
             name: string;
             kind: components["schemas"]["IntegrationKind"];
-            app_type: components["schemas"]["ExternalAppType"] | null;
+            /** App Type */
+            app_type?: null;
             status: components["schemas"]["IntegrationStatus"];
             /** Actions */
             actions: components["schemas"]["TaskActionView"][];
@@ -28225,7 +28128,6 @@ export type CredentialSnapshot = components['schemas']['CredentialSnapshot'];
 export type CredentialSwapRequest = components['schemas']['CredentialSwapRequest'];
 export type CredentialUsage = components['schemas']['CredentialUsage'];
 export type CurrentStreamInfo = components['schemas']['CurrentStreamInfo'];
-export type CustomConfigView = components['schemas']['CustomConfigView'];
 export type CustomProviderOption = components['schemas']['CustomProviderOption'];
 export type CustomToolArgs = components['schemas']['CustomToolArgs'];
 export type CustomToolCreate = components['schemas']['CustomToolCreate'];
@@ -28316,7 +28218,6 @@ export type ExecOutputDelta = components['schemas']['ExecOutputDelta'];
 export type ExpiryWarningStage = components['schemas']['ExpiryWarningStage'];
 export type ExtensionTokenResponse = components['schemas']['ExtensionTokenResponse'];
 export type ExternalAccess = components['schemas']['ExternalAccess'];
-export type ExternalAppType = components['schemas']['ExternalAppType'];
 export type ExternalGroupSyncAttemptSnapshot = components['schemas']['ExternalGroupSyncAttemptSnapshot'];
 export type FailedConnectorIndexingStatus = components['schemas']['FailedConnectorIndexingStatus'];
 export type FederatedConnectorConfig = components['schemas']['FederatedConnectorConfig'];
@@ -28664,9 +28565,6 @@ export type PostgresQueryRequest = components['schemas']['PostgresQueryRequest']
 export type PostgresQueryResponse = components['schemas']['PostgresQueryResponse'];
 export type PostgresToolDocuments = components['schemas']['PostgresToolDocuments'];
 export type PostgresToolStart = components['schemas']['PostgresToolStart'];
-export type PresetConfigInput = components['schemas']['PresetConfigInput'];
-export type PresetConfigView = components['schemas']['PresetConfigView'];
-export type PresetView = components['schemas']['PresetView'];
 export type ProcessingMode = components['schemas']['ProcessingMode'];
 export type ProductGatingFullSyncRequest = components['schemas']['ProductGatingFullSyncRequest'];
 export type ProductGatingRequest = components['schemas']['ProductGatingRequest'];
@@ -44997,37 +44895,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestedServer"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_integration_presets: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PresetView"][];
                 };
             };
             /** @description Validation Error */
