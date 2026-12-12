@@ -14,12 +14,11 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.integration_catalog import load_mcp_server_config
-from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import (
-    action_can_test,
     load_mcp_actions_for_test__no_commit,
+    safe_test_actions,
 )
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations.models import ConnectionTestResult
@@ -37,6 +36,9 @@ def run_connection_test__no_commit(
     if isinstance(credentials, ConnectionProblem):
         return ConnectionTestResult(outcome="not_connected", detail=credentials.reason)
     if action_id is None and integration.kind is IntegrationKind.MCP:
+        endpoints = load_mcp_server_config(integration, db_session).enabled_endpoints
+        if not endpoints:
+            return ConnectionTestResult(outcome="no_safe_call")
         try:
             listing = load_mcp_actions_for_test__no_commit(
                 user, integration, db_session
@@ -45,9 +47,7 @@ def run_connection_test__no_commit(
             return ConnectionTestResult(outcome="failed", detail=error.detail)
         failed = [
             endpoint.url
-            for endpoint in load_mcp_server_config(
-                integration, db_session
-            ).enabled_endpoints
+            for endpoint in endpoints
             if endpoint.mcp_server_id not in listing.listed_server_ids
         ]
         return ConnectionTestResult(
@@ -59,17 +59,7 @@ def run_connection_test__no_commit(
         )
     actions = list_integration_actions(integration.id, db_session)
     count = len(actions)
-    if integration.kind is IntegrationKind.API:
-        # A row saved before actions listed their required arguments does
-        # not list them, so the check reads the spec as it is now.
-        testable = {
-            spec.key
-            for spec in ApiKindHandler().discover_actions(integration, db_session)
-            if action_can_test(spec)
-        }
-        safe = [a for a in actions if a.key in testable]
-    else:
-        safe = [a for a in actions if action_can_test(a)]
+    safe = safe_test_actions(integration, actions, db_session)
     action = next(
         (a for a in safe if action_id is None or a.id == action_id),
         None,

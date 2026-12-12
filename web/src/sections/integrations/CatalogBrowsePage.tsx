@@ -56,7 +56,7 @@ export default function CatalogBrowsePage() {
         height="auto"
         wrap
       >
-        <Section flexDirection="row" width="auto" height="auto" gap={0.5}>
+        <Section flexDirection="row" width="auto" height="auto" gap={0.5} wrap>
           {[null, ...CATALOG_CATEGORIES].map((value) => (
             <SelectButton
               key={value ?? "all"}

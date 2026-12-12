@@ -245,10 +245,11 @@ export default function AddIntegrationForm({
   // Continue with these inputs again returns to the setup step as it was.
   // Null after a failed check, so Continue checks again.
   const detectedFrom = useRef<DetectionInputs | null>(null);
-  // The MCP URL that the last check probed. The transport, the sign-in and
-  // the entered key come from that check, so an edit of the URL on review
-  // checks it again.
+  // The MCP URL that the last check probed. The transport and the sign-in
+  // come from that check, so an edit of the URL on review checks it again.
   const probedUrl = useRef<string | null>(null);
+  // The MCP URL that the entered key is for.
+  const [keyUrl, setKeyUrl] = useState<string | null>(null);
 
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
@@ -330,7 +331,7 @@ export default function AddIntegrationForm({
     }
     if (controller.signal.aborted) return;
     // The key of another server must not go to this one.
-    if (probedUrl.current !== normalizedUrl(serverUrl)) setKeyValues({});
+    if (keyUrl !== normalizedUrl(serverUrl)) setKeyValues({});
     probedUrl.current = normalizedUrl(serverUrl);
     // A probe with no transport falls back to the default, not to the
     // transport of the server before Back.
@@ -832,6 +833,7 @@ export default function AddIntegrationForm({
           keyValues={keyValues}
           detected={found.shape === "mcp_server" ? detected : undefined}
           onKeyValuesChange={(values) => {
+            setKeyUrl(normalizedUrl(url));
             setKeyValues(values);
             setError(null);
           }}

@@ -1730,6 +1730,10 @@ describe("Review screen", () => {
     );
     await submit(user);
     expect(await screen.findByText(copy.signIn.keyRequired)).toBeVisible();
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveAttribute(
+      "aria-required",
+      "true"
+    );
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
     await user.click(screen.getByRole("button", { name: add.onlyMe }));
@@ -1798,6 +1802,34 @@ describe("Review screen", () => {
       await screen.findByRole("radio", { name: /one key for everyone/ })
     );
     expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-123");
+  });
+
+  test("a shared key entered for an MCP URL edited on review stays through its check", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "unreachable",
+      reason: "connection_failed",
+    });
+    mockFetch({ "/api/admin/integrations": [] });
+    const { user } = open({ kind: "mcp_server" });
+    await user.click(screen.getByRole("textbox"));
+    await user.paste("https://a.example.com/mcp");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await user.click(
+      await screen.findByRole("radio", { name: /one key for everyone/ })
+    );
+    const url = screen.getByRole("textbox", { name: add.mcp.url.title });
+    await user.clear(url);
+    await user.click(url);
+    await user.paste("https://b.example.com/mcp");
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-b");
+    await submit(user);
+
+    await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(2));
+    await user.click(
+      await screen.findByRole("radio", { name: /one key for everyone/ })
+    );
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-b");
   });
 
   test("a shared key does not follow an MCP URL edited on review and back", async () => {
@@ -1901,6 +1933,9 @@ describe("Review screen", () => {
     expect(
       await screen.findByText(copy.signIn.header.name.error)
     ).toBeVisible();
+    expect(
+      screen.getByRole("textbox", { name: copy.signIn.header.name.title })
+    ).toHaveAttribute("aria-required", "true");
 
     await user.type(
       screen.getByRole("textbox", { name: copy.signIn.header.name.title }),

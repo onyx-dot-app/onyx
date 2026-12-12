@@ -2048,6 +2048,52 @@ test("a new header for the same key keeps the unsaved organization key", async (
   );
 });
 
+test("a server that another admin saved replaces the unsaved connection and organization key", async () => {
+  const withServer = (server_url: string) =>
+    makeDetail({
+      auth_mode: "shared",
+      auth_method: "api_key",
+      oauth_client: null,
+      header_template: { Authorization: "Bearer {api_key}" },
+      credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+      config: {
+        shape: "mcp_server",
+        server_url,
+        transport: "STREAMABLE_HTTP",
+        sends_chat_file_ids: false,
+        catalog_key: null,
+        products: [],
+        uses_onyx_client: false,
+      },
+    });
+  let current = withServer("https://a.example.com/mcp");
+  mockFetch({
+    [URL_DETAIL]: () => current,
+    [`PATCH ${URL_DETAIL}`]: () => current,
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.type(await view.findByLabelText("API key"), "secret-1");
+  const name = view.getByRole("textbox", { name: copy.add.name.title });
+  await u.clear(name);
+  await u.type(name, "Linear Issues");
+  // Another admin moves the integration to another server.
+  current = withServer("https://b.example.com/mcp");
+  await u.click(view.getByRole("button", { name: "Save the name" }));
+
+  await waitFor(() =>
+    expect(
+      view.getByRole("textbox", {
+        name: detailCopy.configuration.connection.serverUrl,
+      })
+    ).toHaveValue("https://b.example.com/mcp")
+  );
+  expect(view.getByLabelText("API key")).toHaveValue("");
+});
+
 test("client credentials get a new organization token and cannot disconnect", async () => {
   const shared = makeDetail({
     auth_mode: "shared",

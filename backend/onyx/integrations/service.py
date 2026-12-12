@@ -144,6 +144,7 @@ from onyx.integrations.integration_catalog import (
     uses_onyx_client,
 )
 from onyx.integrations.kinds.api import (
+    ApiKindHandler,
     sync_integration_actions__no_commit,
 )
 from onyx.integrations.kinds.mcp_server import (
@@ -1893,29 +1894,55 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
     return sorted(top_level_argument_schemas(input_schema))
 
 
-def action_can_test(action: IntegrationAction | IntegrationActionSpec) -> bool:
-    """A read-only action with no required argument is a safe call. A path
-    parameter is required, also when the schema does not say so. A root
-    ``anyOf``/``oneOf`` branch that requires an argument counts as required."""
-    schema = flatten_root_schema(dict(action.input_schema or {}))
-    branches = [
-        branch
-        for keyword in ("anyOf", "oneOf")
+def _requires_argument(schema: Any, depth: int = 0) -> bool:
+    """Whether ``schema`` or a nested ``anyOf``/``oneOf``/``allOf`` branch
+    requires an argument. A schema too deep to check counts as requiring
+    one."""
+    if not isinstance(schema, dict):
+        return False
+    if depth > 32:
+        return True
+    return bool(schema.get("required")) or any(
+        _requires_argument(branch, depth + 1)
+        for keyword in ("anyOf", "oneOf", "allOf")
         if isinstance(alternatives := schema.get(keyword), list)
         for branch in alternatives
-    ]
+    )
+
+
+def action_can_test(action: IntegrationAction | IntegrationActionSpec) -> bool:
+    """A read-only action with no required argument is a safe call. A path
+    parameter is required, also when the schema does not say so. An
+    ``anyOf``/``oneOf``/``allOf`` branch at any depth that requires an
+    argument counts as required."""
     return (
         action.read_only is True
-        and not schema.get("required")
-        and not any(isinstance(b, dict) and b.get("required") for b in branches)
+        and not _requires_argument(flatten_root_schema(dict(action.input_schema or {})))
         and "{" not in (action.path_template or "")
     )
+
+
+def safe_test_actions(
+    integration: Integration, actions: list[IntegrationAction], db_session: Session
+) -> list[IntegrationAction]:
+    """The actions that a connection test can call. An API row saved before
+    actions listed their required arguments does not list them, so the check
+    reads the spec as it is now. With no readable spec, none is safe."""
+    if integration.kind is not IntegrationKind.API:
+        return [action for action in actions if action_can_test(action)]
+    try:
+        specs = ApiKindHandler().discover_actions(integration, db_session)
+    except OnyxError:
+        return []
+    testable = {spec.key for spec in specs if action_can_test(spec)}
+    return [action for action in actions if action.key in testable]
 
 
 def _action_views(
     kind: IntegrationKind,
     actions: list[IntegrationAction],
     admin_rows: Mapping[int | None, IntegrationActionPolicyValue],
+    testable_ids: Collection[int] = (),
 ) -> list[IntegrationActionView]:
     return [
         IntegrationActionView(
@@ -1935,7 +1962,7 @@ def _action_views(
             always_asks=always_asks(kind, action.key),
             argument_names=_argument_names(action.input_schema),
             mcp_server_id=action.mcp_server_id,
-            can_test=action_can_test(action),
+            can_test=action.id in testable_ids,
         )
         for action in actions
     ]
@@ -2461,14 +2488,19 @@ def admin_actions(
 ) -> IntegrationActionsResponse:
     rows = get_policy_rows(db_session, integration.id, None)
     default_row = rows.admin.get(None)
+    actions = list_integration_actions(integration.id, db_session)
     return IntegrationActionsResponse(
         default_policy=(
             STORED_TO_EFFECTIVE[default_row] if default_row is not None else None
         ),
         actions=_action_views(
             integration.kind,
-            list_integration_actions(integration.id, db_session),
+            actions,
             rows.admin,
+            {
+                action.id
+                for action in safe_test_actions(integration, actions, db_session)
+            },
         ),
     )
 
@@ -2547,10 +2579,13 @@ def load_mcp_actions_for_test__no_commit(
     """The live tool list of each MCP server of the integration, with the
     sign-in of ``user``. The listing adds and updates actions and removes
     none: another account can list more tools, and a removal deletes the
-    policies of the action."""
+    policies of the action. A refusal does not mark the sign-in rejected:
+    the listing lacks the headers that a chat request can add."""
     target = _mcp_target(integration.id, db_session)
     with _reaching(integration.name):
-        listing = fetch_mcp_actions(integration, user, db_session)
+        listing = fetch_mcp_actions(
+            integration, user, db_session, reject_credentials=False
+        )
     _save_mcp_listing__no_commit(
         integration, target, listing, db_session, by_admin=False
     )

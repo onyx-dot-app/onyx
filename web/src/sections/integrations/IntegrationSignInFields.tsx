@@ -163,6 +163,7 @@ export default function IntegrationSignInCard(
         >
           <InputTypeIn
             aria-label={t("header.name.title")}
+            aria-required
             placeholder={t("header.name.placeholder")}
             value={draft.headers[0]?.name ?? ""}
             variant={disabled ? "disabled" : "primary"}
@@ -186,6 +187,7 @@ export default function IntegrationSignInCard(
           >
             <InputPasswordTypeIn
               aria-label={key === "api_key" ? t("keyTitle") : key}
+              aria-required
               value={keyValues[key] ?? ""}
               disabled={disabled}
               onChange={(event) =>

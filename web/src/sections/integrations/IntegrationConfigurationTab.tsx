@@ -178,6 +178,40 @@ export default function IntegrationConfigurationTab({
     if (isEqual(signInPayload(signIn), lastSavedSignIn))
       replaceSignIn(signInDraftFromDetail(integration));
   }
+  // A connection that another card or admin saved replaces each draft with
+  // no change.
+  const savedConnection = {
+    serverUrl:
+      integration.config.shape === "mcp_server"
+        ? integration.config.server_url
+        : "",
+    rest: savedRest,
+    graphql: integration.config.shape === "graphql" ? integration.config : null,
+  };
+  const [lastSavedConnection, setLastSavedConnection] =
+    useState(savedConnection);
+  if (!isEqual(savedConnection, lastSavedConnection)) {
+    setLastSavedConnection(savedConnection);
+    if (serverUrl === lastSavedConnection.serverUrl)
+      setServerUrl(savedConnection.serverUrl);
+    if (isEqual(rest, lastSavedConnection.rest)) setRest(savedConnection.rest);
+    if (isEqual(graphql, lastSavedConnection.graphql))
+      setGraphql(savedConnection.graphql);
+  }
+  // An organization value is for the server and sign-in that it was entered
+  // for; it must not go to another one.
+  const destination = [
+    savedConnection.serverUrl,
+    savedRest.baseUrl,
+    savedConnection.graphql?.endpoint_url ?? "",
+    integration.auth_mode,
+    integration.auth_method,
+  ];
+  const [lastDestination, setLastDestination] = useState(destination);
+  if (!isEqual(destination, lastDestination)) {
+    setLastDestination(destination);
+    setFields({});
+  }
   const savedAlwaysAllow = integration.users_can_save_always_allow;
   const [lastSavedAlwaysAllow, setLastSavedAlwaysAllow] =
     useState(savedAlwaysAllow);

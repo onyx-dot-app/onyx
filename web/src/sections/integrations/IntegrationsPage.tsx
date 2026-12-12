@@ -336,6 +336,7 @@ export default function IntegrationsPage() {
                 justifyContent="center"
                 gap={2}
                 height="auto"
+                wrap
               >
                 <AddIntegrationMenu from="admin" inline />
               </Section>

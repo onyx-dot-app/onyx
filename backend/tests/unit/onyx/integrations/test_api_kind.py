@@ -207,6 +207,9 @@ def test_a_required_argument_in_a_root_all_of_blocks_the_test() -> None:
     assert not testable({"allOf": [{"required": ["account"]}]})
     assert not testable({"anyOf": [{"required": ["account"]}]})
     assert not testable({"oneOf": [{"required": ["a"]}, {"required": ["b"]}]})
+    assert not testable({"anyOf": [{"allOf": [{"required": ["id"]}]}]})
+    assert not testable({"allOf": [{"oneOf": [{"anyOf": [{"required": ["id"]}]}]}]})
+    assert testable({"anyOf": [{"allOf": [{"properties": {"id": {}}}]}]})
 
 
 @pytest.mark.parametrize(
