@@ -167,9 +167,7 @@ def member_need_views(
     can add integrations."""
     by_id = {integration.id: integration for integration in integrations}
     off_keys = {
-        integration.id: {
-            server_identity(url) for url in integration.off_server_urls
-        }
+        integration.id: {server_identity(url) for url in integration.off_server_urls}
         for integration in integrations
     }
     groups: dict[tuple[str, int | str], int] = {}
