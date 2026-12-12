@@ -27,14 +27,15 @@ from onyx.integrations.models import ActionSettings, PersonaIntegrationLink
 def action_ids(integration_id: int) -> dict[str, int]:
     """The id of each stored action of the integration, by key."""
     with get_session_with_current_tenant() as db_session:
-        return {
-            key: action_id
-            for key, action_id in db_session.execute(
+        return dict(
+            db_session.execute(
                 select(IntegrationAction.key, IntegrationAction.id).where(
                     IntegrationAction.integration_id == integration_id
                 )
-            ).tuples()
-        }
+            )
+            .tuples()
+            .all()
+        )
 
 
 def link_persona(

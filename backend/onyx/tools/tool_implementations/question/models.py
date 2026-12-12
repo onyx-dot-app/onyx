@@ -110,10 +110,11 @@ class SavedElicitation(ElicitationPrompt):
     (`question_request.elicitation`). The call sends the answer back under
     `request_key`, with `request_state` as the server gave it."""
 
-    # The tool that asked: its integration and its name on the server. An
-    # answer continues only that tool's call.
+    # The tool that asked: its integration and its integration action; None
+    # once the action is deleted. An answer continues only a call of that
+    # action.
     integration_id: int
-    tool_key: str
+    integration_action_id: int | None = None
     request_key: str
     request_state: str | None
     requested_schema: dict[str, JsonValue]

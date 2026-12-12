@@ -1,7 +1,7 @@
 """Integration action references by id
 
 Revision ID: 5d1e8c3a9f72
-Revises: a7c3e91d5b24
+Revises: 5c1e7a9b3d20
 Create Date: 2026-12-11 12:00:00.000000
 
 Every reference to an integration action points at integration_action.id:
@@ -53,7 +53,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "5d1e8c3a9f72"
-down_revision = "a7c3e91d5b24"
+down_revision = "5c1e7a9b3d20"
 branch_labels = None
 depends_on = None
 
@@ -439,6 +439,17 @@ def upgrade() -> None:
         _settings_to_rows()
         _approvals_to_ids()
         _rewrite_all_tool_options(to_ids=True)
+        # A saved MCP form names the tool that asked by its action id; a form
+        # whose tool has no row continues no call.
+        op.execute(
+            "UPDATE question_request q SET elicitation = (q.elicitation - 'tool_key') "
+            "|| jsonb_build_object('integration_action_id', ("
+            "SELECT a.id FROM integration_action a "
+            "WHERE a.integration_id::text = q.elicitation ->> 'integration_id' "
+            "AND a.key = q.elicitation ->> 'tool_key')) "
+            "WHERE jsonb_typeof(q.elicitation) = 'object' "
+            "AND q.elicitation ? 'tool_key'"
+        )
 
     with_bounded_lock_wait(
         op.get_bind(), to_ids, "Pointing integration action references at ids"
@@ -448,6 +459,15 @@ def upgrade() -> None:
 def downgrade() -> None:
     def to_keys() -> None:
         _rewrite_all_tool_options(to_ids=False)
+        op.execute(
+            "UPDATE question_request q SET elicitation = "
+            "(q.elicitation - 'integration_action_id') "
+            "|| jsonb_build_object('tool_key', coalesce(("
+            "SELECT a.key FROM integration_action a "
+            "WHERE a.id::text = q.elicitation ->> 'integration_action_id'), '')) "
+            "WHERE jsonb_typeof(q.elicitation) = 'object' "
+            "AND q.elicitation ? 'integration_action_id'"
+        )
 
         op.add_column("approval_request", sa.Column("action_id", sa.String()))
         op.execute(
