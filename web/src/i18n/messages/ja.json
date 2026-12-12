@@ -9991,7 +9991,7 @@
     },
     "integrations": {
       "title": "連携",
-      "description": "MCP サーバーとアプリをセットアップします。",
+      "description": "MCP サーバーと API を接続して、チャットとエージェントがそのアクションを使えるようにします。",
       "search": "連携を検索",
       "open": "{name} を開く",
       "loadFailed": "連携を読み込めませんでした。",
@@ -10144,7 +10144,8 @@
         "mcp": "MCP サーバー",
         "api": "アプリ",
         "label": "種類で絞り込む",
-        "all": "すべての種類"
+        "all": "すべての種類",
+        "onyx": "Onyx 提供"
       },
       "columns": {
         "name": "名前",
@@ -10403,7 +10404,6 @@
           "title": "独自の OAuth アプリを使用",
           "description": "組織の OAuth アプリでサインインします。より多くのアクセスが必要なプロダクトが利用可能になります。"
         },
-        "cancel": "キャンセル",
         "submit": "セットアップ",
         "submitting": "セットアップ中...",
         "created": "{name} のセットアップが完了しました。",
@@ -10412,7 +10412,7 @@
     },
     "plugins": {
       "title": "プラグイン",
-      "description": "Claude Code と Codex のプラグインをアップロードし、GitHub からマーケットプレイスを同期します。プラグインはスキルのまとまりで、それらのスキルに必要な連携を示します。"
+      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。"
     },
     "serviceStatus": {
       "page": {
@@ -16676,7 +16676,8 @@
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
         "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。",
         "pluginInstalled": "{name} プラグインをインストールしました"
-      }
+      },
+      "description": "アシスタントにタスクを教えるスキルを作成・アップロードし、使用できるユーザーを選びます。"
     },
     "sections": {
       "bundlePicker": {
@@ -16729,7 +16730,6 @@
       "private": "{count, plural, =1 {このスキルにアクセスできるのは自分だけです。} other {これらのスキルにアクセスできるのは自分だけです。}}"
     },
     "bulk": {
-      "adminDescription": "組織全体のスキルとアクセス権を管理します。",
       "selected": "{count, plural, one {# 件選択中} other {# 件選択中}}",
       "share": "共有",
       "delete": "アンインストール",

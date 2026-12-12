@@ -26,7 +26,8 @@ Group or user restriction needs EE.
   same `SearchableTable` as Admin Skills and Plugins: the search in the bar
   above the rows, the selected count at its start, and the `AdminBulkMenu`
   "…" with Delete, which calls `DELETE /admin/integrations/{id}` per
-  selected row, and a row the admin cannot delete has a disabled checkbox
+  selected row; the "…" shows only with a selection, which a search or filter
+  keeps for the rows that stay visible), and a row the admin cannot delete has a disabled checkbox
   whose tooltip says why; rows use `AdminNameCell`, and an integration with
   no brand logo gets its type icon tinted by
   `sections/customize/skillIcon.tsx:stableTint`). The State cell is one
@@ -230,7 +231,7 @@ Group or user restriction needs EE.
   `canChangeOrganizationAccess` for every selected row (never a synced one).
   A row's Delete opens the same confirm for that plugin.
   Search (on both Plugins pages, one matcher in `lib/customize/plugins.ts`) also matches the names
-  of the skills in a plugin, the owner email and the shared group names, as Admin Skills did. A source pill clears the selection. A failed `GET /plugins`
+  of the skills in a plugin, the owner email and the shared group names, as Admin Skills did. A source pill keeps the selected rows that stay visible. A failed `GET /plugins`
   shows an error in place of the list; the marketplaces stay reachable.
   `/admin/plugins/[pluginId]` opens `MemberPluginDetailPage` as a subpage in place of the admin table
   (`web/src/app/admin/plugins/layout.tsx` keeps it mounted). These pages read their panel from the path

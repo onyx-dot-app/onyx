@@ -9991,7 +9991,7 @@
     },
     "integrations": {
       "title": "Integrationen",
-      "description": "Richten Sie MCP-Server und Apps ein.",
+      "description": "Verbinden Sie MCP-Server und APIs, damit Chat und Agenten ihre Aktionen nutzen können.",
       "search": "Integrationen suchen",
       "open": "{name} öffnen",
       "loadFailed": "Die Integrationen konnten nicht geladen werden.",
@@ -10144,7 +10144,8 @@
         "mcp": "MCP-Server",
         "api": "Apps",
         "label": "Nach Typ filtern",
-        "all": "Alle Typen"
+        "all": "Alle Typen",
+        "onyx": "Von Onyx bereitgestellt"
       },
       "columns": {
         "name": "Name",
@@ -10403,7 +10404,6 @@
           "title": "Eigene OAuth-App verwenden",
           "description": "Melden Sie sich mit einer OAuth-App Ihrer Organisation an. Produkte, die mehr Zugriff brauchen, werden dann verfügbar."
         },
-        "cancel": "Abbrechen",
         "submit": "Einrichten",
         "submitting": "Wird eingerichtet...",
         "created": "{name} ist eingerichtet.",
@@ -10412,7 +10412,7 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Lade Plugins für Claude Code und Codex hoch und synchronisiere Marketplaces von GitHub. Ein Plugin ist eine Gruppe von Skills und nennt die Integrationen, die diese Skills brauchen."
+      "description": "Laden Sie Plugins hoch oder synchronisieren Sie sie aus GitHub-Marktplätzen. Ein Plugin fügt Skills hinzu und kann Integrationen benötigen."
     },
     "serviceStatus": {
       "page": {
@@ -16676,7 +16676,8 @@
         "refreshFailed": "{name} wurde aktualisiert, aber die Skill-Liste konnte nicht aktualisiert werden.",
         "listRefreshFailed": "Die Skill-Liste konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die Änderung zu sehen.",
         "pluginInstalled": "Plugin {name} installiert"
-      }
+      },
+      "description": "Erstellen und laden Sie Skills hoch, die dem Assistenten eine Aufgabe beibringen, und wählen Sie, wer sie nutzen darf."
     },
     "sections": {
       "bundlePicker": {
@@ -16729,7 +16730,6 @@
       "private": "{count, plural, one {Nur Sie können auf diesen Skill zugreifen.} other {Nur Sie können auf diese Skills zugreifen.}}"
     },
     "bulk": {
-      "adminDescription": "Skills und Zugriff in Ihrer Organisation verwalten.",
       "selected": "{count, plural, one {# ausgewählt} other {# ausgewählt}}",
       "share": "Teilen",
       "delete": "Deinstallieren",

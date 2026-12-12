@@ -29,7 +29,7 @@ export interface PluginBulkActions {
   reset: () => void;
   /** Opens the delete confirm for exactly these skills. */
   confirmDelete: (items: CustomSkill[]) => void;
-  /** The count and bulk buttons for the toolbar, or nothing with no selection. */
+  /** The bulk menu for the toolbar, or nothing with no selection. */
   toolbarActions: ReactNode;
   /** The report of the skills the last bulk action could not change. */
   failures: ReactNode;
@@ -71,10 +71,10 @@ export function usePluginBulkActions({
     if (nothingSelected) setSharingOpen(false);
   }, [nothingSelected, setSharingOpen]);
 
-  const toolbarActions = (
+  const toolbarActions = selectedItems.length > 0 && (
     <MoreMenu
       label={bulkCopy("moreActions")}
-      disabled={locked || selectedItems.length === 0}
+      disabled={locked}
       items={[
         {
           kind: "action",

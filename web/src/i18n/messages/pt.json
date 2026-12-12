@@ -9991,7 +9991,7 @@
     },
     "integrations": {
       "title": "Integrações",
-      "description": "Configure servidores MCP e apps.",
+      "description": "Conecte servidores MCP e APIs para que o chat e os agentes possam usar as ações deles.",
       "search": "Pesquisar integrações",
       "open": "Abrir {name}",
       "loadFailed": "Não foi possível carregar as integrações.",
@@ -10144,7 +10144,8 @@
         "mcp": "Servidores MCP",
         "api": "Aplicativos",
         "label": "Filtrar por tipo",
-        "all": "Todos os tipos"
+        "all": "Todos os tipos",
+        "onyx": "Fornecidas pelo Onyx"
       },
       "columns": {
         "name": "Nome",
@@ -10403,7 +10404,6 @@
           "title": "Usar seu próprio app OAuth",
           "description": "Faça login com um app OAuth da sua organização. Os produtos que precisam de mais acesso ficam disponíveis."
         },
-        "cancel": "Cancelar",
         "submit": "Configurar",
         "submitting": "Configurando...",
         "created": "{name} está configurado.",
@@ -10412,7 +10412,7 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Envie plugins do Claude Code e do Codex e sincronize marketplaces do GitHub. Um plugin é um conjunto de skills e lista as integrações de que essas skills precisam."
+      "description": "Envie plugins ou sincronize-os de marketplaces do GitHub. Um plugin adiciona habilidades e pode precisar de integrações."
     },
     "serviceStatus": {
       "page": {
@@ -16676,7 +16676,8 @@
         "refreshFailed": "{name} foi atualizada, mas não foi possível atualizar a lista de habilidades.",
         "listRefreshFailed": "Não foi possível atualizar a lista de habilidades. Recarregue a página para ver a alteração.",
         "pluginInstalled": "Plugin {name} instalado"
-      }
+      },
+      "description": "Crie e envie habilidades que ensinam uma tarefa ao assistente e escolha quem pode usá-las."
     },
     "sections": {
       "bundlePicker": {
@@ -16729,7 +16730,6 @@
       "private": "{count, plural, one {Somente você pode acessar esta habilidade.} other {Somente você pode acessar estas habilidades.}}"
     },
     "bulk": {
-      "adminDescription": "Gerencie habilidades e acesso em toda a organização.",
       "selected": "{count, plural, one {# selecionada} other {# selecionadas}}",
       "share": "Compartilhar",
       "delete": "Desinstalar",

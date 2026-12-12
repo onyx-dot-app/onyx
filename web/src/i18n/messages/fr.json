@@ -9991,7 +9991,7 @@
     },
     "integrations": {
       "title": "Intégrations",
-      "description": "Configurez des serveurs MCP et des apps.",
+      "description": "Connectez des serveurs MCP et des API pour que le chat et les agents puissent utiliser leurs actions.",
       "search": "Rechercher des intégrations",
       "open": "Ouvrir {name}",
       "loadFailed": "Impossible de charger les intégrations.",
@@ -10144,7 +10144,8 @@
         "mcp": "Serveurs MCP",
         "api": "Applications",
         "label": "Filtrer par type",
-        "all": "Tous les types"
+        "all": "Tous les types",
+        "onyx": "Fournies par Onyx"
       },
       "columns": {
         "name": "Nom",
@@ -10403,7 +10404,6 @@
           "title": "Utiliser votre propre app OAuth",
           "description": "Connectez-vous avec une app OAuth de votre organisation. Les produits qui demandent plus d'accès deviennent alors disponibles."
         },
-        "cancel": "Annuler",
         "submit": "Configurer",
         "submitting": "Configuration...",
         "created": "{name} est configuré.",
@@ -10412,7 +10412,7 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Importez des plugins Claude Code et Codex, et synchronisez des marketplaces depuis GitHub. Un plugin est un ensemble de skills qui indique les intégrations dont ces skills ont besoin."
+      "description": "Importez des plugins ou synchronisez-les depuis des marketplaces GitHub. Un plugin ajoute des compétences et peut nécessiter des intégrations."
     },
     "serviceStatus": {
       "page": {
@@ -16676,7 +16676,8 @@
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
         "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification.",
         "pluginInstalled": "Plugin {name} installé"
-      }
+      },
+      "description": "Créez et importez des compétences qui apprennent une tâche à l’assistant, et choisissez qui peut les utiliser."
     },
     "sections": {
       "bundlePicker": {
@@ -16729,7 +16730,6 @@
       "private": "{count, plural, one {Vous seul pouvez accéder à cette compétence.} other {Vous seul pouvez accéder à ces compétences.}}"
     },
     "bulk": {
-      "adminDescription": "Gérez les compétences et les accès dans votre organisation.",
       "selected": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
       "share": "Partager",
       "delete": "Désinstaller",
