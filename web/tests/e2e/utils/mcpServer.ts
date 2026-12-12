@@ -448,8 +448,13 @@ export async function startMockMcpVendor(
   if (running) return new MockMcpVendor(running.replace(/\/$/, ""), null);
 
   const bindHost = options.bindHost || DEFAULT_BIND_HOST;
-  const publicHost = options.publicHost || DEFAULT_PUBLIC_HOST;
-  const port = await serverPort(bindHost, options.port);
+  // The test catalog (docker-compose.mock-vendor-catalog-test.yml) names the
+  // vendor at host.docker.internal:8096.
+  const publicHost = options.publicHost || "host.docker.internal";
+  const port = await serverPort(
+    bindHost,
+    options.port ?? Number(process.env.MOCK_MCP_VENDOR_PORT || "8096")
+  );
   const pythonBinary = options.pythonBinary || "python3";
   const readyTimeout = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
   const baseUrl = `http://${publicHost}:${port}`;
