@@ -48,8 +48,13 @@ test("the Library rail tab shows the user's folders and files", async ({
   await shell.expectUrl(new RegExp(`/app\\?libraryFile=${PLAN.id}$`));
   await library.expectFilePage("plan.md", PLAN_TEXT);
 
-  // Ask Onyx brings the empty chat beside the file, with its question started
+  await shell.expectRailTabCurrent("library");
+
+  // Ask Onyx brings the empty chat beside the file, with its question started,
+  // and the user is in Chats
   await library.askOnyx();
+  await shell.expectRailTabCurrent("chat");
+  await shell.expectChatSidebar();
   await expect(new ChatPage(page).inputBar.textbox).toContainText(
     `About my Library file “plan.md” (url: /app/artifacts/${PLAN.id}, library_file_id: ${PLAN.id})`
   );

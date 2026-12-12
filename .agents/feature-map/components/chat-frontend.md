@@ -1459,7 +1459,8 @@ chat that the first message makes takes it
 (`web/src/hooks/useChatController.ts:updateStatesWithNewSessionId`). The draft's URL
 bar has `LibraryFileActions`: Ask Onyx puts the panel beside the chat (or
 closes it on a narrow screen) and starts a prompt with the file's
-`library_file_id` in the composer; its menu has Details, Version history
+`library_file_id` in the composer. Once the panel is not full size, the
+rail shows Chats, not Library (`web/src/lib/sidebar/hooks.ts:useSidebarWindow`); its menu has Details, Version history
 (`sections/library/LibraryFileDetails.tsx`), Rename, Move and Delete (a confirm
 dialog, then `POST /api/library/delete`). The data
 comes from the `/api/library` routes through `web/src/lib/library/hooks.ts`,

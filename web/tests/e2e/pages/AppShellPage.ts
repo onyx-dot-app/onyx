@@ -60,9 +60,7 @@ export class AppShellPage {
    * next click sees the rail of that window. */
   async clickRailTab(window: RailWindow | "admin"): Promise<void> {
     await this.railTab(window).click();
-    await expect(
-      this.railTab(window).locator('[aria-current="true"]')
-    ).toBeVisible();
+    await this.expectRailTabCurrent(window);
   }
 
   /** Clicks the logo in the sidebar header. It goes to the shown window's
@@ -72,6 +70,13 @@ export class AppShellPage {
       .locator(".opal-sidebar-header")
       .getByRole("link", { name, exact: true })
       .click();
+  }
+
+  /** Waits until the window's rail tab is the current one. */
+  async expectRailTabCurrent(window: RailWindow | "admin"): Promise<void> {
+    await expect(
+      this.railTab(window).locator('[aria-current="true"]')
+    ).toBeVisible();
   }
 
   async hoverRailTab(window: RailWindow): Promise<void> {

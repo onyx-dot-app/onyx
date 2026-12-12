@@ -59,10 +59,29 @@ export function useSidebarWindow(): SidebarWindow {
   // The run that a chat belongs to is data, known for the rendered chat.
   const renderedPathname = usePathname();
   const runTaskId = useScheduledRunTaskId();
+  const libraryFileId = useUrl(libraryFileOfUrl);
+  // Ask Onyx brings the chat beside the file, so the user is in Chats
+  const chatBesideFile = useChatSessionStore(
+    ({ draftRightPanel: { mode, tabs } }) =>
+      mode !== "full" &&
+      tabs.some(
+        (tab) =>
+          typeof tab === "object" &&
+          "file" in tab &&
+          !!libraryFileId &&
+          tab.file.artifact_id === libraryFileId
+      )
+  );
   if (urlWindow === "chat" && renderedPathname === "/app" && runTaskId) {
     return "scheduled";
   }
+  if (urlWindow === "library" && chatBesideFile) return "chat";
   return urlWindow;
+}
+
+function libraryFileOfUrl(url: string): string {
+  const query = new URLSearchParams(url.split("?")[1]);
+  return query.get(SEARCH_PARAM_NAMES.LIBRARY_FILE) ?? "";
 }
 
 function windowOfUrl(url: string): SidebarWindow {
