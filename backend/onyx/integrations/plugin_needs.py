@@ -17,7 +17,7 @@ from onyx.db.integration_access import (
 from onyx.db.models import User
 from onyx.db.plugin import get_versions_needs, list_organization_plugin_versions
 from onyx.integrations.connection_models import ConnectionState
-from onyx.integrations.integration_catalog import catalog_product_of
+from onyx.integrations.integration_catalog import catalog_product_of, server_identity
 from onyx.integrations.models import (
     NeedCounts,
     PluginNeedState,
@@ -31,7 +31,7 @@ from onyx.server.features.integrations.models import (
     MemberIntegrationState,
 )
 from onyx.skills.models import PluginNeed, ServerKey
-from onyx.utils.url import mcp_server_match_key, mcp_server_url_problem
+from onyx.utils.url import mcp_server_url_problem
 
 _STATE_RANK: dict[MemberIntegrationState, int] = {
     MemberIntegrationState.CONNECTED: 0,
@@ -46,7 +46,7 @@ def _integrations_by_url(
     by_url: dict[str, list[MemberIntegration]] = {}
     for integration in integrations:
         urls = [*integration.extra_server_urls, *integration.mcp_servers.values()]
-        keys = {mcp_server_match_key(url) for url in urls}
+        keys = {server_identity(url) for url in urls}
         for key in keys:
             if key is not None:
                 by_url.setdefault(key, []).append(integration)
@@ -64,7 +64,7 @@ def _checked_need(need: PluginNeed) -> PluginNeed:
 def _url_matches(
     need: PluginNeed, by_url: dict[str, list[MemberIntegration]]
 ) -> list[MemberIntegration]:
-    key = mcp_server_match_key(need.url) if need.url is not None else None
+    key = server_identity(need.url) if need.url is not None else None
     return by_url.get(key, []) if key is not None else []
 
 
@@ -79,13 +79,13 @@ def need_server_keys(
     matches: list[tuple[str, frozenset[ServerKey]]] = []
     for need in needs:
         need = _checked_need(need)
-        key = mcp_server_match_key(need.url) if need.url is not None else None
+        key = server_identity(need.url) if need.url is not None else None
         keys: set[ServerKey] = set()
         for integration in _url_matches(need, by_url) if need.supported else []:
             servers = [
                 server_id
                 for server_id, url in integration.mcp_servers.items()
-                if mcp_server_match_key(url) == key
+                if server_identity(url) == key
             ]
             keys.update((integration.id, server_id) for server_id in servers or [None])
         matches.append((need.name, frozenset(keys)))
@@ -188,7 +188,7 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
         for view in need_views(needs.get(plugin.version_id, []), integrations):
             if view.state is not PluginNeedState.NOT_ADDED or view.url is None:
                 continue
-            key = mcp_server_match_key(view.url)
+            key = server_identity(view.url)
             if key is None:
                 continue
             # A catalog entry is one request for all of its servers.

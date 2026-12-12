@@ -146,6 +146,7 @@ from onyx.integrations.integration_catalog import (
     onyx_client,
     onyx_client_serves,
     product_allowed,
+    server_identity,
     uses_onyx_client,
 )
 from onyx.integrations.kinds.api import (
@@ -262,7 +263,6 @@ from onyx.utils.url import (
     BodyReadError,
     BodyReadFailure,
     SSRFException,
-    mcp_server_match_key,
     mcp_server_url_problem,
     normalize_mcp_server_url,
     read_bounded_body,
@@ -1631,11 +1631,12 @@ def create_integration__no_commit(
     if isinstance(config, McpServerConfigInput):
         _apply_server_plans(integration, config, plans, [], user.email, db_session)
         if mcp_listing is not None:
-            endpoint = load_mcp_server_config(integration, db_session).endpoints[0]
+            # A create with a listing adds one server, the one at the URL.
+            endpoints = load_mcp_server_config(integration, db_session).endpoints
             mcp_actions = McpServerActions(
-                actions=mcp_action_specs(mcp_listing.tools, endpoint),
+                actions=mcp_action_specs(mcp_listing.tools, endpoints[0]),
                 instructions=mcp_listing.instructions,
-                listed_server_ids=[endpoint.mcp_server_id],
+                listed_server_ids=[endpoint.mcp_server_id for endpoint in endpoints],
             )
 
     if auth_method in _OAUTH_CLIENT_METHODS and oauth_client:
@@ -3286,9 +3287,9 @@ def link_server_url__no_commit(integration: Integration, url: str) -> list[str]:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Enter the MCP server URL of the plugin."
         )
-    key = mcp_server_match_key(normalized)
+    key = server_identity(normalized)
     urls = list(integration.extra_server_urls)
-    if key not in {mcp_server_match_key(existing) for existing in urls}:
+    if key not in {server_identity(existing) for existing in urls}:
         if len(urls) >= MAX_LINKED_SERVER_URLS:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
@@ -3301,11 +3302,11 @@ def link_server_url__no_commit(integration: Integration, url: str) -> list[str]:
 
 
 def unlink_server_url__no_commit(integration: Integration, url: str) -> list[str]:
-    key = mcp_server_match_key(url)
+    key = server_identity(url)
     urls = [
         existing
         for existing in integration.extra_server_urls
-        if mcp_server_match_key(existing) != key
+        if server_identity(existing) != key
     ]
     integration.extra_server_urls = urls
     return urls

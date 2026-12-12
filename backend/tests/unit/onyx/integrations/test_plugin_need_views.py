@@ -9,8 +9,9 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import ConnectionState, IntegrationStatus
+from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import PluginNeedState
-from onyx.integrations.plugin_needs import need_views
+from onyx.integrations.plugin_needs import need_server_keys, need_views
 from onyx.server.features.integrations.models import (
     IntegrationAccess,
     IntegrationShape,
@@ -183,3 +184,22 @@ def test_every_integration_that_shares_a_need_url_gets_its_server_name(
     assert servers.by_version == {
         version_id: {"linear": {(7, 70), (8, 80)}, "local": frozenset()}
     }
+
+
+@pytest.mark.parametrize("canonical_need", [True, False])
+def test_a_need_and_a_server_at_two_urls_of_one_catalog_product_match(
+    canonical_need: bool,
+) -> None:
+    """A need at Gmail's catalog URL matches a server stored at a former
+    URL of Gmail, and the reverse."""
+    gmail = next(p for p in CATALOG["google_workspace"].products if p.key == "gmail")
+    (former,) = gmail.former_urls
+    need_url, server_url = (
+        (gmail.url, former) if canonical_need else (former, gmail.url)
+    )
+    need = PluginNeed(name="gmail", url=need_url, transport="http")
+    integration = _integration(7, IntegrationKind.MCP, server_url)
+
+    [view] = need_views([need], [integration])
+    assert (view.state, view.integration_id) == (PluginNeedState.CONNECTED, 7)
+    assert need_server_keys([need], [integration]) == [("gmail", frozenset({(7, 70)}))]

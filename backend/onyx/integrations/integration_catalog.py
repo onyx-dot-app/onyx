@@ -169,6 +169,14 @@ def catalog_product_of(url: str) -> CatalogMatch | None:
     return PRODUCTS_BY_URL.get(key) if key is not None else None
 
 
+def server_identity(url: str) -> str | None:
+    """What makes two server URLs one server: the match key of the
+    product's catalog URL for a catalog product (its URL or a former one),
+    else the match key of the URL (utils/url.py:mcp_server_match_key)."""
+    match = catalog_product_of(url)
+    return mcp_server_match_key(match.product.url if match is not None else url)
+
+
 def confirms_actions(url: str) -> bool:
     """The catalog product at the server URL asks the user to confirm its
     sensitive actions itself."""
