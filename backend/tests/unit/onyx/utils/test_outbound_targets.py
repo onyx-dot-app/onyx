@@ -460,6 +460,36 @@ def test_sitemap_keeps_configured_authorization_origin() -> None:
     assert guard.call_args.kwargs["authorization_url"] == configured
 
 
+@pytest.mark.parametrize(
+    ("error", "reported"),
+    [
+        (url_module.HostnameResolutionError("no address"), True),
+        (SSRFException("blocked address"), False),
+    ],
+)
+def test_browser_guard_reports_only_a_failed_lookup(
+    error: SSRFException, reported: bool
+) -> None:
+    url = "https://example.com/page"
+    page = MagicMock()
+    session = page.context.new_cdp_session.return_value
+    unresolved: list[str] = []
+    playwright_fetch.install_ssrf_guard(
+        page, allow_private_network=False, on_unresolved_host=unresolved.append
+    )
+    handlers = dict(call.args for call in session.on.call_args_list)
+
+    with patch.object(
+        playwright_fetch, "validate_outbound_http_url", side_effect=error
+    ):
+        handlers["Fetch.requestPaused"]({"requestId": "1", "request": {"url": url}})
+
+    assert unresolved == ([url] if reported else [])
+    session.send.assert_called_with(
+        "Fetch.failRequest", {"requestId": "1", "errorReason": "BlockedByClient"}
+    )
+
+
 def test_gitlab_session_refuses_a_plain_http_hop_to_the_same_host() -> None:
     session = _GitlabSession("https://gitlab.example.com")
     request = requests.Request(
