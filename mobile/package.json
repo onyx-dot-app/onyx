@@ -12,7 +12,7 @@
     "@rn-primitives/separator": "^1.5.2",
     "@rn-primitives/slot": "^1.5.2",
     "@shopify/flash-list": "2.0.2",
-    "@tanstack/query-sync-storage-persister": "^5.101.4",
+    "@tanstack/query-sync-storage-persister": "^5.108.4",
     "@tanstack/react-query": "^5.101.4",
     "@tanstack/react-query-persist-client": "^5.101.4",
     "class-variance-authority": "^0.7.1",
