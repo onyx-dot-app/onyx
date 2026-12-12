@@ -6,7 +6,11 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import {
+  makeDetail,
+  mockFetch,
+  requestBody,
+} from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
   makeMemberIntegration,
@@ -201,6 +205,36 @@ test("Created by you lists only the integrations that the user added", async () 
   expect(await screen.findByText("My Server")).toBeInTheDocument();
   for (const name of ["Asana", "Notion"])
     expect(screen.queryByText(name)).not.toBeInTheDocument();
+});
+
+test("Created by you shows the connected integrations first, each group by name", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?filter=mine"
+  );
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ id: 21, name: "Alpha", created_by_you: true }),
+      makeMemberIntegration({
+        id: 22,
+        name: "Zeta",
+        created_by_you: true,
+        status: connected,
+        access: makeAccess({ state: "connected", reason: null }),
+      }),
+      makeMemberIntegration({ id: 23, name: "Beta", created_by_you: true }),
+    ],
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await findCard("Zeta");
+  const titles = screen
+    .getAllByText(/^(Alpha|Beta|Zeta)$/)
+    .map((element) => element.textContent);
+  expect(titles).toEqual(["Zeta", "Alpha", "Beta"]);
 });
 
 test("an integration that the user set up from the catalog is under Created by you, and its entry stays under From Onyx", async () => {
@@ -514,6 +548,96 @@ test("Set up on a catalog entry opens its setup page", async () => {
     expect(window.location.pathname).toBe("/admin/integrations/new")
   );
   expect(window.location.search).toBe("?catalog=salesforce");
+});
+
+test("a member's Set up on a catalog entry opens its setup page in Customize", async () => {
+  mockCreateOnly = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const card = await findCard("Notion");
+  await user().click(
+    within(card).getByRole("button", { name: "Set up Notion" })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations/new")
+  );
+  expect(window.location.search).toBe("?catalog=notion");
+});
+
+test("a member sets up a catalog entry for themselves through the member route", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/integrations": makeDetail({ id: 14, name: "Notion" }),
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByRole("radio", { name: "OAuth, each user signs in" })
+  ).toBeInTheDocument();
+  // Only a manager connects one account for the organization or picks who
+  // can use the integration.
+  expect(
+    screen.queryByRole("radio", {
+      name: "OAuth, one account for the organization",
+    })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(messages.admin.integrations.access.title)
+  ).not.toBeInTheDocument();
+
+  await user().click(
+    screen.getByRole("button", {
+      name: messages.admin.integrations.catalog.submit,
+    })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations/14")
+  );
+  const body = requestBody(fetchMock, "POST", "/api/integrations");
+  expect(body).toMatchObject({
+    auth_mode: "individual",
+    auth_method: "oauth2",
+    oauth_client: null,
+    config: { shape: "mcp_server", catalog_key: "notion" },
+  });
+  expect(body).not.toHaveProperty("state");
+  expect(
+    fetchMock.mock.calls.some(([input]) => String(input).includes("/api/admin"))
+  ).toBe(false);
+});
+
+test("a member gets Ask an admin for a catalog entry that needs an organization OAuth app", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=salesforce"
+  );
+  mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [{ ...SALESFORCE_ENTRY, can_set_up: false }],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByText(
+      messages.admin.integrations.catalog.askAdmin.replace(
+        "{name}",
+        "Salesforce"
+      )
+    )
+  ).toBeVisible();
 });
 
 test.each([

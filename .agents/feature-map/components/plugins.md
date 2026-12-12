@@ -65,7 +65,14 @@ Group or user restriction needs EE.
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
   `/admin/integrations/new?catalog=<key>`
   (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
-  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). It always
+  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). A user who is
+  no action manager gets `/app/customize/integrations/new?catalog=<key>`
+  (`IntegrationConnectButton` and `CatalogSuggestion` pick the panel), the same
+  page in member mode: it posts to `POST /integrations`, has no organization
+  OAuth, no client fields and no access select, and opens the new
+  integration's Customize page. An entry that needs the organization's OAuth
+  client has no `can_set_up` for such a user, so its card does not show; a
+  direct link reads "Ask an admin to set it up". It always
   opens the create form for a user with `can_set_up`, also when integrations
   from the entry exist; other users read why they cannot set it up. The form
   has the product checklist, all on by default (a product that the client in use
@@ -242,10 +249,12 @@ Group or user restriction needs EE.
   `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns. Every integration shows:
   Created by you holds each integration with `created_by_you`, also one from
-  the catalog; of the others, From Onyx holds the integrations with a
+  the catalog, the connected ones first and each group by name
+  (`sections/customize/CustomizeIntegrationsPage.tsx:connectedFirst`); of the others, From Onyx holds the integrations with a
   `catalog_key` (several can come from one catalog entry), and for a user
   with `can_set_up` each entry of `GET /integrations/catalog` as a card with
-  Set up; From your organization holds the integrations whose `catalog_key`
+  Set up (a creator who is no action manager sets it up for themselves in
+  Customize); From your organization holds the integrations whose `catalog_key`
   is null. Page loading and the load error come from `GET /integrations`
   only: while the catalog loads or after it fails, the list shows without
   the entry cards. Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member

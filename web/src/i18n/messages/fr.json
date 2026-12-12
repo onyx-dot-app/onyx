@@ -10359,6 +10359,7 @@
         "loadFailed": "Impossible de charger le catalogue Onyx.",
         "notFound": "Le catalogue Onyx ne contient pas cette entrée.",
         "cannotSetUp": "Vous ne pouvez pas configurer d'intégrations depuis le catalogue Onyx.",
+        "askAdmin": "{name} nécessite une application OAuth enregistrée par un administrateur. Demandez à un administrateur de la configurer.",
         "products": {
           "title": "Produits",
           "description": "Le chat peut utiliser les outils de chaque produit que vous activez.",

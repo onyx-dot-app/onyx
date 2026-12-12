@@ -44,6 +44,18 @@ type IntegrationCatalogItem =
   | { type: "integration"; integration: MemberIntegration }
   | { type: "entry"; entry: CatalogEntry };
 
+/** Created by you shows the connected integrations first, each group by
+ * name. The sort is stable, so the name order stays. */
+function connectedFirst(
+  items: readonly IntegrationCatalogItem[]
+): IntegrationCatalogItem[] {
+  const connected = (item: IntegrationCatalogItem) =>
+    item.type === "integration" && item.integration.access.state === "connected"
+      ? 0
+      : 1;
+  return [...items].sort((a, b) => connected(a) - connected(b));
+}
+
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
   const locale = useLocale();
@@ -174,7 +186,13 @@ export default function CustomizeIntegrationsPage() {
             : "organization",
     }),
     locale
-  ).map((section) => ({ ...section, items: section.items.map(card) }));
+  ).map((section) => ({
+    ...section,
+    items: (section.id === "mine"
+      ? connectedFirst(section.items)
+      : section.items
+    ).map(card),
+  }));
 
   return (
     <CustomizeCatalog

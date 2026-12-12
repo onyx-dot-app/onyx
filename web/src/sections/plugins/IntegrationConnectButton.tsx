@@ -23,7 +23,9 @@ import {
 import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { Permission } from "@/lib/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
@@ -223,10 +225,18 @@ export default function IntegrationConnectButton({
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
   const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
+  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : setUpCatalogEntryHref(props.entry.key);
+    : // A member sets up their own integration in Customize, never in the
+      // admin panel.
+      setUpCatalogEntryHref(
+        props.entry.key,
+        manageAuthority.isGlobalHolder || manageAuthority.isScopedManager
+          ? "admin"
+          : "customize"
+      );
   const setUpButton = (
     <Button
       size={size}
@@ -242,7 +252,7 @@ export default function IntegrationConnectButton({
     </Button>
   );
 
-  // A catalog entry gives nobody anything until a manager sets it up.
+  // A catalog entry gives nobody anything until someone sets it up.
   if (!integration) {
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (

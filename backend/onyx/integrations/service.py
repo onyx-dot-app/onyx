@@ -407,12 +407,31 @@ def _shapes(
     return shapes
 
 
-def catalog_views(user: User) -> list[CatalogIntegrationView]:
-    """The entries of the Onyx integration catalog. A caller who can add
-    integrations can set up each entry, as many times as needed."""
-    manages = has_permission(user, Permission.MANAGE_ACTIONS) is not (
-        PermissionAuthority.NONE
+def can_set_up_catalog_entry(user: User, entry: CatalogIntegration) -> bool:
+    """An action manager sets up each entry. A user who creates integrations
+    sets up an entry for themselves when its sign-in needs no OAuth client
+    from the vendor's console: that client is the organization's to register,
+    and with none the integration could never connect."""
+    if has_permission(user, Permission.MANAGE_ACTIONS) is not PermissionAuthority.NONE:
+        return True
+    return has_global_permission(user, Permission.CREATE_INTEGRATIONS) and (
+        not entry.needs_oauth_client or onyx_client(entry) is not None
     )
+
+
+def check_member_can_set_up_catalog_entry(user: User, key: str) -> None:
+    entry = _catalog_entry(key)
+    if not can_set_up_catalog_entry(user, entry):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            f"{entry.name} needs an OAuth client that an admin registers. "
+            "Ask an admin to set it up.",
+        )
+
+
+def catalog_views(user: User) -> list[CatalogIntegrationView]:
+    """The entries of the Onyx integration catalog. A caller who can set up
+    an entry can set it up as many times as needed."""
     views: list[CatalogIntegrationView] = []
     for entry in sorted(CATALOG.values(), key=lambda entry: entry.name):
         onyx = onyx_client(entry) is not None
@@ -424,7 +443,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
-                can_set_up=manages,
+                can_set_up=can_set_up_catalog_entry(user, entry),
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,
                 setup_steps=list(entry.setup.steps),

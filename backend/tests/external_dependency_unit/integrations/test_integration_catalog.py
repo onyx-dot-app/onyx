@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.auth.permissions import has_global_permission
 from onyx.configs.constants import FileOrigin, MessageType
 from onyx.db.access import is_chat_output_file_of_session
 from onyx.db.chat import (
@@ -36,6 +37,8 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
     MCPTransport,
+    Permission,
+    PluginInstallationPolicy,
 )
 from onyx.db.file_record import get_filerecord_by_file_id
 from onyx.db.integration import (
@@ -43,6 +46,7 @@ from onyx.db.integration import (
     list_mcp_servers,
     set_policy_rows__no_commit,
 )
+from onyx.db.integration_access import is_member_private
 from onyx.db.integration_connection import get_connection, get_oauth_client
 from onyx.db.models import (
     Integration,
@@ -51,6 +55,7 @@ from onyx.db.models import (
     User,
     UserFile,
 )
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ChatFileType
@@ -67,6 +72,7 @@ from onyx.integrations.service import (
     admin_detail,
     catalog_views,
     create_integration__no_commit,
+    get_member_integration,
     list_admin_integrations,
     load_unloaded_mcp_actions,
     member_view,
@@ -76,6 +82,7 @@ from onyx.integrations.service import (
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
+from onyx.server.features.integrations import api as member_api
 from onyx.server.features.integrations.models import (
     CatalogIntegrationView,
     CatalogProductInput,
@@ -792,7 +799,9 @@ def test_each_manager_can_set_up_each_catalog_entry(
     db_session: Session, admin: User, make_test_user: MakeTestUser
 ) -> None:
     member = make_test_user("catalog-member")
+    member.effective_permissions = [Permission.BASIC_ACCESS.value]
     scoped = make_test_user("catalog-scoped")
+    scoped.effective_permissions = [Permission.BASIC_ACCESS.value]
     scoped.is_group_manager = True
     db_session.commit()
     key = "linear"
@@ -800,6 +809,7 @@ def test_each_manager_can_set_up_each_catalog_entry(
     assert not _catalog_view(member, key).can_set_up
     assert _catalog_view(scoped, key).can_set_up
     assert _catalog_view(admin, key).can_set_up
+    assert _catalog_view(scoped, GOOGLE).can_set_up
     added = _add_from_catalog(db_session, admin, key, IntegrationAvailability.OFF)
     try:
         # A setup does not use up the entry.
@@ -808,6 +818,76 @@ def test_each_manager_can_set_up_each_catalog_entry(
     finally:
         db_session.rollback()
         delete_integrations(db_session, [added.id])
+
+
+def test_a_creator_sets_up_only_entries_that_need_no_organization_client(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    vendor: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    creator = make_test_user("catalog-creator")
+    assert has_global_permission(creator, Permission.CREATE_INTEGRATIONS)
+    assert not has_global_permission(creator, Permission.MANAGE_ACTIONS)
+
+    assert _catalog_view(creator, "linear").can_set_up
+    # Self-hosted Google needs an OAuth app that an admin registers.
+    assert not _catalog_view(creator, GOOGLE).can_set_up
+    with pytest.raises(OnyxError) as error:
+        member_api.create_own_integration(
+            _own_catalog_create(GOOGLE), creator, db_session
+        )
+    assert error.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+    # Onyx's own client signs in with no app of the organization.
+    _onyx_google(monkeypatch, vendor)
+    assert _catalog_view(creator, GOOGLE).can_set_up
+
+
+def _own_catalog_create(
+    key: str, auth_mode: IntegrationAuthMode = IntegrationAuthMode.INDIVIDUAL
+) -> IntegrationCreate:
+    return IntegrationCreate(
+        name=f"own-{uuid4().hex[:6]}",
+        auth_mode=auth_mode,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        config=McpServerConfigInput(catalog_key=key),
+    )
+
+
+def test_a_creator_sets_up_a_catalog_entry_private_to_them(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    creator = make_test_user("catalog-own-creator")
+    other = make_test_user("catalog-own-other")
+
+    with pytest.raises(OnyxError) as error:
+        member_api.create_own_integration(
+            _own_catalog_create("linear", IntegrationAuthMode.SHARED),
+            creator,
+            db_session,
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+    # No sign-in yet, so nothing to load from the vendor.
+    with patch.object(member_api.admin_api, "load_unloaded_mcp_actions"):
+        detail = member_api.create_own_integration(
+            _own_catalog_create("linear"), creator, db_session
+        )
+    try:
+        integration = db_session.get(Integration, detail.id)
+        assert integration is not None
+        assert integration.catalog_key == "linear"
+        assert integration.owner_user_id == creator.id
+        assert integration.installation_policy is (
+            PluginInstallationPolicy.NOT_AVAILABLE
+        )
+        assert is_member_private(integration, db_session)
+        assert member_view(creator, integration, db_session).catalog_key == "linear"
+        with pytest.raises(OnyxError):
+            get_member_integration(other, integration.id, db_session)
+    finally:
+        delete_integrations(db_session, [detail.id])
 
 
 def test_a_catalog_entry_can_be_set_up_many_times(

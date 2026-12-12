@@ -49,6 +49,10 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
 - A user with **Manage Actions** for some groups can set up an app for those groups.
   Onyx adds it with the access **Private** and gives it to that user,
   who can give it to the groups that they manage and their members.
+- A user with the **Create Integrations** permission can set up an app for their own use.
+  They go to **Customize → Integrations** and click **Set up** on the app. The app is **Private**,
+  only that user gets it, and each sign-in is the user's own. An app that needs an OAuth app of your organization,
+  such as Slack, does not show for that user. An admin must set it up.
 - You can set up an app of the catalog more than once. Each setup is its own integration.
 
 ## Set up an app

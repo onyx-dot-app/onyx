@@ -26,6 +26,7 @@ from onyx.integrations.service import (
     action_grants,
     agent_catalog,
     catalog_views,
+    check_member_can_set_up_catalog_entry,
     get_manageable_integration,
     get_member_integration,
     list_member_integrations,
@@ -49,6 +50,7 @@ from onyx.server.features.integrations.models import (
     IntegrationCreate,
     IntegrationEnableRequest,
     IntegrationUpdate,
+    McpServerConfigInput,
     MemberIntegration,
     MemberIntegrationDetail,
     OpenApiConfigView,
@@ -108,6 +110,9 @@ def create_own_integration(
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
     _refuse_organization_oauth(request.auth_mode, request.auth_method)
+    config = request.config
+    if isinstance(config, McpServerConfigInput) and config.catalog_key is not None:
+        check_member_can_set_up_catalog_entry(user, config.catalog_key)
     # Off gives the integration to its creator only.
     private = request.model_copy(update={"state": IntegrationAvailability.OFF})
     return admin_api.create_and_commit(private, user, db_session)
@@ -158,7 +163,8 @@ def list_catalog_for_member(
     user: User = Depends(_member),
 ) -> list[CatalogIntegrationView]:
     """The entries of the Onyx integration catalog. An action manager sets
-    up an entry through POST /admin/integrations, as many times as needed."""
+    up an entry through POST /admin/integrations, and a user who creates
+    integrations sets one up for themselves through POST /integrations."""
     return catalog_views(user)
 
 

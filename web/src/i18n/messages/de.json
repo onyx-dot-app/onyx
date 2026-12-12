@@ -10359,6 +10359,7 @@
         "loadFailed": "Der Onyx-Katalog konnte nicht geladen werden.",
         "notFound": "Der Onyx-Katalog enthält diesen Eintrag nicht.",
         "cannotSetUp": "Sie können keine Integrationen aus dem Onyx-Katalog einrichten.",
+        "askAdmin": "{name} benötigt eine OAuth-App, die ein Administrator registriert. Bitten Sie einen Administrator, es einzurichten.",
         "products": {
           "title": "Produkte",
           "description": "Der Chat kann die Tools jedes Produkts verwenden, das Sie aktivieren.",

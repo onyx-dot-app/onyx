@@ -10359,6 +10359,7 @@
         "loadFailed": "无法加载 Onyx 目录。",
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
+        "askAdmin": "{name} 需要由管理员注册的 OAuth 应用。请让管理员进行设置。",
         "products": {
           "title": "产品",
           "description": "聊天可以使用你开启的每个产品的工具。",

@@ -20,7 +20,11 @@ import {
   toast,
 } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
-import { browseIntegrationCatalogHref } from "@/lib/customize/paths";
+import {
+  browseIntegrationCatalogHref,
+  customizeTabHref,
+  integrationHref,
+} from "@/lib/customize/paths";
 import { connectWithOAuth } from "@/lib/integrations/connect";
 import {
   useIntegrationCatalog,
@@ -69,24 +73,39 @@ const CATALOG_SIGN_IN_METHODS: readonly AuthMethod[] = ["oauth2"];
 
 interface CatalogSetupPageProps {
   catalogKey: string;
+  /** Admin sets up for the organization; Customize sets up the user's own. */
+  from: "admin" | "customize";
 }
 
-/** The admin setup page of a catalog entry. Each visit sets up a new
- * integration from the entry, also when the organization has one already. */
+/** The setup page of a catalog entry. Each visit sets up a new integration
+ * from the entry, also when the organization has one already. */
 export default function CatalogSetupPage({
   catalogKey,
+  from,
 }: CatalogSetupPageProps) {
   const t = useTranslations("admin.integrations.catalog");
   const listCrumb = useListCrumb("integrations");
+  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
+    Permission.MANAGE_ACTIONS
+  );
+  const own = from === "customize" && !isGlobalHolder && !isScopedManager;
   const { data, error, isLoading } = useIntegrationCatalog();
   const entry = data?.find((candidate) => candidate.key === catalogKey);
-  if (entry?.can_set_up) return <CatalogSetupForm entry={entry} />;
+  if (entry?.can_set_up) return <CatalogSetupForm entry={entry} own={own} />;
   return (
     <CustomizePanel
       trail={[listCrumb]}
       title={t("title", { name: entry?.name ?? catalogKey })}
       loading={isLoading}
-      error={error ? t("loadFailed") : entry ? t("cannotSetUp") : false}
+      error={
+        error
+          ? t("loadFailed")
+          : entry
+            ? own && entry.needs_oauth_client
+              ? t("askAdmin", { name: entry.name })
+              : t("cannotSetUp")
+            : false
+      }
       notFound={data && !entry && t("notFound")}
     />
   );
@@ -94,12 +113,16 @@ export default function CatalogSetupPage({
 
 interface CatalogSetupFormProps {
   entry: CatalogEntry;
+  /** The user's own integration, private to them, through the member
+   * routes. The server lets a member set up only an entry that needs no
+   * OAuth app of the organization. */
+  own: boolean;
 }
 
 /** The second screen of the add flow for one entry: the name, the sign-in
  * with its OAuth client, the products, who can use it, and the server URLs
  * under More options. */
-function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
+function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
   const organizationCopy = useTranslations(
@@ -117,7 +140,9 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
     authMethod: "oauth2",
     providerMode: "discovery",
   });
-  const [ownClient, setOwnClient] = useState(() => ownClientRequired(entry));
+  const [ownClient, setOwnClient] = useState(
+    () => !own && ownClientRequired(entry)
+  );
   const [client, setClient] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
@@ -148,7 +173,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
     setError(null);
     if (!name.trim() || missingClient || noProduct) return;
     // The vendor's consent opens in a tab from the click, before the awaits.
-    const consent = signIn.authMode === "shared";
+    const consent = !own && signIn.authMode === "shared";
     const popup =
       consent && !opensOAuthInSystemBrowser()
         ? window.open("about:blank", "_blank")
@@ -160,28 +185,35 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
         clientId,
         clientSecret: client.client_secret ?? "",
       });
-      const created = await createIntegration({
-        // A scoped manager's integration starts Off, given to the manager.
-        state: isGlobalHolder ? access : undefined,
-        name: name.trim(),
-        description: entry.description,
-        ...payload,
-        // No client: Onyx's own client, or a client that the sign-in
-        // registers.
-        oauth_client: ownClient ? payload.oauth_client : null,
-        config: {
-          shape: "mcp_server",
-          catalog_key: entry.key,
-          products: entry.products.map((product) => ({
-            key: product.key,
-            enabled:
-              !!enabled[product.key] && productAllowed(product, ownClient),
-            url: urls[product.key]?.trim() || undefined,
-          })),
+      const created = await createIntegration(
+        {
+          // A scoped manager's integration starts Off, given to the manager.
+          state: isGlobalHolder && !own ? access : undefined,
+          name: name.trim(),
+          description: entry.description,
+          ...payload,
+          // No client: Onyx's own client, or a client that the sign-in
+          // registers.
+          oauth_client: ownClient ? payload.oauth_client : null,
+          config: {
+            shape: "mcp_server",
+            catalog_key: entry.key,
+            products: entry.products.map((product) => ({
+              key: product.key,
+              enabled:
+                !!enabled[product.key] && productAllowed(product, ownClient),
+              url: urls[product.key]?.trim() || undefined,
+            })),
+          },
         },
-      });
+        own
+      );
       toast.success(t("created", { name: created.name }));
       await refreshIntegrationLists();
+      if (own) {
+        navigation.go(integrationHref(created.id), { replace: true });
+        return;
+      }
       const detail = withConnectionTest(
         integrationDetailHref(
           created.id,
@@ -238,8 +270,9 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
         showErrors={showErrors}
         disabled={busy}
         requiresSignIn
+        noOrganizationOAuth={own}
         oauthClient={
-          entry.needs_oauth_client ? (
+          entry.needs_oauth_client && !own ? (
             <CatalogClientFields
               entry={entry}
               ownClient={ownClient}
@@ -298,7 +331,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
           </Section>
         </Card>
       )}
-      {isGlobalHolder && (
+      {isGlobalHolder && !own && (
         <AudienceCard value={access} onChange={setAccess} disabled={busy} />
       )}
       <Card padding={4}>
@@ -360,7 +393,13 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
                 <Button
                   prominence="secondary"
                   disabled={busy}
-                  onClick={() => navigation.go(browseIntegrationCatalogHref())}
+                  onClick={() =>
+                    navigation.go(
+                      own
+                        ? customizeTabHref("integrations")
+                        : browseIntegrationCatalogHref()
+                    )
+                  }
                 >
                   {addCopy("cancel")}
                 </Button>
