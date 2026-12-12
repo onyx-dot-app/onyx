@@ -1,6 +1,7 @@
 import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 import { AuthTypeMetadata, type MagicLinkRedeemed } from "@/lib/auth/types";
 import { authTypeMetadataFromResponse } from "@/lib/auth/utils";
+import { OAUTH_CALLBACK_PATH } from "@/lib/auth/paths";
 import {
   type ErrorResponseBody,
   FetchError,
@@ -145,6 +146,13 @@ export interface MagicLinkRequestOptions {
   startNewTeam?: boolean;
 }
 
+/** Throws a `FetchError` whose message is the backend's `detail`, so the
+ * caller can route on the error code. */
+async function throwWithDetail(response: Response): Promise<never> {
+  const detail = await parseErrorDetail(response, "Request failed");
+  throw new FetchError(detail, response.status, { detail });
+}
+
 /**
  * Ask the backend to email a one-time sign-in link to `email`. Throws a
  * `FetchError` whose message is the backend's `detail`: a `MagicLinkRefusal`
@@ -163,10 +171,7 @@ export async function requestMagicLink(
       start_new_team: startNewTeam,
     }),
   });
-  if (!response.ok) {
-    const detail = await parseErrorDetail(response, "Request failed");
-    throw new FetchError(detail, response.status, { detail });
-  }
+  if (!response.ok) await throwWithDetail(response);
 }
 
 /**
@@ -184,9 +189,17 @@ export async function redeemMagicLink(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(email === undefined ? { token } : { token, email }),
   });
-  if (!response.ok) {
-    const detail = await parseErrorDetail(response, "Request failed");
-    throw new FetchError(detail, response.status, { detail });
-  }
+  if (!response.ok) await throwWithDetail(response);
   return response.json();
+}
+
+/** Runs the Google callback from the browser and returns where to go next.
+ * The answer sets the session cookie. */
+export async function finishOAuthSignIn(): Promise<string> {
+  const response = await fetch(OAUTH_CALLBACK_PATH, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) await throwWithDetail(response);
+  const answer: { location: string } = await response.json();
+  return answer.location;
 }

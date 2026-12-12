@@ -121,6 +121,15 @@ workspace, by membership first and verified domain second, and returns a
 short-lived signed workspace token that pins the next authorize call to that
 tenant. Mobile SSO puts its parameters in the signed OAuth state and returns a
 one-time PKCE-bound code to the app (`auth/mobile_sso/`, [[mobile-app]]).
+The web wrappers of the OAuth and OIDC callbacks share one function that calls
+the backend and decides where the browser goes
+(`web/src/app/auth/ssoCallbackSS.ts:finishSsoCallback`). On the playground the
+Google authorize step marks a browser sign-in in the signed state
+(`onyx/auth/users.py:PROGRESS_PAGE_STATE_KEY`), and the OAuth wrapper sends it
+to `/auth/oauth/finishing` first. That page shows progress and calls the
+wrapper again for JSON, because the callback may build a new workspace.
+Google's query waits for that call in a five-minute HttpOnly cookie, so the
+code and state never sit in a page URL that analytics records.
 The custom login's token refresh
 (`backend/ee/onyx/server/enterprise_settings/api.py:refresh_access_token`) sits
 in the enterprise settings router, but it is an identity rule: `_caller_owns_subject`
