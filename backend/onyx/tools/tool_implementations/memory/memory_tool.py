@@ -57,9 +57,7 @@ _MEMORY_COMMAND: TypeAdapter[MemoryCommand] = TypeAdapter(MemoryCommand)
 _LEAKED_FORMAT = re.compile(r"】【|<\|[a-z_]+\|>|\ufffd")
 
 # Calls that remove memory entries wait for the user's approval.
-MEMORY_REMOVE_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id="onyx:memory.remove"
-)
+MEMORY_REMOVE_APPROVAL = ToolApprovalScope(builtin_action="onyx:memory.remove")
 # What a call that removes entries does: wait for the user ("ask"), run
 # ("allow", a turn that runs without asking), or fail ("refuse", a turn with
 # nobody to ask).
@@ -517,7 +515,7 @@ class MemoryTool(Tool):
                 db_session,
                 self._chat_session_id,
                 call_id,
-                MEMORY_REMOVE_APPROVAL.action_id,
+                MEMORY_REMOVE_APPROVAL,
             )
         approved = card.get("remove") if isinstance(card, dict) else None
         return approved == self._entries_of(args.path)

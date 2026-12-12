@@ -64,7 +64,9 @@ export function makeAction(
   overrides: Partial<IntegrationAction> = {}
 ): IntegrationAction {
   return {
+    id: 1,
     key: "list_issues",
+    available: true,
     display_name: "List issues",
     description: "Read the issues",
     read_only: true,

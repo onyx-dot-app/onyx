@@ -72,6 +72,18 @@ beat_task_templates: list[dict] = [
         },
     },
     {
+        "name": "check-for-unwritten-api-actions",
+        "task": OnyxCeleryTask.CHECK_FOR_UNWRITTEN_API_ACTIONS,
+        "schedule": timedelta(minutes=5),
+        "options": {
+            "queue": OnyxCeleryQueues.PRIMARY,
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": BEAT_EXPIRES_DEFAULT,
+            "skip_gated": False,
+            "work_gated": True,
+        },
+    },
+    {
         "name": "check-for-user-file-processing",
         "task": OnyxCeleryTask.CHECK_FOR_USER_FILE_PROCESSING,
         "schedule": timedelta(seconds=20),

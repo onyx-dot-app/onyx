@@ -399,9 +399,16 @@ class AgentTool:
             dict[str, JsonValue] | ToolResult,
         ]
         | None = None,
+        binding: str | None = None,
     ) -> None:
         self.definition = definition
         self.execute = execute
+        # The identity of what the tool runs that outlives the turn, such as
+        # `integration_action:<id>`; None for a tool that its name names. A
+        # restored step runs a saved call only on a tool with the same
+        # binding, so a name that a later turn gives another action does not
+        # run that action.
+        self.binding = binding
         # Gives the arguments that a call runs with for the model's
         # arguments, or the result that replaces the call. The run calls it
         # before the before_tool_call hook and the user's approval, which
@@ -443,6 +450,7 @@ class AgentTool:
             display_name=self.display_name,
             approval_required=self.approval_required,
             prepare_arguments=self.prepare_arguments,
+            binding=self.binding,
         )
 
     @property

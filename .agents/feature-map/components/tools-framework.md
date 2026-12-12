@@ -77,7 +77,8 @@ chat/presentation.py:ResponsePresenter       tool events -> chat/renderer.py:Too
 **Captured configuration.** `db/tools.py:capture_persona_tool_configuration`
 copies the agent's built-in `Tool` rows into frozen `ToolConfiguration` models,
 and its `persona__integration` rows into `IntegrationLinkConfiguration` models
-(integration id and parsed `action_settings`), before the run starts. The MCP and OpenAPI
+(integration id and `ActionSettings` by action id,
+`db/integration_policy.py:list_persona_link_settings`), before the run starts. The MCP and OpenAPI
 `Tool` rows of the agent are not copied. `construct_tools` opens its own short
 DB session, so no session stays open for a turn that can last minutes.
 
@@ -91,12 +92,20 @@ order and applies these gates:
 2. `tool_options.allowed` (`tools/models.py:ToolOptions`), the per-message
    choice that the client sends or the chat saved. A capability entry keeps a
    built-in tool by its id. An integration entry keeps the integration, and
-   its optional `actions` keep only those action keys
-   (`tools/models.py:IntegrationChatRequest.allowed_integrations`). The options
+   its optional `action_ids` keep only those actions
+   (`tools/models.py:ToolOptions.allowed_integrations`). The deprecated name
+   form (`actions` on an integration entry, and a preference with
+   `integration_id` and `action`) is read only at the request boundary:
+   `integrations/actions.py:resolve_action_names` turns each name into the id
+   of the one action of that integration with that key, and a name that
+   matches no action or more than one, or an id that is not an action of its
+   integration, is `INVALID_INPUT`. The send route
+   (`handle_send_chat_message`) and `PATCH .../tool-options` call it, so no
+   saved or later option holds a name. The options
    only pick integrations and actions: the settings of the agent link of
    an integration still apply, so a request cannot drop a Blocked link.
    NULL keeps every tool and integration of the agent. The web composer
-   (`web/src/lib/tools/hooks.ts`) sends a saved `actions` list back unchanged,
+   (`web/src/lib/tools/hooks.ts`) sends a saved action list back unchanged,
    and it does not rewrite the allow-list while a plugin catalog request has
    failed.
 3. `is_available(db_session)`. An exception counts as "not available" and is
@@ -179,7 +188,8 @@ offered tool for a name of another tool family's shapes.
 
 A tool whose calls can wait for the user's approval sets `approval`
 (`tools/models.py:ToolApprovalScope`): an integration action that its policy
-asks for, or a built-in tool's `onyx:<operation>` action with no integration.
+asks for (`integration_id` and `integration_action_id`), or a built-in tool's
+`onyx:<operation>` key (`builtin_action`) with no integration.
 `approval_details(arguments)` gives each call's card (headline and payload), or
 None for a call that runs without asking; it runs before any database work and
 must not raise. The default shows the display name and the arguments. See
@@ -698,8 +708,9 @@ as `generate_report`, that have no `Tool` row, and
   issues).
 - `force-tool-call` **Prefer an Action for the current request.** Send
   `tool_options.preferred` with the message: a capability (a built-in tool id) or
-  an action (an integration id and an action key, matched by
-  `Tool.integration_action`).
+  an action (`{"type": "action", "action_id": <id>}`, matched by
+  `Tool.integration_action.action_id`). The action views of the integrations
+  API give the id.
   The trailing reminder names that Action's
   operations on every model step. The model may call another tool or answer directly;
   the preference does not change tool definitions or execution permissions.

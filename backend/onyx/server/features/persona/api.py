@@ -891,7 +891,7 @@ def get_persona(
             integration_id,
             ToolSnapshot.from_model(tool, integration_id=integration_id),
         )
-        for integration_id, tool, selected in list_persona_mcp_tools(
+        for integration_id, tool, _, selected in list_persona_mcp_tools(
             persona.id, db_session
         )
         if selected

@@ -1,5 +1,5 @@
 """The integrations of a scheduled task: the write checks the access of the
-owner and the action keys, and the read gives the stored settings."""
+owner and the action ids, and the read gives the stored settings."""
 
 from collections.abc import Collection, Generator
 from unittest.mock import patch
@@ -17,6 +17,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    LinkValue,
     PluginInstallationPolicy,
     QuestionOutcome,
     ScheduledTaskRunStatus,
@@ -51,7 +52,7 @@ from onyx.integrations.craft import (
     list_task_integration_views,
     task_integration_problems,
 )
-from onyx.integrations.models import ActionSettings, ApprovalMode, LinkValue
+from onyx.integrations.models import ActionSettings, ApprovalMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.scheduled_tasks.operations import remove_deleted_integration
 from onyx.server.features.scheduled_tasks.models import (
@@ -71,6 +72,7 @@ from tests.external_dependency_unit.integration_helpers import (
     give_access,
     make_app_integration,
     make_mcp_integration,
+    stored_action_id,
 )
 
 INDIVIDUAL = IntegrationAuthMode.INDIVIDUAL
@@ -131,7 +133,7 @@ def _mcp(
 
 
 def _link(
-    integration: Integration, actions: dict[str, LinkValue]
+    integration: Integration, actions: dict[int, LinkValue]
 ) -> IntegrationLinkConfiguration:
     return IntegrationLinkConfiguration(
         integration_id=integration.id, action_settings=ActionSettings(actions=actions)
@@ -169,7 +171,7 @@ def test_a_task_stores_and_replaces_its_integrations(
 ) -> None:
     first = _mcp(db_session, created, published=True)
     second = _mcp(db_session, created, published=True)
-    allow = {"send_report": LinkValue.ALLOW}
+    allow = {stored_action_id(db_session, first.id, "send_report"): LinkValue.ALLOW}
     task_id = _create(db_session, owner, [_link(first, allow)])
 
     views = _views(db_session, owner, task_id)
@@ -199,7 +201,20 @@ def test_a_task_refuses_an_integration_with_no_access_and_an_unknown_action(
 
     for links, status in (
         ([_link(private, {})], 404),
-        ([_link(usable, {"not_an_action": LinkValue.ALLOW})], 400),
+        # An action of another integration.
+        (
+            [
+                _link(
+                    usable,
+                    {
+                        stored_action_id(
+                            db_session, private.id, "search"
+                        ): LinkValue.ALLOW
+                    },
+                )
+            ],
+            400,
+        ),
         ([_link(usable, {}), _link(usable, {})], 400),
     ):
         with pytest.raises(OnyxError) as error:
@@ -225,7 +240,9 @@ def test_a_save_keeps_a_link_the_owner_lost_access_to(
     db_session: Session, created: list[int], owner: User
 ) -> None:
     integration = _mcp(db_session, created, published=True)
-    allow = {"send_report": LinkValue.ALLOW}
+    allow = {
+        stored_action_id(db_session, integration.id, "send_report"): LinkValue.ALLOW
+    }
     task_id = _create(db_session, owner, [_link(integration, allow)])
 
     integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
@@ -364,7 +381,10 @@ def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
 ) -> None:
     blocked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
     asked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
-    each_blocked = {"search": LinkValue.BLOCKED, "send_report": LinkValue.BLOCKED}
+    each_blocked = {
+        stored_action_id(db_session, blocked.id, key): LinkValue.BLOCKED
+        for key in ("search", "send_report")
+    }
     task_id = _create(
         db_session, owner, [_link(blocked, each_blocked), _link(asked, {})]
     )
@@ -559,7 +579,7 @@ def test_a_not_available_integration_gets_a_connect_tool_only_with_an_action_lef
     created: list[int],
     owner: User,
     default: LinkValue,
-    allowed: frozenset[str] | None,
+    allowed: frozenset[int] | None,
     offered: bool,
 ) -> None:
     integration, _ = make_mcp_integration(

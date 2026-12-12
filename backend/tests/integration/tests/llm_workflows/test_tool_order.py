@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DocumentSource
+from onyx.integrations.models import ActionSettings
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.constants import OPEN_URL_TOOL_ID, SEARCH_TOOL_ID
@@ -159,7 +160,7 @@ def test_the_model_reads_the_tools_in_rank_order(
         def _delete_persona() -> None:
             assert PersonaManager.delete(persona, user_performing_action=admin_user)
 
-        link_persona(persona.id, integration_id, {})
+        link_persona(persona.id, integration_id, ActionSettings())
         skill = SkillManager.create_custom(admin_user)
         cleanup.callback(SkillManager.delete_custom, skill, admin_user)
         session = ChatSessionManager.create(

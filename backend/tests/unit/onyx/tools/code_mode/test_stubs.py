@@ -1108,6 +1108,7 @@ def test_tool_search_matches_openapi_query_parameter_descriptions() -> None:
         base_url="http://x",
         headers={},
         approval=None,
+        action_id=1,
         action_key=method.raw_name,
         credentials=NO_CREDENTIALS,
     )

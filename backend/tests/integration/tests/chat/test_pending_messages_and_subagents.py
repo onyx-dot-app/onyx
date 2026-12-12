@@ -11,6 +11,7 @@ import pytest
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.chat.models import PendingChatMessage
 from onyx.configs.constants import MessageType
+from onyx.integrations.models import ActionSettings
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
@@ -603,9 +604,14 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
         admin_user,
     )
     integration_id = created.id
+    [ping_id] = [
+        action.id
+        for action in IntegrationManager.get_actions(integration_id, admin_user).actions
+        if action.key == "ping"
+    ]
     tool_name = normalize_external_tool_name(f"custom__{integration_id}__ping")
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
-    link_persona(persona.id, integration_id, {})
+    link_persona(persona.id, integration_id, ActionSettings())
     mock_llm.conversation(
         nonce,
         Reply(text="Answer without the tool."),
@@ -638,7 +644,7 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
                     {
                         "type": "integration",
                         "integration_id": integration_id,
-                        "actions": ["ping"],
+                        "action_ids": [ping_id],
                     }
                 ],
                 "Answer with the tool.",

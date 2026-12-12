@@ -4,7 +4,17 @@ from collections.abc import Collection
 from uuid import UUID
 
 from pydantic import JsonValue
-from sqlalchemy import and_, exists, func, insert, or_, select, union_all, update
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    exists,
+    func,
+    insert,
+    or_,
+    select,
+    union_all,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
@@ -13,7 +23,7 @@ from onyx.db.models import (
     ChatSession,
     QuestionRequest,
 )
-from onyx.tools.models import is_builtin_action
+from onyx.tools.models import ToolApprovalScope
 from onyx.utils.postgres_sanitization import sanitize_json_like, sanitize_string
 
 
@@ -33,8 +43,7 @@ def create_approval_request__no_commit(
     *,
     chat_session_id: UUID,
     chat_message_id: int,
-    integration_id: int | None,
-    action_id: str,
+    scope: ToolApprovalScope,
     tool_call_id: str,
     tool_name: str,
     display_name: str,
@@ -65,8 +74,9 @@ def create_approval_request__no_commit(
             **decided,
             chat_session_id=chat_session_id,
             chat_message_id=chat_message_id,
-            integration_id=integration_id,
-            action_id=action_id,
+            integration_id=scope.integration_id,
+            integration_action_id=scope.integration_action_id,
+            builtin_action=scope.builtin_action,
             tool_call_id=tool_call_id,
             tool_name=tool_name,
             # The card's copy of the call; PostgreSQL stores no NUL or
@@ -93,8 +103,26 @@ def get_approval_request_for_user(
     )
 
 
+def _same_action(scope: ToolApprovalScope) -> ColumnElement[bool]:
+    if scope.builtin_action is not None:
+        return ApprovalRequest.builtin_action == scope.builtin_action
+    return ApprovalRequest.integration_action_id == scope.integration_action_id
+
+
+def approval_scope(approval: ApprovalRequest) -> ToolApprovalScope | None:
+    """The action of a saved request; None once its action is deleted."""
+    if approval.builtin_action is not None:
+        return ToolApprovalScope(builtin_action=approval.builtin_action)
+    if approval.integration_id is None or approval.integration_action_id is None:
+        return None
+    return ToolApprovalScope(
+        integration_id=approval.integration_id,
+        integration_action_id=approval.integration_action_id,
+    )
+
+
 def approved_call_request(
-    db_session: Session, response_id: int, tool_call_id: str, action_id: str
+    db_session: Session, response_id: int, tool_call_id: str, scope: ToolApprovalScope
 ) -> ApprovalRequest | None:
     """The approved request of a call of the response for the action, with
     the card that the user approved; None when the call has no approved
@@ -104,7 +132,7 @@ def approved_call_request(
         .where(
             ApprovalRequest.chat_message_id == response_id,
             ApprovalRequest.tool_call_id == tool_call_id,
-            ApprovalRequest.action_id == action_id,
+            _same_action(scope),
             ApprovalRequest.decision == ApprovalDecision.APPROVED,
         )
         .order_by(ApprovalRequest.created_at.desc())
@@ -113,7 +141,10 @@ def approved_call_request(
 
 
 def approved_card_in_chat(
-    db_session: Session, chat_session_id: UUID, tool_call_id: str, action_id: str
+    db_session: Session,
+    chat_session_id: UUID,
+    tool_call_id: str,
+    scope: ToolApprovalScope,
 ) -> JsonValue | None:
     """The card the user approved for a call in the chat; None when the call
     has no approved request. A tool that does not know its response finds the
@@ -123,7 +154,7 @@ def approved_card_in_chat(
         .where(
             ApprovalRequest.chat_session_id == chat_session_id,
             ApprovalRequest.tool_call_id == tool_call_id,
-            ApprovalRequest.action_id == action_id,
+            _same_action(scope),
             ApprovalRequest.decision == ApprovalDecision.APPROVED,
         )
         .order_by(ApprovalRequest.created_at.desc())
@@ -166,21 +197,16 @@ def grant_session_to_pending_requests__no_commit(
     db_session: Session, approval: ApprovalRequest
 ) -> None:
     """Approve, by the session grant of `approval`, the other pending
-    requests of its action in the chat that no plugin hook asked about. A
-    built-in action matches the rows
-    with no integration and the same key; a deleted integration's request
-    matches none."""
-    builtin = is_builtin_action(approval.integration_id, approval.action_id)
-    if approval.integration_id is None and not builtin:
+    requests of its action in the chat that no plugin hook asked about. The
+    request of a deleted action matches none."""
+    scope = approval_scope(approval)
+    if scope is None:
         return
     db_session.execute(
         update(ApprovalRequest)
         .where(
             ApprovalRequest.chat_session_id == approval.chat_session_id,
-            ApprovalRequest.integration_id.is_(None)
-            if builtin
-            else ApprovalRequest.integration_id == approval.integration_id,
-            ApprovalRequest.action_id == approval.action_id,
+            _same_action(scope),
             ApprovalRequest.decision.is_(None),
             ApprovalRequest.reason.is_(None),
         )

@@ -405,6 +405,9 @@ class RunProgress(BaseModel):
     action: RunAction = RunAction.PREPARE
     options: GenerationOptions | None = None
     tools: list[ToolDefinition] = Field(default_factory=list)
+    # The binding (AgentTool.binding) of each declared tool that has one, by
+    # tool name.
+    tool_bindings: dict[str, str] = Field(default_factory=dict)
     allowed_tool_names: frozenset[str] | None = None
     previous_options: GenerationOptions | None = None
     finalized_tool_call_ids: set[str] = Field(default_factory=set)

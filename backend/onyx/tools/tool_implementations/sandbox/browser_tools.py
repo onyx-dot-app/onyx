@@ -75,9 +75,7 @@ BROWSER_RESULT_MAX_CHARS = 80_000
 # The user's Chrome asks once per site; the call's details name the site's
 # action (ChromeBrowser.site_approval). A turn that runs without asking builds
 # the tools without it (chat/execution.py).
-CHROME_SITE_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id="onyx:chrome.site"
-)
+CHROME_SITE_APPROVAL = ToolApprovalScope(builtin_action="onyx:chrome.site")
 
 _INTERRUPTED_BROWSER_MESSAGE = (
     "The call was interrupted before it returned and was not run again. "

@@ -81,10 +81,10 @@ logger = setup_logger()
 # approves each one (ALWAYS_ASK_BUILTIN_ACTIONS), so only a turn with a person
 # to ask gets these tools (chat/execution.py).
 SCHEDULED_TASK_CREATE_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id=SCHEDULED_TASK_CREATE_ACTION
+    builtin_action=SCHEDULED_TASK_CREATE_ACTION
 )
 SCHEDULED_TASK_RESUME_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id=SCHEDULED_TASK_RESUME_ACTION
+    builtin_action=SCHEDULED_TASK_RESUME_ACTION
 )
 
 RecordedStatus = Literal["in_progress", "completed", "failed", "no_update"]
@@ -331,7 +331,7 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
                 db_session,
                 self._response_id,
                 invocation.call_id,
-                SCHEDULED_TASK_CREATE_ACTION,
+                SCHEDULED_TASK_CREATE_APPROVAL,
             )
             if approved is None:
                 # The call asked for no approval because its arguments give
@@ -483,7 +483,7 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
                     db_session,
                     self._response_id,
                     invocation.call_id,
-                    SCHEDULED_TASK_RESUME_ACTION,
+                    SCHEDULED_TASK_RESUME_APPROVAL,
                 )
                 card = (
                     None

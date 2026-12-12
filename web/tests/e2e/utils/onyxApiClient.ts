@@ -1262,15 +1262,37 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the admin policy of each named action. */
+  /** The admin view of the integration's actions. */
+  async getIntegrationActions(
+    integrationId: number
+  ): Promise<IntegrationActionsResponse> {
+    return await this.handleResponse<IntegrationActionsResponse>(
+      await this.get(`/admin/integrations/${integrationId}/actions`),
+      `Failed to read actions of integration ${integrationId}`
+    );
+  }
+
+  /** Sets the admin policy of each action, named by its key. */
   async setIntegrationActionPolicies(
     integrationId: number,
     actions: Record<string, PolicyValue | null>,
     defaultPolicy: PolicyValue | null = null
   ): Promise<void> {
+    const current = await this.getIntegrationActions(integrationId);
+    const ids = new Map(
+      current.actions.map((action) => [action.key, action.id])
+    );
+    const byId: Record<number, PolicyValue | null> = {};
+    for (const [key, policy] of Object.entries(actions)) {
+      const id = ids.get(key);
+      if (id === undefined) {
+        throw new Error(`Integration ${integrationId} has no action ${key}`);
+      }
+      byId[id] = policy;
+    }
     const response = await this.put(
       `/admin/integrations/${integrationId}/actions`,
-      { default_policy: defaultPolicy, actions }
+      { default_policy: defaultPolicy, actions: byId }
     );
     await this.handleResponse(
       response,

@@ -87,6 +87,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_mcp_integration,
+    stored_action_id,
 )
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
 
@@ -141,11 +142,13 @@ class ApprovalTurns:
     waits for approval. Reads and decisions use their own sessions, since
     turns read the user on their threads."""
 
-    def __init__(self, user: User, chat_session_id: UUID, integration_id: int) -> None:
+    def __init__(
+        self, user: User, chat_session_id: UUID, integration_id: int, action_id: int
+    ) -> None:
         self.user = user
         self.chat_session_id = chat_session_id
         self.sent: list[str] = []
-        self.tool = _gated(integration_id, self.sent)
+        self.tool = _gated(integration_id, action_id, self.sent)
         # The tool limits and search filters that each turn built its tools with.
         self.tool_limits: list[tuple[ToolOptions | None, BaseFilters | None]] = []
 
@@ -251,7 +254,12 @@ def turns(
     db_session.commit()
     chat_id, integration_id = chat.id, integration.id
     try:
-        yield ApprovalTurns(user, chat_id, integration_id)
+        yield ApprovalTurns(
+            user,
+            chat_id,
+            integration_id,
+            stored_action_id(db_session, integration_id, ACTION),
+        )
     finally:
         try:
             assert chat_turn_work.wait_idle(timeout=30)

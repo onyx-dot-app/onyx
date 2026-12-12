@@ -23,6 +23,7 @@ from onyx.db.models import ScheduledTask, ScheduledTaskRun
 from onyx.db.scheduled_task import insert_run, mark_run_status
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.integration_rows import action_ids
 from tests.integration.common_utils.test_models import DATestUser
 
 _created_task_ids: list[UUID] = []
@@ -377,11 +378,12 @@ def test_a_new_task_uses_each_available_integration(
 def test_create_and_patch_task_integrations(
     admin_user: DATestUser, task_integration: int
 ) -> None:
+    send_report = action_ids(task_integration)["send_report"]
     link = {
         "integration_id": task_integration,
         "action_settings": {
             "default": "inherit",
-            "actions": {"send_report": "allow"},
+            "actions": {str(send_report): "allow"},
             "argument_overrides": {},
         },
     }
@@ -401,7 +403,11 @@ def test_create_and_patch_task_integrations(
     assert view["runnable"] is True
     assert view["action_settings"] == link["action_settings"]
     action = view["actions"][0]
-    assert action["key"] == "send_report"
+    assert (action["id"], action["key"], action["available"]) == (
+        send_report,
+        "send_report",
+        True,
+    )
     assert action["integration_policy"] == "ask"
     assert action["locked"] is False
 
@@ -418,7 +424,7 @@ def test_task_integrations_reject_unknown_integrations_and_actions(
 ) -> None:
     unknown_action = {
         "integration_id": task_integration,
-        "action_settings": {"actions": {"not_an_action": "allow"}},
+        "action_settings": {"actions": {"2000000000": "allow"}},
     }
     assert _create_task(admin_user, integrations=[unknown_action]).status_code == 400
     unknown_integration = {"integration_id": -1, "action_settings": {}}

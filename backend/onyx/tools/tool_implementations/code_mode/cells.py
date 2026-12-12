@@ -998,10 +998,13 @@ class CodeCell:
             answered = answers[request.request.request_id]
             record = self._calls[index]
             function = functions.get(record.call.function_name)
+            action = function.tool.integration_action if function is not None else None
             unchanged = (
                 function is not None
                 and function.tool.name == record.call.tool_name
                 and function.tool.id == record.call.tool_id
+                and (action.action_id if action is not None else None)
+                == record.call.integration_action_id
                 and function.tool.tool_definition().parameters
                 == parked.parameters.get(record.call.tool_name)
             )
@@ -1715,6 +1718,11 @@ class CodeCell:
                         id=nested_call_id(self._call_id, external.index),
                         tool_name=function.tool.name,
                         tool_id=function.tool.id,
+                        integration_action_id=(
+                            function.tool.integration_action.action_id
+                            if function.tool.integration_action is not None
+                            else None
+                        ),
                         display_name=function.tool.display_name,
                         function_name=function.function_name,
                         arguments=_bounded_arguments(

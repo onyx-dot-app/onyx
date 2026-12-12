@@ -32,6 +32,7 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IntegrationActionPolicyValue,
+    LinkValue,
 )
 from onyx.db.models import (
     ApprovalRequest,
@@ -41,7 +42,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.file_store.file_store import get_default_file_store
-from onyx.integrations.models import ApprovalMode
+from onyx.integrations.models import ActionSettings, ApprovalMode
 from onyx.llm.override_models import LLMOverride
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.server.query_and_chat.models import (
@@ -67,6 +68,7 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import (
+    action_ids,
     link_persona,
     only_actions,
     save_always_allow,
@@ -118,7 +120,9 @@ def new_chat(
             user_performing_action=admin_user,
         )
         link_persona(
-            persona.id, connected_mcp_server.integration_id, only_actions(names)
+            persona.id,
+            connected_mcp_server.integration_id,
+            only_actions(connected_mcp_server.integration_id, names),
         )
         chat = ChatSessionManager.create(
             persona_id=persona.id, user_performing_action=admin_user
@@ -629,7 +633,9 @@ def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
         user_performing_action=admin_user,
     )
     link_persona(
-        persona.id, connected_mcp_server.integration_id, only_actions(["hello"])
+        persona.id,
+        connected_mcp_server.integration_id,
+        only_actions(connected_mcp_server.integration_id, ["hello"]),
     )
     chat = ChatSessionManager.create(
         persona_id=persona.id, user_performing_action=admin_user
@@ -644,7 +650,7 @@ def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
         link_persona(
             persona.id,
             connected_mcp_server.integration_id,
-            only_actions(["get_ticket"]),
+            only_actions(connected_mcp_server.integration_id, ["get_ticket"]),
         )
         return _decide(
             admin_user, request.approval_id, "approve_once"
@@ -1438,7 +1444,9 @@ def test_only_bots_that_cannot_show_requests_lose_ask_actions(
         user_performing_action=admin_user,
     )
     link_persona(
-        persona.id, connected_mcp_server.integration_id, only_actions(["hello"])
+        persona.id,
+        connected_mcp_server.integration_id,
+        only_actions(connected_mcp_server.integration_id, ["hello"]),
     )
     try:
         response = _send_as(sender, persona.id, new_chat(), admin_user)
@@ -1476,7 +1484,14 @@ def test_a_bot_runs_an_action_its_agent_allows(
     link_persona(
         persona.id,
         connected_mcp_server.integration_id,
-        {"default": "blocked", "actions": {"hello": "allow"}},
+        ActionSettings(
+            default=LinkValue.BLOCKED,
+            actions={
+                action_ids(connected_mcp_server.integration_id)[
+                    "hello"
+                ]: LinkValue.ALLOW
+            },
+        ),
     )
     chat = ChatSessionManager.create(
         persona_id=persona.id, user_performing_action=admin_user
@@ -1527,7 +1542,14 @@ def test_a_usage_only_incognito_turn_gets_no_ask_action(
     link_persona(
         persona.id,
         connected_mcp_server.integration_id,
-        {"default": "blocked", "actions": {"hello": policy}},
+        ActionSettings(
+            default=LinkValue.BLOCKED,
+            actions={
+                action_ids(connected_mcp_server.integration_id)["hello"]: LinkValue(
+                    policy
+                )
+            },
+        ),
     )
     try:
         created = client.post(

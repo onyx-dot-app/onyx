@@ -21,7 +21,7 @@ from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ActionApproval
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import actions_requiring_approval
+from onyx.external_apps.matching.engine import MatchedAction, asked_actions
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
@@ -56,23 +56,24 @@ def saved_answer_or_conflict(
     return answer
 
 
-def _action_keys(rows: list[ActionApproval]) -> set[str]:
+def _action_ids(rows: list[ActionApproval]) -> set[int | None]:
     return {
-        action["action_type"]
+        MatchedAction.model_validate(action).action_id
         for row in rows
         for action in row.actions
-        if isinstance(action.get("action_type"), str)
     }
 
 
 def _recheck(
-    row: ActionApproval, policies: dict[str, EffectivePolicy] | None
+    row: ActionApproval, policies: dict[int | None, EffectivePolicy] | None
 ) -> ApprovalRecheck:
     """The proxy's final check of the request of `row` now. A command grant
     covers only the Ask actions of the row, so the proxy refuses a granted
     request with a new Ask action (`gate.py:_recheck_approval`)."""
     return recheck_approval(
-        policies, _action_keys([row]), set(actions_requiring_approval(row.actions))
+        policies,
+        _action_ids([row]),
+        {action.action_id for action in asked_actions(row.actions)},
     )
 
 
@@ -88,7 +89,7 @@ def _command_choice(
         current_chat_action_policies(
             db_session,
             integration_id=row.integration_id,
-            action_keys=_action_keys([row]),
+            action_ids=_action_ids([row]),
             user_id=user_id,
             chat_session_id=row.chat_session_id,
         ),
@@ -171,7 +172,7 @@ def _grant_command_to_pending_requests(
         current_chat_action_policies(
             db_session,
             integration_id=integration_id,
-            action_keys=_action_keys(covered_rows),
+            action_ids=_action_ids(covered_rows),
             user_id=user_id,
             chat_session_id=chat_session_id,
         )

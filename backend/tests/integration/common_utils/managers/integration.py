@@ -172,7 +172,7 @@ class IntegrationManager:
 
     @staticmethod
     def set_grants_raw(
-        integration_id: int, actions: dict[str, str | None], user: DATestUser
+        integration_id: int, actions: dict[int, str | None], user: DATestUser
     ) -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/action-policies/integration/{integration_id}",

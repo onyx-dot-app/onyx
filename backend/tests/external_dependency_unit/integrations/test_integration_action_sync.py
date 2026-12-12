@@ -207,12 +207,13 @@ def test_openapi_discover_actions_equal_the_method_specs(
     if tool.openapi_schema is None:
         raise AssertionError("tool has no schema")
 
-    specs = ApiKindHandler().discover_actions(integration, db_session)
+    *specs, other = ApiKindHandler().discover_actions(integration, db_session)
 
     method_specs = openapi_to_method_specs(tool.openapi_schema)
     assert [(s.key, s.description, s.http_method, s.path_template) for s in specs] == [
         (m.raw_name, m.summary, m.method.upper(), m.path) for m in method_specs
     ]
+    assert other.key == OTHER_REQUEST_ACTION_KEY
 
 
 def test_openapi_sync_writes_updates_and_deletes(
@@ -221,7 +222,12 @@ def test_openapi_sync_writes_updates_and_deletes(
     integration, tool = _openapi_tool(db_session, created)
 
     first = _assert_idempotent(db_session, integration)
-    assert set(first) == {"listOrders", "createOrder", "deleteOrder"}
+    assert set(first) == {
+        "listOrders",
+        "createOrder",
+        "deleteOrder",
+        OTHER_REQUEST_ACTION_KEY,
+    }
     policies = {
         a.key: a.default_policy
         for a in list_integration_actions(integration.id, db_session)
@@ -230,6 +236,7 @@ def test_openapi_sync_writes_updates_and_deletes(
         "listOrders": IntegrationActionPolicyValue.ALLOW,
         "createOrder": IntegrationActionPolicyValue.ASK,
         "deleteOrder": IntegrationActionPolicyValue.ASK,
+        OTHER_REQUEST_ACTION_KEY: IntegrationActionPolicyValue.ASK,
     }
 
     schema = deepcopy(tool.openapi_schema)
@@ -244,7 +251,7 @@ def test_openapi_sync_writes_updates_and_deletes(
     _sync(db_session, integration)
 
     after = _snapshot(db_session, integration.id)
-    assert set(after) == {"listOrders", "createOrder"}
+    assert set(after) == {"listOrders", "createOrder", OTHER_REQUEST_ACTION_KEY}
     assert after["listOrders"][0] == first["listOrders"][0]
     assert after["listOrders"][2] == "List all orders"
     assert after["createOrder"] == first["createOrder"]
@@ -274,7 +281,11 @@ def test_openapi_sync_reads_the_settings_committed_before_its_lock(
 
     _sync(db_session, integration)
 
-    assert set(_snapshot(db_session, integration.id)) == {"listOrders", "createOrder"}
+    assert set(_snapshot(db_session, integration.id)) == {
+        "listOrders",
+        "createOrder",
+        OTHER_REQUEST_ACTION_KEY,
+    }
 
 
 def test_preset_discover_actions_equal_the_catalog(
@@ -358,9 +369,10 @@ def test_replace_keeps_other_sources_and_first_duplicate(
 
     replace_integration_actions__no_commit(
         integration.id,
-        IntegrationActionSource.OPENAPI,
+        [IntegrationActionSource.OPENAPI],
         [_spec("a", "first"), _spec("a", "second")],
         db_session,
+        authoritative=True,
     )
     db_session.commit()
 
@@ -369,35 +381,37 @@ def test_replace_keeps_other_sources_and_first_duplicate(
     assert actions["a"].description == "first"
 
 
-def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
+def test_an_additive_listing_adds_and_updates_but_removes_nothing(
     db_session: Session, created: Created
 ) -> None:
     # The source of the actions, not the integration's kind, picks the rules.
     integration, _app = _external_app(
         db_session, created, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
     )
-    for key in ("search", "delete_all"):
-        db_session.add(
-            IntegrationAction(
-                integration_id=integration.id,
-                key=key,
-                source=IntegrationActionSource.MCP,
-                display_name=key,
-                description="old",
-                read_only=False,
-                default_policy=IntegrationActionPolicyValue.ASK,
-            )
+    stored = {
+        key: IntegrationAction(
+            integration_id=integration.id,
+            key=key,
+            source=IntegrationActionSource.MCP,
+            display_name=key,
+            description="old",
+            read_only=False,
+            default_policy=IntegrationActionPolicyValue.ASK,
+            available=key == "search",
         )
-    # The second policy has no action: a failed sync kept it.
-    for action in ("delete_all", "drop_table"):
-        db_session.add(
-            IntegrationActionPolicy(
-                integration_id=integration.id,
-                action=action,
-                policy=IntegrationActionPolicyValue.BLOCKED,
-            )
+        for key in ("search", "delete_all")
+    }
+    db_session.add_all(stored.values())
+    db_session.flush()
+    db_session.add(
+        IntegrationActionPolicy(
+            integration_id=integration.id,
+            action_id=stored["delete_all"].id,
+            policy=IntegrationActionPolicyValue.BLOCKED,
         )
+    )
     db_session.commit()
+    ids = {key: action.id for key, action in stored.items()}
 
     # The server now marks `search` read-only, which would default to Allow.
     mcp_spec = _spec("search", "new").model_copy(
@@ -412,24 +426,31 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
     )
     replace_integration_actions__no_commit(
         integration.id,
-        IntegrationActionSource.MCP,
+        [IntegrationActionSource.MCP],
         [mcp_spec, added_spec],
         db_session,
-        keep_missing=True,
+        authoritative=False,
     )
     db_session.commit()
 
     actions = {a.key: a for a in list_integration_actions(integration.id, db_session)}
     assert set(actions) == {"search", "delete_all", "create"}
+    assert actions["search"].id == ids["search"]
+    assert actions["delete_all"].id == ids["delete_all"]
     assert actions["search"].description == "new"
     assert actions["search"].read_only is False
     assert actions["search"].default_policy is IntegrationActionPolicyValue.ASK
+    assert {key: a.available for key, a in actions.items()} == {
+        "search": True,
+        "delete_all": False,
+        "create": True,
+    }
     policies = db_session.scalars(
-        select(IntegrationActionPolicy.action).where(
+        select(IntegrationActionPolicy.action_id).where(
             IntegrationActionPolicy.integration_id == integration.id
         )
     ).all()
-    assert sorted(policies) == ["delete_all", "drop_table"]
+    assert policies == [ids["delete_all"]]
 
 
 @pytest.mark.parametrize(
@@ -460,7 +481,7 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
         ),
     ],
 )
-def test_replace_keep_missing_makes_an_action_only_more_cautious(
+def test_an_additive_listing_makes_an_action_only_more_cautious(
     db_session: Session,
     created: Created,
     old_read_only: bool,
@@ -486,7 +507,7 @@ def test_replace_keep_missing_makes_an_action_only_more_cautious(
 
     replace_integration_actions__no_commit(
         integration.id,
-        IntegrationActionSource.MCP,
+        [IntegrationActionSource.MCP],
         [
             _spec("update", "new").model_copy(
                 update={
@@ -497,7 +518,7 @@ def test_replace_keep_missing_makes_an_action_only_more_cautious(
             )
         ],
         db_session,
-        keep_missing=True,
+        authoritative=False,
     )
     db_session.commit()
 

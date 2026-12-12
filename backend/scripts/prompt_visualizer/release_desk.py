@@ -46,6 +46,7 @@ def sample_release_desk() -> ReleaseDesk:
             namespace_description=SERVER_DESCRIPTION,
             server_url="https://release-desk.invalid/mcp",
             transport=None,
+            action_id=action_id,
             tool_name=action.key,
             tool_description=action.description or "",
             tool_definition=action.input_schema or {},
@@ -53,7 +54,7 @@ def sample_release_desk() -> ReleaseDesk:
             acting_user_id=None,
             credentials=credentials,
         )
-        for action in actions
+        for action_id, action in enumerate(actions, start=1)
     )
     tool = next(t for t in tools if t.code_mode_function_name.name == "get_release")
     call = ToolCall(

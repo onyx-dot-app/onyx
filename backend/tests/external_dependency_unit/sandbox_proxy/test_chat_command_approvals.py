@@ -37,8 +37,13 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IntegrationActionPolicyValue,
+    IntegrationActionSource,
     IntegrationKind,
     PluginInstallationPolicy,
+)
+from onyx.db.integration import (
+    list_integration_actions,
+    replace_integration_actions__no_commit,
 )
 from onyx.db.models import (
     ActionApproval,
@@ -53,8 +58,13 @@ from onyx.external_apps.matching.engine import (
     AllMatchedActions,
     GatedTarget,
     MatchedAction,
+    actions_requiring_approval,
 )
-from onyx.integrations.models import ApiShape, EffectivePolicy
+from onyx.integrations.models import (
+    ApiShape,
+    EffectivePolicy,
+    IntegrationActionSpec,
+)
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
@@ -95,6 +105,8 @@ class _Chat(BaseModel):
     user: User
     chat_session_id: UUID
     integration_id: int
+    # The id of each stored action of the integration, by key.
+    action_ids: dict[str, int]
 
 
 @pytest.fixture
@@ -111,6 +123,28 @@ def chat(
     assert integration is not None
     give_access(
         db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
+    )
+    # The actions that the tests' requests call.
+    replace_integration_actions__no_commit(
+        integration_id,
+        [IntegrationActionSource.EXTERNAL_APP],
+        [
+            IntegrationActionSpec(
+                key=key,
+                source=IntegrationActionSource.EXTERNAL_APP,
+                display_name=key,
+                description=None,
+                read_only=key == "issues.list",
+                default_policy=(
+                    IntegrationActionPolicyValue.ALLOW
+                    if key == "issues.list"
+                    else IntegrationActionPolicyValue.ASK
+                ),
+            )
+            for key in ("issues.create", "issues.delete", "issues.list")
+        ],
+        db_session,
+        authoritative=False,
     )
     db_session.commit()
     try:
@@ -141,6 +175,10 @@ def chat(
             user=user,
             chat_session_id=chat_session.id,
             integration_id=integration_id,
+            action_ids={
+                action.key: action.id
+                for action in list_integration_actions(integration_id, db_session)
+            },
         )
     finally:
         for approvals in started:
@@ -166,20 +204,19 @@ def chat(
         assert not unwoken, f"proxy waits that did not end: {unwoken}"
 
 
-def _matched(
-    integration_id: int, action_type: str = "issues.create"
-) -> AllMatchedActions:
+def _matched(chat: _Chat, action_type: str = "issues.create") -> AllMatchedActions:
     return AllMatchedActions(
         actions=(
             MatchedAction(
                 action_type=action_type,
+                action_id=chat.action_ids.get(action_type),
                 display_name="Create an issue",
                 description="Create an issue.",
                 policy=ActionPolicy.ASK,
             ),
         ),
         target=GatedTarget(
-            integration_id=integration_id,
+            integration_id=chat.integration_id,
             kind=IntegrationKind.API,
             app_name="Tracker",
             api_shape=ApiShape.PRESET,
@@ -313,7 +350,7 @@ def test_a_held_request_shows_a_card_and_the_decision_wakes_the_gate(
     ctx = _ctx(chat, command_id)
     assert gate._command_in_foreground(ctx)
     try:
-        held = _HeldRequest(gate, ctx, _matched(chat.integration_id))
+        held = _HeldRequest(gate, ctx, _matched(chat))
 
         reports.wait_for(lambda: bool(reports.cards()))
         card = reports.cards()[0]
@@ -346,7 +383,7 @@ def test_approve_for_the_command_covers_the_same_action_until_the_command_exits(
     command_id, reports, approvals = _command(chat)
     gate = _gate()
     ctx = _ctx(chat, command_id)
-    matched = _matched(chat.integration_id)
+    matched = _matched(chat)
     try:
         first = _HeldRequest(gate, ctx, matched)
         second = _HeldRequest(gate, ctx, matched)
@@ -363,9 +400,7 @@ def test_approve_for_the_command_covers_the_same_action_until_the_command_exits(
         assert set(reports.outcomes().values()) == {"approved_for_command"}
         # A later request of the action needs no card; another action does.
         assert gate._command_grant(ctx, matched)
-        assert not gate._command_grant(
-            ctx, _matched(chat.integration_id, "issues.delete")
-        )
+        assert not gate._command_grant(ctx, _matched(chat, "issues.delete"))
     finally:
         approvals.end(cancelled=False)
     # The exited command is no longer in the foreground, so the gate refuses
@@ -379,7 +414,7 @@ def test_a_stop_refuses_the_requests_that_wait(
     command_id, reports, approvals = _command(chat)
     gate = _gate()
     ctx = _ctx(chat, command_id)
-    held = _HeldRequest(gate, ctx, _matched(chat.integration_id))
+    held = _HeldRequest(gate, ctx, _matched(chat))
     reports.wait_for(lambda: bool(reports.cards()))
 
     approvals.end(cancelled=True)
@@ -397,7 +432,7 @@ def test_a_failed_end_commit_sends_no_wake(
 ) -> None:
     """A wake carries only a decision that the database saved."""
     command_id, reports, approvals = _command(chat)
-    held = _HeldRequest(_gate(), _ctx(chat, command_id), _matched(chat.integration_id))
+    held = _HeldRequest(_gate(), _ctx(chat, command_id), _matched(chat))
     reports.wait_for(lambda: bool(reports.cards()))
     real_session = command_approvals_tool.get_session_with_tenant
 
@@ -433,7 +468,7 @@ def test_the_end_reports_a_decision_that_the_watcher_did_not_read(
     the decision."""
     command_id, reports, approvals = _command(chat)
     gate = _gate()
-    held = _HeldRequest(gate, _ctx(chat, command_id), _matched(chat.integration_id))
+    held = _HeldRequest(gate, _ctx(chat, command_id), _matched(chat))
     reports.wait_for(lambda: bool(reports.cards()))
     # The watcher stops before it reads the decision.
     approvals._stop.set()
@@ -488,7 +523,7 @@ def test_a_call_that_ends_leaves_the_requests_to_another_call_of_the_command(
     gate = _gate()
     ctx = _ctx(chat, command_id)
     try:
-        held = _HeldRequest(gate, ctx, _matched(chat.integration_id))
+        held = _HeldRequest(gate, ctx, _matched(chat))
         reports.wait_for(lambda: bool(reports.cards()))
 
         first.end(cancelled=False)
@@ -617,12 +652,13 @@ def test_a_slow_cleanup_does_not_block_another_command(
     other.end(cancelled=False)
 
 
-def _matched_actions(integration_id: int, *action_types: str) -> AllMatchedActions:
-    return _matched(integration_id).model_copy(
+def _matched_actions(chat: _Chat, *action_types: str) -> AllMatchedActions:
+    return _matched(chat).model_copy(
         update={
             "actions": tuple(
                 MatchedAction(
                     action_type=action_type,
+                    action_id=chat.action_ids[action_type],
                     display_name=action_type,
                     description=action_type,
                     policy=ActionPolicy.ASK,
@@ -643,11 +679,9 @@ def test_the_command_grants_together_cover_a_waiting_request(
     ctx = _ctx(chat, command_id)
     create, remove = "issues.create", "issues.delete"
     try:
-        first = _HeldRequest(gate, ctx, _matched_actions(chat.integration_id, create))
-        both = _HeldRequest(
-            gate, ctx, _matched_actions(chat.integration_id, create, remove)
-        )
-        last = _HeldRequest(gate, ctx, _matched_actions(chat.integration_id, remove))
+        first = _HeldRequest(gate, ctx, _matched_actions(chat, create))
+        both = _HeldRequest(gate, ctx, _matched_actions(chat, create, remove))
+        last = _HeldRequest(gate, ctx, _matched_actions(chat, remove))
         reports.wait_for(lambda: len(reports.cards()) == 3)
 
         _decide(db_session, chat, first.approval_id, ApprovalChoice.APPROVE_COMMAND)
@@ -670,12 +704,13 @@ def test_a_command_grant_rejects_a_covered_request_that_the_policies_now_block(
     gate = _gate()
     ctx = _ctx(chat, command_id)
     create, listing = "issues.create", "issues.list"
-    with_allowed = _matched(chat.integration_id).model_copy(
+    with_allowed = _matched(chat).model_copy(
         update={
             "actions": (
-                *_matched(chat.integration_id, create).actions,
+                *_matched(chat, create).actions,
                 MatchedAction(
                     action_type=listing,
+                    action_id=chat.action_ids[listing],
                     display_name=listing,
                     description=listing,
                     policy=ActionPolicy.ALWAYS,
@@ -683,9 +718,9 @@ def test_a_command_grant_rejects_a_covered_request_that_the_policies_now_block(
             )
         }
     )
-    first = _HeldRequest(gate, ctx, _matched(chat.integration_id, create))
+    first = _HeldRequest(gate, ctx, _matched(chat, create))
     blocked = _HeldRequest(gate, ctx, with_allowed)
-    normal = _HeldRequest(gate, ctx, _matched(chat.integration_id, create))
+    normal = _HeldRequest(gate, ctx, _matched(chat, create))
     reports.wait_for(lambda: len(reports.cards()) == 3)
     set_policy(
         db_session, chat.integration_id, listing, IntegrationActionPolicyValue.BLOCKED
@@ -726,12 +761,13 @@ def test_a_command_grant_leaves_a_request_whose_other_action_now_asks(
     gate = _gate()
     ctx = _ctx(chat, command_id)
     create, listing = "issues.create", "issues.list"
-    with_allowed = _matched(chat.integration_id).model_copy(
+    with_allowed = _matched(chat).model_copy(
         update={
             "actions": (
-                *_matched(chat.integration_id, create).actions,
+                *_matched(chat, create).actions,
                 MatchedAction(
                     action_type=listing,
+                    action_id=chat.action_ids[listing],
                     display_name=listing,
                     description=listing,
                     policy=ActionPolicy.ALWAYS,
@@ -739,7 +775,7 @@ def test_a_command_grant_leaves_a_request_whose_other_action_now_asks(
             )
         }
     )
-    first = _HeldRequest(gate, ctx, _matched(chat.integration_id, create))
+    first = _HeldRequest(gate, ctx, _matched(chat, create))
     now_asks = _HeldRequest(gate, ctx, with_allowed)
     reports.wait_for(lambda: len(reports.cards()) == 2)
     set_policy(
@@ -763,12 +799,13 @@ def test_a_command_approval_of_a_request_whose_other_action_now_asks_approves_it
     gate = _gate()
     ctx = _ctx(chat, command_id)
     create, listing = "issues.create", "issues.list"
-    with_allowed = _matched(chat.integration_id).model_copy(
+    with_allowed = _matched(chat).model_copy(
         update={
             "actions": (
-                *_matched(chat.integration_id, create).actions,
+                *_matched(chat, create).actions,
                 MatchedAction(
                     action_type=listing,
+                    action_id=chat.action_ids[listing],
                     display_name=listing,
                     description=listing,
                     policy=ActionPolicy.ALWAYS,
@@ -798,9 +835,7 @@ def test_a_command_grant_is_saved_before_the_scan_of_waiting_requests(
     before the scan locks other rows, so two decisions cannot deadlock."""
     command_id = uuid4()
     gate = _gate()
-    approval_id = gate._persist_approval_row(
-        _ctx(chat, command_id), _matched(chat.integration_id), {}
-    )
+    approval_id = gate._persist_approval_row(_ctx(chat, command_id), _matched(chat), {})
     cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
     seen: list[tuple[bool, ApprovalDecision | None]] = []
     original = command_approvals.action_approval.list_pending_command_action_approvals
@@ -813,7 +848,7 @@ def test_a_command_grant_is_saved_before_the_scan_of_waiting_requests(
                 command_id,
                 chat.chat_session_id,
                 chat.integration_id,
-                ["issues.create"],
+                actions_requiring_approval(_matched(chat).actions),
                 cache,
             )
             seen.append((covered, row.decision))
@@ -839,7 +874,7 @@ def test_a_command_grant_does_not_outlive_the_end_of_the_command(
     back, and a grant saved while the command runs covers it until the drop."""
     command_id = uuid4()
     approval_id = _gate()._persist_approval_row(
-        _ctx(chat, command_id), _matched(chat.integration_id), {}
+        _ctx(chat, command_id), _matched(chat), {}
     )
     cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
 
@@ -848,7 +883,7 @@ def test_a_command_grant_does_not_outlive_the_end_of_the_command(
             command_id,
             chat.chat_session_id,
             chat.integration_id,
-            ["issues.create"],
+            actions_requiring_approval(_matched(chat).actions),
             cache,
         )
 
@@ -869,7 +904,7 @@ def test_a_command_grant_for_a_decided_request_grants_nothing(
     """A conflict saves no grant, so the command's later requests still ask."""
     command_id = uuid4()
     approval_id = _gate()._persist_approval_row(
-        _ctx(chat, command_id), _matched(chat.integration_id), {}
+        _ctx(chat, command_id), _matched(chat), {}
     )
     cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
     _decide(db_session, chat, approval_id, ApprovalChoice.REJECT)
@@ -881,7 +916,7 @@ def test_a_command_grant_for_a_decided_request_grants_nothing(
             command_id,
             chat.chat_session_id,
             chat.integration_id,
-            ["issues.create"],
+            actions_requiring_approval(_matched(chat).actions),
             cache,
         )
     finally:
@@ -899,7 +934,7 @@ def test_approving_a_request_that_the_policies_now_block_saves_a_rejection(
     nothing."""
     command_id = uuid4()
     approval_id = _gate()._persist_approval_row(
-        _ctx(chat, command_id), _matched(chat.integration_id), {}
+        _ctx(chat, command_id), _matched(chat), {}
     )
     set_policy(
         db_session,
@@ -927,7 +962,7 @@ def test_approving_a_request_that_the_policies_now_block_saves_a_rejection(
             command_id,
             chat.chat_session_id,
             chat.integration_id,
-            ["issues.create"],
+            actions_requiring_approval(_matched(chat).actions),
             cache,
         )
     finally:
@@ -940,9 +975,7 @@ def test_a_saved_approval_repeated_after_the_policies_block_returns_it(
     """A retry whose first attempt saved the approval, but lost its HTTP
     response, gets the saved approval, also after an admin blocks the action,
     as a chat tool approval does. A different decision is a conflict."""
-    approval_id = _gate()._persist_approval_row(
-        _ctx(chat, uuid4()), _matched(chat.integration_id), {}
-    )
+    approval_id = _gate()._persist_approval_row(_ctx(chat, uuid4()), _matched(chat), {})
     assert (
         _decide(db_session, chat, approval_id, ApprovalChoice.APPROVE_ONCE)
         == ApprovalDecidedVia.USER
@@ -971,9 +1004,7 @@ def test_a_request_that_expires_during_the_policy_lookup_is_a_conflict(
 ) -> None:
     """The waiting cutoff is taken after the policy lookup, so a request that
     expires during the lookup is not approved."""
-    approval_id = _gate()._persist_approval_row(
-        _ctx(chat, uuid4()), _matched(chat.integration_id), {}
-    )
+    approval_id = _gate()._persist_approval_row(_ctx(chat, uuid4()), _matched(chat), {})
     row = db_session.get(ActionApproval, approval_id)
     assert row is not None
     created_at = row.created_at
@@ -982,7 +1013,7 @@ def test_a_request_that_expires_during_the_policy_lookup_is_a_conflict(
 
     def recording_lookup(
         *args: Any, **kwargs: Any
-    ) -> dict[str, EffectivePolicy] | None:
+    ) -> dict[int | None, EffectivePolicy] | None:
         looked_up.append(True)
         return lookup(*args, **kwargs)
 
@@ -1013,8 +1044,8 @@ def test_a_covered_request_that_expires_during_the_policy_lookup_stays_waiting(
     command_id = uuid4()
     gate = _gate()
     ctx = _ctx(chat, command_id)
-    first_id = gate._persist_approval_row(ctx, _matched(chat.integration_id), {})
-    second_id = gate._persist_approval_row(ctx, _matched(chat.integration_id), {})
+    first_id = gate._persist_approval_row(ctx, _matched(chat), {})
+    second_id = gate._persist_approval_row(ctx, _matched(chat), {})
     created = [
         row.created_at
         for row in (
@@ -1029,7 +1060,7 @@ def test_a_covered_request_that_expires_during_the_policy_lookup_stays_waiting(
 
     def recording_lookup(
         *args: Any, **kwargs: Any
-    ) -> dict[str, EffectivePolicy] | None:
+    ) -> dict[int | None, EffectivePolicy] | None:
         lookups.append(True)
         return lookup(*args, **kwargs)
 
@@ -1062,7 +1093,7 @@ def test_the_card_of_a_request_that_the_policies_now_block_ends_disabled(
     """An admin blocks the action while its card is open: the approval is a
     rejection by the policy, and the card shows the action as disabled."""
     command_id, reports, approvals = _command(chat)
-    held = _HeldRequest(_gate(), _ctx(chat, command_id), _matched(chat.integration_id))
+    held = _HeldRequest(_gate(), _ctx(chat, command_id), _matched(chat))
     reports.wait_for(lambda: bool(reports.cards()))
     set_policy(
         db_session,
@@ -1095,7 +1126,7 @@ def test_a_decision_after_the_integration_is_deleted_rejects_and_wakes_the_gate(
     """The integration of an open card is deleted: its row keeps no
     integration, and a decision still ends the request that waits."""
     command_id, reports, approvals = _command(chat)
-    held = _HeldRequest(_gate(), _ctx(chat, command_id), _matched(chat.integration_id))
+    held = _HeldRequest(_gate(), _ctx(chat, command_id), _matched(chat))
     reports.wait_for(lambda: bool(reports.cards()))
     delete_integrations(db_session, [chat.integration_id])
 
@@ -1125,7 +1156,7 @@ def test_a_refused_decision_leaves_the_request_waiting(
     command_id = uuid4()
     action_type = "unspecified" if case == "always_asks" else "issues.create"
     approval_id = _gate()._persist_approval_row(
-        _ctx(chat, command_id), _matched(chat.integration_id, action_type), {}
+        _ctx(chat, command_id), _matched(chat, action_type), {}
     )
     decider = chat.user
     if case == "another_user":
@@ -1153,7 +1184,11 @@ def test_a_refused_decision_leaves_the_request_waiting(
         row = db_session.get(ActionApproval, approval_id)
         assert row is not None and row.decision is None
         assert not approval_cache.command_grants_cover(
-            command_id, chat.chat_session_id, chat.integration_id, [action_type], cache
+            command_id,
+            chat.chat_session_id,
+            chat.integration_id,
+            actions_requiring_approval(_matched(chat, action_type).actions),
+            cache,
         )
     finally:
         cache.delete_prefix(f"approval:command:{command_id}:")
@@ -1168,8 +1203,8 @@ def test_a_command_grant_that_the_cache_cannot_save_still_sends_this_request(
     command_id = uuid4()
     gate = _gate()
     ctx = _ctx(chat, command_id)
-    held = _HeldRequest(gate, ctx, _matched(chat.integration_id))
-    second = gate._persist_approval_row(ctx, _matched(chat.integration_id), {})
+    held = _HeldRequest(gate, ctx, _matched(chat))
+    second = gate._persist_approval_row(ctx, _matched(chat), {})
 
     def fail(*_args: Any) -> None:
         raise RedisError("down")
@@ -1199,7 +1234,7 @@ def test_a_command_grant_needs_a_committed_approval(
     command can use it."""
     command_id = uuid4()
     approval_id = _gate()._persist_approval_row(
-        _ctx(chat, command_id), _matched(chat.integration_id), {}
+        _ctx(chat, command_id), _matched(chat), {}
     )
 
     def fail() -> None:
@@ -1214,7 +1249,7 @@ def test_a_command_grant_needs_a_committed_approval(
             command_id,
             chat.chat_session_id,
             chat.integration_id,
-            ["issues.create"],
+            actions_requiring_approval(_matched(chat).actions),
             cache,
         )
     finally:
@@ -1230,8 +1265,8 @@ def test_a_retried_command_approval_approves_the_waiting_requests(
     command_id = uuid4()
     gate = _gate()
     ctx = _ctx(chat, command_id)
-    first = _HeldRequest(gate, ctx, _matched(chat.integration_id))
-    second = _HeldRequest(gate, ctx, _matched(chat.integration_id))
+    first = _HeldRequest(gate, ctx, _matched(chat))
+    second = _HeldRequest(gate, ctx, _matched(chat))
     original = command_approvals.action_approval.list_pending_command_action_approvals
     scans: list[int] = []
 
@@ -1268,7 +1303,7 @@ def test_the_decided_request_wakes_before_the_scan_of_the_others(
     that the user decided."""
     command_id = uuid4()
     gate = _gate()
-    held = _HeldRequest(gate, _ctx(chat, command_id), _matched(chat.integration_id))
+    held = _HeldRequest(gate, _ctx(chat, command_id), _matched(chat))
 
     def fail(*_args: Any, **_kwargs: Any) -> list[ActionApproval]:
         raise RuntimeError("scan failed")
@@ -1291,7 +1326,7 @@ def test_a_failed_wake_does_not_stop_the_other_wakes(
     command_id = uuid4()
     gate = _gate()
     ctx = _ctx(chat, command_id)
-    matched = _matched(chat.integration_id)
+    matched = _matched(chat)
     first = _HeldRequest(gate, ctx, matched)
     second = _HeldRequest(gate, ctx, matched)
     third = _HeldRequest(gate, ctx, matched)
@@ -1350,7 +1385,7 @@ def test_a_hard_delete_of_the_chat_removes_its_command_approval_rows(
     command_id = uuid4()
     approval_id = _gate()._persist_approval_row(
         _ctx(chat, command_id),
-        _matched(chat.integration_id),
+        _matched(chat),
         {"method": "POST", "path": "/issues"},
     )
     row = db_session.get(ActionApproval, approval_id)

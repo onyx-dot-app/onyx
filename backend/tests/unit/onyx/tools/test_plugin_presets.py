@@ -284,7 +284,7 @@ def _chat_overrides(
 ) -> ResolvedArgumentOverrides | None:
     tool = _Tool()
     tool.integration_action = IntegrationActionRef(
-        integration_id=integration_id, action="get_visitor"
+        integration_id=integration_id, action_id=1, key="get_visitor"
     )
     _attach_plugin_hooks(TurnPluginHooks(hooks, None), servers, {}, [tool])
     return tool.argument_overrides

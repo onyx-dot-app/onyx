@@ -28,11 +28,11 @@ and steps 5 and 6: it asks when a person can answer, and it is Blocked in
 each other run. The user's Blocked still blocks it.
 """
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Hashable, Mapping, Sequence
 from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, InstanceOf, ValidationError
+from pydantic import BaseModel, InstanceOf
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
@@ -41,26 +41,30 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMode,
     IntegrationKind,
+    LinkValue,
     PluginInstallationPolicy,
 )
-from onyx.db.integration import get_integration_by_id, list_integrations_by_ids
+from onyx.db.integration import (
+    get_integration_action,
+    get_integration_by_id,
+    list_integration_actions,
+    list_integrations_by_ids,
+)
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     get_policy_rows,
     get_session_granted_actions,
-    list_chat_task_links,
-    list_persona_integration_links,
+    list_chat_task_link_settings,
+    list_persona_link_settings,
 )
 from onyx.db.models import Integration, IntegrationAction
 from onyx.db.persona import user_can_access_persona
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
-from onyx.integrations.actions import integration_actions
 from onyx.integrations.models import (
     ALWAYS_ASK_BUILTIN_ACTIONS,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
-    LinkValue,
     PolicyRows,
 )
 from onyx.tools.models import ToolOptions
@@ -68,9 +72,6 @@ from onyx.tools.tool_implementations.api_app.connect_tool import card_can_connec
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-# The empty action key names the default row.
-DEFAULT_ACTION_KEY = ""
 
 STORED_TO_EFFECTIVE: dict[IntegrationActionPolicyValue, EffectivePolicy] = {
     IntegrationActionPolicyValue.ALLOW: EffectivePolicy.ALLOW,
@@ -96,18 +97,6 @@ class AgentIntegration(BaseModel):
     chat_auto: bool = False
 
 
-def parse_action_settings(raw: Mapping[str, object] | None) -> ActionSettings:
-    """The stored settings of a link. A value that does not parse blocks
-    each action of the link, so a bad row never opens an action."""
-    if not raw:
-        return ActionSettings()
-    try:
-        return ActionSettings.model_validate(raw)
-    except ValidationError:
-        logger.warning("Invalid action_settings %s; blocking the link", raw)
-        return ActionSettings(default=LinkValue.BLOCKED)
-
-
 def always_asks(kind: IntegrationKind | None, action_key: str) -> bool:
     """The action asks each time: no setting, chat grant or run mode makes it
     Allow. It asks in an interactive run and is Blocked in a run with nobody
@@ -120,15 +109,19 @@ def always_asks(kind: IntegrationKind | None, action_key: str) -> bool:
     return kind is IntegrationKind.API and action_key == OTHER_REQUEST_ACTION_KEY
 
 
-def integration_action_always_asks(
-    db_session: Session, integration_id: int | None, action_key: str
+def action_always_asks(
+    db_session: Session,
+    integration_action_id: int | None,
+    builtin_action: str | None,
 ) -> bool:
-    """``always_asks`` for the integration with the ID, or for the built-in
-    action when the ID is None. False for a deleted integration."""
-    if integration_id is None:
-        return always_asks(None, action_key)
-    integration = get_integration_by_id(integration_id, db_session)
-    return integration is not None and always_asks(integration.kind, action_key)
+    """``always_asks`` for the built-in action, or for the integration action
+    with the id. False for a deleted action."""
+    if builtin_action is not None:
+        return always_asks(None, builtin_action)
+    if integration_action_id is None:
+        return False
+    action = get_integration_action(integration_action_id, db_session)
+    return action is not None and always_asks(action.integration.kind, action.key)
 
 
 def action_default_policy(action: IntegrationAction | None) -> EffectivePolicy:
@@ -140,25 +133,28 @@ def action_default_policy(action: IntegrationAction | None) -> EffectivePolicy:
 
 
 def admin_policy(
-    admin_rows: Mapping[str, IntegrationActionPolicyValue],
-    action_key: str,
+    admin_rows: Mapping[int | None, IntegrationActionPolicyValue],
     action: IntegrationAction | None,
 ) -> EffectivePolicy:
     """Step 1: the admin row of the action, else the admin default row, else
-    the default of the action."""
-    stored = admin_rows.get(action_key, admin_rows.get(DEFAULT_ACTION_KEY))
+    the default of the action. ``action`` None is a request with no stored
+    action."""
+    stored = admin_rows.get(action.id if action is not None else None)
+    if stored is None:
+        stored = admin_rows.get(None)
     if stored is not None:
         return STORED_TO_EFFECTIVE[stored]
     return action_default_policy(action)
 
 
 def admin_blocked_actions(db_session: Session, integration_id: int) -> set[str]:
-    """The actions whose admin value (step 1) is Blocked."""
+    """The keys of the actions whose admin value (step 1) is Blocked, for the
+    text of a skill."""
     rows = get_policy_rows(db_session, integration_id, None).admin
     return {
         action.key
-        for action in integration_actions(integration_id, db_session)
-        if admin_policy(rows, action.key, action) is EffectivePolicy.BLOCKED
+        for action in list_integration_actions(integration_id, db_session)
+        if admin_policy(rows, action) is EffectivePolicy.BLOCKED
     }
 
 
@@ -181,7 +177,6 @@ def _with_link(
 
 
 def decide_action_policy(
-    key: str,
     action: IntegrationAction | None,
     rows: PolicyRows,
     *,
@@ -193,7 +188,7 @@ def decide_action_policy(
     chat_auto: bool = False,
 ) -> EffectivePolicy:
     """The policy of one action from the loaded values. ``action`` is None
-    for a key with no stored action. ``link`` is the settings of the agent or
+    for a request that names no stored action. ``link`` is the settings of the agent or
     task link of the integration; None (no link) blocks. ``chat_auto`` is the
     Auto mode of the chat: an action that would ask takes Auto in place of the
     user's saved value, so the lock and ``always_asks`` still hold. For an
@@ -203,7 +198,6 @@ def decide_action_policy(
         return EffectivePolicy.BLOCKED
     if chat_auto:
         base = decide_action_policy(
-            key,
             action,
             rows,
             kind=kind,
@@ -214,20 +208,25 @@ def decide_action_policy(
         )
         if base is not EffectivePolicy.ASK:
             return base
-    admin = admin_policy(rows.admin, key, action)
+    action_id = action.id if action is not None else None
+    admin = admin_policy(rows.admin, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
-    policy = _with_link(admin, locked, link.value_for(key))
+    policy = _with_link(admin, locked, link.value_for(action_id))
     user_value = (
         IntegrationActionPolicyValue.AUTO
         if chat_auto
-        else rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
+        else rows.user.get(action_id, rows.user.get(None))
     )
     user = STORED_TO_EFFECTIVE[user_value] if user_value is not None else None
     if user is EffectivePolicy.BLOCKED:
         return EffectivePolicy.BLOCKED
     if user is not None and user.needs_approval:
         policy = policy.stricter(user)
-    if always_asks(kind, key) and policy is not EffectivePolicy.BLOCKED:
+    if (
+        action is not None
+        and always_asks(kind, action.key)
+        and policy is not EffectivePolicy.BLOCKED
+    ):
         return (
             EffectivePolicy.ASK
             if approval_mode is ApprovalMode.INTERACTIVE
@@ -256,25 +255,26 @@ def resolve_action_policies(
     *,
     integration: Integration,
     actions: Sequence[IntegrationAction],
-    action_keys: Collection[str],
+    action_ids: Collection[int | None],
     user_id: UUID | None,
     link_settings: ActionSettings | None,
     approval_mode: ApprovalMode,
     chat_session_id: UUID | None,
     policy_rows: PolicyRows | None = None,
-    granted_actions: Collection[str] | None = None,
+    granted_actions: Collection[int] | None = None,
     chat_auto: bool = False,
-) -> dict[str, EffectivePolicy]:
-    """The policy of each action in ``action_keys`` for one run. ``actions``
-    are the stored actions of the integration. ``user_id`` is the acting
-    user (None for a caller with no user). ``link_settings`` are the
-    settings of the agent or task link of the integration: empty settings
-    inherit each action, and None (no link) blocks each action."""
-    if not action_keys:
+) -> dict[int | None, EffectivePolicy]:
+    """The policy of each action in ``action_ids`` for one run; None is a
+    request that names no stored action. ``actions`` are the stored
+    actions of the integration. ``user_id`` is the acting user (None for a
+    caller with no user). ``link_settings`` are the settings of the agent or
+    task link of the integration: empty settings inherit each action, and
+    None (no link) blocks each action."""
+    if not action_ids:
         return {}
     if link_settings is None:
-        return dict.fromkeys(action_keys, EffectivePolicy.BLOCKED)
-    by_key = {action.key: action for action in actions}
+        return dict.fromkeys(action_ids, EffectivePolicy.BLOCKED)
+    by_id = {action.id: action for action in actions}
     rows = (
         policy_rows
         if policy_rows is not None
@@ -290,18 +290,21 @@ def resolve_action_policies(
         )
     )
     return {
-        key: decide_action_policy(
-            key,
-            by_key.get(key),
+        # An id with no stored row names a deleted action: Blocked, not the
+        # defaults of a request that names no stored action.
+        action_id: EffectivePolicy.BLOCKED
+        if action_id is not None and action_id not in by_id
+        else decide_action_policy(
+            by_id.get(action_id) if action_id is not None else None,
             rows,
             kind=integration.kind,
             users_can_save_always_allow=integration.users_can_save_always_allow,
             link=link_settings,
-            granted=key in granted,
+            granted=action_id in granted,
             approval_mode=approval_mode,
             chat_auto=chat_auto,
         )
-        for key in action_keys
+        for action_id in action_ids
     }
 
 
@@ -413,7 +416,7 @@ def chat_integrations(
     are the task's integrations with the task's settings, also after the run
     ends."""
     task_links = (
-        list_chat_task_links(db_session, chat_session_id)
+        list_chat_task_link_settings(db_session, chat_session_id)
         if chat_session_id is not None
         else None
     )
@@ -422,11 +425,10 @@ def chat_integrations(
             db_session,
             user_id,
             {
-                link.integration_id: _with_agent_argument_overrides(
-                    parse_action_settings(link.action_settings),
-                    persona_links.get(link.integration_id),
+                integration_id: _with_agent_argument_overrides(
+                    settings, persona_links.get(integration_id)
                 )
-                for link in task_links
+                for integration_id, settings in task_links.items()
             },
             all_turned_on=False,
             for_everyone_only=for_everyone_only,
@@ -456,7 +458,7 @@ def unchosen_chat_integrations(
     of the agent links by integration id, as for an integration that is on."""
     if persona_id != DEFAULT_PERSONA_ID or (
         chat_session_id is not None
-        and list_chat_task_links(db_session, chat_session_id) is not None
+        and list_chat_task_link_settings(db_session, chat_session_id) is not None
     ):
         return {}
     states = {
@@ -476,24 +478,14 @@ def unchosen_chat_integrations(
     }
 
 
-def persona_link_settings(
-    db_session: Session, persona_id: int
-) -> dict[int, ActionSettings]:
-    """The settings of each integration link of the agent."""
-    return {
-        link.integration_id: parse_action_settings(link.action_settings)
-        for link in list_persona_integration_links(db_session, persona_id)
-    }
-
-
 def apply_tool_options(
     held: Mapping[int, AgentIntegration],
-    allowed: Mapping[int, frozenset[str] | None] | None,
+    allowed: Mapping[int, frozenset[int] | None] | None,
     *,
     keep_required: bool,
 ) -> dict[int, AgentIntegration]:
     """The integrations of ``held`` that the tool options keep. ``allowed``
-    maps each kept integration to the action keys to keep (None keeps each);
+    maps each kept integration to the action ids to keep (None keeps each);
     None keeps each integration. An action that the options drop is Blocked.
     With ``keep_required``, a Required integration that the options leave out
     stays with each action, since a member cannot turn it off."""
@@ -522,7 +514,8 @@ def apply_tool_options(
                         update={
                             "default": LinkValue.BLOCKED,
                             "actions": {
-                                key: settings.value_for(key) for key in actions
+                                action_id: settings.value_for(action_id)
+                                for action_id in actions
                             },
                         }
                     )
@@ -574,7 +567,7 @@ def chat_session_integrations(
                 db_session,
                 user_id,
                 chat_session.persona_id,
-                persona_link_settings(db_session, chat_session.persona_id),
+                list_persona_link_settings(db_session, chat_session.persona_id),
                 chat_session_id,
             ),
             options.allowed_integrations() if options is not None else None,
@@ -588,11 +581,11 @@ def resolve_chat_action_policies(
     db_session: Session,
     *,
     integration: Integration,
-    action_keys: Collection[str],
+    action_ids: Collection[int | None],
     user_id: UUID,
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
-) -> dict[str, EffectivePolicy]:
+) -> dict[int | None, EffectivePolicy]:
     """The current policy of each action for the agent of a chat, before the
     chat grants and with no run mode: an Ask stays Ask. The approval check
     uses it to see that an action is not Blocked now, and the sandbox proxy
@@ -606,8 +599,8 @@ def resolve_chat_action_policies(
     return resolve_action_policies(
         db_session,
         integration=integration,
-        actions=integration_actions(integration.id, db_session),
-        action_keys=action_keys,
+        actions=list_integration_actions(integration.id, db_session),
+        action_ids=action_ids,
         user_id=None if held is not None and held.task_link else user_id,
         link_settings=held.settings if held is not None else None,
         approval_mode=ApprovalMode.INTERACTIVE,
@@ -620,11 +613,11 @@ def current_chat_action_policies(
     db_session: Session,
     *,
     integration_id: int | None,
-    action_keys: Collection[str],
+    action_ids: Collection[int | None],
     user_id: UUID,
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
-) -> dict[str, EffectivePolicy] | None:
+) -> dict[int | None, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
     without one)."""
@@ -638,7 +631,7 @@ def current_chat_action_policies(
     return resolve_chat_action_policies(
         db_session,
         integration=integration,
-        action_keys=action_keys,
+        action_ids=action_ids,
         user_id=user_id,
         chat_session_id=chat_session_id,
         tool_options=tool_options,
@@ -657,13 +650,14 @@ class ApprovalRecheck(str, Enum):
     ASKS_MORE = "asks_more"
 
 
-def recheck_approval(
-    policies: Mapping[str, EffectivePolicy] | None,
-    action_keys: Collection[str],
-    asked: Collection[str],
+def recheck_approval[K: Hashable](
+    policies: Mapping[K, EffectivePolicy] | None,
+    action_keys: Collection[K],
+    asked: Collection[K],
 ) -> ApprovalRecheck:
-    """Recheck a waiting request of `action_keys`, of which `asked` asked when
-    it arrived, against `current_chat_action_policies`."""
+    """Recheck a waiting request of `action_keys` (action ids, or the keys of
+    a proxied request), of which `asked` asked when it arrived, against the
+    current policies."""
     if policies is None or any(
         policies.get(key) is EffectivePolicy.BLOCKED for key in action_keys
     ):

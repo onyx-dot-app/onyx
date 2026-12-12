@@ -10,6 +10,7 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMethod,
+    LinkValue,
     MCPTransport,
 )
 from onyx.external_apps.providers.base import ExternalAppProvider
@@ -42,18 +43,6 @@ class IntegrationActionSpec(BaseModel):
     http_method: str | None = None
     path_template: str | None = None
 
-    @field_validator("key")
-    @classmethod
-    def key_is_not_builtin(cls, key: str) -> str:
-        # A deleted integration's approval rows keep their action key, so an
-        # integration key with the built-in prefix could match built-in grants.
-        if key.startswith(BUILTIN_ACTION_PREFIX):
-            raise ValueError(
-                f"The action name {key!r} starts with {BUILTIN_ACTION_PREFIX!r}, "
-                "which is reserved for Onyx's built-in actions. Rename it."
-            )
-        return key
-
 
 class MatchedIntegrationAction(BaseModel):
     """One action that a proxied request calls, with the default policy of the
@@ -66,6 +55,9 @@ class MatchedIntegrationAction(BaseModel):
     display_name: str
     description: str
     default_policy: IntegrationActionPolicyValue
+    # The stored action; None for a request that names no stored action,
+    # such as an MCP tool that no listing has returned yet.
+    action_id: int | None = None
 
 
 class RequestMatch(BaseModel):
@@ -142,16 +134,6 @@ class Preset(BaseModel):
     provider: InstanceOf[ExternalAppProvider]
 
 
-class LinkValue(str, Enum):
-    """The setting of one action on an agent or a task link."""
-
-    INHERIT = "inherit"
-    ALLOW = "allow"
-    AUTO = "auto"
-    ASK = "ask"
-    BLOCKED = "blocked"
-
-
 class EffectivePolicy(str, Enum):
     """What happens when a run calls an action. The values go from the
     least strict to the most strict."""
@@ -185,23 +167,25 @@ class ApprovalMode(str, Enum):
 
 
 class ActionSettings(BaseModel):
-    """The ``action_settings`` of a ``persona__integration`` or
-    ``scheduled_task__integration`` row. ``{}`` inherits each action."""
+    """The settings of an agent or task link: the link's ``default_policy``
+    and its rows in ``persona__integration_action`` or
+    ``scheduled_task__integration_action``, by action id. The empty
+    settings inherit each action."""
 
     model_config = ConfigDict(frozen=True)
 
     default: LinkValue = LinkValue.INHERIT
-    actions: dict[str, LinkValue] = {}
-    # Per action key: argument name to value template
+    actions: dict[int, LinkValue] = {}
+    # Per action id: argument name to value template
     # (onyx/tools/argument_overrides.py). The model does not see these
     # arguments.
-    argument_overrides: dict[str, dict[str, str]] = {}
+    argument_overrides: dict[int, dict[str, str]] = {}
 
     @field_validator("argument_overrides")
     @classmethod
     def _check_argument_overrides(
-        cls, value: dict[str, dict[str, str]]
-    ) -> dict[str, dict[str, str]]:
+        cls, value: dict[int, dict[str, str]]
+    ) -> dict[int, dict[str, str]]:
         for arguments in value.values():
             for name, template in arguments.items():
                 if not name.strip():
@@ -209,18 +193,22 @@ class ActionSettings(BaseModel):
                 check_override_template(template)
         return {key: arguments for key, arguments in value.items() if arguments}
 
-    def value_for(self, action_key: str) -> LinkValue:
-        return self.actions.get(action_key, self.default)
+    def value_for(self, action_id: int | None) -> LinkValue:
+        """The setting of the action; None, an action with no stored row,
+        takes the default."""
+        if action_id is None:
+            return self.default
+        return self.actions.get(action_id, self.default)
 
 
 class PolicyRows(BaseModel):
-    """The stored policy rows of one integration, by action key. The empty
-    key is the default row."""
+    """The stored policy rows of one integration, by action id. The None key
+    is the default row."""
 
     model_config = ConfigDict(frozen=True)
 
-    admin: dict[str, IntegrationActionPolicyValue]
-    user: dict[str, IntegrationActionPolicyValue]
+    admin: dict[int | None, IntegrationActionPolicyValue]
+    user: dict[int | None, IntegrationActionPolicyValue]
 
 
 class CallCredentials(BaseModel):

@@ -726,7 +726,8 @@ def replay_response(
                             # A hook's ask is for this call only.
                             can_approve_for_chat=approval.reason is None
                             and not always_asks(
-                                approval.integration_kind, approval.action_id
+                                approval.integration_kind,
+                                approval.builtin_action or approval.action_key or "",
                             ),
                             agent_name=approval.agent_name,
                             app_name=approval.app_name,

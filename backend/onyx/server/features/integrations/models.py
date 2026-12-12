@@ -65,7 +65,14 @@ class IntegrationAccess(BaseModel):
 
 
 class IntegrationActionView(BaseModel):
+    # The identity that every reference to the action uses.
+    id: int
+    # The action's name: the MCP tool name, the OpenAPI operationId, the
+    # GraphQL root field or the preset action. A label, not an identity.
     key: str
+    # False: no listing has confirmed the action since its server changed or
+    # stopped answering. Chat does not offer it; its settings stay.
+    available: bool
     display_name: str
     description: str | None
     read_only: bool | None
@@ -345,7 +352,8 @@ class IntegrationActionsResponse(BaseModel):
 
 class IntegrationActionsUpdate(BaseModel):
     default_policy: EffectivePolicy | None = None
-    actions: dict[str, EffectivePolicy | None] = {}
+    # By action id.
+    actions: dict[int, EffectivePolicy | None] = {}
 
 
 # A linked server URL is a plain URL; this caps what one row stores.
@@ -366,7 +374,8 @@ class ActionGrantsResponse(BaseModel):
 
 
 class ActionGrantsUpdate(BaseModel):
-    actions: dict[str, EffectivePolicy | None]
+    # By action id.
+    actions: dict[int, EffectivePolicy | None]
 
 
 class AgentIntegrationOption(BaseModel):

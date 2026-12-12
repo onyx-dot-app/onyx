@@ -32,7 +32,7 @@ from onyx.db.chat import delete_messages_and_files_from_chat_session
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ApprovalRequest, ChatMessage, ChatSession
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
-from onyx.tools.models import ToolCallException
+from onyx.tools.models import ToolApprovalScope, ToolCallException
 from tests.external_dependency_unit.conftest import MakeTestUser
 
 _TENANT = "public"
@@ -408,7 +408,7 @@ def test_a_new_site_asks_for_approval() -> None:
         "open", {"url": "Docs.Example.com/page"}
     )
     assert details is not None
-    assert details.action_id == "onyx:chrome.site:https://docs.example.com"
+    assert details.builtin_action == "onyx:chrome.site:https://docs.example.com"
     assert details.payload == {"site": "https://docs.example.com"}
     assert details.display_name == "Use docs.example.com in your Chrome"
 
@@ -491,14 +491,13 @@ def test_a_site_approved_for_the_chat_asks_no_more_in_later_turns(
     _share(user.id, chat_session.id, _connect(user.id))
     first = _browser(user.id, chat_session.id, response_id=response.id)
     details = first.site_approval("open", {"url": "https://docs.example/a"})
-    assert details is not None and details.action_id is not None
+    assert details is not None and details.builtin_action is not None
     # The card's "Approve for this chat" saves a session grant for its key.
     approval_id = create_approval_request__no_commit(
         db_session,
         chat_session_id=chat_session.id,
         chat_message_id=response.id,
-        integration_id=None,
-        action_id=details.action_id,
+        scope=ToolApprovalScope(builtin_action=details.builtin_action),
         tool_call_id="call",
         tool_name="browser_open",
         display_name=details.display_name,

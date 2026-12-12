@@ -101,6 +101,7 @@ from onyx.db.access import (
 )
 from onyx.db.action_approval import get_chat_action_approval_for_user
 from onyx.db.approval_request import (
+    approval_scope,
     approvals_version,
     close_pending_approval_requests__no_commit,
     get_approval_request_for_user,
@@ -174,7 +175,7 @@ from onyx.db.incognito import (
     mark_incognito_user_files_deleting,
 )
 from onyx.db.integration_access import load_user_integration_states
-from onyx.db.integration_policy import list_chat_task_links
+from onyx.db.integration_policy import list_chat_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -204,8 +205,9 @@ from onyx.file_store.serving import (
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.access import turn_on_after_connect__no_commit
+from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
-from onyx.integrations.policy import integration_action_always_asks
+from onyx.integrations.policy import action_always_asks
 from onyx.integrations.service import check_chat_can_use
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
@@ -1066,6 +1068,8 @@ def handle_send_chat_message(
                 _reject_while_user_input_waits(
                     db_session, chat_message_req.chat_session_id
                 )
+
+    chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
 
     tenant_id = get_current_tenant_id()
     mt_cloud_telemetry(
@@ -2337,7 +2341,7 @@ def update_chat_tool_options(
     if chat_session is None or chat_session.deleted:
         raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
     stored = set_chat_session_tool_options__no_commit(
-        db_session, session_id, body, user
+        db_session, session_id, resolve_action_names(body), user
     )
     if db_session.dirty:
         db_session.commit()
@@ -2397,8 +2401,8 @@ def _chat_choice(
     # takes a chat approval as a single one.
     if choice == ApprovalChoice.APPROVE_SESSION and (
         approval.reason is not None
-        or integration_action_always_asks(
-            db_session, approval.integration_id, approval.action_id
+        or action_always_asks(
+            db_session, approval.integration_action_id, approval.builtin_action
         )
     ):
         return ApprovalChoice.APPROVE_ONCE
@@ -2451,8 +2455,7 @@ def decide_approval(
             *choice.outcome(
                 blocked=action_now_blocked(
                     db_session,
-                    integration_id=approval.integration_id,
-                    action_id=approval.action_id,
+                    scope=approval_scope(approval),
                     user_id=user.id,
                     chat_session_id=approval.chat_session_id,
                 )
@@ -2657,10 +2660,9 @@ def answer_questions(
             # when it then gets the integration's tools, which the chat of a
             # task run gets only while its task links the integration and the
             # owner has access to it.
-            task_links = list_chat_task_links(db_session, chat_session.id)
+            task_links = list_chat_task_link_settings(db_session, chat_session.id)
             if task_links is not None and (
-                target.integration_id
-                not in {link.integration_id for link in task_links}
+                target.integration_id not in task_links
                 or not load_user_integration_states(
                     [user.id], db_session, [target.integration_id]
                 )
