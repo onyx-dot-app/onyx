@@ -1313,6 +1313,46 @@ def test_a_server_url_change_keeps_the_actions_and_policies_of_a_silent_server(
     assert whoami in _admin_policies(db_session, integration)
 
 
+def test_a_save_keeps_a_server_at_a_former_url_of_its_product(
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The catalog moves Gmail to a new URL and lists the old one as a former
+    URL: the stored server stays at the old URL, is still Gmail, and a save
+    of the integration works."""
+    integration = _create(db_session, admin, _products())
+    google = integration_catalog.CATALOG[GOOGLE]
+    _use_google(
+        monkeypatch,
+        google.model_copy(
+            update={
+                "products": tuple(
+                    product.model_copy(
+                        update={
+                            "url": f"{vendor}/mail-v2/mcp",
+                            "former_urls": (f"{vendor}/mail/mcp",),
+                        }
+                    )
+                    if product.key == "gmail"
+                    else product
+                    for product in google.products
+                )
+            }
+        ),
+    )
+
+    _set_products(
+        db_session, admin, integration, CatalogProductInput(key="drive", enabled=False)
+    )
+
+    gmail = next(
+        server
+        for server in list_mcp_servers(integration.id, db_session)
+        if server.id == _server_id(db_session, integration, "gmail")
+    )
+    assert gmail.server_url == f"{vendor}/mail/mcp"
+    assert admin_detail(admin, integration, db_session).catalog_key == GOOGLE
+
+
 def test_an_authoritative_listing_keeps_the_actions_of_a_server_it_did_not_list(
     db_session: Session,
 ) -> None:

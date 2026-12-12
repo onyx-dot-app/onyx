@@ -468,12 +468,12 @@ def replace_integration_actions__no_commit(
 
     An ``authoritative`` listing sees each action of ``sources``: it
     deletes the rows of those sources that it leaves out, with their
-    policies and agent and task settings. With ``listed_mcp_server_ids``
-    (an MCP listing), it deletes only tools of those servers, the ones that
-    answered: the actions of a server that is off or did not answer stay.
-    Any other
-    listing only adds and updates rows, and cannot make an existing action
-    less cautious (remove its read-only mark or relax its default policy)."""
+    policies and agent and task settings. With ``listed_mcp_server_ids`` (an
+    MCP listing), it deletes only tools of those servers, the ones that
+    answered: the actions of a server that is off or did not answer stay. Any
+    other listing only adds and updates rows, and cannot make an existing
+    action less cautious (remove its read-only mark or relax its default
+    policy)."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )

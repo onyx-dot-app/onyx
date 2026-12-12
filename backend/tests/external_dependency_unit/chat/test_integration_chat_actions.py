@@ -163,7 +163,7 @@ def test_a_chat_calls_an_mcp_action(
     set_policy(
         db_session,
         integration_agent.mcp_id,
-        f"{integration_agent.server_id}:hello",
+        "hello",
         ALLOW,
     )
     chat = _chat(db_session, integration_agent, user)

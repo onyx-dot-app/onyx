@@ -5,6 +5,7 @@ approval rows. Also the integration catalog of a scheduled task."""
 from __future__ import annotations
 
 import json
+from collections.abc import Generator
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -76,6 +77,23 @@ from tests.external_dependency_unit.integration_helpers import (
 from tests.external_dependency_unit.integrations.conftest import add_connection
 
 TENANT = POSTGRES_DEFAULT_SCHEMA
+
+
+@pytest.fixture
+def created(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[list[int], None, None]:
+    integration_ids: list[int] = []
+    try:
+        yield integration_ids
+    finally:
+        delete_integrations(db_session, integration_ids)
+
+
+@pytest.fixture
+def user(make_test_user: MakeTestUser) -> User:
+    return make_test_user("integration_proxy")
 
 
 def _host() -> str:

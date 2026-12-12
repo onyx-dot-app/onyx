@@ -17,7 +17,11 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     LinkValue,
 )
-from onyx.db.integration import get_integration_by_id, list_integration_actions
+from onyx.db.integration import (
+    get_integration_by_id,
+    list_integration_actions,
+    list_mcp_servers,
+)
 from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import Integration, IntegrationActionPolicy, Persona, User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -89,7 +93,10 @@ def agent(db_session: Session, admin: User) -> Generator[Persona, None, None]:
 def _listing(*keys: str) -> Callable[..., McpServerActions]:
     """A server whose listing gives the tools ``keys``."""
 
-    def fetch(*_: object, **__: object) -> McpServerActions:
+    def fetch(
+        integration: Integration, _user: object, db_session: Session
+    ) -> McpServerActions:
+        (server,) = list_mcp_servers(integration.id, db_session)
         return McpServerActions(
             actions=[
                 IntegrationActionSpec(
@@ -100,10 +107,12 @@ def _listing(*keys: str) -> Callable[..., McpServerActions]:
                     read_only=None,
                     default_policy=default_action_policy(None),
                     input_schema=DEFAULT_INPUT_SCHEMA,
+                    mcp_server_id=server.id,
                 )
                 for key in keys
             ],
             instructions=None,
+            listed_server_ids=[server.id],
         )
 
     return fetch

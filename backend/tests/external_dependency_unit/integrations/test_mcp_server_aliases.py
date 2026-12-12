@@ -593,6 +593,7 @@ def test_agent_mcp_tool_ids_round_trip_and_change_the_selection(
             key=name,
             source=IntegrationActionSource.MCP,
             display_name=name,
+            mcp_server_id=server_id,
         )
         for name in ("alpha", "beta")
     }

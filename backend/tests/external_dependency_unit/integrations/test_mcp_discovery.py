@@ -248,7 +248,7 @@ def test_a_refresh_saves_the_tools_of_every_page(
     set_policy(
         db_session,
         integration.id,
-        f"{server.id}:tool_24",
+        "tool_24",
         IntegrationActionPolicyValue.BLOCKED,
     )
     action_id = next(
@@ -260,7 +260,7 @@ def test_a_refresh_saves_the_tools_of_every_page(
     refreshed = admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
     assert sorted(action.key for action in refreshed.actions) == [
-        f"{server.id}:tool_{index:02d}" for index in range(TOOL_COUNT)
+        f"tool_{index:02d}" for index in range(TOOL_COUNT)
     ]
     # The tool on the last page keeps its row and its policy.
     kept = next(
@@ -270,7 +270,7 @@ def test_a_refresh_saves_the_tools_of_every_page(
     )
     assert kept.id == action_id
     by_key = {action.key: action for action in refreshed.actions}
-    assert by_key[f"{server.id}:tool_24"].admin_policy is EffectivePolicy.BLOCKED
+    assert by_key["tool_24"].admin_policy is EffectivePolicy.BLOCKED
 
 
 @pytest.mark.parametrize(

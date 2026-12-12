@@ -9,6 +9,7 @@ import httpx2
 import pytest
 from mcp.types import CallToolResult, ToolAnnotations
 from mcp.types import Tool as MCPLibTool
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
@@ -28,7 +29,12 @@ from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.integrations import integration_catalog
 from onyx.integrations.call_credentials import CallCredentials
-from onyx.integrations.integration_catalog import CATALOG, confirms_actions
+from onyx.integrations.integration_catalog import (
+    CATALOG,
+    IntegrationCatalog,
+    catalog_product_of,
+    confirms_actions,
+)
 from onyx.integrations.kinds import mcp_server as mcp_kind
 from onyx.integrations.kinds.mcp_server import McpServerKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
@@ -653,3 +659,40 @@ def test_match_a_row_with_no_default_on_a_google_server_allows(
     assert [(m.action_key, m.default_policy) for m in matched.actions] == [
         ("send_message", IntegrationActionPolicyValue.ALLOW)
     ]
+
+
+def test_a_server_at_a_former_url_is_its_product() -> None:
+    gmail = next(p for p in CATALOG["google_workspace"].products if p.key == "gmail")
+    assert gmail.former_urls
+    for url in (gmail.url, *gmail.former_urls):
+        match = catalog_product_of(url)
+        assert match is not None and match.product.key == "gmail"
+        assert confirms_actions(url)
+
+
+def test_a_url_that_two_products_share_is_refused_at_catalog_load() -> None:
+    def product(key: str, url: str, *former: str) -> dict[str, object]:
+        return {"key": key, "name": key, "url": url, "former_urls": list(former)}
+
+    with pytest.raises(ValidationError, match="URLs of its own"):
+        IntegrationCatalog.model_validate(
+            {
+                "integrations": [
+                    {
+                        "key": "a",
+                        "name": "A",
+                        "description": "A",
+                        "vendor": "a",
+                        "needs_oauth_client": False,
+                        "products": [
+                            product("one", "https://a.example.com/one/mcp"),
+                            product(
+                                "two",
+                                "https://a.example.com/two/mcp",
+                                "https://a.example.com/one/mcp",
+                            ),
+                        ],
+                    }
+                ]
+            }
+        )

@@ -504,7 +504,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
             monkeypatch.setattr(
                 gate,
                 "resolve_gate_policies",
-                lambda *_args, **_kwargs: {"1:delete_records": EffectivePolicy.BLOCKED},
+                lambda *_args, **_kwargs: {"delete_records": EffectivePolicy.BLOCKED},
             )
             credentials = MagicMock(
                 return_value=CallCredentials(
