@@ -1284,9 +1284,13 @@ type CaptureSessionRequest struct {
 	SandboxdKey string `protobuf:"bytes,4,opt,name=sandboxd_key,json=sandboxdKey,proto3" json:"sandboxd_key,omitempty"`
 	SessionId   string `protobuf:"bytes,5,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// Empty: the daemon defaults (see craft.sandboxd.v1.CaptureSessionRequest).
-	Roots         []string       `protobuf:"bytes,6,rep,name=roots,proto3" json:"roots,omitempty"`
-	ExcludeNames  []string       `protobuf:"bytes,7,rep,name=exclude_names,json=excludeNames,proto3" json:"exclude_names,omitempty"`
-	Limits        *ArchiveLimits `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	Roots        []string       `protobuf:"bytes,6,rep,name=roots,proto3" json:"roots,omitempty"`
+	ExcludeNames []string       `protobuf:"bytes,7,rep,name=exclude_names,json=excludeNames,proto3" json:"exclude_names,omitempty"`
+	Limits       *ArchiveLimits `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Secret: a 32-byte AES-256 data key. The agent encrypts the archive with
+	// it before it spools it (see the Session saves section of the README).
+	// Empty: the agent spools the plaintext archive.
+	DataKey       []byte `protobuf:"bytes,9,opt,name=data_key,json=dataKey,proto3" json:"data_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1377,10 +1381,18 @@ func (x *CaptureSessionRequest) GetLimits() *ArchiveLimits {
 	return nil
 }
 
+func (x *CaptureSessionRequest) GetDataKey() []byte {
+	if x != nil {
+		return x.DataKey
+	}
+	return nil
+}
+
 type CaptureSessionResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CaptureId string                 `protobuf:"bytes,1,opt,name=capture_id,json=captureId,proto3" json:"capture_id,omitempty"`
-	// Archive size and hex SHA-256, as the agent received and spooled it.
+	// Size and hex SHA-256 of the spooled object (encrypted if data_key is
+	// set), for presign_upload.
 	SizeBytes int64  `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	Sha256    string `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	// The guest daemon's summary of the archive.
@@ -1393,9 +1405,12 @@ type CaptureSessionResponse struct {
 	Roots         []string `protobuf:"bytes,10,rep,name=roots,proto3" json:"roots,omitempty"`
 	CaptureMs     uint64   `protobuf:"varint,11,opt,name=capture_ms,json=captureMs,proto3" json:"capture_ms,omitempty"`
 	// The agent deletes the spool after this time.
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// Size and hex SHA-256 of the plaintext archive, for RestoreSession.
+	PlainSizeBytes int64  `protobuf:"varint,13,opt,name=plain_size_bytes,json=plainSizeBytes,proto3" json:"plain_size_bytes,omitempty"`
+	PlainSha256    string `protobuf:"bytes,14,opt,name=plain_sha256,json=plainSha256,proto3" json:"plain_sha256,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CaptureSessionResponse) Reset() {
@@ -1510,6 +1525,20 @@ func (x *CaptureSessionResponse) GetExpiresAt() *timestamppb.Timestamp {
 		return x.ExpiresAt
 	}
 	return nil
+}
+
+func (x *CaptureSessionResponse) GetPlainSizeBytes() int64 {
+	if x != nil {
+		return x.PlainSizeBytes
+	}
+	return 0
+}
+
+func (x *CaptureSessionResponse) GetPlainSha256() string {
+	if x != nil {
+		return x.PlainSha256
+	}
+	return ""
 }
 
 type UploadCaptureRequest struct {
@@ -1739,13 +1768,20 @@ type RestoreSessionRequest struct {
 	SandboxdKey string            `protobuf:"bytes,4,opt,name=sandboxd_key,json=sandboxdKey,proto3" json:"sandboxd_key,omitempty"`
 	SessionId   string            `protobuf:"bytes,5,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	Request     *PresignedRequest `protobuf:"bytes,6,opt,name=request,proto3" json:"request,omitempty"`
-	// Exact archive size and hex SHA-256 (from CaptureSessionResponse).
-	SizeBytes     int64          `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Sha256        string         `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	Roots         []string       `protobuf:"bytes,9,rep,name=roots,proto3" json:"roots,omitempty"`
-	Limits        *ArchiveLimits `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Exact object size and hex SHA-256 (from CaptureSessionResponse).
+	SizeBytes int64          `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256    string         `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Roots     []string       `protobuf:"bytes,9,rep,name=roots,proto3" json:"roots,omitempty"`
+	Limits    *ArchiveLimits `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Secret: the data key of the capture. Empty: the object is not
+	// encrypted.
+	DataKey []byte `protobuf:"bytes,11,opt,name=data_key,json=dataKey,proto3" json:"data_key,omitempty"`
+	// Plaintext size and hex SHA-256 (from CaptureSessionResponse). Required
+	// with data_key.
+	PlainSizeBytes int64  `protobuf:"varint,12,opt,name=plain_size_bytes,json=plainSizeBytes,proto3" json:"plain_size_bytes,omitempty"`
+	PlainSha256    string `protobuf:"bytes,13,opt,name=plain_sha256,json=plainSha256,proto3" json:"plain_sha256,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RestoreSessionRequest) Reset() {
@@ -1846,6 +1882,27 @@ func (x *RestoreSessionRequest) GetLimits() *ArchiveLimits {
 		return x.Limits
 	}
 	return nil
+}
+
+func (x *RestoreSessionRequest) GetDataKey() []byte {
+	if x != nil {
+		return x.DataKey
+	}
+	return nil
+}
+
+func (x *RestoreSessionRequest) GetPlainSizeBytes() int64 {
+	if x != nil {
+		return x.PlainSizeBytes
+	}
+	return 0
+}
+
+func (x *RestoreSessionRequest) GetPlainSha256() string {
+	if x != nil {
+		return x.PlainSha256
+	}
+	return ""
 }
 
 type RestoreSessionResponse struct {
@@ -3272,7 +3329,7 @@ const file_hostagent_v1_hostagent_proto_rawDesc = "" +
 	"\x10max_stored_bytes\x18\x01 \x01(\x03R\x0emaxStoredBytes\x12,\n" +
 	"\x12max_expanded_bytes\x18\x02 \x01(\x03R\x10maxExpandedBytes\x12\x1f\n" +
 	"\vmax_entries\x18\x03 \x01(\x03R\n" +
-	"maxEntries\"\xa8\x02\n" +
+	"maxEntries\"\xc3\x02\n" +
 	"\x15CaptureSessionRequest\x12\x1d\n" +
 	"\n" +
 	"sandbox_id\x18\x01 \x01(\tR\tsandboxId\x12\x18\n" +
@@ -3285,7 +3342,8 @@ const file_hostagent_v1_hostagent_proto_rawDesc = "" +
 	"session_id\x18\x05 \x01(\tR\tsessionId\x12\x14\n" +
 	"\x05roots\x18\x06 \x03(\tR\x05roots\x12#\n" +
 	"\rexclude_names\x18\a \x03(\tR\fexcludeNames\x129\n" +
-	"\x06limits\x18\b \x01(\v2!.craft.hostagent.v1.ArchiveLimitsR\x06limits\"\x8d\x03\n" +
+	"\x06limits\x18\b \x01(\v2!.craft.hostagent.v1.ArchiveLimitsR\x06limits\x12\x19\n" +
+	"\bdata_key\x18\t \x01(\fR\adataKey\"\xda\x03\n" +
 	"\x16CaptureSessionResponse\x12\x1d\n" +
 	"\n" +
 	"capture_id\x18\x01 \x01(\tR\tcaptureId\x12\x1d\n" +
@@ -3303,7 +3361,9 @@ const file_hostagent_v1_hostagent_proto_rawDesc = "" +
 	"\n" +
 	"capture_ms\x18\v \x01(\x04R\tcaptureMs\x129\n" +
 	"\n" +
-	"expires_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"u\n" +
+	"expires_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12(\n" +
+	"\x10plain_size_bytes\x18\r \x01(\x03R\x0eplainSizeBytes\x12!\n" +
+	"\fplain_sha256\x18\x0e \x01(\tR\vplainSha256\"u\n" +
 	"\x14UploadCaptureRequest\x12\x1d\n" +
 	"\n" +
 	"capture_id\x18\x01 \x01(\tR\tcaptureId\x12>\n" +
@@ -3320,7 +3380,7 @@ const file_hostagent_v1_hostagent_proto_rawDesc = "" +
 	"\n" +
 	"capture_id\x18\x01 \x01(\tR\tcaptureId\"6\n" +
 	"\x16DiscardCaptureResponse\x12\x1c\n" +
-	"\tdiscarded\x18\x01 \x01(\bR\tdiscarded\"\xfa\x02\n" +
+	"\tdiscarded\x18\x01 \x01(\bR\tdiscarded\"\xe2\x03\n" +
 	"\x15RestoreSessionRequest\x12\x1d\n" +
 	"\n" +
 	"sandbox_id\x18\x01 \x01(\tR\tsandboxId\x12\x18\n" +
@@ -3337,7 +3397,10 @@ const file_hostagent_v1_hostagent_proto_rawDesc = "" +
 	"\x06sha256\x18\b \x01(\tR\x06sha256\x12\x14\n" +
 	"\x05roots\x18\t \x03(\tR\x05roots\x129\n" +
 	"\x06limits\x18\n" +
-	" \x01(\v2!.craft.hostagent.v1.ArchiveLimitsR\x06limits\"\xac\x01\n" +
+	" \x01(\v2!.craft.hostagent.v1.ArchiveLimitsR\x06limits\x12\x19\n" +
+	"\bdata_key\x18\v \x01(\fR\adataKey\x12(\n" +
+	"\x10plain_size_bytes\x18\f \x01(\x03R\x0eplainSizeBytes\x12!\n" +
+	"\fplain_sha256\x18\r \x01(\tR\vplainSha256\"\xac\x01\n" +
 	"\x16RestoreSessionResponse\x12\x14\n" +
 	"\x05files\x18\x01 \x01(\x03R\x05files\x12 \n" +
 	"\vdirectories\x18\x02 \x01(\x03R\vdirectories\x12%\n" +

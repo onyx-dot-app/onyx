@@ -1,5 +1,5 @@
-# Generated from microvm/proto/hostagent/v1/hostagent.proto (blob 3f767080aa7f5e729cbf9f81c604a083d41917a3)
-# at commit acf98e8375 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/hostagent/v1/hostagent.proto (blob 83ac86c154073ae5ee1486337e75154af04ae3fe)
+# at commit 917d2ec72d by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
@@ -275,7 +275,7 @@ class ArchiveLimits(_message.Message):
     def __init__(self, max_stored_bytes: _Optional[int] = ..., max_expanded_bytes: _Optional[int] = ..., max_entries: _Optional[int] = ...) -> None: ...
 
 class CaptureSessionRequest(_message.Message):
-    __slots__ = ("sandbox_id", "attempt", "generation", "sandboxd_key", "session_id", "roots", "exclude_names", "limits")
+    __slots__ = ("sandbox_id", "attempt", "generation", "sandboxd_key", "session_id", "roots", "exclude_names", "limits", "data_key")
     SANDBOX_ID_FIELD_NUMBER: _ClassVar[int]
     ATTEMPT_FIELD_NUMBER: _ClassVar[int]
     GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -284,6 +284,7 @@ class CaptureSessionRequest(_message.Message):
     ROOTS_FIELD_NUMBER: _ClassVar[int]
     EXCLUDE_NAMES_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
+    DATA_KEY_FIELD_NUMBER: _ClassVar[int]
     sandbox_id: str
     attempt: int
     generation: int
@@ -292,10 +293,11 @@ class CaptureSessionRequest(_message.Message):
     roots: _containers.RepeatedScalarFieldContainer[str]
     exclude_names: _containers.RepeatedScalarFieldContainer[str]
     limits: ArchiveLimits
-    def __init__(self, sandbox_id: _Optional[str] = ..., attempt: _Optional[int] = ..., generation: _Optional[int] = ..., sandboxd_key: _Optional[str] = ..., session_id: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., exclude_names: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ...) -> None: ...
+    data_key: bytes
+    def __init__(self, sandbox_id: _Optional[str] = ..., attempt: _Optional[int] = ..., generation: _Optional[int] = ..., sandboxd_key: _Optional[str] = ..., session_id: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., exclude_names: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ..., data_key: _Optional[bytes] = ...) -> None: ...
 
 class CaptureSessionResponse(_message.Message):
-    __slots__ = ("capture_id", "size_bytes", "sha256", "files", "directories", "expanded_bytes", "excluded", "skipped", "changed", "roots", "capture_ms", "expires_at")
+    __slots__ = ("capture_id", "size_bytes", "sha256", "files", "directories", "expanded_bytes", "excluded", "skipped", "changed", "roots", "capture_ms", "expires_at", "plain_size_bytes", "plain_sha256")
     CAPTURE_ID_FIELD_NUMBER: _ClassVar[int]
     SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
@@ -308,6 +310,8 @@ class CaptureSessionResponse(_message.Message):
     ROOTS_FIELD_NUMBER: _ClassVar[int]
     CAPTURE_MS_FIELD_NUMBER: _ClassVar[int]
     EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
+    PLAIN_SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    PLAIN_SHA256_FIELD_NUMBER: _ClassVar[int]
     capture_id: str
     size_bytes: int
     sha256: str
@@ -320,7 +324,9 @@ class CaptureSessionResponse(_message.Message):
     roots: _containers.RepeatedScalarFieldContainer[str]
     capture_ms: int
     expires_at: _timestamp_pb2.Timestamp
-    def __init__(self, capture_id: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., files: _Optional[int] = ..., directories: _Optional[int] = ..., expanded_bytes: _Optional[int] = ..., excluded: _Optional[int] = ..., skipped: _Optional[int] = ..., changed: _Optional[int] = ..., roots: _Optional[_Iterable[str]] = ..., capture_ms: _Optional[int] = ..., expires_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    plain_size_bytes: int
+    plain_sha256: str
+    def __init__(self, capture_id: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., files: _Optional[int] = ..., directories: _Optional[int] = ..., expanded_bytes: _Optional[int] = ..., excluded: _Optional[int] = ..., skipped: _Optional[int] = ..., changed: _Optional[int] = ..., roots: _Optional[_Iterable[str]] = ..., capture_ms: _Optional[int] = ..., expires_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., plain_size_bytes: _Optional[int] = ..., plain_sha256: _Optional[str] = ...) -> None: ...
 
 class UploadCaptureRequest(_message.Message):
     __slots__ = ("capture_id", "request")
@@ -357,7 +363,7 @@ class DiscardCaptureResponse(_message.Message):
     def __init__(self, discarded: bool = ...) -> None: ...
 
 class RestoreSessionRequest(_message.Message):
-    __slots__ = ("sandbox_id", "attempt", "generation", "sandboxd_key", "session_id", "request", "size_bytes", "sha256", "roots", "limits")
+    __slots__ = ("sandbox_id", "attempt", "generation", "sandboxd_key", "session_id", "request", "size_bytes", "sha256", "roots", "limits", "data_key", "plain_size_bytes", "plain_sha256")
     SANDBOX_ID_FIELD_NUMBER: _ClassVar[int]
     ATTEMPT_FIELD_NUMBER: _ClassVar[int]
     GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -368,6 +374,9 @@ class RestoreSessionRequest(_message.Message):
     SHA256_FIELD_NUMBER: _ClassVar[int]
     ROOTS_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
+    DATA_KEY_FIELD_NUMBER: _ClassVar[int]
+    PLAIN_SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    PLAIN_SHA256_FIELD_NUMBER: _ClassVar[int]
     sandbox_id: str
     attempt: int
     generation: int
@@ -378,7 +387,10 @@ class RestoreSessionRequest(_message.Message):
     sha256: str
     roots: _containers.RepeatedScalarFieldContainer[str]
     limits: ArchiveLimits
-    def __init__(self, sandbox_id: _Optional[str] = ..., attempt: _Optional[int] = ..., generation: _Optional[int] = ..., sandboxd_key: _Optional[str] = ..., session_id: _Optional[str] = ..., request: _Optional[_Union[PresignedRequest, _Mapping]] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ...) -> None: ...
+    data_key: bytes
+    plain_size_bytes: int
+    plain_sha256: str
+    def __init__(self, sandbox_id: _Optional[str] = ..., attempt: _Optional[int] = ..., generation: _Optional[int] = ..., sandboxd_key: _Optional[str] = ..., session_id: _Optional[str] = ..., request: _Optional[_Union[PresignedRequest, _Mapping]] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ..., data_key: _Optional[bytes] = ..., plain_size_bytes: _Optional[int] = ..., plain_sha256: _Optional[str] = ...) -> None: ...
 
 class RestoreSessionResponse(_message.Message):
     __slots__ = ("files", "directories", "expanded_bytes", "roots", "restore_ms")
