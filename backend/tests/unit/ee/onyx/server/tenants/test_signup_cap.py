@@ -6,11 +6,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from ee.onyx.server.tenants import signup_cap
+from ee.onyx.server.tenants.models import PlaygroundEmail
 from ee.onyx.server.tenants.playground_emails import (
     PLAYGROUND_READY_EMAIL,
     PLAYGROUND_SIGNUP_FULL_EMAIL,
     PLAYGROUND_SIGNUPS_OPEN_EMAIL,
-    PlaygroundEmail,
 )
 from ee.onyx.server.tenants.signup_cap import (
     PLAYGROUND_SIGNUP_FULL_CODE,
@@ -221,6 +221,27 @@ class TestTellRefusedSignups:
         assert len(_refused(cache, 1)) == 1
         assert tell_refused_signups() == (1, 0)
         assert len(sent) == 3
+
+    def test_tells_nobody_while_today_is_full(
+        self, cache: FakeCache, sent: list[tuple[str, str]]
+    ) -> None:
+        cache.set(signup_cap._admissions_key(_day()), CAP)
+        _refuse_on(cache, 1, "one@acme.com")
+
+        assert tell_refused_signups() == (0, 0)
+        assert sent == []
+        assert _refused(cache, 1) == {b"one@acme.com"}
+
+    def test_tells_no_more_than_today_has_room_for(
+        self, cache: FakeCache, sent: list[tuple[str, str]]
+    ) -> None:
+        cache.set(signup_cap._admissions_key(_day()), CAP - 1)
+        for user_email in ["a@acme.com", "b@acme.com"]:
+            _refuse_on(cache, 1, user_email)
+
+        assert tell_refused_signups() == (1, 0)
+        assert len(sent) == 1
+        assert len(_refused(cache, 1)) == 1
 
     def test_without_an_email_sender_nothing_is_sent(
         self,
