@@ -1,7 +1,10 @@
 from typing import Any, overload
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.integration import list_integration_actions_by_id
+from onyx.db.integration import (
+    get_integration_action,
+    list_integration_actions_by_id,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.kinds.api import write_unwritten_api_actions
@@ -19,8 +22,9 @@ def resolve_action_names(options: None) -> None: ...
 def resolve_action_names(options: ToolOptions | None) -> ToolOptions | None:
     """The tool options with the deprecated name form (``allowed[].actions``,
     and ``preferred`` with ``integration_id`` and ``action``) turned into
-    action ids. A name must name exactly one action of its integration, and
-    an id must be an action of its integration."""
+    action ids, and a preference by id given its integration. A name must
+    name exactly one action of its integration, and an id must be an action
+    of its integration."""
     if options is None:
         return None
     entries = [
@@ -32,11 +36,29 @@ def resolve_action_names(options: ToolOptions | None) -> ToolOptions | None:
     preferred = (
         options.preferred if isinstance(options.preferred, ActionPreference) else None
     )
+    update: dict[str, Any] = {}
+    if (
+        preferred is not None
+        and preferred.action_id is not None
+        and preferred.integration_id is None
+    ):
+        # A stored preference names its integration, so a client can drop the
+        # preference of an integration that is off.
+        with get_session_with_current_tenant() as db_session:
+            action = get_integration_action(preferred.action_id, db_session)
+        if action is None:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT, f"Unknown action {preferred.action_id}"
+            )
+        preferred = preferred.model_copy(
+            update={"integration_id": action.integration_id}
+        )
+        update["preferred"] = preferred
     integration_ids = {entry.integration_id for entry in entries}
     if preferred is not None and preferred.integration_id is not None:
         integration_ids.add(preferred.integration_id)
     if not integration_ids:
-        return options
+        return options.model_copy(update=update) if update else options
     # A name of an API integration whose actions were never written resolves
     # too.
     write_unwritten_api_actions(integration_ids)
@@ -73,7 +95,6 @@ def resolve_action_names(options: ToolOptions | None) -> ToolOptions | None:
             )
         return action_ids
 
-    update: dict[str, Any] = {}
     if entries:
         update["allowed"] = [
             entry.model_copy(
