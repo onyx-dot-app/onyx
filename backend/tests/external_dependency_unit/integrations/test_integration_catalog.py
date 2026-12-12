@@ -57,6 +57,7 @@ from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
+    CatalogIntegration,
     EffectivePolicy,
     IntegrationActionSpec,
     LinkValue,
@@ -147,9 +148,7 @@ def vendor() -> Generator[str, None, None]:
         process.wait(timeout=10)
 
 
-def _use_google(
-    monkeypatch: pytest.MonkeyPatch, entry: integration_catalog.CatalogIntegration
-) -> None:
+def _use_google(monkeypatch: pytest.MonkeyPatch, entry: CatalogIntegration) -> None:
     """Put a Google entry in the catalog, with the URL index of its products."""
     monkeypatch.setitem(integration_catalog.CATALOG, GOOGLE, entry)
     monkeypatch.setattr(

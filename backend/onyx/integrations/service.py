@@ -11,7 +11,6 @@ from uuid import uuid4
 import requests
 import urllib3
 from graphql import get_introspection_query
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission, has_permission
@@ -138,7 +137,6 @@ from onyx.integrations.connections import (
 from onyx.integrations.craft import craft_service_urls
 from onyx.integrations.integration_catalog import (
     CATALOG,
-    CatalogIntegration,
     catalog_entry_of,
     catalog_product_of,
     load_mcp_server_config,
@@ -159,9 +157,11 @@ from onyx.integrations.kinds.mcp_server import (
     prepare_mcp_actions_fetch,
 )
 from onyx.integrations.models import (
+    CatalogIntegration,
     EffectivePolicy,
     McpEndpoint,
     McpServerActions,
+    McpServerPlan,
 )
 from onyx.integrations.openapi_endpoints import (
     EndpointLinesError,
@@ -1271,18 +1271,6 @@ def _catalog_oauth_client(
     return oauth_client
 
 
-class _ServerPlan(BaseModel):
-    """What one ``mcp_server`` row of an integration becomes: a row to make
-    when ``server_id`` is None."""
-
-    server_id: int | None
-    # The catalog product's name; for a custom server at a new URL the name it
-    # gives itself in initialize (else the integration's), else the stored one.
-    name: str
-    url: str
-    enabled: bool
-
-
 def _plan_mcp_servers(
     config: McpServerConfigInput,
     entry: CatalogIntegration | None,
@@ -1292,7 +1280,7 @@ def _plan_mcp_servers(
     new: bool,
     integration_name: str,
     server_name: str | None = None,
-) -> list[_ServerPlan]:
+) -> list[McpServerPlan]:
     """The servers of an MCP integration after a create (``new``) or an
     update: the one at the server URL, or the products of the catalog entry. A
     product has a row only once it was on: on a create each product that is on by
@@ -1316,7 +1304,7 @@ def _plan_mcp_servers(
         match = catalog_product_of(config.server_url)
         row = servers[0] if servers else None
         plans = [
-            _ServerPlan(
+            McpServerPlan(
                 server_id=row.id if row is not None else None,
                 name=match.product.name
                 if match is not None
@@ -1354,7 +1342,7 @@ def _plan_mcp_servers(
                 OnyxErrorCode.INVALID_INPUT,
                 f"{entry.name} has no product {', '.join(unknown)}.",
             )
-        plans: list[_ServerPlan] = []
+        plans: list[McpServerPlan] = []
         for product in entry.products:
             row = rows.get(product.key)
             request = chosen.get(product.key)
@@ -1367,7 +1355,7 @@ def _plan_mcp_servers(
             if row is None and not enabled:
                 continue
             plans.append(
-                _ServerPlan(
+                McpServerPlan(
                     server_id=row.id if row is not None else None,
                     name=product.name,
                     # A stored server keeps its URL, also a former URL of its
@@ -1401,7 +1389,7 @@ def _plan_mcp_servers(
 def _apply_server_plans(
     integration: Integration,
     config: McpServerConfigInput,
-    plans: Sequence[_ServerPlan],
+    plans: Sequence[McpServerPlan],
     servers: Sequence[MCPServer],
     owner_email: str,
     db_session: Session,

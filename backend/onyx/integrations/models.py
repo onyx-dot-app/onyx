@@ -1,9 +1,15 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, InstanceOf, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    InstanceOf,
+    field_validator,
+    model_validator,
+)
 
 from onyx.db.enums import (
     ExternalAppType,
@@ -16,6 +22,7 @@ from onyx.db.enums import (
 from onyx.external_apps.providers.base import ExternalAppProvider
 from onyx.skills.models import PluginNeed
 from onyx.tools.argument_overrides import check_override_template
+from onyx.utils.url import mcp_server_match_key
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
@@ -352,3 +359,119 @@ class NeedCounts(BaseModel):
     available_count: int
     needed_count: int
     integration_ids: list[int] = []
+
+
+class IntegrationUserGrant(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID
+    email: str
+
+
+class CatalogSetupStep(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    url: str | None = None
+
+
+class CatalogSetup(BaseModel):
+    """What an admin does in the vendor's console before the first sign-in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    console_url: str | None = None
+    steps: tuple[CatalogSetupStep, ...] = ()
+    apis_to_enable: tuple[str, ...] = ()
+    enable_command: str | None = None
+
+
+class CatalogProduct(BaseModel):
+    """One MCP server of a catalog entry."""
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    name: str
+    url: str
+    # URLs that the product had before: a server stored at one is still this
+    # product. Setup and new servers use ``url``; a stored URL is never
+    # changed.
+    former_urls: tuple[str, ...] = ()
+    default_on: bool = True
+    # Onyx's own client serves the product. A curated choice: a product off
+    # this list needs the organization's own client.
+    onyx_client: bool = False
+    # The server asks the user to confirm its sensitive actions with a form
+    # (MCP elicitation), so each of its tools runs without Onyx's approval
+    # card by default.
+    confirms_actions: bool = False
+
+
+class CatalogIntegration(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    name: str
+    description: str
+    # Names the Onyx client of the vendor, for cloud.
+    vendor: str
+    # The issuer of the vendor's authorization server. Onyx's own client
+    # signs in only there, so its secret never goes to another server.
+    authorization_server: str | None = None
+    # The scopes that Onyx's own client is approved for. None: Onyx's client
+    # does not serve this catalog entry.
+    onyx_client_scopes: tuple[str, ...] | None = None
+    # The vendor gives no automatic client registration, so the admin
+    # creates a client in the vendor's console and enters it.
+    needs_oauth_client: bool
+    setup: CatalogSetup = CatalogSetup()
+    products: tuple[CatalogProduct, ...]
+
+    @field_validator("products")
+    @classmethod
+    def _unique_products(
+        cls, products: tuple[CatalogProduct, ...]
+    ) -> tuple[CatalogProduct, ...]:
+        keys = [product.key for product in products]
+        if not keys or len(keys) != len(set(keys)):
+            raise ValueError("A catalog entry needs products with unique keys")
+        return products
+
+    def product(self, key: str | None) -> CatalogProduct | None:
+        return next((product for product in self.products if product.key == key), None)
+
+
+class IntegrationCatalog(BaseModel):
+    integrations: tuple[CatalogIntegration, ...]
+
+    @model_validator(mode="after")
+    def _one_product_at_each_url(self) -> "IntegrationCatalog":
+        urls = [
+            mcp_server_match_key(url)
+            for entry in self.integrations
+            for product in entry.products
+            for url in (product.url, *product.former_urls)
+        ]
+        if None in urls or len(urls) != len(set(urls)):
+            raise ValueError(
+                "Each catalog product needs URLs of its own, former URLs included"
+            )
+        return self
+
+
+class CatalogMatch(NamedTuple):
+    entry: CatalogIntegration
+    product: CatalogProduct
+
+
+class McpServerPlan(BaseModel):
+    """What one ``mcp_server`` row of an integration becomes: a row to make
+    when ``server_id`` is None."""
+
+    server_id: int | None
+    # The catalog product's name; for a custom server at a new URL the name it
+    # gives itself in initialize (else the integration's), else the stored one.
+    name: str
+    url: str
+    enabled: bool

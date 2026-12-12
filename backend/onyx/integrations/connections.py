@@ -85,12 +85,11 @@ from onyx.integrations.connection_models import (
     secret_fingerprint,
 )
 from onyx.integrations.integration_catalog import (
-    CatalogIntegration,
     catalog_entry_of,
     load_mcp_server_config,
     uses_onyx_client,
 )
-from onyx.integrations.models import McpServerConfig
+from onyx.integrations.models import CatalogIntegration, McpServerConfig
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
 from onyx.server.features.integrations.models import CredentialField
 from onyx.server.features.mcp.models import (
