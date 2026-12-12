@@ -14,10 +14,11 @@ import {
 const sanitize = (name: string): string => name.replace(/[^a-zA-Z0-9_-]/g, "_");
 
 /** The name the LLM sees for an MCP tool; it matches `model_tool_name` in
- * the backend. An MCP server added with a sign-in takes the integration's
- * name. A server name too long to leave 24 characters for the tool name
- * becomes its start and a short hash of it; then the tool name is cut to
- * fit. */
+ * the backend. The namespace is the name of the MCP server: the name that the
+ * server gives itself when it answers at create, else the integration's name
+ * (as for a server that needs a sign-in first). A server name too long to
+ * leave 24 characters for the tool name becomes its start and a short hash of
+ * it; then the tool name is cut to fit. */
 export function qualifiedMcpToolName(
   serverName: string,
   toolName: string
