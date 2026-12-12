@@ -237,7 +237,12 @@ integration call that needs a sign-in returns a connect request, a question
 row the server writes (`chat/tool_questions.py:open_connect_request`, reached
 through `ToolContext.ask_to_connect`), whose answer always arrives through a
 park and resume and never to the live run
-(`chat/run_store.py:_is_connect_request`), and any run
+(`chat/run_store.py:_is_connect_request`), an MCP server's form is a `FORM`
+request that a call opens while it runs (`ToolInvocation.input_requests`,
+`ToolApprovals.request_input`), held in a `NestedInputWait`, whose answer
+continues the tool's call (`AgentTool.resume_with_input`; a background
+agent's form shows on the root's call that started the agent,
+[[mcp-and-custom-tools#chat-approval-records-replay]]), and any run
 whose waits are all on people hands off in one park pass of
 `ChatRunStore.poll_control` after `ChatRunStore.may_park`, the root included;
 the root reports its park to its turn through the store's `on_root_parked`

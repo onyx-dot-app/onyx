@@ -36,6 +36,7 @@ from onyx.chat.models import (
     PersistenceStatus,
     ResponseRecord,
     SavedToolApproval,
+    SavedToolQuestion,
 )
 from onyx.chat.presentation import ResponsePresenter, replay_response
 from onyx.chat.process_message import gather_stream_full
@@ -45,7 +46,12 @@ from onyx.chat.renderer import (
     tool_renderer,
 )
 from onyx.chat.tool_approvals import tool_answer
-from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
+from onyx.db.enums import (
+    ApprovalDecidedVia,
+    ApprovalDecision,
+    QuestionAnsweredVia,
+    QuestionOutcome,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
@@ -70,12 +76,18 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalOutcome,
     ToolApprovalRequest,
     ToolApprovalResolved,
+    ToolQuestionRequest,
+    ToolQuestionResolved,
 )
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeCallStarted,
     CodeModeExecutionResult,
     nested_call_id,
+)
+from onyx.tools.tool_implementations.question.models import (
+    ToolQuestion,
+    ToolQuestionInput,
 )
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
@@ -101,7 +113,7 @@ class _Approvals(ToolApprovals):
             app_name=APP_NAME,
         )
 
-    def withdraw_approval(self, request_id: str) -> None:  # noqa: ARG002
+    def withdraw_input(self, request: PendingToolInput) -> None:  # noqa: ARG002
         return None
 
 
@@ -402,6 +414,88 @@ def test_a_saved_request_of_a_program_call_shows_on_that_call(asked: bool) -> No
     ]
 
 
+def test_the_saved_forms_of_a_program_call_show_on_that_call() -> None:
+    """Each form that a program's MCP call showed, one per round, shows on
+    the call by the question IDs that the saved call keeps, as approvals
+    do."""
+    program = ToolCall(id="program", name="execute_code", arguments={"code": "x"})
+    form_ids = [uuid4(), uuid4()]
+    booked = CodeModeCall(
+        index=2,
+        id=nested_call_id(program.id, 2),
+        tool_name="create_event",
+        function_name="create_event",
+        arguments={},
+        question_request_ids=[str(form_id) for form_id in form_ids],
+        content="booked",
+        state="ok",
+    )
+    response = ResponseRecord(
+        run_id="1",
+        status=RunStatus.COMPLETE,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="message", content=[program]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={
+                    program.id: ToolExecutionRecord(
+                        status=ExecutionStatus.COMPLETE,
+                        result=ToolResultMessage(
+                            tool_call_id=program.id,
+                            tool_name=program.name,
+                            content="done",
+                            details=CodeModeExecutionResult(
+                                cell_id=1,
+                                observation=0,
+                                code="x",
+                                status="completed",
+                                calls=[booked],
+                                tool_call_count=1,
+                            ),
+                        ),
+                    )
+                },
+            )
+        ],
+    )
+    created_at = datetime(2026, 11, 13, tzinfo=UTC)
+    questions = [
+        SavedToolQuestion(
+            id=form_id,
+            chat_message_id=1,
+            tool_call_id=program.id,
+            questions=[
+                ToolQuestion(
+                    id="start",
+                    header="Start",
+                    question="Start",
+                    options=[],
+                    input=ToolQuestionInput(type="string"),
+                )
+            ],
+            answers=None,
+            message=None,
+            outcome=QuestionOutcome.DECLINED,
+            answered_via=QuestionAnsweredVia.CARD,
+            created_at=created_at,
+            resolved_at=created_at,
+        )
+        for form_id in form_ids
+    ]
+
+    packets = replay_response(
+        response, {}, {}, {}, questions={("1", program.id): questions}
+    )
+
+    [start] = [packet for packet in packets if isinstance(packet.obj, CodeModeStart)]
+    on_call = start.placement.model_copy(update={"sub_turn_index": 2})
+    assert [
+        (packet.placement, type(packet.obj))
+        for packet in packets
+        if isinstance(packet.obj, (ToolQuestionRequest, ToolQuestionResolved))
+    ] == [(on_call, ToolQuestionRequest), (on_call, ToolQuestionResolved)] * 2
+
+
 def test_a_parked_program_call_shows_its_request_on_that_call() -> None:
     """A parked program has saved no result that names its waiting call. The
     checkpoint's cell names the call, so the reload starts it as the live
@@ -449,6 +543,78 @@ def test_a_parked_program_call_shows_its_request_on_that_call() -> None:
     )
     on_call = start.placement.model_copy(update={"sub_turn_index": 1})
     assert (shown[-1].placement, type(shown[-1].obj)) == (on_call, ToolApprovalRequest)
+
+
+def test_the_forms_of_a_parked_program_call_show_on_that_call() -> None:
+    """A parked program's call that showed two forms, one per round, starts
+    once on the reload, and both forms show on it, as the live stream showed
+    them."""
+    program = ToolCall(id="program", name="execute_code", arguments={"code": "x"})
+    waiting = CodeModeCall(
+        index=1,
+        id=nested_call_id(program.id, 1),
+        tool_name="create_event",
+        tool_id=42,
+        display_name="Create event",
+        function_name="create_event",
+        arguments={},
+        state="running",
+    )
+    response = ResponseRecord(
+        run_id="1",
+        status=RunStatus.SUSPENDED,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="message", content=[program]),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+    )
+    created_at = datetime(2026, 11, 13, tzinfo=UTC)
+    questions = [
+        SavedToolQuestion(
+            id=uuid4(),
+            chat_message_id=1,
+            tool_call_id=program.id,
+            questions=[
+                ToolQuestion(
+                    id="start",
+                    header="Start",
+                    question="Start",
+                    options=[],
+                    input=ToolQuestionInput(type="string"),
+                )
+            ],
+            answers=None,
+            message=None,
+            outcome=outcome,
+            answered_via=None,
+            created_at=created_at,
+            resolved_at=None,
+            waiting_call=waiting,
+        )
+        for outcome in (QuestionOutcome.CANCELLED, None)
+    ]
+
+    packets = replay_response(
+        response, {}, {}, {}, questions={("1", program.id): questions}
+    )
+
+    [start] = [packet for packet in packets if isinstance(packet.obj, CodeModeStart)]
+    on_call = start.placement.model_copy(update={"sub_turn_index": 1})
+    assert [
+        (packet.placement, type(packet.obj))
+        for packet in packets
+        if isinstance(packet.obj, (ToolQuestionRequest, ToolQuestionResolved))
+    ] == [
+        (on_call, ToolQuestionRequest),
+        (on_call, ToolQuestionResolved),
+        (on_call, ToolQuestionRequest),
+    ]
+    assert (
+        len([packet for packet in packets if isinstance(packet.obj, CustomToolStart)])
+        == 1
+    )
 
 
 def test_a_request_of_a_call_that_a_wait_call_reports_shows_on_that_call() -> None:

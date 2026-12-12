@@ -3511,6 +3511,13 @@ def response_invocation(response: ChatMessage) -> ToolCall | None:
     return question.invoking_tool_call if question is not None else None
 
 
+# Correlates with the enclosing query's ChatMessage.
+_DELIVERS_RESULT = exists().where(
+    ChatInput.source == InputSource.AGENT_RESULT,
+    ChatInput.source_response_id == ChatMessage.id,
+)
+
+
 def _response_ancestry_select() -> Select:
     question = aliased(ChatMessage)
     spawning_response = aliased(ChatMessage)
@@ -3523,6 +3530,7 @@ def _response_ancestry_select() -> Select:
             spawning_response.chat_session_id.label("parent_session_id"),
             ToolCall.parent_chat_message_id.label("parent_response_id"),
             question.parent_message_id.label("previous_response_id"),
+            _DELIVERS_RESULT.label("delivers_result"),
         )
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .outerjoin(question, question.id == ChatMessage.parent_message_id)
@@ -3564,6 +3572,34 @@ def response_invocation_chain(
     if rows and rows[-1].spawned_by_message_id is not None:
         raise ValueError("Child response is missing its invocation")
     return rows
+
+
+def foreground_tree_response_ids(
+    db_session: Session, response_ids: Collection[int]
+) -> set[int]:
+    """The responses, and the responses that their tool calls started, at any
+    depth, except background runs and the responses below them.
+
+    It reads the invocation links of `response_invocation_chain` in the other
+    direction. They are saved when a child run starts, so the tree includes
+    the agents of a run that still runs.
+    """
+    tree = (
+        _response_ancestry_select()
+        .where(ChatMessage.id.in_(response_ids))
+        .cte("foreground_tree", recursive=True)
+    )
+    # UNION stops the walk if corrupt links repeat a row.
+    tree = tree.union(
+        _response_ancestry_select()
+        .join(tree, ToolCall.parent_chat_message_id == tree.c.message_id)
+        .where(
+            ChatSession.spawned_by_message_id.is_not(None),
+            ChatMessage.id > tree.c.message_id,
+            ~_DELIVERS_RESULT,
+        )
+    )
+    return set(db_session.scalars(select(tree.c.message_id)))
 
 
 def ownership_root_id(db_session: Session, response_id: int) -> int | None:

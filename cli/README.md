@@ -113,7 +113,8 @@ a record of them. A reply that you type shows as your message under the
 record. If a tool call of the response also waits for approval, decide it
 first. If you stop a running response before you answer, the record shows
 **Not answered**. As with approvals, a waiting response cannot be stopped, and
-`/resume` shows the card again.
+`/resume` shows the card again. A background agent's questions name the agent,
+for example `triage wants your answer`.
 
 ### One-shot question
 

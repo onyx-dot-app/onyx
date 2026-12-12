@@ -514,23 +514,25 @@ export function useToolApprovalDecision(
  * that they continue. A request that no longer waits shows as closed. */
 export function useToolQuestionAnswers(
   questionRequestId: string
-): (answers: ToolQuestionAnswer[]) => Promise<void> {
+): (answers: ToolQuestionAnswer[] | "decline") => Promise<void> {
   const follow = useFollowUserInput();
   return useCallback(
-    async (answers: ToolQuestionAnswer[]) => {
+    async (answers: ToolQuestionAnswer[] | "decline") => {
       const { recordAnswer } = useToolRequestUi.getState();
       const sessionId = useChatSessionStore.getState().currentSessionId;
       let continuation: ChatStream | null;
       try {
-        const response = await postQuestionAnswers(questionRequestId, {
-          answers,
-        });
+        const response = await postQuestionAnswers(
+          questionRequestId,
+          answers === "decline" ? { decline: true } : { answers }
+        );
         continuation = response.continuation;
-        recordAnswer(questionRequestId, {
-          kind: "answered",
-          answers,
-          message: null,
-        });
+        recordAnswer(
+          questionRequestId,
+          answers === "decline"
+            ? { kind: "declined" }
+            : { kind: "answered", answers, message: null }
+        );
       } catch (cause) {
         if (!isClosedRequestError(cause)) throw cause;
         recordAnswer(questionRequestId, { kind: "closed" });
@@ -544,15 +546,18 @@ export function useToolQuestionAnswers(
 }
 
 /**
- * The questions on the selected branch that wait for the user's answer, by
- * request ID, oldest first. A typed message answers them all: it goes to the
- * first, and the server answers every question of its response that waits.
+ * The questions of the replies' own runs on the selected branch that wait for
+ * the user's answer, by request ID, oldest first. A typed message goes to the
+ * first; a background subagent's questions take answers only on their cards. The server's
+ * response names the questions that the message answered; the other
+ * questions still wait.
  * They wait also while a foreground part of their response still runs.
  */
 export function useWaitingQuestionIds(): string[] {
   const waiting = useWaitingToolRequests();
+  // A background subagent's questions take answers only on their cards.
   const ids = waiting
-    .filter((item) => item.kind === "question")
+    .filter((item) => item.kind === "question" && item.agentName === null)
     .map((item) => item.id)
     .join(" ");
   // A string key keeps the same list while the tree streams.
@@ -608,10 +613,11 @@ export function useJumpToLatestReason(
 }
 
 /**
- * Sends text that the user typed as the answer to the waiting questions,
- * and follows the response that it continues. The questions show as
- * answered until their resolution arrives. Resolves to false when the
- * server did not take the text, so the caller keeps it as a draft.
+ * Sends text that the user typed as the answer to the first waiting
+ * question, and follows the response that it continues. The questions that
+ * the server says the text answered show as answered until their resolution
+ * arrives. Resolves to false when the server did not take the text, so the
+ * caller keeps it as a draft.
  */
 export function useAnswerWithMessage(): (
   questionRequestIds: string[],
@@ -628,7 +634,7 @@ export function useAnswerWithMessage(): (
       const { recordAnswer } = useToolRequestUi.getState();
       try {
         const response = await postQuestionAnswers(first, { message });
-        for (const id of questionRequestIds)
+        for (const id of response.answered_question_request_ids)
           recordAnswer(id, { kind: "answered", answers: null, message });
         void follow.continued(sessionId, response.continuation);
         return true;
@@ -636,8 +642,7 @@ export function useAnswerWithMessage(): (
         if (isApprovalPendingError(cause)) {
           showPendingRequest("approval");
         } else if (isClosedRequestError(cause)) {
-          for (const id of questionRequestIds)
-            recordAnswer(id, { kind: "closed" });
+          recordAnswer(first, { kind: "closed" });
           void follow.refused(sessionId);
         } else {
           toast.error(fetchErrorDetail(cause) ?? t("submitError"));

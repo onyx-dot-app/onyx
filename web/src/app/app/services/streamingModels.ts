@@ -883,6 +883,32 @@ export interface ToolQuestion {
   /** Set on the one question of a connect request: its card connects this
    * integration, and its two options are the outcomes. */
   connect?: ConnectTarget | null;
+  /** A typed field that the user fills in place of options (a field of an
+   * MCP server's form); its text goes in `value`. */
+  input?: ToolQuestionInput | null;
+  /** The user can leave the question unanswered. */
+  optional?: boolean;
+  /** The option labels, or the one text of `input`, that the card fills
+   * first. */
+  defaults?: string[];
+  /** The description of a form field, when it says more than its title
+   * (`question`). */
+  description?: string | null;
+}
+
+export interface ToolQuestionInput {
+  type: "string" | "number" | "integer";
+  format?: "email" | "uri" | "date" | "date-time" | null;
+  min_length?: number | null;
+  max_length?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
+}
+
+/** The MCP server that asks with its form, and the form's Markdown message. */
+export interface ElicitationPrompt {
+  server_name: string;
+  message: string;
 }
 
 /**
@@ -893,6 +919,8 @@ export interface ToolQuestionAnswer {
   question_id: string;
   option_labels: string[];
   user_note?: string | null;
+  /** The text of an `input` field, which goes to an MCP server as typed. */
+  value?: string | null;
 }
 
 /** A question call waits for the user's answers; placed at the call. */
@@ -901,6 +929,11 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestion[];
+  /** The background subagent that asks; null for the reply's own calls. Its
+   * questions wait on their own: no stop of the reply closes them. */
+  agent_name: string | null;
+  /** Set on the form of an MCP server; the card can decline it. */
+  elicitation?: ElicitationPrompt | null;
 }
 
 /**
@@ -911,7 +944,7 @@ export interface ToolQuestionRequest extends BaseObj {
 export interface ToolQuestionResolved extends BaseObj {
   type: "tool_question_resolved";
   question_request_id: string;
-  outcome: "answered" | "cancelled";
+  outcome: "answered" | "declined" | "cancelled";
   answered_via?: "card" | "message" | null;
   answers?: ToolQuestionAnswer[] | null;
   message?: string | null;

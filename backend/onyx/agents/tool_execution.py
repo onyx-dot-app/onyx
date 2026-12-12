@@ -6,7 +6,7 @@ from concurrent.futures import Future
 from copy import deepcopy
 from typing import TYPE_CHECKING
 
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 from onyx.agents.events import ToolUpdateEvent
 from onyx.agents.models import (
@@ -22,6 +22,7 @@ from onyx.agents.tools import (
     ChildRunWait,
     InputDecision,
     InputMode,
+    InputRequests,
     NestedCallGate,
     NestedInputAnswer,
     NestedInputRequest,
@@ -416,6 +417,9 @@ class ToolBatch:
                     self, call, opened.message_id, opened.step_index
                 ),
                 run_work=self.run.work,
+                input_requests=_InputRequests(
+                    self, call, opened.message_id, opened.step_index
+                ),
             )
             try:
                 taken = tool.continue_open_input(invocation, answered)
@@ -573,7 +577,6 @@ class ToolBatch:
                 content=call.argument_error or "Tool arguments were truncated.",
                 is_error=True,
             )
-        prepared: dict[str, JsonValue] | None = None
         if children is None and nested_answers is None:
             outcome = self._prepared_arguments(tool, call, approved=approved)
             if isinstance(outcome, ToolResult):
@@ -628,6 +631,7 @@ class ToolBatch:
             or self.run.config.approval_required
             else None,
             run_work=self.run.work,
+            input_requests=_InputRequests(self, call, self.message_id, self.step.index),
         )
         try:
             if children is not None:
@@ -670,6 +674,53 @@ class ToolBatch:
         finally:
             with self.run.execution_lock:
                 active.clear()
+
+
+class _InputRequests(InputRequests):
+    """Opens the requests that one direct call, or a call that it makes for
+    the model, opens while it runs. They show at `message_id` and
+    `step_index`, the place of the call."""
+
+    def __init__(
+        self, batch: ToolBatch, call: ToolCall, message_id: str, step_index: int
+    ) -> None:
+        self._batch = batch
+        self._call = call
+        self._message_id = message_id
+        self._step_index = step_index
+
+    def ask(
+        self,
+        request: BaseModel,
+        *,
+        nested_call: ToolCall | None = None,
+        arguments_prepared: bool = False,
+    ) -> NestedInputRequest | ToolResult:
+        batch = self._batch
+        approvals = batch.run.approvals
+        if approvals is None:
+            return ToolResult(
+                content="The call needs the user's input, and this run cannot "
+                "ask for it, so it did not run.",
+                is_error=True,
+            )
+        outcome = approvals.request_input(batch.run, self._call, nested_call, request)
+        if isinstance(outcome, ToolResult):
+            return outcome
+        nested = NestedInputRequest(
+            message_id=self._message_id,
+            step_index=self._step_index,
+            tool_call=self._call,
+            nested_call=nested_call,
+            request=outcome.model_copy(
+                update={"arguments_prepared": arguments_prepared}
+            ),
+        )
+        batch.run.open_nested_input(nested)
+        return nested
+
+    def withdraw(self, request: NestedInputRequest) -> None:
+        self._batch.run.withdraw_nested_input(request)
 
 
 class _NestedCallGate(NestedCallGate):

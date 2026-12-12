@@ -2,9 +2,13 @@
 // its options and an "Other" choice that answers with typed text; a single-select question takes one
 // of them, a multi-select question any of them. An answered one leaves a record of the answers, or
 // of the message that the user typed in the chat instead.
+// The form of an MCP server names the server and shows its message, as plain text, above the
+// questions. Its questions have no "Other" choice: a field question takes typed text, a question
+// that is not required can stay empty, and Decline declines the form.
 import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 import { postQuestionAnswers } from "@/api/chat/questions";
 import { isApiError } from "@/api/errors";
@@ -27,6 +31,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { TextInput } from "@/components/ui/text-input";
 import { followUserAnswer } from "@/hooks/followUserAnswer";
+import { watchBackgroundAgents } from "@/hooks/useChatSessionController";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import SvgBubbleText from "@/icons/bubble-text";
 import SvgCheckCircle from "@/icons/check-circle";
@@ -54,31 +59,76 @@ function announce(message: string): void {
     AccessibilityInfo.announceForAccessibility(message);
 }
 
-function answerText(answer: ToolQuestionAnswer): string {
-  return [answer.option_labels.join(", "), answer.user_note]
+// A timestamp as the user reads and types it: local time to the minute, "YYYY-MM-DD HH:MM". Text
+// that is not a time gives "".
+function localDateTime(timestamp: string): string {
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime())
+    ? ""
+    : new Date(time.getTime() - time.getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 16)
+        .replace("T", " ");
+}
+
+function answerText(
+  question: ToolQuestionItem,
+  answer: ToolQuestionAnswer,
+): string {
+  const time =
+    question.input?.format === "date-time" && answer.value
+      ? localDateTime(answer.value)
+      : "";
+  return [
+    answer.option_labels.join(", "),
+    answer.user_note,
+    time || answer.value,
+  ]
     .filter((part): part is string => !!part)
     .join(" · ");
 }
 
 function recordText(resolution: QuestionResolution): string {
   if (resolution.outcome === "cancelled") return "No longer waiting";
+  if (resolution.outcome === "declined") return "Declined";
   return resolution.answered_via === "message"
     ? "Answered in chat"
     : "Answered";
 }
 
-// A note answers only when it has text.
+// A note answers only when it has text. A field's text is its value, and a question that is not
+// required answers empty.
 function questionAnswer(
   question: ToolQuestionItem,
   choice: Choice,
   note: string | undefined,
 ): ToolQuestionAnswer | null {
+  if (question.input) {
+    const text = note?.trim();
+    if (!text && !question.optional) return null;
+    // A local date and time goes to the server as a UTC timestamp. The field holds only minutes, so
+    // an unchanged default goes back as the server sent it.
+    const fallback = question.defaults?.[0];
+    const time =
+      text && question.input.format === "date-time"
+        ? new Date(text.replace(" ", "T"))
+        : null;
+    const value =
+      time && fallback && text === localDateTime(fallback)
+        ? fallback
+        : time && !Number.isNaN(time.getTime())
+          ? time.toISOString()
+          : note;
+    return text
+      ? { question_id: question.id, option_labels: [], value }
+      : { question_id: question.id, option_labels: [] };
+  }
   // A saved question can repeat a label; each label counts once.
   const labels = [
     ...new Set(question.options.map((option) => option.label)),
   ].filter((label) => choice.labels.includes(label));
   const text = choice.other ? note?.trim() : undefined;
-  if (labels.length === 0 && !text) return null;
+  if (labels.length === 0 && !text && !question.optional) return null;
   return text
     ? { question_id: question.id, option_labels: labels, user_note: text }
     : { question_id: question.id, option_labels: labels };
@@ -163,7 +213,7 @@ function QuestionRecord({
   const lines = question.request.questions.flatMap((item) => {
     const answer = answers.get(item.id);
     return answer
-      ? [{ id: item.id, text: `${item.header}: ${answerText(answer)}` }]
+      ? [{ id: item.id, text: `${item.header}: ${answerText(item, answer)}` }]
       : [];
   });
   return (
@@ -179,7 +229,7 @@ function QuestionRecord({
       >
         <Icon
           as={
-            resolution.outcome === "cancelled"
+            resolution.outcome !== "answered"
               ? SvgClock
               : resolution.answered_via === "message"
                 ? SvgBubbleText
@@ -221,18 +271,39 @@ function ToolQuestionCardComponent({
   const serverUrl = useSession((state) => state.serverUrl);
   const queryClient = useQueryClient();
   // Maps, not objects: a question ID such as "constructor" must not read an inherited value.
+  const form = request.elicitation ?? null;
+  // A question's defaults fill it first.
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(
-    () => new Map(),
+    () =>
+      new Map(
+        request.questions.map((item) => [
+          item.id,
+          { labels: item.input ? [] : (item.defaults ?? []), other: false },
+        ]),
+      ),
   );
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
+    () =>
+      new Map(
+        request.questions.flatMap((item): [string, string][] => {
+          const value = item.input ? item.defaults?.[0] : undefined;
+          const text =
+            value && item.input?.format === "date-time"
+              ? localDateTime(value)
+              : value;
+          return text ? [[item.id, text]] : [];
+        }),
+      ),
   );
   const [page, setPage] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const header =
-    request.questions.length === 1 ? "Question for you" : "Questions for you";
+  const header = form
+    ? `${form.server_name} asks for your input`
+    : request.questions.length === 1
+      ? "Question for you"
+      : "Questions for you";
   const message = resolution ? recordText(resolution) : header;
   const announced = useRef<string | null>(null);
   useEffect(() => {
@@ -270,9 +341,14 @@ function ToolQuestionCardComponent({
   const lastPage = page === pageCount - 1;
   const item = request.questions[page]!;
   const choice = choices.get(item.id) ?? NO_CHOICE;
+  // React Native has no required state, so a form field's label says it.
+  const fieldLabel = form
+    ? `${item.question}, ${item.optional ? "optional" : "required"}`
+    : item.question;
   const choose = (next: Choice) =>
     setChoices((current) => new Map(current).set(item.id, next));
-  // A multi-select question toggles each choice; a single-select one keeps only the last.
+  // A multi-select question toggles each choice; a single-select one keeps only the last, and
+  // one that is not required clears its choice when the user chooses it again.
   const chooseOption = (label: string) =>
     choose(
       item.multi_select
@@ -282,7 +358,11 @@ function ToolQuestionCardComponent({
               ? choice.labels.filter((each) => each !== label)
               : [...choice.labels, label],
           }
-        : { labels: [label], other: false },
+        : {
+            labels:
+              item.optional && choice.labels.includes(label) ? [] : [label],
+            other: false,
+          },
     );
   const goToPage = (next: number) => {
     setPage(next);
@@ -294,26 +374,30 @@ function ToolQuestionCardComponent({
       : null;
 
   // The answers show at once; the resolution packet then confirms them.
-  async function submit(given: ToolQuestionAnswer[]) {
+  async function submit(given: ToolQuestionAnswer[] | "decline") {
     const { recordStatuses } = useToolQuestionUi.getState();
     // The card's chat; the user can open another one while the answer is in flight.
     const sessionId = useChatSessionStore.getState().currentSessionId;
     setSubmitting(true);
     setError(null);
     let continuation: ChatStream | null = null;
+    let gone = false;
     try {
-      const response = await postQuestionAnswers(request.question_request_id, {
-        answers: given,
-      });
-      recordStatuses([request.question_request_id], {
-        outcome: "answered",
-        answered_via: "card",
-        answers: given,
-      });
+      const response = await postQuestionAnswers(
+        request.question_request_id,
+        given === "decline" ? { decline: true } : { answers: given },
+      );
+      recordStatuses(
+        [request.question_request_id],
+        given === "decline"
+          ? { outcome: "declined" }
+          : { outcome: "answered", answered_via: "card", answers: given },
+      );
       continuation = response.continuation;
     } catch (cause) {
       if (isApiError(cause) && (cause.status === 409 || cause.status === 404)) {
         recordStatuses([request.question_request_id], CLOSED_QUESTION);
+        gone = true;
       } else {
         // The server's reason for a refused answer, such as a blocked note; the answers stay.
         console.warn("Could not submit the answers", cause);
@@ -328,10 +412,19 @@ function ToolQuestionCardComponent({
     } finally {
       setSubmitting(false);
     }
-    followUserAnswer(sessionId, continuation, serverUrl, queryClient);
+    // A background agent's later requests and outcomes show only in the saved session.
+    followUserAnswer(
+      sessionId,
+      continuation,
+      serverUrl,
+      queryClient,
+      !gone && request.agent_name
+        ? (id) => void watchBackgroundAgents(id, serverUrl, queryClient)
+        : undefined,
+    );
   }
 
-  return (
+  const card = (
     <View
       testID="tool-question-card"
       className="overflow-hidden rounded-08 border border-status-info-02 bg-background-neutral-00"
@@ -353,6 +446,15 @@ function ToolQuestionCardComponent({
         </Text>
       </View>
       <View className="gap-16 px-12 pb-8">
+        {form ? (
+          <Text
+            testID="tool-question-form-message"
+            font="main-ui-body"
+            color="text-05"
+          >
+            {form.message}
+          </Text>
+        ) : null}
         {pageCount > 1 ? (
           <Text
             font="secondary-body"
@@ -365,20 +467,57 @@ function ToolQuestionCardComponent({
         ) : null}
         <View
           key={item.id}
-          accessibilityRole={item.multi_select ? undefined : "radiogroup"}
-          accessibilityLabel={item.question}
+          // A field's input carries its label.
+          accessibilityRole={
+            item.input || item.multi_select ? undefined : "radiogroup"
+          }
+          accessibilityLabel={item.input ? undefined : fieldLabel}
           className="gap-6"
         >
-          <Text font="secondary-action" color="text-03">
-            {item.header}
-          </Text>
+          {/* A form field shows its title, and its description only when it says more. */}
+          {form ? null : (
+            <Text font="secondary-action" color="text-03">
+              {item.header}
+            </Text>
+          )}
           <Text font="main-ui-body" color="text-05">
             {item.question}
           </Text>
+          {form && item.description ? (
+            <Text font="secondary-body" color="text-03">
+              {item.description}
+            </Text>
+          ) : null}
           {item.multi_select ? (
             <Text font="secondary-body" color="text-03">
               Choose all that apply.
             </Text>
+          ) : null}
+          {item.input ? (
+            <TextInput
+              value={notes.get(item.id) ?? ""}
+              onChangeText={(text) =>
+                setNotes((current) => new Map(current).set(item.id, text))
+              }
+              keyboardType={
+                item.input.type === "string"
+                  ? item.input.format === "email"
+                    ? "email-address"
+                    : "default"
+                  : "numeric"
+              }
+              maxLength={item.input.max_length ?? undefined}
+              placeholder={
+                item.input.format === "date-time"
+                  ? "YYYY-MM-DD HH:MM"
+                  : item.input.format === "date"
+                    ? "YYYY-MM-DD"
+                    : item.optional
+                      ? "Optional"
+                      : "Your answer"
+              }
+              accessibilityLabel={fieldLabel}
+            />
           ) : null}
           {item.options.map((option, index) => (
             <OptionRow
@@ -390,20 +529,22 @@ function ToolQuestionCardComponent({
               onPress={() => chooseOption(option.label)}
             />
           ))}
-          <OptionRow
-            option={OTHER}
-            multiSelect={item.multi_select}
-            selected={choice.other}
-            disabled={submitting}
-            onPress={() =>
-              choose(
-                item.multi_select
-                  ? { ...choice, other: !choice.other }
-                  : { labels: [], other: true },
-              )
-            }
-          />
-          {choice.other ? (
+          {form ? null : (
+            <OptionRow
+              option={OTHER}
+              multiSelect={item.multi_select}
+              selected={choice.other}
+              disabled={submitting}
+              onPress={() =>
+                choose(
+                  item.multi_select
+                    ? { ...choice, other: !choice.other }
+                    : { labels: [], other: true },
+                )
+              }
+            />
+          )}
+          {choice.other && !form ? (
             <TextInput
               value={notes.get(item.id) ?? ""}
               onChangeText={(text) =>
@@ -431,6 +572,18 @@ function ToolQuestionCardComponent({
         ) : null}
       </View>
       <View className="flex-row items-center justify-end px-12 pb-12 pt-4">
+        {form ? (
+          <Button
+            prominence="tertiary"
+            size="md"
+            disabled={submitting}
+            onPress={() => void submit("decline")}
+            accessibilityLabel={`Decline the form of ${form.server_name}`}
+            className="mr-8"
+          >
+            Decline
+          </Button>
+        ) : null}
         {pageCount > 1 ? (
           <Button
             prominence="tertiary"
@@ -467,6 +620,16 @@ function ToolQuestionCardComponent({
           </Button>
         )}
       </View>
+    </View>
+  );
+  if (!request.agent_name) return card;
+  // A subagent's questions name its agent, since the response shows them among the root's cards.
+  return (
+    <View className="gap-8">
+      <Text font="secondary-body" color="text-03">
+        {`${stripBidiControls(request.agent_name)} wants your answer`}
+      </Text>
+      {card}
     </View>
   );
 }

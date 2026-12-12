@@ -3879,6 +3879,11 @@ class QuestionRequest(Base):
     answers: Mapped[list[dict[str, JsonValue]] | None] = mapped_column(
         PGJSONB, nullable=True
     )
+    # The MCP server's form that the questions show (`SavedElicitation`);
+    # None for the other questions.
+    elicitation: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        PGJSONB, nullable=True
+    )
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     outcome: Mapped[QuestionOutcome | None] = mapped_column(
         Enum(QuestionOutcome, native_enum=False, name="questionoutcome"),

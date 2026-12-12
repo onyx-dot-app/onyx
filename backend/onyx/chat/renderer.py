@@ -92,6 +92,7 @@ from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChats
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
+    ElicitationPrompt,
     QuestionToolDetails,
     ToolQuestion,
 )
@@ -715,6 +716,13 @@ def question_resolved(
     question without an answer stopped waiting."""
     details = answer.result.details if answer and answer.result else None
     if (
+        isinstance(details, QuestionToolDetails)
+        and details.outcome == QuestionOutcome.DECLINED
+    ):
+        return packets.ToolQuestionResolved(
+            question_request_id=request_id, outcome="declined"
+        )
+    if (
         not isinstance(details, QuestionToolDetails)
         or details.outcome != QuestionOutcome.ANSWERED
         or details.answered_via is None
@@ -798,21 +806,22 @@ class ToolRenderer:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
-        return [packets.Packet(placement=self._approval_placement(event), obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
 
-    def _approval_placement(
+    def _request_placement(
         self,
         event: InputRequiredEvent | InputEndedEvent,  # noqa: ARG002
     ) -> Placement:
-        """Where the card of an approval request of the call shows."""
+        """Where an approval request or a question of the call shows."""
         return self.placement
 
     def _connect_request(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> list[packets.Packet]:
         """The card of a call that waits for the user to connect its
-        integration (tool_questions.py:open_connect_request), which carries
-        its question. No other request of a tool's own has a card."""
+        integration (tool_questions.py:open_connect_request), or for the
+        user's answer to its MCP server's form, which carries its questions.
+        No other request of a tool's own has a card."""
         shown = event.request.display_arguments
         if event.request.mode != InputMode.RESULT or shown is None:
             return []
@@ -824,10 +833,13 @@ class ToolRenderer:
                 questions=TypeAdapter(list[ToolQuestion]).validate_python(
                     shown["questions"]
                 ),
+                elicitation=ElicitationPrompt.model_validate(shown["elicitation"])
+                if "elicitation" in shown
+                else None,
             )
         else:
             obj = question_resolved(event.request.request_id, event.answer)
-        return [packets.Packet(placement=self.placement, obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
 
     def approval_resolved(
         self,
@@ -1505,11 +1517,11 @@ class CodeModeRenderer(ToolRenderer):
         return []
 
     @override
-    def _approval_placement(
+    def _request_placement(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> Placement:
-        """A program's call shows its own approval request, at the call's
-        index, as the saved request does on replay. The call's ID names the
+        """A program's call shows its own approval request or question, at the
+        call's index, as the saved request does on replay. The call's ID names the
         index, also when a wait call observes the program."""
         index = (
             None

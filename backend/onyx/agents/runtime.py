@@ -1016,14 +1016,14 @@ class Run:
                     )
                 )
         approvals = self.approvals
-        if request.request.approval and approvals is not None:
+        if approvals is not None:
             try:
                 # The gate saves how the request ended; a gate that fails is
                 # logged, so the call still ends.
-                approvals.withdraw_approval(request_id)
+                approvals.withdraw_input(request.request)
             except Exception:
                 logger.exception(
-                    "Run %s could not withdraw approval request %s", self.id, request_id
+                    "Run %s could not withdraw input request %s", self.id, request_id
                 )
 
     def _input_waits(

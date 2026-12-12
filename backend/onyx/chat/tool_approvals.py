@@ -29,7 +29,7 @@ incognito run has no store and saves nothing (`StorelessAutoApprovals`).
 from collections.abc import Sequence
 from uuid import UUID, uuid4
 
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.agents.agent_coordination import ToolApprovals
@@ -51,6 +51,7 @@ from onyx.chat.models import (
     ToolAutoApproval,
 )
 from onyx.chat.response import tool_arguments_for_display
+from onyx.chat.tool_questions import unanswerable_form_result
 from onyx.db.approval_request import (
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
@@ -76,6 +77,7 @@ from onyx.tools.models import (
     ToolOptions,
     is_builtin_action,
 )
+from onyx.tools.tool_implementations.question.models import FormRequest
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 
@@ -120,7 +122,7 @@ def open_tool_approval(
                 chat_session_id=chat_session_id,
             ):
                 return None
-            return _disabled_result(details.display_name or tool_name)
+            return disabled_result(details.display_name or tool_name)
         # The live card and the saved request show the same arguments: the
         # call's after its tool prepared them, not the model's.
         shown_arguments = arguments if details.payload is None else details.payload
@@ -179,7 +181,7 @@ def record_auto_approval(
             db_session, scope=scope, user_id=user_id, chat_session_id=chat_session_id
         )
         if policy is EffectivePolicy.BLOCKED:
-            return _disabled_result(call.name)
+            return disabled_result(call.name)
         if policy is EffectivePolicy.ASK:
             return None
         shown = arguments if details.payload is None else details.payload
@@ -284,7 +286,7 @@ class StorelessAutoApprovals(ToolApprovals):
                 tool_options=self._tool_options,
             )
         if policy is EffectivePolicy.BLOCKED:
-            return _disabled_result(call.name)
+            return disabled_result(call.name)
         if policy is EffectivePolicy.ASK:
             return cannot_ask_result(call.name)
         arguments = tool_arguments_for_display(call)
@@ -301,7 +303,19 @@ class StorelessAutoApprovals(ToolApprovals):
             )
         )
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def request_input(
+        self,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,  # noqa: ARG002
+        nested_call: ToolCall | None,  # noqa: ARG002
+        request: BaseModel,
+    ) -> ToolResult:
+        """No one can answer a form in this run."""
+        if not isinstance(request, FormRequest):
+            raise TypeError(f"Unknown input request: {type(request).__name__}")
+        return unanswerable_form_result(request.form)
+
+    def withdraw_input(self, request: PendingToolInput) -> None:  # noqa: ARG002
         """No request is ever opened."""
 
 
@@ -359,7 +373,7 @@ def action_now_blocked(
     )
 
 
-def _disabled_result(display_name: str) -> ToolResult:
+def disabled_result(display_name: str) -> ToolResult:
     """The result of a call whose action the policies now disable. It names
     the action as its approval card does: the model may quote it to the user,
     and the internal tool name (custom__<id>__<action>) means nothing to them."""
@@ -395,7 +409,7 @@ def tool_answer(
             standing=approval.decided_via == ApprovalDecidedVia.SESSION_GRANT,
         )
     if approval.decided_via == ApprovalDecidedVia.POLICY:
-        result = _disabled_result(name)
+        result = disabled_result(name)
     else:
         result = ToolResult(
             content=f'The user rejected "{name}", so it did not run.',

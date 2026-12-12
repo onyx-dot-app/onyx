@@ -467,12 +467,17 @@ Send the answers with `POST /chat/question-requests/{question_request_id}/answer
   Answer each question once, with its option labels, a note, or both. Give one option label at most,
   or more than one for a question with `multi_select`.
 - A message that the user typed instead: `{"message": "Only Ana and Raj"}`.
-  It answers every question of the response that waits, and the agent reads it as the user typed it.
-  While an approval request of the same response waits, a message gets a `409` with `APPROVAL_PENDING`.
+  It answers the questions that wait in the run of the question: the response of the turn or a background agent,
+  and the agents that this run waits for. The agent reads the message as the user typed it.
+  A background agent and the response that started it do not wait for each other,
+  so a message to one of them leaves the questions of the other waiting.
+  While an approval request waits in the same run, a message gets a `409` with `APPROVAL_PENDING`.
   Send the decisions first.
 
 The query hook of your workspace processes typed messages and notes, as it processes chat messages.
-The body can also have `mcp_headers`, as a decision can. The response contains `question_request_id` and `continuation`.
+The body can also have `mcp_headers`, as a decision can. The response contains `question_request_id`,
+`answered_question_request_ids` and `continuation`.
+`answered_question_request_ids` names the questions that the request answered. Show only those questions as answered.
 Follow the continuation, read the status, and repeat an answer as for a decision.
 See [Send a decision](#send-a-decision). A repeated answer returns `200`. A different answer gets a `409`.
 

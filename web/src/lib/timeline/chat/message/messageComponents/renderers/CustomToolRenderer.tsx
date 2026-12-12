@@ -38,6 +38,10 @@ import {
   readToolQuestions,
   saysConnected,
 } from "@/lib/chat/toolQuestions";
+import {
+  QuestionRecordLines,
+  useQuestionRecord,
+} from "@/lib/timeline/chat/renderers/question/QuestionRecord";
 import { useToolIntegration } from "@/lib/integrations/hooks";
 import { integrationLogo, isMcpToolName } from "@/lib/integrations/registry";
 
@@ -294,6 +298,17 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 }) => {
   const t = useTranslations("chat.messages");
   const tApproval = useTranslations("common.approvalCard");
+  // The forms of an MCP server: every question request that is not a connect
+  // request.
+  const formEntries = useMemo(
+    () =>
+      readToolQuestions(packets).entries.filter(
+        (entry) => connectTarget(entry.request) === null
+      ),
+    [packets]
+  );
+  const formRecord = useQuestionRecord(formEntries);
+  const hasForm = formRecord.lines.length > 0;
   const {
     toolName,
     toolId,
@@ -460,7 +475,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       // One panel: the request, then the response (waiting, files, JSON,
       // text or the tool's error), each under its own title row. Nothing to
       // open until the request or a response arrives.
-      showArgs || error || hasFiles || hasOmitted || showData ? (
+      showArgs || hasForm || error || hasFiles || hasOmitted || showData ? (
         <CodePanel>
           {showArgs && (
             <>
@@ -475,6 +490,21 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
               ) : (
                 <CodePanel.Lines lineNumbers lines={argsLines} />
               )}
+            </>
+          )}
+          {hasForm && (
+            <>
+              <CodePanel.Header
+                title={
+                  formRecord.doneStatus ??
+                  t("toolQuestion.step.name", {
+                    count: formRecord.lines.length,
+                  })
+                }
+              />
+              <CodePanel.Content>
+                <QuestionRecordLines lines={formRecord.lines} />
+              </CodePanel.Content>
             </>
           )}
           {showResponse && (
@@ -521,6 +551,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       ) : null,
     [
       showArgs,
+      hasForm,
+      formRecord,
       argFields,
       dataFields,
       showData,

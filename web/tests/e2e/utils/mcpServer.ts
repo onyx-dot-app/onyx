@@ -308,6 +308,48 @@ export async function startMcpPerUserKeyServer(
 }
 
 /**
+ * Start the MCP server whose `send_message` tool confirms each call with a
+ * form (MCP elicitation). Its MCP endpoint is `/mcp`, and
+ * `/test/status` lists the requests of each call.
+ */
+export async function startMcpConfirmServer(
+  options: StartServerOptions = {}
+): Promise<McpServerProcess> {
+  const bindHost = options.bindHost || DEFAULT_BIND_HOST;
+  const publicHost = options.publicHost || DEFAULT_PUBLIC_HOST;
+  const port = await serverPort(bindHost, options.port);
+  const pythonBinary = options.pythonBinary || "python3";
+  const readyTimeout = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
+
+  const scriptPath =
+    options.scriptPath ||
+    path.resolve(
+      __dirname,
+      "../../../..",
+      "backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_confirm.py"
+    );
+
+  const proc = spawn(pythonBinary, [scriptPath, port.toString()], {
+    cwd: path.dirname(scriptPath),
+    stdio: ["pipe", "pipe", "pipe"],
+    env: process.env,
+  });
+  proc.stdout.on("data", (chunk) => {
+    console.log(`[mcp-confirm-server] ${chunk.toString().trimEnd()}`);
+  });
+  proc.stderr.on("data", (chunk) => {
+    console.error(`[mcp-confirm-server:stderr] ${chunk.toString().trimEnd()}`);
+  });
+  proc.on("error", (err) => {
+    console.error("[mcp-confirm-server] failed to start", err);
+  });
+
+  await waitForPort(bindHost, port, proc, readyTimeout);
+
+  return new McpServerProcess(proc, bindHost, publicHost, port);
+}
+
+/**
  * Start the MCP Google OAuth Pass-Through test server.
  *
  * This server validates Google OAuth tokens that are passed through from Onyx.
