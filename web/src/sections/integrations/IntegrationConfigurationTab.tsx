@@ -264,7 +264,8 @@ export default function IntegrationConfigurationTab({
       if (signInPart) {
         setSignIn(signInDraftFromDetail(saved));
         setOwnClientDraft(!!saved.oauth_client?.client_id);
-        setFields({});
+        // An unsaved organization key stays while its sign-in stays.
+        if (signInChanged) setFields({});
       }
       toast.success(t("saved"));
       if (config)

@@ -234,6 +234,8 @@ export default function AddIntegrationForm({
   // The MCP URL that the last check probed. The transport and sign-in come
   // from that check, so an edit of the URL on review checks it again.
   const probedUrl = useRef<string | null>(null);
+  // The MCP server that the entered key values are for.
+  const keyServer = useRef<string | null>(null);
 
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
@@ -317,7 +319,8 @@ export default function AddIntegrationForm({
     if (controller.signal.aborted) return;
     probedUrl.current = normalizedUrl(serverUrl);
     // The key of another server must not go to this one.
-    setKeyValues({});
+    if (keyServer.current !== probedUrl.current) setKeyValues({});
+    keyServer.current = probedUrl.current;
     // A probe with no transport falls back to the default, not to the
     // transport of the server before Back.
     const found =

@@ -1682,6 +1682,31 @@ describe("Review screen", () => {
     );
   });
 
+  test("a shared key stays when the same MCP server is checked again", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "unreachable",
+      reason: "connection_failed",
+    });
+    mockFetch({ "/api/admin/integrations": [] });
+    const { user } = open({ kind: "mcp_server" });
+    await user.click(screen.getByRole("textbox"));
+    await user.paste("https://mcp.example.com/mcp");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await user.click(
+      await screen.findByRole("radio", { name: /one key for everyone/ })
+    );
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-123");
+    await user.click(screen.getByRole("button", { name: add.back }));
+    await user.click(screen.getByRole("button", { name: add.continue }));
+
+    await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(2));
+    await user.click(
+      await screen.findByRole("radio", { name: /one key for everyone/ })
+    );
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-123");
+  });
+
   test("a shared key does not go to the API of a new check", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
     await user.click(await screen.findByLabelText(copy.signIn.keyTitle));
