@@ -60,10 +60,16 @@ onyx services with a name different from the default `onyx`.
 
 ## Scripting the LLM with `mock_llm`
 
-The `mock_llm` fixture (from `tests/integration/conftest.py`) fakes the LLM provider. The session starts a scripted
-OpenAI-compatible server (`tests/integration/mock_services/mock_llm_server/server.py`) in a thread. For each test,
-the fixture makes a new script and an `openai_compatible` provider (model `mock-model`) that points at it, and sets
-that provider as the default. Requests go through the real provider layer (LiteLLM, streaming, retries).
+Integration tests use the mock LLM server. Only the gateway client tests (`tests/gateway_clients/`) and the nightly
+provider workflow call real LLM providers. The session starts a scripted OpenAI-compatible server
+(`tests/integration/mock_services/mock_llm_server/server.py`) in a thread. `LLMProviderManager.create` and the
+`llm_provider` fixture make an `openai_compatible` provider (model `mock-model`) on a script that answers every turn
+with the default reply. `ImageModelManager.create` and the `image_generation_config` fixture make an image model on
+the same server, which returns one fixed image for each request.
+
+The `mock_llm` fixture scripts the replies. For each test, it makes a new script and a provider that points at it,
+and sets that provider as the default. For more scripts in one test, use `new_mock_llm_script`, which owns their
+cleanup. Requests go through the real provider layer (LiteLLM, streaming, retries).
 
 The fixture yields a `MockLLMScript`. Tell the model what to say with conversations of replies:
 
@@ -133,7 +139,8 @@ tenant's allowance up, then tries one more. Two tests run every case:
   limit for a new tenant, and the test expects a refusal. The tests in this folder are collected only when
   `IS_PLAYGROUND=true`.
 - `multitenant_tests/usage_limits/test_no_playground_limits.py` runs with the playground off and expects no
-  refusal. It skips a case with `calls_llm=True`, because there the attempt calls a real LLM.
+  refusal. It skips a case with `calls_llm=True`, because there the attempt chats through the tenant's provisioned OpenAI
+  provider, which has no usable key in CI.
 
 To test a new limit, write its `fill` and `attempt` helpers if no existing one fits, then add a
 `LimitCase` to `LIMIT_CASES`.

@@ -16,12 +16,14 @@ import {
   QuestionAnswersResponse,
   SendMessageRequest,
 } from "@/types/api-types";
-import { TokenProvider } from "@/types/widget-types";
+import { HeadersProvider, TokenProvider } from "@/types/widget-types";
 import {
   APPROVAL_PENDING_ERROR_CODE,
   type ApprovalDecision,
 } from "@/services/approvals";
 
+// Headers that `getHeaders` sets itself and a host cannot replace.
+const OWN_HEADERS = new Set(["authorization", "content-type"]);
 const READINESS_REQUEST_TIMEOUT_MS = 10_000;
 export const READINESS_POLL_INTERVAL_MS = 1_000;
 
@@ -75,7 +77,8 @@ export class ApiService {
 
   constructor(
     private backendUrl: string,
-    private resolveToken: TokenProvider
+    private resolveToken: TokenProvider,
+    private resolveExtraHeaders?: HeadersProvider
   ) {}
 
   /**
@@ -477,10 +480,22 @@ export class ApiService {
       throw new Error("Onyx credential resolved to an empty value");
     }
 
-    return {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    };
+    const headers: Record<string, string> = {};
+    const extra = (await this.resolveExtraHeaders?.()) ?? {};
+    for (const [name, value] of Object.entries(extra)) {
+      // A value that is not ready yet, such as a visitor ID before the
+      // analytics agent loads, is left out instead of sent as "undefined".
+      if (
+        typeof value === "string" &&
+        value &&
+        !OWN_HEADERS.has(name.toLowerCase())
+      ) {
+        headers[name] = value;
+      }
+    }
+    headers["Content-Type"] = "application/json";
+    headers["Authorization"] = `Bearer ${token}`;
+    return headers;
   }
 }
 

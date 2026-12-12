@@ -4,7 +4,8 @@
   "private": true,
   "workspaces": [
     "lib/opal",
-    "lib/shared"
+    "lib/shared",
+    "tools/openapi-types"
   ],
   "scripts": {
     "dev": "node tools/prepare-pdf-assets.cjs && next dev",
