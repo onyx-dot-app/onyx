@@ -217,6 +217,7 @@ export default function DocumentAccessField({
           label={t("specificGroups.title")}
           placeholder={tRestriction("picker.placeholder")}
           disabled={disabled}
+          groupScope="shareable"
         />
       )}
 

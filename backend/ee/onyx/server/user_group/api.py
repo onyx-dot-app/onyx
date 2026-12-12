@@ -225,32 +225,49 @@ def list_minimal_user_groups(
             if has_permission(user, manageable_for) is PermissionAuthority.SCOPED
             else set()
         )
-        return [
-            MinimalUserGroupSnapshot.from_model(user_group)
+        user_groups = [
+            user_group
             for user_group in fetch_user_groups(
                 db_session, only_up_to_date=False, include_default=include_default
             )
             if user_group.id in managed
         ]
-    # An organization-wide skill or action manager sets the access of any
-    # group, so it picks from every group.
-    if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
-        has_global_permission(user, permission)
-        for permission in (Permission.MANAGE_PLUGINS, Permission.MANAGE_ACTIONS)
+    elif (
+        # An organization-wide group reader, skill manager, or action manager
+        # sets the access of any group, so it picks from every group.
+        Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
+        or has_global_permission(user, Permission.READ_USER_GROUPS)
+        or any(
+            has_global_permission(user, permission)
+            for permission in (Permission.MANAGE_PLUGINS, Permission.MANAGE_ACTIONS)
+        )
     ):
-        user_groups = fetch_user_groups(
-            db_session,
-            only_up_to_date=False,
-            include_default=include_default,
+        user_groups = list(
+            fetch_user_groups(
+                db_session,
+                only_up_to_date=False,
+                include_default=include_default,
+            )
         )
     else:
-        user_groups = fetch_user_groups_for_user(
-            db_session=db_session,
-            user_id=user.id,
-            include_default=include_default,
+        user_groups = list(
+            fetch_user_groups_for_user(
+                db_session=db_session,
+                user_id=user.id,
+                include_default=include_default,
+            )
         )
+    member_counts = fetch_user_group_member_counts(
+        db_session, [user_group.id for user_group in user_groups]
+    )
     return [
-        MinimalUserGroupSnapshot.from_model(user_group) for user_group in user_groups
+        MinimalUserGroupSnapshot.from_model(
+            user_group,
+            member_count=member_counts.get(
+                user_group.id, UserGroupMemberCounts(total=0, active=0)
+            ).total,
+        )
+        for user_group in user_groups
     ]
 
 

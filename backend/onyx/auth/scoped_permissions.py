@@ -18,7 +18,10 @@ from onyx.auth.permissions import (
 )
 from onyx.db.enums import Permission, PermissionAuthority
 from onyx.db.models import User
-from onyx.db.scoped_permissions import fetch_managed_group_ids
+from onyx.db.scoped_permissions import (
+    fetch_managed_group_ids,
+    fetch_member_group_ids,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.audit import (
@@ -76,6 +79,17 @@ def get_visible_user_group_ids(user: User, db_session: Session) -> set[int] | No
     ):
         return set()
     return get_scoped_groups(user, db_session, Permission.MANAGE_USER_GROUPS)
+
+
+def get_data_access_visible_user_group_ids(
+    user: User, db_session: Session
+) -> set[int] | None:
+    """The groups the user can see and pick for connector document (data) access.
+    None means every group (global READ_USER_GROUPS). Otherwise, every
+    non-default group the user belongs to (as manager or plain member)."""
+    if has_global_permission(user, Permission.READ_USER_GROUPS):
+        return None
+    return fetch_member_group_ids(user, db_session)
 
 
 def scope_data_access_group_ids(

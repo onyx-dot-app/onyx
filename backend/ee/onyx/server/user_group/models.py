@@ -156,13 +156,20 @@ class MinimalUserGroupSnapshot(BaseModel):
     id: int
     name: str
     is_default: bool
+    member_count: int | None = None
 
     @classmethod
-    def from_model(cls, user_group_model: UserGroupModel) -> "MinimalUserGroupSnapshot":
+    def from_model(
+        cls,
+        user_group_model: UserGroupModel,
+        *,
+        member_count: int | None = None,
+    ) -> "MinimalUserGroupSnapshot":
         return cls(
             id=user_group_model.id,
             name=user_group_model.name,
             is_default=user_group_model.is_default,
+            member_count=member_count,
         )
 
 

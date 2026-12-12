@@ -3,7 +3,7 @@ access type or data-access groups."""
 
 from sqlalchemy.orm import Session
 
-from onyx.auth.scoped_permissions import get_visible_user_group_ids
+from onyx.auth.scoped_permissions import get_data_access_visible_user_group_ids
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import AccessType
 from onyx.db.models import User
@@ -79,7 +79,7 @@ def validate_pairing_access(
                 "Data-access groups can only be set on private or restricted "
                 "connectors.",
             )
-        visible_group_ids = get_visible_user_group_ids(user, db_session)
+        visible_group_ids = get_data_access_visible_user_group_ids(user, db_session)
         if visible_group_ids is not None and not visible_group_ids.issuperset(
             data_access_group_ids
         ):

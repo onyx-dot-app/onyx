@@ -26,7 +26,11 @@ from ee.onyx.db.sync_attempt_error import (
     get_sync_attempt_errors_for_cc_pair,
     resolve_sync_attempt_errors_without_retry__no_commit,
 )
-from ee.onyx.db.user_group import fetch_user_groups
+from ee.onyx.db.user_group import (
+    UserGroupMemberCounts,
+    fetch_user_group_member_counts,
+    fetch_user_groups,
+)
 from ee.onyx.server.documents.manage_access import (
     CCPairManageAccessRow,
     CCPairManageAccessUpdateRequest,
@@ -43,7 +47,10 @@ from ee.onyx.server.documents.models import (
 )
 from ee.onyx.server.user_group.models import MinimalUserGroupSnapshot
 from onyx.auth.permissions import require_permission
-from onyx.auth.scoped_permissions import get_visible_user_group_ids
+from onyx.auth.scoped_permissions import (
+    get_data_access_visible_user_group_ids,
+    get_visible_user_group_ids,
+)
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.db.connector_credential_pair import (
     CCPairAccessLevel,
@@ -250,11 +257,23 @@ def sync_cc_pair_groups(
 def _to_cc_pair_data_access(
     db_session: Session, cc_pair_id: int, visible_group_ids: set[int] | None
 ) -> CCPairDataAccess:
+    groups = [
+        group
+        for group in fetch_data_access_groups_for_cc_pair(db_session, cc_pair_id)
+        if visible_group_ids is None or group.id in visible_group_ids
+    ]
+    member_counts = fetch_user_group_member_counts(
+        db_session, [group.id for group in groups]
+    )
     return CCPairDataAccess(
         groups=[
-            MinimalUserGroupSnapshot.from_model(group)
-            for group in fetch_data_access_groups_for_cc_pair(db_session, cc_pair_id)
-            if visible_group_ids is None or group.id in visible_group_ids
+            MinimalUserGroupSnapshot.from_model(
+                group,
+                member_count=member_counts.get(
+                    group.id, UserGroupMemberCounts(total=0, active=0)
+                ).total,
+            )
+            for group in groups
         ]
     )
 
@@ -280,7 +299,9 @@ def get_cc_pair_data_access(
             "CC Pair not found for current user's permissions",
         )
     return _to_cc_pair_data_access(
-        db_session, cc_pair_id, get_visible_user_group_ids(user, db_session)
+        db_session,
+        cc_pair_id,
+        get_data_access_visible_user_group_ids(user, db_session),
     )
 
 
@@ -314,7 +335,7 @@ def set_cc_pair_data_access(
         )
 
     lock_cc_pairs_for_data_access__no_commit(db_session, [cc_pair_id])
-    visible_group_ids = get_visible_user_group_ids(user, db_session)
+    visible_group_ids = get_data_access_visible_user_group_ids(user, db_session)
     set_cc_pair_data_access_groups__no_commit(
         db_session,
         cc_pair_id=cc_pair_id,

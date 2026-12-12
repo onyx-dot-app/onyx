@@ -43,7 +43,13 @@ def _offered(user: User, db_session: Session, groups: list[UserGroup]) -> set[in
 
 
 @pytest.mark.parametrize(
-    "permission", [None, Permission.MANAGE_ACTIONS, Permission.MANAGE_PLUGINS]
+    "permission",
+    [
+        None,
+        Permission.MANAGE_ACTIONS,
+        Permission.MANAGE_PLUGINS,
+        Permission.READ_USER_GROUPS,
+    ],
 )
 def test_an_organization_wide_manager_picks_from_every_group(
     db_session: Session,
@@ -60,6 +66,32 @@ def test_an_organization_wide_manager_picks_from_every_group(
 
     expected = {mine.id} if permission is None else {mine.id, other.id}
     assert _offered(user, db_session, groups) == expected
+
+
+def test_minimal_groups_returns_member_count_and_non_managed_member_groups(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    groups: list[UserGroup],
+) -> None:
+    managed, member_only = groups
+    user = make_test_user("scoped-manager-minimal")
+    user.is_group_manager = True
+    managed_link = add_user_to_group(db_session, user, managed)
+    managed_link.is_manager = True
+    add_user_to_group(db_session, user, member_only)
+    other_member = make_test_user("other-member-minimal")
+    add_user_to_group(db_session, other_member, member_only)
+    db_session.commit()
+
+    snapshots = {
+        group.id: group
+        for group in list_minimal_user_groups(False, user, db_session)
+        if group.id in {managed.id, member_only.id}
+    }
+
+    assert set(snapshots) == {managed.id, member_only.id}
+    assert snapshots[managed.id].member_count == 1
+    assert snapshots[member_only.id].member_count == 2
 
 
 @pytest.mark.parametrize(

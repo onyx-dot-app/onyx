@@ -9,10 +9,17 @@ jest.mock("@/lib/tiers/hooks", () => ({
   ...jest.requireActual("@/lib/tiers/hooks"),
   useTierAtLeast: () => false,
 }));
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 jest.mock("@/lib/hooks", () => ({
   useUserGroups: jest.fn(),
 }));
 
+const useShareableGroups = jest.requireMock(
+  "@/hooks/useShareableGroups"
+).default;
 const { useUserGroups } = jest.requireMock("@/lib/hooks");
 
 Element.prototype.scrollIntoView = jest.fn();
@@ -45,12 +52,18 @@ describe("GroupShareList below its required tier", () => {
       isLoading: false,
       error: "",
     });
+    useShareableGroups.mockReturnValue({
+      data: [],
+      isLoading: false,
+      error: undefined,
+    });
   });
 
   it("does not request the groups, and shows no load error", () => {
     renderLocked();
 
     expect(useUserGroups).toHaveBeenCalledWith(false);
+    expect(useShareableGroups).toHaveBeenCalledWith(false);
     expect(
       screen.queryByText("Could not load groups. Reload the page to try again.")
     ).not.toBeInTheDocument();

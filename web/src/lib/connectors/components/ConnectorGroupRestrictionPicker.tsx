@@ -11,7 +11,7 @@ import {
 } from "@opal/components";
 import { ContentAction, InputHorizontal } from "@opal/layouts";
 import { SvgUsers, SvgX } from "@opal/icons";
-import { useUserGroups } from "@/lib/hooks";
+import useShareableGroups from "@/hooks/useShareableGroups";
 import type { ConnectorGroupRestrictionFormValues } from "@/lib/connectors/accessType";
 
 type FieldName = keyof ConnectorGroupRestrictionFormValues;
@@ -27,7 +27,7 @@ const GROUP_IDS_FIELD: FieldName = "restriction_group_ids";
  */
 export default function ConnectorGroupRestrictionPicker() {
   const t = useTranslations("admin.connector.groupRestriction");
-  const { data: userGroups } = useUserGroups();
+  const { data: userGroups } = useShareableGroups();
   const [restrict, , restrictHelpers] = useField<boolean>(RESTRICT_FIELD);
   const [groupIds, , groupIdsHelpers] = useField<number[]>(GROUP_IDS_FIELD);
 
@@ -40,7 +40,10 @@ export default function ConnectorGroupRestrictionPicker() {
     .map((group) => ({
       value: String(group.id),
       title: group.name,
-      description: t("memberCount", { count: group.member_count }),
+      description:
+        group.member_count != null
+          ? t("memberCount", { count: group.member_count })
+          : undefined,
     }));
 
   function addGroup(value: string) {
@@ -93,9 +96,13 @@ export default function ConnectorGroupRestrictionPicker() {
                     font="main-content-emphasis"
                     icon={SvgUsers}
                     title={group.name}
-                    description={t("memberCount", {
-                      count: group.member_count,
-                    })}
+                    description={
+                      group.member_count != null
+                        ? t("memberCount", {
+                            count: group.member_count,
+                          })
+                        : undefined
+                    }
                     rightChildren={
                       <Button
                         icon={SvgX}
