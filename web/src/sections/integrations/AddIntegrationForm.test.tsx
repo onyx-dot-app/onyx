@@ -729,7 +729,7 @@ describe("Custom API", () => {
 
   test("shows each endpoint as its summary over the method and path", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
