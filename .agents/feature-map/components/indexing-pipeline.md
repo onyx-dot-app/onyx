@@ -179,7 +179,10 @@ that lands after a swap wrote into a retired index and leaves the row alone.
 
 **The write.** The enricher bakes access, document sets, boost, cc-pair IDs and
 hierarchy ancestors into each chunk. A later permission change reaches the index
-through the metadata sync ([[document-index]]), not through re-indexing. When
+through the metadata sync ([[document-index]]), not through re-indexing. The
+pipeline skips a document that did not change, so the start of a full re-index
+marks the pair's documents for that sync, and so does a credential swap to
+another owner (`backend/onyx/db/document.py:mark_cc_pair_documents_for_sync__no_commit`). When
 OpenSearch has a write block (`OpenSearchIndexWriteBlockedError`), every
 document fails alike, so `indexing/vector_db_insertion.py:write_chunks_to_vector_db_with_backoff`
 skips the per-document retry and records one failure per document.
