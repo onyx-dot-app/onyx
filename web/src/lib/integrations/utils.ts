@@ -17,12 +17,7 @@ export function integrationDetailHref(
   return tab && tab !== "overview" ? `${path}?tab=${tab}` : path;
 }
 
-const POLICY_ORDER: readonly PolicyValue[] = [
-  "allow",
-  "auto",
-  "ask",
-  "blocked",
-];
+const POLICY_ORDER: readonly PolicyValue[] = ["allow", "ask", "blocked"];
 
 /** The stricter of two policy values, in the backend order. */
 export function stricterPolicy(a: PolicyValue, b: PolicyValue): PolicyValue {

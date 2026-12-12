@@ -147,22 +147,21 @@ Each automation has its own **Integrations** section. A run can use only the int
 Other integrations are blocked. Changes apply only to that automation.
 
 Select the shield icon (**Approval settings**) on an integration to open its actions. Each action shows **Allow**,
-**Auto**, **Ask**, and **Blocked**. At first, each action uses the setting of the integration,
-and the selected value shows that setting. **Set all** gives the same value to each action.
-When you select **Allow** or **Auto**, an action where your admin does not permit that value keeps its value.
+**Ask**, and **Blocked**. At first, each action uses the setting of the integration,
+and the selected value shows that setting. **Set all** gives the same value to each action. When you select **Allow**,
+an action where your admin does not permit that value keeps its value.
 **Reset to integration settings** makes each action use the setting of the integration again.
 When the integration marks which actions only read data, the actions show in **Read** and **Write** groups.
 
-| Automation value | During an automation run                                                              |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| **Allow**        | The action runs without approval.                                                     |
-| **Auto**         | A call that the Auto Approval Model finds safe runs. Each other call acts as **Ask**. |
-| **Ask**          | The run stops with the **Awaiting approval** status when it reaches the action.       |
-| **Blocked**      | The action is blocked.                                                                |
+| Automation value | During an automation run                                                        |
+| ---------------- | ------------------------------------------------------------------------------- |
+| **Allow**        | The action runs without approval.                                               |
+| **Ask**          | The run stops with the **Awaiting approval** status when it reaches the action. |
+| **Blocked**      | The action is blocked.                                                          |
 
 If your admin set an action to **Blocked**, an automation cannot turn it on, and the action list does not show it.
 If your admin does not let users save **Always allow** on an integration,
-**Allow** and **Auto** in an automation do not make the admin setting less strict.
+**Allow** in an automation does not make the admin setting less strict.
 Saved **Always allow** choices do not apply to automation runs: to run an action without approval,
 set it to **Allow** in the automation, where your admin permits it.
 

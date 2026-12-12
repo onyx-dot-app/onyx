@@ -31,8 +31,9 @@ A command that a chat runs in its VM gets the same wait while the chat's
 once, approve for this command, or reject. A background process gets an
 error instead ([[#chat-command-approvals]]).
 
-The user can set personal Allow, Auto, Ask or Blocked choices per action when
-the admin allows it. Scheduled tasks run in chat, not in Craft
+The user can set personal Allow, Ask or Blocked choices per action when
+the admin allows it. In a chat in the Auto approval mode, the Auto Approve
+Model decides an Ask request of that chat's VM first. Scheduled tasks run in chat, not in Craft
 ([[craft-scheduled-tasks]]).
 
 The agent never sees the real token. It holds a placeholder,
@@ -154,8 +155,9 @@ name.
 (`integrations/policy.py:resolve_action_policies`) makes each `always_asks`
 action (`unspecified`) Ask unless it is Blocked. The task catalog passes empty
 link settings, which inherit each action; no link (`None`) would block each
-action. The gate maps Allow, Auto, Ask and Blocked to the `ActionPolicy` values
-that approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
+action. The gate maps Allow, Ask and Blocked, and the run value Auto (an Ask
+in a chat in the Auto approval mode), to the `ActionPolicy` values that
+approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
 Auto is stored as Ask, and `MatchedAction.auto` marks it. A
 request from a chat VM takes the policies of the agent of that chat
 (`integrations/policy.py:resolve_chat_action_policies`), and the evaluator
@@ -256,8 +258,10 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    only a chat of the IP-resolved user that is not deleted. Keep the user
    check. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
-   with no chat grant and no run mode. Allow goes out, and Blocked is denied.
-   Auto is Ask with `MatchedAction.auto` set. When each action that asks is
+   with no chat grant and no run mode, and with the chat's approval mode
+   (`AgentIntegration.chat_auto`). Allow goes out, and Blocked is denied.
+   An Ask in a chat in the Auto mode is Auto: Ask with `MatchedAction.auto`
+   set. When each action that asks is
    Auto (`sandbox_proxy/addons/gate.py:_auto_only`), `GateAddon._approve_without_card`
    first uses a command grant that covers the request, if one exists. Else
    `GateAddon._auto_approve` asks the Auto

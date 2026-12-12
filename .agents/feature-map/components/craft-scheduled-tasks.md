@@ -30,7 +30,7 @@ switch, so the owner can take it off the task). Below the list, **Connect one**
 opens the connect modal in the form, and **Browse all in Customize** opens
 Customize → Integrations. New tasks start with each
 listed integration on, each action inherited. For each enabled integration the
-user sets Allow, Auto, Ask or Blocked per action, or for all actions at once, with
+user sets Allow, Ask or Blocked per action, or for all actions at once, with
 the same toggles as Customize (Read and Write groups when the integration marks
 read-only actions), or resets them to the integration settings, within the
 limits the admin set. "Run once"
@@ -337,7 +337,7 @@ desktop launcher's Ask send none (UTC).
    `chat_integrations` uses the task's current links in the chat of a run,
    also after the run ends, so a command that outlives the run never gains
    the agent's integrations. A task edit applies to that chat too. Saved
-   user choices (Allow, Auto, Ask, Blocked) do not apply to a task link
+   user choices (Allow, Ask, Blocked) do not apply to a task link
    (`AgentIntegration.task_link`). The task's settings are link settings: an
    admin Blocked stays final
    (`integrations/policy.py:resolve_action_policies`).

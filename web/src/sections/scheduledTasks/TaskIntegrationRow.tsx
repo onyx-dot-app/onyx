@@ -98,7 +98,6 @@ export default function TaskIntegrationRow({
   const returnPath = useReturnPath();
   const counts: Record<PolicyValue, number> = {
     allow: 0,
-    auto: 0,
     ask: 0,
     blocked: 0,
   };

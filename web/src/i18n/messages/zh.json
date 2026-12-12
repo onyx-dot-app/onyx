@@ -181,9 +181,6 @@
       "always": {
         "label": "允许"
       },
-      "auto": {
-        "label": "自动"
-      },
       "ask": {
         "label": "询问"
       },
@@ -10833,7 +10830,7 @@
           "title": "其他操作的默认设置"
         },
         "description": "为智能体添加集成。除非你选择其他设置，否则每个操作都使用集成的设置。",
-        "effective": "{policy, select, allow {允许} auto {自动批准安全的调用} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
+        "effective": "{policy, select, allow {允许} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
         "empty": "没有可供你使用的集成。",
         "loadFailed": "无法加载集成。",
         "lock": {
@@ -12045,13 +12042,11 @@
         "modes": {
           "auto": {
             "title": "自动",
-            "description": "模型批准安全的操作，其余操作由您批准。",
-            "noModel": "管理员必须先设置自动审批模型。",
-            "noModelLink": "未找到自动审批模型。请先在 [默认模型]({url}) 页面中设置一个，然后再继续。"
+            "description": "模型批准安全的操作，其余操作由您批准。"
           },
           "default": {
-            "title": "默认",
-            "description": "每个操作遵循其策略。"
+            "title": "手动",
+            "description": "每个需要批准的操作都由您批准。"
           }
         }
       }
@@ -17918,10 +17913,9 @@
     "saveChanges": "保存更改",
     "resetDefaults": "重置为集成设置",
     "needsSignIn": "{name} 需要登录。",
-    "taskPolicyCounts": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked}",
+    "taskPolicyCounts": "允许 {allow} ·询问 {ask} · 已阻止 {blocked}",
     "actionSetting": "{action} 的设置",
     "lockedAllow": "此操作适用工作区设置，因此“允许”无效。",
-    "lockedAuto": "此操作适用工作区设置，因此“自动”无效。",
     "newTaskIntegrationsDescription": "选择此自动化可以使用的已连接集成。在您更改之前，每个操作都使用集成的设置。",
     "emptyIntegrations": "您没有已连接的集成。",
     "notRunnable": "{name} 现在无法运行。使用它的运行会等待，直到它可用。",
@@ -17935,6 +17929,6 @@
       "write": "写入"
     },
     "adminBlocked": "{count, plural, other {# 个操作已被管理员阻止。}}",
-    "taskPolicyCountsOffInChats": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked} · 在您的聊天中已关闭"
+    "taskPolicyCountsOffInChats": "允许 {allow} ·询问 {ask} · 已阻止 {blocked} · 在您的聊天中已关闭"
   }
 }

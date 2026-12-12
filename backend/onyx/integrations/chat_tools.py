@@ -42,7 +42,6 @@ from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     ActionSettings,
     ApiConfig,
-    ApprovalMode,
     EffectivePolicy,
     IntegrationConfig,
     LinkValue,
@@ -114,10 +113,7 @@ def _integration_tools(
         chat_auto=chat_auto,
     )
     if not has_auto_approval_model:
-        policies = {
-            key: _without_auto(policy, request.approval_mode)
-            for key, policy in policies.items()
-        }
+        policies = {key: _without_auto(policy) for key, policy in policies.items()}
     offered = [
         action
         for action in actions
@@ -160,8 +156,7 @@ def _integration_tools(
     read_only = {action.key: action.read_only for action in actions}
 
     def approval_for(action_key: str) -> ToolApprovalScope | None:
-        # Ask is left only in an interactive run. Auto is also left in a run
-        # with no approver, which refuses each call that is not safe.
+        # Ask and Auto are left only in an interactive run.
         policy = policies.get(action_key)
         if policy is None or not policy.needs_approval:
             return None
@@ -202,15 +197,9 @@ def _integration_tools(
     return tools
 
 
-def _without_auto(policy: EffectivePolicy, mode: ApprovalMode) -> EffectivePolicy:
+def _without_auto(policy: EffectivePolicy) -> EffectivePolicy:
     """The policy when no model can decide Auto: Auto acts as Ask."""
-    if policy is not EffectivePolicy.AUTO:
-        return policy
-    return (
-        EffectivePolicy.BLOCKED
-        if mode is ApprovalMode.NO_APPROVER
-        else EffectivePolicy.ASK
-    )
+    return EffectivePolicy.ASK if policy is EffectivePolicy.AUTO else policy
 
 
 def build_integration_chat_tools(

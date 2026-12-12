@@ -181,9 +181,6 @@
       "always": {
         "label": "Permitir"
       },
-      "auto": {
-        "label": "Automático"
-      },
       "ask": {
         "label": "Perguntar"
       },
@@ -10833,7 +10830,7 @@
           "title": "Padrão para Outras Ações"
         },
         "description": "Dê integrações ao agente. Cada ação usa a configuração da integração, a menos que você escolha outra.",
-        "effective": "{policy, select, allow {Permite} auto {Aprova automaticamente as chamadas seguras} ask {Pergunta} other {Bloqueada}} ({source, select, integration {configuração da integração} agentDefault {padrão do agente} other {configuração do agente}})",
+        "effective": "{policy, select, allow {Permite} ask {Pergunta} other {Bloqueada}} ({source, select, integration {configuração da integração} agentDefault {padrão do agente} other {configuração do agente}})",
         "empty": "Nenhuma integração está disponível para você.",
         "loadFailed": "Não foi possível carregar as integrações.",
         "lock": {
@@ -12045,13 +12042,11 @@
         "modes": {
           "auto": {
             "title": "Auto",
-            "description": "Um modelo aprova as ações seguras. Você aprova as outras.",
-            "noModel": "Um administrador deve definir primeiro um modelo de aprovação automática.",
-            "noModelLink": "Nenhum modelo de aprovação automática encontrado. Configure um na página [Modelos padrão]({url}) antes de continuar."
+            "description": "Um modelo aprova as ações seguras. Você aprova as outras."
           },
           "default": {
-            "title": "Padrão",
-            "description": "Cada ação segue a sua política."
+            "title": "Manual",
+            "description": "Você aprova cada ação que pede aprovação."
           }
         }
       }
@@ -17918,10 +17913,9 @@
     "saveChanges": "Salvar alterações",
     "resetDefaults": "Redefinir para as configurações da integração",
     "needsSignIn": "{name} exige login.",
-    "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} perguntar · {blocked} bloqueadas",
+    "taskPolicyCounts": "{allow} permitir · {ask} perguntar · {blocked} bloqueadas",
     "actionSetting": "Configuração de {action}",
     "lockedAllow": "As configurações do espaço de trabalho se aplicam a esta ação, então Permitir não tem efeito.",
-    "lockedAuto": "As configurações do espaço de trabalho se aplicam a esta ação, então Automático não tem efeito.",
     "newTaskIntegrationsDescription": "Escolha as integrações conectadas que esta automação pode usar. Cada ação usa sua configuração da integração até você alterá-la.",
     "emptyIntegrations": "Você não tem integrações conectadas.",
     "notRunnable": "{name} não pode ser executado agora. Uma execução que o usa aguarda até que funcione.",
@@ -17935,6 +17929,6 @@
       "write": "Escrita"
     },
     "adminBlocked": "{count, plural, one {# ação está bloqueada pelo seu administrador.} other {# ações estão bloqueadas pelo seu administrador.}}",
-    "taskPolicyCountsOffInChats": "{allow} permitir · {auto} automático · {ask} perguntar · {blocked} bloqueadas · desativada nos seus chats"
+    "taskPolicyCountsOffInChats": "{allow} permitir · {ask} perguntar · {blocked} bloqueadas · desativada nos seus chats"
   }
 }

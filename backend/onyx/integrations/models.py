@@ -1,9 +1,15 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, InstanceOf, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    InstanceOf,
+    field_validator,
+)
 
 from onyx.db.enums import (
     ExternalAppType,
@@ -147,7 +153,6 @@ class LinkValue(str, Enum):
 
     INHERIT = "inherit"
     ALLOW = "allow"
-    AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
 
@@ -157,8 +162,9 @@ class EffectivePolicy(str, Enum):
     least strict to the most strict."""
 
     ALLOW = "allow"
-    # The Auto Approve Model decides each call: a safe call runs, and each
-    # other call asks.
+    # Only a run's value, never a saved one: Ask in a chat in the Auto
+    # approval mode. The Auto Approve Model decides each call: a safe call
+    # runs, and each other call asks.
     AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
@@ -174,12 +180,21 @@ class EffectivePolicy(str, Enum):
         return self in (EffectivePolicy.AUTO, EffectivePolicy.ASK)
 
 
+def _saved_policy(policy: EffectivePolicy) -> EffectivePolicy:
+    if policy is EffectivePolicy.AUTO:
+        raise ValueError("Auto is an approval mode of a chat, not a policy")
+    return policy
+
+
+# A policy that an admin or a user saves: Allow, Ask or Blocked.
+SavedPolicy = Annotated[EffectivePolicy, AfterValidator(_saved_policy)]
+
+
 class ApprovalMode(str, Enum):
     """Who can answer an Ask in a run."""
 
     INTERACTIVE = "interactive"
     # A Slack or Discord bot run: no person can answer, so Ask is Blocked.
-    # Auto runs a call that the model finds safe and refuses each other call.
     NO_APPROVER = "no_approver"
     RUN_WITHOUT_ASKING = "run_without_asking"
 

@@ -40,11 +40,10 @@ export default function AlwaysAllowList({
   const loaded = data;
   const canSave = data.users_can_save_always_allow;
 
-  // Allow and Auto in place of a stricter admin value need the admin's
-  // permission. A saved value stays selectable after the admin stops new
+  // Allow in place of a stricter admin value needs the admin's permission. A saved value stays selectable after the admin stops new
   // grants, so the user can still move off it and back.
   function canPick(action: MemberAction, value: PolicyValue): boolean {
-    if (value !== "allow" && value !== "auto") return true;
+    if (value !== "allow") return true;
     return (
       !action.always_asks &&
       (canSave ||
@@ -54,7 +53,7 @@ export default function AlwaysAllowList({
   }
 
   function lockedValues(actions: MemberAction[]): PolicyValue[] {
-    return (["allow", "auto"] as const).filter(
+    return (["allow"] as const).filter(
       (value) => !actions.some((action) => canPick(action, value))
     );
   }

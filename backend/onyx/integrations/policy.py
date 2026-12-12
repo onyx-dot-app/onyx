@@ -1,8 +1,9 @@
 """The one policy function for integration actions. Chat tool construction,
 the chat approval check and the sandbox proxy call it.
 
-The values go from the least strict to the most strict: Allow, Auto, Ask,
-Blocked. Auto lets the Auto Approve Model decide each call
+The saved values go from the least strict to the most strict: Allow, Ask,
+Blocked. The approval mode of a chat decides what Ask does: in the Manual mode
+each call asks, and in the Auto mode the Auto Approve Model decides each call
 (chat/auto_approval.py): a safe call runs, and each other call asks.
 
 The order, for each action:
@@ -13,19 +14,18 @@ The order, for each action:
 2. The admin value is locked when it is Blocked, or when users cannot save
    Always allow on the integration.
 3. The setting of the agent or the task: Blocked blocks; Ask asks unless the
-   admin blocks; Auto and Allow replace the admin value unless locked, and
-   when locked they can only make it stricter; Inherit keeps the admin value.
-4. The user's own setting: Blocked blocks, and Ask or Auto makes a less strict
-   value stricter. Allow or Auto replaces Ask or Auto, unless locked.
-5. "Approve for this chat" turns Ask or Auto into Allow. It never changes
-   Blocked.
-6. With no approver, Ask is Blocked and Auto stays Auto: a call that the
-   model does not find safe is refused when it is made. In a run without
-   questions, Ask and Auto run.
+   admin blocks; Allow replaces the admin value unless locked; Inherit keeps
+   the admin value.
+4. The user's own setting: Blocked blocks, and Ask makes Allow stricter.
+   Allow replaces Ask, unless locked.
+5. "Approve for this chat" turns Ask into Allow. It never changes Blocked.
+6. With no approver, Ask is Blocked. In a run without questions, Ask runs.
+7. In a chat in the Auto mode, Ask is Auto, unless the Ask is the locked
+   value of the admin or the link.
 
-An action that always asks (``always_asks``) skips the user's Allow and Auto
-and steps 5 and 6: it asks when a person can answer, and it is Blocked in
-each other run. The user's Blocked still blocks it.
+An action that always asks (``always_asks``) skips the user's Allow and steps
+5 to 7: it asks when a person can answer, and it is Blocked in each other run.
+The user's Blocked still blocks it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -74,7 +74,6 @@ DEFAULT_ACTION_KEY = ""
 
 STORED_TO_EFFECTIVE: dict[IntegrationActionPolicyValue, EffectivePolicy] = {
     IntegrationActionPolicyValue.ALLOW: EffectivePolicy.ALLOW,
-    IntegrationActionPolicyValue.AUTO: EffectivePolicy.AUTO,
     IntegrationActionPolicyValue.ASK: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: EffectivePolicy.BLOCKED,
 }
@@ -92,7 +91,7 @@ class AgentIntegration(BaseModel):
     # A task link of a scheduled run: the owner's saved Always allow choices
     # do not turn its Ask into Allow.
     task_link: bool = False
-    # The chat's approval mode is Auto: each action that would ask is Auto.
+    # The chat's approval mode is Auto: an action that would ask is Auto.
     chat_auto: bool = False
 
 
@@ -173,8 +172,6 @@ def _with_link(
             if admin is EffectivePolicy.BLOCKED
             else EffectivePolicy.ASK
         )
-    if link is LinkValue.AUTO:
-        return admin.stricter(EffectivePolicy.AUTO) if locked else EffectivePolicy.AUTO
     if link is LinkValue.ALLOW:
         return admin if locked else EffectivePolicy.ALLOW
     return admin
@@ -195,33 +192,17 @@ def decide_action_policy(
     """The policy of one action from the loaded values. ``action`` is None
     for a key with no stored action. ``link`` is the settings of the agent or
     task link of the integration; None (no link) blocks. ``chat_auto`` is the
-    Auto mode of the chat: an action that would ask takes Auto in place of the
-    user's saved value, so the lock and ``always_asks`` still hold. For an
-    action that ``always_asks``, no setting, grant or mode makes it Allow, so
-    a run with no person to answer does not get it."""
+    Auto mode of the chat: an Ask is Auto, unless the Ask is the locked value
+    of the admin or the link. For an action that ``always_asks``, no setting,
+    grant or mode makes it Allow or Auto, so a run with no person to answer
+    does not get it."""
     if link is None:
         return EffectivePolicy.BLOCKED
-    if chat_auto:
-        base = decide_action_policy(
-            key,
-            action,
-            rows,
-            kind=kind,
-            users_can_save_always_allow=users_can_save_always_allow,
-            link=link,
-            granted=granted,
-            approval_mode=approval_mode,
-        )
-        if base is not EffectivePolicy.ASK:
-            return base
     admin = admin_policy(rows.admin, key, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
-    policy = _with_link(admin, locked, link.value_for(key))
-    user_value = (
-        IntegrationActionPolicyValue.AUTO
-        if chat_auto
-        else rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
-    )
+    linked = _with_link(admin, locked, link.value_for(key))
+    policy = linked
+    user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
     user = STORED_TO_EFFECTIVE[user_value] if user_value is not None else None
     if user is EffectivePolicy.BLOCKED:
         return EffectivePolicy.BLOCKED
@@ -234,20 +215,21 @@ def decide_action_policy(
             else EffectivePolicy.BLOCKED
         )
 
-    if (
-        policy.needs_approval
-        and not locked
-        and user in (EffectivePolicy.ALLOW, EffectivePolicy.AUTO)
-    ):
+    if policy.needs_approval and not locked and user is EffectivePolicy.ALLOW:
         policy = user
     if policy.needs_approval and granted:
         policy = EffectivePolicy.ALLOW
 
     if policy.needs_approval and approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
-        # Both answers of the model run, so the run does not ask it.
         return EffectivePolicy.ALLOW
     if policy is EffectivePolicy.ASK and approval_mode is ApprovalMode.NO_APPROVER:
         return EffectivePolicy.BLOCKED
+    if (
+        policy is EffectivePolicy.ASK
+        and chat_auto
+        and (not locked or linked is EffectivePolicy.ALLOW)
+    ):
+        return EffectivePolicy.AUTO
     return policy
 
 

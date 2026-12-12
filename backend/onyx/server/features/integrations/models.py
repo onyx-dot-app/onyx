@@ -15,7 +15,7 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import IntegrationStatus
-from onyx.integrations.models import EffectivePolicy
+from onyx.integrations.models import EffectivePolicy, SavedPolicy
 from onyx.oauth.models import SafeOAuthReturnPath
 from onyx.server.features.mcp.models import HeaderTemplate
 
@@ -344,8 +344,8 @@ class IntegrationActionsResponse(BaseModel):
 
 
 class IntegrationActionsUpdate(BaseModel):
-    default_policy: EffectivePolicy | None = None
-    actions: dict[str, EffectivePolicy | None] = {}
+    default_policy: SavedPolicy | None = None
+    actions: dict[str, SavedPolicy | None] = {}
 
 
 # A linked server URL is a plain URL; this caps what one row stores.
@@ -366,7 +366,7 @@ class ActionGrantsResponse(BaseModel):
 
 
 class ActionGrantsUpdate(BaseModel):
-    actions: dict[str, EffectivePolicy | None]
+    actions: dict[str, SavedPolicy | None]
 
 
 class AgentIntegrationOption(BaseModel):

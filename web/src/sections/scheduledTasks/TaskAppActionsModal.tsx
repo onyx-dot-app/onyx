@@ -18,7 +18,7 @@ import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { UnsavedChangesModalContent } from "@/sections/modals/UnsavedChangesModal";
 
-const LOOSE_VALUES: readonly PolicyValue[] = ["allow", "auto"];
+const LOOSE_VALUES: readonly PolicyValue[] = ["allow"];
 
 /** A locked action can only be as strict as its integration setting or
  * stricter. */
@@ -89,9 +89,8 @@ export default function TaskAppActionsModal({
         ...Object.fromEntries(
           actions
             .filter((action) => canUse(action, value))
-            // A locked Allow or Auto that equals the integration setting
-            // runs as it, so it inherits. A stricter value, such as Auto
-            // under an integration Allow, stays.
+            // A locked Allow that equals the integration setting runs as
+            // it, so it inherits.
             .map((action) => [
               action.key,
               action.locked &&
@@ -232,7 +231,7 @@ function ActionRow({ action, value, onChange }: ActionRowProps) {
   const t = useTranslations("actionPolicies");
   const locked = lockedValues(action);
   const tooltip = locked.includes("allow")
-    ? t(locked.includes("auto") ? "lockedAuto" : "lockedAllow")
+    ? t("lockedAllow")
     : action.description && action.description !== action.display_name
       ? action.description
       : undefined;
