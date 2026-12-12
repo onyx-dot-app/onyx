@@ -70,7 +70,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "preinstall": "cd ../web/lib/shared && bun install && bun run build",
+    "postinstall": "bun install --cwd ../web --frozen-lockfile --filter @onyx-ai/shared && rm -rf node_modules/@onyx-ai/shared && ln -s ../../../web/lib/shared node_modules/@onyx-ai/shared",
     "start": "expo start --port 8082",
     "ios": "expo start --ios --port 8082",
     "android": "expo start --android --port 8082",
