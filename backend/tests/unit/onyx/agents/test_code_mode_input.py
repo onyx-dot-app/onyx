@@ -2044,6 +2044,7 @@ def _mcp_tool(integration_id: int, server_url: str) -> MCPTool:
         namespace_description=None,
         server_url=server_url,
         transport=None,
+        action_id=integration_id * 10,
         tool_name="send_message",
         tool_description="",
         tool_definition={"type": "object", "properties": {"to": {"type": "string"}}},
