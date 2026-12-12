@@ -35,6 +35,7 @@ from tests.unit.sandbox_proxy.conftest import (
 )
 
 _HOST: str = "upstream.test"
+_ONYX_HOST: str = "onyx.test"
 
 
 class _Connections:
@@ -60,8 +61,18 @@ def _mock_dns(monkeypatch: pytest.MonkeyPatch, loopback: str) -> None:
         proto: int = 0,
         flags: int = 0,
     ) -> list[tuple[int, int, int, str, tuple[str, int] | tuple[str, int, int, int]]]:
-        assert host in {_HOST, loopback}
+        assert host in {_HOST, _ONYX_HOST, loopback}
         assert isinstance(port, int)
+        if host == _ONYX_HOST:
+            return [
+                (
+                    socket.AF_INET,
+                    socket.SOCK_STREAM,
+                    socket.IPPROTO_TCP,
+                    "",
+                    ("192.0.2.10", port),
+                )
+            ]
         assert family in {socket.AF_UNSPEC, socket.AF_INET, socket.AF_INET6}
         assert type in {0, socket.SOCK_STREAM}
         assert proto in {0, socket.IPPROTO_TCP}
@@ -290,6 +301,86 @@ def test_pinned_tls_preserves_hostname_verification_and_injection(
                 for request in requests
             )
             assert len(credential.resolve_calls) == 2
+        finally:
+            if writer is not None:
+                writer.close()
+                with suppress(ssl.SSLError, ConnectionError):
+                    await writer.wait_closed()
+            master.shutdown()
+            await task
+            upstream.close()
+            await upstream.wait_closed()
+
+    asyncio.run(exercise(), loop_factory=UpstreamEventLoop)
+
+
+@pytest.mark.parametrize("connection_strategy", ["eager", "lazy"])
+def test_an_onyx_tls_name_never_reaches_the_upstream(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, connection_strategy: str
+) -> None:
+    """CONNECT and Host name an allowed host; only the TLS name is Onyx's.
+    Onyx resolves to another address, so only the TLS name check can stop it."""
+    onyx_host = _ONYX_HOST
+
+    async def exercise() -> None:
+        context, _ = make_tls_context(tmp_path, _HOST)
+        server_names: list[str | None] = []
+        requests: list[bytes] = []
+        context.set_servername_callback(
+            lambda _socket, name, _context: server_names.append(name)
+        )
+
+        async def serve(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            with suppress(asyncio.IncompleteReadError, ConnectionError):
+                requests.append(await reader.readuntil(b"\r\n\r\n"))
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                await writer.drain()
+            writer.close()
+
+        upstream = await asyncio.start_server(serve, "127.0.0.1", 0, ssl=context)
+        upstream_port: int = upstream.sockets[0].getsockname()[1]
+        _mock_dns(monkeypatch, "127.0.0.1")
+        monkeypatch.setattr(server, "SANDBOX_PROXY_LISTEN_HOST", "127.0.0.1")
+        monkeypatch.setattr(server, "SANDBOX_PROXY_LISTEN_PORT", 0)
+        monkeypatch.setattr(server, "_MITM_CONFDIR", str(tmp_path / "mitm"))
+        master: DumpMaster = server._build_mitm_master()
+        master.options.update(
+            connection_strategy=connection_strategy, ssl_insecure=True
+        )
+        master.addons.add(
+            GateAddon(
+                identity=StubResolver(sandbox=make_resolved_sandbox()),
+                request_evaluator=NoMatchedRequest(),
+                cache_factory=unused_cache,
+                proxy_instance_id="tls-name-test",
+                credential_dispatcher=CredentialInjectionDispatcher([]),
+                destination_policy=parse_destination_policy(
+                    f"https://{_HOST}:{upstream_port}",
+                    onyx_urls=[f"https://{onyx_host}"],
+                ),
+            )
+        )
+        task: asyncio.Task[None] = asyncio.create_task(master.run())
+        writer: asyncio.StreamWriter | None = None
+        try:
+            port = await wait_for_proxy_listener(master, task)
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            await _send_connect(reader, writer, upstream_port)
+            client_context = ssl.create_default_context(
+                cafile=str(tmp_path / "mitm" / "mitmproxy-ca-cert.pem")
+            )
+            with suppress(ssl.SSLError, ConnectionError, asyncio.TimeoutError):
+                await asyncio.wait_for(
+                    writer.start_tls(client_context, server_hostname=onyx_host), 10
+                )
+                await _send_get(writer, upstream_port, keep_alive=False)
+                await asyncio.wait_for(reader.read(), timeout=10)
+            assert onyx_host not in server_names
+            if connection_strategy == "lazy":
+                assert server_names == []
+                assert requests == []
         finally:
             if writer is not None:
                 writer.close()

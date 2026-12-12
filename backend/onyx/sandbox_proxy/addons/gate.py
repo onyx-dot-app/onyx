@@ -62,6 +62,7 @@ from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatche
 from onyx.sandbox_proxy.destination_policy import (
     clear_destination,
     is_node_only_api_path,
+    is_onyx_host,
     pin_destination,
     resolve_destination,
 )
@@ -327,6 +328,11 @@ class GateAddon:
         if server.error or not server.address:
             return
         host, port = server.address[0], server.address[1]
+        if is_onyx_host(self._destination_policy, server.sni) or is_onyx_host(
+            self._destination_policy, data.client.sni
+        ):
+            server.error = "destination_blocked: forbidden TLS server name"
+            return
         scheme = (
             "https"
             if server.tls
