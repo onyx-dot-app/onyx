@@ -64,6 +64,11 @@ def test_a_load_in_a_match_case_counts_once() -> None:
     assert check_user_load_permissions.find_violations(source) == [3]
 
 
+def test_a_load_in_a_case_guard_counts_once() -> None:
+    source = "match mode:\n    case _ if session.scalar(select(User)):\n        pass\n"
+    assert check_user_load_permissions.find_violations(source) == [2]
+
+
 def test_marker_needs_a_reason() -> None:
     source = "user = session.scalar(select(User))  # user-permissions: needed ()\n"
     assert check_user_load_permissions.find_violations(source) == [1]

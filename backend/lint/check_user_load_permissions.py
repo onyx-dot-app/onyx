@@ -96,8 +96,8 @@ def _header_nodes(statement: ast.stmt) -> list[ast.AST]:
             if isinstance(item, ast.AST)
             and not isinstance(item, (ast.stmt, ast.excepthandler, ast.match_case))
         )
-        if isinstance(statement, ast.Match):
-            parts.extend(case.guard for case in statement.cases if case.guard)
+    if isinstance(statement, ast.Match):
+        parts.extend(case.guard for case in statement.cases if case.guard)
     return parts
 
 
