@@ -84,6 +84,8 @@ class RequestMatch(BaseModel):
 
     actions: list[MatchedIntegrationAction]
     path_prefix_length: int = 0
+    # The MCP server that the request goes to; None for another kind.
+    mcp_server_id: int | None = None
 
 
 class McpEndpoint(BaseModel):

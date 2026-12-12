@@ -331,35 +331,41 @@ def legacy_tool_integration_links(
     custom_tool_ids = [tool.id for tool in tools if tool.openapi_schema is not None]
     if not custom_tool_ids and not mcp_tool_names:
         return []
-    links: list[PersonaIntegrationLink] = []
-    for integration_id, tool_id, server_id in db_session.execute(
-        select(Integration.id, Integration.tool_id, MCPServer.id)
-        .outerjoin(MCPServer, MCPServer.integration_id == Integration.id)
-        .where(
-            Integration.tool_id.in_(custom_tool_ids) | MCPServer.id.in_(mcp_tool_names)
+    links = [
+        PersonaIntegrationLink(integration_id=integration_id)
+        for integration_id in db_session.scalars(
+            select(Integration.id).where(Integration.tool_id.in_(custom_tool_ids))
         )
-        .order_by(Integration.id)
+    ]
+    # Tools of two servers of one integration give one link with the actions
+    # of both.
+    selected: dict[int, set[int]] = {
+        integration_id: set()
+        for integration_id in db_session.scalars(
+            select(MCPServer.integration_id).where(MCPServer.id.in_(mcp_tool_names))
+        )
+    }
+    for integration_id, action_id, server_id, key in db_session.execute(
+        select(
+            IntegrationAction.integration_id,
+            IntegrationAction.id,
+            IntegrationAction.mcp_server_id,
+            IntegrationAction.key,
+        ).where(IntegrationAction.mcp_server_id.in_(mcp_tool_names))
     ).tuples():
-        if tool_id is not None:
-            links.append(PersonaIntegrationLink(integration_id=integration_id))
-        elif server_id is not None:
-            action_ids = db_session.scalars(
-                select(IntegrationAction.id).where(
-                    IntegrationAction.integration_id == integration_id,
-                    IntegrationAction.mcp_server_id == server_id,
-                    IntegrationAction.key.in_(mcp_tool_names[server_id]),
-                )
-            )
-            links.append(
-                PersonaIntegrationLink(
-                    integration_id=integration_id,
-                    action_settings=ActionSettings(
-                        default=LinkValue.BLOCKED,
-                        actions=dict.fromkeys(sorted(action_ids), LinkValue.INHERIT),
-                    ),
-                )
-            )
-    return links
+        if server_id is not None and key in mcp_tool_names[server_id]:
+            selected.setdefault(integration_id, set()).add(action_id)
+    links += [
+        PersonaIntegrationLink(
+            integration_id=integration_id,
+            action_settings=ActionSettings(
+                default=LinkValue.BLOCKED,
+                actions=dict.fromkeys(sorted(action_ids), LinkValue.INHERIT),
+            ),
+        )
+        for integration_id, action_ids in selected.items()
+    ]
+    return sorted(links, key=lambda link: link.integration_id)
 
 
 def list_persona_openapi_tools(

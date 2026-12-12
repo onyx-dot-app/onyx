@@ -276,20 +276,13 @@ def set_integration_access(
     available_group_ids: Sequence[int] = (),
 ) -> None:
     """Set the creator and the company install setting of the integration,
-    give it to each user, and make it Available to each group. A Not
-    available integration is also given to its creator, as the upgrade gives
-    each private integration to its owner."""
+    give it to each user of ``granted_user_ids``, and make it Available to
+    each group. The creator has access as its owner, with no grant row."""
     integration.owner_user_id = owner_user_id
     integration.installation_policy = installation_policy
-    granted = set(granted_user_ids)
-    if (
-        owner_user_id is not None
-        and installation_policy is PluginInstallationPolicy.NOT_AVAILABLE
-    ):
-        granted.add(owner_user_id)
     db_session.add_all(
         Integration__User(integration_id=integration.id, user_id=user_id)
-        for user_id in sorted(granted)
+        for user_id in sorted(set(granted_user_ids))
     )
     db_session.add_all(
         Integration__UserGroup(

@@ -6596,6 +6596,7 @@ class IntegrationAction(Base):
         nullable=True,
         index=True,
     )
+    mcp_server: Mapped["MCPServer | None"] = relationship("MCPServer", viewonly=True)
 
     __table_args__ = (
         # An MCP tool is unique on its server, so two servers of an

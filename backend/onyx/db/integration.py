@@ -566,24 +566,6 @@ def replace_integration_actions__no_commit(
             db_session.expire(action)
 
 
-def action_mcp_server_ids(
-    action_ids: Collection[int], db_session: Session
-) -> dict[int, int | None]:
-    """The MCP server of each of these actions, by action id; None for an
-    action that is no MCP tool."""
-    if not action_ids:
-        return {}
-    return dict(
-        db_session.execute(
-            select(IntegrationAction.id, IntegrationAction.mcp_server_id).where(
-                IntegrationAction.id.in_(action_ids)
-            )
-        )
-        .tuples()
-        .all()
-    )
-
-
 def mark_actions_unavailable__no_commit(
     integration_id: int,
     db_session: Session,

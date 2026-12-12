@@ -182,15 +182,20 @@ def _integration_message(
     # A tool name starts with its MCP server's or its app's name; a server
     # of a catalog integration has its product's name. The code mode
     # namespace of an MCP integration's tools is the integration's.
-    prefixes = (
-        [model_tool_name(server, "") for server in mention.server_names]
-        + [model_tool_name(mention.name, "").removesuffix("__")]
+    servers = (
+        mention.server_names
         if mention.kind == IntegrationKind.MCP and mention.server_names
-        else [model_tool_name(mention.name, "")]
+        else [mention.name]
     )
     content = MENTIONED_INTEGRATION_PROMPT.format(
         name=mention.name,
-        prefixes=" or ".join(f"`{prefix}`" for prefix in prefixes),
+        prefixes=" or ".join(f"`{model_tool_name(server, '')}`" for server in servers),
+        namespace=(
+            " In code mode, they are in the namespace "
+            f"`{model_tool_name(mention.name, '').removesuffix('__')}`."
+            if mention.kind == IntegrationKind.MCP
+            else ""
+        ),
     )
     return UserMessage(
         id=f"{message_id}:integration:{mention.integration_id}",

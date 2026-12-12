@@ -3,6 +3,7 @@ each product, one sign-in for all of them, and the scopes that the servers publi
 The servers are the mock vendor in tests/integration/mock_services."""
 
 import asyncio
+import os
 import socket
 import subprocess
 import sys
@@ -123,7 +124,11 @@ def vendor() -> Generator[str, None, None]:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    process = subprocess.Popen([sys.executable, str(MOCK_VENDOR_SCRIPT), str(port)])
+    # The mock reads MOCK_MCP_VENDOR_PORT before its argument.
+    process = subprocess.Popen(
+        [sys.executable, str(MOCK_VENDOR_SCRIPT), str(port)],
+        env={**os.environ, "MOCK_MCP_VENDOR_PORT": str(port)},
+    )
     base_url = f"http://127.0.0.1:{port}"
     try:
         deadline = time.monotonic() + 20
@@ -159,8 +164,18 @@ def _google_at_the_vendor(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """In a test with the mock vendor, Gmail is its mail server and Drive its
-    files server."""
+    files server. A test without it reaches no server: each discovery fails
+    at once."""
     if "vendor" not in request.fixturenames:
+
+        def unreachable(*_args: object, **_kwargs: object) -> None:
+            raise httpx.ConnectError("No MCP server in this test")
+
+        for module in (
+            "onyx.integrations.kinds.mcp_server",
+            "onyx.integrations.service",
+        ):
+            monkeypatch.setattr(f"{module}.discover_mcp_tools", unreachable)
         return
     vendor = request.getfixturevalue("vendor")
     urls = {"gmail": f"{vendor}/mail/mcp", "drive": f"{vendor}/files/mcp"}
@@ -391,6 +406,7 @@ def _connection_status(
 def test_catalog_marks_what_onyx_client_cannot_serve(
     admin: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(integration_catalog, "MULTI_TENANT", False)
     own = _catalog_view(admin, GOOGLE)
     assert [p.key for p in own.products] == [
         "gmail",
@@ -427,6 +443,7 @@ def test_cloud_without_an_onyx_client_shows_each_entry_as_self_hosted(
     db_session: Session, admin: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(integration_catalog, "_ONYX_CLIENTS", {})
+    monkeypatch.setattr(integration_catalog, "MULTI_TENANT", False)
     self_hosted = catalog_views(admin)
     monkeypatch.setattr(integration_catalog, "MULTI_TENANT", True)
 
@@ -1767,3 +1784,128 @@ def test_a_new_client_id_never_takes_the_old_secret(
     assert set_client("another", None) is None
     assert set_client("another", "another-secret") == "another-secret"
     assert set_client("another", None) == "another-secret"
+
+
+def test_a_url_only_save_keeps_a_product_that_is_off_off(
+    db_session: Session, admin: User, vendor: str
+) -> None:
+    """A save that sends only the server URL of a one-product integration
+    keeps the product off when an admin turned it off."""
+    url = f"{vendor}/files/mcp"
+    integration = create_integration__no_commit(
+        admin,
+        IntegrationCreate(
+            name=f"drive-{uuid4().hex[:6]}",
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.OAUTH2,
+            oauth_client=MOCK_CLIENT,
+            config=McpServerConfigInput(server_url=url),
+        ),
+        db_session,
+    )
+    db_session.commit()
+    _set_products(
+        db_session, admin, integration, CatalogProductInput(key="drive", enabled=False)
+    )
+
+    update_integration__no_commit(
+        admin,
+        integration.id,
+        IntegrationUpdate(config=McpServerConfigInput(server_url=url)),
+        db_session,
+    )
+    db_session.commit()
+
+    assert [s.enabled for s in list_mcp_servers(integration.id, db_session)] == [False]
+
+
+def test_a_new_token_saves_at_an_unchanged_catalog_url(
+    db_session: Session, admin: User, vendor: str
+) -> None:
+    """An integration that already signs in with a key at a catalog URL (an
+    older release allowed it) can still save a new key there."""
+    integration = create_integration__no_commit(
+        admin,
+        IntegrationCreate(
+            name=f"custom-{uuid4().hex[:6]}",
+            auth_mode=IntegrationAuthMode.SHARED,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"Authorization": "Bearer {api_key}"},
+            config=McpServerConfigInput(server_url=f"{vendor}/no-such-server/mcp"),
+        ),
+        db_session,
+        save_unreachable_server=True,
+    )
+    db_session.commit()
+    [server] = list_mcp_servers(integration.id, db_session)
+    server.server_url = f"{vendor}/mail/mcp"
+    db_session.commit()
+
+    update_integration__no_commit(
+        admin,
+        integration.id,
+        IntegrationUpdate(header_template={"X-Api-Key": "{api_key}"}),
+        db_session,
+    )
+    db_session.commit()
+
+    db_session.refresh(integration)
+    assert integration.header_template == {"X-Api-Key": "{api_key}"}
+
+
+def test_a_url_edit_onto_a_catalog_product_with_no_client_checks_the_stored_one(
+    db_session: Session, admin: User, vendor: str
+) -> None:
+    """A save that sends no OAuth client keeps the stored one, so a move onto
+    a catalog product checks that client."""
+    custom_url = f"{vendor}/no-such-server/mcp"
+    integration = create_integration__no_commit(
+        admin,
+        IntegrationCreate(
+            name=f"custom-{uuid4().hex[:6]}",
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.OAUTH2,
+            oauth_client=OAuthClientInput(
+                provider_mode=IntegrationOAuthProviderMode.MANUAL,
+                authorization_url="https://auth.example.com/authorize",
+                token_url="https://auth.example.com/token",
+                client_id="client-1",
+                client_secret="secret-1",
+            ),
+            config=McpServerConfigInput(server_url=custom_url),
+        ),
+        db_session,
+        save_unreachable_server=True,
+    )
+    db_session.commit()
+
+    with pytest.raises(OnyxError, match="publishes its OAuth settings"):
+        update_integration__no_commit(
+            admin,
+            integration.id,
+            IntegrationUpdate(
+                oauth_client=None,
+                config=McpServerConfigInput(server_url=f"{vendor}/mail/mcp"),
+            ),
+            db_session,
+        )
+    db_session.rollback()
+    assert [s.server_url for s in list_mcp_servers(integration.id, db_session)] == [
+        custom_url
+    ]
+
+
+def test_a_product_whose_tools_are_all_unavailable_shows_tools_not_loaded(
+    db_session: Session, admin: User, vendor: str
+) -> None:
+    integration = _create(db_session, admin, _products())
+    _sign_in(db_session, vendor, integration, admin)
+    drive = _server_id(db_session, integration, "drive")
+    mark_actions_unavailable__no_commit(integration.id, db_session, mcp_server_id=drive)
+    db_session.commit()
+
+    config = admin_detail(admin, integration, db_session).config
+    assert isinstance(config, McpServerConfigView)
+    reasons = {product.key: product.reason for product in config.products}
+    assert reasons["drive"] is IntegrationStateReason.TOOLS_NOT_LOADED
+    assert reasons["gmail"] is None

@@ -1324,7 +1324,8 @@ def _plan_mcp_servers(
                 if row is not None and row.server_url == config.server_url
                 else server_name or integration_name,
                 url=config.server_url,
-                enabled=True,
+                # A request with only a URL keeps a product that is off off.
+                enabled=row.enabled if row is not None else True,
             )
         ]
         serving = match.entry if match is not None else None
@@ -1874,13 +1875,20 @@ def update_integration__no_commit(
     becomes_catalog = entry is not None and (
         stored_entry is None or stored_entry.key != entry.key
     )
-    if entry is not None and (fields & _SIGN_IN_FIELDS or becomes_catalog):
+    # The catalog's sign-in rules apply when the integration becomes a
+    # catalog entry or its sign-in method or client changes. A save that
+    # keeps them, such as a new token, keeps the stored sign-in.
+    if entry is not None and (
+        becomes_catalog
+        or auth_method is not integration.auth_method
+        or "oauth_client" in fields
+    ):
         # The client after the save: the one sent, else the stored one.
         _catalog_oauth_client(
             entry,
             auth_method,
             request.oauth_client
-            if "oauth_client" in fields
+            if "oauth_client" in fields and request.oauth_client is not None
             else OAuthClientInput(provider_mode=stored_client.provider_mode)
             if stored_client is not None
             else None,
@@ -2537,10 +2545,7 @@ def _config_view(
         onyx = uses_onyx_client(
             entry, client_row.provider_mode if client_row is not None else None
         )
-        loaded = {
-            action.mcp_server_id
-            for action in list_integration_actions(integration.id, db_session)
-        }
+        loaded = loaded_mcp_server_ids(integration.id, db_session)
         rows = {
             match.product.key: server
             for server in servers

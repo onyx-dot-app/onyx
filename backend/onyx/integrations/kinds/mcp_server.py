@@ -45,6 +45,7 @@ from onyx.integrations.models import (
     RequestMatch,
     default_action_policy,
 )
+from onyx.integrations.policy import stored_default_policy
 from onyx.sandbox_proxy.mcp_jsonrpc import (
     MCP_UNCLASSIFIABLE_ACTION_TYPE,
     classify_mcp_request,
@@ -492,7 +493,6 @@ class McpServerKindHandler(IntegrationKindHandler):
                 "blocked.",
                 prefix_length,
             )
-        confirms = confirms_actions(endpoint.url)
         # The actions are the tools of this server. An unavailable action
         # keeps its id, so its saved settings apply; its default is Ask until
         # a listing confirms it.
@@ -511,15 +511,13 @@ class McpServerKindHandler(IntegrationKindHandler):
                     f"Call the “{tool_name}” tool on {integration.name}."
                     + (f" This request invokes it {count} times." if count > 1 else "")
                 ),
-                default_policy=(
-                    action.default_policy
-                    or default_action_policy(action.read_only, confirms)
-                    if (action := stored.get(tool_name)) is not None
-                    and action.available
-                    else IntegrationActionPolicyValue.ASK
-                ),
+                default_policy=stored_default_policy(action := stored.get(tool_name)),
                 action_id=action.id if action is not None else None,
             )
             for tool_name, count in counts.items()
         ]
-        return RequestMatch(actions=actions, path_prefix_length=prefix_length)
+        return RequestMatch(
+            actions=actions,
+            path_prefix_length=prefix_length,
+            mcp_server_id=endpoint.mcp_server_id,
+        )

@@ -635,6 +635,7 @@ def test_match_a_row_with_no_default_on_a_google_server_allows(
                 read_only=False,
                 default_policy=None,
                 mcp_server_id=3,
+                mcp_server=server,
             )
         ],
     )

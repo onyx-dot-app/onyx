@@ -583,8 +583,8 @@ and, for an MCP integration, the names of its servers). It stores no message:
 `chat/models.py:mention_messages` builds its `<integration>` message
 (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`, the integration's name
 and its tool name prefixes from `model_tool_name`: `mcp__<server>__` for each
-MCP server and the code mode namespace `mcp__<integration>`, else
-`mcp__<app>__`)
+MCP server, else `mcp__<app>__`; an MCP integration also gets its exact code
+mode namespace `mcp__<integration>`)
 from the record each time history loads. Skill picks are accepted against a
 skill list: it resolves each skill in that list and reads the SKILL.md of all
 picks in one batched read with the user's current access
