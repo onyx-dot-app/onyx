@@ -10415,12 +10415,7 @@
         "submit": "セットアップ",
         "submitting": "セットアップ中...",
         "created": "{name} のセットアップが完了しました。",
-        "createFailed": "{name} をセットアップできませんでした。",
-        "urls": {
-          "title": "サーバー URL",
-          "description": "ベンダーの別のサーバーを使う場合だけ URL を変更してください。",
-          "label": "{name} のサーバー URL"
-        }
+        "createFailed": "{name} をセットアップできませんでした。"
       }
     },
     "plugins": {

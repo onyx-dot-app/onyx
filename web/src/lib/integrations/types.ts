@@ -212,8 +212,6 @@ export interface EndpointLineError {
 export interface CatalogProductInput {
   key: string;
   enabled?: boolean;
-  /** Left out, the stored URL stays, or the catalog URL on a create. */
-  url?: string;
 }
 
 /** An MCP server at its URL, or an integration from the Onyx catalog. */

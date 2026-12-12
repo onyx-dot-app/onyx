@@ -10415,12 +10415,7 @@
         "submit": "إعداد",
         "submitting": "جارٍ الإعداد...",
         "created": "أصبح {name} جاهزًا.",
-        "createFailed": "تعذّر إعداد {name}.",
-        "urls": {
-          "title": "عناوين URL للخوادم",
-          "description": "غيّر عنوان URL فقط لاستخدام خادم آخر للمورّد.",
-          "label": "عنوان URL لخادم {name}"
-        }
+        "createFailed": "تعذّر إعداد {name}."
       }
     },
     "plugins": {

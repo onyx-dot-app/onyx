@@ -10415,12 +10415,7 @@
         "submit": "Set up",
         "submitting": "Setting up...",
         "created": "{name} is set up.",
-        "createFailed": "Could not set up {name}.",
-        "urls": {
-          "title": "Server URLs",
-          "description": "Change a URL only to use another server of the vendor.",
-          "label": "Server URL of {name}"
-        }
+        "createFailed": "Could not set up {name}."
       }
     },
     "plugins": {

@@ -9,7 +9,6 @@ import {
   Collapsible,
   InputCheckbox,
   InputSingleSelect,
-  InputTypeIn,
   Text,
 } from "@opal/components";
 import {
@@ -100,8 +99,6 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
       ])
     )
   );
-  // Server URLs that the admin changed, by product.
-  const [urls, setUrls] = useState<Record<string, string>>({});
   const [access, setAccess] = useState<IntegrationAvailability>("available");
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -141,7 +138,6 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
             key: product.key,
             enabled:
               !!enabled[product.key] && productAllowed(product, ownClient),
-            url: urls[product.key]?.trim() || undefined,
           })),
         },
       });
@@ -249,32 +245,11 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
           </InputVertical>
         </Card>
       )}
-      <Collapsible title={t("advanced")} defaultOpen={false}>
-        <Section gap={4} alignItems="stretch" height="auto">
-          {!ownClientRequired(entry) && clientFields}
-          <Content
-            font="main-ui-action"
-            title={t("urls.title")}
-            description={t("urls.description")}
-          />
-          {entry.products.map((product) => (
-            <InputVertical key={product.key} title={product.name}>
-              <InputTypeIn
-                aria-label={t("urls.label", { name: product.name })}
-                placeholder={product.url}
-                value={urls[product.key] ?? product.url}
-                variant={busy ? "disabled" : "primary"}
-                onChange={(event) =>
-                  setUrls((current) => ({
-                    ...current,
-                    [product.key]: event.target.value,
-                  }))
-                }
-              />
-            </InputVertical>
-          ))}
-        </Section>
-      </Collapsible>
+      {!ownClientRequired(entry) && (
+        <Collapsible title={t("advanced")} defaultOpen={false}>
+          {clientFields}
+        </Collapsible>
+      )}
     </>
   );
 

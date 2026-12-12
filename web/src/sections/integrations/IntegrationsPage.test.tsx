@@ -446,7 +446,10 @@ test.each([
     level: 1,
     name: "Set up Google Workspace",
   });
-  await setupUser().click(screen.getByText(catalogCopy.advanced));
+  // Advanced holds only the own OAuth app, so it shows only with Onyx's client.
+  expect(!!screen.queryByText(catalogCopy.advanced)).toBe(onyxClient);
+  if (onyxClient)
+    await setupUser().click(screen.getByText(catalogCopy.advanced));
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
   expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);

@@ -10415,12 +10415,7 @@
         "submit": "设置",
         "submitting": "正在设置...",
         "created": "{name} 已设置。",
-        "createFailed": "无法设置 {name}。",
-        "urls": {
-          "title": "服务器 URL",
-          "description": "仅在使用供应商的其他服务器时更改 URL。",
-          "label": "{name} 的服务器 URL"
-        }
+        "createFailed": "无法设置 {name}。"
       }
     },
     "plugins": {

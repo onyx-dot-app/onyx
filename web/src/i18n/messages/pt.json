@@ -10415,12 +10415,7 @@
         "submit": "Configurar",
         "submitting": "Configurando...",
         "created": "{name} está configurado.",
-        "createFailed": "Não foi possível configurar {name}.",
-        "urls": {
-          "title": "URLs dos servidores",
-          "description": "Altere uma URL só para usar outro servidor do fornecedor.",
-          "label": "URL do servidor de {name}"
-        }
+        "createFailed": "Não foi possível configurar {name}."
       }
     },
     "plugins": {

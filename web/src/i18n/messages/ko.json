@@ -10415,12 +10415,7 @@
         "submit": "설정",
         "submitting": "설정 중...",
         "created": "{name} 설정이 완료되었습니다.",
-        "createFailed": "{name}을(를) 설정할 수 없습니다.",
-        "urls": {
-          "title": "서버 URL",
-          "description": "공급업체의 다른 서버를 사용할 때만 URL을 변경하세요.",
-          "label": "{name}의 서버 URL"
-        }
+        "createFailed": "{name}을(를) 설정할 수 없습니다."
       }
     },
     "plugins": {

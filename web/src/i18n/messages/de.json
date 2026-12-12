@@ -10415,12 +10415,7 @@
         "submit": "Einrichten",
         "submitting": "Wird eingerichtet...",
         "created": "{name} ist eingerichtet.",
-        "createFailed": "{name} konnte nicht eingerichtet werden.",
-        "urls": {
-          "title": "Server-URLs",
-          "description": "Ändern Sie eine URL nur, um einen anderen Server des Anbieters zu verwenden.",
-          "label": "Server-URL von {name}"
-        }
+        "createFailed": "{name} konnte nicht eingerichtet werden."
       }
     },
     "plugins": {

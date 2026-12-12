@@ -73,8 +73,7 @@ Group or user restriction needs EE.
   "Use your own OAuth app" under Advanced (off sends `oauth_client` with
   provider mode `onyx`, on sends provider mode `discovery` with the client;
   an entry with no client to choose sends none, and the sign-in registers
-  one); the server URL of each product under
-  Advanced; and, for a global action manager, the access select (a scoped
+  one); and, for a global action manager, the access select (a scoped
   manager's integration starts Off, given to that manager). Set up posts
   `POST /admin/integrations`
   with `config.catalog_key` and `config.products` and opens the Actions tab. The
