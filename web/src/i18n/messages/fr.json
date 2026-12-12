@@ -12320,7 +12320,7 @@
       },
       "rateLimitBanner": {
         "playground": {
-          "text": "Il s'agit d'une limite du playground. Votre propre Onyx n'en a pas. <link>Parler aux ventes</link>."
+          "text": "Il s'agit d'une limite du playground. Votre propre Onyx n'en a pas."
         },
         "defaultError": {
           "text": "Vous avez atteint votre limite d'utilisation."
@@ -14505,30 +14505,30 @@
     },
     "playground": {
       "caps": {
-        "connectorsTooltip": "La limite de connecteurs du playground est atteinte. Supprimez-en un ou parlez aux ventes.",
+        "connectorsTooltip": "La limite de connecteurs du playground est atteinte. Supprimez-en un pour en ajouter un autre.",
         "title": "Limites du playground",
-        "connectors": "Connecteurs : {used} sur {limit} configurés. Votre propre Onyx n'a pas cette limite. [Parler aux ventes]({salesUrl})",
-        "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un ou [parlez aux ventes]({salesUrl}) pour l'augmenter.",
+        "connectors": "Connecteurs : {used} sur {limit} configurés. Votre propre Onyx n'a pas cette limite.",
+        "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un pour en ajouter un autre.",
         "sitemapPages": "Dans le playground, le sitemap d'un connecteur web peut lister jusqu'à {limit} pages. Votre propre Onyx n'a pas cette limite.",
         "connectorFileSize": "Dans le playground, chaque fichier envoyé peut faire jusqu'à {limit} Mo, et chaque fichier d'un zip compte séparément. Votre propre Onyx n'a pas cette limite.",
         "mcpServers": "Serveurs MCP : {used} sur {limit} ajoutés.",
         "customApis": "API personnalisées (OpenAPI ou GraphQL) : {used} sur {limit} ajoutées.",
-        "integrationsFooter": "Lorsque vous atteignez une limite, supprimez-en une pour en ajouter une autre. Votre propre Onyx n'a pas ces limites. [Parler aux ventes]({salesUrl})",
-        "mcpServersTooltip": "La limite de serveurs MCP du playground est atteinte. Supprimez-en un ou parlez aux ventes.",
-        "customApisTooltip": "La limite d'API personnalisées du playground est atteinte. Supprimez-en une ou parlez aux ventes."
+        "integrationsFooter": "Lorsque vous atteignez une limite, supprimez-en une pour en ajouter une autre. Votre propre Onyx n'a pas ces limites.",
+        "mcpServersTooltip": "La limite de serveurs MCP du playground est atteinte. Supprimez-en un pour en ajouter un autre.",
+        "customApisTooltip": "La limite d'API personnalisées du playground est atteinte. Supprimez-en une pour en ajouter une autre."
       },
       "restricted": {
         "enterprise": {
-          "description": "Il s'agit d'une fonctionnalité Enterprise. Elle n'est pas disponible dans le playground. Votre propre Onyx l'inclut. [Parler aux ventes]({salesUrl})"
+          "description": "Il s'agit d'une fonctionnalité Enterprise. Elle n'est pas disponible dans le playground. Votre propre Onyx l'inclut."
         },
         "ownBudgets": {
-          "description": "Onyx fixe les limites du playground. Dans votre propre Onyx, vous fixez ici des budgets pour l'espace de travail, les groupes et les personnes. [Parler aux ventes]({salesUrl})"
+          "description": "Onyx fixe les limites du playground. Dans votre propre Onyx, vous fixez ici des budgets pour l'espace de travail, les groupes et les personnes."
         },
         "ownKeys": {
-          "description": "Nous avons configuré nos propres clés de modèle pour que vous puissiez essayer les fonctionnalités. Votre propre Onyx fonctionne avec vos clés. [Parler aux ventes]({salesUrl})"
+          "description": "Nous avons configuré nos propres clés de modèle pour que vous puissiez essayer les fonctionnalités. Votre propre Onyx fonctionne avec vos clés."
         },
         "switchedOff": {
-          "description": "Cette fonctionnalité est désactivée dans le playground. Votre propre Onyx l'inclut. [Parler aux ventes]({salesUrl})"
+          "description": "Cette fonctionnalité est désactivée dans le playground. Votre propre Onyx l'inclut."
         },
         "title": "Limite du playground",
         "tooltip": "Non disponible dans le playground. Votre propre Onyx l'inclut."
@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "Contactez les ventes.",
-          "askAdmin": "Contactez votre administrateur."
+          "askAdmin": "Contactez votre administrateur.",
+          "withTail": "{sentence} {tail}"
         },
         "booked": {
           "title": "Votre appel est réservé",

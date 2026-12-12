@@ -1,3 +1,4 @@
+import { FetchError } from "@/lib/fetcher";
 import { submitGoogleSite } from "@/lib/connectors/svc";
 
 it("retains the selected private access when linking Google Sites credentials", async () => {
@@ -76,5 +77,61 @@ it("sends manage roles as manage_access in place of groups", async () => {
       data_access: [2],
     })
   );
+  fetchMock.mockRestore();
+});
+
+it("throws a refused upload with the server's body, for the caller to show", async () => {
+  const body = {
+    detail: "Your team has used the playground's 2 GB of file storage.",
+    policy: "playground",
+  };
+  const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue({
+    ok: false,
+    status: 429,
+    json: async () => body,
+  } as Response);
+  const upload = submitGoogleSite(
+    [],
+    "https://example.com",
+    60,
+    60,
+    null,
+    "public",
+    []
+  );
+  await expect(upload).rejects.toBeInstanceOf(FetchError);
+  await expect(upload).rejects.toMatchObject({ status: 429, info: body });
+  fetchMock.mockRestore();
+});
+
+it("throws a refused create with the server's body, after the upload", async () => {
+  const body = {
+    detail: "Your team has reached the playground's limit of 5 connectors.",
+    policy: "playground",
+  };
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async (url) =>
+      String(url).includes("/file/upload")
+        ? ({
+            ok: true,
+            json: async () => ({ file_paths: ["site.zip"] }),
+          } as Response)
+        : ({ ok: false, status: 429, json: async () => body } as Response)
+    );
+  const upload = submitGoogleSite(
+    [],
+    "https://example.com",
+    60,
+    60,
+    null,
+    "public",
+    []
+  );
+  await expect(upload).rejects.toMatchObject({
+    status: 429,
+    info: body,
+    message: body.detail,
+  });
   fetchMock.mockRestore();
 });

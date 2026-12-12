@@ -1,11 +1,28 @@
 import { render, screen } from "@tests/setup/test-utils";
+import userEvent from "@testing-library/user-event";
 import PlaygroundRestrictedPage from "@/sections/admin/PlaygroundRestrictedPage";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import { useSettings } from "@/lib/settings/hooks";
+import type { SalesHandoff } from "@/lib/playground-sales/types";
+import {
+  ASK_ADMIN_HANDOFF,
+  NO_HANDOFF,
+  panelHandoff,
+} from "@tests/setup/salesHandoffTestUtils";
 
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: jest.fn(),
 }));
+
+const mockOpenPanel = jest.fn();
+let mockHandoff: SalesHandoff = NO_HANDOFF;
+jest.mock("@/lib/playground-sales/hooks", () => ({
+  useSalesHandoff: () => mockHandoff,
+}));
+
+beforeEach(() => {
+  mockHandoff = panelHandoff(mockOpenPanel);
+});
 
 // The notice renders as Opal markdown. Under Jest, react-markdown's default
 // export loads as a module object, so render the source text as is.
@@ -37,7 +54,7 @@ function Page() {
   );
 }
 
-test("a restricted page shows the notice and disables its controls", () => {
+test("a restricted page shows the notice and disables its controls", async () => {
   stubRestrictions([PlaygroundRestrictedFeature.SSO]);
   render(
     <PlaygroundRestrictedPage featureKey={PlaygroundRestrictedFeature.SSO}>
@@ -46,16 +63,33 @@ test("a restricted page shows the notice and disables its controls", () => {
   );
 
   expect(screen.getByText("Playground Limit")).toBeInTheDocument();
-  // The markdown source, since react-markdown is stubbed above.
   expect(
     screen.getByText(
-      /Enterprise feature.*\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/
+      "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it."
     )
   ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Add provider" })).toBeDisabled();
+  // The notice sits outside the read-only region, so its button works.
+  await userEvent.click(screen.getByRole("button", { name: "Talk to sales" }));
+  expect(mockOpenPanel).toHaveBeenCalled();
   // Inert covers what a disabled fieldset does not: a focusable card with a
   // key handler cannot take focus, so its editor cannot open.
   expect(screen.getByTestId("provider-card").closest("[inert]")).not.toBeNull();
+});
+
+test("a member reads the way to their admin and gets no button", () => {
+  mockHandoff = ASK_ADMIN_HANDOFF;
+  stubRestrictions([PlaygroundRestrictedFeature.SSO]);
+  render(
+    <PlaygroundRestrictedPage featureKey={PlaygroundRestrictedFeature.SSO}>
+      <Page />
+    </PlaygroundRestrictedPage>
+  );
+
+  expect(
+    screen.getByText(/Your own Onyx has it\. Contact your admin\.$/)
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Talk to sales" })).toBeNull();
 });
 
 test("a switched-off feature says it is off on the playground", () => {

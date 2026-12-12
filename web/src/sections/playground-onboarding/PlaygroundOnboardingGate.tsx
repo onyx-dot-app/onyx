@@ -29,6 +29,8 @@ import OnboardingCard from "@/sections/playground-onboarding/OnboardingCard";
 import QuestionStep from "@/sections/playground-onboarding/QuestionStep";
 import SourceStep from "@/sections/playground-onboarding/SourceStep";
 import UploadStep from "@/sections/playground-onboarding/UploadStep";
+import { usePlaygroundRefusalToast } from "@/lib/playground-sales/hooks";
+import { FetchError } from "@/lib/fetcher";
 
 /** The playground's onboarding over the app, for the workspace creator until
  * they finish it. */
@@ -64,6 +66,7 @@ interface OnboardingProps {
 function Onboarding({ record, mutate }: OnboardingProps) {
   const t = useTranslations("onboarding.playground");
   const tConnectors = useTranslations("admin.connectorsList");
+  const showRefusal = usePlaygroundRefusalToast();
   const [saving, setSaving] = useState(false);
   // One save at a time: two would race to set the step. The ref also holds
   // back a second click in the same tick.
@@ -127,15 +130,20 @@ function Onboarding({ record, mutate }: OnboardingProps) {
     setUpload("sending");
     let created = false;
     try {
-      // submitFiles shows its own error toast and returns null on a failure.
       created =
         (await submitFiles(
           files,
           t("source.upload.connectorName"),
           "public"
         )) !== null;
-    } catch {
-      toast.error(tConnectors("add.fileUploadFailed.toast"));
+    } catch (error) {
+      if (!showRefusal(error)) {
+        toast.error(
+          error instanceof FetchError
+            ? error.message
+            : tConnectors("add.fileUploadFailed.toast")
+        );
+      }
     }
     const connectors = await refetchConnectors();
     if (created || connectors?.length) {

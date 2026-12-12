@@ -814,68 +814,56 @@ def _playground_refusal_detail(
     usage_type: UsageType, e: UsageLimitExceededError
 ) -> str:
     """Playground plan, section 13, "The messages when a limit fires". Each
-    carries "talk to sales"; the chat banner adds that it is a playground limit
-    and that the user's own Onyx has none. The chat limits show no numbers;
-    the data caps do, since those are shown before they are hit and their
-    refusals appear as plain toasts."""
+    states the fact; the web adds the way to sales for the user who sees it.
+    The chat limits show no numbers; the data caps do, since those are shown
+    before they are hit."""
     if usage_type == UsageType.LLM_COST:
         return (
             "Your team has used this trial week's allowance. Your messages are "
-            "not lost: chat opens again when the next trial week starts, or "
-            "talk to sales to lift it now."
+            "not lost: chat opens again when the next trial week starts."
         )
     if usage_type == UsageType.CHUNKS_INDEXED:
         return (
             "Your team has used the playground's indexing allowance for this "
-            "trial. What is already indexed stays searchable. Talk to sales to "
-            "raise it."
+            "trial. What is already indexed stays searchable."
         )
     if usage_type == UsageType.IMAGE_GENERATIONS:
-        return (
-            "You have used your image allowance for this trial. "
-            "Talk to sales to raise the limit."
-        )
+        return "You have used your image allowance for this trial."
     if usage_type == UsageType.MESSAGES:
-        return (
-            "You've reached the playground's message limit for this trial. "
-            "Talk to sales to raise it."
-        )
+        return "You've reached the playground's message limit for this trial."
     if usage_type == UsageType.DEEP_RESEARCH_RUNS:
-        return (
-            "You've reached the playground's deep research limit for this "
-            "trial. Talk to sales to raise it."
-        )
+        return "You've reached the playground's deep research limit for this trial."
     if usage_type == UsageType.CONNECTORS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "connectors. Remove one, or talk to sales to raise it."
+            "connectors. Remove one to add another."
         )
     if usage_type == UsageType.MCP_SERVERS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "MCP servers. Your own Onyx has no such limit. Remove one, or talk to "
-            "sales to raise it."
+            "MCP servers. Your own Onyx has no such limit. Remove one to add "
+            "another."
         )
     if usage_type == UsageType.CUSTOM_APIS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "custom APIs. Your own Onyx has no such limit. Remove one, or talk to "
-            "sales to raise it."
+            "custom APIs. Your own Onyx has no such limit. Remove one to add "
+            "another."
         )
     if usage_type == UsageType.STORAGE_BYTES:
         return (
             f"Your team has used the playground's {e.limit / _BYTES_PER_GB:g} GB "
-            "of file storage. Delete files, or talk to sales to raise it."
+            "of file storage. Delete files to add more."
         )
     if usage_type == UsageType.USERS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
             "people, pending invites included. Your own Onyx has no such limit. "
-            "Remove a user or cancel an invite, or talk to sales to raise it."
+            "Remove a user or cancel an invite to add another."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
-        "limit for this trial. Talk to sales to raise it."
+        "limit for this trial."
     )
 
 
@@ -885,8 +873,8 @@ def _refusal_fields(
     policy: LimitPolicy,
     reset_at: datetime | None,
 ) -> dict[str, object]:
-    """The machine-readable part of the 429 body, next to ``detail``. The chat
-    banner adds the sales link when ``policy`` is the playground's; ``reset_at``
+    """The machine-readable part of the 429 body, next to ``detail``. The web
+    adds the way to sales when ``policy`` is the playground's; ``reset_at``
     is for API clients, with the Retry-After header. The token budget 429
     (query_and_chat/token_limit.py) uses the same keys."""
     fields: dict[str, object] = {
@@ -1131,14 +1119,14 @@ def check_team_invites(
                 OnyxErrorCode.PLAYGROUND_RESTRICTED,
                 f"{email} is a personal address. On the playground, invites go "
                 f"only to work addresses on {team_domain}. Your own Onyx has no "
-                "such limit. Talk to sales to invite anyone.",
+                "such limit.",
             )
         if _email_domain(email) != team_domain:
             raise OnyxError(
                 OnyxErrorCode.PLAYGROUND_RESTRICTED,
                 f"{email} is not on {team_domain}. On the playground, a team is "
                 f"one company, so invites go only to {team_domain}. Your own Onyx "
-                "has no such limit. Talk to sales to invite anyone.",
+                "has no such limit.",
             )
     new_people = {email.lower() for email in emails} - _team_people(
         db_session, tenant_id

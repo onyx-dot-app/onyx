@@ -12320,7 +12320,7 @@
       },
       "rateLimitBanner": {
         "playground": {
-          "text": "هذا حد خاص بالـ playground. نسخة Onyx الخاصة بك لا تحتوي عليه. <link>تحدث إلى المبيعات</link>."
+          "text": "هذا حد خاص بالـ playground. نسخة Onyx الخاصة بك لا تحتوي عليه."
         },
         "defaultError": {
           "text": "لقد بلغت حد الاستخدام الخاص بك."
@@ -14505,30 +14505,30 @@
     },
     "playground": {
       "caps": {
-        "connectorsTooltip": "تم الوصول إلى حد موصلات الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
+        "connectorsTooltip": "تم الوصول إلى حد موصلات الـ playground. احذف واحدًا كي تضيف آخر.",
         "title": "حدود الـ playground",
-        "connectors": "الموصلات: {used} من {limit} تم إعدادها. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد. [تحدث إلى المبيعات]({salesUrl})",
-        "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا، أو [تحدث إلى المبيعات]({salesUrl}) لرفعه.",
+        "connectors": "الموصلات: {used} من {limit} تم إعدادها. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
+        "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا كي تضيف آخر.",
         "sitemapPages": "في الـ playground، يمكن أن تسرد خريطة الموقع لموصل الويب ما يصل إلى {limit} صفحة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
         "connectorFileSize": "في الـ playground، يمكن أن يصل حجم كل ملف مرفوع إلى {limit} ميغابايت، ويُحسب كل ملف داخل ملف zip على حدة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
         "mcpServers": "خوادم MCP: تمت إضافة {used} من {limit}.",
         "customApis": "واجهات API مخصصة (OpenAPI أو GraphQL): تمت إضافة {used} من {limit}.",
-        "integrationsFooter": "عندما تبلغ حدًا، احذف عنصرًا كي تضيف آخر. نسخة Onyx الخاصة بك لا تحتوي على هذه الحدود. [تحدث إلى المبيعات]({salesUrl})",
-        "mcpServersTooltip": "تم بلوغ حد خوادم MCP في الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
-        "customApisTooltip": "تم بلوغ حد واجهات API المخصصة في الـ playground. احذف واحدة أو تحدث إلى المبيعات."
+        "integrationsFooter": "عندما تبلغ حدًا، احذف عنصرًا كي تضيف آخر. نسخة Onyx الخاصة بك لا تحتوي على هذه الحدود.",
+        "mcpServersTooltip": "تم بلوغ حد خوادم MCP في الـ playground. احذف واحدًا كي تضيف آخر.",
+        "customApisTooltip": "تم بلوغ حد واجهات API المخصصة في الـ playground. احذف واحدة كي تضيف أخرى."
       },
       "restricted": {
         "enterprise": {
-          "description": "هذه ميزة Enterprise وهي غير متاحة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها. [تحدث إلى المبيعات]({salesUrl})"
+          "description": "هذه ميزة Enterprise وهي غير متاحة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها."
         },
         "ownBudgets": {
-          "description": "تضع Onyx حدود الـ playground. في نسخة Onyx الخاصة بك تضع هنا ميزانيات مساحة العمل والمجموعات والأشخاص. [تحدث إلى المبيعات]({salesUrl})"
+          "description": "تضع Onyx حدود الـ playground. في نسخة Onyx الخاصة بك تضع هنا ميزانيات مساحة العمل والمجموعات والأشخاص."
         },
         "ownKeys": {
-          "description": "قمنا بإعداد مفاتيح النماذج الخاصة بنا حتى تتمكن من تجربة الميزات. نسخة Onyx الخاصة بك تعمل بمفاتيحك. [تحدث إلى المبيعات]({salesUrl})"
+          "description": "قمنا بإعداد مفاتيح النماذج الخاصة بنا حتى تتمكن من تجربة الميزات. نسخة Onyx الخاصة بك تعمل بمفاتيحك."
         },
         "switchedOff": {
-          "description": "هذه الميزة متوقفة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها. [تحدث إلى المبيعات]({salesUrl})"
+          "description": "هذه الميزة متوقفة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها."
         },
         "title": "حد الـ Playground",
         "tooltip": "غير متاحة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها."
@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "تحدث إلى المبيعات.",
-          "askAdmin": "تواصل مع المسؤول لديك."
+          "askAdmin": "تواصل مع المسؤول لديك.",
+          "withTail": "{sentence} {tail}"
         },
         "booked": {
           "title": "تم حجز مكالمتك",

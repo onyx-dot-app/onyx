@@ -1,11 +1,16 @@
 "use client";
 
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { SvgHeadsetMic } from "@opal/icons";
+import { toast } from "@opal/layouts";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 import type { SalesHandoff, SalesSource } from "@/lib/playground-sales/types";
+import {
+  playgroundRefusalDetail,
+  salesHandoffParts,
+} from "@/lib/playground-sales/utils";
 
 /** Opens the app-wide Talk to sales panel. Null outside its provider. */
 export const SalesPanelContext = createContext<
@@ -47,11 +52,15 @@ export function useSalesHandoff(source: SalesSource): SalesHandoff {
 
   return useMemo((): SalesHandoff => {
     if (!is_playground) return { kind: "none" };
-    if (!isAdmin) return { kind: "askAdmin", tail: t("handoff.askAdmin") };
+    const withTail = (tail: string) => (sentence: string) =>
+      t("handoff.withTail", { sentence, tail });
+    if (!isAdmin) {
+      return { kind: "askAdmin", withTail: withTail(t("handoff.askAdmin")) };
+    }
     if (!canOpen || !open) return { kind: "none" };
     return {
       kind: "panel",
-      tail: t("handoff.talkToSales"),
+      withTail: withTail(t("handoff.talkToSales")),
       action: {
         icon: SvgHeadsetMic,
         label: t("button.label"),
@@ -59,4 +68,23 @@ export function useSalesHandoff(source: SalesSource): SalesHandoff {
       },
     };
   }, [is_playground, isAdmin, canOpen, open, source, t]);
+}
+
+/** Shows a playground refusal as an error toast with the way to sales.
+ * Returns false for any other error, so the caller shows its own message.
+ *
+ *   if (!showRefusal(error)) toast.error(error.message);
+ */
+export function usePlaygroundRefusalToast(): (error: unknown) => boolean {
+  const handoff = useSalesHandoff("refusal-toast");
+  return useCallback(
+    (error: unknown) => {
+      const detail = playgroundRefusalDetail(error);
+      if (detail === null) return false;
+      const { text, action } = salesHandoffParts(detail, handoff);
+      toast.error(text, action ? { action } : undefined);
+      return true;
+    },
+    [handoff]
+  );
 }

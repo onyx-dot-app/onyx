@@ -60,6 +60,7 @@ export default function GroupSpendingLimitsSection({
         <PlaygroundRestrictedNotice
           title={restriction.title}
           description={restriction.description}
+          action={restriction.action}
         />
       </Collapsible>
     );

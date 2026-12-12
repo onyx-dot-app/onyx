@@ -360,8 +360,10 @@ export interface RateLimitDetails {
   policy?: string;
 }
 
-// The plan whose refusals say so and link to sales.
+// The plan whose refusals say so; the web adds the way to sales.
 export const PLAYGROUND_LIMIT_POLICY = "playground";
+// A feature the playground does not offer.
+export const PLAYGROUND_RESTRICTED_ERROR_CODE = "PLAYGROUND_RESTRICTED";
 
 /**
  * // Start of Selection

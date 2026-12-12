@@ -260,7 +260,14 @@ loaded by `web/src/lib/calcom/embed.ts`; the strict CSP in `web/src/proxy.ts`
 allows `app.cal.com`) and a question by email; a booked call also sends a lead.
 `useSalesHandoff` (`web/src/lib/playground-sales/`) is how any surface hands off to
 sales: an admin opens the panel, a member reads "Contact your admin.", and off
-the playground there is no handoff.
+the playground there is no handoff. The server's playground sentences state the
+fact only; the web adds the handoff. A surface with room for a control (the caps
+notice, a restricted feature's notice, the chat limit banner, a refusal toast)
+gives an admin the Talk to sales button and a member the sentence; a tooltip
+ends with the sentence. `usePlaygroundRefusalToast` shows a refused request
+(`policy: "playground"` or `PLAYGROUND_RESTRICTED`) that way. A new surface
+calls the hook with its own `SALES_SOURCES` entry, which the lead email shows as
+"Opened from".
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key
