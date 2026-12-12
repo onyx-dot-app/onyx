@@ -1755,7 +1755,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   encryption used for setup attempts.
 - [[agents-personas]]: `Persona__Tool` attaches these tools to agents.
 - [[sandbox-egress-proxy]]: action policies (`IntegrationActionPolicy`, by
-  integration and action) and their resolution, which the chat gate calls.
+  integration, MCP server, action and user scope) and their resolution, which the chat gate calls.
 - [[agent-runtime]]: `AgentTool.approval_required`, `ToolApprovals`,
   `NestedCallGate`, `Agent.resume(answers=...)`, which continues a parked
   run with its saved decisions, and `Run.submit`, which gives a live run a

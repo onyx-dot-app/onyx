@@ -93,8 +93,8 @@ assistant in general.
   [[billing]].
 - `GatedApp`: an old table that holds rows for MCP servers of earlier
   releases; a new server gets none. No runtime code reads it; the `gated_app_id` columns of the approval rows still reference
-  it. Action policies are `IntegrationActionPolicy` rows, by integration and
-  action. It has nothing to do with billing.
+  it. Action policies are `IntegrationActionPolicy` rows, by integration, MCP
+  server, action and user scope. It has nothing to do with billing.
 
 **"Public" (API)** means two unrelated things. `PUBLIC_API_TAGS` marks a route that
 is documented for integrators; it still needs authentication. `PUBLIC_ENDPOINT_SPECS`
