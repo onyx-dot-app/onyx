@@ -58,15 +58,16 @@ from onyx.db.approval_request import (
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
-from onyx.db.integration import get_integration_by_id
+from onyx.db.integration import get_integration_action, get_integration_by_id
 from onyx.db.integration_policy import (
     get_session_granted_actions,
+    get_session_granted_builtin_actions,
 )
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
+    action_always_asks,
     current_chat_action_policies,
-    integration_action_always_asks,
     recheck_approval,
 )
 from onyx.llm.models import ToolCall, ToolResult
@@ -75,7 +76,6 @@ from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolOptions,
-    is_builtin_action,
 )
 from onyx.tools.tool_implementations.question.models import FormRequest
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -104,24 +104,34 @@ def open_tool_approval(
         lock_session_grants__no_commit(db_session, chat_session_id)
         # A plugin hook that asks to confirm the call needs the user's
         # decision on this call, not a grant for the chat.
-        can_approve_for_chat = (
-            details.ask_reason is None
-            and not integration_action_always_asks(
-                db_session, scope.integration_id, scope.action_id
+        can_approve_for_chat = details.ask_reason is None and not action_always_asks(
+            db_session, scope.integration_action_id, scope.builtin_action
+        )
+        granted = (
+            scope.builtin_action
+            in get_session_granted_builtin_actions(db_session, chat_session_id)
+            if scope.builtin_action is not None
+            else scope.integration_id is not None
+            and scope.integration_action_id
+            in get_session_granted_actions(
+                db_session, chat_session_id, scope.integration_id
             )
         )
-        if can_approve_for_chat and scope.action_id in get_session_granted_actions(
-            db_session, chat_session_id, scope.integration_id
-        ):
+        if can_approve_for_chat and granted:
             # A grant does not outlast a policy that now blocks the action.
             if not action_now_blocked(
                 db_session,
-                integration_id=scope.integration_id,
-                action_id=scope.action_id,
+                scope=scope,
                 user_id=user_id,
                 chat_session_id=chat_session_id,
             ):
                 return None
+            return disabled_result(details.display_name or tool_name)
+        # An action deleted since the turn built its tool takes no request.
+        if (
+            scope.integration_action_id is not None
+            and get_integration_action(scope.integration_action_id, db_session) is None
+        ):
             return disabled_result(details.display_name or tool_name)
         # The live card and the saved request show the same arguments: the
         # call's after its tool prepared them, not the model's.
@@ -130,8 +140,7 @@ def open_tool_approval(
             db_session,
             chat_session_id=chat_session_id,
             chat_message_id=response_id,
-            integration_id=scope.integration_id,
-            action_id=scope.action_id,
+            scope=scope,
             tool_call_id=tool_call_id,
             tool_name=tool_name,
             display_name=details.display_name,
@@ -189,8 +198,7 @@ def record_auto_approval(
             db_session,
             chat_session_id=chat_session_id,
             chat_message_id=response_id,
-            integration_id=scope.integration_id,
-            action_id=scope.action_id,
+            scope=scope,
             tool_call_id=tool_call_id,
             tool_name=call.name,
             display_name=details.display_name,
@@ -332,43 +340,45 @@ def current_auto_policy(
     integration is gone or turned off. No policy covers a built-in action.
     `tool_options` stands for the chat's saved options in a turn that saves
     none."""
-    if is_builtin_action(scope.integration_id, scope.action_id):
+    if scope.builtin_action is not None:
         return EffectivePolicy.AUTO
     policies = current_chat_action_policies(
         db_session,
         integration_id=scope.integration_id,
-        action_keys=[scope.action_id],
+        action_ids=[scope.integration_action_id],
         user_id=user_id,
         chat_session_id=chat_session_id,
         tool_options=tool_options,
     )
     if policies is None:
         return EffectivePolicy.BLOCKED
-    return policies.get(scope.action_id, EffectivePolicy.ASK)
+    return policies.get(scope.integration_action_id, EffectivePolicy.ASK)
 
 
 def action_now_blocked(
     db_session: Session,
     *,
-    integration_id: int | None,
-    action_id: str,
+    scope: ToolApprovalScope | None,
     user_id: UUID,
     chat_session_id: UUID,
 ) -> bool:
     """True when the current policies block the action for the chat's agent,
-    or its integration is gone or turned off. No policy covers a built-in
-    action."""
-    if is_builtin_action(integration_id, action_id):
+    or its action or integration is gone (``scope`` None) or turned off. No
+    policy covers a built-in action."""
+    if scope is None:
+        return True
+    if scope.builtin_action is not None:
         return False
+    action_ids = [scope.integration_action_id]
     policies = current_chat_action_policies(
         db_session,
-        integration_id=integration_id,
-        action_keys=[action_id],
+        integration_id=scope.integration_id,
+        action_ids=action_ids,
         user_id=user_id,
         chat_session_id=chat_session_id,
     )
     return (
-        recheck_approval(policies, [action_id], asked=[action_id])
+        recheck_approval(policies, action_ids, asked=action_ids)
         is ApprovalRecheck.BLOCKED
     )
 

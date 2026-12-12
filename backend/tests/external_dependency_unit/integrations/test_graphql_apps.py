@@ -18,6 +18,7 @@ from onyx.db.enums import (
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, User
 from onyx.external_apps.matching.request import ProxiedRequest
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.models import ActionSettings, ApprovalMode
@@ -89,9 +90,15 @@ def test_root_fields_become_actions(
         action.key: action
         for action in list_integration_actions(integration.id, db_session)
     }
-    assert set(actions) == {"query.ticket", "mutation.ticketClose"}
-    assert {action.source for action in actions.values()} == {
-        IntegrationActionSource.GRAPHQL
+    assert set(actions) == {
+        "query.ticket",
+        "mutation.ticketClose",
+        OTHER_REQUEST_ACTION_KEY,
+    }
+    assert {key: action.source for key, action in actions.items()} == {
+        "query.ticket": IntegrationActionSource.GRAPHQL,
+        "mutation.ticketClose": IntegrationActionSource.GRAPHQL,
+        OTHER_REQUEST_ACTION_KEY: IntegrationActionSource.EXTERNAL_APP,
     }
     assert actions["query.ticket"].default_policy is IntegrationActionPolicyValue.ALLOW
     assert actions["query.ticket"].description == "Read a ticket."
@@ -118,7 +125,7 @@ def test_tools_send_one_root_field(
         ),
     )
     by_key = {
-        tool.integration_action.action: tool
+        tool.integration_action.key: tool
         for tool in tools
         if isinstance(tool, GraphQLTool) and tool.integration_action is not None
     }

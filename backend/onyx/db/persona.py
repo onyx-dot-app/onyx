@@ -29,8 +29,8 @@ from onyx.db.hierarchy import filter_accessible_hierarchy_node_ids
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     legacy_tool_integration_links,
-    list_persona_integration_links,
     list_persona_integration_snapshots,
+    list_persona_link_settings,
     list_persona_mcp_tools,
     list_persona_openapi_tools,
     write_persona_integration_links__no_commit,
@@ -65,7 +65,7 @@ from onyx.db.scoped_permissions import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.models import ActionSettings, LinkValue, PersonaIntegrationLink
+from onyx.integrations.models import LinkValue, PersonaIntegrationLink
 from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,
@@ -1888,23 +1888,23 @@ def _write_persona_integrations(
     ``integration_links``, the old tool ids replace the links of the
     integrations that have a custom tool or an old MCP tool. A link whose MCP
     tool selection did not change keeps its settings."""
-    rows = list_persona_integration_links(db_session, persona_id)
-    existing = {row.integration_id for row in rows}
+    stored = list_persona_link_settings(db_session, persona_id)
+    existing = set(stored)
     if integration_links is not None:
         links = list(integration_links)
     else:
         legacy_ids = {link.integration_id for link in legacy_links}
-        selected: dict[int, set[str]] = {}
-        for integration_id, tool, is_selected in list_persona_mcp_tools(
+        selected: dict[int, set[int]] = {}
+        for integration_id, _, action_id, is_selected in list_persona_mcp_tools(
             persona_id, db_session
         ):
-            names = selected.setdefault(integration_id, set())
-            if is_selected:
-                names.add(tool.name)
+            action_ids = selected.setdefault(integration_id, set())
+            if is_selected and action_id is not None:
+                action_ids.add(action_id)
         requested = {
             link.integration_id: {
-                key
-                for key, value in link.action_settings.actions.items()
+                action_id
+                for action_id, value in link.action_settings.actions.items()
                 if value is not LinkValue.BLOCKED
             }
             for link in legacy_links
@@ -1921,13 +1921,10 @@ def _write_persona_integrations(
         dropped = (openapi_integrations | selected.keys()) - legacy_ids
         links = [
             PersonaIntegrationLink(
-                integration_id=row.integration_id,
-                action_settings=ActionSettings.model_validate(
-                    row.action_settings or {}
-                ),
+                integration_id=integration_id, action_settings=settings
             )
-            for row in rows
-            if row.integration_id not in dropped | changed_mcp
+            for integration_id, settings in stored.items()
+            if integration_id not in dropped | changed_mcp
         ]
     linked = {link.integration_id for link in links}
     links += [link for link in legacy_links if link.integration_id not in linked]

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from onyx.chat.chat_utils import create_chat_session_from_request
 from onyx.db.models import ChatSession, Persona, User
 from onyx.db.tools import get_builtin_tool
+from onyx.integrations.actions import resolve_action_names
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import Delta
 from onyx.server.features.tool.api import list_tools
@@ -36,6 +37,7 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
     make_mcp_integration,
     make_openapi_integration,
+    stored_action_id,
 )
 
 SERVER = "acme"
@@ -61,6 +63,7 @@ class Agent:
         api_id: int,
         api_tool_id: int,
         open_url_id: int,
+        list_orders_id: int,
     ) -> None:
         self.persona = persona
         self.user = user
@@ -68,6 +71,7 @@ class Agent:
         self.api_id = api_id
         self.open_url_id = open_url_id
         self.api_tool_id = api_tool_id
+        self.list_orders_id = list_orders_id
         self.hello = normalize_external_tool_name(f"mcp__{mcp_id}__{SERVER}__hello")
         self.bye = normalize_external_tool_name(f"mcp__{mcp_id}__{SERVER}__bye")
         self.list_orders = normalize_external_tool_name(f"custom__{api_id}__listOrders")
@@ -119,6 +123,7 @@ def agent(
             api.id,
             api_tool.id,
             open_url.id,
+            stored_action_id(db_session, api.id, "listOrders"),
         )
     finally:
         delete_integrations(db_session, [mcp.id, api.id])
@@ -173,13 +178,39 @@ def test_an_integration_entry_with_one_action_offers_only_that_action(
         agent,
         ToolOptions(
             allowed=[
-                IntegrationEntry(integration_id=agent.api_id, actions=["listOrders"])
+                IntegrationEntry(
+                    integration_id=agent.api_id, action_ids=[agent.list_orders_id]
+                )
             ]
         ),
     )
     assert agent.list_orders in offered
     assert not {agent.hello, agent.bye, agent.create_order} & set(offered)
     assert OPEN_URL_SHAPES[ToolFamily.OPENAI].name not in offered
+
+
+def test_an_empty_legacy_action_list_offers_no_action_of_its_integration(
+    db_session: Session, agent: Agent
+) -> None:
+    """The deprecated name form with no names keeps no action of the
+    integration, and the turn builds its tools."""
+    options = resolve_action_names(
+        ToolOptions(
+            allowed=[
+                IntegrationEntry(integration_id=agent.api_id, actions=[]),
+                IntegrationEntry(integration_id=agent.mcp_id),
+            ]
+        )
+    )
+    assert options.allowed == [
+        IntegrationEntry(integration_id=agent.api_id, action_ids=[]),
+        IntegrationEntry(integration_id=agent.mcp_id),
+    ]
+
+    offered = _offered(db_session, agent, options)
+
+    assert {agent.hello, agent.bye} <= set(offered)
+    assert not {agent.list_orders, agent.create_order} & set(offered)
 
 
 def test_an_integration_that_is_not_allowed_offers_no_action(
@@ -234,7 +265,9 @@ def test_an_action_preference_reaches_the_agent(
         "Help me.",
         code_mode=False,
         tool_options=ToolOptions(
-            preferred=ActionPreference(integration_id=agent.api_id, action="listOrders")
+            preferred=ActionPreference(
+                integration_id=agent.api_id, action_id=agent.list_orders_id
+            )
         ),
     )
     prompt_text = "\n".join(

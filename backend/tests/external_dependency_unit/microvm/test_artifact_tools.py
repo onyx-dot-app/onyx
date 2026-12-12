@@ -2643,10 +2643,11 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
         "Delete report.pdf",
         {"Delete": ["report.pdf (2 versions) from chat \u201cQ3 planning\u201d"]},
     )
-    assert (request.integration_id, request.action_id) == (
-        None,
-        "onyx:artifacts.delete",
-    )
+    assert (
+        request.integration_id,
+        request.integration_action_id,
+        request.builtin_action,
+    ) == (None, None, "onyx:artifacts.delete")
     assert db_session.get(ChatArtifact, artifact_id) is not None
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)

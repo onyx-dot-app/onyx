@@ -724,10 +724,11 @@ def replay_response(
                             display_name=approval.display_name,
                             arguments=approval.arguments,
                             # A hook's ask is for this call only.
+                            # A request whose action is gone takes no grant.
                             can_approve_for_chat=approval.reason is None
-                            and not always_asks(
-                                approval.integration_kind, approval.action_id
-                            ),
+                            and (key := approval.builtin_action or approval.action_key)
+                            is not None
+                            and not always_asks(approval.integration_kind, key),
                             agent_name=approval.agent_name,
                             app_name=approval.app_name,
                             reason=approval.reason,

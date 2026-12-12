@@ -34,16 +34,17 @@ import { useIntegrationProblemText } from "@/lib/scheduledTasks/hooks";
 
 /** The integrations of a form that a sign-in redirect left. */
 
-/** The settings without actions that the integration no longer has. */
+/** The settings without actions that the integration no longer has. An
+ * unavailable action is still the integration's, so its setting stays. */
 function fitSettings(
   settings: TaskActionSettings,
   integration: TaskIntegrationView
 ): TaskActionSettings {
-  const keys = new Set(integration.actions.map((action) => action.key));
+  const ids = new Set(integration.actions.map((action) => action.id));
   return {
     ...settings,
     actions: Object.fromEntries(
-      Object.entries(settings.actions).filter(([key]) => keys.has(key))
+      Object.entries(settings.actions).filter(([id]) => ids.has(Number(id)))
     ),
   };
 }

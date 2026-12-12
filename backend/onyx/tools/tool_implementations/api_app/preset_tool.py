@@ -135,6 +135,7 @@ class PresetActionTool(Tool):
         self,
         settings: PresetToolSettings,
         *,
+        action_id: int,
         action_key: str,
         display_name: str,
         description: str,
@@ -143,7 +144,7 @@ class PresetActionTool(Tool):
     ) -> None:
         self.approval = approval
         self.integration_action = IntegrationActionRef(
-            integration_id=settings.integration_id, action=action_key
+            integration_id=settings.integration_id, action_id=action_id, key=action_key
         )
         self._settings = settings
         self._credentials = settings.credentials

@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MASK_CREDENTIAL_SHORT
 from onyx.db.enums import (
+    IntegrationActionSource,
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    LinkValue,
     MCPAuthenticationPerformer,
     MCPAuthenticationType,
     MCPTransport,
@@ -26,10 +28,11 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_access import load_integration_group_settings
 from onyx.db.integration_connection import get_connection
-from onyx.db.integration_policy import list_persona_integration_links
+from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import (
     Integration,
     Integration__UserGroup,
+    IntegrationAction,
     MCPServer,
     Tool,
     User,
@@ -38,6 +41,7 @@ from onyx.db.models import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import read_connection_secret
+from onyx.integrations.models import ActionSettings
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     IntegrationGroupSettingChange,
@@ -444,11 +448,11 @@ def test_agent_tool_ids_round_trip_through_the_integration_links(
     assert [
         t.id for t in persona_api.get_persona(agent.id, admin, db_session).tools
     ] == [tool.id]
-    assert len(list_persona_integration_links(db_session, agent.id)) == 1
+    assert len(list_persona_link_settings(db_session, agent.id)) == 1
 
     updated = persona_api.update_persona(agent.id, request([], name), admin, db_session)
     assert updated.tools == []
-    assert list_persona_integration_links(db_session, agent.id) == []
+    assert list_persona_link_settings(db_session, agent.id) == {}
     # The integration stays; only the link of the agent goes.
     assert db_session.get(Integration, integration.id) is not None
 
@@ -462,6 +466,16 @@ def test_agent_mcp_tool_ids_round_trip_and_change_the_selection(
         for name in ("alpha", "beta")
     )
     db_session.add_all([alpha, beta])
+    actions = {
+        name: IntegrationAction(
+            integration_id=_integration(db_session, server_id).id,
+            key=name,
+            source=IntegrationActionSource.MCP,
+            display_name=name,
+        )
+        for name in ("alpha", "beta")
+    }
+    db_session.add_all(actions.values())
     db_session.commit()
 
     def request(tool_ids: list[int], name: str) -> PersonaUpsertRequest:
@@ -476,11 +490,8 @@ def test_agent_mcp_tool_ids_round_trip_and_change_the_selection(
             is_public=True,
         )
 
-    def links() -> list[dict[str, Any] | None]:
-        return [
-            row.action_settings
-            for row in list_persona_integration_links(db_session, agent.id)
-        ]
+    def links() -> list[ActionSettings]:
+        return list(list_persona_link_settings(db_session, agent.id).values())
 
     name = f"agent-{uuid4().hex[:8]}"
     agent = persona_api.create_persona(request([alpha.id], name), admin, db_session)
@@ -491,7 +502,10 @@ def test_agent_mcp_tool_ids_round_trip_and_change_the_selection(
     )
     assert sorted(t.id for t in both.tools) == sorted([alpha.id, beta.id])
     assert links() == [
-        {"default": "blocked", "actions": {"alpha": "inherit", "beta": "inherit"}}
+        ActionSettings(
+            default=LinkValue.BLOCKED,
+            actions={action.id: LinkValue.INHERIT for action in actions.values()},
+        )
     ]
 
     beta_only = persona_api.update_persona(

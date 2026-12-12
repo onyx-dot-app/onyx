@@ -1094,6 +1094,7 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
             base_url="https://example.com",
             headers={},
             approval=None,
+            action_id=1,
             action_key="list_agents",
             credentials=NO_CREDENTIALS,
         )
@@ -1104,6 +1105,7 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
             namespace_description=None,
             server_url="https://example.com",
             transport=None,
+            action_id=1,
             acting_user_id=None,
             credentials=NO_CREDENTIALS,
             tool_name="list_agents",

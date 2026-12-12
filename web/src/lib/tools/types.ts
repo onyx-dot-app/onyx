@@ -80,16 +80,20 @@ export interface ChatSearchFilters {
   timeRange: { from: string } | null;
 }
 
-/** A built-in tool by its id, or an integration with the action keys to
- * keep. */
+/** A built-in tool by its id, or an integration with the ids of the actions
+ * to keep. */
 export type ToolOptionsEntry =
   | { type: "capability"; tool_id: number }
-  | { type: "integration"; integration_id: number; actions?: string[] | null };
+  | {
+      type: "integration";
+      integration_id: number;
+      action_ids?: number[] | null;
+    };
 
-/** A built-in tool, or one action of an integration. */
+/** A built-in tool, or one integration action by its id. */
 export type ToolPreference =
   | { type: "capability"; tool_id: number }
-  | { type: "action"; integration_id: number; action: string };
+  | { type: "action"; integration_id: number; action_id: number };
 
 /** A preferred integration action. The web keeps it but has no control for
  * it. */

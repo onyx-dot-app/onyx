@@ -144,6 +144,7 @@ class MCPTool(Tool):
         namespace_description: str | None,
         server_url: str,
         transport: MCPTransport | None,
+        action_id: int,
         tool_name: str,
         tool_description: str,
         tool_definition: dict[str, Any],
@@ -169,7 +170,7 @@ class MCPTool(Tool):
             else {ONYX_MCP_META_KEY: chat_meta.model_dump(mode="json")}
         )
         self.integration_action = IntegrationActionRef(
-            integration_id=integration_id, action=tool_name
+            integration_id=integration_id, action_id=action_id, key=tool_name
         )
         self._integration_id = integration_id
         self._integration_name = integration_name
@@ -307,17 +308,19 @@ class MCPTool(Tool):
             return self._error_result(
                 f"{said} The action of {self._integration_name} did not run.".strip()
             )
-        if (reply.form.integration_id, reply.form.tool_key) != (
+        if (reply.form.integration_id, reply.form.integration_action_id) != (
             self._integration_id,
-            self._mcp_tool_name,
+            self.integration_action.action_id,
         ):
             return ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True)
         if self._acting_user_id is not None and self._chat_session_id is not None:
             with get_session_with_current_tenant() as db_session:
                 blocked = action_now_blocked(
                     db_session,
-                    integration_id=self._integration_id,
-                    action_id=self.integration_action.action,
+                    scope=ToolApprovalScope(
+                        integration_id=self._integration_id,
+                        integration_action_id=self.integration_action.action_id,
+                    ),
                     user_id=self._acting_user_id,
                     chat_session_id=self._chat_session_id,
                 )
@@ -376,7 +379,7 @@ class MCPTool(Tool):
             form = SavedElicitation(
                 server_name=self._integration_name,
                 integration_id=self._integration_id,
-                tool_key=self._mcp_tool_name,
+                integration_action_id=self.integration_action.action_id,
                 message=params.message,
                 request_key=key,
                 request_state=required.request_state,

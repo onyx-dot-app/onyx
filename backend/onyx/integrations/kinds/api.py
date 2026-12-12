@@ -1,10 +1,11 @@
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from mitmproxy import http
 from sqlalchemy.orm import Session
 
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ActionPolicy,
     ApiAppType,
@@ -15,8 +16,8 @@ from onyx.db.integration import (
     get_api_app_for_integration,
     get_external_app_for_integration,
     get_integration_by_id,
-    integration_action_from_spec,
     list_integration_actions,
+    list_unwritten_api_integration_ids,
     lock_integration__no_commit,
     replace_integration_actions__no_commit,
 )
@@ -173,6 +174,13 @@ def _openapi_path_matches(template: str, path: str) -> bool:
     )
 
 
+_API_SOURCES = (
+    IntegrationActionSource.OPENAPI,
+    IntegrationActionSource.GRAPHQL,
+    IntegrationActionSource.EXTERNAL_APP,
+)
+
+
 def _matched_action(
     integration_id: int, action: IntegrationAction
 ) -> MatchedIntegrationAction:
@@ -182,18 +190,23 @@ def _matched_action(
         display_name=action.display_name,
         description=action.description or "",
         default_policy=action.default_policy or IntegrationActionPolicyValue.ASK,
+        action_id=action.id,
     )
 
 
 def _other_request_action(
-    integration_id: int, description: str
+    integration_id: int,
+    description: str,
+    actions: Mapping[str, IntegrationAction],
 ) -> MatchedIntegrationAction:
+    stored = actions.get(OTHER_REQUEST_ACTION_KEY)
     return MatchedIntegrationAction(
         integration_id=integration_id,
         action_key=OTHER_REQUEST_ACTION_KEY,
         display_name="Any other request",
         description=description,
         default_policy=IntegrationActionPolicyValue.ASK,
+        action_id=stored.id if stored is not None else None,
     )
 
 
@@ -277,18 +290,10 @@ class ApiKindHandler(IntegrationKindHandler):
     def discover_actions(
         self, integration: Integration, db_session: Session
     ) -> list[IntegrationActionSpec]:
-        """Makes no network call."""
+        """Makes no network call. Each shape has the other-request action, so
+        policies and approvals of a request that matches no other action
+        point at a stored row."""
         config = self.load_config(integration, db_session)
-        if config.shape is ApiShape.OPENAPI and config.openapi_spec is not None:
-            try:
-                return [
-                    openapi_action_spec(spec)
-                    for spec in openapi_to_method_specs(config.openapi_spec)
-                ]
-            except ValueError as e:
-                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
-        if config.shape is ApiShape.GRAPHQL and config.graphql_schema is not None:
-            return graphql_action_specs(config.graphql_schema)
         other_requests = IntegrationActionSpec(
             key=OTHER_REQUEST_ACTION_KEY,
             source=IntegrationActionSource.EXTERNAL_APP,
@@ -305,6 +310,16 @@ class ApiKindHandler(IntegrationKindHandler):
             read_only=None,
             default_policy=IntegrationActionPolicyValue.ASK,
         )
+        if config.shape is ApiShape.OPENAPI and config.openapi_spec is not None:
+            try:
+                return [
+                    openapi_action_spec(spec)
+                    for spec in openapi_to_method_specs(config.openapi_spec)
+                ] + [other_requests]
+            except ValueError as e:
+                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        if config.shape is ApiShape.GRAPHQL and config.graphql_schema is not None:
+            return graphql_action_specs(config.graphql_schema) + [other_requests]
         if config.shape is ApiShape.URL_PATTERN or config.app_type is None:
             return [other_requests]
         return [
@@ -348,6 +363,7 @@ class ApiKindHandler(IntegrationKindHandler):
             return [
                 GraphQLTool(
                     integration_id=integration.id,
+                    action_id=action.id,
                     action_key=action.key,
                     schema=schema,
                     field=fields[action.key],
@@ -363,26 +379,22 @@ class ApiKindHandler(IntegrationKindHandler):
             ]
         if config.shape is not ApiShape.OPENAPI or config.openapi_spec is None:
             return []
-        keys = {action.key for action in actions}
-        tools = build_rest_tools(
-            integration_id=integration.id,
-            openapi_schema=config.openapi_spec,
-            headers=ctx.additional_headers,
-            dynamic_schema_info=DynamicSchemaInfo(
-                chat_session_id=ctx.chat_session_id,
-                message_id=ctx.message_id,
-                user_id=ctx.user_id,
-                user_email=ctx.user_email,
-            ),
-            approval_for=ctx.approval_for,
-            credentials=ctx.credentials,
-            acting_user_id=ctx.user_id,
-        )
         return [
-            tool
-            for tool in tools
-            if tool.integration_action is not None
-            and tool.integration_action.action in keys
+            *build_rest_tools(
+                integration_id=integration.id,
+                action_ids={action.key: action.id for action in actions},
+                openapi_schema=config.openapi_spec,
+                headers=ctx.additional_headers,
+                dynamic_schema_info=DynamicSchemaInfo(
+                    chat_session_id=ctx.chat_session_id,
+                    message_id=ctx.message_id,
+                    user_id=ctx.user_id,
+                    user_email=ctx.user_email,
+                ),
+                approval_for=ctx.approval_for,
+                credentials=ctx.credentials,
+                acting_user_id=ctx.user_id,
+            )
         ]
 
     @staticmethod
@@ -416,6 +428,7 @@ class ApiKindHandler(IntegrationKindHandler):
         return [
             PresetActionTool(
                 settings,
+                action_id=action.id,
                 action_key=action.key,
                 display_name=action.display_name,
                 description=action.description or "",
@@ -450,6 +463,10 @@ class ApiKindHandler(IntegrationKindHandler):
             target.app_type,
             request.model_copy(update={"path": request.path.split("?", 1)[0]}),
         )
+        stored = {
+            action.key: action
+            for action in list_integration_actions(integration.id, db_session)
+        }
         return RequestMatch(
             actions=[
                 MatchedIntegrationAction(
@@ -458,6 +475,11 @@ class ApiKindHandler(IntegrationKindHandler):
                     display_name=action.display_name,
                     description=action.description,
                     default_policy=CATALOG_POLICY_VALUES[action.policy],
+                    action_id=(
+                        row.id
+                        if (row := stored.get(action.action_type)) is not None
+                        else None
+                    ),
                 )
                 for action in matched
             ]
@@ -480,9 +502,13 @@ class ApiKindHandler(IntegrationKindHandler):
         path = normalized_request_path(proxied.path or "")
         relative_path = path[len(target.path_prefix) :] or "/"
         method = method.upper()
+        actions = {
+            action.key: action
+            for action in list_integration_actions(integration_id, db_session)
+        }
         path_matches = [
             (action, action.path_template)
-            for action in api_integration_actions(integration_id, db_session)
+            for action in actions.values()
             if action.path_template is not None
             and _openapi_path_matches(action.path_template, relative_path)
         ]
@@ -500,7 +526,7 @@ class ApiKindHandler(IntegrationKindHandler):
         matched = [_matched_action(integration_id, action) for action in winners]
         return RequestMatch(
             actions=matched
-            or [_other_request_action(integration_id, f"{method} {path}")],
+            or [_other_request_action(integration_id, f"{method} {path}", actions)],
             path_prefix_length=len(target.path_prefix),
         )
 
@@ -524,7 +550,7 @@ class ApiKindHandler(IntegrationKindHandler):
             return None
         actions = {
             action.key: action
-            for action in api_integration_actions(integration_id, db_session)
+            for action in list_integration_actions(integration_id, db_session)
         }
         documents = document_invocations(
             [
@@ -546,7 +572,9 @@ class ApiKindHandler(IntegrationKindHandler):
         if not invoked or not all(documents) or len(matched) < len(invoked):
             matched.append(
                 _other_request_action(
-                    integration_id, f"{request.method.upper()} {request.path}"
+                    integration_id,
+                    f"{request.method.upper()} {request.path}",
+                    actions,
                 )
             )
         return RequestMatch(actions=matched, path_prefix_length=len(target.path_prefix))
@@ -555,43 +583,38 @@ class ApiKindHandler(IntegrationKindHandler):
 def sync_integration_actions__no_commit(
     integration: Integration, db_session: Session
 ) -> None:
-    """A stored source that the kind no longer finds loses its rows. The kind
+    """Write the actions that the stored settings give. The settings give the
+    whole list, so a stored action that they leave out goes. The kind
     settings are read under the integration lock, so a sync that started
     earlier cannot write an older action list over a newer one."""
     lock_integration__no_commit(integration.id, db_session)
-    specs = ApiKindHandler().discover_actions(integration, db_session)
-    stored_sources = {
-        action.source for action in list_integration_actions(integration.id, db_session)
-    }
-    for source in sorted(stored_sources | {spec.source for spec in specs}):
-        replace_integration_actions__no_commit(
-            integration.id,
-            source,
-            [spec for spec in specs if spec.source == source],
-            db_session,
-        )
+    replace_integration_actions__no_commit(
+        integration.id,
+        _API_SOURCES,
+        ApiKindHandler().discover_actions(integration, db_session),
+        db_session,
+        authoritative=True,
+    )
 
 
-def api_integration_actions(
-    integration_id: int, db_session: Session
-) -> list[IntegrationAction]:
-    """The stored actions. The migration of the integration tables writes no
-    API actions: with no stored rows, the actions come from the settings and
-    stay unsaved, so a read path never writes. An admin save of the actions,
-    an edit or a refresh writes them."""
-    stored = list_integration_actions(integration_id, db_session)
-    if stored:
-        return stored
-    integration = get_integration_by_id(integration_id, db_session)
-    if integration is None:
-        return []
-    try:
-        specs = ApiKindHandler().discover_actions(integration, db_session)
-    except OnyxError as error:
-        logger.warning(
-            "Integration %s: the API settings give no actions: %s",
-            integration_id,
-            error.detail,
-        )
-        return []
-    return [integration_action_from_spec(integration_id, spec) for spec in specs]
+def write_unwritten_api_actions(integration_ids: Collection[int] | None = None) -> None:
+    """Write the actions of each API integration (of ``integration_ids`` when
+    given) that has no available action, from its stored settings, with no
+    network call. Each integration commits in its own session, so a bad spec
+    does not stop the others. A periodic task calls it for every integration,
+    and a request that needs the ids of named actions calls it for those."""
+    with get_session_with_current_tenant() as db_session:
+        unwritten = list_unwritten_api_integration_ids(db_session, integration_ids)
+    for integration_id in unwritten:
+        try:
+            with get_session_with_current_tenant() as db_session:
+                integration = get_integration_by_id(integration_id, db_session)
+                if integration is None:
+                    continue
+                sync_integration_actions__no_commit(integration, db_session)
+                db_session.commit()
+        except Exception:
+            logger.exception(
+                "Integration %s: could not write the actions from the settings",
+                integration_id,
+            )

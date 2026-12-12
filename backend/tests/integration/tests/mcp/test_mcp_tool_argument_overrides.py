@@ -12,14 +12,17 @@ import httpx
 import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import IntegrationActionPolicyValue
+from onyx.db.enums import IntegrationActionPolicyValue, LinkValue
 from onyx.db.models import ChatSession
-from onyx.integrations.models import ActionSettings, LinkValue, PersonaIntegrationLink
+from onyx.integrations.models import ActionSettings, PersonaIntegrationLink
 from onyx.server.features.persona.models import PersonaUpsertRequest
 from onyx.tools.models import IntegrationEntry, ToolOptions
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
-from tests.integration.common_utils.integration_rows import set_admin_policies
+from tests.integration.common_utils.integration_rows import (
+    action_ids,
+    set_admin_policies,
+)
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.test_models import DATestChatSession, DATestUser
@@ -36,7 +39,7 @@ VISITOR_HEADER = "X-Visitor-Id"
 
 
 # Makes the admin's chat whose agent has the server's `hello` and
-# `get_ticket` tools with the given argument overrides.
+# `get_ticket` tools with the given argument overrides, by action key.
 NewChat = Callable[[dict[str, dict[str, str]]], UUID]
 
 
@@ -45,7 +48,9 @@ def _create_agent(
     integration_id: int,
     overrides: dict[str, dict[str, str]],
 ) -> httpx.Response:
-    """Save an agent with the overrides, as the agent editor does."""
+    """Save an agent with the overrides (by action key), as the agent editor
+    does."""
+    ids = action_ids(integration_id)
     name = f"test-persona-{uuid4()}"
     body = PersonaUpsertRequest(
         name=name,
@@ -66,15 +71,17 @@ def _create_agent(
                 action_settings=ActionSettings(
                     default=LinkValue.BLOCKED,
                     actions={
-                        "hello": LinkValue.INHERIT,
-                        "get_ticket": LinkValue.INHERIT,
+                        ids["hello"]: LinkValue.INHERIT,
+                        ids["get_ticket"]: LinkValue.INHERIT,
                     },
                 ),
             )
         ],
     ).model_dump(mode="json")
     # Raw, so a template that the model would reject reaches the server.
-    body["integrations"][0]["action_settings"]["argument_overrides"] = overrides
+    body["integrations"][0]["action_settings"]["argument_overrides"] = {
+        ids[key]: arguments for key, arguments in overrides.items()
+    }
     return client.post(
         f"{API_SERVER_URL}/persona",
         json=body,
@@ -246,7 +253,9 @@ def test_tool_options_keep_the_overrides(
             allowed=[
                 IntegrationEntry(
                     integration_id=connected_mcp_server.integration_id,
-                    actions=["hello"],
+                    action_ids=[
+                        action_ids(connected_mcp_server.integration_id)["hello"]
+                    ],
                 )
             ]
         ),

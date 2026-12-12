@@ -54,7 +54,7 @@ test("lets a user clear a saved grant after the admin stops new grants", async (
   await u.click(within(choice).getByRole("button", { name: "Ask" }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
-      actions: { list_issues: "ask" },
+      actions: { 1: "ask" },
     })
   );
 });
@@ -85,7 +85,40 @@ test("Ask on an action the admin asks for is saved as the user's own", async () 
 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
-      actions: { list_issues: "ask" },
+      actions: { 1: "ask" },
+    })
+  );
+});
+
+test("Set all leaves out an unavailable action, which is hidden", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: {
+      users_can_save_always_allow: true,
+      actions: [
+        { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
+        {
+          ...makeAction({
+            id: 2,
+            key: "create_issue",
+            display_name: "Create issue",
+            effective_admin_policy: "ask",
+            available: false,
+          }),
+          user_policy: null,
+        },
+      ],
+    },
+    [`PUT ${URL_POLICIES}`]: policies(true, "allow"),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const setAll = await screen.findByRole("group", { name: copy.setAll.label });
+  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  await u.click(within(setAll).getByRole("button", { name: "Allow" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { 1: "allow" },
     })
   );
 });
@@ -110,6 +143,7 @@ test("Set all allows every action the user can change in one save", async () => 
         { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
         {
           ...makeAction({
+            id: 2,
             key: "create_issue",
             display_name: "Create issue",
             effective_admin_policy: "ask",
@@ -118,6 +152,7 @@ test("Set all allows every action the user can change in one save", async () => 
         },
         {
           ...makeAction({
+            id: 3,
             key: "delete_issue",
             display_name: "Delete issue",
             effective_admin_policy: "blocked",
@@ -135,7 +170,7 @@ test("Set all allows every action the user can change in one save", async () => 
   await u.click(within(setAll).getByRole("button", { name: "Allow" }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
-      actions: { list_issues: "allow", create_issue: "allow" },
+      actions: { 1: "allow", 2: "allow" },
     })
   );
 });
@@ -151,6 +186,7 @@ test("Set all leaves out a saved grant that the server would reject", async () =
         },
         {
           ...makeAction({
+            id: 2,
             key: "create_issue",
             display_name: "Create issue",
             effective_admin_policy: "allow",
@@ -168,7 +204,7 @@ test("Set all leaves out a saved grant that the server would reject", async () =
   await u.click(within(setAll).getByRole("button", { name: "Allow" }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
-      actions: { create_issue: "allow" },
+      actions: { 2: "allow" },
     })
   );
 });
@@ -197,7 +233,7 @@ test("a user can block an action the admin allows", async () => {
   await u.click(within(choice).getByRole("button", { name: "Blocked" }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
-      actions: { list_issues: "blocked" },
+      actions: { 1: "blocked" },
     })
   );
   expect(
@@ -213,6 +249,7 @@ test("blocked actions are a count, not rows", async () => {
         { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
         {
           ...makeAction({
+            id: 3,
             key: "delete_issue",
             display_name: "Delete issue",
             effective_admin_policy: "blocked",
@@ -236,6 +273,7 @@ test("a choice shows at once and leaves the other rows usable while it saves", a
       { ...makeAction({ effective_admin_policy: "allow" }), user_policy: null },
       {
         ...makeAction({
+          id: 2,
           key: "create_issue",
           display_name: "Create issue",
           read_only: false,
@@ -304,9 +342,9 @@ test("a second choice on the same action saves after the first one", async () =>
       new Promise<MemberActionPolicies>((resolve) =>
         finishes.push(() => {
           const body = JSON.parse(String(init?.body)) as {
-            actions: Record<string, PolicyValue>;
+            actions: Record<number, PolicyValue>;
           };
-          resolve(policies(true, body.actions.list_issues ?? null));
+          resolve(policies(true, body.actions[1] ?? null));
         })
       ),
   });
@@ -325,11 +363,11 @@ test("a second choice on the same action saves after the first one", async () =>
     within(choice).getByRole("button", { name: "Blocked" })
   ).toHaveAttribute("aria-pressed", "true");
   await waitFor(() => expect(puts()).toHaveLength(1));
-  expect(puts()[0]).toEqual({ actions: { list_issues: "allow" } });
+  expect(puts()[0]).toEqual({ actions: { 1: "allow" } });
 
   finishes[0]?.();
   await waitFor(() => expect(puts()).toHaveLength(2));
-  expect(puts()[1]).toEqual({ actions: { list_issues: "blocked" } });
+  expect(puts()[1]).toEqual({ actions: { 1: "blocked" } });
   finishes[1]?.();
   await waitFor(() =>
     expect(
@@ -345,6 +383,7 @@ test("a choice on another row keeps the one still saving, and a failed save show
       { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
       {
         ...makeAction({
+          id: 2,
           key: "create_issue",
           display_name: "Create issue",
           effective_admin_policy: "ask",
@@ -361,13 +400,13 @@ test("a choice on another row keeps the one still saving, and a failed save show
         replies.push((ok) => {
           if (!ok) return resolve(new Response("{}", { status: 500 }));
           const body = JSON.parse(String(init?.body)) as {
-            actions: Record<string, PolicyValue>;
+            actions: Record<number, PolicyValue>;
           };
           saved = {
             ...saved,
             actions: saved.actions.map((action) =>
-              action.key in body.actions
-                ? { ...action, user_policy: body.actions[action.key] ?? null }
+              action.id in body.actions
+                ? { ...action, user_policy: body.actions[action.id] ?? null }
                 : action
             ),
           };
@@ -413,9 +452,9 @@ test("a choice after the list opens again still saves after the earlier one", as
       new Promise<MemberActionPolicies>((resolve) =>
         finishes.push(() => {
           const body = JSON.parse(String(init?.body)) as {
-            actions: Record<string, PolicyValue>;
+            actions: Record<number, PolicyValue>;
           };
-          resolve(policies(true, body.actions.list_issues ?? null));
+          resolve(policies(true, body.actions[1] ?? null));
         })
       ),
   });

@@ -42,7 +42,7 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.integration_policy import list_task_integration_links
+from onyx.db.integration_policy import list_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -238,26 +238,17 @@ def update_scheduled_task(
         )
 
     if integrations is not None:
-        before = _stored_links(db_session, task.id)
+        before = list_task_link_settings(db_session, task.id)
         replace_task_integrations__no_commit(
             db_session, task.user, task.id, integrations
         )
         db_session.flush()
         # A change of the integrations changes the task too, so an approval
         # of the task from before the change no longer applies.
-        if _stored_links(db_session, task.id) != before:
+        if list_task_link_settings(db_session, task.id) != before:
             task.updated_at = func.now()
     db_session.flush()
     return task
-
-
-def _stored_links(
-    db_session: Session, task_id: UUID
-) -> list[tuple[int, dict[str, Any]]]:
-    return [
-        (link.integration_id, link.action_settings)
-        for link in list_task_integration_links(db_session, task_id)
-    ]
 
 
 def soft_delete_scheduled_task(

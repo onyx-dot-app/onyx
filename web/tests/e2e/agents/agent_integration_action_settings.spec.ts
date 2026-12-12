@@ -119,8 +119,10 @@ test.describe("Agent integration action settings", () => {
     const client = new OnyxApiClient(page.request);
     const agent = await client.getAssistant(agentId);
     expect(agent.integrations).toHaveLength(1);
+    const { actions } = await client.getIntegrationActions(integrationId!);
+    const deleteId = actions.find((action) => action.key === DELETE_ACTION)?.id;
     expect(agent.integrations[0]?.action_settings.actions).toEqual({
-      [DELETE_ACTION]: "blocked",
+      [String(deleteId)]: "blocked",
     });
     expect(agent.integrations[0]?.action_settings.default ?? "inherit").toBe(
       "inherit"

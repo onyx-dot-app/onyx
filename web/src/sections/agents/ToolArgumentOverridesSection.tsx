@@ -20,16 +20,13 @@ import type {
 const HEADER_EXAMPLE = "{{header.Name}}";
 const VALUE_EXAMPLE = "{{header.X-Visitor-Id}}";
 
-/** One action of an integration on the agent, as a choice in the tool select. */
+/** One action of an integration on the agent, as a choice in the tool
+ * select. `value` is the action id as text. */
 interface ToolChoice {
   value: string;
   title: string;
   draftIndex: number;
-  actionKey: string;
-}
-
-function toolValue(integrationId: number, actionKey: string): string {
-  return `${integrationId}:${actionKey}`;
+  actionId: number;
 }
 
 /** An override row with where it lives in the drafts. */
@@ -63,7 +60,7 @@ function OverrideRowEditor({
 }: OverrideRowEditorProps) {
   const t = useTranslations("agents.editor.argumentOverrides");
   const { draft, row, action } = entry;
-  const current = toolValue(draft.integration_id, row.action);
+  const current = String(row.action);
   const toolOptions = tools.some((tool) => tool.value === current)
     ? tools
     : [
@@ -72,10 +69,10 @@ function OverrideRowEditor({
           value: current,
           title: t("tool.option", {
             integration: draft.integration_name,
-            action: action?.display_name ?? row.action,
+            action: action?.display_name ?? current,
           }),
           draftIndex: entry.draftIndex,
-          actionKey: row.action,
+          actionId: row.action,
         },
       ];
   const argumentNames = action?.argument_names ?? [];
@@ -92,7 +89,7 @@ function OverrideRowEditor({
   const valueInvalid = error === "invalidPlaceholder";
   const warning = !catalogLoaded
     ? null
-    : !action
+    : !action?.available
       ? t("warning.actionUnavailable")
       : row.argument && !argumentNames.includes(row.argument)
         ? t("warning.argumentUnavailable")
@@ -174,11 +171,11 @@ function OverrideRowEditor({
 function findAction(
   catalog: AgentCatalogIntegration[],
   integrationId: number,
-  actionKey: string
+  actionId: number
 ): IntegrationAction | undefined {
   return catalog
     .find((integration) => integration.id === integrationId)
-    ?.actions.find((action) => action.key === actionKey);
+    ?.actions.find((action) => action.id === actionId);
 }
 
 interface ToolArgumentOverridesSectionProps {
@@ -202,15 +199,15 @@ export default function ToolArgumentOverridesSection({
       catalog.find((integration) => integration.id === draft.integration_id)
         ?.actions ?? []
     )
-      .filter((action) => action.argument_names.length > 0)
+      .filter((action) => action.available && action.argument_names.length > 0)
       .map((action) => ({
-        value: toolValue(draft.integration_id, action.key),
+        value: String(action.id),
         title: t("tool.option", {
           integration: draft.integration_name,
           action: action.display_name,
         }),
         draftIndex,
-        actionKey: action.key,
+        actionId: action.id,
       }))
   );
 
@@ -253,7 +250,7 @@ export default function ToolArgumentOverridesSection({
     onChange(
       setOverrides(value, tool.draftIndex, (current) => [
         ...current,
-        { action: tool.actionKey, argument: "", value: "" },
+        { action: tool.actionId, argument: "", value: "" },
       ])
     );
   }
@@ -273,7 +270,7 @@ export default function ToolArgumentOverridesSection({
   }
 
   function changeTool(entry: OverrideRow, tool: ToolChoice) {
-    const moved = { ...entry.row, action: tool.actionKey, argument: "" };
+    const moved = { ...entry.row, action: tool.actionId, argument: "" };
     if (tool.draftIndex === entry.draftIndex) {
       changeRow(entry, moved);
       return;

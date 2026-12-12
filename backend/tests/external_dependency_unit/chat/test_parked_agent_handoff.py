@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from onyx.agents.agent_coordination import AgentCoordinator
 from onyx.agents.models import ExecutionCheckpoint, RunStatus
 from onyx.agents.runtime import Agent
+from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import ToolInvocation
 from onyx.cache.factory import get_cache_backend
 from onyx.chat import process_message
@@ -57,7 +58,12 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
 )
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
-from onyx.tools.models import ToolApprovalScope, ToolContext, ToolOptions
+from onyx.tools.models import (
+    IntegrationActionRef,
+    ToolApprovalScope,
+    ToolContext,
+    ToolOptions,
+)
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
 )
@@ -65,6 +71,7 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import SpawnAgentT
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.chat.test_chat_tool_approvals import (
     ACTION,
+    OTHER_ACTION,
     ApprovalChat,
     OwnedRun,
     _inbox,
@@ -75,6 +82,7 @@ from tests.external_dependency_unit.chat.test_chat_tool_approvals import (
 )
 from tests.external_dependency_unit.chat.test_run_store import chat_agent
 from tests.external_dependency_unit.chat.test_wait_agent import ScriptedLLM
+from tests.external_dependency_unit.integration_helpers import stored_action_id
 from tests.unit.onyx.agents.fakes import FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, until
 
@@ -96,7 +104,9 @@ def _reply(request: GenerationRequest, _signal: CancellationSignal) -> Assistant
     )
 
 
-def _gated(integration_id: int, sent: list[str]) -> FakeMCPTool:
+def _gated(integration_id: int, action_id: int, sent: list[str]) -> FakeMCPTool:
+    """The integration's `ACTION` tool, which asks for approval."""
+
     def send(invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
         sent.append(str(invocation.arguments["value"]))
         return ToolResult(content=json.dumps({"tool_result": "sent"}))
@@ -110,7 +120,12 @@ def _gated(integration_id: int, sent: list[str]) -> FakeMCPTool:
             "required": ["value"],
         },
     )
-    tool.approval = ToolApprovalScope(integration_id=integration_id, action_id=ACTION)
+    tool.integration_action = IntegrationActionRef(
+        integration_id=integration_id, action_id=action_id, key=ACTION
+    )
+    tool.approval = ToolApprovalScope(
+        integration_id=integration_id, integration_action_id=action_id
+    )
     return tool
 
 
@@ -130,6 +145,7 @@ def _resume_agent_in_process(
     agent_response_id: str,
     user_id: str,
     integration_id: str,
+    action_id: str,
 ) -> None:
     """Resume the parked agent with fresh objects through dispatch, as another
     API pod's agent host does."""
@@ -140,7 +156,7 @@ def _resume_agent_in_process(
         assert user is not None
         db_session.expunge(user)
     sent: list[str] = []
-    tool = _gated(int(integration_id), sent)
+    tool = _gated(int(integration_id), int(action_id), sent)
     depths: list[int] = []
 
     def rebuild(checkpoint: ExecutionCheckpoint, depth: int) -> Agent:
@@ -189,7 +205,7 @@ def _park_agent(
 ) -> int:
     """Start a root whose background agent's program call waits for approval;
     returns the agent's response once it parked and this process let go."""
-    tool = _gated(chat.integration_id, sent)
+    tool = _gated(chat.integration_id, chat.action_id, sent)
     owned = _start(
         chat,
         owned_runs,
@@ -271,6 +287,7 @@ def test_a_parked_agent_resumes_in_another_process(
                 str(agent_response_id),
                 str(chat.user.id),
                 str(chat.integration_id),
+                str(chat.action_id),
             ],
             cwd=Path(__file__).resolve().parents[3],
             capture_output=True,
@@ -302,7 +319,7 @@ def test_a_decided_agent_resumes_only_in_a_store_with_its_saved_model(
     agent_response_id = _park_agent(db_session, chat, owned_runs, sent)
     [row] = chat.rows(db_session)
     chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
-    tool = _gated(chat.integration_id, sent)
+    tool = _gated(chat.integration_id, chat.action_id, sent)
     rebuilt: list[int] = []
 
     def rebuild(checkpoint: ExecutionCheckpoint, depth: int) -> Agent:
@@ -373,6 +390,61 @@ def test_a_decided_agent_resumes_only_in_a_store_with_its_saved_model(
             assert coordinator.close(timeout=10)
 
 
+def test_a_parked_program_call_runs_only_on_a_tool_of_its_saved_action(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """A decided agent's parked program call resumes only on a tool of the
+    same integration action. A rebuilt tool of the same name that calls
+    another action gets the unavailable result, and nothing runs."""
+    sent: list[str] = []
+    agent_response_id = _park_agent(db_session, chat, owned_runs, sent)
+    [row] = chat.rows(db_session)
+    chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
+    tool = _gated(
+        chat.integration_id,
+        stored_action_id(db_session, chat.integration_id, OTHER_ACTION),
+        sent,
+    )
+    host = ChatRunStore(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        chat_session_id=chat.chat_session_id,
+        response_id=chat.response_id,
+        visible_response_ids=[],
+        cache=get_cache_backend(),
+        follow_up_steps=3,
+        user=chat.user,
+        persona_id=0,
+        tools=[tool],
+    )
+    coordinator = AgentCoordinator()
+    host.bind(
+        coordinator, build_agent=lambda checkpoint, _depth: _agent(tool, checkpoint)
+    )
+
+    def agent_status() -> RunStatus | None:
+        with get_session_with_tenant(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        ) as session:
+            return session.get_one(ChatMessage, agent_response_id).response_status
+
+    try:
+        until(
+            lambda: (
+                host.poll_control() is None
+                and agent_status() == RunStatus.COMPLETE
+                and not host.has_owned_work
+            ),
+            timeout=60,
+        )
+    finally:
+        assert coordinator.close(timeout=10)
+
+    assert sent == []
+    db_session.expire_all()
+    response = db_session.get_one(ChatMessage, agent_response_id)
+    assert UNAVAILABLE_CALL_MESSAGE in response.message
+
+
 def test_a_parked_agents_history_shows_its_approval_and_waits(
     db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
 ) -> None:
@@ -404,7 +476,7 @@ def test_a_resumed_agent_streams_its_saved_output_and_its_continuation(
     agent_response_id = _park_agent(db_session, chat, owned_runs, sent)
     [row] = chat.rows(db_session)
     chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
-    tool = _gated(chat.integration_id, sent)
+    tool = _gated(chat.integration_id, chat.action_id, sent)
     streams: list[BackgroundRunStream] = []
 
     class RecordedStream(BackgroundRunStream):
@@ -571,7 +643,7 @@ def test_a_host_that_cannot_start_ends_only_the_agents_of_its_model(
     start on the first agent's model ends that agent only; the other stays
     parked for a host on its own model."""
     sent: list[str] = []
-    tool = _gated(chat.integration_id, sent)
+    tool = _gated(chat.integration_id, chat.action_id, sent)
     owned = _start(
         chat,
         owned_runs,
@@ -692,6 +764,7 @@ def test_a_decided_agent_whose_host_is_rate_limited_stays_parked(
                 str(agent_response_id),
                 str(chat.user.id),
                 str(chat.integration_id),
+                str(chat.action_id),
             ],
             cwd=Path(__file__).resolve().parents[3],
             capture_output=True,

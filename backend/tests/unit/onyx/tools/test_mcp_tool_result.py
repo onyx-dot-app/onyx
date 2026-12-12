@@ -63,6 +63,7 @@ def _github_tool() -> MCPTool:
         namespace_description=None,
         server_url="https://mcp.example",
         transport=None,
+        action_id=1,
         tool_name="list_issues",
         tool_description="List issues",
         tool_definition={"type": "object", "properties": {}},
