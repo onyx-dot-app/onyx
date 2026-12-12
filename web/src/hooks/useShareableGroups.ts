@@ -9,6 +9,8 @@ import type { Permission } from "@/lib/types";
 export interface MinimalUserGroupSnapshot {
   id: number;
   name: string;
+  is_default?: boolean;
+  member_count?: number | null;
 }
 
 // TODO (@raunakab):

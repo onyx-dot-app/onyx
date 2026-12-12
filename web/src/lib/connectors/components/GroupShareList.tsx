@@ -19,6 +19,7 @@ import {
 } from "@opal/layouts";
 import { SvgUsers, SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
+import useShareableGroups from "@/hooks/useShareableGroups";
 import { useUserGroups } from "@/lib/hooks";
 import { useTierAtLeast, useTierLockedOptions } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
@@ -68,6 +69,12 @@ interface GroupShareListBaseProps {
    * the picker offers only an upgrade link.
    */
   requiredTier?: Tier;
+  /**
+   * Which groups to list: `"managed"` lists only groups the caller manages
+   * (or all groups for global group readers); `"shareable"` also includes
+   * groups the caller belongs to without managing.
+   */
+  groupScope?: "managed" | "shareable";
 }
 
 type GroupShareListProps = GroupShareListBaseProps &
@@ -99,13 +106,20 @@ export default function GroupShareList({
   rowAction,
   disabled,
   requiredTier = Tier.COMMUNITY,
+  groupScope = "managed",
   variant = "rows",
 }: GroupShareListProps) {
   const t = useTranslations("admin.connector.groupRestriction");
   const locked: boolean = !useTierAtLeast(requiredTier);
   const lockForTier = useTierLockedOptions(requiredTier);
   // Below the tier the groups request is refused, so it is not sent.
-  const { data: userGroups, isLoading, error } = useUserGroups(!locked);
+  const managed = useUserGroups(!locked && groupScope === "managed");
+  const shareable = useShareableGroups(!locked && groupScope === "shareable");
+  const {
+    data: userGroups,
+    isLoading,
+    error,
+  } = groupScope === "shareable" ? shareable : managed;
   // Without the groups there is nothing to pick from, and the rows already
   // added cannot show; say so rather than show an empty picker.
   const loadFailed = !isLoading && !!error;
@@ -118,7 +132,10 @@ export default function GroupShareList({
   const options = (userGroups ?? []).map((group) => ({
     value: String(group.id),
     title: group.name,
-    description: t("memberCount", { count: group.member_count }),
+    description:
+      group.member_count != null
+        ? t("memberCount", { count: group.member_count })
+        : undefined,
     icon: SvgUsers,
   }));
 
@@ -142,7 +159,7 @@ export default function GroupShareList({
         id: `group-${group.id}`,
         name: group.name,
         icon: SvgUsers,
-        memberCount: group.member_count,
+        memberCount: group.member_count ?? undefined,
         groupId: group.id,
       })),
   ];

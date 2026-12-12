@@ -22,10 +22,17 @@ jest.mock("@/lib/tiers/hooks", () => ({
   ...jest.requireActual("@/lib/tiers/hooks"),
   useTierAtLeast: () => true,
 }));
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 jest.mock("@/lib/hooks", () => ({
   useUserGroups: jest.fn(),
 }));
 
+const useShareableGroups = jest.requireMock(
+  "@/hooks/useShareableGroups"
+).default;
 const { useUserGroups } = jest.requireMock("@/lib/hooks");
 
 const groupPicker = () =>
@@ -36,8 +43,8 @@ const groupPicker = () =>
 Element.prototype.scrollIntoView = jest.fn();
 
 const GROUPS = [
-  { id: 1, name: "Engineering", users: [{}, {}] },
-  { id: 2, name: "Sales", users: [{}] },
+  { id: 1, name: "Engineering", member_count: 2 },
+  { id: 2, name: "Sales", member_count: 1 },
 ];
 
 /** A private Web connector: no Auto Sync, so Specific Groups shows. */
@@ -69,15 +76,22 @@ function renderPrivate() {
 describe("DocumentAccessField Specific Groups", () => {
   beforeEach(() => {
     useUserGroups.mockReturnValue({
+      data: [],
+      isLoading: false,
+      error: "",
+    });
+    useShareableGroups.mockReturnValue({
       data: GROUPS,
       isLoading: false,
       error: undefined,
     });
   });
 
-  it("starts with no reader groups", () => {
+  it("starts with no reader groups and loads shareable groups", () => {
     renderPrivate();
 
+    expect(useShareableGroups).toHaveBeenCalledWith(true);
+    expect(useUserGroups).toHaveBeenCalledWith(false);
     expect(screen.getByTestId("data-access")).toHaveTextContent("[]");
   });
 
@@ -95,7 +109,7 @@ describe("DocumentAccessField Specific Groups", () => {
   });
 
   it("reports a failed group load and locks the picker", () => {
-    useUserGroups.mockReturnValue({
+    useShareableGroups.mockReturnValue({
       data: undefined,
       isLoading: false,
       error: "boom",

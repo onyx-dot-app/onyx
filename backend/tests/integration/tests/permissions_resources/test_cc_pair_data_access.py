@@ -124,6 +124,45 @@ def test_scoped_manager_changes_only_groups_they_can_see(
     }
 
 
+def test_scoped_manager_can_share_data_access_with_member_only_group(
+    permission_admin_user: DATestUser,
+    scoped_manager_user: DATestUser,
+    scoped_managed_group: DATestUserGroup,
+    scoped_other_group: DATestUserGroup,
+) -> None:
+    admin = permission_admin_user
+    manager = scoped_manager_user
+    member_only_group = UserGroupManager.create(
+        name="member-only-data-access-group",
+        user_ids=[manager.id],
+        user_performing_action=admin,
+    )
+    UserGroupManager.wait_for_sync(
+        user_performing_action=admin,
+        user_groups_to_check=[member_only_group],
+    )
+    pair = _private_pair(
+        admin,
+        groups=[scoped_managed_group.id],
+        data_access=[scoped_managed_group.id, scoped_other_group.id],
+    )
+
+    # Manager can give data access to a group they belong to without managing,
+    # while the non-member group remains hidden and preserved.
+    CCPairManager.set_data_access(
+        pair.id, [scoped_managed_group.id, member_only_group.id], manager
+    ).raise_for_status()
+    assert CCPairManager.get_data_access_group_ids(pair.id, manager) == {
+        scoped_managed_group.id,
+        member_only_group.id,
+    }
+    assert CCPairManager.get_data_access_group_ids(pair.id, admin) == {
+        scoped_managed_group.id,
+        member_only_group.id,
+        scoped_other_group.id,
+    }
+
+
 def test_data_access_needs_editor(
     permission_admin_user: DATestUser,
     permission_basic_user: DATestUser,

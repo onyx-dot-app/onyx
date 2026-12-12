@@ -102,7 +102,12 @@ export interface IndexingHold {
 /** Mirrors `CCPairDataAccess` in `backend/ee/onyx/server/documents/models.py`. */
 export interface CCPairDataAccess {
   /** Only the groups the caller can see. */
-  groups: { id: number; name: string; is_default: boolean }[];
+  groups: {
+    id: number;
+    name: string;
+    is_default: boolean;
+    member_count?: number | null;
+  }[];
 }
 
 /** Mirrors `CCPairManageAccessRow` in `backend/ee/onyx/server/documents/manage_access.py`. */
