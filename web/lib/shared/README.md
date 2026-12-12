@@ -136,7 +136,8 @@ fragment (`@onyx-ai/shared/nativewind-theme`, wired into `tailwind.config.js`) a
 the light/dark `vars()` maps (`@onyx-ai/shared/native`), plus types, contracts, and
 utils — by pointing a `file:` dependency at `web/lib/shared` and adding it to Metro
 `watchFolders` (with `resolver.unstable_enablePackageExports` so the subpath
-`exports` resolve). Metro has no filesystem-root fence, so the package's location
+`exports` resolve). Mobile's `postinstall` builds `dist/` here and links
+`mobile/node_modules/@onyx-ai/shared` to this folder. Metro has no filesystem-root fence, so the package's location
 under `web/` is invisible to it. Because RN cannot use CSS variables for theming,
 the semantic class (`bg-background-neutral-01`) maps to `var(--…)` and the active
 palette is supplied at the app root by a `vars()` provider that swaps `varsLight` /

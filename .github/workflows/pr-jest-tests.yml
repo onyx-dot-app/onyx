@@ -151,13 +151,6 @@ jobs:
         with:
           bun-version: "1.3.14"
 
-      # Bun copies web/lib/shared into mobile before the mobile preinstall script
-      # builds dist/. This install runs the shared package's prepare script,
-      # which builds dist/ first.
-      - name: Build the shared package
-        working-directory: ./web
-        run: bun install --frozen-lockfile --filter @onyx-ai/shared
-
       - name: Install mobile dependencies
         working-directory: ./mobile
         run: bun install --frozen-lockfile
