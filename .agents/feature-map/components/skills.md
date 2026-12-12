@@ -181,8 +181,8 @@
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
   stay selected while they are still in the list. Admin Skills filters by exact group. Admin Plugins filters by
-  status, and its search also matches group names. Search and filter changes
-  clear selection. The bulk Share dialog loads users and groups only while it
+  status, and its search also matches group names. A search or filter
+  change keeps the selected rows that stay visible. The bulk Share dialog loads users and groups only while it
   is open.
   `SkillResponse.group_summaries` lists the `plugin__user_group` rows (group,
   permission or none, setting) to a caller who may edit the skill, and to a
