@@ -126,7 +126,7 @@ export default function IntegrationConfigurationTab({
   );
   const catalogKey =
     integration.config.shape === "mcp_server"
-      ? integration.config.catalog_key
+      ? (integration.config.catalog_key ?? null)
       : null;
   const catalog = useIntegrationCatalog(catalogKey !== null);
   const entry = catalog.data?.find((candidate) => candidate.key === catalogKey);
@@ -157,17 +157,21 @@ export default function IntegrationConfigurationTab({
             ? [integration.auth_method]
             : []
         : SIGN_IN_METHODS[integration.shape];
-  // The switch decides the client of a catalog integration, also when its
-  // saved Onyx client is no longer available.
-  const signInToSave: SignInDraft = entry
-    ? { ...signIn, providerMode: ownClient ? "discovery" : "onyx" }
-    : signIn;
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
+  // A sign-in change on a catalog integration that is saved on Onyx's own
+  // client, which is no longer available, saves the organization's client.
+  // Other saves keep the saved provider mode, also a manual client.
+  const signInToSave: SignInDraft =
+    ownClient &&
+    signIn.providerMode === "onyx" &&
+    !isEqual(signInPayload(signIn), savedSignIn)
+      ? { ...signIn, providerMode: "discovery" }
+      : signIn;
   const signInChanged = !isEqual(signInPayload(signInToSave), savedSignIn);
 
   function nextConfig(): IntegrationConfig | null | undefined {
     const config = integration.config;
-    if (config.shape === "mcp_server" && config.catalog_key !== null) {
+    if (config.shape === "mcp_server" && catalogKey !== null) {
       const changed = config.products.filter(
         (product) => productOn(product) !== product.enabled
       );
@@ -175,7 +179,9 @@ export default function IntegrationConfigurationTab({
       if (!config.products.some(productOn)) return null;
       return {
         shape: "mcp_server",
-        catalog_key: config.catalog_key,
+        catalog_key: catalogKey,
+        // Without a transport, the server sets its default transport.
+        transport: config.transport,
         products: changed.map((product) => ({
           key: product.key,
           enabled: !product.enabled,
@@ -387,20 +393,16 @@ export default function IntegrationConfigurationTab({
               <Content
                 font="main-ui-action"
                 title={
-                  integration.config.shape === "mcp_server" &&
-                  integration.config.catalog_key !== null
+                  catalogKey !== null
                     ? productsCopy("title")
                     : t("connection.title")
                 }
                 description={
-                  integration.config.shape === "mcp_server" &&
-                  integration.config.catalog_key !== null
-                    ? productsCopy("description")
-                    : undefined
+                  catalogKey !== null ? productsCopy("description") : undefined
                 }
               />
               {integration.config.shape === "mcp_server" &&
-              integration.config.catalog_key !== null ? (
+              catalogKey !== null ? (
                 <>
                   {integration.config.products.map((product) => (
                     <InputHorizontal
@@ -414,7 +416,7 @@ export default function IntegrationConfigurationTab({
                             ? "needs_own_client"
                             : product.reason === "needs_own_client"
                               ? null
-                              : product.reason
+                              : (product.reason ?? null)
                         ) ?? undefined
                       }
                       disabled={disabled || !allowed(product)}

@@ -15,7 +15,10 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import type { CatalogEntry, MemberIntegration } from "@/lib/integrations/types";
+import type {
+  CatalogIntegrationView,
+  MemberIntegration,
+} from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 
 const copy = messages.customize.integrationPage;
@@ -312,6 +315,8 @@ test("Overview of a catalog integration lists the products that are on, not the 
           needs_oauth_client: true,
           onyx_client_available: false,
           redirect_uri: "https://onyx.example.com/oauth/callback",
+          console_url: null,
+          apis_to_enable: [],
           setup_steps: [],
           enable_command: null,
           can_set_up: false,
@@ -319,7 +324,7 @@ test("Overview of a catalog integration lists the products that are on, not the 
             { ...product, key: "drive", name: "Google Drive" },
             { ...product, key: "gmail", name: "Gmail" },
           ],
-        } satisfies CatalogEntry,
+        } satisfies CatalogIntegrationView,
       ],
     }
   );

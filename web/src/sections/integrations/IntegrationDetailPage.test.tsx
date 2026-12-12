@@ -20,7 +20,7 @@ import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type {
   GraphQLConfig,
   IntegrationConfigView,
-  CatalogEntry,
+  CatalogIntegrationView,
   OpenApiConfigView,
 } from "@/lib/integrations/types";
 
@@ -344,6 +344,74 @@ test("a group-only Save keeps the access for everyone that another admin changed
         state: "off",
         group_settings: [{ group_id: 3, state: "available" }],
         user_ids: null,
+      }
+    )
+  );
+});
+
+test("a Save sends only this admin's group and user edits over a refetch", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [
+    { id: 3, name: "Sales" },
+    { id: 4, name: "Ops" },
+  ];
+  const fetchMock = mockFetch({
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [
+      { id: "u1", email: "bo@example.com" },
+      { id: "u2", email: "al@example.com" },
+    ],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  const stored = makeDetail({
+    group_settings: [
+      { group_id: 3, group_name: "Sales", state: "required" },
+      { group_id: 4, group_name: "Ops", state: "off" },
+    ],
+    user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+  });
+  const u = user();
+  const { rerender } = render(
+    <IntegrationAccessSection integration={stored} />
+  );
+  await u.click(screen.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await u.click(
+    await screen.findByRole("button", { name: "Remove bo@example.com" })
+  );
+
+  // A refetch brings the changes of another admin.
+  rerender(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        group_settings: [
+          { group_id: 3, group_name: "Sales", state: "required" },
+          { group_id: 4, group_name: "Ops", state: "available" },
+        ],
+        user_grants: [
+          { user_id: "u1", email: "bo@example.com" },
+          { user_id: "u2", email: "al@example.com" },
+        ],
+      })}
+    />
+  );
+  expect(screen.getByRole("combobox", { name: "Setting for Ops" })).toHaveValue(
+    "Available"
+  );
+  expect(
+    screen.getByRole("combobox", { name: "Setting for Sales" })
+  ).toHaveValue("Available");
+  expect(screen.queryByText("bo@example.com")).not.toBeInTheDocument();
+  expect(screen.getByText("al@example.com")).toBeInTheDocument();
+  await u.click(screen.getByRole("button", { name: copy.access.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "available",
+        group_settings: [{ group_id: 3, state: "available" }],
+        user_ids: ["u2"],
       }
     )
   );
@@ -2345,13 +2413,15 @@ test("an MCP server shows Scopes only for a manual OAuth client", async () => {
   ).toBeInTheDocument();
 });
 
-const GOOGLE_ENTRY: CatalogEntry = {
+const GOOGLE_ENTRY: CatalogIntegrationView = {
   key: "google_workspace",
   name: "Google Workspace",
   description: "Gmail, Docs and more",
   needs_oauth_client: true,
   onyx_client_available: true,
   redirect_uri: "https://onyx.example.com/oauth/callback",
+  console_url: null,
+  apis_to_enable: [],
   setup_steps: [{ text: "Create an OAuth client.", url: null }],
   enable_command: null,
   can_set_up: false,
@@ -2604,6 +2674,77 @@ test("a catalog integration saved on Onyx's own client takes the organization's 
       provider_mode: "discovery",
       client_id: "own-id",
       client_secret: "own-secret",
+    },
+  });
+});
+
+test("an unrelated save keeps the manual OAuth client of a server that matches the catalog", async () => {
+  const detail = googleDetail("client-1");
+  const manual = {
+    ...detail,
+    oauth_client: {
+      ...detail.oauth_client!,
+      provider_mode: "manual" as const,
+      authorization_url: "https://accounts.example.com/authorize",
+      token_url: "https://accounts.example.com/token",
+      scopes: ["mail"],
+    },
+  };
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: manual,
+    [`PATCH ${URL_DETAIL}`]: manual,
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(
+    await view.findByRole("switch", {
+      name: detailCopy.configuration.alwaysAllow.title,
+    })
+  );
+  await u.click(
+    view.getByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toEqual({
+    users_can_save_always_allow: false,
+  });
+});
+
+test("a product change keeps the saved transport of a catalog integration", async () => {
+  const detail = googleDetail("own-id");
+  if (detail.config.shape !== "mcp_server")
+    throw new Error("not an MCP server");
+  const sse = {
+    ...detail,
+    config: { ...detail.config, transport: "SSE" as const },
+  };
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: sse,
+    [`PATCH ${URL_DETAIL}`]: sse,
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [GOOGLE_ENTRY],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(await view.findByRole("checkbox", { name: "Chat" }));
+  await u.click(
+    view.getByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(patchBodies(fetchMock)[0]).toMatchObject({
+    config: {
+      shape: "mcp_server",
+      catalog_key: "google_workspace",
+      transport: "SSE",
+      products: [{ key: "chat", enabled: true }],
     },
   });
 });

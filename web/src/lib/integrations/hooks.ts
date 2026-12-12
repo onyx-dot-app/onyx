@@ -17,7 +17,7 @@ import type {
   AgentCatalogIntegration,
   IntegrationActionsResponse,
   IntegrationPreset,
-  CatalogEntry,
+  CatalogIntegrationView,
   MemberActionPolicies,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -180,7 +180,7 @@ export function useMemberActionPolicies(id: number | null) {
 /** The entries of the Onyx integration catalog. A caller who can add
  * integrations can set up each entry, as many times as needed. */
 export function useIntegrationCatalog(enabled = true) {
-  return useSWR<CatalogEntry[], Error>(
+  return useSWR<CatalogIntegrationView[], Error>(
     enabled ? SWR_KEYS.integrationCatalog : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }

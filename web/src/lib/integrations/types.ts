@@ -1,18 +1,36 @@
 import type {
+  CatalogEntryProduct,
+  CatalogIntegrationView,
+  CatalogProductInput,
+  CatalogProductView,
+  CatalogSetupStep,
   IntegrationAccessScope,
   IntegrationAvailability,
+  IntegrationAvailabilityUpdate,
+  IntegrationGroupSettingChange,
   IntegrationGroupSettingView,
   IntegrationOAuthProviderMode,
   IntegrationStateReason,
   MemberIntegrationState,
+  McpServerConfigInput,
+  McpServerConfigView,
   MemberProductView,
 } from "@onyx-ai/shared/api";
 
 export type {
+  CatalogEntryProduct,
+  CatalogIntegrationView,
+  CatalogProductInput,
+  CatalogProductView,
+  CatalogSetupStep,
   IntegrationAccessScope,
   IntegrationAvailability,
+  IntegrationAvailabilityUpdate,
+  IntegrationGroupSettingChange,
   IntegrationStateReason,
   MemberIntegrationState,
+  McpServerConfigInput,
+  McpServerConfigView,
   MemberProductView,
 };
 /** "onyx": Onyx's own client of a catalog entry, which takes no client ID or
@@ -216,50 +234,6 @@ export interface EndpointLineError {
   message: string;
 }
 
-/** One product of a catalog integration to change. A product left out keeps its
- * setting; on a create, its default. */
-export interface CatalogProductInput {
-  key: string;
-  enabled?: boolean;
-}
-
-/** An MCP server at its URL, or an integration from the Onyx catalog. */
-export type McpServerConfigInput =
-  | { shape: "mcp_server"; server_url: string; transport: McpTransport }
-  | {
-      shape: "mcp_server";
-      catalog_key: string;
-      products?: CatalogProductInput[];
-    };
-
-/** One product of a catalog integration: its MCP server. */
-export interface CatalogProductView {
-  key: string;
-  name: string;
-  url: string;
-  enabled: boolean;
-  /** The server of the product, which its actions name in their
-   * `mcp_server_id`. Null for a product that was never on. */
-  mcp_server_id: number | null;
-  /** False: the OAuth client in use cannot serve the product. */
-  allowed: boolean;
-  reason: IntegrationStateReason | null;
-}
-
-export interface McpServerConfigView {
-  shape: "mcp_server";
-  /** The server that a sign-in discovers OAuth from. */
-  server_url: string;
-  transport: McpTransport;
-  sends_chat_file_ids: boolean;
-  /** The catalog entry whose products its servers are, or null for a
-   * custom MCP server. */
-  catalog_key: string | null;
-  products: CatalogProductView[];
-  /** The integration signs in with Onyx's own OAuth client. */
-  uses_onyx_client: boolean;
-}
-
 export type IntegrationConfig =
   | McpServerConfigInput
   | OpenApiConfigInput
@@ -292,12 +266,6 @@ export interface AdminIntegrationDetail extends AdminIntegration {
   extra_server_urls: string[];
 }
 
-/** One group to change. Null removes the setting of the group. */
-export interface IntegrationGroupSettingChange {
-  group_id: number;
-  state: IntegrationAvailability | null;
-}
-
 export interface IntegrationPreset {
   id: string;
   name: string;
@@ -309,42 +277,6 @@ export interface IntegrationPreset {
   /** The redirect URI to register with the service. Null without OAuth. */
   callback_url: string | null;
   scopes: string[];
-}
-
-export interface CatalogSetupStep {
-  text: string;
-  url: string | null;
-}
-
-/** One product of a catalog entry. */
-export interface CatalogEntryProduct {
-  key: string;
-  name: string;
-  url: string;
-  default_on: boolean;
-  /** False: the default client of this deployment cannot serve it. The
-   * organization's own client can. */
-  allowed: boolean;
-  reason: IntegrationStateReason | null;
-}
-
-/** One entry of the Onyx integration catalog (`GET /integrations/catalog`).
- * An entry is a suggestion: an organization can set it up many times. */
-export interface CatalogEntry {
-  key: string;
-  name: string;
-  description: string;
-  /** The admin enters the client ID and secret of an OAuth app made in the
-   * vendor's console. Otherwise the sign-in registers a client itself. */
-  needs_oauth_client: boolean;
-  /** Onyx's own client can sign in, so the client can be left out. */
-  onyx_client_available: boolean;
-  redirect_uri: string;
-  setup_steps: CatalogSetupStep[];
-  enable_command: string | null;
-  /** The caller can add integrations, so it can set up the entry. */
-  can_set_up: boolean;
-  products: CatalogEntryProduct[];
 }
 
 export interface IntegrationCreate {
@@ -440,12 +372,4 @@ export interface MemberActionPolicies {
 export interface IntegrationOAuthCallbackResult {
   integration_id: number;
   return_path: string | null;
-}
-
-/** Who gets an integration (`PUT /admin/integrations/{id}/availability`). */
-export interface IntegrationAvailabilityUpdate {
-  state: IntegrationAvailability;
-  group_settings?: IntegrationGroupSettingChange[];
-  /** The users that get the integration as Available. Null keeps them. */
-  user_ids?: string[] | null;
 }

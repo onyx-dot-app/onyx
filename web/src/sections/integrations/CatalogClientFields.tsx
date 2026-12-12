@@ -5,14 +5,14 @@ import { Button, Code, CopyButton, InputSwitch, Text } from "@opal/components";
 import { Content, InputHorizontal, Section } from "@opal/layouts";
 import { SvgExternalLink } from "@opal/icons";
 import type {
-  CatalogEntry,
+  CatalogIntegrationView,
   CatalogEntryProduct,
 } from "@/lib/integrations/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 
 /** Without Onyx's own client, a catalog entry that needs a client asks for
  * the organization's own. */
-export function ownClientRequired(entry: CatalogEntry): boolean {
+export function ownClientRequired(entry: CatalogIntegrationView): boolean {
   return entry.needs_oauth_client && !entry.onyx_client_available;
 }
 
@@ -27,7 +27,7 @@ export function productAllowed(
 }
 
 interface CatalogClientFieldsProps {
-  entry: CatalogEntry;
+  entry: CatalogIntegrationView;
   /** The organization's own client signs in. */
   ownClient: boolean;
   onOwnClientChange: (ownClient: boolean) => void;
