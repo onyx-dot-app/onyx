@@ -59,6 +59,12 @@ logger = setup_logger()
 # How long a delete request waits for an in-flight index write of the document.
 _DELETE_WRITE_LOCK_WAIT_S = 30
 
+MISSING_CC_PAIR_ID_WARNING = (
+    "The request has no cc_pair_id. The document went to the default "
+    "connector-credential pair, which is public to every user. A later release "
+    "will require cc_pair_id."
+)
+
 # not using /api to avoid confusion with nginx api path routing
 router = APIRouter(prefix="/onyx-api", tags=PUBLIC_API_TAGS)
 
@@ -150,6 +156,7 @@ def upsert_ingestion_doc(
 
     document = Document.from_base(doc_info.document)
 
+    uses_default_cc_pair = not doc_info.cc_pair_id
     target_cc_pair_id = doc_info.cc_pair_id or DEFAULT_CC_PAIR_ID
     cc_pair = get_connector_credential_pair_from_id(
         db_session=db_session,
@@ -257,9 +264,19 @@ def upsert_ingestion_doc(
             written_search_settings_id=sec_search_settings.id,
         )
 
+    warnings: list[str] = []
+    if uses_default_cc_pair:
+        logger.warning(
+            "Ingestion request without cc_pair_id: document %s went to the default "
+            "connector-credential pair, which is public.",
+            document.id,
+        )
+        warnings.append(MISSING_CC_PAIR_ID_WARNING)
+
     return IngestionResult(
         document_id=document.id,
         already_existed=indexing_pipeline_result.new_docs == 0,
+        warnings=warnings,
     )
 
 
