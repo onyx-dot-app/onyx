@@ -736,7 +736,12 @@ const ChatButton = memo(
             {isDragging &&
               typeof document !== "undefined" &&
               createPortal(
-                <DragOverlay dropAnimation={null}>
+                // The floating shadow tells the row apart from a section
+                // whose drop highlight shares its fill.
+                <DragOverlay
+                  dropAnimation={null}
+                  className="rounded-08 shadow-box-01"
+                >
                   <ChatButton chatSession={chatSession} project={project} />
                 </DragOverlay>,
                 document.body
