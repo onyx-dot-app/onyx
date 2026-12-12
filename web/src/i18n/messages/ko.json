@@ -10361,7 +10361,10 @@
         "notFound": "Onyx 카탈로그에 이 항목이 없습니다.",
         "cannotSetUp": "Onyx 카탈로그에서 연동을 설정할 수 없습니다.",
         "askAdmin": "{name}에는 관리자가 등록하는 OAuth 앱이 필요합니다. 관리자에게 설정을 요청하세요.",
-        "ownSignIn": "설정한 후 본인의 {name} 계정을 연결합니다.",
+        "connectTitle": "{name} 연결",
+        "signInWith": "{name}(으)로 로그인",
+        "ownSignIn": "Onyx가 새 탭에서 {name}을(를) 엽니다. 본인의 {name} 계정으로 로그인하고 액세스를 승인합니다.",
+        "ownDescription": "{share, select, yes {본인만 이 연결을 사용할 수 있습니다. 나중에 공유할 수 있습니다.} other {본인만 이 연결을 사용할 수 있습니다.}}",
         "products": {
           "title": "제품",
           "description": "켜는 각 제품의 도구를 채팅에서 사용할 수 있습니다.",

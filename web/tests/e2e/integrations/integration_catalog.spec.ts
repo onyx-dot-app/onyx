@@ -230,6 +230,12 @@ test.describe("Integration catalog @exclusive", () => {
     await expect(page).toHaveURL(
       /\/app\/customize\/integrations\/new\?catalog=linear$/
     );
+    await expect(
+      page.getByRole("button", {
+        name: `Sign in with ${SELF_SERVE}`,
+        exact: true,
+      })
+    ).toBeVisible();
     await customize.goto("Integrations");
 
     await finishSignIn(await customize.startOAuthConnect(ENTRY));

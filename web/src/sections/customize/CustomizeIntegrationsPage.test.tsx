@@ -597,15 +597,34 @@ test("a click anywhere on a catalog card opens its setup, as on the other cards"
 
 const setupCopy = messages.admin.integrations.catalog;
 
+/** A blank tab that records each step of the sign-in in `events`. */
+function mockSignInTab(events: string[]) {
+  const tab = {
+    closed: false,
+    close: jest.fn(),
+    location: { href: "" },
+    sessionStorage: { setItem: jest.fn() },
+  };
+  const open = jest.spyOn(window, "open").mockImplementation(() => {
+    events.push("open");
+    return tab as never;
+  });
+  return { tab, open };
+}
+
 test.each([
-  ["a member", () => (mockCreateOnly = true), "Only you can use it."],
+  [
+    "a member",
+    () => (mockCreateOnly = true),
+    "Only you can use this connection.",
+  ],
   [
     "an admin",
     () => (mockGlobalHolder = true),
-    "Only you can use it. You can share it later.",
+    "Only you can use this connection. You can share it later.",
   ],
 ])(
-  "%s sets up a catalog entry as their own through the member route",
+  "%s connects a catalog entry as their own in one step, through the member routes",
   async (_, grant, personal) => {
     grant();
     window.history.replaceState(
@@ -613,20 +632,38 @@ test.each([
       "",
       "/app/customize/integrations/new?catalog=notion"
     );
+    const events: string[] = [];
+    const { tab, open } = mockSignInTab(events);
     const fetchMock = mockFetch({
       "/api/integrations": [],
       "/api/integrations/catalog": [NOTION_ENTRY],
-      "POST /api/integrations": makeDetail({ id: 14, name: "Notion" }),
+      "POST /api/integrations": () => {
+        events.push("create");
+        return makeDetail({ id: 14, name: "Notion" });
+      },
+      "POST /api/integrations/14/oauth/start": () => {
+        events.push("start");
+        return { authorization_url: AUTHORIZATION_URL };
+      },
     });
     render(<CustomizeIntegrationsPage />);
 
-    expect(await screen.findByText(personal)).toBeVisible();
-    // One sign-in, so a line that names it and no choice. No access choice
-    // and no server URLs.
     expect(
-      screen.getByText(setupCopy.ownSignIn.replace("{name}", "Notion"))
+      await screen.findByText(
+        setupCopy.connectTitle.replace("{name}", "Notion")
+      )
     ).toBeVisible();
-    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(screen.getByText(personal)).toBeVisible();
+    // The card says how the user signs in. No name, no access choice and no
+    // server URLs.
+    expect(
+      screen.getByText(setupCopy.ownSignIn.replaceAll("{name}", "Notion"))
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("textbox", {
+        name: messages.admin.integrations.add.name.title,
+      })
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
       screen.queryByText(messages.admin.integrations.access.title)
@@ -634,18 +671,24 @@ test.each([
     expect(
       screen.queryByText(messages.admin.integrations.add.advanced)
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("textbox", {
-        name: messages.admin.integrations.add.name.title,
-      })
-    ).toHaveValue("Notion");
 
-    await user().click(screen.getByRole("button", { name: setupCopy.submit }));
+    await user().click(
+      screen.getByRole("button", {
+        name: setupCopy.signInWith.replace("{name}", "Notion"),
+      })
+    );
+
     await waitFor(() =>
       expect(window.location.pathname).toBe("/app/customize/integrations/14")
     );
+    await waitFor(() => expect(tab.location.href).toBe(AUTHORIZATION_URL));
+    // A popup blocker allows only a tab opened inside the click.
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(events).toEqual(["open", "create", "start"]);
     const body = requestBody(fetchMock, "POST", "/api/integrations");
     expect(body).toMatchObject({
+      name: "Notion",
       auth_mode: "individual",
       auth_method: "oauth2",
       oauth_client: null,
@@ -653,12 +696,52 @@ test.each([
     });
     expect(body).not.toHaveProperty("state");
     expect(
+      requestBody(fetchMock, "POST", "/api/integrations/14/oauth/start")
+    ).toEqual({
+      organization: false,
+      return_path: "/app/customize/integrations/14",
+    });
+    expect(
       fetchMock.mock.calls.some(([input]) =>
         String(input).includes("/api/admin")
       )
     ).toBe(false);
   }
 );
+
+test("a failed setup closes the sign-in tab, shows the error and lets the user try again", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=notion"
+  );
+  const { tab } = mockSignInTab([]);
+  const fetchMock = mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/integrations": () =>
+      new Response(JSON.stringify({ detail: "The vendor is down." }), {
+        status: 502,
+      }),
+  });
+  render(<CustomizeIntegrationsPage />);
+  const signIn = await screen.findByRole("button", {
+    name: setupCopy.signInWith.replace("{name}", "Notion"),
+  });
+
+  await user().click(signIn);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The vendor is down."
+  );
+  expect(tab.close).toHaveBeenCalled();
+  expect(signIn).toBeEnabled();
+  expect(window.location.pathname).toBe("/app/customize/integrations/new");
+  expect(
+    fetchMock.mock.calls.some(([input]) => String(input).includes("/oauth/"))
+  ).toBe(false);
+});
 
 test("a member gets Ask an admin for a catalog entry that needs an organization OAuth app", async () => {
   mockCreateOnly = true;

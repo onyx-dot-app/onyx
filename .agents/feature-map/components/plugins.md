@@ -70,12 +70,16 @@ Group or user restriction needs EE.
   Customize (`/app/customize/integrations/new?catalog=<key>` and the Add
   form, `AddIntegrationForm` with `from="customize"`) always adds the user's
   own private integration, for a manager too, through `POST /integrations`.
-  The personal setup page has the name with the logo in the field, one
-  sign-in line ("After you set it up, you connect your own <app> account"),
-  the product checklist when there is more than one product, and no
-  organization OAuth, client fields, access select or More options. Its
-  description reads "Only you can use it." and adds "You can share it later."
-  for an action manager, who shares it in Admin. Creation on Customize starts
+  The personal setup page ("Connect <app>") has one sign-in card with the
+  logo ("Sign in with <app>"), the product checklist when there is more than
+  one product, and no name field, organization OAuth, client fields, access
+  select or More options. Its description reads "Only you can use this
+  connection." and adds "You can share it later." for an action manager, who
+  shares it in Admin. Its button (`CatalogSetupForm.connectOwn`) opens a
+  blank tab in the click, creates the integration with the entry's name, then
+  starts the user's OAuth in that tab (`lib/integrations/connect.ts:connectWithOAuth`
+  with `startUserOAuth`) and opens `/app/customize/integrations/<id>`. A
+  failed create closes the tab and shows the error on the page. Creation on Customize starts
   private; sharing is a later step. An entry that needs the organization's
   OAuth client has no `can_set_up_personally`, so Customize shows its card to
   nobody, admins included; it shows only in Admin, Browse apps. A direct
