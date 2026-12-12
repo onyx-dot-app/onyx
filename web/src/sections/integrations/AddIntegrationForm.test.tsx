@@ -19,6 +19,7 @@ import {
 const copy = messages.admin.integrations;
 const add = copy.add;
 let mockGlobalHolder = true;
+let mockManager = true;
 
 /** The MCP setup step loads the catalog to suggest a known server. */
 function mockFetch(routes: Parameters<typeof mockFetchRoutes>[0]) {
@@ -35,7 +36,7 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: mockGlobalHolder,
-    isScopedManager: !mockGlobalHolder,
+    isScopedManager: mockManager && !mockGlobalHolder,
   }),
 }));
 jest.mock("@/lib/mcp/svc", () => ({
@@ -85,6 +86,7 @@ beforeEach(() => {
   mockFetch({});
   mockCaps = {};
   mockGlobalHolder = true;
+  mockManager = true;
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -183,6 +185,29 @@ describe("MCP server", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Set up Linear" }));
     expect(window.location.search).toBe("?catalog=linear");
+  });
+
+  test("a member who is no manager adds through the member route", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const fetchMock = mockFetch({
+      "POST /api/integrations": makeDetail({ id: 14 }),
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await screen.findByText(add.mcp.probe.oauth);
+    await submit(user);
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "POST", "/api/integrations")).toMatchObject(
+        { name: "Docs" }
+      )
+    );
   });
 
   test("checks the server on Continue and preselects the detected sign-in", async () => {
@@ -615,7 +640,7 @@ describe("MCP server", () => {
 describe("Custom API", () => {
   test("a spec URL imports the spec and resolves a relative server", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "/api/v3",
@@ -661,7 +686,7 @@ describe("Custom API", () => {
     const skipped =
       "POST /pets/{petId}/photo: the body is application/octet-stream, and only application/json is supported";
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
@@ -730,7 +755,7 @@ describe("Custom API", () => {
     const skipped =
       "POST /pets/{petId}/photo: the body is application/octet-stream, and only application/json is supported";
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
@@ -778,7 +803,7 @@ describe("Custom API", () => {
     "an uploaded spec with %s takes the URL as its base URL",
     async (_case, specBaseUrl, url) => {
       const fetchMock = mockFetch({
-        "POST /api/admin/integrations/openapi-import": {
+        "POST /api/integrations/openapi": {
           shape: "openapi",
           openapi_document: "{}",
           base_url: specBaseUrl,
@@ -819,7 +844,7 @@ describe("Custom API", () => {
 
   test("Back to rename keeps an edited base URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "",
@@ -855,7 +880,7 @@ describe("Custom API", () => {
 
   test("Back to a bad URL after an uploaded spec shows the URL error", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://prod.example.com",
@@ -891,7 +916,7 @@ describe("Custom API", () => {
 
   test("a spec with several servers asks which base URL to call", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "",
@@ -934,7 +959,7 @@ describe("Custom API", () => {
 
   test("a server variable with no default asks for the base URL", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://api.example.com/{version}",
@@ -956,7 +981,7 @@ describe("Custom API", () => {
 
   test("a server that is not http(s) asks for the base URL", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "ftp://files.example.com/api",
@@ -982,7 +1007,7 @@ describe("Custom API", () => {
 
   test("a spec that Onyx cannot add shows its error at the URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({
             error_code: "VALIDATION_ERROR",
@@ -1020,8 +1045,8 @@ describe("Custom API", () => {
 
   test("a URL with no spec and no GraphQL is a REST base URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () => failure(400),
       "POST /api/admin/integrations": makeDetail({ id: 14 }),
       "/api/admin/integrations": [],
     });
@@ -1073,7 +1098,7 @@ describe("Custom API", () => {
     const detail =
       "The URL is blocked. An admin can allow it in SSRF Protection.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
           status: 502,
         }),
@@ -1118,14 +1143,14 @@ describe("Custom API", () => {
     const detail = "The URL timed out.";
     let reachable = false;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         reachable
           ? failure(400)
           : new Response(
               JSON.stringify({ error_code: "BAD_GATEWAY", detail }),
               { status: 502 }
             ),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://billing.example.com/graphql",
         graphql_schema: "type Query { invoices: Int }",
@@ -1157,7 +1182,7 @@ describe("Custom API", () => {
   test("Back to rename after a warning keeps the endpoints", async () => {
     const detail = "The URL timed out.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
           status: 502,
         }),
@@ -1192,7 +1217,7 @@ describe("Custom API", () => {
   test("a URL whose answer is over the spec size limit warns and is a REST base URL", async () => {
     const detail = "The spec is larger than 5 MB.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({ error_code: "PAYLOAD_TOO_LARGE", detail }),
           { status: 413 }
@@ -1220,8 +1245,8 @@ describe("Custom API", () => {
   test("an endpoint whose introspection fails is a REST base URL with no warning", async () => {
     const detail = "The URL did not answer in time.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
           status: 502,
         }),
@@ -1248,7 +1273,7 @@ describe("Custom API", () => {
       i % 2 ? `${key} Add` : `${key}?q Read`
     );
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://cloud.example.com/api",
@@ -1314,7 +1339,7 @@ describe("Custom API", () => {
     const keys = Array.from({ length: 31 }, (_, i) => `POST /items/${i}`);
     const lines = keys.map((key) => `${key} Add`);
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://cloud.example.com/api",
@@ -1388,7 +1413,7 @@ describe("Custom API", () => {
 
   test("a new URL checks again and starts the setup over", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
@@ -1422,8 +1447,8 @@ describe("Custom API", () => {
 
   test("a failed check is an error, not a REST base URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(500),
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () => failure(500),
     });
     const { user } = open({ kind: "api" });
     await fillConnect(
@@ -1444,8 +1469,8 @@ describe("Custom API", () => {
   test("a schema over the size limit shows the size error", async () => {
     const detail = "The schema is larger than 5 MB. Upload a smaller SDL file.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(JSON.stringify({ detail }), { status: 413 }),
     });
     const { user } = open({ kind: "api" });
@@ -1558,8 +1583,8 @@ type Mutation { ticketClose(id: ID!): Ticket }
 type Ticket { id: ID! title: String! }
 extend type Query { closedTickets: [Ticket!]! }`;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1595,8 +1620,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
     const depth = 500_000;
     const schema = `type Query { a${"(".repeat(depth)}${")".repeat(depth)}: Int b: Int }`;
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1617,8 +1642,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
   test("a GraphQL schema with a long name and no colon counts at once", async () => {
     const schema = `type Query { a: Int b: Int ${"x".repeat(100_000)} }`;
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1646,8 +1671,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
       `"${'\\"'.repeat(100_000)}`,
     ].join("\n");
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1667,8 +1692,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
 
   test("a schema block without a mutation root counts no mutations", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: `schema { query: Root }
@@ -1796,9 +1821,8 @@ describe("Review screen", () => {
       server_name: "Docs Server",
     });
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
-        spec ? SPEC : failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+      "POST /api/integrations/openapi": () => (spec ? SPEC : failure(400)),
+      "POST /api/integrations/graphql": () => failure(400),
       "POST /api/admin/integrations": makeDetail({ id: 21 }),
       "/api/admin/integrations": [],
     });

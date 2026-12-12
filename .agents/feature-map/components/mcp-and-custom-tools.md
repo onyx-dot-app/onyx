@@ -718,7 +718,9 @@ because they are the user's only way to make an agent's Allow stricter again.
   manage:actions manages each integration. A scoped holder manages one only
   while it is the owner (`integration.owner_user_id`) and the integration is
   private (`installation_policy` NOT_AVAILABLE), so a publish ends the right
-  of a scoped owner. Only
+  of a scoped owner. A creator with `create:integrations` gets the same
+  right only through the member routes (`POST /integrations`, `PATCH`/`DELETE
+  /integrations/{id}`), never `/admin`. Only
   organization-wide manage:actions adds for the organization or sets
   `onyx_login`. Manage-plugins scope gives no right on an integration.
 - PATCH compares `sign_in_settings_for` before and after and calls

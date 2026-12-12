@@ -771,6 +771,17 @@ def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID 
     )
 
 
+def assert_can_create_plugins(user: User | None) -> None:
+    """A scoped plugin manager holds the token by scope."""
+    if user is None or has_permission(user, Permission.CREATE_PLUGINS) is (
+        PermissionAuthority.NONE
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You do not have the permission to add plugins or skills. Ask an admin.",
+        )
+
+
 def create_plugin__no_commit(
     plugin_id: UUID,
     name: str,
@@ -778,6 +789,7 @@ def create_plugin__no_commit(
     author: User,
     db_session: Session,
 ) -> Plugin:
+    assert_can_create_plugins(author)
     marketplace_id = get_or_create_user_uploads__no_commit(author.id, db_session)
     if plugin_name_taken(marketplace_id, name, db_session):
         raise plugin_name_taken_error(
@@ -822,6 +834,8 @@ def create_synced_plugin__no_commit(
 ) -> Plugin:
     if content.manifest is None:
         raise RuntimeError("Bug: a synced plugin has a manifest.")
+    if marketplace.owner_user_id is not None:
+        assert_can_create_plugins(created_by)
     plugin_id = uuid4()
     version_id = uuid4()
     plugin = Plugin(

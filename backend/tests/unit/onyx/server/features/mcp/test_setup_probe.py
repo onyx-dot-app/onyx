@@ -401,12 +401,12 @@ def test_probe_route_checks_permission_before_network(
     from onyx.server.features.mcp import api
 
     app = FastAPI()
-    app.include_router(api.admin_router)
+    app.include_router(api.router)
     register_onyx_exception_handlers(app)
     route = next(
         route
-        for route in api.admin_router.routes
-        if isinstance(route, APIRoute) and route.path == "/admin/mcp/probe"
+        for route in api.router.routes
+        if isinstance(route, APIRoute) and route.path == "/mcp/probe"
     )
     dependency = route.dependant.dependencies[0].call
     assert dependency is not None
@@ -420,7 +420,7 @@ def test_probe_route_checks_permission_before_network(
     monkeypatch.setattr(setup_probe, "probe_mcp_server", probe)
     with TestClient(app) as test_client:
         response = test_client.post(
-            "/admin/mcp/probe", json={"server_url": "https://mcp.example/mcp"}
+            "/mcp/probe", json={"server_url": "https://mcp.example/mcp"}
         )
     assert response.status_code == (200 if authorized else 403)
     if authorized:

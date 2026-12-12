@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_tenant
+from onyx.db.enums import Permission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.models import Plugin, PluginVersion, User
 from onyx.db.users import delete_user_from_db__no_commit
@@ -283,3 +284,26 @@ def test_a_patch_hunk_that_matches_two_places_changes_nothing(
     assert read_skill_text(plugin, "SKILL.md", db_session).endswith(
         "## Daily\n- Be brief.\n\n## Format\n- Be short.\n"
     )
+
+
+def test_a_chat_save_of_a_new_skill_needs_create_plugins(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    enable_ee: None,  # noqa: ARG001 -- CE gives each user create:plugins
+    author: User,
+) -> None:
+    author.effective_permissions = [Permission.BASIC_ACCESS.value]
+    db_session.commit()
+    name = f"draft-{uuid4().hex[:8]}"
+    added = "".join(f"+{line}\n" for line in _skill_md(name, "Body.").splitlines())
+    patch = f"*** Begin Patch\n*** Add File: {name}/SKILL.md\n{added}*** End Patch"
+    with pytest.raises(ToolCallException, match="permission to add plugins"):
+        SkillApplyPatchTool(author.id, ToolFamily.OPENAI)._run(
+            ToolInvocation(
+                call_id="call",
+                arguments={"input": patch},
+                cancellation=MagicMock(),
+                update=MagicMock(),
+            ),
+            ToolContext(),
+        )

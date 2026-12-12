@@ -314,7 +314,17 @@ def managed_integration_ids(
 def manages_integration(
     user: User, integration: Integration, db_session: Session
 ) -> bool:
-    return integration.id in managed_integration_ids(user, [integration], db_session)
+    """Also the creator's own private integration, which the member routes
+    change. The lists keep ``can_manage`` for managers only."""
+    if integration.id in managed_integration_ids(user, [integration], db_session):
+        return True
+    return (
+        has_permission(user, Permission.CREATE_INTEGRATIONS)
+        is not PermissionAuthority.NONE
+        and integration.owner_user_id == user.id
+        and is_off(integration)
+        and not integrations_outside_manager_scope(user, [integration.id], db_session)
+    )
 
 
 def _integration_or_404(
@@ -2726,6 +2736,10 @@ def _member_views(
         db_session,
     )
     saved_values = _saved_credential_values(user, integrations, db_session)
+    own_off = [i.id for i in integrations if i.owner_user_id == user.id and is_off(i)]
+    private = set(own_off) - integrations_outside_manager_scope(
+        user, own_off, db_session
+    )
     views: list[MemberIntegration] = []
     for integration in integrations:
         servers = mcp_servers.get(integration.id, [])
@@ -2766,6 +2780,7 @@ def _member_views(
                     if server.enabled and server.product_key is not None
                 ],
                 created_by_you=integration.owner_user_id == user.id,
+                private_to_you=integration.id in private,
                 extra_server_urls=list(integration.extra_server_urls),
                 mcp_server_urls=on_urls,
                 off_server_urls=off_urls,

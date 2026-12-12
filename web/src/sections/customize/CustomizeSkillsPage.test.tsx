@@ -39,9 +39,10 @@ jest.mock("next/navigation", () => ({
     return id ? { id } : {};
   },
 }));
+let mockCanCreatePlugins = true;
 jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: false,
+  usePermissionAuthority: (permission: string) => ({
+    isGlobalHolder: permission === "create:plugins" && mockCanCreatePlugins,
     isScopedManager: false,
   }),
 }));

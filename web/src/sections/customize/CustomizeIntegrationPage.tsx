@@ -3,7 +3,8 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { integrationHref } from "@/lib/customize/paths";
+import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import {
   useMemberActionPolicies,
   useMemberIntegrations,
@@ -69,13 +70,25 @@ export default function CustomizeIntegrationPage({
       status={integration && <IntegrationStatus integration={integration} />}
       actions={
         integration && (
-          <IntegrationConnectButton
-            integration={integration}
-            returnPath={pageHref}
-            prominence="primary"
-            allowDisconnect
-            hideReason
-          />
+          <>
+            {integration.private_to_you && (
+              <IntegrationAdminMenu
+                integration={{ ...integration, can_delete: true }}
+                own
+                placement="header"
+                onDeleted={() =>
+                  navigation.go(customizeTabHref("integrations"))
+                }
+              />
+            )}
+            <IntegrationConnectButton
+              integration={integration}
+              returnPath={pageHref}
+              prominence="primary"
+              allowDisconnect
+              hideReason
+            />
+          </>
         )
       }
       tabs={

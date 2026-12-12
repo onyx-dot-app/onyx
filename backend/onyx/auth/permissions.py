@@ -63,6 +63,10 @@ IMPLIED_PERMISSIONS: dict[str, set[str]] = {
     },
     Permission.MANAGE_ACTIONS.value: {
         Permission.READ_USER_GROUPS.value,
+        Permission.CREATE_INTEGRATIONS.value,
+    },
+    Permission.MANAGE_PLUGINS.value: {
+        Permission.CREATE_PLUGINS.value,
     },
     # basic grants the search/chat surfaces; admin grants read:admin (and the
     # rest) via the FULL_ADMIN_PANEL_ACCESS short-circuit in
@@ -101,7 +105,12 @@ NON_TOGGLEABLE_PERMISSIONS: frozenset[Permission] = frozenset(
 # The only grants an admin may switch on or off for the seeded Basic group, which
 # holds the whole org. Everything else on a default group stays fixed by migrations.
 DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS: frozenset[Permission] = frozenset(
-    {Permission.CREATE_USER_API_KEYS, Permission.ADD_AGENTS}
+    {
+        Permission.CREATE_USER_API_KEYS,
+        Permission.ADD_AGENTS,
+        Permission.CREATE_INTEGRATIONS,
+        Permission.CREATE_PLUGINS,
+    }
 )
 
 # The permissions that give resources to users and groups. A user picker or
@@ -118,6 +127,8 @@ RESOURCE_GRANTING_PERMISSIONS: frozenset[Permission] = frozenset(
 CE_UNGATED_PERMISSIONS: frozenset[Permission] = frozenset(
     {
         Permission.ADD_AGENTS,
+        Permission.CREATE_INTEGRATIONS,
+        Permission.CREATE_PLUGINS,
     }
 )
 
@@ -202,6 +213,20 @@ PERMISSION_REGISTRY: list[PermissionRegistryEntry] = [
         display_name="Manage Actions",
         description="Add and update custom tools and MCP/OpenAPI actions.",
         permissions=[Permission.MANAGE_ACTIONS],
+        group=0,
+    ),
+    PermissionRegistryEntry(
+        id="create_integrations",
+        display_name="Create Integrations",
+        description="Add the user's own integrations, private until an admin shares them.",
+        permissions=[Permission.CREATE_INTEGRATIONS],
+        group=0,
+    ),
+    PermissionRegistryEntry(
+        id="create_plugins",
+        display_name="Create Plugins and Skills",
+        description="Upload and create the user's own plugins and skills.",
+        permissions=[Permission.CREATE_PLUGINS],
         group=0,
     ),
     # Group 1 — User & Access Management

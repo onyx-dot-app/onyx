@@ -118,6 +118,21 @@ test("shows the status, Connect and the admin setting of each action", async () 
   expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
+test.each([true, false])(
+  "Delete shows only on the user's own private integration (%s)",
+  async (privateToYou) => {
+    open(
+      makeMemberIntegration({
+        created_by_you: true,
+        private_to_you: privateToYou,
+      })
+    );
+    await screen.findAllByText("Linear");
+    const deleteButton = screen.queryByRole("button", { name: "Delete" });
+    expect(deleteButton !== null).toBe(privateToYou);
+  }
+);
+
 test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
   window.history.replaceState(null, "", "/app/customize/integrations/9");
   mockFetch({ "/api/integrations": [makeMemberIntegration()] });

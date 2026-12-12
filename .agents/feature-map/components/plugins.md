@@ -375,8 +375,8 @@ and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 then detects the rest. An
 MCP URL goes through `POST /admin/mcp/probe` for the transport and the
 sign-in. A custom API URL or uploaded spec goes through
-`sections/integrations/detectApi.ts`: `POST /admin/integrations/openapi-import`,
-then `POST /admin/integrations/graphql-introspect`, else a REST base URL that
+`sections/integrations/detectApi.ts`: `POST /integrations/openapi`,
+then `POST /integrations/graphql`, else a REST base URL that
 takes endpoint lines (`EndpointLinesField`). Only a 400 answer means "not
 this kind": a non-2xx answer to the spec GET is a 400, so detection tries
 GraphQL next, after the import tries `SPEC_DISCOVERY_PATHS`. A 502 from the

@@ -40,6 +40,7 @@ export function makeMemberIntegration(
     catalog_key: null,
     products: [],
     created_by_you: false,
+    private_to_you: false,
     used_by_plugins: [],
     ...overrides,
   };

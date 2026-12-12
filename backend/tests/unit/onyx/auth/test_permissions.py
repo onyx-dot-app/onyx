@@ -12,8 +12,10 @@ from fastapi import Request
 from onyx.auth.permissions import (
     ALL_PERMISSIONS,
     CE_UNGATED_PERMISSIONS,
+    DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS,
     IMPLIED_PERMISSIONS,
     NON_TOGGLEABLE_PERMISSIONS,
+    PERMISSION_REGISTRY,
     get_effective_permissions,
     has_explicit_permission,
     has_global_permission,
@@ -279,6 +281,17 @@ class TestCEUngatedPermissions:
 
     def test_ce_ungated_set_contains_add_agents(self) -> None:
         assert Permission.ADD_AGENTS in CE_UNGATED_PERMISSIONS
+
+    def test_create_tokens_ce_ungated_implied_and_toggleable(self) -> None:
+        user = MagicMock()
+        user.effective_permissions = ["basic"]
+        tokens = {Permission.CREATE_INTEGRATIONS, Permission.CREATE_PLUGINS}
+        assert tokens <= get_effective_permissions(user)
+        assert tokens <= DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS
+        assert tokens <= {p for e in PERMISSION_REGISTRY for p in e.permissions}
+        assert {p.value for p in tokens} <= resolve_effective_permissions(
+            {Permission.MANAGE_ACTIONS.value, Permission.MANAGE_PLUGINS.value}
+        )
 
 
 class TestRequirePermission:

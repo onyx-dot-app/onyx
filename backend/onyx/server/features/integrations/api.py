@@ -3,7 +3,7 @@ choice, connect and disconnect, the Always allow choices, the agent catalog
 and the integrations of an agent. An admin gives an organization integration
 to people through PUT /admin/integrations/{id}/availability."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
@@ -31,15 +31,24 @@ from onyx.integrations.service import (
     save_connection_fields__no_commit,
     set_action_grants__no_commit,
 )
+from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     ActionGrantsResponse,
     ActionGrantsUpdate,
+    AdminIntegrationDetail,
     AgentIntegrationOption,
     CatalogIntegrationView,
     ConnectionFieldsRequest,
+    GraphQLConfigInput,
+    GraphQLIntrospectRequest,
+    IntegrationAvailability,
+    IntegrationCreate,
     IntegrationEnableRequest,
+    IntegrationUpdate,
     MemberIntegration,
     MemberIntegrationDetail,
+    OpenApiConfigView,
+    OpenApiEndpointsRequest,
 )
 
 router = APIRouter(prefix="/integrations")
@@ -48,6 +57,51 @@ mobile_plugins_router = APIRouter(prefix="/plugins")
 
 _member = require_permission(Permission.BASIC_ACCESS)
 _manager = require_permission(Permission.MANAGE_ACTIONS, allow_scope=True)
+_creator = require_permission(Permission.CREATE_INTEGRATIONS)
+_spec_reader = require_permission(Permission.CREATE_INTEGRATIONS, allow_scope=True)
+
+
+@router.post("/openapi")
+def import_openapi_spec(
+    request: OpenApiEndpointsRequest, user: User = Depends(_spec_reader)
+) -> OpenApiConfigView:
+    return admin_api.import_openapi_spec(request, user)
+
+
+@router.post("/graphql")
+def introspect_graphql(
+    request: GraphQLIntrospectRequest, user: User = Depends(_spec_reader)
+) -> GraphQLConfigInput:
+    return admin_api.introspect_graphql(request, user)
+
+
+@router.post("")
+def create_own_integration(
+    request: IntegrationCreate,
+    user: User = Depends(_creator),
+    db_session: Session = Depends(get_session),
+) -> AdminIntegrationDetail:
+    private = request.model_copy(update={"state": IntegrationAvailability.OFF})
+    return admin_api.create_integration(private, user, db_session)
+
+
+@router.patch("/{integration_id}")
+def update_own_integration(
+    integration_id: int,
+    request: IntegrationUpdate,
+    user: User = Depends(_creator),
+    db_session: Session = Depends(get_session),
+) -> AdminIntegrationDetail:
+    return admin_api.update_integration(integration_id, request, user, db_session)
+
+
+@router.delete("/{integration_id}", status_code=204)
+def delete_own_integration(
+    integration_id: int,
+    user: User = Depends(_creator),
+    db_session: Session = Depends(get_session),
+) -> Response:
+    return admin_api.delete_integration(integration_id, user, db_session)
 
 
 @router.get("")

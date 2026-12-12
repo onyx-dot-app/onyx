@@ -55,10 +55,14 @@ export default function CustomizeIntegrationsPage() {
   const selected = Number(params.integrationId);
   const { data, error, isLoading } = useMemberIntegrations();
   const catalog = useIntegrationCatalog();
-  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
-    Permission.MANAGE_ACTIONS
+  const createAuthority = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
   );
-  const canAdd = isGlobalHolder || isScopedManager;
+  const canAdd =
+    createAuthority.isGlobalHolder || createAuthority.isScopedManager;
+  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const canManage =
+    manageAuthority.isGlobalHolder || manageAuthority.isScopedManager;
   const [query, setQuery] = useCatalogQuery("integrations");
   // A sign-in that continues in this tab returns to the list as it shows.
   const returnPath = locationKey(
@@ -188,7 +192,7 @@ export default function CustomizeIntegrationsPage() {
       // the integrations show without them.
       loading={isLoading}
       error={error ? t("loadFailed") : false}
-      adminLink={canAdd}
+      adminLink={canManage}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
     />
   );

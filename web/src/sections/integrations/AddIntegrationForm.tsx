@@ -189,7 +189,10 @@ export default function AddIntegrationForm({
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
+    Permission.MANAGE_ACTIONS
+  );
+  const own = from === "customize" && !isGlobalHolder && !isScopedManager;
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
@@ -527,7 +530,7 @@ export default function AddIntegrationForm({
           ? Object.fromEntries(keys.map((key) => [key, keyValues[key] ?? ""]))
           : null,
       };
-      const created = await createIntegration(request);
+      const created = await createIntegration(request, own);
       toast.success(t("created", { name: created.name }));
       await refreshIntegrationLists();
       // Replace the add page, so Back does not open it again.

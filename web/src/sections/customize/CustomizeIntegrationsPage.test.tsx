@@ -34,9 +34,12 @@ jest.mock("@opal/navigation", () => ({
   loadPage: (url: string) => mockLoadPage(url),
 }));
 let mockGlobalHolder = false;
+let mockCreateOnly = false;
 jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: mockGlobalHolder,
+  usePermissionAuthority: (permission: string) => ({
+    isGlobalHolder:
+      mockGlobalHolder ||
+      (mockCreateOnly && permission === "create:integrations"),
     isScopedManager: false,
   }),
 }));
@@ -108,6 +111,7 @@ async function findCard(name: string): Promise<HTMLElement> {
 
 beforeEach(() => {
   mockGlobalHolder = false;
+  mockCreateOnly = false;
   window.history.replaceState(null, "", "/app/customize/integrations");
 });
 afterEach(() => {
@@ -257,6 +261,25 @@ test("a member who cannot add integrations gets no Discover and Created by you f
   expect(
     screen.queryByRole("link", { name: catalogCopy.filters.mine })
   ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.admin.integrations.add.label,
+    })
+  ).not.toBeInTheDocument();
+});
+
+test("a member with only create:integrations gets Add", async () => {
+  mockCreateOnly = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+  expect(
+    await screen.findByRole("button", {
+      name: messages.admin.integrations.add.label,
+    })
+  ).toBeInTheDocument();
 });
 
 test("From Onyx holds the integrations from the catalog, each one, and the entry to set up again", async () => {

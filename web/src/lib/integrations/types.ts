@@ -429,6 +429,8 @@ export interface MemberIntegration {
   products: MemberProductView[];
   /** The user added this integration. */
   created_by_you: boolean;
+  /** The user added it and it is Off, given to nobody else. */
+  private_to_you: boolean;
   /** The user's installed plugins that need this integration. The user
    * disconnects it after uninstalling them. */
   used_by_plugins: string[];

@@ -11,7 +11,8 @@ import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
 interface IntegrationAdminMenuProps {
-  integration: AdminIntegration;
+  integration: Pick<AdminIntegration, "id" | "name" | "can_delete">;
+  own?: boolean;
   /** Runs after a delete, for example to leave the deleted integration's page. */
   onDeleted?: () => void;
   /** A table row gets the "…" menu. A page header gets the actions as
@@ -23,6 +24,7 @@ interface IntegrationAdminMenuProps {
 
 export default function IntegrationAdminMenu({
   integration,
+  own = false,
   onDeleted,
   placement = "row",
   onOpen,
@@ -36,7 +38,7 @@ export default function IntegrationAdminMenu({
   async function remove() {
     setBusy(true);
     try {
-      await deleteIntegration(integration.id);
+      await deleteIntegration(integration.id, own);
       await refreshIntegrationLists();
       toast.success(t("deleted", { name: integration.name }));
       setConfirmDelete(false);
