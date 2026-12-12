@@ -231,6 +231,8 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         # Browser and session save calls in order: "browser_start:<profile>",
         # "browser_stop", "capture:<session>".
         self.events: list[str] = []
+        # The chat_session_id of each BrowserStart, in order.
+        self.browser_chats: list[str] = []
 
     def add_vm(
         self,
@@ -1730,6 +1732,7 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             if self.agent.browser_start_error is not None:
                 context.abort(self.agent.browser_start_error, "no browser")
             self.agent.events.append(f"browser_start:{request.profile_session_id}")
+            self.agent.browser_chats.append(request.chat_session_id)
             return sandboxd_pb2.BrowserStartResponse(
                 service_protocol=self.agent.browser_service_protocol
             )
