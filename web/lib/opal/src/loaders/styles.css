@@ -1,3 +1,16 @@
+/* The text shimmer's colours, registered so a change of colour
+   (`TextLoader color`) animates. */
+@property --opal-text-shimmer-base {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --opal-text-shimmer-peak {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 @reference "#reference.css";
 
 .opal-shimmer-block {
@@ -50,10 +63,23 @@
 .opal-input-single-select[data-trigger="button"]
   .opal-input[aria-busy]
   .opal-input-field:not(:placeholder-shown) {
+  --opal-text-shimmer-base: var(--text-02);
+  --opal-text-shimmer-peak: var(--text-04);
   color: transparent;
   background-image:
-    linear-gradient(90deg, transparent, var(--text-04) 50%, transparent),
-    linear-gradient(var(--text-02), var(--text-02));
+    linear-gradient(
+      90deg,
+      transparent,
+      var(--opal-text-shimmer-peak) 50%,
+      transparent
+    ),
+    linear-gradient(
+      var(--opal-text-shimmer-base),
+      var(--opal-text-shimmer-base)
+    );
+  transition:
+    --opal-text-shimmer-base 0.3s ease,
+    --opal-text-shimmer-peak 0.3s ease;
   background-size:
     var(--opal-text-shimmer-band, 40px) 100%,
     100% 100%;
@@ -65,6 +91,17 @@
   background-clip: text;
   animation: opal-text-loader-wave var(--opal-text-shimmer-duration, 3s) linear
     infinite;
+}
+
+/* The info blue: the wave in full blue over a lighter blue. A change of
+   colour animates (the colours are registered above). */
+.opal-text-loader[data-color="info"] .opal-text-loader-wave {
+  --opal-text-shimmer-base: color-mix(
+    in srgb,
+    var(--status-info-05) 55%,
+    transparent
+  );
+  --opal-text-shimmer-peak: var(--status-info-05);
 }
 
 @keyframes opal-text-loader-wave {

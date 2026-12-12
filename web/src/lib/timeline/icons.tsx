@@ -1,6 +1,7 @@
 import {
   SvgActions,
   SvgAlertCircle,
+  SvgAlertTriangle,
   SvgBookOpen,
   SvgCheckCircle,
   SvgBrain,
@@ -33,6 +34,17 @@ function FailedMark({ style, ...props }: IconProps) {
   );
 }
 
+// A step whose approval request the user rejected: a warning, in red. The
+// colour is inline for the same reason as FailedMark's.
+function RejectedMark({ style, ...props }: IconProps) {
+  return (
+    <SvgAlertTriangle
+      {...props}
+      style={{ ...style, color: "var(--status-error-05)" }}
+    />
+  );
+}
+
 /** The rail's step icons, one per kind of step. */
 export const STEP_ICONS = {
   thinking: SvgBrain,
@@ -57,4 +69,6 @@ export const STEP_ICONS = {
   failed: FailedMark,
   /** Replaces the kind's icon when the user stopped the step. */
   stopped: SvgStop,
+  /** Replaces the kind's icon when the user rejected the step's approval. */
+  rejected: RejectedMark,
 } as const satisfies Record<string, IconFunctionComponent>;

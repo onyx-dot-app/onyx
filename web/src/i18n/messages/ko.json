@@ -12930,7 +12930,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "승인을 기다리는 중",
+          "waitingForApproval": "승인 대기 중...",
           "waitingForAnswer": "답변을 기다리는 중",
           "waitingForOwnerApproval": "소유자의 승인을 기다리는 중",
           "waitingForOwnerAnswer": "소유자의 답변을 기다리는 중",
@@ -13959,7 +13959,9 @@
         "toast": "이 요청은 이미 다른 곳에서 답변되었습니다."
       },
       "announce": "새 요청: {name}",
-      "questionName": "질문"
+      "questionName": "질문",
+      "previous": "이전 요청 ({count}개 중 {position}번째)",
+      "next": "다음 요청 ({count}개 중 {position}번째)"
     }
   },
   "common": {

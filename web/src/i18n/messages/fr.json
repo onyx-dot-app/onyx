@@ -12930,7 +12930,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "En attente de votre approbation",
+          "waitingForApproval": "En attente d'approbation...",
           "waitingForAnswer": "En attente de votre réponse",
           "waitingForOwnerApproval": "En attente de l'approbation du propriétaire",
           "waitingForOwnerAnswer": "En attente de la réponse du propriétaire",
@@ -13959,7 +13959,9 @@
         "toast": "Cette demande a déjà reçu une réponse ailleurs."
       },
       "announce": "Nouvelle demande : {name}",
-      "questionName": "Une question"
+      "questionName": "Une question",
+      "previous": "Demande précédente ({position} sur {count})",
+      "next": "Demande suivante ({position} sur {count})"
     }
   },
   "common": {

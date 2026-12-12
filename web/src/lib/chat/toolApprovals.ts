@@ -237,30 +237,55 @@ export function toolRequestState(
  * A command's app request only answers that request: the command runs on.
  */
 export type StepRequestState =
-  | { kind: "waiting"; awaits: "approval" | "answer" }
+  | { kind: "approval"; requestId: string; state: ApprovalState }
+  | { kind: "waiting"; awaits: "answer" }
   | { kind: "notRun"; reason: NotRunReason }
   | null;
+
+/** Where the approval request of a step is: it waits, or the user approved
+ *  it (once, for the chat or for the command) or rejected it. */
+export type ApprovalState = "waiting" | "approved" | "rejected";
+
+const APPROVED_OUTCOMES: ReadonlySet<string> = new Set<
+  ToolApprovalResolved["outcome"]
+>(["approved", "approved_for_chat", "approved_for_command"]);
 
 export function stepRequestState(
   entries: readonly ToolRequestEntry[],
   states: ReadonlyMap<string, ToolRequestState>
 ): StepRequestState {
   let notRun: NotRunReason | null = null;
+  // The step's latest decided approval request, if none waits.
+  let decided: StepRequestState = null;
   for (const entry of entries) {
     if (entry.agentName !== null) continue;
     const state = states.get(entry.id);
     if (state?.kind === "waiting")
-      return {
-        kind: "waiting",
-        awaits: entry.kind === "approval" ? "approval" : "answer",
-      };
+      return entry.kind === "approval"
+        ? { kind: "approval", requestId: entry.id, state: "waiting" }
+        : { kind: "waiting", awaits: "answer" };
+    if (entry.kind !== "approval") continue;
+    if (state?.kind === "ended" && state.notRun === "rejected") {
+      decided = { kind: "approval", requestId: entry.id, state: "rejected" };
+      continue;
+    }
+    // A decision this client made counts as approved until its resolution
+    // says otherwise (a local rejection already ended the request), so the
+    // step's waiting status can leave without a gap.
+    if (
+      state?.kind === "decided" ||
+      (entry.outcome !== null && APPROVED_OUTCOMES.has(entry.outcome))
+    ) {
+      decided = { kind: "approval", requestId: entry.id, state: "approved" };
+      continue;
+    }
     // Only a command's app request has a deadline.
-    const commandRequest =
-      entry.kind === "approval" && entry.request.expires_at != null;
+    const commandRequest = entry.request.expires_at != null;
     if (state?.kind === "ended" && state.notRun !== null && !commandRequest)
       notRun ??= state.notRun;
   }
-  return notRun === null ? null : { kind: "notRun", reason: notRun };
+  if (notRun !== null) return { kind: "notRun", reason: notRun };
+  return decided;
 }
 
 /**
@@ -367,12 +392,18 @@ interface ToolRequestUiState {
   nudgeRequest: (requestId: string) => void;
   /** Called once the card handled the nudge, so a remount does not repeat it. */
   clearNudge: (seq: number) => void;
+  /** The request whose card the dock shows, so its step shows it is the one
+   *  in focus. */
+  shownRequestId: string | null;
+  setShownRequestId: (requestId: string | null) => void;
 }
 
 export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   localStatuses: new Map(),
   localAnswers: new Map(),
   nudge: null,
+  shownRequestId: null,
+  setShownRequestId: (requestId) => set({ shownRequestId: requestId }),
   recordStatus: (approvalId, status) =>
     set((state) => ({
       localStatuses: new Map(state.localStatuses).set(approvalId, status),
