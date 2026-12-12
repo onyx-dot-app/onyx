@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
+  MCP_CONFIRM_SERVER_NAME,
   startMcpConfirmServer,
   type McpServerProcess,
 } from "@tests/e2e/utils/mcpServer";
@@ -72,7 +73,10 @@ test.describe("MCP server forms in chat @code-mode", () => {
     await adminClient.setIntegrationActionPolicies(integrationId, {
       [mcpToolAction(actions, TOOL_NAME).id]: "allow",
     });
-    qualifiedToolName = qualifiedMcpToolName(integrationName, TOOL_NAME);
+    qualifiedToolName = qualifiedMcpToolName(
+      MCP_CONFIRM_SERVER_NAME,
+      TOOL_NAME
+    );
     agentName = `PW Form Agent ${Date.now()}`;
     agentId = await adminClient.createAgentWithIntegrations(
       agentName,

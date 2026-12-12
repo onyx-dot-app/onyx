@@ -317,6 +317,11 @@ export async function startMcpPerUserKeyServer(
   return new McpServerProcess(proc, bindHost, publicHost, port);
 }
 
+/** The name that the confirm server gives itself in `initialize`. A server
+ * that answers when its integration is created keeps that name, and its tools
+ * take it as their namespace. */
+export const MCP_CONFIRM_SERVER_NAME = "Mock Confirm";
+
 /**
  * Start the MCP server whose `send_message` tool confirms each call with a
  * form (MCP elicitation). Its MCP endpoint is `/mcp`, and
