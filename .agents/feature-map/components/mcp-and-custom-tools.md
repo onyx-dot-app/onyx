@@ -456,7 +456,10 @@ arguments that the server got (`SavedElicitation.arguments_digest`); an
 answer whose arguments changed while the form waited sends nothing and gets
 a tool error. A required multi-select
 field that allows zero items shows as optional, and an empty choice sends
-`[]`. In a program, the cell keeps the request
+`[]`. A required text field with no `format` and no `minLength` also shows
+as optional, and an empty answer sends `""`. A text field without a format
+takes its value as typed; an integer value is read as an exact decimal, so a
+value such as `1.0000000000000001` is refused. In a program, the cell keeps the request
 (`InputKind.FORM`) and continues the nested call (`Tool.resume`) only while
 the call's tool is unchanged (`_take_answers`). The call keeps its question
 IDs (`CodeModeCall.question_request_ids`), so the form shows on the

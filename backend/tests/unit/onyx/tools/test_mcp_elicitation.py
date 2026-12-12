@@ -284,7 +284,7 @@ def test_a_string_field_keeps_its_spaces() -> None:
             _answer("count", value=" 3 "),
             _answer("day", value=" 2026-12-10 "),
         ],
-    ) == {"name": " foo ", "count": 3, "day": "2026-12-10"}
+    ) == {"name": " foo ", "blank": "   ", "count": 3, "day": "2026-12-10"}
 
 
 def _saved(
@@ -868,7 +868,55 @@ def test_a_required_list_that_can_be_empty_is_optional_on_the_card(
     questions = {question.id: question for question in elicitation_questions(form)}
 
     assert questions["labels"].optional is optional
-    assert not questions["name"].optional
+    assert questions["name"].optional
+
+
+@pytest.mark.parametrize(
+    ("field", "optional"),
+    [
+        ({"type": "string"}, True),
+        ({"type": "string", "minLength": 0}, True),
+        ({"type": "string", "minLength": 1}, False),
+        ({"type": "string", "format": "email"}, False),
+        ({"type": "integer"}, False),
+    ],
+    ids=["no minimum", "minimum 0", "minimum 1", "format", "integer"],
+)
+def test_a_required_text_that_can_be_empty_is_optional_on_the_card(
+    field: dict[str, JsonValue], optional: bool
+) -> None:
+    form = _form(
+        {"type": "object", "properties": {"field": field}, "required": ["field"]}
+    )
+
+    [question] = elicitation_questions(form)
+
+    assert question.optional is optional
+
+
+def test_an_empty_answer_to_a_required_text_sends_an_empty_text() -> None:
+    form = _form(
+        {
+            "type": "object",
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
+        }
+    )
+
+    assert elicitation_content(form, [_answer("name")]) == {"name": ""}
+    assert elicitation_content(form, [_answer("name", value="")]) == {"name": ""}
+    assert elicitation_content(form, []) == {"name": ""}
+    with pytest.raises(ValueError):
+        elicitation_content(
+            _form(
+                {
+                    "type": "object",
+                    "properties": {"name": {"type": "string", "minLength": 1}},
+                    "required": ["name"],
+                }
+            ),
+            [_answer("name", value="")],
+        )
 
 
 def test_an_empty_choice_of_a_required_list_sends_an_empty_list() -> None:
@@ -916,3 +964,24 @@ def test_an_integral_number_is_an_integer() -> None:
     ) == {"count": 12345678901234567890}
     with pytest.raises(ValueError):
         elicitation_content(form, [_answer("count", value="3.5")])
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("9007199254740993.0", 9007199254740993),
+        ("1e3", 1000),
+        ("1.0000000000000001", None),
+        ("1e999", None),
+    ],
+)
+def test_an_integer_answer_is_checked_as_written(text: str, value: int | None) -> None:
+    form = _form({"type": "object", "properties": {"count": {"type": "integer"}}})
+
+    if value is None:
+        with pytest.raises(ValueError):
+            elicitation_content(form, [_answer("count", value=text)])
+    else:
+        assert elicitation_content(form, [_answer("count", value=text)]) == {
+            "count": value
+        }

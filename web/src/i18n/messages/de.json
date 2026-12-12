@@ -12988,7 +12988,8 @@
         "submitError": "Ihre Antworten konnten nicht gesendet werden. Versuchen Sie es erneut.",
         "elicitation": {
           "header": "{server} bittet um Ihre Eingabe",
-          "decline": "Ablehnen"
+          "decline": "Ablehnen",
+          "skippedTime": "Diese Uhrzeit gibt es in Ihrer Zeitzone nicht. Geben Sie eine andere Uhrzeit ein."
         },
         "record": {
           "answeredCount": "{count, plural, one {# Frage beantwortet} other {# Fragen beantwortet}}",

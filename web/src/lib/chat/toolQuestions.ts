@@ -6,10 +6,10 @@ import {
   ConnectTarget,
   Packet,
   PacketType,
-  ToolQuestionAnswer,
   ToolQuestionRequest,
   ToolQuestionResolved,
 } from "@/app/app/services/streamingModels";
+import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 
 /** What one response's packets say about a question call. */
@@ -96,7 +96,7 @@ export function saysConnected(
   answers: readonly ToolQuestionAnswer[] | null | undefined
 ): boolean {
   return (answers ?? []).some((answer) =>
-    answer.option_labels.includes(CONNECTED_LABEL)
+    answer.option_labels?.includes(CONNECTED_LABEL)
   );
 }
 

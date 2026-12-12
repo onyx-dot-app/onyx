@@ -17,10 +17,11 @@ import {
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import {
-  PacketType,
-  type ToolQuestionAnswer,
-} from "@/app/app/services/streamingModels";
+import { PacketType } from "@/app/app/services/streamingModels";
+import type {
+  CurrentStreamInfo,
+  ToolQuestionAnswer,
+} from "@onyx-ai/shared/api";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
 import { useAvailableSources } from "@/lib/connectors/hooks";
 import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
@@ -446,9 +447,19 @@ export function useFollowUserInput() {
   return useMemo(() => {
     const checkFailed = tReadiness("checkFailed");
     return {
-      continued: async (sessionId: string, continuation: ChatStream | null) => {
+      continued: async (
+        sessionId: string,
+        continuation: CurrentStreamInfo | null | undefined
+      ) => {
         if (continuation) {
-          followChatStream(sessionId, continuation, checkFailed);
+          followChatStream(
+            sessionId,
+            {
+              stream_id: continuation.stream_id,
+              response_ids: continuation.response_ids ?? [],
+            },
+            checkFailed
+          );
           return;
         }
         if (
@@ -520,7 +531,7 @@ export function useToolQuestionAnswers(
     async (answers: ToolQuestionAnswer[] | "decline") => {
       const { recordAnswer } = useToolRequestUi.getState();
       const sessionId = useChatSessionStore.getState().currentSessionId;
-      let continuation: ChatStream | null;
+      let continuation: CurrentStreamInfo | null | undefined;
       try {
         const response = await postQuestionAnswers(
           questionRequestId,

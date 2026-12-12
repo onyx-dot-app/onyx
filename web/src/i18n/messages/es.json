@@ -12988,7 +12988,8 @@
         "submitError": "No se pudieron enviar tus respuestas. Inténtalo de nuevo.",
         "elicitation": {
           "header": "{server} solicita su respuesta",
-          "decline": "Rechazar"
+          "decline": "Rechazar",
+          "skippedTime": "Esta hora no existe en tu zona horaria. Introduce otra hora."
         },
         "record": {
           "answeredCount": "{count, plural, one {# pregunta respondida} other {# preguntas respondidas}}",

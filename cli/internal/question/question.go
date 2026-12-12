@@ -16,6 +16,10 @@ import (
 // NoAnswer is the note that answers a question when no one can answer it here.
 const NoAnswer = "No answer. Continue with your best judgment."
 
+// Skip is the line that leaves a form's optional question empty, also when it
+// has defaults.
+const Skip = "-"
+
 // Title names a question request by the headers of its questions.
 func Title(req models.ToolQuestionRequestEvent) string {
 	var headers []string
@@ -65,11 +69,14 @@ func Kept(q models.ToolQuestion) string {
 // of a multi-select question, other text is a note, and an empty line keeps
 // the question's defaults or is NoAnswer. In an MCP server's form (form), a
 // field takes the line as typed as its Value, and a question has no note, so other
-// text and an empty line with no defaults leave it empty.
+// text and an empty line with no defaults leave it empty. Skip leaves an
+// optional question of a form with defaults empty; elsewhere it is a value.
 func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAnswer {
 	text := strings.TrimSpace(line)
 	answer := models.ToolQuestionAnswer{QuestionID: q.ID}
 	switch {
+	case form && q.Optional && len(q.Defaults) > 0 && text == Skip:
+		return answer
 	case text == "" && len(q.Defaults) > 0 && q.Input != nil:
 		answer.Value = q.Defaults[0]
 		return answer

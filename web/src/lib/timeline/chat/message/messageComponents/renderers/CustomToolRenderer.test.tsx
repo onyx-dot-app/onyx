@@ -493,6 +493,26 @@ describe("CustomToolRenderer", () => {
     expect(screen.getByText("Meeting start")).toBeInTheDocument();
   });
 
+  test("an MCP call shows how each of its forms ended", () => {
+    const answered = formPackets("answered", [
+      { question_id: "start", value: "2026-12-10T22:30:45Z" },
+    ]);
+    const declined = formPackets("declined", null).map((packet) =>
+      "question_request_id" in packet.obj
+        ? { ...packet, obj: { ...packet.obj, question_request_id: "form-2" } }
+        : packet
+    );
+    renderPackets([
+      ...answered.slice(0, 3),
+      ...declined.slice(1, 3),
+      ...answered.slice(3),
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText("Answered 1 question")).toBeInTheDocument();
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getAllByText("Meeting start")).toHaveLength(2);
+  });
+
   test("a call with no integration, or a custom one, keeps the tool icon", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
     mockIntegration.current = { preset_id: null, name: "Reports API" };

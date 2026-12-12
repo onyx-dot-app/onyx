@@ -11,6 +11,7 @@ saves them.
 import json
 import math
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -240,8 +241,15 @@ def elicitation_questions(form: SavedElicitation) -> list[ToolQuestion]:
                 ],
                 multi_select=multi_select,
                 input=input_field,
-                # A required list that can be empty takes an empty choice.
-                optional=not required or (multi_select and not schema.get("minItems")),
+                # A required list or text that can be empty takes an empty answer.
+                optional=not required
+                or (multi_select and not schema.get("minItems"))
+                or (
+                    input_field is not None
+                    and input_field.type == "string"
+                    and input_field.format is None
+                    and not input_field.min_length
+                ),
                 defaults=defaults,
             )
         )
@@ -278,30 +286,35 @@ def elicitation_content(
             continue
         if answer.option_labels or answer.user_note:
             raise ValueError(f"Answer {key!r} with a value")
+        kind = schema.get("type")
+        if kind == "string" and schema.get("format") is None:
+            # A text goes as typed. A required text gets its empty answer,
+            # and the schema decides, as a required list does.
+            if value or required:
+                content[key] = value
+            continue
+        # No number, date, time, address or URI starts or ends with a space.
         if not text:
             continue
-        kind = schema.get("type")
+        if kind == "string":
+            content[key] = text
+            continue
         try:
-            field_value: JsonValue = (
-                float(text)
-                if kind in ("integer", "number")
-                # No date, time, address or URI starts or ends with a space.
-                else text
-                if "format" in schema
-                else value
-            )
-        except ValueError as error:
+            number = Decimal(text)
+        except InvalidOperation as error:
             raise ValueError(f"Answer {key!r} with a {kind}") from error
-        # float() reads "nan" and "inf", which JSON cannot carry.
-        if isinstance(field_value, float) and not math.isfinite(field_value):
+        # Decimal reads "nan" and "inf", and float() turns a number too large
+        # for JSON into inf.
+        if not number.is_finite() or not math.isfinite(float(number)):
             raise ValueError(f"Answer {key!r} with a finite number")
-        if kind == "integer" and isinstance(field_value, float):
-            if not field_value.is_integer():
-                raise ValueError(f"Answer {key!r} with an integer")
-            # JSON Schema counts 3.0 as an integer. int(text) keeps a large
-            # integer exact, which a float cannot hold.
-            field_value = int(text) if text.lstrip("+-").isdigit() else int(field_value)
-        content[key] = field_value
+        if kind != "integer":
+            content[key] = float(number)
+            continue
+        # JSON Schema counts 3.0 as an integer. The exact decimal keeps a digit
+        # that a float rounds away.
+        if number != number.to_integral_value():
+            raise ValueError(f"Answer {key!r} with an integer")
+        content[key] = int(number)
     # An empty registry resolves no schema outside the form and fetches none.
     validator = _AnswerValidator(
         form.requested_schema,

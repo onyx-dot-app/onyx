@@ -32,7 +32,7 @@ export function useQuestionRecord(entries: ToolQuestionEntry[]): {
         const answer = resolution?.answers?.find(
           (entry) => entry.question_id === item.id
         );
-        const option = answer?.option_labels.length
+        const option = answer?.option_labels?.length
           ? format.list(answer.option_labels)
           : null;
         // A form field's answer is its value; a time shows in local time.

@@ -12988,7 +12988,8 @@
         "submitError": "回答を送信できませんでした。もう一度お試しください。",
         "elicitation": {
           "header": "{server} が入力を求めています",
-          "decline": "拒否"
+          "decline": "拒否",
+          "skippedTime": "この時刻はお使いのタイムゾーンに存在しません。別の時刻を入力してください。"
         },
         "record": {
           "answeredCount": "{count, plural, other {# 件の質問に回答済み}}",

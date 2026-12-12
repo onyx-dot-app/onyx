@@ -55,7 +55,7 @@ type Model struct {
 	// has not reported yet, oldest first.
 	questions []questionCard
 	// draftCard is the question request whose typed answer the input holds:
-	// the text after Other, or the value of a background form's field.
+	// the text after Other, or the value of a form's field.
 	draftCard string
 	// resolvedRequests holds the approval and question requests of the chat
 	// whose outcome showed; an older session load cannot reopen them.

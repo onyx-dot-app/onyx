@@ -2,10 +2,10 @@ import { render, screen } from "@tests/setup/test-utils";
 import {
   type Packet,
   PacketType,
-  type ToolQuestionAnswer,
   type ToolQuestionRequest,
   type ToolQuestionResolved,
 } from "@/app/app/services/streamingModels";
+import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { QuestionToolRenderer } from "@/lib/timeline/chat/renderers/question/QuestionToolRenderer";

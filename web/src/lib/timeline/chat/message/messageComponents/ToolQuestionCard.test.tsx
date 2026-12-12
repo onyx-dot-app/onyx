@@ -754,6 +754,33 @@ test("an unchanged date-time default goes back as the server sent it", async () 
   });
 });
 
+test("a local time that the clocks skip keeps the field invalid", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-2",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={meetingForm} />);
+
+  // Los Angeles moves its clocks from 02:00 to 03:00 on 8 March 2026.
+  const field = screen.getByLabelText("Start", { selector: "input" });
+  fireEvent.change(field, { target: { value: "2026-03-08T02:30" } });
+
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "This time does not exist in your time zone. Enter another time."
+  );
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+
+  fireEvent.change(field, { target: { value: "2026-03-08T03:30" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(
+    JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body)).answers[0].value
+  ).toBe("2026-03-08T10:30:00.000Z");
+});
+
 test("a date-time default that is not a time leaves the field empty and unanswered", () => {
   render(
     <Harness

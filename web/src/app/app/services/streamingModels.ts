@@ -1,5 +1,10 @@
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
+import type {
+  ElicitationPrompt,
+  ToolQuestionAnswer,
+  ToolQuestionInput,
+} from "@onyx-ai/shared/api";
 
 // Base interface for all streaming objects
 interface BaseObj {
@@ -894,33 +899,6 @@ export interface ToolQuestion {
   /** The description of a form field, when it says more than its title
    * (`question`). */
   description?: string | null;
-}
-
-export interface ToolQuestionInput {
-  type: "string" | "number" | "integer";
-  format?: "email" | "uri" | "date" | "date-time" | null;
-  min_length?: number | null;
-  max_length?: number | null;
-  minimum?: number | null;
-  maximum?: number | null;
-}
-
-/** The MCP server that asks with its form, and the form's Markdown message. */
-export interface ElicitationPrompt {
-  server_name: string;
-  message: string;
-}
-
-/**
- * The user's answer to one question: its chosen options, in the question's
- * order, a note, or both.
- */
-export interface ToolQuestionAnswer {
-  question_id: string;
-  option_labels: string[];
-  user_note?: string | null;
-  /** The text of an `input` field, which goes to an MCP server as typed. */
-  value?: string | null;
 }
 
 /** A question call waits for the user's answers; placed at the call. */

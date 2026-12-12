@@ -574,6 +574,8 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 			// A required form field with no default takes no empty answer.
 			empty := ""
 			switch {
+			case len(q.Defaults) > 0 && form && q.Optional:
+				empty = " / [Enter] keep " + question.Kept(q) + " / [" + question.Skip + "] leave it empty"
 			case len(q.Defaults) > 0:
 				empty = " / [Enter] keep " + question.Kept(q)
 			case !form:

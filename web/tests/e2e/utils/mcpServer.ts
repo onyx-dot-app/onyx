@@ -129,11 +129,16 @@ function waitForPort(
       socket.once("error", () => {
         socket.destroy();
         if (Date.now() - start >= timeoutMs) {
-          reject(
-            new Error(
-              `Timed out waiting for MCP OAuth test server to listen on ${host}:${port}`
-            )
+          const error = new Error(
+            `Timed out waiting for the MCP test server to listen on ${host}:${port}`
           );
+          // The caller gets no handle to stop the server, so it stops here.
+          if (proc.exitCode !== null || proc.signalCode !== null) {
+            reject(error);
+            return;
+          }
+          proc.once("exit", () => reject(error));
+          proc.kill("SIGKILL");
         } else {
           setTimeout(check, 250);
         }

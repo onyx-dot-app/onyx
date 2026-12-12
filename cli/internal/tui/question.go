@@ -111,9 +111,11 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	switch {
 	case !form:
 		rows = append(rows, "Other: type your own answer")
-	case current.Input != nil && card.request.AgentName != "":
+	case current.Input != nil && card.request.AgentName != "" && len(current.Defaults) > 0:
 		// A background agent's field takes text only after enter, so typed
 		// text stays the next chat message.
+		rows = append(rows, "Value: press enter to type it (default: "+question.Kept(current)+")")
+	case current.Input != nil && card.request.AgentName != "":
 		rows = append(rows, "Value: press enter to type it")
 	case current.Input != nil && len(current.Defaults) > 0:
 		rows = append(rows, "Value: enter keeps "+question.Kept(current)+", or type another")
@@ -147,7 +149,11 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		lines = append(lines, dimInfoStyle.Render("    Sending your answer…"))
 	case card.noting && form:
 		lines = append(lines, "  "+lipgloss.NewStyle().Foreground(accentColor).Bold(true).Render("> Value"))
-		lines = append(lines, dimInfoStyle.Render("    Type the value and press enter • esc back"))
+		hint := "    Type the value and press enter • esc back"
+		if len(current.Defaults) > 0 {
+			hint = "    Type the value, or press enter to keep " + question.Kept(current) + " • esc back"
+		}
+		lines = append(lines, dimInfoStyle.Render(hint))
 	case card.noting:
 		lines = append(lines, "  "+lipgloss.NewStyle().Foreground(accentColor).Bold(true).Render("> Other"))
 		lines = append(lines, dimInfoStyle.Render("    Type your answer and press enter • esc back"))
@@ -267,6 +273,12 @@ func (m Model) resolveQuestion(index int, outcome, message string) Model {
 	resolved[id] = true
 	m.resolvedRequests = resolved
 	m.viewport.setCard(id, questionRecord(outcome, message))
+	// The card's typed answer goes with the card, so that no later card
+	// takes it.
+	if m.draftCard == id {
+		m.input.textInput.SetValue("")
+		m.draftCard = ""
+	}
 	m.questions = append(m.questions[:index:index], m.questions[index+1:]...)
 	m = m.syncQuestionDraft()
 	m.renderCards()
@@ -279,7 +291,7 @@ func (m Model) answerStep(index int, answer models.ToolQuestionAnswer) (Model, t
 	card := &m.questions[index]
 	card.answers = append(card.answers[:card.step:card.step], answer)
 	card.step++
-	card.moved, card.noting = false, false
+	card.moved, card.noting, card.draft = false, false, ""
 	if card.step < len(card.request.Questions) {
 		m.renderCards()
 		return m, nil
@@ -325,7 +337,7 @@ func (m Model) takesOwnAnswer() bool {
 func (m Model) syncQuestionDraft() Model {
 	index := m.activeQuestion()
 	activeID := ""
-	if index >= 0 && m.questions[index].noting {
+	if m.takesOwnAnswer() {
 		activeID = m.questions[index].request.QuestionRequestID
 	}
 	if activeID == m.draftCard {

@@ -12988,7 +12988,8 @@
         "submitError": "Could not send your answers. Try again.",
         "elicitation": {
           "header": "{server} asks for your input",
-          "decline": "Decline"
+          "decline": "Decline",
+          "skippedTime": "This time does not exist in your time zone. Enter another time."
         },
         "record": {
           "answeredCount": "{count, plural, one {Answered # question} other {Answered # questions}}",

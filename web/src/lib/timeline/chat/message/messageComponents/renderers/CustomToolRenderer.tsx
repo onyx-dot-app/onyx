@@ -37,6 +37,7 @@ import {
   connectTarget,
   readToolQuestions,
   saysConnected,
+  type ToolQuestionEntry,
 } from "@/lib/chat/toolQuestions";
 import {
   QuestionRecordLines,
@@ -238,6 +239,27 @@ function ToolFileActions({ file, size }: ToolFileActionsProps) {
   );
 }
 
+/** One form of the call and how it ended. A call can ask again after an
+ * answer, so each form has its own outcome. */
+function FormRecord({ entry }: { entry: ToolQuestionEntry }) {
+  const t = useTranslations("chat.messages");
+  const entries = useMemo(() => [entry], [entry]);
+  const record = useQuestionRecord(entries);
+  return (
+    <>
+      <CodePanel.Header
+        title={
+          record.doneStatus ??
+          t("toolQuestion.step.name", { count: record.lines.length })
+        }
+      />
+      <CodePanel.Content>
+        <QuestionRecordLines lines={record.lines} />
+      </CodePanel.Content>
+    </>
+  );
+}
+
 /** One line that names the media blocks the backend did not save. */
 function OmittedMedia({ notes }: { notes: string[] }) {
   const t = useTranslations("chat.messages");
@@ -307,8 +329,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       ),
     [packets]
   );
-  const formRecord = useQuestionRecord(formEntries);
-  const hasForm = formRecord.lines.length > 0;
+  const hasForm = formEntries.length > 0;
   const {
     toolName,
     toolId,
@@ -492,21 +513,9 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
               )}
             </>
           )}
-          {hasForm && (
-            <>
-              <CodePanel.Header
-                title={
-                  formRecord.doneStatus ??
-                  t("toolQuestion.step.name", {
-                    count: formRecord.lines.length,
-                  })
-                }
-              />
-              <CodePanel.Content>
-                <QuestionRecordLines lines={formRecord.lines} />
-              </CodePanel.Content>
-            </>
-          )}
+          {formEntries.map((entry) => (
+            <FormRecord key={entry.request.question_request_id} entry={entry} />
+          ))}
           {showResponse && (
             <>
               <CodePanel.Header
@@ -552,7 +561,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     [
       showArgs,
       hasForm,
-      formRecord,
+      formEntries,
       argFields,
       dataFields,
       showData,

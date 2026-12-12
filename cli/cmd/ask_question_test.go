@@ -637,3 +637,32 @@ func TestAsk_FormKeepsItsDefaults(t *testing.T) {
 		t.Errorf("the default option is not marked: %q", errOut.String())
 	}
 }
+
+func TestAsk_OptionalFormFieldWithADefaultCanBeLeftEmpty(t *testing.T) {
+	event := formEvent()
+	questions := event["questions"].([]any)
+	questions[1].(map[string]any)["defaults"] = []any{"x"}
+	questions[1].(map[string]any)["optional"] = true
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3", 1)
+	go func() { _, _ = io.WriteString(typed, "1\n") }()
+	waitForText(t, errOut, "type the value / [Enter] keep x / [-] leave it empty: ", 1)
+	go func() { _, _ = io.WriteString(typed, "-\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []map[string]any{
+		{"question_id": "labels", "option_labels": []any{"bug"}},
+		{"question_id": "code"},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
+	}
+}

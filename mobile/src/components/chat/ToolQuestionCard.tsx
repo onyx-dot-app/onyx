@@ -71,6 +71,24 @@ function localDateTime(timestamp: string): string {
         .replace("T", " ");
 }
 
+const SKIPPED_TIME =
+  "This time does not exist in your time zone. Enter another time.";
+
+// Whether a field's local date and time names a time that the time zone skips, such as 02:30 on
+// the night that the clocks go forward: its timestamp would name another time. Text with a time
+// zone, or text that is not a time, is the server's to check.
+function skipsLocalTime(
+  question: ToolQuestionItem,
+  note: string | undefined,
+): boolean {
+  const local = note
+    ?.trim()
+    .match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+  if (question.input?.format !== "date-time" || !local) return false;
+  const time = localDateTime(`${local[1]}T${local[2]}`);
+  return time !== "" && time !== `${local[1]} ${local[2]}`;
+}
+
 function answerText(
   question: ToolQuestionItem,
   answer: ToolQuestionAnswer,
@@ -105,7 +123,8 @@ function questionAnswer(
 ): ToolQuestionAnswer | null {
   if (question.input) {
     const text = note?.trim();
-    if (!text && !question.optional) return null;
+    if ((!text && !question.optional) || skipsLocalTime(question, note))
+      return null;
     // A local date and time goes to the server as a UTC timestamp. The field holds only minutes, so
     // an unchanged default goes back as the server sent it.
     const fallback = question.defaults?.[0];
@@ -518,6 +537,15 @@ function ToolQuestionCardComponent({
               }
               accessibilityLabel={fieldLabel}
             />
+          ) : null}
+          {skipsLocalTime(item, notes.get(item.id)) ? (
+            <Text
+              font="secondary-body"
+              color="status-error-05"
+              accessibilityLiveRegion="polite"
+            >
+              {SKIPPED_TIME}
+            </Text>
           ) : null}
           {item.options.map((option, index) => (
             <OptionRow

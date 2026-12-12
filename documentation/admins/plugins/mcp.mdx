@@ -304,10 +304,13 @@ or shows **Declined**.
 
 As an approval request, a form has no time limit. If the user reloads the page or opens the chat again,
 the card shows again. A form of a background agent shows on the call that started the agent, with the agent name,
-as the approval requests of the agent do. If the user stops the answer, or sends a message in place of the form,
-the action does not run. If you set the tool to **Blocked** while its form waits,
-the action does not run after the answer, and the agent is told that the action is blocked.
-In a chat that cannot show a form, the call fails, and the agent gets an error.
+as the approval requests of the agent do. The user answers or declines the form of a background agent on its card.
+For a form of the answer itself or of its foreground agents, if the user stops the answer,
+or sends a message in place of the form, the action does not run.
+A message or a stop does not end the form of a background agent.
+If you set the tool to **Blocked** while its form waits, the action does not run after the answer,
+and the agent is told that the action is blocked. In a chat that cannot show a form, the call fails,
+and the agent gets an error.
 
 ### Tool results
 

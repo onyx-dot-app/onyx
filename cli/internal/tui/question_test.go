@@ -1027,3 +1027,85 @@ func TestAFieldValueStaysWithItsCardWhenARootQuestionArrives(t *testing.T) {
 		t.Fatalf("the background card lost its value: %q", m.questions[0].draft)
 	}
 }
+
+func TestAFieldValueGoesWithItsCardWhenAnotherClientAnswersIt(t *testing.T) {
+	for _, background := range []bool{false, true} {
+		client := &decidingClient{}
+		m, ch := streamingModel(client)
+		m.splashShown = true
+		m.input.textInput.Focus()
+		request := formRequest("f1")
+		request.Questions = request.Questions[1:]
+		if background {
+			request.AgentName = "triage"
+		}
+		m = receive(t, m, ch, request)
+		if background {
+			m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		}
+		for _, key := range "abc" {
+			m, _ = press(t, m, tea.KeyPressMsg{Code: key, Text: string(key)})
+		}
+
+		m = receive(t, m, ch, models.ToolQuestionResolvedEvent{QuestionRequestID: "f1", Outcome: models.QuestionOutcomeAnswered})
+		next := formRequest("f2")
+		next.Questions = next.Questions[1:]
+		m = receive(t, m, ch, next)
+		if value := m.input.textInput.Value(); value != "" {
+			t.Fatalf("background=%v: the next form holds the answered form's value %q", background, value)
+		}
+		m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		if cmd != nil {
+			decide(t, m, cmd)
+		}
+		if len(client.answers) != 0 {
+			t.Fatalf("background=%v: the next form got answers %+v", background, client.answers)
+		}
+	}
+}
+
+func TestASkippedFieldDropsItsDraft(t *testing.T) {
+	client := &decidingClient{}
+	m, _ := streamingModel(client)
+	m.isStreaming = false
+	m.splashShown = true
+	m.input.textInput.Focus()
+	request := draftFormRequest()
+	request.AgentName = "triage"
+	m.questions = []questionCard{{request: request}}
+	m.renderCards()
+
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, key := range "abc" {
+		m, _ = press(t, m, tea.KeyPressMsg{Code: key, Text: string(key)})
+	}
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m, _ = press(t, m, tea.KeyPressMsg{Code: 'x', Text: "x"})
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{{QuestionID: "title"}, {QuestionID: "note", Value: "x"}}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestABackgroundFormFieldShowsItsDefault(t *testing.T) {
+	m, _ := streamingModel(&decidingClient{})
+	m.isStreaming = false
+	request := formRequest("b1")
+	request.Questions = request.Questions[1:]
+	request.Questions[0].Defaults = []string{"Thanks"}
+	request.AgentName = "triage"
+	m.questions = []questionCard{{request: request}}
+	m.renderCards()
+	if card := cardEntry(t, m, "b1"); !strings.Contains(card, "Value: press enter to type it (default: Thanks)") {
+		t.Fatalf("the field does not show its default:\n%s", card)
+	}
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if card := cardEntry(t, m, "b1"); !strings.Contains(card, "Type the value, or press enter to keep Thanks") {
+		t.Fatalf("the value prompt does not show the default:\n%s", card)
+	}
+}

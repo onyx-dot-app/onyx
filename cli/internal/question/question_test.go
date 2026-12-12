@@ -84,3 +84,18 @@ func TestADeclinedFormShowsAsDeclined(t *testing.T) {
 		t.Fatalf("Outcome = %q", got)
 	}
 }
+
+func TestParseLeavesAnOptionalFormQuestionEmptyAtTheSkipToken(t *testing.T) {
+	field := models.ToolQuestion{ID: "note", Optional: true, Defaults: []string{"Thanks"}, Input: &models.ToolQuestionInput{Type: "string"}}
+	if got, want := Parse(field, " - ", true), (models.ToolQuestionAnswer{QuestionID: "note"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Parse(optional, %q) = %+v, want %+v", "-", got, want)
+	}
+	field.Optional = false
+	if got, want := Parse(field, "-", true), (models.ToolQuestionAnswer{QuestionID: "note", Value: "-"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Parse(required, %q) = %+v, want %+v", "-", got, want)
+	}
+	field.Optional, field.Defaults = true, nil
+	if got, want := Parse(field, "-", true), (models.ToolQuestionAnswer{QuestionID: "note", Value: "-"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Parse(optional with no default, %q) = %+v, want %+v", "-", got, want)
+	}
+}

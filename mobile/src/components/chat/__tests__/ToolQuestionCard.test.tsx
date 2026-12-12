@@ -893,6 +893,45 @@ describe("ToolQuestionCard with a date-time field", () => {
     });
   });
 
+  it("keeps a local time that the clocks skip invalid", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f2",
+      answered_question_request_ids: ["f2"],
+      continuation: null,
+    });
+    const view = render(startCard([]));
+    const submit = () => view.getByLabelText("Submit your answers");
+
+    // Los Angeles moves its clocks from 02:00 to 03:00 on 8 March 2026.
+    const field = view.getByPlaceholderText("YYYY-MM-DD HH:MM");
+    fireEvent.changeText(field, "2026-03-08 02:30");
+
+    expect(
+      view.getByText(
+        "This time does not exist in your time zone. Enter another time.",
+      ),
+    ).toBeTruthy();
+    expect(submit().props.accessibilityState.disabled).toBe(true);
+
+    fireEvent.changeText(field, "2026-03-08 03:30");
+    expect(
+      view.queryByText(
+        "This time does not exist in your time zone. Enter another time.",
+      ),
+    ).toBeNull();
+    fireEvent.press(submit());
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        {
+          question_id: "start",
+          option_labels: [],
+          value: "2026-03-08T10:30:00.000Z",
+        },
+      ],
+    });
+  });
+
   it("leaves the field empty when its default is not a time", () => {
     const view = render(startCard(["next week"]));
 

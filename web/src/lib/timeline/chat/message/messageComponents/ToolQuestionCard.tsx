@@ -12,9 +12,9 @@ import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type {
   ToolQuestion,
-  ToolQuestionAnswer,
   ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
+import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import { connectTarget, localDateTime } from "@/lib/chat/toolQuestions";
@@ -65,6 +65,17 @@ function inputType(question: ToolQuestion): string {
   if (input.format === "date") return "date";
   if (input.format === "date-time") return "datetime-local";
   return "text";
+}
+
+/** Whether a field's local date-time names a time that the time zone skips,
+ * such as 02:30 on the night that the clocks go forward: its timestamp would
+ * name another time. */
+function skipsLocalTime(question: ToolQuestion, note: string): boolean {
+  return (
+    question.input?.format === "date-time" &&
+    note !== "" &&
+    localDateTime(note) !== note.slice(0, 16)
+  );
 }
 
 /** The card's answer to one question: its chosen options, a note, or both. */
@@ -143,9 +154,10 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const isLastPage = page === total - 1;
   const unanswered = request.questions.flatMap((item, index) => {
     const { optionLabels, note } = choiceOf(item);
-    return item.optional || optionLabels.length > 0 || note.trim() !== ""
-      ? []
-      : [index + 1];
+    return skipsLocalTime(item, note) ||
+      (!item.optional && optionLabels.length === 0 && note.trim() === "")
+      ? [index + 1]
+      : [];
   });
   const complete = unanswered.length === 0;
 
@@ -168,6 +180,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
 
   const item = request.questions[page];
   const choice = item ? choiceOf(item) : NO_CHOICE;
+  const skippedTime = item ? skipsLocalTime(item, choice.note) : false;
   const footerHint =
     total > 1 && isLastPage && !complete
       ? t("page.unanswered", {
@@ -278,12 +291,14 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                     <InputTypeIn
                       key={`${item.id}-input`}
                       type={inputType(item)}
+                      variant={skippedTime ? "error" : "primary"}
                       value={choice.note}
                       aria-label={item.question}
                       aria-describedby={
                         form && item.description ? descriptionId : undefined
                       }
                       aria-required={!item.optional}
+                      aria-invalid={skippedTime}
                       maxLength={item.input.max_length ?? undefined}
                       min={item.input.minimum ?? undefined}
                       max={item.input.maximum ?? undefined}
@@ -324,6 +339,16 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                         )
                       }
                     />
+                  )}
+                  {skippedTime && (
+                    <Text
+                      as="p"
+                      role="alert"
+                      font="secondary-body"
+                      color="status-error-05"
+                    >
+                      {t("elicitation.skippedTime")}
+                    </Text>
                   )}
                   {!form && (
                     <InputTypeIn
