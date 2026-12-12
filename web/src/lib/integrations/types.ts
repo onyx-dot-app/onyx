@@ -1,7 +1,27 @@
 import type {
+  IntegrationAccessScope,
   IntegrationActionView,
   IntegrationActionsUpdate,
+  IntegrationAvailability,
+  IntegrationGroupSettingView,
+  IntegrationOAuthProviderMode,
+  IntegrationStateReason,
+  MemberIntegrationState,
+  MemberProductView,
 } from "@onyx-ai/shared/api";
+
+export type {
+  IntegrationAccessScope,
+  IntegrationAvailability,
+  IntegrationStateReason,
+  MemberIntegrationState,
+  MemberProductView,
+};
+/** "onyx": Onyx's own client of a catalog entry, which takes no client ID or
+ * secret. */
+export type OAuthProviderMode = IntegrationOAuthProviderMode;
+export type IntegrationGroupSetting = IntegrationGroupSettingView;
+
 export type IntegrationKind = "mcp" | "api";
 export type IntegrationShape =
   | "mcp_server"
@@ -30,10 +50,6 @@ export type LinkValue = "inherit" | PolicyValue;
  * or Required. */
 export type InstallationPolicy = "REQUIRED" | "AVAILABLE" | "NOT_AVAILABLE";
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
-/** "onyx": Onyx's own client of a catalog entry, which takes no client ID or
- * secret. */
-export type OAuthProviderMode = "preset" | "manual" | "discovery" | "onyx";
-
 export interface IntegrationStatus {
   state: ConnectionState;
   reason: string | null;
@@ -47,13 +63,6 @@ export interface CredentialField {
   label: string;
   secret: boolean;
 }
-
-/** What one user gets from an integration (`access.state`). Only an admin
- * can change "not_available"; the user can connect "not_connected". */
-export type MemberIntegrationState =
-  | "not_available"
-  | "not_connected"
-  | "connected";
 
 /** Why a member state, an admin state or a product is not fully usable. The
  * server computes it; the client only shows copy for it. */
@@ -79,9 +88,7 @@ export const INTEGRATION_STATE_REASONS = [
   // Plugin needs.
   "not_supported",
   "product_off",
-] as const;
-
-export type IntegrationStateReason = (typeof INTEGRATION_STATE_REASONS)[number];
+] as const satisfies readonly IntegrationStateReason[];
 
 /** The access facts of one integration for the user who reads it. */
 export interface IntegrationAccess {
@@ -267,24 +274,6 @@ export interface AdminIntegrationDetail extends AdminIntegration {
   extra_server_urls: string[];
 }
 
-export interface IntegrationAccessScope {
-  /** The company setting (Off, Available or Required). */
-  can_set_company_access: boolean;
-  /** Null: each group and each user. Else only these groups and the users
-   * in them. */
-  group_ids: number[] | null;
-}
-
-export interface IntegrationGroupSetting {
-  group_id: number;
-  group_name: string;
-  state: IntegrationAvailability;
-}
-
-/** The access of an integration for everyone, or for one group: Off,
- * Available (each member connects it) or Required. */
-export type IntegrationAvailability = "off" | "available" | "required";
-
 /** One group to change. Null removes the setting of the group. */
 export interface IntegrationGroupSettingChange {
   group_id: number;
@@ -372,12 +361,6 @@ export interface IntegrationActionsResponse {
 }
 
 export type { IntegrationActionsUpdate };
-
-/** A product of a catalog integration that is on. */
-export interface MemberProductView {
-  key: string;
-  name: string;
-}
 
 export interface MemberIntegration {
   id: number;
