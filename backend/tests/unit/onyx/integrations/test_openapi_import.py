@@ -80,6 +80,17 @@ SPEC: dict[str, Any] = {
 }
 
 
+def _action_ids(spec: dict[str, Any]) -> dict[str, int]:
+    """An action id for each operation of the spec."""
+    operations = [
+        operation["operationId"]
+        for path in spec.get("paths", {}).values()
+        for operation in path.values()
+        if isinstance(operation, dict) and "operationId" in operation
+    ]
+    return {key: index for index, key in enumerate(operations, start=1)}
+
+
 def _callable_spec() -> dict[str, Any]:
     spec = copy.deepcopy(SPEC)
     del spec["paths"]["/pets/{petId}/photo"]
@@ -202,9 +213,10 @@ def test_schema_references_are_inlined_into_the_tool() -> None:
     assert "$ref" not in json.dumps(inline_path_parameters(spec)["paths"])
 
     (tool,) = build_rest_tools(
-        1,
-        {"addPet": 1},
-        spec,
+        integration_id=1,
+        action_ids=_action_ids(spec),
+        integration_name="Shop",
+        openapi_schema=spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
         credentials=NO_CREDENTIALS,
@@ -316,17 +328,18 @@ def test_a_spec_that_expands_too_far_keeps_its_tools_and_later_refs() -> None:
     spec["paths"]["/other"]["post"]["operationId"] = "addOther"
 
     tools = build_rest_tools(
-        1,
-        {"addThing": 1, "addOther": 2},
-        spec,
+        integration_id=1,
+        action_ids=_action_ids(spec),
+        integration_name="Shop",
+        openapi_schema=spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
         credentials=NO_CREDENTIALS,
     )
 
     assert sorted(t.name for t in tools) == [
-        "custom__1__addOther",
-        "custom__1__addThing",
+        "mcp__Shop__addOther",
+        "mcp__Shop__addThing",
     ]
     definitions = [t.tool_definition().parameters for t in tools]
     assert all('"$ref"' in json.dumps(d) for d in definitions)
@@ -346,9 +359,10 @@ def test_server_variables_take_their_defaults() -> None:
 
     assert _import(json.dumps(spec)).base_url == "https://pets.example.com/v2"
     tools = build_rest_tools(
-        1,
-        {"getPet": 1, "deletePet": 2},
-        spec,
+        integration_id=1,
+        action_ids=_action_ids(spec),
+        integration_name="Shop",
+        openapi_schema=spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
         credentials=NO_CREDENTIALS,

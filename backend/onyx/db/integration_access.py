@@ -2,25 +2,23 @@
 
 The rule, once:
 
-- Access: the user is the owner; or an integration__user row; or an
-  integration__user_group row with a permission for one of the user's groups;
-  or the install setting for the user is above NOT_AVAILABLE. A group row
-  with no permission holds only a group install setting. A plugin gives no
-  access to an integration.
-- Install setting for a user: the company setting is
-  integration.installation_policy. Each non-default group of the user gives
-  its own setting, else the company setting. The most open one wins; a user
-  in no group gets the company setting. The owner and a share (user or group)
-  get at least AVAILABLE. ``onyx.db.plugin_access`` holds this rule for
-  plugins and integrations.
-- Turned on: REQUIRED is on. DEFAULT is on unless the user turned it off.
-  AVAILABLE is on only when the user turned it on. With no access, the
+- An integration reaches a user through its install setting for the user: the company setting is integration.installation_policy. Each
+  non-default group of the user gives its own setting
+  (``integration__user_group``), else the company setting. The most open
+  one wins; a user in no group gets the company setting. Access is a setting
+  above NOT_AVAILABLE (Off). An admin grant to a user
+  (``integration__user``) gives that user at least AVAILABLE, and so does
+  being the integration's creator (``integration.owner_user_id``), also when
+  the setting is Off. Access gives no right to manage the integration. Every integration is for the organization. ``onyx.db.plugin_access`` holds the ranks of the settings. A
+  plugin gives no access to an integration.
+- Turned on: REQUIRED is on. AVAILABLE is on only when the user turned it
+  on. An integration has no DEFAULT setting. With no access, the
   integration is off; the saved choice stays.
 
 The write functions flush and never commit.
 """
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -31,41 +29,31 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import KeyedColumnElement
 from sqlalchemy.sql.selectable import Select, Subquery
 
-from onyx.db.enums import (
-    Permission,
-    PluginInstallationPolicy,
-    SkillSharePermission,
-)
+from onyx.db.enums import PluginInstallationPolicy
 from onyx.db.models import (
     Integration,
     Integration__User,
     Integration__UserGroup,
     User,
+    User__UserGroup,
     UserGroup,
     UserIntegrationPreference,
 )
-from onyx.db.plugin import (
-    AccessRows,
-    PluginAccessChange,
-    PluginGroupGrant,
-    PluginGroupRow,
-    PluginGroupSetting,
-    PluginUserGrant,
-    check_access_change,
-    new_group_rows,
-)
 from onyx.db.plugin_access import (
     POLICY_OF_RANK,
-    PluginGroupShare,
-    PluginUserShare,
+    at_least_available,
     enabled_under_setting,
     group_rows_of_users,
     non_default_group_counts,
     policy_rank,
     rank_of,
     setting_rank_for_user,
-    with_share_floor,
 )
+from onyx.db.scoped_permissions import (
+    managed_group_member_ids_subquery,
+    scoped_group_ids_subquery,
+)
+from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.db.utils import is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -79,8 +67,7 @@ class UserIntegrationState(BaseModel):
     user_id: UUID
     integration_id: int
     installation_policy: PluginInstallationPolicy
-    is_owner: bool
-    # The company setting is above NOT_AVAILABLE, so each user has access.
+    # The company setting is above Off, so each user has access.
     for_everyone: bool
     choice: bool | None
     turned_on: bool
@@ -93,8 +80,9 @@ def _user_integration_pairs(
     the user has access to, or only those of ``integration_ids``. The one
     place that applies the access rule to the integrations of users.
 
-    Reads the share rows and group settings once for each pair, through
-    joins, for the reason that ``plugin_access._user_plugin_pairs`` gives."""
+    Reads the group settings once for the filtered users and joins them to
+    each pair, for the reason that ``plugin_access._user_plugin_pairs``
+    gives."""
     user_id: KeyedColumnElement[UUID] = User.__table__.c.id
     company_rank = rank_of(Integration.installation_policy)
     filtered_users = select(user_id).where(user_filter).correlate(None)
@@ -102,21 +90,19 @@ def _user_integration_pairs(
         Integration__UserGroup, Integration__UserGroup.integration_id, filtered_users
     )
     user_groups = non_default_group_counts(filtered_users)
+    not_available = policy_rank(PluginInstallationPolicy.NOT_AVAILABLE)
     grants = (
         select(
             user_id.label("user_id"),
             Integration.id.label("integration_id"),
-            company_rank.label("company_rank"),
-            func.coalesce(Integration.owner_user_id == user_id, False).label(
-                "is_owner"
-            ),
-            or_(
-                Integration__User.integration_id.is_not(None),
-                func.coalesce(group_rows.c.shared, False),
-            ).label("shared"),
-            setting_rank_for_user(company_rank, group_rows, user_groups).label(
-                "setting_rank"
-            ),
+            (company_rank > not_available).label("for_everyone"),
+            at_least_available(
+                setting_rank_for_user(company_rank, group_rows, user_groups),
+                or_(
+                    Integration__User.user_id.is_not(None),
+                    Integration.owner_user_id == user_id,
+                ),
+            ).label("rank"),
         )
         .select_from(User.__table__)
         .join(Integration, true())
@@ -140,17 +126,9 @@ def _user_integration_pairs(
     if integration_ids is not None:
         grants = grants.where(Integration.id.in_(integration_ids))
     g = grants.subquery("pair_grants")
-    granted = or_(g.c.is_owner, g.c.shared)
-    not_available = policy_rank(PluginInstallationPolicy.NOT_AVAILABLE)
     return (
-        select(
-            g.c.user_id,
-            g.c.integration_id,
-            g.c.is_owner,
-            (g.c.company_rank > not_available).label("for_everyone"),
-            with_share_floor(g.c.setting_rank, granted).label("rank"),
-        )
-        .where(or_(granted, g.c.setting_rank > not_available))
+        select(g.c.user_id, g.c.integration_id, g.c.for_everyone, g.c.rank)
+        .where(g.c.rank > not_available)
         .subquery("pairs")
     )
 
@@ -175,7 +153,6 @@ def load_user_integration_states(
             pairs.c.user_id,
             pairs.c.integration_id,
             pairs.c.rank,
-            pairs.c.is_owner,
             pairs.c.for_everyone,
             choice.label("choice"),
             enabled_under_setting(pairs.c.rank, choice).label("turned_on"),
@@ -194,7 +171,6 @@ def load_user_integration_states(
             user_id=row.user_id,
             integration_id=row.integration_id,
             installation_policy=POLICY_OF_RANK[row.rank],
-            is_owner=bool(row.is_owner),
             for_everyone=bool(row.for_everyone),
             choice=row.choice,
             turned_on=bool(row.turned_on),
@@ -210,10 +186,22 @@ def accessible_integration_ids(user_id: UUID) -> Select[tuple[int]]:
 
 
 def user_can_use_integration(
-    db_session: Session, integration_id: int, user_id: UUID
+    db_session: Session, integration_id: int, user_id: UUID | None
 ) -> bool:
     """True when the user has access to the integration, also when the user
-    or an admin turned it off."""
+    or an admin turned it off. A caller with no user (None) has access only
+    when the company setting is above Off."""
+    if user_id is None:
+        return (
+            db_session.scalar(
+                select(Integration.id).where(
+                    Integration.id == integration_id,
+                    Integration.installation_policy
+                    != PluginInstallationPolicy.NOT_AVAILABLE,
+                )
+            )
+            is not None
+        )
     pairs = _user_integration_pairs(User.__table__.c.id == user_id, [integration_id])
     return db_session.scalar(select(pairs.c.integration_id).limit(1)) is not None
 
@@ -223,12 +211,9 @@ def set_integration_preferences__no_commit(
     integration_ids: Iterable[int],
     enabled: bool,
     db_session: Session,
-    *,
-    keep_saved: bool = False,
 ) -> None:
     """Write the user's on/off choice. enabled_at is set each time the user
-    turns an integration on. ``keep_saved``: a choice that is already saved
-    stays, also one that another request saves at the same time."""
+    turns an integration on."""
     ids = sorted(set(integration_ids))
     if not ids:
         return
@@ -248,9 +233,7 @@ def set_integration_preferences__no_commit(
         UserIntegrationPreference.integration_id,
     ]
     db_session.execute(
-        stmt.on_conflict_do_nothing(index_elements=key)
-        if keep_saved
-        else stmt.on_conflict_do_update(
+        stmt.on_conflict_do_update(
             index_elements=key,
             set_={
                 "enabled": stmt.excluded.enabled,
@@ -259,51 +242,6 @@ def set_integration_preferences__no_commit(
                 ),
             },
         )
-    )
-
-
-class IntegrationShares(BaseModel):
-    """The shares of one integration. A group row with no permission is not
-    a share."""
-
-    model_config = ConfigDict(frozen=True)
-
-    user_shares: tuple[PluginUserShare, ...]
-    group_shares: tuple[PluginGroupShare, ...]
-
-
-def load_integration_shares(
-    integration_id: int, db_session: Session
-) -> IntegrationShares:
-    user_email: KeyedColumnElement[str] = User.__table__.c.email
-    return IntegrationShares(
-        user_shares=tuple(
-            PluginUserShare(user_id=user_id, email=email, permission=permission)
-            for user_id, email, permission in db_session.execute(
-                select(
-                    Integration__User.user_id, user_email, Integration__User.permission
-                )
-                .join(User.__table__, User.__table__.c.id == Integration__User.user_id)
-                .where(Integration__User.integration_id == integration_id)
-                .order_by(user_email)
-            )
-        ),
-        group_shares=tuple(
-            PluginGroupShare(group_id=group_id, group_name=name, permission=permission)
-            for group_id, name, permission in db_session.execute(
-                select(
-                    Integration__UserGroup.user_group_id,
-                    UserGroup.name,
-                    Integration__UserGroup.permission,
-                )
-                .join(UserGroup, UserGroup.id == Integration__UserGroup.user_group_id)
-                .where(
-                    Integration__UserGroup.integration_id == integration_id,
-                    Integration__UserGroup.permission.is_not(None),
-                )
-                .order_by(UserGroup.name, UserGroup.id)
-            )
-        ),
     )
 
 
@@ -330,25 +268,31 @@ def load_integration_group_settings(
                 Integration__UserGroup.installation_policy,
             )
             .join(UserGroup, UserGroup.id == Integration__UserGroup.user_group_id)
-            .where(
-                Integration__UserGroup.integration_id == integration_id,
-                Integration__UserGroup.installation_policy.is_not(None),
-            )
+            .where(Integration__UserGroup.integration_id == integration_id)
             .order_by(UserGroup.name, UserGroup.id)
         )
     ]
 
 
+def inaccessible_integration_ids(user_id: UUID, db_session: Session) -> list[int]:
+    """The integrations that the user has no access to."""
+    return list(
+        db_session.scalars(
+            select(Integration.id)
+            .where(Integration.id.notin_(accessible_integration_ids(user_id)))
+            .order_by(Integration.id)
+        )
+    )
+
+
 def group_limited_integration_ids(user_id: UUID, db_session: Session) -> list[int]:
     """The integrations an admin made available to some groups, which the
-    user has no access to. Members see them as No access. A private
-    integration (only the owner and the shares) stays hidden."""
+    user has no access to. Members see them as No access."""
     not_available = PluginInstallationPolicy.NOT_AVAILABLE
     return list(
         db_session.scalars(
             select(Integration__UserGroup.integration_id)
             .where(
-                Integration__UserGroup.installation_policy.is_not(None),
                 Integration__UserGroup.installation_policy != not_available,
                 Integration__UserGroup.integration_id.notin_(
                     accessible_integration_ids(user_id)
@@ -360,188 +304,147 @@ def group_limited_integration_ids(user_id: UUID, db_session: Session) -> list[in
     )
 
 
-def replace_integration_shares__no_commit(
-    integration: Integration,
-    user_ids: Collection[UUID],
-    group_ids: Collection[int],
-    actor: User,
-    db_session: Session,
-) -> None:
-    """Make the shares of a locked integration equal the users and groups.
-    Each share is a VIEWER row. A group keeps its install setting, and a kept
-    share keeps its created_at. The share rules of plugins apply
-    (``onyx.db.plugin.check_access_change``): the Sharing setting, the
-    managed group scope, no default group, and no share for a group whose
-    setting is NOT_AVAILABLE."""
-    viewer = SkillSharePermission.VIEWER
-    _apply_access_change__no_commit(
-        integration,
-        PluginAccessChange(
-            user_grants=tuple(
-                PluginUserGrant(user_id=user_id, permission=viewer)
-                for user_id in sorted(set(user_ids))
-            ),
-            group_grants=tuple(
-                PluginGroupGrant(group_id=group_id, permission=viewer)
-                for group_id in sorted(set(group_ids))
-            ),
-        ),
-        actor,
-        db_session,
-    )
-
-
-def keep_on_after_sign_in__no_commit(
-    user_id: UUID, integration_id: int, db_session: Session
-) -> None:
-    """Save On as the choice of a user who signed in and has no saved
-    choice. Without it, a lower install setting later (Available) would turn
-    off an integration that the user connected. A saved Off stays."""
-    db_session.execute(
-        insert(UserIntegrationPreference)
-        .values(
-            user_id=user_id,
-            integration_id=integration_id,
-            enabled=True,
-            enabled_at=func.now(),
-        )
-        .on_conflict_do_nothing(
-            index_elements=[
-                UserIntegrationPreference.user_id,
-                UserIntegrationPreference.integration_id,
-            ]
-        )
-    )
-
-
 def set_integration_group_settings__no_commit(
     integration: Integration,
     settings: Mapping[int, PluginInstallationPolicy | None],
-    actor: User,
     db_session: Session,
 ) -> None:
     """Set the install setting of each group in ``settings`` on a locked
-    integration. None removes the setting of the group. The shares stay. Only
-    an organization-wide action manager sets a group setting."""
-    _apply_access_change__no_commit(
-        integration,
-        PluginAccessChange(
-            group_settings=tuple(
-                PluginGroupSetting(group_id=group_id, installation_policy=policy)
-                for group_id, policy in sorted(settings.items())
-            )
-        ),
-        actor,
-        db_session,
+    integration. None removes the setting of the group, which
+    then gets the company setting. A default group holds everyone, so it has
+    no setting of its own. The caller checked the scope of the user who
+    changes them."""
+    assert_not_shared_with_default_group(db_session, sorted(settings))
+    removed = sorted(
+        group_id for group_id, policy in settings.items() if policy is None
     )
-
-
-def _apply_access_change__no_commit(
-    integration: Integration,
-    change: PluginAccessChange,
-    actor: User,
-    db_session: Session,
-) -> None:
-    viewer = SkillSharePermission.VIEWER
-    group_rows = {
-        group_id: PluginGroupRow(permission=permission, installation_policy=policy)
-        for group_id, permission, policy in db_session.execute(
-            select(
-                Integration__UserGroup.user_group_id,
-                Integration__UserGroup.permission,
-                Integration__UserGroup.installation_policy,
-            ).where(Integration__UserGroup.integration_id == integration.id)
-        )
-    }
-    user_grants = dict.fromkeys(
-        db_session.scalars(
-            select(Integration__User.user_id).where(
-                Integration__User.integration_id == integration.id
-            )
-        ),
-        viewer,
-    )
-    rows = AccessRows(
-        published=integration.installation_policy
-        != PluginInstallationPolicy.NOT_AVAILABLE,
-        user_grants=user_grants,
-        group_rows=group_rows,
-        new_user_grants=(
-            None
-            if change.user_grants is None
-            else {grant.user_id: viewer for grant in change.user_grants}
-        ),
-        new_group_rows=new_group_rows(group_rows, change),
-    )
-    check_access_change(
-        [rows], change, actor, db_session, manage_permission=Permission.MANAGE_ACTIONS
-    )
-    try:
-        with db_session.begin_nested():
-            _write_rows(integration.id, rows, db_session)
-    except IntegrityError as exc:
-        if is_fk_violation(exc):
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                "One or more share targets do not exist.",
-            ) from exc
-        raise
-
-
-def _write_rows(integration_id: int, rows: AccessRows, db_session: Session) -> None:
-    """Write the user and group rows after a change. A field that does not
-    change is None and keeps its rows."""
-    if rows.new_user_grants is not None:
-        users = sorted(rows.new_user_grants)
+    if removed:
         db_session.execute(
-            delete(Integration__User).where(
-                Integration__User.integration_id == integration_id,
-                Integration__User.user_id.notin_(users),
+            delete(Integration__UserGroup).where(
+                Integration__UserGroup.integration_id == integration.id,
+                Integration__UserGroup.user_group_id.in_(removed),
             )
         )
-        if users:
-            db_session.execute(
-                insert(Integration__User)
-                .values(
-                    [
-                        {"integration_id": integration_id, "user_id": user_id}
-                        for user_id in users
-                    ]
-                )
-                .on_conflict_do_nothing()
-            )
-    if rows.new_group_rows is None:
-        db_session.flush()
-        return
-    groups = rows.new_group_rows
-    db_session.execute(
-        delete(Integration__UserGroup).where(
-            Integration__UserGroup.integration_id == integration_id,
-            Integration__UserGroup.user_group_id.notin_(list(groups)),
-        )
+    kept = sorted(
+        (group_id, policy)
+        for group_id, policy in settings.items()
+        if policy is not None
     )
-    if groups:
+    if kept:
         stmt = insert(Integration__UserGroup).values(
             [
                 {
-                    "integration_id": integration_id,
+                    "integration_id": integration.id,
                     "user_group_id": group_id,
-                    "permission": row.permission,
-                    "installation_policy": row.installation_policy,
+                    "installation_policy": policy,
                 }
-                for group_id, row in sorted(groups.items())
+                for group_id, policy in kept
             ]
         )
-        db_session.execute(
-            stmt.on_conflict_do_update(
-                index_elements=[
-                    Integration__UserGroup.integration_id,
-                    Integration__UserGroup.user_group_id,
-                ],
-                set_={
-                    "permission": stmt.excluded.permission,
-                    "installation_policy": stmt.excluded.installation_policy,
-                },
+        try:
+            with db_session.begin_nested():
+                db_session.execute(
+                    stmt.on_conflict_do_update(
+                        index_elements=[
+                            Integration__UserGroup.integration_id,
+                            Integration__UserGroup.user_group_id,
+                        ],
+                        set_={"installation_policy": stmt.excluded.installation_policy},
+                    )
+                )
+        except IntegrityError as exc:
+            if is_fk_violation(exc):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT, "One or more groups do not exist."
+                ) from exc
+            raise
+    db_session.flush()
+
+
+class IntegrationUserGrant(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID
+    email: str
+
+
+def load_integration_user_grants(
+    integration_id: int, db_session: Session
+) -> list[IntegrationUserGrant]:
+    """The users that an admin gave the integration to."""
+    email: KeyedColumnElement[str] = User.__table__.c.email
+    return [
+        IntegrationUserGrant(user_id=user_id, email=user_email)
+        for user_id, user_email in db_session.execute(
+            select(Integration__User.user_id, email)
+            .join(User.__table__, User.__table__.c.id == Integration__User.user_id)
+            .where(Integration__User.integration_id == integration_id)
+            .order_by(email)
+        )
+    ]
+
+
+def set_integration_user_grants__no_commit(
+    integration: Integration, user_ids: Iterable[UUID], db_session: Session
+) -> None:
+    """Make the users of a locked integration's grants equal ``user_ids``.
+    The caller checked the scope of the user who changes them."""
+    users = sorted(set(user_ids))
+    db_session.execute(
+        delete(Integration__User).where(
+            Integration__User.integration_id == integration.id,
+            Integration__User.user_id.notin_(users),
+        )
+    )
+    if users:
+        try:
+            with db_session.begin_nested():
+                db_session.execute(
+                    insert(Integration__User)
+                    .values(
+                        [
+                            {"integration_id": integration.id, "user_id": user_id}
+                            for user_id in users
+                        ]
+                    )
+                    .on_conflict_do_nothing()
+                )
+        except IntegrityError as exc:
+            if is_fk_violation(exc):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT, "One or more users do not exist."
+                ) from exc
+            raise
+    db_session.flush()
+
+
+def integrations_outside_manager_scope(
+    manager: User, integration_ids: Iterable[int], db_session: Session
+) -> set[int]:
+    """The integrations of ``integration_ids`` that are given to a user other
+    than ``manager`` who is in no group that ``manager`` manages, or that
+    have a setting for a group that ``manager`` does not manage."""
+    ids = sorted(set(integration_ids))
+    if not ids:
+        return set()
+    members = managed_group_member_ids_subquery(manager).where(
+        User__UserGroup.user_id.is_not(None)
+    )
+    return set(
+        db_session.scalars(
+            select(Integration__User.integration_id)
+            .where(
+                Integration__User.integration_id.in_(ids),
+                Integration__User.user_id != manager.id,
+                Integration__User.user_id.notin_(members),
+            )
+            .union(
+                select(Integration__UserGroup.integration_id).where(
+                    Integration__UserGroup.integration_id.in_(ids),
+                    Integration__UserGroup.user_group_id.notin_(
+                        scoped_group_ids_subquery(manager)
+                    ),
+                )
             )
         )
-    db_session.flush()
+    )

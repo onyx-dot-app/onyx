@@ -71,7 +71,6 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IntegrationActionPolicyValue,
-    PluginInstallationPolicy,
     QuestionAnsweredVia,
     QuestionOutcome,
 )
@@ -202,9 +201,11 @@ class ApprovalChat(BaseModel):
     def tool(self) -> MCPTool:
         """The server's tool as tool construction builds it for an ASK policy."""
         return MCPTool(
+            mcp_server_id=3,
             integration_id=self.integration_id,
             integration_name="approvals",
             namespace_description=None,
+            server_name="approvals",
             server_url="https://example.com/mcp",
             transport=None,
             action_id=self.action_id,
@@ -298,9 +299,7 @@ def chat(
         name=f"approvals_{uuid4().hex[:8]}",
         tools=[ACTION, OTHER_ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[user.id])
     integration_id = integration.id
     chat = _saved_turn(
         db_session,
@@ -1268,9 +1267,7 @@ def test_a_stopped_program_call_ends_its_request_and_its_card_closes(
         waits, stop the program's cell."""
         last = request.messages[-1] if request.messages else None
         if not isinstance(last, ToolResultMessage):
-            code = (
-                f"yield_control()\nawait tools.mcp__1__acme__{ACTION}(value='team')\n"
-            )
+            code = f"yield_control()\nawait tools.mcp__acme__{ACTION}(value='team')\n"
             return AssistantMessage(
                 content=[
                     ToolCall(
@@ -1322,7 +1319,7 @@ def test_a_stopped_program_call_ends_its_request_and_its_card_closes(
     ]
 
 
-_SEND_PROGRAM = f"await tools.mcp__1__acme__{ACTION}(value='team')\n"
+_SEND_PROGRAM = f"await tools.mcp__acme__{ACTION}(value='team')\n"
 
 
 def _program(
@@ -1617,7 +1614,7 @@ def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
                         id="program",
                         name="execute_code",
                         arguments={
-                            "code": f"await tools.mcp__1__acme__{ACTION}(value='team')\n"
+                            "code": f"await tools.mcp__acme__{ACTION}(value='team')\n"
                         },
                     )
                 ]
@@ -1634,7 +1631,7 @@ def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
 
     assert owned.run.result(timeout=20).output.text == "done"
     assert owned.run.wait_for_idle(10)
-    assert PARK_REFUSED_MESSAGE.format(name=f"mcp__1__acme__{ACTION}") in (
+    assert PARK_REFUSED_MESSAGE.format(name=f"mcp__acme__{ACTION}") in (
         owned.first_result("program")
     )
     assert sent == []
@@ -2421,7 +2418,7 @@ def _ask_for_request_tool(
         response_id=chat.response_id,
         user_id=chat.user.id,
         tool_call_id=f"call-{uuid4().hex[:8]}",
-        tool_name="app__1__request",
+        tool_name="mcp__App1__request",
         details=ToolApprovalDetails(display_name="Any other request"),
         arguments={},
         scope=scope,
@@ -2471,9 +2468,7 @@ def test_an_approval_for_the_chat_does_not_cover_the_request_tool(
     integration, _ = make_app_integration(
         db_session, upstream_url_patterns=["https://api.example.com/*"]
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
     app_chat = _saved_turn(
         db_session,
         chat.user,
@@ -2512,9 +2507,7 @@ def test_an_mcp_tool_named_like_the_request_tool_can_be_approved_for_the_chat(
         server_url="https://example.com/mcp",
         tools=[OTHER_REQUEST_ACTION_KEY],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
     mcp_chat = _saved_turn(
         db_session,
         chat.user,

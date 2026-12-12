@@ -11,6 +11,7 @@ from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
+from onyx.db.enums import IntegrationKind
 from onyx.file_store.models import (
     SessionFile,
     install_lazy_content_loader,
@@ -447,6 +448,9 @@ class IntegrationActionRef(BaseModel):
     integration_id: int
     action_id: int
     key: str
+    # The MCP server of an MCP tool, which plugin hooks name; None for
+    # another action.
+    mcp_server_id: int | None = None
 
 
 class ToolCallException(Exception):
@@ -503,6 +507,9 @@ class CustomToolCallSummary(BaseModel):
     # The integration of an app tool, which has no tool row. The chat reads
     # it to open the sign-in of the integration after an auth error.
     integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    # The kind of that integration: the chat shows an MCP tool's payload
+    # without its wrapper.
+    integration_kind: Annotated[IntegrationKind | None, OMITTED_WHEN_NONE] = None
     # The MCP server's CallToolResult as the server sent it (`content`,
     # `structuredContent`, `isError`), which code mode programs receive in
     # place of `tool_result`. Live only: `tool_result` and `files` keep what
@@ -838,9 +845,14 @@ class CodeModeFunctionName(BaseModel):
     # MCP integration's description. The run tool description lists
     # the first line beside each deferred namespace.
     namespace_description: str | None = None
+    # The whole name when the tool has one of its own, such as the model name
+    # of an integration's tool; the namespace then only groups.
+    qualified_name: str | None = None
 
     @property
     def qualified(self) -> str:
+        if self.qualified_name is not None:
+            return self.qualified_name
         return self.name if self.namespace is None else f"{self.namespace}__{self.name}"
 
 

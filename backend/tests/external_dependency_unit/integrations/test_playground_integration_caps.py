@@ -188,7 +188,6 @@ def test_the_cap_is_checked_after_the_server_is_reached(
         integration = admin_api.create_integration(
             IntegrationCreate(
                 name=f"cap-{uuid4().hex[:8]}",
-                for_organization=True,
                 auth_mode=IntegrationAuthMode.SHARED,
                 auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
                 oauth_client=OAuthClientInput(

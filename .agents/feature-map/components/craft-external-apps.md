@@ -174,7 +174,7 @@ for an approval card (see the command approvals below); a command grant of
 the command also covers an Ask after its call stops waiting; any other chat
 Ask gets `approval_needs_tool`. Its detail names
 the chat tools to call instead, and the connect tool for a user with no
-sign-in, or says that the app has no tool for the request, as for a URL-pattern app (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, which asks `integrations/kinds/api.py:chat_tool_name` for each action; `GatedTarget.api_shape` gives the shape, None for an MCP server). `AllMatchedActions` sorts actions
+sign-in, or says that the app has no tool for the request, as for a URL-pattern app (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.api_shape` gives the shape, None for an MCP server). `AllMatchedActions` sorts actions
 strictest first, and `governing_action` decides the verdict.
 
 **Approvals.** For an Ask verdict, `GateAddon._apply_session_grant` first looks
@@ -275,8 +275,8 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    `approval_needs_tool`). Ask is held only while a call of the chat waits on the command
    ([[#chat-command-approvals]]); otherwise, as for a background process, it is
    refused with `approval_needs_tool`, which names the chat tool
-   (`integrations/kinds/api.py:chat_tool_name`: `custom__<id>__<action key>` for a REST or GraphQL app,
-   `app__<id>__<action>` for a preset), or says that the app has no tool for
+   (`sandbox_proxy/addons/gate.py:_chat_tool_hint`: `mcp__<app name>__<action key>` for a REST or GraphQL app,
+   `mcp__<app name>__<action>` for a preset, `request` for its other request), or says that the app has no tool for
    the request, as for a request that matches only `unspecified`. A process of the VM that can read the
    environment of another command (the same Unix user) can send that command's tag. The initial IP listing fails loudly when
    two sandboxes share an IP
@@ -434,9 +434,13 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 
 - The proxy does not scrub responses. An upstream API that echoes request
   headers in its response body returns the injected credential to the agent.
-- The MCP tool default comes from the server's unverified `readOnlyHint`
-  (`integrations/kinds/mcp_server.py:mcp_action_default_policy`). The proxy and
-  chat tool construction read it from the `integration_action` row.
+- The MCP tool default comes from the server's unverified `readOnlyHint`, or
+  is Allow for each tool of a catalog product with `confirms_actions` (the
+  Google products, whose servers ask the user to confirm sensitive actions)
+  (`integrations/models.py:default_action_policy`,
+  `integrations/integration_catalog.py:confirms_actions`). The proxy and chat tool
+  construction read it from the `integration_action` row; a row with none
+  gets the same function's default.
 - The evaluator loads the kind rows of each integration the user can use on
   each request. A change to the access or the on/off choice of a user reaches the proxy after up
   to 30 seconds.

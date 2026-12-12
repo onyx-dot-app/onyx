@@ -69,7 +69,7 @@ describe("useTimelineHeader", () => {
             placement: { turn_index: 0 },
             obj: {
               type: PacketType.CUSTOM_TOOL_START,
-              tool_name: "mcp__3__my__srv__create_issue",
+              tool_name: "mcp__my__srv__create_issue",
               display_name: "create_issue",
             },
           },

@@ -1855,7 +1855,7 @@ def _chat_policies(
 @pytest.mark.parametrize(
     ("action_types", "api_shape", "hint"),
     [
-        (("create_ticket",), ApiShape.OPENAPI, "call: custom__51__create_ticket."),
+        (("create_ticket",), ApiShape.OPENAPI, "call: mcp__Tickets__create_ticket."),
         (
             ("unspecified",),
             ApiShape.OPENAPI,
@@ -1864,15 +1864,15 @@ def _chat_policies(
         (
             ("query.viewer", "query.repository"),
             ApiShape.GRAPHQL,
-            "split the request: one call of each of custom__51__query_viewer, "
-            "custom__51__query_repository.",
+            "split the request: one call of each of mcp__Tickets__query_viewer, "
+            "mcp__Tickets__query_repository.",
         ),
-        (("unspecified",), ApiShape.PRESET, "call: app__51__request."),
+        (("unspecified",), ApiShape.PRESET, "call: mcp__Tickets__request."),
         # Chat offers only the connect tool while the user has no sign-in.
         (
             ("create_ticket",),
             ApiShape.OPENAPI,
-            "If Tickets is not connected, call app__51__connect instead.",
+            "If Tickets is not connected, call mcp__Tickets__connect instead.",
         ),
         (
             ("unspecified",),
@@ -2015,7 +2015,8 @@ async def test_a_command_ask_without_a_foreground_call_is_refused(
     _assert_403(flow, SandboxProxyError.APPROVAL_NEEDS_TOOL)
     assert flow.response is not None and flow.response.content is not None
     assert (
-        "app__42__slack_messages_write" in json.loads(flow.response.content)["detail"]
+        "mcp__Slack__slack_messages_write"
+        in json.loads(flow.response.content)["detail"]
     )
     assert chats == [UUID(_TAG_UUID)]
     assert not spy.persisted and not spy.awaited and not spy.dispatched

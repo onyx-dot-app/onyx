@@ -38,6 +38,12 @@ SIGN_IN_SETTINGS_CHANGED_REASON = "Your admin changed the sign-in settings"
 SIGN_IN_REJECTED_REASON = "The service no longer accepts this sign-in. Reconnect."
 SIGN_IN_EXPIRED_REASON = "The sign-in expired and cannot be renewed. Reconnect."
 SIGN_IN_SERVER_CHANGED_REASON = "The service moved to a new sign-in server. Reconnect."
+SCOPE_INSUFFICIENT_REASON = "The service needs more access. Reconnect to grant it."
+# An Onyx login integration has no token that works: the user signed in with
+# no single sign-on, or the login token cannot be renewed.
+ONYX_LOGIN_UNAVAILABLE_REASON = (
+    "Sign in to Onyx with single sign-on to use this integration."
+)
 
 OAUTH_CLIENT_INFO_KEY = "client_info"
 OAUTH_METADATA_KEY = "oauth_metadata"

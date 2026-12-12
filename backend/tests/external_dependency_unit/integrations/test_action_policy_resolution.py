@@ -326,7 +326,7 @@ def test_the_approval_recheck_reads_the_integrations_the_user_can_use(
         give_access(db_session, [integration], installation_policy=policy)
         return integration
 
-    turned_off = integration_with(PluginInstallationPolicy.DEFAULT)
+    turned_off = integration_with(PluginInstallationPolicy.AVAILABLE)
     no_access = integration_with(PluginInstallationPolicy.NOT_AVAILABLE)
     db_session.add(
         UserIntegrationPreference(
@@ -372,9 +372,7 @@ def test_a_chat_on_an_agent_the_user_lost_gets_no_integrations(
         tools=("update",),
     )
     integrations.append(integration.id)
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[owner.id, user.id])
     set_policy(db_session, integration.id, "update", ALLOW)
     persona = create_test_persona(db_session, owner)
     try:
@@ -410,9 +408,7 @@ def test_the_approval_recheck_blocks_when_the_agent_has_no_link(
         tools=("update",),
     )
     integrations.append(integration.id)
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[user.id])
     persona = create_test_persona(db_session, user)
     try:
         link_persona(db_session, persona.id, integration.id)
@@ -452,11 +448,16 @@ def test_the_chat_tool_options_narrow_the_policies_of_the_chat(
             tools=("update", "search"),
         )
         integrations.append(integration.id)
-        give_access(db_session, [integration], installation_policy=policy)
+        give_access(
+            db_session,
+            [integration],
+            installation_policy=policy,
+            turned_on_for=[user.id],
+        )
         return integration
 
-    narrowed = integration_with(PluginInstallationPolicy.DEFAULT)
-    dropped = integration_with(PluginInstallationPolicy.DEFAULT)
+    narrowed = integration_with(PluginInstallationPolicy.AVAILABLE)
+    dropped = integration_with(PluginInstallationPolicy.AVAILABLE)
     required = integration_with(PluginInstallationPolicy.REQUIRED)
     persona = create_test_persona(db_session, user)
     options = ToolOptions(

@@ -98,7 +98,7 @@ from onyx.tools.tool_implementations.mcp.results import (
     MAX_MCP_IMAGE_SIDE_PX,
     MAX_MCP_INLINE_TEXT_CHARS,
 )
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.chat.test_wait_agent import (
     ScriptedLLM as WaitAgentLLM,
@@ -118,6 +118,7 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
     make_mcp_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.external_dependency_unit.mcp_test_servers import (
     raw_results_app,
@@ -248,7 +249,9 @@ class ToolChat:
             set_policy(
                 db_session,
                 integration.id,
-                name,
+                stored_action_id(
+                    db_session, integration.id, name, mcp_server_id=server.id
+                ),
                 IntegrationActionPolicyValue.ASK
                 if name in ask
                 else IntegrationActionPolicyValue.ALLOW,
@@ -261,9 +264,7 @@ class ToolChat:
         ).id
 
     def tool(self, name: str) -> str:
-        return normalize_external_tool_name(
-            f"mcp__{self.integration.id}__files__{name}"
-        )
+        return model_tool_name("files", name)
 
 
 @pytest.fixture

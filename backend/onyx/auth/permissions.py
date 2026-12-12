@@ -104,6 +104,13 @@ DEFAULT_GROUP_TOGGLEABLE_PERMISSIONS: frozenset[Permission] = frozenset(
     {Permission.CREATE_USER_API_KEYS, Permission.ADD_AGENTS}
 )
 
+# The permissions that give resources to users and groups. A user picker or
+# group picker takes only these as ``manageable_for``: every user holds
+# some other permissions, such as Basic Access.
+RESOURCE_GRANTING_PERMISSIONS: frozenset[Permission] = frozenset(
+    {Permission.MANAGE_ACTIONS, Permission.MANAGE_PLUGINS}
+)
+
 # Permissions auto-granted to all users in Community Edition.
 # In CE there is no group-permission UI, so these capabilities must be
 # available without explicit grants.  In EE they are controlled normally

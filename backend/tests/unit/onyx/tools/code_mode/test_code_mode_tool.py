@@ -782,8 +782,8 @@ def test_built_in_namespaces_come_first_and_keep_their_descriptions() -> None:
     assert lines[1] == "  - group_000_nnnn"
     # The built-in namespace keeps its description; the MCP one loses it.
     assert lines[198] == f"  - zeta: {'z' * 200}"
-    assert lines[199].startswith("  - mcp__1__acme")
-    assert len(lines[199]) < len("  - mcp__1__acme: ") + 50
+    assert lines[199].startswith("  - mcp__acme")
+    assert len(lines[199]) < len("  - mcp__acme: ") + 50
     assert len(lines) == 200
     assert _block_bytes(lines) <= 4 * 1024
 
@@ -822,14 +822,14 @@ def test_a_deferred_function_found_with_tool_search_is_type_checked() -> None:
     _, found, _ = _run(
         tool, "print((await tool_search('tickets'))['tools'][0]['name'])\n"
     )
-    assert found.stdout == "mcp__1__acme__list_tickets\n", found
-    _, wrong, _ = _run(tool, "await tools.mcp__1__acme__list_tickets(servise='a')\n")
+    assert found.stdout == "mcp__acme__list_tickets\n", found
+    _, wrong, _ = _run(tool, "await tools.mcp__acme__list_tickets(servise='a')\n")
     assert wrong.status == "failed"
     assert "Type check failed" in (wrong.error or ""), wrong.error
     assert wrong.calls == []
     _, right, _ = _run(
         tool,
-        "result = await tools.mcp__1__acme__list_tickets(service='a')\n"
+        "result = await tools.mcp__acme__list_tickets(service='a')\n"
         "print(result['structuredContent']['tickets'][0])\n",
     )
     assert right.stdout == "{'id': 1, 'service': 'a'}\n", right
@@ -862,13 +862,13 @@ def test_an_mcp_tool_error_returns_its_call_result_and_other_failures_raise() ->
     tool = _make_tool(FakeMCPTool("get-ticket", failing, parameters))
     _, server, _ = _run(
         tool,
-        "r = await tools.mcp__1__acme__get_ticket(id='server')\n"
+        "r = await tools.mcp__acme__get_ticket(id='server')\n"
         "print(r['isError'], r['content'][0]['text'])\n",
     )
     assert server.status == "completed", server
     assert server.stdout == "True No such ticket.\n"
 
-    _, auth, _ = _run(tool, "await tools.mcp__1__acme__get_ticket(id='auth')\n")
+    _, auth, _ = _run(tool, "await tools.mcp__acme__get_ticket(id='auth')\n")
     assert auth.status == "failed"
     assert "No such ticket." in (auth.error or "")
 
@@ -879,11 +879,11 @@ def test_a_program_filters_all_tools_to_find_a_deferred_function() -> None:
         tool,
         "[match] = [t for t in ALL_TOOLS if 'tickets' in t['name']]\n"
         "print(match['name'], match['description'])\n"
-        "result = await tools.mcp__1__acme__list_tickets(service='a')\n"
+        "result = await tools.mcp__acme__list_tickets(service='a')\n"
         "print(result['structuredContent']['tickets'][0]['id'])\n",
     )
     assert found.status == "completed", found
-    assert found.stdout == ("mcp__1__acme__list_tickets MCP tool list-tickets.\n1\n")
+    assert found.stdout == ("mcp__acme__list_tickets MCP tool list-tickets.\n1\n")
 
 
 def test_non_citing_calls_do_not_reserve_citation_numbers() -> None:
@@ -891,7 +891,7 @@ def test_non_citing_calls_do_not_reserve_citation_numbers() -> None:
     _, details, _ = _run(
         tool,
         "import asyncio\n"
-        "t, s = await asyncio.gather(tools.mcp__1__acme__list_tickets(service='a'), "
+        "t, s = await asyncio.gather(tools.mcp__acme__list_tickets(service='a'), "
         "tools.web_search(queries=['x']))\n",
         ToolContext(next_citation_num=1),
     )

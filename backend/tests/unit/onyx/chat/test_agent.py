@@ -1083,6 +1083,7 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
     configured = (
         RestTool(
             integration_id=42,
+            integration_name="Shop",
             method_spec=MethodSpec(
                 name="list_agents",
                 raw_name="list_agents",
@@ -1100,22 +1101,22 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
         )
         if custom
         else MCPTool(
+            mcp_server_id=3,
             integration_id=42,
             integration_name="remote",
             namespace_description=None,
+            server_name="remote",
             server_url="https://example.com",
             transport=None,
-            action_id=1,
             acting_user_id=None,
             credentials=NO_CREDENTIALS,
+            action_id=1,
             tool_name="list_agents",
             tool_description="List remote agents",
             tool_definition={"type": "object", "properties": {}},
         )
     )
-    expected_name = (
-        "custom__42__list_agents" if custom else "mcp__42__remote__list_agents"
-    )
+    expected_name = "mcp__Shop__list_agents" if custom else "mcp__remote__list_agents"
 
     def reply(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
         names = [tool.name for tool in request.tools or []]

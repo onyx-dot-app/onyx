@@ -43,6 +43,7 @@ from onyx.integrations.models import (
     IntegrationActionSpec,
     MatchedIntegrationAction,
     RequestMatch,
+    default_action_policy,
 )
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     CraftMCPTarget,
@@ -71,7 +72,6 @@ from onyx.tools.tool_implementations.api_app.preset_tool import (
 from onyx.tools.tool_implementations.api_app.rest_tool import (
     build_rest_tools,
 )
-from onyx.tools.tool_name import api_app_tool_name, preset_tool_name
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -189,7 +189,7 @@ def _matched_action(
         action_key=action.key,
         display_name=action.display_name,
         description=action.description or "",
-        default_policy=action.default_policy or IntegrationActionPolicyValue.ASK,
+        default_policy=action.default_policy or default_action_policy(action.read_only),
         action_id=action.id,
     )
 
@@ -208,20 +208,6 @@ def _other_request_action(
         default_policy=IntegrationActionPolicyValue.ASK,
         action_id=stored.id if stored is not None else None,
     )
-
-
-def chat_tool_name(shape: ApiShape, integration_id: int, action_key: str) -> str | None:
-    """The chat tool that ``ApiKindHandler.build_chat_tools`` gives for an
-    action, or None when the app has no chat tool for it: a URL-pattern app
-    has none, and a REST or GraphQL app has none for the other-request
-    action."""
-    if not shape.has_chat_tools:
-        return None
-    if shape is ApiShape.PRESET:
-        return preset_tool_name(integration_id, action_key)
-    if action_key == OTHER_REQUEST_ACTION_KEY:
-        return None
-    return api_app_tool_name(integration_id, action_key)
 
 
 class ApiKindHandler(IntegrationKindHandler):
@@ -364,13 +350,14 @@ class ApiKindHandler(IntegrationKindHandler):
                 GraphQLTool(
                     integration_id=integration.id,
                     action_id=action.id,
+                    integration_name=integration.name,
                     action_key=action.key,
                     schema=schema,
                     field=fields[action.key],
                     parameters=parameters[action.key],
                     endpoint_url=config.base_url,
                     headers=ctx.additional_headers,
-                    approval=ctx.approval_for(action.key),
+                    approval=ctx.approval_for(action.id),
                     credentials=ctx.credentials,
                     acting_user_id=ctx.user_id,
                 )
@@ -383,6 +370,7 @@ class ApiKindHandler(IntegrationKindHandler):
             *build_rest_tools(
                 integration_id=integration.id,
                 action_ids={action.key: action.id for action in actions},
+                integration_name=integration.name,
                 openapi_schema=config.openapi_spec,
                 headers=ctx.additional_headers,
                 dynamic_schema_info=DynamicSchemaInfo(
@@ -433,7 +421,7 @@ class ApiKindHandler(IntegrationKindHandler):
                 display_name=action.display_name,
                 description=action.description or "",
                 rules=rules.get(action.key, ()),
-                approval=ctx.approval_for(action.key),
+                approval=ctx.approval_for(action.id),
             )
             for action in offered
         ]

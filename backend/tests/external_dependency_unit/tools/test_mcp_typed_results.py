@@ -32,7 +32,6 @@ from onyx.tools.tool_implementations.code_mode.models import (
 )
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.mcp.results import IMAGE_NOTE
-from onyx.tools.tool_name import normalize_external_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
@@ -48,6 +47,7 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
     make_mcp_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.external_dependency_unit.mcp_test_servers import (
     raw_results_app,
@@ -148,7 +148,7 @@ def _delete_integrations(db_session: Session) -> Generator[None, None, None]:
 def _persona(
     db_session: Session, user: User, server_url: str, tools: Sequence[str]
 ) -> tuple[Persona, str]:
-    integration, _ = make_mcp_integration(
+    integration, server = make_mcp_integration(
         db_session,
         server_url=server_url,
         name="raw",
@@ -185,9 +185,14 @@ def _persona(
     db_session.flush()
     link_persona(db_session, persona.id, integration.id)
     for name in tools:
-        set_policy(db_session, integration.id, name, IntegrationActionPolicyValue.ALLOW)
+        set_policy(
+            db_session,
+            integration.id,
+            stored_action_id(db_session, integration.id, name, mcp_server_id=server.id),
+            IntegrationActionPolicyValue.ALLOW,
+        )
     db_session.commit()
-    return persona, f"mcp__{integration.id}__raw"
+    return persona, f"mcp__{integration.name}"
 
 
 def _call(
@@ -207,7 +212,7 @@ def _call(
     llm = ChatLLM(
         [
             tool_step(
-                normalize_external_tool_name(f"{namespace}__{tool}"),
+                f"{namespace}__{tool}",
                 "c",
                 {},
             ),
@@ -394,7 +399,7 @@ def test_a_hard_deleted_chat_deletes_its_mcp_files(
     direct = ChatLLM(
         [
             tool_step(
-                normalize_external_tool_name(f"{namespace}__media"),
+                f"{namespace}__media",
                 "c",
                 {},
             ),

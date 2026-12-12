@@ -117,16 +117,16 @@ def _with_deferred(count: int) -> ToolStubs:
 
 
 def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
-    code = "print(await mcp__1__acme__remote_3(value='x'))\n"
+    code = "print(await mcp__acme__remote_3(value='x'))\n"
     stubs = _with_deferred(300)
     text = stubs.program_text(code)
     assert text == _with_deferred(10).program_text(code)
-    assert "async def listed(" in text and "async def mcp__1__acme__remote_3(" in text
+    assert "async def listed(" in text and "async def mcp__acme__remote_3(" in text
     assert "field_3: NotRequired[str]" in text
     assert "remote_4" not in text and "field_4" not in text
     assert PRELUDE_STUBS in text and PRELUDE_STUBS not in stubs.listed_text
-    assert "def mcp__1__acme__remote_5(" in stubs.program_text(
-        "await mcp__1__\uff41cme__remote_5()"
+    assert "def mcp__acme__remote_5(" in stubs.program_text(
+        "await mcp__\uff41cme__remote_5()"
     )
 
 
@@ -497,7 +497,7 @@ def test_required_entries_that_are_not_names_are_ignored() -> None:
         },
     )
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_tickets"
+        "mcp__acme__list_tickets"
     ]
     assert function.required_arguments == {"filter"}
     assert "tickets: NotRequired[list[Any]]" in "\n".join(function.declarations)
@@ -537,13 +537,10 @@ def test_result_declarations_count_toward_the_stub_limit() -> None:
             },
         },
     )
-    function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__report"
-    ]
+    function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions["mcp__acme__report"]
     assert function.declarations == ()
     assert (
-        "async def mcp__1__acme__report(*, id: str | None = None) -> Any:"
-        in function.stub
+        "async def mcp__acme__report(*, id: str | None = None) -> Any:" in function.stub
     )
     assert len(function.stub) <= MAX_STUB_CHARS
 
@@ -1104,6 +1101,7 @@ def test_tool_search_matches_openapi_query_parameter_descriptions() -> None:
     )
     tool = RestTool(
         integration_id=1,
+        integration_name="Shop",
         method_spec=method,
         base_url="http://x",
         headers={},
@@ -1136,12 +1134,12 @@ def test_mcp_output_schema_types_the_result() -> None:
         },
     )
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_tickets"
+        "mcp__acme__list_tickets"
     ]
     declarations = "\n".join(function.declarations)
-    assert "class Mcp1AcmeListTicketsResult(TypedDict):" in declarations
+    assert "class McpAcmeListTicketsResult(TypedDict):" in declarations
     assert "next_page: NotRequired[str]" in declarations
-    assert "-> Mcp1AcmeListTicketsResult:" in function.stub
+    assert "-> McpAcmeListTicketsResult:" in function.stub
 
 
 def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
@@ -1161,7 +1159,7 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     stubs = build_tool_stubs(OPENAI_CODE_MODE, [tool(items)])
     [function] = stubs.functions.values()
     assert (
-        "class Mcp13dListItemsStructuredContent(TypedDict):" in function.declarations[0]
+        "class Mcp3dListItemsStructuredContent(TypedDict):" in function.declarations[0]
     )
     ast.parse(_full_text(stubs))
 
@@ -1176,7 +1174,7 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     # wrapper is declared.
     [declaration] = function.declarations
     assert "structuredContent: NotRequired[dict[str, Any]]" in declaration
-    assert ") -> Mcp13dListItemsResult:" in function.stub
+    assert ") -> Mcp3dListItemsResult:" in function.stub
 
 
 def _titled_item() -> type[BaseModel]:
@@ -1221,14 +1219,14 @@ def test_soft_keywords_keep_their_names_as_arguments_and_fields() -> None:
     }
     tool = FakeMCPTool("list_items", _unused, schema, output_schema=schema)
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_items"
+        "mcp__acme__list_items"
     ]
     assert (
-        "async def mcp__1__acme__list_items(*, type: str) -> Mcp1AcmeListItemsResult:"
+        "async def mcp__acme__list_items(*, type: str) -> McpAcmeListItemsResult:"
         in (function.stub)
     )
     assert (
-        "class Mcp1AcmeListItemsStructuredContent(TypedDict):\n    type: str"
+        "class McpAcmeListItemsStructuredContent(TypedDict):\n    type: str"
         in (function.declarations[0])
     )
     assert function.argument_names == {"type": "type"}

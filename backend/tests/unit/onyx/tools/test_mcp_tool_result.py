@@ -39,6 +39,14 @@ from onyx.tools.tool_implementations.mcp.results import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _reject_non_finite_number(constant: str) -> float:
     raise ValueError(f"Non-finite JSON number: {constant}")
 
@@ -58,9 +66,11 @@ _CREDENTIALS = CallCredentials(
 
 def _github_tool() -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=1,
         integration_name="GitHub",
         namespace_description=None,
+        server_name="GitHub",
         server_url="https://mcp.example",
         transport=None,
         action_id=1,

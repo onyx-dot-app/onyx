@@ -280,6 +280,8 @@ export interface CustomToolDelta extends BaseObj {
   tool_id?: number | null;
   /** Set for a tool with no tool row: the integration of the action. */
   integration_id?: number | null;
+  /** The kind of that integration; "mcp" wraps its payload. */
+  integration_kind?: "mcp" | "api" | null;
   response_type: string;
   data?: any;
   file_ids?: string[] | null;

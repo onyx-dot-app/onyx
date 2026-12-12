@@ -302,32 +302,45 @@ class ActivePluginHook(BaseModel):
     hook: PluginHook
 
 
+# An MCP server of an integration: (integration ID, mcp_server ID), or
+# (integration ID, None) for each server of the integration, as a URL that an
+# admin linked to the integration names.
+ServerKey = tuple[int, int | None]
+
+
 class PluginServers(BaseModel):
     """The names that the hook plugins give MCP servers, matched to the
-    user's integrations. Every integration that shares a need's URL gets
+    servers of the user's integrations. Every server at a need's URL gets
     the name, since chat can use any one."""
 
     model_config = ConfigDict(frozen=True)
 
     # Plugin version ID to the server name of each of its needs, with the
-    # integrations whose server it is (none for an unsupported need).
-    by_version: dict[UUID, dict[str, frozenset[int]]] = {}
-    # Integration ID to the names that any hook plugin gives its server.
-    names: dict[int, frozenset[str]] = {}
+    # servers that it names (none for an unsupported need).
+    by_version: dict[UUID, dict[str, frozenset[ServerKey]]] = {}
+    # Each server to the names that any hook plugin gives it.
+    names: dict[ServerKey, frozenset[str]] = {}
 
     @classmethod
     def from_versions(
-        cls, by_version: dict[UUID, dict[str, frozenset[int]]]
+        cls, by_version: dict[UUID, dict[str, frozenset[ServerKey]]]
     ) -> "PluginServers":
-        names: dict[int, set[str]] = {}
+        names: dict[ServerKey, set[str]] = {}
         for servers in by_version.values():
-            for name, integration_ids in servers.items():
-                for integration_id in integration_ids:
-                    names.setdefault(integration_id, set()).add(name)
+            for name, keys in servers.items():
+                for key in keys:
+                    names.setdefault(key, set()).add(name)
         return cls(
             by_version=by_version,
             names={key: frozenset(value) for key, value in names.items()},
         )
+
+    def names_of(self, integration_id: int, mcp_server_id: int | None) -> set[str]:
+        """The names of one server: its own, and those of its integration."""
+        return {
+            *self.names.get((integration_id, mcp_server_id), ()),
+            *self.names.get((integration_id, None), ()),
+        }
 
 
 class ToolPresets(BaseModel):

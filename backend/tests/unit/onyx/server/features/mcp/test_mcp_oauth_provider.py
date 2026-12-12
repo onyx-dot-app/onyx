@@ -183,6 +183,25 @@ def _authorization_required_response(request: httpx2.Request) -> httpx2.Response
     )
 
 
+def test_authorization_request_adds_requested_scopes_and_google_offline_access() -> (
+    None
+):
+    provider = _provider(_MemoryTokenStorage())
+    provider.requested_scopes = ["files:write", "files:read"]
+    provider.allowed_scopes = {"files:read", "files:write"}
+    provider.context.oauth_metadata = OAuthMetadata(
+        issuer="https://accounts.google.com",
+        authorization_endpoint="https://accounts.google.com/o/oauth2/v2/auth",
+        token_endpoint="https://oauth2.googleapis.com/token",
+    )
+
+    request = provider.build_resumable_authorization_request()
+
+    query = parse_qs(urlparse(request.authorization_url).query)
+    assert query["scope"] == ["files:read files:write"]
+    assert (query["access_type"], query["prompt"]) == (["offline"], ["consent"])
+
+
 def test_authorization_request_binds_state_pkce_scope_and_resource() -> None:
     provider = _provider(_MemoryTokenStorage())
 
@@ -508,7 +527,7 @@ def test_reauthentication_says_whether_the_server_rejected_the_stored_token(
 
 def test_dynamic_registration_names_onyx_a_web_application() -> None:
     request = create_client_registration_request(
-        None, oauth.mcp_oauth_client_metadata("Docs"), "https://identity.example"
+        None, oauth.mcp_oauth_client_metadata("Docs", []), "https://identity.example"
     )
 
     body = json.loads(request.content)

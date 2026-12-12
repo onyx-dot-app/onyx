@@ -186,6 +186,8 @@ class MCPServerConnection(BaseModel):
     oauth_cimd_enabled: bool
     oauth_authorization_endpoint: str | None
     oauth_token_endpoint: str | None
+    # The scopes that the integration's OAuth client stores.
+    oauth_scopes: list[str] = []
 
 
 class MCPOAuthClientMetadataDocument(BaseModel):
@@ -280,6 +282,8 @@ class MCPToolListing(BaseModel):
     instructions: str | None
     # The public `ttlMs` cache hint of `tools/list`, in seconds.
     refresh_ttl_seconds: int | None = None
+    # The server's title, else its name, from `initialize`.
+    server_name: str | None = None
 
 
 # Where the client keeps a structuredContent that is not an object while the

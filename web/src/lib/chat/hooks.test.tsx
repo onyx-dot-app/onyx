@@ -76,7 +76,7 @@ function request(
       type: PacketType.TOOL_APPROVAL_REQUEST,
       approval_id: approvalId,
       tool_call_id: `call-${approvalId}`,
-      tool_name: "mcp__3__github__create_issue",
+      tool_name: "mcp__github__create_issue",
       display_name: "Create issue",
       arguments: { title: "Bug" },
       agent_name: agentName,

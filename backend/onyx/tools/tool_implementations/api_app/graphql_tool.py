@@ -40,7 +40,6 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.api_app.openapi_parsing import InlineBudget
 from onyx.tools.tool_implementations.api_app.rest_tool import ApiTool
-from onyx.tools.tool_name import api_app_tool_name
 
 SELECTION = "selection"
 # An input object deeper than this takes any object, so a recursive filter
@@ -232,6 +231,7 @@ class GraphQLTool(ApiTool):
         self,
         integration_id: int,
         action_id: int,
+        integration_name: str,
         action_key: str,
         schema: GraphQLSchema,
         field: GraphQLField,
@@ -247,7 +247,7 @@ class GraphQLTool(ApiTool):
             integration_id=integration_id,
             action_id=action_id,
             action_key=action_key,
-            name=api_app_tool_name(integration_id, action_key),
+            name_parts=(integration_name, action_key),
             display_name=field_name,
             description=field.description or f"The GraphQL {operation} {field_name}.",
             parameters=parameters,

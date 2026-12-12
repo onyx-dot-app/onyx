@@ -11,7 +11,10 @@ import httpx2
 import pytest
 from pydantic import BaseModel
 
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import MCPTransport
+from onyx.db.integration import list_mcp_servers
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser
@@ -38,13 +41,19 @@ def release_hold(key: str) -> None:
     ).raise_for_status()
 
 
+# The name that the no-auth mock server gives itself in initialize.
+NO_AUTH_SERVER_NAME = "My HTTP MCP"
+
+
 class ConnectedMCPServer(BaseModel):
     name: str
     integration_id: int
+    server_id: int
 
     def callable_name(self, tool_name: str) -> str:
-        """The name the LLM sees for one of the server's tools."""
-        return f"mcp__{self.integration_id}__{self.name}__{tool_name}"
+        """The name the LLM sees for one of the server's tools: the server
+        took the name it gives itself in initialize when it was added."""
+        return model_tool_name(NO_AUTH_SERVER_NAME, tool_name)
 
 
 @pytest.fixture(scope="session")
@@ -97,7 +106,6 @@ def connected_mcp_server(
     create_response = client.post(
         f"{API_SERVER_URL}/admin/integrations",
         json={
-            "for_organization": True,
             "name": name,
             "description": "Integration test MCP server",
             "auth_mode": "none",
@@ -121,9 +129,11 @@ def connected_mcp_server(
                 headers=admin_user.headers,
                 cookies=admin_user.cookies,
             ).raise_for_status()
+        with get_session_with_current_tenant() as db_session:
+            (server,) = list_mcp_servers(integration_id, db_session)
+            server_id = server.id
         yield ConnectedMCPServer(
-            name=name,
-            integration_id=integration_id,
+            name=name, integration_id=integration_id, server_id=server_id
         )
     finally:
         client.delete(

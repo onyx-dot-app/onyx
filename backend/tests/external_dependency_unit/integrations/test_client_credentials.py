@@ -104,7 +104,6 @@ def _client_input(secret: str | None = "secret-1") -> OAuthClientInput:
 def _create_request(**overrides: Any) -> IntegrationCreate:
     values: dict[str, Any] = {
         "name": f"cc-{uuid4().hex[:8]}",
-        "for_organization": True,
         "auth_mode": IntegrationAuthMode.SHARED,
         "auth_method": IntegrationAuthMethod.CLIENT_CREDENTIALS,
         "config": McpServerConfigInput(server_url=SERVER_URL),
@@ -346,6 +345,33 @@ def test_a_new_secret_gets_a_new_token(
 
     assert _form(cc_token_endpoint)["client_secret"] == ["secret-2"]
     assert _organization_secret(db_session, detail.id).access_token == "minted-2"
+
+
+def test_a_new_client_id_needs_its_secret(
+    db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
+) -> None:
+    with patch(_DISCOVER, return_value=_listing()):
+        detail = admin_api.create_integration(_create_request(), admin, db_session)
+    requests_before = len(cc_token_endpoint.requests)
+
+    with pytest.raises(OnyxError) as error:
+        admin_api.update_integration(
+            detail.id,
+            IntegrationUpdate(
+                oauth_client=_client_input(secret=None).model_copy(
+                    update={"client_id": "client-2"}
+                )
+            ),
+            admin,
+            db_session,
+        )
+    db_session.rollback()
+
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert (
+        error.value.detail == "Add the token URL, the client ID and the client secret."
+    )
+    assert len(cc_token_endpoint.requests) == requests_before
 
 
 def test_a_refused_new_secret_fails_the_save(

@@ -27,7 +27,7 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OpenURLTool,
 )
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.code_mode_helpers import ChatLLM, send
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -61,6 +61,7 @@ class Agent:
         user: User,
         mcp_id: int,
         api_id: int,
+        api_name: str,
         api_tool_id: int,
         open_url_id: int,
         list_orders_id: int,
@@ -72,12 +73,10 @@ class Agent:
         self.open_url_id = open_url_id
         self.api_tool_id = api_tool_id
         self.list_orders_id = list_orders_id
-        self.hello = normalize_external_tool_name(f"mcp__{mcp_id}__{SERVER}__hello")
-        self.bye = normalize_external_tool_name(f"mcp__{mcp_id}__{SERVER}__bye")
-        self.list_orders = normalize_external_tool_name(f"custom__{api_id}__listOrders")
-        self.create_order = normalize_external_tool_name(
-            f"custom__{api_id}__createOrder"
-        )
+        self.hello = model_tool_name(SERVER, "hello")
+        self.bye = model_tool_name(SERVER, "bye")
+        self.list_orders = model_tool_name(api_name, "listOrders")
+        self.create_order = model_tool_name(api_name, "createOrder")
 
 
 @pytest.fixture
@@ -121,6 +120,7 @@ def agent(
             user,
             mcp.id,
             api.id,
+            api.name,
             api_tool.id,
             open_url.id,
             stored_action_id(db_session, api.id, "listOrders"),

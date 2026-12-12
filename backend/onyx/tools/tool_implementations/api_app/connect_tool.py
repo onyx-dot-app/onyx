@@ -13,7 +13,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.http_request import failed_tool_result
-from onyx.tools.tool_name import connect_tool_name
+from onyx.tools.tool_name import model_tool_name
 
 
 def ask_to_connect_or(
@@ -75,7 +75,12 @@ class AppConnectTool(Tool):
         self._needs_admin = shared or problem.code is ConnectionState.NOT_SET_UP
         self._user_can_connect = not self._needs_admin and card_can_connect(auth_method)
         self._reason = problem.reason
-        self._name = connect_tool_name(integration_id)
+        self.model_name_source = (
+            integration_name,
+            "connect",
+            f"connect:{integration_id}",
+        )
+        self._name = model_tool_name(integration_name, "connect")
 
     @property
     def id(self) -> int | None:
@@ -99,6 +104,9 @@ class AppConnectTool(Tool):
     @property
     def name(self) -> str:
         return self._name
+
+    def rename(self, name: str) -> None:
+        self._name = name
 
     @property
     def description(self) -> str:

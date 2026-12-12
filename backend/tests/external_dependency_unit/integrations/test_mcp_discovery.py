@@ -28,7 +28,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     MCPTransport,
 )
-from onyx.db.integration import list_integration_actions
+from onyx.db.integration import list_integration_actions, list_mcp_servers
 from onyx.db.models import User
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import service
@@ -39,7 +39,12 @@ from onyx.integrations.models import CallCredentials, EffectivePolicy
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations import admin_api, api
-from onyx.server.features.integrations.models import ConnectionFieldsRequest
+from onyx.server.features.integrations.models import (
+    ConnectionFieldsRequest,
+    IntegrationCreate,
+    IntegrationUpdate,
+    McpServerConfigInput,
+)
 from onyx.server.features.mcp.client import call_mcp_tool
 from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.security.models import SSRFProtectionLevel
@@ -191,16 +196,60 @@ def _keys(integration_id: int, db_session: Session) -> list[str]:
     )
 
 
+def test_a_server_added_by_url_is_named_as_it_names_itself(
+    db_session: Session, admin: User, created: list[int], paged_fastmcp_url: str
+) -> None:
+    integration = service.create_integration__no_commit(
+        admin,
+        IntegrationCreate(
+            name="My tools",
+            auth_mode=IntegrationAuthMode.NONE,
+            config=McpServerConfigInput(server_url=paged_fastmcp_url),
+        ),
+        db_session,
+    )
+    db_session.commit()
+    created.append(integration.id)
+
+    (server,) = list_mcp_servers(integration.id, db_session)
+    assert server.name == "Paged test server"
+    # Its tools take its name; a rename of the integration keeps it.
+    service.update_integration__no_commit(
+        admin, integration.id, IntegrationUpdate(name="Renamed"), db_session
+    )
+    db_session.commit()
+    db_session.refresh(server)
+    assert server.name == "Paged test server"
+
+    # A change of another server setting keeps the name too.
+    service.update_integration__no_commit(
+        admin,
+        integration.id,
+        IntegrationUpdate(
+            config=McpServerConfigInput(
+                server_url=paged_fastmcp_url, transport=MCPTransport.SSE
+            )
+        ),
+        db_session,
+    )
+    db_session.commit()
+    db_session.refresh(server)
+    assert server.name == "Paged test server"
+
+
 def test_a_refresh_saves_the_tools_of_every_page(
     db_session: Session, admin: User, created: list[int], paged_fastmcp_url: str
 ) -> None:
-    integration, _ = make_mcp_integration(
+    integration, server = make_mcp_integration(
         db_session, server_url=paged_fastmcp_url, tools=("tool_24",)
     )
     created.append(integration.id)
     give_access(db_session, [integration])
     set_policy(
-        db_session, integration.id, "tool_24", IntegrationActionPolicyValue.BLOCKED
+        db_session,
+        integration.id,
+        f"{server.id}:tool_24",
+        IntegrationActionPolicyValue.BLOCKED,
     )
     action_id = next(
         action.id
@@ -211,7 +260,7 @@ def test_a_refresh_saves_the_tools_of_every_page(
     refreshed = admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
     assert sorted(action.key for action in refreshed.actions) == [
-        f"tool_{index:02d}" for index in range(TOOL_COUNT)
+        f"{server.id}:tool_{index:02d}" for index in range(TOOL_COUNT)
     ]
     # The tool on the last page keeps its row and its policy.
     kept = next(
@@ -221,7 +270,7 @@ def test_a_refresh_saves_the_tools_of_every_page(
     )
     assert kept.id == action_id
     by_key = {action.key: action for action in refreshed.actions}
-    assert by_key["tool_24"].admin_policy is EffectivePolicy.BLOCKED
+    assert by_key[f"{server.id}:tool_24"].admin_policy is EffectivePolicy.BLOCKED
 
 
 @pytest.mark.parametrize(

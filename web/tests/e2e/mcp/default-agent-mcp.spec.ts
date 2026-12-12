@@ -13,6 +13,7 @@ import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 import {
   expectMcpToolInvoked,
+  mcpToolAction,
   qualifiedMcpToolName,
 } from "@tests/e2e/mcp/mcpToolInvocation";
 
@@ -80,10 +81,11 @@ test.describe("Default Agent MCP Integration", () => {
       { data: { fields: { api_key: API_KEY } } }
     );
     expect(connect.ok(), await connect.text()).toBeTruthy();
-    await adminClient.refreshIntegrationActions(integrationId);
+    const { actions } =
+      await adminClient.refreshIntegrationActions(integrationId);
     // These tests cover invocation, not approval (mcp_tool_approval.spec.ts).
     await adminClient.setIntegrationActionPolicies(integrationId, {
-      [MCP_ASSERTED_TOOL_NAME]: "allow",
+      [mcpToolAction(actions, MCP_ASSERTED_TOOL_NAME).id]: "allow",
     });
     agentId = await adminClient.createAgentWithIntegrations(
       `PW MCP Agent ${Date.now()}`,
@@ -174,11 +176,7 @@ test.describe("Default Agent MCP Integration", () => {
     await page.goto(`/app?agentId=${agentId}`);
     await ensureOnboardingComplete(page);
 
-    const toolName = qualifiedMcpToolName(
-      integrationId,
-      serverName,
-      MCP_ASSERTED_TOOL_NAME
-    );
+    const toolName = qualifiedMcpToolName(serverName, MCP_ASSERTED_TOOL_NAME);
     await expectMcpToolInvoked(page, toolName);
   });
 });

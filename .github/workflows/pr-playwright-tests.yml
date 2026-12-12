@@ -635,7 +635,7 @@ jobs:
       - name: Start Docker containers
         run: |
           cd deployment/docker_compose
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mcp-confirm-test.yml -f docker-compose.mock-llm-test.yml up -d --wait --wait-timeout 300
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mcp-confirm-test.yml -f docker-compose.mock-llm-test.yml -f docker-compose.mock-vendor-catalog-test.yml up -d --wait --wait-timeout 300
         id: start_docker
 
       - name: Seed dev license

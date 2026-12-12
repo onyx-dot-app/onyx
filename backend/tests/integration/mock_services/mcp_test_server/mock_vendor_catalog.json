@@ -1,0 +1,23 @@
+{
+  "integrations": [
+    {
+      "key": "google_workspace",
+      "name": "Google Workspace",
+      "description": "Gmail and Drive on the mock MCP vendor.",
+      "vendor": "google",
+      "needs_oauth_client": true,
+      "products": [
+        {
+          "key": "gmail",
+          "name": "Gmail",
+          "url": "http://host.docker.internal:8096/mail/mcp"
+        },
+        {
+          "key": "drive",
+          "name": "Drive",
+          "url": "http://host.docker.internal:8096/files/mcp"
+        }
+      ]
+    }
+  ]
+}

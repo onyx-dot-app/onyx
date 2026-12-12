@@ -16,6 +16,7 @@ from onyx.db.enums import IntegrationKind
 from onyx.integrations.models import ActionSettings
 from onyx.server.query_and_chat.models import PendingChatMessageRequest
 from onyx.server.query_and_chat.streaming_models import StreamingType
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import link_persona
@@ -81,12 +82,12 @@ def agent_with_integration(
     IntegrationManager.delete(integration_id, admin_user).raise_for_status()
 
 
-def _expected_message(integration_id: int, name: str) -> str:
+def _expected_message(name: str) -> str:
     return (
         f"<integration>\n<name>{name}</name>\n"
         "The user picked this integration for the message above. Use its "
         "tools for this request. Their names, or their code mode namespaces, "
-        f"start with `app__{integration_id}__` or `custom__{integration_id}__`."
+        f"start with `{model_tool_name(name, '')}`."
         "\n</integration>"
     )
 
@@ -131,7 +132,7 @@ def test_picked_integration_follows_its_question_on_every_turn(
         user_performing_action=admin_user,
     )
     first, second = mock_llm.requests_in("chat")
-    expected = _expected_message(integration_id, name)
+    expected = _expected_message(name)
     assert _text_after(first, question) == expected
     assert _text_after(second, question) == expected
 
@@ -216,7 +217,8 @@ def test_send_into_a_running_response_picks_only_the_agents_integrations(
             "integration_id": integration_id,
             "name": name,
             "kind": "api",
+            "server_names": [],
         }
     ]
     _, next_step = mock_llm.requests_in("chat")
-    assert _text_after(next_step, sent) == _expected_message(integration_id, name)
+    assert _text_after(next_step, sent) == _expected_message(name)

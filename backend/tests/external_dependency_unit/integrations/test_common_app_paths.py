@@ -49,6 +49,7 @@ from onyx.tools.models import (
     IntegrationLinkConfiguration,
     ToolContext,
 )
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integrations.conftest import add_connection
 
@@ -221,7 +222,6 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
 ) -> None:
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=True,
             name=f"pets-{uuid4().hex[:8]}",
             auth_mode=IntegrationAuthMode.SHARED,
             auth_method=IntegrationAuthMethod.API_KEY,
@@ -242,7 +242,9 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     assert (policies[get_key], policies[post_key]) == (ALLOW, ASK)
 
     # A member sees only the connect tool until the admin saves the key.
-    assert list(_tools(db_session, member, detail.id)) == [f"app__{detail.id}__connect"]
+    assert list(_tools(db_session, member, detail.id)) == [
+        model_tool_name(detail.name, "connect")
+    ]
     admin_api.save_organization_connection(
         detail.id,
         ConnectionFieldsRequest(fields={"api_key": "org-key-1"}),
@@ -280,7 +282,9 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     (delete_key,) = [key for key in policies if "delete" in key.lower()]
     assert policies[delete_key] is ASK and policies[get_key] is ALLOW
     # The key was for the old host: it must not go to the new one.
-    assert list(_tools(db_session, member, detail.id)) == [f"app__{detail.id}__connect"]
+    assert list(_tools(db_session, member, detail.id)) == [
+        model_tool_name(detail.name, "connect")
+    ]
     admin_api.save_organization_connection(
         detail.id,
         ConnectionFieldsRequest(fields={"api_key": "org-key-2"}),
@@ -310,7 +314,6 @@ def test_each_sign_in_sends_the_credential_of_the_member(
     db_session: Session, admin: User, member: User, sign_in: str
 ) -> None:
     create = IntegrationCreate(
-        for_organization=True,
         name=f"pets-{uuid4().hex[:8]}",
         auth_mode=IntegrationAuthMode.NONE,
         config=OpenApiConfigInput(openapi_document=json.dumps(PETS_SPEC)),
@@ -355,7 +358,7 @@ def test_each_sign_in_sends_the_credential_of_the_member(
         # The member disconnects: only the connect tool stays.
         api.delete_member_connection(detail.id, member, db_session)
         assert list(_tools(db_session, member, detail.id)) == [
-            f"app__{detail.id}__connect"
+            model_tool_name(detail.name, "connect")
         ]
 
 
@@ -374,7 +377,6 @@ def test_a_graphql_app_from_introspection_sends_the_document_with_the_key(
 
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=True,
             name=f"tickets-{uuid4().hex[:8]}",
             auth_mode=IntegrationAuthMode.SHARED,
             auth_method=IntegrationAuthMethod.API_KEY,
@@ -400,20 +402,19 @@ def test_a_graphql_app_from_introspection_sends_the_document_with_the_key(
     }
 
 
-@pytest.mark.parametrize("for_organization", [True, False])
+@pytest.mark.parametrize("organization_wide", [True, False])
 def test_a_preset_app_runs_its_actions_with_the_users_own_token(
     db_session: Session,
     admin: User,
     member: User,
     scoped: User,
-    for_organization: bool,
+    organization_wide: bool,
 ) -> None:
     """An admin adds Linear for the organization and a member connects; or a
-    scoped manager adds it for themselves and connects."""
-    creator, user = (admin, member) if for_organization else (scoped, scoped)
+    scoped manager adds it, given to the manager, and connects."""
+    creator, user = (admin, member) if organization_wide else (scoped, scoped)
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=for_organization,
             name=f"linear-{uuid4().hex[:8]}",
             auth_mode=IntegrationAuthMode.INDIVIDUAL,
             auth_method=IntegrationAuthMethod.OAUTH2,
@@ -434,11 +435,13 @@ def test_a_preset_app_runs_its_actions_with_the_users_own_token(
         for view in api.list_integrations_for_member(user, db_session)
         if view.id == detail.id
     ] == [detail.id]
-    if not for_organization:
+    if not organization_wide:
         assert detail.id not in {
             view.id for view in api.list_integrations_for_member(member, db_session)
         }
-    assert list(_tools(db_session, user, detail.id)) == [f"app__{detail.id}__connect"]
+    assert list(_tools(db_session, user, detail.id)) == [
+        model_tool_name(detail.name, "connect")
+    ]
 
     integration = db_session.get(Integration, detail.id)
     assert integration is not None

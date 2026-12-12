@@ -376,7 +376,7 @@ def test_a_new_task_uses_each_available_integration(
 
 
 def test_create_and_patch_task_integrations(
-    admin_user: DATestUser, task_integration: int
+    admin_user: DATestUser, task_integration: int, send_report: int
 ) -> None:
     send_report = action_ids(task_integration)["send_report"]
     link = {

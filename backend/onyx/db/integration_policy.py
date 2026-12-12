@@ -16,6 +16,7 @@ from onyx.db.models import (
     Integration,
     IntegrationAction,
     IntegrationActionPolicy,
+    MCPServer,
     Persona__Integration,
     Persona__IntegrationAction,
     ScheduledTask,
@@ -332,10 +333,10 @@ def legacy_tool_integration_links(
         return []
     links: list[PersonaIntegrationLink] = []
     for integration_id, tool_id, server_id in db_session.execute(
-        select(Integration.id, Integration.tool_id, Integration.mcp_server_id)
+        select(Integration.id, Integration.tool_id, MCPServer.id)
+        .outerjoin(MCPServer, MCPServer.integration_id == Integration.id)
         .where(
-            Integration.tool_id.in_(custom_tool_ids)
-            | Integration.mcp_server_id.in_(mcp_tool_names)
+            Integration.tool_id.in_(custom_tool_ids) | MCPServer.id.in_(mcp_tool_names)
         )
         .order_by(Integration.id)
     ).tuples():
@@ -345,6 +346,7 @@ def legacy_tool_integration_links(
             action_ids = db_session.scalars(
                 select(IntegrationAction.id).where(
                     IntegrationAction.integration_id == integration_id,
+                    IntegrationAction.mcp_server_id == server_id,
                     IntegrationAction.key.in_(mcp_tool_names[server_id]),
                 )
             )
@@ -398,11 +400,15 @@ def list_persona_mcp_tools(
         )
         for integration_id, tool, action_id in db_session.execute(
             select(Persona__Integration.integration_id, Tool, IntegrationAction.id)
-            .join(Integration, Integration.id == Persona__Integration.integration_id)
-            .join(Tool, Tool.mcp_server_id == Integration.mcp_server_id)
+            .join(
+                MCPServer,
+                MCPServer.integration_id == Persona__Integration.integration_id,
+            )
+            .join(Tool, Tool.mcp_server_id == MCPServer.id)
             .outerjoin(
                 IntegrationAction,
-                (IntegrationAction.integration_id == Integration.id)
+                (IntegrationAction.integration_id == MCPServer.integration_id)
+                & (IntegrationAction.mcp_server_id == MCPServer.id)
                 & (IntegrationAction.key == Tool.name),
             )
             .where(Persona__Integration.persona_id == persona_id)

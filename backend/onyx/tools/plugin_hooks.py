@@ -13,7 +13,7 @@ any deny refuses the call, an ask needs the user's approval, and one hook can
 change the input with ``updatedInput``.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
 from pydantic import JsonValue
@@ -24,7 +24,13 @@ from onyx.skills.hook_runtime import (
     integration_tool_names,
     run_plugin_hooks,
 )
-from onyx.skills.models import COMMAND_HOOK, ActivePluginHook, HookRun, ToolPresets
+from onyx.skills.models import (
+    COMMAND_HOOK,
+    ActivePluginHook,
+    HookRun,
+    PluginServers,
+    ToolPresets,
+)
 from onyx.tools.argument_overrides import render_override_templates
 from onyx.tools.constants import (
     BASH_TOOL_NAME,
@@ -93,14 +99,15 @@ def _renamed(
 
 def claude_tool_names(
     tool_name: str,
-    integration_action: tuple[int, str] | None,
-    server_names: Mapping[int, Iterable[str]],
+    integration_action: tuple[int, int | None, str] | None,
+    servers: PluginServers,
 ) -> list[str]:
     """The Claude Code names of a tool, for hook matchers. An integration's
-    action has one name per server name that a plugin gives the
-    integration, and always ``mcp__integration_<id>__<action>``."""
+    action (integration, MCP server, action) has one name per server name
+    that a plugin gives its server, and always
+    ``mcp__integration_<id>__<action>``."""
     if integration_action is not None:
-        return integration_tool_names(*integration_action, server_names)
+        return integration_tool_names(*integration_action, servers)
     return [_CLAUDE_TOOL_NAMES.get(tool_name, f"onyx__{tool_name}")]
 
 
