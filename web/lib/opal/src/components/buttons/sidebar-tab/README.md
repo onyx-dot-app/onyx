@@ -43,6 +43,7 @@ Both tooltips (the folded name and an explicit `tooltip`) wrap the overlay contr
 | `children`            | `ReactNode`                          | —                 | Label text or custom content                                                                              |
 | `disabled`            | `boolean`                            | `false`           | Disables the tab                                                                                          |
 | `loading`             | `boolean`                            | `false`           | Shimmers a string label with `TextLoader`, for work still in progress                                     |
+| `interaction`   | `"rest" \| "hover" \| "active"` | `"rest"` | Forces a visual state, e.g. `"hover"` while the tab's label is edited in place. |
 | `folded`              | `boolean`                            | sidebar state     | Collapses label, shows tooltip on hover. Overrides the enclosing sidebar                                  |
 | `nested`              | `boolean`                            | `false`           | Renders spacer instead of icon for indented items                                                         |
 | `href`                | `string`                             | —                 | Client-side navigation URL                                                                                |

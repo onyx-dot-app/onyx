@@ -635,8 +635,10 @@ const ChatButton = memo(
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : handleClick}
             selected={active}
+            interaction={renaming ? "hover" : undefined}
             loading={runStatus === "working" || regeneratingTitle}
-            rightChildren={jumpHint ?? rightMenu}
+            // While renaming, no menu: the title keeps its room on hover.
+            rightChildren={renaming ? undefined : (jumpHint ?? rightMenu)}
             rightChildrenAtRest={
               (jumpHint && jumpShortcut?.width) ||
               (!renaming &&
