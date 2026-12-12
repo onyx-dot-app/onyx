@@ -54,8 +54,12 @@ In this example, we'll index local files with the Ingestion API.
 
     `https://cloud.onyx.app/admin/connector/243` -> `cc_pair_id` is `243`
 
-    If you omit `cc_pair_id`, Onyx attaches the document to the default connector-credential pair (ID `1`),
-    which is public to every user.
+    <Warning>
+      Send `cc_pair_id` in each request. If you omit `cc_pair_id`,
+      Onyx attaches the document to the default connector-credential pair (ID `1`),
+      and every user can find the document. The response then has a message in `warnings`.
+      Requests without `cc_pair_id` are deprecated. A later release will reject them.
+    </Warning>
   </Step>
 
   <Step title="Prepare your request">
@@ -322,8 +326,9 @@ In this example, we'll index local files with the Ingestion API.
 
 <Tip>
   The request returns after Onyx has indexed the document, so the document is searchable immediately.
-  The response is `{"document_id": "...", "already_existed": false}`.
+  The response is `{"document_id": "...", "already_existed": false, "warnings": []}`.
   `already_existed` is `true` when a document with the same `id` was already indexed and Onyx updated it in place.
+  `warnings` has a message when the request has no `cc_pair_id`.
 </Tip>
 
 ## Manage ingested documents

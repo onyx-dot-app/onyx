@@ -248,6 +248,27 @@ class IngestionManager(DocumentManager):
     """
 
     @staticmethod
+    def ingest(
+        document_id: str,
+        api_key: DATestAPIKey,
+        cc_pair_id: int | None = None,
+    ) -> dict:
+        """Sends one document and returns the response body. Without
+        `cc_pair_id`, the request has no such field."""
+        body = _generate_dummy_document(document_id, cc_pair_id=0)
+        if cc_pair_id is None:
+            del body["cc_pair_id"]
+        else:
+            body["cc_pair_id"] = cc_pair_id
+        response = client.post(
+            f"{API_SERVER_URL}/onyx-api/ingestion",
+            json=body,
+            headers=api_key.headers,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    @staticmethod
     def list_all_ingestion_docs(
         api_key: DATestAPIKey,
     ) -> list[dict]:
