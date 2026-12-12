@@ -32,7 +32,7 @@ import {
 import { FetchError } from "@/lib/fetcher";
 import type {
   AdminIntegrationDetail,
-  AuthMethod,
+  IntegrationAuthMethod,
   EndpointLineError,
   GraphQLConfig,
   IntegrationConfig,
@@ -147,7 +147,7 @@ export default function IntegrationConfigurationTab({
     (products[product.key] ?? product.enabled) && allowed(product);
   const missingClientId =
     !!entry?.needs_oauth_client && ownClient && !signIn.clientId.trim();
-  const methods: readonly AuthMethod[] =
+  const methods: readonly IntegrationAuthMethod[] =
     catalogKey !== null
       ? ["oauth2"]
       : integration.shape === "preset"

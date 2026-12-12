@@ -24,13 +24,13 @@ import type {
   IntegrationActionView,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 
 interface Draft {
-  defaultPolicy: PolicyValue | null;
+  defaultPolicy: EffectivePolicy | null;
   /** By action id. */
-  actions: Record<number, PolicyValue | null>;
+  actions: Record<number, EffectivePolicy | null>;
 }
 
 function savedDraft(data: IntegrationActionsResponse): Draft {
@@ -139,14 +139,14 @@ export default function IntegrationActionsTab({
 
   function applied(
     action: IntegrationActionView,
-    value: PolicyValue
-  ): PolicyValue {
+    value: EffectivePolicy
+  ): EffectivePolicy {
     return action.always_asks && (value === "allow" || value === "auto")
       ? "ask"
       : value;
   }
 
-  function fallback(action: IntegrationActionView): PolicyValue {
+  function fallback(action: IntegrationActionView): EffectivePolicy {
     return applied(action, current.defaultPolicy ?? action.default_policy);
   }
 
@@ -186,7 +186,7 @@ export default function IntegrationActionsTab({
 
   function policies(
     actions: IntegrationActionView[]
-  ): Record<string, PolicyValue> {
+  ): Record<string, EffectivePolicy> {
     return Object.fromEntries(
       actions.flatMap((action) => {
         const value = current.actions[action.id];
@@ -197,7 +197,7 @@ export default function IntegrationActionsTab({
 
   function changeGroup(
     actions: IntegrationActionView[],
-    next: Record<string, PolicyValue>
+    next: Record<string, EffectivePolicy>
   ) {
     setDraft({
       ...current,

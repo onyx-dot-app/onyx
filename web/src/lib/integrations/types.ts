@@ -1,4 +1,10 @@
 import type {
+  EffectivePolicy,
+  IntegrationAuthMethod,
+  IntegrationAuthMode,
+  IntegrationKind,
+  IntegrationShape,
+  PluginInstallationPolicy,
   CatalogEntryProduct,
   CatalogIntegrationView,
   CatalogProductInput,
@@ -30,6 +36,14 @@ import type {
 } from "@onyx-ai/shared/api";
 
 export type {
+  EffectivePolicy,
+  IntegrationAuthMethod,
+  IntegrationAuthMode,
+  IntegrationGroupSettingView,
+  IntegrationKind,
+  IntegrationOAuthProviderMode,
+  IntegrationShape,
+  PluginInstallationPolicy,
   CatalogEntryProduct,
   CatalogIntegrationView,
   CatalogProductInput,
@@ -57,34 +71,9 @@ export type {
   OAuthClientView,
   RequestedServer,
 };
-/** "onyx": Onyx's own client of a catalog entry, which takes no client ID or
- * secret. */
-export type OAuthProviderMode = IntegrationOAuthProviderMode;
-export type IntegrationGroupSetting = IntegrationGroupSettingView;
-
-export type IntegrationKind = "mcp" | "api";
-export type IntegrationShape =
-  | "mcp_server"
-  | "openapi"
-  | "graphql"
-  | "preset"
-  | "custom";
-export type AuthMode = "none" | "shared" | "individual";
-export type AuthMethod =
-  | "oauth2"
-  | "api_key"
-  | "onyx_login"
-  | "managed"
-  | "client_credentials";
-/** From the least strict to the most strict. "auto": the Auto Approve Model
- * decides each call; a safe call runs, and each other call asks. */
-export type PolicyValue = "allow" | "auto" | "ask" | "blocked";
-
-export type LinkValue = "inherit" | PolicyValue;
-/** The access of an integration: Off, Available (each member connects it)
- * or Required. */
-export type InstallationPolicy = "REQUIRED" | "AVAILABLE" | "NOT_AVAILABLE";
+/** An integration server is remote, so it never uses the local STDIO transport. */
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
+export type LinkValue = "inherit" | EffectivePolicy;
 /** Why a member state, an admin state or a product is not fully usable. The
  * server computes it; the client only shows copy for it. */
 export const INTEGRATION_STATE_REASONS = [
@@ -123,7 +112,7 @@ export interface AgentCatalogIntegration {
 }
 
 export interface OAuthClientInput {
-  provider_mode: OAuthProviderMode;
+  provider_mode: IntegrationOAuthProviderMode;
   authorization_url: string;
   token_url: string;
   scopes: string[] | null;
@@ -186,7 +175,7 @@ export type IntegrationConfigView =
 export interface IntegrationPreset {
   id: string;
   name: string;
-  auth_methods: (AuthMethod | null)[];
+  auth_methods: (IntegrationAuthMethod | null)[];
   required_org_credential_fields: CredentialField[];
   setup_steps: string[];
   /** The vendor page where the admin creates the OAuth app. */
@@ -202,8 +191,8 @@ export interface IntegrationCreate {
   state?: IntegrationAvailability;
   name: string;
   description: string | null;
-  auth_mode: AuthMode;
-  auth_method: AuthMethod | null;
+  auth_mode: IntegrationAuthMode;
+  auth_method: IntegrationAuthMethod | null;
   credential_fields?: CredentialField[] | null;
   header_template: Record<string, string> | null;
   oauth_client: OAuthClientInput | null;
@@ -213,8 +202,8 @@ export interface IntegrationCreate {
 export interface IntegrationUpdate {
   name?: string;
   description?: string | null;
-  auth_mode?: AuthMode;
-  auth_method?: AuthMethod | null;
+  auth_mode?: IntegrationAuthMode;
+  auth_method?: IntegrationAuthMethod | null;
   credential_fields?: CredentialField[] | null;
   header_template?: Record<string, string> | null;
   users_can_save_always_allow?: boolean;
@@ -224,9 +213,9 @@ export interface IntegrationUpdate {
 
 export interface IntegrationActionsUpdate {
   /** Left out, the default row stays as it is. */
-  default_policy?: PolicyValue | null;
+  default_policy?: EffectivePolicy | null;
   /** By action id. */
-  actions: Record<number, PolicyValue | null>;
+  actions: Record<number, EffectivePolicy | null>;
 }
 
 export interface MemberActionPolicies {

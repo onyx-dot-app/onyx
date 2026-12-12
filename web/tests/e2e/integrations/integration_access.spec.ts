@@ -6,8 +6,8 @@ import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 import type {
-  AuthMode,
-  InstallationPolicy,
+  IntegrationAuthMode,
+  IntegrationAvailability,
   IntegrationCreate,
 } from "@/lib/integrations/types";
 
@@ -32,7 +32,10 @@ test.describe("Integration access @exclusive", () => {
   };
   const ids: Record<string, number> = {};
 
-  function server(name: string, authMode: AuthMode): IntegrationCreate {
+  function server(
+    name: string,
+    authMode: IntegrationAuthMode
+  ): IntegrationCreate {
     return {
       name,
       description: "Integration access e2e",
@@ -82,15 +85,16 @@ test.describe("Integration access @exclusive", () => {
 
   test.beforeAll(async ({ browser }) => {
     await withClient(browser, "admin_auth.json", async (admin) => {
-      const policies: [string, AuthMode, InstallationPolicy][] = [
-        [connectedName, "none", "AVAILABLE"],
-        [availableName, "none", "AVAILABLE"],
-        [signInName, "individual", "AVAILABLE"],
-      ];
+      const policies: [string, IntegrationAuthMode, IntegrationAvailability][] =
+        [
+          [connectedName, "none", "available"],
+          [availableName, "none", "available"],
+          [signInName, "individual", "available"],
+        ];
       for (const [name, authMode, policy] of policies) {
         const created = await admin.createIntegration(server(name, authMode));
         ids[name] = created.id;
-        await admin.setIntegrationInstallationPolicy(created.id, policy);
+        await admin.setIntegrationAvailability(created.id, policy);
       }
       ids[givenName] = (
         await admin.createIntegration({

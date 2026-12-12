@@ -3,7 +3,7 @@ import type {
   ConnectionState,
   IntegrationKind,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 /**
  * Shared types for the Scheduled Tasks feature.
@@ -187,7 +187,7 @@ export interface TaskActionView {
   description: string | null;
   /** Null: the integration does not say. */
   read_only: boolean | null;
-  integration_policy: PolicyValue;
+  integration_policy: EffectivePolicy;
   /** A task Allow keeps the integration policy. */
   locked: boolean;
 }

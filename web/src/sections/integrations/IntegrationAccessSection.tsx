@@ -17,7 +17,7 @@ import { Permission } from "@/lib/types";
 import { setIntegrationAvailability } from "@/lib/integrations/svc";
 import type {
   AdminIntegrationDetail,
-  InstallationPolicy,
+  PluginInstallationPolicy,
   IntegrationAvailability,
 } from "@/lib/integrations/types";
 import { INHERIT } from "@/lib/skills/installationPolicy";
@@ -39,16 +39,20 @@ import {
 import { ShareAccessRow } from "@/sections/modals/ShareAccessRow";
 
 // The group rows reuse the skill sharing rows, which hold install settings.
+// An integration has no Default level.
 const POLICY_OF = {
   off: "NOT_AVAILABLE",
   available: "AVAILABLE",
   required: "REQUIRED",
-} as const satisfies Record<IntegrationAvailability, InstallationPolicy>;
+} as const satisfies Record<IntegrationAvailability, PluginInstallationPolicy>;
 const AVAILABILITY_OF = {
   NOT_AVAILABLE: "off",
   AVAILABLE: "available",
   REQUIRED: "required",
-} as const satisfies Record<InstallationPolicy, IntegrationAvailability>;
+} as const satisfies Record<
+  Exclude<PluginInstallationPolicy, "DEFAULT">,
+  IntegrationAvailability
+>;
 
 interface IntegrationAccessSectionProps {
   integration: Pick<

@@ -11,7 +11,10 @@ import {
   useIntegrationViewProblem,
   useReturnPath,
 } from "@/lib/scheduledTasks/hooks";
-import type { MemberIntegration, PolicyValue } from "@/lib/integrations/types";
+import type {
+  MemberIntegration,
+  EffectivePolicy,
+} from "@/lib/integrations/types";
 import type {
   TaskActionSettings,
   TaskIntegrationView,
@@ -100,7 +103,7 @@ export default function TaskIntegrationRow({
 }: TaskIntegrationRowProps) {
   const t = useTranslations("actionPolicies");
   const returnPath = useReturnPath();
-  const counts: Record<PolicyValue, number> = {
+  const counts: Record<EffectivePolicy, number> = {
     allow: 0,
     auto: 0,
     ask: 0,

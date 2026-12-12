@@ -33,7 +33,7 @@ import { FetchError } from "@/lib/fetcher";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import { createIntegration } from "@/lib/integrations/svc";
 import type {
-  AuthMethod,
+  IntegrationAuthMethod,
   EndpointLineError,
   IntegrationConfig,
   IntegrationCreate,
@@ -224,7 +224,7 @@ export default function AddIntegrationForm({
       : detection.shape === "rest"
         ? "openapi"
         : detection.shape;
-  const methods: readonly AuthMethod[] = SIGN_IN_METHODS[shape];
+  const methods: readonly IntegrationAuthMethod[] = SIGN_IN_METHODS[shape];
 
   function newRun(): AbortController {
     run.current?.abort();
