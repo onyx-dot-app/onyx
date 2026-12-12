@@ -30,3 +30,29 @@ class TestValidateNoVectorDbSettings:
 
         with pytest.raises(RuntimeError, match="MULTI_TENANT"):
             validate_no_vector_db_settings()
+
+
+class TestValidatePlaygroundSettings:
+    @pytest.mark.parametrize(
+        ("playground", "cap", "refuses"),
+        [
+            (True, 0, True),
+            (True, -1, True),
+            (True, 10, False),
+            (False, 0, False),
+        ],
+    )
+    def test_the_playground_needs_a_positive_cap(
+        self, playground: bool, cap: int, refuses: bool
+    ) -> None:
+        from onyx.main import validate_playground_settings
+
+        with (
+            patch("onyx.main.IS_PLAYGROUND", playground),
+            patch("onyx.main.PLAYGROUND_DAILY_SIGNUP_CAP", cap),
+        ):
+            if refuses:
+                with pytest.raises(RuntimeError, match="PLAYGROUND_DAILY_SIGNUP_CAP"):
+                    validate_playground_settings()
+            else:
+                validate_playground_settings()
