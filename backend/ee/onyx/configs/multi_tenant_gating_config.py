@@ -23,6 +23,8 @@ path is NOT in the allowlist below returns 402 SUBSCRIPTION_INACTIVE.
 #   /settings                            — application_status flag the FE reads
 #   /auth                                — login / logout while gated
 #   /health                              — load-balancer probes
+#   /playground/trial/talk-to-sales      — a lapsed playground admin asks sales
+#                                          to extend the trial
 #
 # Add entries only when the resubscribe flow actually fails without them.
 MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
@@ -38,5 +40,6 @@ MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
         "/tenants/create-customer-portal-session",
         "/tenants/create-subscription-session",
         "/tenants/stripe-publishable-key",
+        "/playground/trial/talk-to-sales",
     }
 )

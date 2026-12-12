@@ -5,21 +5,24 @@ from fastapi_limiter.depends import RateLimiter
 from onyx.auth.users import current_chat_accessible_user
 from onyx.configs.app_configs import (
     AUTH_RATE_LIMITING_ENABLED,
+    CACHE_BACKEND,
     FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
     FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
     FEEDBACK_RATE_LIMITING_ENABLED,
     RATE_LIMIT_MAX_REQUESTS,
     RATE_LIMIT_WINDOW_SECONDS,
 )
+from onyx.configs.constants import CacheBackendType
 from onyx.db.enums import AccountType
 from onyx.db.models import User
 
 # no-direct-redis: allow fastapi-limiter needs a Redis client
 from onyx.redis.redis_pool import get_async_redis_connection
 
-RATE_LIMITING_ENABLED = (
-    bool(AUTH_RATE_LIMITING_ENABLED) or FEEDBACK_RATE_LIMITING_ENABLED
-)
+# Per-user limits keep their counters in Redis, so they work only with it.
+USER_RATE_LIMITING_AVAILABLE = CACHE_BACKEND == CacheBackendType.REDIS
+
+RATE_LIMITING_ENABLED = bool(AUTH_RATE_LIMITING_ENABLED) or USER_RATE_LIMITING_AVAILABLE
 
 _RATE_LIMIT_USER_ID_STATE_KEY = "rate_limit_user_id"
 
@@ -73,10 +76,12 @@ def get_auth_rate_limiters() -> list[params.Depends]:
     ]
 
 
-def get_feedback_rate_limiters() -> list[params.Depends]:
-    """Per-user rate limiters for the chat message feedback endpoints
-    (ON-009). Enabled by default; disabled via FEEDBACK_RATE_LIMIT_* env vars
-    or automatically when running without Redis.
+def get_user_scoped_rate_limiters(
+    *, times: int, seconds: int, enabled: bool = True
+) -> list[params.Depends]:
+    """Per-user rate limiters: ``times`` requests per ``seconds`` for each
+    user, as route dependencies. None without Redis, or when a caller turns
+    its limit off with ``enabled``.
 
     The limiter dependency resolves the authenticated user first, so:
     - unauthenticated floods are rejected with 401 before touching limiter
@@ -89,16 +94,14 @@ def get_feedback_rate_limiters() -> list[params.Depends]:
     IP + User-Agent instead, so one anonymous abuser can't exhaust every
     anonymous caller's budget.
     """
-    if not FEEDBACK_RATE_LIMITING_ENABLED:
+    if not (enabled and USER_RATE_LIMITING_AVAILABLE):
         return []
 
     limiter = RateLimiter(
-        times=FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
-        seconds=FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
-        identifier=user_scoped_rate_limit_key,
+        times=times, seconds=seconds, identifier=user_scoped_rate_limit_key
     )
 
-    async def user_scoped_feedback_limiter(
+    async def user_scoped_limiter(
         request: Request,
         response: Response,
         user: User = Depends(current_chat_accessible_user),
@@ -110,4 +113,15 @@ def get_feedback_rate_limiters() -> list[params.Depends]:
         )
         await limiter(request, response)
 
-    return [Depends(user_scoped_feedback_limiter)]
+    return [Depends(user_scoped_limiter)]
+
+
+def get_feedback_rate_limiters() -> list[params.Depends]:
+    """Per-user rate limiters for the chat message feedback endpoints
+    (ON-009). Enabled by default; disabled via FEEDBACK_RATE_LIMIT_* env vars
+    or automatically when running without Redis."""
+    return get_user_scoped_rate_limiters(
+        times=FEEDBACK_RATE_LIMIT_MAX_REQUESTS,
+        seconds=FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
+        enabled=FEEDBACK_RATE_LIMITING_ENABLED,
+    )

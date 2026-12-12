@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import ColumnElement, String, cast, delete, func, or_, select
+from sqlalchemy import ColumnElement, Select, String, cast, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -210,23 +210,32 @@ def check_usage_limit(
         )
 
 
-def count_user_messages(db_session: Session, user_id: UUID) -> int:
-    """How many messages this user has sent, across all of the user's own
-    chats: every USER row, from the chat UI, a personal token, a bot or a
+def _messages_sent() -> Select[tuple[int]]:
+    """Counts every USER row, from the chat UI, a personal token, a bot or a
     scheduled task. Editing a question adds a row; regenerating an answer does
     not. The chats a turn spawns for its agents (``spawned_by_message_id``)
     hold the agents' tasks, not the user's messages, so they are left out. A
     deleted chat still counts while chats are only marked deleted."""
-    total = db_session.scalar(
+    return (
         select(func.count(ChatMessage.id))
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .where(
-            ChatSession.user_id == user_id,
             ChatSession.spawned_by_message_id.is_(None),
             ChatMessage.message_type == MessageType.USER,
         )
     )
-    return int(total or 0)
+
+
+def count_user_messages(db_session: Session, user_id: UUID) -> int:
+    """How many messages this user has sent, across all of the user's own
+    chats."""
+    query = _messages_sent().where(ChatSession.user_id == user_id)
+    return int(db_session.scalar(query) or 0)
+
+
+def count_workspace_messages(db_session: Session) -> int:
+    """How many messages everyone in the workspace has sent."""
+    return int(db_session.scalar(_messages_sent()) or 0)
 
 
 def count_deep_research_runs(db_session: Session, user_id: UUID) -> int:
