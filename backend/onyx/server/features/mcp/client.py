@@ -68,7 +68,10 @@ from onyx.server.features.mcp.models import (
     MCPCallResult,
     MCPToolListing,
 )
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import (
+    ResponseBudget,
+    mcp_ssrf_httpx_client_factory,
+)
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import (
@@ -518,10 +521,17 @@ def _call_mcp_client_function_sync(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
+    httpx_client_factory: McpHttpClientFactory | None = None,
     **kwargs: Any,
 ) -> T:
     run_client_function = _create_mcp_client_function_runner(
-        function, server_url, connection_headers, transport, auth, **kwargs
+        function,
+        server_url,
+        connection_headers,
+        transport,
+        auth,
+        httpx_client_factory=httpx_client_factory,
+        **kwargs,
     )
     try:
         if cancellation is None:
@@ -668,6 +678,9 @@ MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 # A server that pages its tool list longer than this is broken or hostile.
 MAX_TOOL_LIST_PAGES = 100
+# A member can add any server URL, and the page and event limits alone let one
+# listing read gigabytes. A listing of thousands of tools is a few MB.
+MAX_TOOL_LIST_BYTES = 16 * 1024 * 1024
 # Each page has its own read timeout; this bounds the whole list.
 MAX_TOOL_LIST_SECONDS = 300
 
@@ -764,6 +777,17 @@ def discover_mcp_tools(
     """
     Synchronous wrapper for discovering MCP tools.
     """
+    budget = ResponseBudget(MAX_TOOL_LIST_BYTES)
+
+    def bounded_client_factory(
+        headers: dict[str, str] | None = None,
+        timeout: Timeout | None = None,
+        auth: Auth | None = None,
+    ) -> AsyncClient:
+        return budget.attach(
+            mcp_ssrf_httpx_client_factory(headers=headers, timeout=timeout, auth=auth)
+        )
+
     try:
         return _call_mcp_client_function_sync(
             _discover_mcp_tools,
@@ -771,9 +795,17 @@ def discover_mcp_tools(
             connection_headers,
             transport,
             auth,
+            httpx_client_factory=bounded_client_factory,
         )
     except Exception as error:
         count_failure(_discovery_failure(error))
+        # The SDK can log a failed read and report a different error, so the
+        # budget itself tells whether the limit stopped the listing.
+        if budget.read > budget.max_bytes:
+            raise MCPToolListIncomplete(
+                "The server's tool list is larger than "
+                f"{MAX_TOOL_LIST_BYTES // (1024 * 1024)} MB."
+            ) from error
         if has_unauthorized_response(error):
             raise OnyxError(
                 OnyxErrorCode.UNAUTHENTICATED,

@@ -144,8 +144,8 @@ OpenAPI kind     -> one RestTool per offered operation (custom__<integration id>
 `POST /admin/integrations` (see "Integrations API" below). The add form uses
 `POST /mcp/probe` (gated by `create:integrations`) and `POST /admin/mcp/oauth/discover`
 (`server/features/mcp/api.py`). The probe and OAuth discovery read at most
-5 MB of response bodies and refuse a compressed body
-(`server/features/mcp/ssrf.py:ResponseBudget`). Sign-in uses the one flow in
+5 MB of response bodies, tool discovery reads at most 16 MB, and all of
+them refuse a compressed body (`server/features/mcp/ssrf.py:ResponseBudget`). Sign-in uses the one flow in
 `integrations/oauth.py`. Only an action manager connects the organization
 account (`integrations/oauth.py:_check_may_connect`); the creator of a private
 integration cannot.
@@ -1078,8 +1078,11 @@ default agent, is Blocked.
    the caller's credential does not list. Discovery
    (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
    tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
-   it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
-   or too many pages raises, so no sync runs on a partial list.
+   it: a cursor is opaque, and `""` is one. All responses of one discovery
+   (`discover_mcp_tools`, for create, refresh and the key check) share a
+   16 MB limit (`MAX_TOOL_LIST_BYTES`). A failed
+   page, a repeated cursor, too many pages or too many bytes raises, so no
+   sync runs on a partial list.
    A 2026-07-28 server can send a `ttlMs`
    cache hint on its tool list; a public hint longer than the hour holds the
    key that long, up to a day (`_refresh_mcp_actions`). A private hint, or a
