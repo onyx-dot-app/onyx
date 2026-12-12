@@ -16,6 +16,7 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationsPage from "@/sections/customize/CustomizeIntegrationsPage";
+import { useMemberActionPolicies } from "@/lib/integrations/hooks";
 import type { CatalogIntegrationView } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 
@@ -737,6 +738,68 @@ test.each([
     ).toBe(false);
   }
 );
+
+// The integration's page reads its actions before the sign-in ends.
+function ActionCount({ id }: { id: number }) {
+  const { data } = useMemberActionPolicies(id);
+  return <output aria-label="actions">{data?.actions.length ?? "none"}</output>;
+}
+
+test("a finished personal sign-in reloads the integration's actions", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=notion"
+  );
+  const { tab } = mockSignInTab([]);
+  let signedIn = false;
+  mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/integrations": makeDetail({ id: 14, name: "Notion" }),
+    "POST /api/integrations/14/oauth/start": {
+      authorization_url: AUTHORIZATION_URL,
+    },
+    "/api/action-policies/integration/14": () => ({
+      users_can_save_always_allow: false,
+      actions: signedIn ? [{ id: 1 }] : [],
+    }),
+  });
+  render(
+    <>
+      <CustomizeIntegrationsPage />
+      <ActionCount id={14} />
+    </>
+  );
+  await user().click(
+    await screen.findByRole("button", {
+      name: messages.admin.credentials.oauth.signIn.title.replace(
+        "{source}",
+        "Notion"
+      ),
+    })
+  );
+  await waitFor(() => expect(tab.location.href).toBe(AUTHORIZATION_URL));
+  expect(screen.getByRole("status", { name: "actions" })).toHaveTextContent(
+    "0"
+  );
+
+  signedIn = true;
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: window.location.origin,
+      source: tab as never,
+      data: { type: "onyx:oauth-complete", state: "attempt-1", ok: true },
+    })
+  );
+
+  await waitFor(() =>
+    expect(screen.getByRole("status", { name: "actions" })).toHaveTextContent(
+      "1"
+    )
+  );
+});
 
 test("a failed setup closes the sign-in tab, shows the error and lets the user try again", async () => {
   mockCreateOnly = true;

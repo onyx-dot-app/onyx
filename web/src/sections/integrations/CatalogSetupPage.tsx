@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useSWRConfig } from "swr";
 import {
   BasicModalFooter,
   Button,
@@ -39,6 +40,7 @@ import {
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import {
   integrationDetailHref,
@@ -127,6 +129,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
+  const { mutate } = useSWRConfig();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
@@ -224,12 +227,15 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
           return null;
         });
         if (own)
-          void signedIn.then((result) => {
-            if (result === "connected")
-              toast.success(
-                connectionCopy("connected", { name: created.name })
-              );
-            return refreshIntegrationLists();
+          void signedIn.then(async (result) => {
+            if (result !== "connected") return refreshIntegrationLists();
+            toast.success(connectionCopy("connected", { name: created.name }));
+            // The integration's page opened before the sign-in ended, so
+            // its actions are from before the connection.
+            await Promise.all([
+              refreshIntegrationLists(),
+              mutate(SWR_KEYS.integrationActionPolicies(created.id)),
+            ]);
           });
         // The user's own sign-in goes on in its tab while this page goes to
         // the integration. Without a tab, it continues in this tab.

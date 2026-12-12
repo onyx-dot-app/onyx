@@ -470,8 +470,8 @@ interface CustomizeCatalogProps {
   onQueryChange: (query: string) => void;
   /** Every section with items, in `groupBySection` order, after the search. */
   sections: CatalogSectionData[];
-  /** The user can create items on this tab, so the "Created by you" filter
-   * shows. */
+  /** The user can create items on this tab. The "Created by you" filter
+   * shows for them, and for a user who already has items of their own. */
   canCreate: boolean;
   /** The tab has no items at all, whatever the search. */
   empty: boolean;
@@ -511,7 +511,11 @@ export function CustomizeCatalog({
   const searchParams = useSearchParams();
   const chosen: CatalogFilter =
     searchParams.get("filter") === "mine" ? "mine" : "discover";
-  const filter = canCreate ? chosen : "discover";
+  const searching = query.trim() !== "";
+  const mine = sections.find((section) => section.id === "mine");
+  // A user who lost the create permission keeps the items they created.
+  const filters = canCreate || mine !== undefined || chosen === "mine";
+  const filter = filters ? chosen : "discover";
   // The sections that Show all opened (`?expanded=`), with the filter in the
   // URL, so a subpage's list crumb returns to the list as the user left it.
   const expanded = new Set(
@@ -531,8 +535,6 @@ export function CustomizeCatalog({
       { replace: true, scroll: false, shallow: true }
     );
   }
-  const searching = query.trim() !== "";
-  const mine = sections.find((section) => section.id === "mine");
   // The filters are exclusive: the user's own items are only under Created
   // by you. Without the filter row, Discover holds everything.
   const shown =
@@ -540,7 +542,7 @@ export function CustomizeCatalog({
       ? mine
         ? [mine]
         : []
-      : canCreate
+      : filters
         ? sections.filter((section) => section.id !== "mine")
         : sections;
   return (
@@ -552,7 +554,7 @@ export function CustomizeCatalog({
       loading={loading}
       error={error}
       headerChildren={
-        canCreate && (
+        filters && (
           <Section
             flexDirection="row"
             justifyContent="start"

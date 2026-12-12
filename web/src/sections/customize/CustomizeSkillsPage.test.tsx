@@ -124,6 +124,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   customizeListQueries.clear();
   mockRenderedPath = null;
+  mockCanCreatePlugins = true;
 });
 
 test("the header explains the tab, and the user's own skills are only under Created by you", async () => {
@@ -144,14 +145,22 @@ test("the header explains the tab, and the user's own skills are only under Crea
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("Created by you shows only the user's own skills", async () => {
-  open([own("mine", "my-notes"), shared("theirs", "team-notes")], {
-    path: "/app/customize/skills?filter=mine",
-  });
-  expect(await screen.findByText("my-notes")).toBeInTheDocument();
-  expect(screen.queryByText("team-notes")).not.toBeInTheDocument();
-  expect(screen.queryByRole("region")).not.toBeInTheDocument();
-});
+// A user who lost create:plugins keeps the skills they created.
+test.each([true, false])(
+  "Created by you shows only the user's own skills (can create: %s)",
+  async (canCreate) => {
+    mockCanCreatePlugins = canCreate;
+    open([own("mine", "my-notes"), shared("theirs", "team-notes")], {
+      path: "/app/customize/skills?filter=mine",
+    });
+    expect(await screen.findByText("my-notes")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: catalogCopy.filters.mine })
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByText("team-notes")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  }
+);
 
 test("a skill another user shared and an Organization library skill are both From your organization", async () => {
   open([
