@@ -195,8 +195,8 @@ export async function redeemMagicLink(
 
 /** Runs the Google callback from the browser and returns where to go next.
  * The answer sets the session cookie. */
-export async function finishOAuthSignIn(query: string): Promise<string> {
-  const response = await fetch(`${OAUTH_CALLBACK_PATH}?${query}`, {
+export async function finishOAuthSignIn(): Promise<string> {
+  const response = await fetch(OAUTH_CALLBACK_PATH, {
     headers: { Accept: "application/json" },
   });
   if (!response.ok) await throwWithDetail(response);

@@ -184,24 +184,25 @@ function signedState(payload: object): string {
   return `header.${body}.signature`;
 }
 
-function jsonRequest(query: string): NextRequest {
-  return new NextRequest(`${APP_DOMAIN}/auth/oauth/callback?${query}`, {
-    headers: { accept: "application/json" },
-  });
-}
+const QUERY_COOKIE = "onyx_oauth_callback_query";
+const CLEARED_QUERY_COOKIE = `${QUERY_COOKIE}=; Path=/auth/oauth/callback; Max-Age=0; HttpOnly; SameSite=Lax; Secure`;
 
 describe("oauth callback for a playground sign-in", () => {
-  it("sends the browser to the progress page with the same query", async () => {
+  it("keeps the query in a cookie and sends the browser to the progress page", async () => {
     const fetchMock = jest.spyOn(global, "fetch");
-    const query = `state=${signedState({ progress_page: "true" })}&code=auth-code`;
+    const query = `?state=${signedState({ progress_page: "true" })}&code=auth-code`;
 
     const result = await oauthCallback(
-      new NextRequest(`${APP_DOMAIN}/auth/oauth/callback?${query}`)
+      new NextRequest(`${APP_DOMAIN}/auth/oauth/callback${query}`)
     );
 
+    // The page URL carries no code or state, so analytics never records them.
     expect(result.headers.get("location")).toBe(
-      `${APP_DOMAIN}/auth/oauth/finishing?${query}`
+      `${APP_DOMAIN}/auth/oauth/finishing`
     );
+    expect(result.headers.getSetCookie()).toEqual([
+      `${QUERY_COOKIE}=${encodeURIComponent(query)}; Path=/auth/oauth/callback; Max-Age=300; HttpOnly; SameSite=Lax; Secure`,
+    ]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -219,14 +220,22 @@ describe("oauth callback for a playground sign-in", () => {
   });
 });
 
-describe("oauth callback asked for JSON", () => {
-  it("answers with where to go and sets the session cookie", async () => {
+function progressPageCall(query: string | null): NextRequest {
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (query !== null) {
+    headers.cookie = `${QUERY_COOKIE}=${encodeURIComponent(query)}`;
+  }
+  return new NextRequest(`${APP_DOMAIN}/auth/oauth/callback`, { headers });
+}
+
+describe("oauth callback called by the progress page", () => {
+  it("runs the stored query and answers where to go with the session cookie", async () => {
     const fetchMock = jest
       .spyOn(global, "fetch")
       .mockResolvedValue(loginSucceeded());
 
     const result = await oauthCallback(
-      jsonRequest("state=state-value&code=auth-code")
+      progressPageCall("?state=state-value&code=auth-code")
     );
 
     expect(result.status).toBe(200);
@@ -236,6 +245,7 @@ describe("oauth callback asked for JSON", () => {
     expect(result.headers.getSetCookie()).toEqual([
       SESSION_COOKIE,
       PKCE_CLEANUP_COOKIE,
+      CLEARED_QUERY_COOKIE,
     ]);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
       "http://api-server:8080/auth/oauth/callback?state=state-value&code=auth-code"
@@ -248,14 +258,28 @@ describe("oauth callback asked for JSON", () => {
       .mockResolvedValue(loginRejected("PLAYGROUND_SIGNUP_FULL"));
 
     const result = await oauthCallback(
-      jsonRequest("state=state-value&code=auth-code")
+      progressPageCall("?state=state-value&code=auth-code")
     );
 
     const { location } = await result.json();
     expect(location).toBe(
       `${APP_DOMAIN}/auth/error?error=PLAYGROUND_SIGNUP_FULL`
     );
-    expect(result.headers.getSetCookie()).toEqual([PKCE_CLEANUP_COOKIE]);
+    expect(result.headers.getSetCookie()).toEqual([
+      PKCE_CLEANUP_COOKIE,
+      CLEARED_QUERY_COOKIE,
+    ]);
+  });
+
+  it("answers the error page when the stored query is gone", async () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+
+    const result = await oauthCallback(progressPageCall(null));
+
+    expect(await result.json()).toEqual({
+      location: `${APP_DOMAIN}/auth/error`,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("answers 504 when the backend does not answer", async () => {
@@ -263,7 +287,7 @@ describe("oauth callback asked for JSON", () => {
     jest.spyOn(global, "fetch").mockRejectedValue(new TypeError("timeout"));
 
     const result = await oauthCallback(
-      jsonRequest("state=state-value&code=auth-code")
+      progressPageCall("?state=state-value&code=auth-code")
     );
 
     expect(result.status).toBe(504);

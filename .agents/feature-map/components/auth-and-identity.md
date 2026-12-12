@@ -128,6 +128,8 @@ Google authorize step marks a browser sign-in in the signed state
 (`onyx/auth/users.py:PROGRESS_PAGE_STATE_KEY`), and the OAuth wrapper sends it
 to `/auth/oauth/finishing` first. That page shows progress and calls the
 wrapper again for JSON, because the callback may build a new workspace.
+Google's query waits for that call in a five-minute HttpOnly cookie, so the
+code and state never sit in a page URL that analytics records.
 The custom login's token refresh
 (`backend/ee/onyx/server/enterprise_settings/api.py:refresh_access_token`) sits
 in the enterprise settings router, but it is an identity rule: `_caller_owns_subject`

@@ -16,16 +16,18 @@ export interface SsoCallbackOutcome {
 }
 
 /**
- * Runs the backend's SSO callback with the browser's query and cookies, and
- * decides where the browser goes. A completed login arrives as a 302 with the
- * session cookie, a 401 is an unknown account, and a 4xx or 5xx is a refusal.
+ * Runs the backend's SSO callback with the IdP's query and the browser's
+ * cookies, and decides where the browser goes. A completed login arrives as a
+ * 302 with the session cookie, a 401 is an unknown account, and a 4xx or 5xx
+ * is a refusal.
  */
 export async function finishSsoCallback(
   request: NextRequest,
-  backendPath: string
+  backendPath: string,
+  search: string = request.nextUrl.search
 ): Promise<SsoCallbackOutcome> {
   const url = new URL(buildUrl(backendPath));
-  url.search = request.nextUrl.search;
+  url.search = search;
   const cookieHeader = request.headers.get("cookie") || "";
   const response = await fetch(url.toString(), {
     redirect: "manual",

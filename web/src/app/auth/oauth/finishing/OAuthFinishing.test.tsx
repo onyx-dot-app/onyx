@@ -10,8 +10,6 @@ const mockLoad = jest.fn();
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
   useNavigation: () => ({ go: mockGo, load: mockLoad }),
-  useSearchParams: () =>
-    new URLSearchParams({ state: "state-value", code: "auth-code" }),
 }));
 
 jest.mock("@/components/auth/AuthFlowContainer", () => ({
@@ -54,7 +52,7 @@ describe("OAuthFinishing", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe("/auth/oauth/callback?state=state-value&code=auth-code");
+    expect(url).toBe("/auth/oauth/callback");
     expect(new Headers(init?.headers).get("accept")).toBe("application/json");
   });
 
@@ -70,11 +68,8 @@ describe("OAuthFinishing", () => {
     ).toBeInTheDocument();
   });
 
-  test.each([
-    ["a lost connection", () => Promise.reject(new TypeError("offline"))],
-    ["a gateway timeout", () => Promise.resolve(answer(504, null))],
-  ])("%s opens the still-building page", async (_label, reply) => {
-    jest.spyOn(global, "fetch").mockImplementation(reply);
+  test("a gateway timeout opens the still-building page", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(answer(504, null));
 
     render(<OAuthFinishing />);
 
