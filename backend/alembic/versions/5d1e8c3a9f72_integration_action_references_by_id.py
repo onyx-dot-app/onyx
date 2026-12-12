@@ -203,7 +203,7 @@ def _insert_stubs() -> None:
         f"FROM ({referenced}) r(integration_id, key) "
         "JOIN integration i ON i.id::text = r.integration_id "
         f"WHERE r.key IS NOT NULL AND r.key NOT LIKE 'onyx:%' "
-        f"AND r.key <> '{_UNCLASSIFIABLE}' "
+        f"AND r.key NOT IN ('', '{_UNCLASSIFIABLE}') "
         "ON CONFLICT (integration_id, key) DO NOTHING"
     )
 
@@ -213,7 +213,8 @@ def _policies_to_ids() -> None:
     op.execute(
         "UPDATE integration_action_policy p SET action_id = a.id "
         "FROM integration_action a "
-        "WHERE a.integration_id = p.integration_id AND a.key = p.action"
+        "WHERE a.integration_id = p.integration_id AND a.key = p.action "
+        "AND p.action <> ''"
     )
     op.execute(
         "DELETE FROM integration_action_policy WHERE action <> '' AND action_id IS NULL"

@@ -324,6 +324,36 @@ def test_the_name_form_of_tool_options_is_saved_as_action_ids(
     }
 
 
+def test_a_preference_by_id_is_saved_with_its_integration(
+    db_session: Session, owner: User, integration: Integration
+) -> None:
+    """A preference sent by action id alone is saved with its integration,
+    so a client can drop it while the integration is off. An unknown id is
+    refused."""
+    chat_session = _chat(db_session, owner)
+    bye = stored_action_id(db_session, integration.id, "bye")
+
+    stored = update_chat_tool_options(
+        chat_session.id,
+        ToolOptions(preferred=ActionPreference(action_id=bye)),
+        owner,
+        db_session,
+    )
+
+    assert stored is not None
+    assert stored.preferred == ActionPreference(
+        integration_id=integration.id, action_id=bye
+    )
+    with pytest.raises(OnyxError) as raised:
+        update_chat_tool_options(
+            chat_session.id,
+            ToolOptions(preferred=ActionPreference(action_id=2_000_000_000)),
+            owner,
+            db_session,
+        )
+    assert raised.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+
 @pytest.mark.parametrize(
     ("options", "named"),
     [
