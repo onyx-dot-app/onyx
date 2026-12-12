@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { AppScheduledTasksPage } from "@tests/e2e/pages/AppScheduledTasksPage";
 

@@ -1,6 +1,7 @@
 """Direct controls for independent agents on the selected chat branch."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from typing import NamedTuple
 
 from pydantic import BaseModel
 
@@ -10,7 +11,12 @@ from onyx.agents.tools import AgentLifetime, ToolInvocation
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.db.chat_inputs import MAX_PENDING_MESSAGE_BYTES
 from onyx.llm.models import ToolDefinition, ToolResult, UserMessage
-from onyx.tools.constants import SEND_MESSAGE_TOOL_NAME
+from onyx.skills.models import AgentDefinition
+from onyx.tools.constants import (
+    INTERRUPT_AGENT_TOOL_NAME,
+    LIST_AGENTS_TOOL_NAME,
+    SEND_MESSAGE_TOOL_NAME,
+)
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -75,24 +81,52 @@ class _SubagentTool(Tool):
         )
 
 
+class AgentType(NamedTuple):
+    """An agent definition the chat offers, and the builder of its agents."""
+
+    definition: AgentDefinition
+    create_agent: Callable[[], Agent]
+
+
 class SpawnAgentTool(_SubagentTool):
     """Starts an agent; the tool family's agent shape (AGENT_SHAPES) names
-    it and takes its arguments."""
+    it and takes its arguments. With `agent_types`, a call can name one."""
 
     rank = ToolRank.SPAWN_AGENT
     display_name = "Start agent"
-    description = (
+    _DESCRIPTION = (
         "Start an agent on a task in the background. It does not see this "
         "conversation, so give complete instructions. Its result arrives as a message."
     )
 
     def __init__(
-        self, create_agent: Callable[[], Agent], shape: AgentShape, *, max_steps: int
+        self,
+        create_agent: Callable[[], Agent],
+        shape: AgentShape,
+        *,
+        max_steps: int,
+        agent_types: Sequence[AgentType] = (),
     ) -> None:
         self.create_agent = create_agent
         self.shape = shape
-        self.arguments = shape.spawn_arguments
+        self.agent_types = {
+            agent_type.definition.address: agent_type for agent_type in agent_types
+        }
+        self._spawn_arguments = (
+            shape.typed_spawn_arguments if agent_types else shape.spawn_arguments
+        )
+        self.arguments = self._spawn_arguments
+        self._description = self._DESCRIPTION
+        if agent_types:
+            self._description += "\nAgent types:\n" + "\n".join(
+                f"- {address}: {agent_type.definition.description}"
+                for address, agent_type in self.agent_types.items()
+            )
         self.max_steps = max_steps
+
+    @property
+    def description(self) -> str:
+        return self._description
 
     @property
     def name(self) -> str:
@@ -100,8 +134,16 @@ class SpawnAgentTool(_SubagentTool):
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         request = parse_tool_arguments(
-            self.shape.spawn_arguments, invocation.arguments
+            self._spawn_arguments, invocation.arguments
         ).request()
+        agent_type = self.agent_types.get(request.agent_type or "")
+        if request.agent_type is not None and agent_type is None:
+            raise ToolCallException(
+                f"No agent type is named {request.agent_type!r}.",
+                f"No agent type is named {request.agent_type!r}. The agent types "
+                f"are: {', '.join(self.agent_types) or 'none'}. Omit "
+                f"{self.shape.spawn_type_argument} for an agent with your own tools.",
+            )
         # The instruction becomes the child's first message, so it has the
         # limit of a message sent to an agent.
         for field, value, limit in (
@@ -119,12 +161,14 @@ class SpawnAgentTool(_SubagentTool):
                     f"call {self.name} again.",
                 )
         started = invocation.agents.spawn_agent(
-            self.create_agent(),
+            (self.create_agent if agent_type is None else agent_type.create_agent)(),
             name=request.name,
             description=request.instruction,
             max_steps=self.max_steps,
             messages=[UserMessage(content=request.instruction)],
-            restoration_config=ChatConfiguration(kind="chat"),
+            restoration_config=ChatConfiguration(
+                kind="chat", agent_type=request.agent_type
+            ),
             lifetime=AgentLifetime.BACKGROUND,
             total_timeout_s=CHAT_EXECUTION_TIMEOUT_S,
         )
@@ -133,7 +177,7 @@ class SpawnAgentTool(_SubagentTool):
 
 class ListAgentsTool(_SubagentTool):
     rank = ToolRank.LIST_AGENTS
-    name = "list_agents"
+    name = LIST_AGENTS_TOOL_NAME
     display_name = "List agents"
     description = "List agents with their path and status."
     arguments = ListAgentsArguments
@@ -219,7 +263,7 @@ class SendMessageTool(_SubagentTool):
 
 class InterruptAgentTool(_SubagentTool):
     rank = ToolRank.INTERRUPT_AGENT
-    name = "interrupt_agent"
+    name = INTERRUPT_AGENT_TOOL_NAME
     display_name = "Interrupt agent"
     description = "Stop an agent's current run. No result is reported."
     arguments = AgentSelectionArguments

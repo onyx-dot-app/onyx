@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
@@ -19,7 +19,7 @@ test("the rail switches windows and the sidebar follows", async ({ page }) => {
   await shell.expectAgentsSidebar();
 
   await shell.clickRailTab("scheduled");
-  await shell.expectUrl(/\/app\/scheduled-tasks$/);
+  await shell.expectUrl(/\/app\/automations$/);
   await shell.expectScheduledSidebar();
 
   await shell.clickRailTab("admin");

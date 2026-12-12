@@ -147,22 +147,13 @@ repos:
         name: ty
         language: system
         entry: uv run --no-active
+        # Checks the whole backend, so a change also fails on the callers in
+        # files that the commit does not touch. `[tool.ty.src]` in pyproject
+        # sets the scope and the excludes.
         args: ["ty", "check"]
-        pass_filenames: true
+        pass_filenames: false
         types_or: [python]
-        # Scope to backend/, matching `[tool.ty.src] include = ["backend"]` in
-        # pyproject. The full ty run only discovers backend/, but pre-commit
-        # passes explicit filenames, which bypass that discovery-time include —
-        # without this, a touched file outside backend/ (examples/, tools/loadtest/,
-        # tools/, …) would get type-checked against the backend venv it was
-        # never meant to run in.
         files: ^backend/
-        # sandbox_daemon ships in the sandbox image (own runtime); skills/builtin
-        # are sandbox-only scripts importing deps absent from the backend venv
-        # (lxml, PIL, office.*). Both are excluded from the full ty run via
-        # [tool.ty.src] in pyproject; repeat here because the explicit filenames
-        # bypass that discovery-time exclude too.
-        exclude: ^backend/onyx/(server/features/sandbox/image/sandbox_daemon/|skills/builtin/|microvm/generated/)
       - id: ruff
         name: ruff
         language: system
@@ -234,6 +225,7 @@ repos:
       - id: check-added-large-files
         name: Check for added large files
         args: ["--maxkb=1500"]
+        exclude: ^web/lib/shared/src/api/openapi\.ts$
       - id: check-yaml
         name: Check YAML
         # --unsafe relaxes check-yaml to syntax-only, so it accepts the
@@ -264,7 +256,7 @@ repos:
     rev: 114493f9b3e7257d29e4130f2b4a4aadefbb6845 # frozen: v2.14.0
     hooks:
       - id: golangci-lint
-        language_version: "1.27.4"
+        language_version: "1.27.5"
         entry: bash -c "find . -name go.mod -not -path './.venv/*' -print0 | xargs -0 -I{} bash -c 'cd \"$(dirname {})\" && golangci-lint run ./...'"
 
   - repo: https://github.com/sirwart/ripsecrets
@@ -556,6 +548,7 @@ repos:
         entry: bash -c 'cd web && bun run oxfmt "${@#web/}"' _
         language: system
         files: ^web/
+        exclude: ^web/lib/shared/src/api/openapi\.ts$
         types_or: [html, css, javascript, ts, tsx]
 
       - id: oxlint
@@ -607,7 +600,7 @@ repos:
         pass_filenames: false
         files: ^desktop/src-tauri/(src/.*\.rs|Cargo\.(toml|lock))$
 
-      # mobile/ is a standalone Expo (SDK 56) app with its own bun.lock — it is NOT
+      # mobile/ is a standalone Expo app with its own bun.lock — it is NOT
       # part of the root bun workspace, so it gets its own install + lockfile-check
       # hooks. Lint/format use the Expo-native toolchain (ESLint flat config +
       # Prettier) rather than web's oxlint/oxfmt: eslint-config-expo gives RN-aware
@@ -641,7 +634,7 @@ repos:
         entry: bash -c 'cd mobile && bun install --frozen-lockfile && bun run typecheck'
         language: system
         pass_filenames: false
-        files: ^mobile/(.*\.(ts|tsx)|package\.json|tsconfig\.json|bun\.lock)$
+        files: ^(mobile/(.*\.(ts|tsx)|package\.json|tsconfig\.json|bun\.lock)|web/lib/shared/src/.*\.ts)$
 
       - id: mobile-lint
         name: mobile lint

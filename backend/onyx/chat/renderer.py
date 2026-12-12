@@ -24,16 +24,11 @@ from onyx.chat.models import (
     ToolApprovalDenial,
     ToolAutoApproval,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_NAME,
-    GENERATE_REPORT_TOOL_NAME,
-    RESEARCH_AGENT_TOOL_NAME,
-)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationContentEvent,
@@ -97,6 +92,7 @@ from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChats
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
+    ElicitationPrompt,
     QuestionToolDetails,
     ToolQuestion,
 )
@@ -136,6 +132,11 @@ from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
 from onyx.utils.streaming_json import appended_text, parse_partial_object
+
+# The tool names in saved deep research responses. No agent offers them.
+GENERATE_PLAN_TOOL_NAME = "generate_plan"
+GENERATE_REPORT_TOOL_NAME = "generate_report"
+RESEARCH_AGENT_TOOL_NAME = "research_agent"
 
 HIDDEN_TOOLS = frozenset(
     {
@@ -715,6 +716,13 @@ def question_resolved(
     question without an answer stopped waiting."""
     details = answer.result.details if answer and answer.result else None
     if (
+        isinstance(details, QuestionToolDetails)
+        and details.outcome == QuestionOutcome.DECLINED
+    ):
+        return packets.ToolQuestionResolved(
+            question_request_id=request_id, outcome="declined"
+        )
+    if (
         not isinstance(details, QuestionToolDetails)
         or details.outcome != QuestionOutcome.ANSWERED
         or details.answered_via is None
@@ -798,21 +806,22 @@ class ToolRenderer:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
-        return [packets.Packet(placement=self._approval_placement(event), obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
 
-    def _approval_placement(
+    def _request_placement(
         self,
         event: InputRequiredEvent | InputEndedEvent,  # noqa: ARG002
     ) -> Placement:
-        """Where the card of an approval request of the call shows."""
+        """Where an approval request or a question of the call shows."""
         return self.placement
 
     def _connect_request(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> list[packets.Packet]:
         """The card of a call that waits for the user to connect its
-        integration (tool_questions.py:open_connect_request), which carries
-        its question. No other request of a tool's own has a card."""
+        integration (tool_questions.py:open_connect_request), or for the
+        user's answer to its MCP server's form, which carries its questions.
+        No other request of a tool's own has a card."""
         shown = event.request.display_arguments
         if event.request.mode != InputMode.RESULT or shown is None:
             return []
@@ -824,10 +833,13 @@ class ToolRenderer:
                 questions=TypeAdapter(list[ToolQuestion]).validate_python(
                     shown["questions"]
                 ),
+                elicitation=ElicitationPrompt.model_validate(shown["elicitation"])
+                if "elicitation" in shown
+                else None,
             )
         else:
             obj = question_resolved(event.request.request_id, event.answer)
-        return [packets.Packet(placement=self.placement, obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
 
     def approval_resolved(
         self,
@@ -1463,8 +1475,6 @@ class CodeModeRenderer(ToolRenderer):
         super().__init__(call, placement, tool_id, display_name)
         self._children: dict[int, ToolRenderer] = {}
         self._stdout = ""
-        # The approval requests this renderer showed on a program's call.
-        self._shown_requests: set[str] = set()
 
     def _start_objects(self, args: dict[str, JsonValue]) -> list[packets.PacketObj]:
         if self.call.name in WAIT_TOOL_NAMES:
@@ -1507,45 +1517,11 @@ class CodeModeRenderer(ToolRenderer):
         return []
 
     @override
-    def consume(
-        self,
-        event: ToolStartEvent
-        | ToolUpdateEvent
-        | ToolEndEvent
-        | InputRequiredEvent
-        | InputEndedEvent,
-    ) -> list[packets.Packet]:
-        """A request that ends on a program's call shows on the call first.
-        A response that continues a parked one replays a waiting request on
-        the program, since the call saved no result yet; the call then gets
-        the request again with its outcome."""
-        if (
-            isinstance(event, InputEndedEvent)
-            and event.request.approval
-            and event.request.request_id not in self._shown_requests
-            and self._approval_placement(event) != self.placement
-        ):
-            shown = super().consume(
-                InputRequiredEvent(
-                    run_id=event.run_id,
-                    message_id=event.message_id,
-                    step_index=event.step_index,
-                    tool_call=event.tool_call,
-                    request=event.request,
-                    nested_call=event.nested_call,
-                )
-            )
-            return shown + super().consume(event)
-        if isinstance(event, InputRequiredEvent) and event.request.approval:
-            self._shown_requests.add(event.request.request_id)
-        return super().consume(event)
-
-    @override
-    def _approval_placement(
+    def _request_placement(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> Placement:
-        """A program's call shows its own approval request, at the call's
-        index, as the saved request does on replay. The call's ID names the
+        """A program's call shows its own approval request or question, at the
+        call's index, as the saved request does on replay. The call's ID names the
         index, also when a wait call observes the program."""
         index = (
             None

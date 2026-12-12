@@ -70,9 +70,9 @@ class Approvals(ToolApprovals):
             self.requested.append(call.id)
         return self.outcomes[call.name]
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def withdraw_input(self, request: PendingToolInput) -> None:
         with self._lock:
-            self.withdrawn.append(request_id)
+            self.withdrawn.append(request.request_id)
 
 
 def _request(request_id: str) -> PendingToolInput:
@@ -376,8 +376,8 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
 
 def test_a_failed_withdrawal_still_ends_the_request_and_the_run() -> None:
     class FailingApprovals(Approvals):
-        def withdraw_approval(self, request_id: str) -> None:
-            super().withdraw_approval(request_id)
+        def withdraw_input(self, request: PendingToolInput) -> None:
+            super().withdraw_input(request)
             raise RuntimeError("approval store unavailable")
 
     approvals = FailingApprovals({"send": _request("send-request")})

@@ -3,7 +3,7 @@ questions and waits for the answers (onyx/chat/tool_questions.py)."""
 
 from uuid import UUID
 
-from onyx.agents.tools import PendingToolInput, ToolInvocation
+from onyx.agents.tools import InputKind, PendingToolInput, ToolInvocation
 from onyx.chat.tool_questions import open_tool_question
 from onyx.llm.models import ToolDefinition
 from onyx.tools.interface import (
@@ -88,4 +88,5 @@ class QuestionTool(Tool):
             tool_call_id=invocation.call_id,
             display_name=self.display_name,
             questions=questions,
+            input_kind=InputKind.QUESTION,
         )

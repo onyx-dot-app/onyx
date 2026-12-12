@@ -6,6 +6,7 @@ import httpx2
 from ee.onyx.server.user_group.models import UserGroup
 from onyx.db.enums import ConnectorManageRole
 from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
+from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser, DATestUserGroup
 
@@ -288,6 +289,7 @@ class UserGroupManager:
                 ]
             if all(ug.is_up_to_date for ug in user_groups):
                 print("User groups synced successfully.")
+                DocumentIndexClient().refresh()
                 return
 
             if time.time() - start > MAX_DELAY:
@@ -311,6 +313,7 @@ class UserGroupManager:
                 user_group.id for user_group in fetched_user_groups
             }
             if not user_group_ids_to_check.intersection(fetched_user_group_ids):
+                DocumentIndexClient().refresh()
                 return
 
             if time.time() - start > MAX_DELAY:

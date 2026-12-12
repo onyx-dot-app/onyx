@@ -8,8 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
-
-	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 )
 
 func TestStackSetupKeepsStdoutClean(t *testing.T) {
@@ -31,7 +29,7 @@ func TestStackSetupKeepsStdoutClean(t *testing.T) {
 	if err := provider.Prepare(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.ComposeUp(context.Background(), map[string]int{"POSTGRES_HOST_PORT": 5555}, devstack.Options{}); err != nil {
+	if err := provider.ComposeUp(context.Background(), map[string]int{"POSTGRES_HOST_PORT": 5555}); err != nil {
 		t.Fatal(err)
 	}
 	os.Stdout = original

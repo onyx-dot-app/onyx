@@ -41,6 +41,7 @@ from onyx.llm.constants import LlmProviderNames
 from onyx.onyxbot.slack.listener import process_message
 from onyx.onyxbot.slack.models import ChannelType
 from onyx.tools.built_in_tools import SearchTool
+from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.utils.secret_names import TestSecret
 
@@ -441,10 +442,10 @@ class TestSlackBotFederatedSearch:
                 is_public=True,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna",
+                        name=CI_OPENAI_MODEL,
                         is_enabled=True,
                         max_input_tokens=None,
-                        display_name="gpt-6-luna",
+                        display_name=CI_OPENAI_MODEL,
                     ),
                 ],
             ),
@@ -455,7 +456,7 @@ class TestSlackBotFederatedSearch:
             db_session=db_session,
             role=ModelRole.CHAT,
             provider_id=provider_view.id,
-            model_name="gpt-6-luna",
+            model_name=CI_OPENAI_MODEL,
         )
 
     def _teardown_common_mocks(self, patches: list) -> None:

@@ -54,6 +54,9 @@ type Model struct {
 	// questions holds the agent's question requests whose outcome the server
 	// has not reported yet, oldest first.
 	questions []questionCard
+	// draftCard is the question request whose typed answer the input holds:
+	// the text after Other, or the value of a form's field.
+	draftCard string
 	// resolvedRequests holds the approval and question requests of the chat
 	// whose outcome showed; an older session load cannot reopen them.
 	resolvedRequests     map[string]bool
@@ -369,6 +372,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// A root question takes its keys before a background agent's
 		// approval card; the agent's shortcuts still reach that card, except
 		// while the user types an answer after Other.
+		m = m.syncQuestionDraft()
 		if updated, cmd, handled := m.handleQuestionKey(msg); handled {
 			return updated, cmd
 		}
@@ -668,6 +672,7 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 		if m.approvalIndex(e.ApprovalID) < 0 {
 			m.approvals = append(m.approvals, approvalCard{request: e, responseID: *m.parentMessageID})
 		}
+		m = m.syncQuestionDraft()
 		m.renderCards()
 
 	case models.ToolApprovalResolvedEvent:
@@ -679,6 +684,7 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 		if m.questionIndex(e.QuestionRequestID) < 0 {
 			m.questions = append(m.questions, questionCard{request: e, responseID: *m.parentMessageID})
 		}
+		m = m.syncQuestionDraft()
 		m.renderCards()
 
 	case models.ToolQuestionResolvedEvent:

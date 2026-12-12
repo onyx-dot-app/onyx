@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME as AUTH_COOKIE_NAME } from "@/lib/constants";
 import { LoginPage } from "@tests/e2e/pages/LoginPage";
 

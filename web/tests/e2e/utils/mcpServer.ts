@@ -129,11 +129,21 @@ function waitForPort(
       socket.once("error", () => {
         socket.destroy();
         if (Date.now() - start >= timeoutMs) {
-          reject(
-            new Error(
-              `Timed out waiting for MCP OAuth test server to listen on ${host}:${port}`
-            )
+          const error = new Error(
+            `Timed out waiting for the MCP test server to listen on ${host}:${port}`
           );
+          // The caller gets no handle to stop the server, so it stops here.
+          // A process that never started (no pid) emits no "exit".
+          if (
+            proc.pid === undefined ||
+            proc.exitCode !== null ||
+            proc.signalCode !== null
+          ) {
+            reject(error);
+            return;
+          }
+          proc.once("exit", () => reject(error));
+          proc.kill("SIGKILL");
         } else {
           setTimeout(check, 250);
         }
@@ -300,6 +310,48 @@ export async function startMcpPerUserKeyServer(
 
   proc.on("error", (err) => {
     console.error("[mcp-per-user-key-server] failed to start", err);
+  });
+
+  await waitForPort(bindHost, port, proc, readyTimeout);
+
+  return new McpServerProcess(proc, bindHost, publicHost, port);
+}
+
+/**
+ * Start the MCP server whose `send_message` tool confirms each call with a
+ * form (MCP elicitation). Its MCP endpoint is `/mcp`, and
+ * `/test/status` lists the requests of each call.
+ */
+export async function startMcpConfirmServer(
+  options: StartServerOptions = {}
+): Promise<McpServerProcess> {
+  const bindHost = options.bindHost || DEFAULT_BIND_HOST;
+  const publicHost = options.publicHost || DEFAULT_PUBLIC_HOST;
+  const port = await serverPort(bindHost, options.port);
+  const pythonBinary = options.pythonBinary || "python3";
+  const readyTimeout = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
+
+  const scriptPath =
+    options.scriptPath ||
+    path.resolve(
+      __dirname,
+      "../../../..",
+      "backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_confirm.py"
+    );
+
+  const proc = spawn(pythonBinary, [scriptPath, port.toString()], {
+    cwd: path.dirname(scriptPath),
+    stdio: ["pipe", "pipe", "pipe"],
+    env: process.env,
+  });
+  proc.stdout.on("data", (chunk) => {
+    console.log(`[mcp-confirm-server] ${chunk.toString().trimEnd()}`);
+  });
+  proc.stderr.on("data", (chunk) => {
+    console.error(`[mcp-confirm-server:stderr] ${chunk.toString().trimEnd()}`);
+  });
+  proc.on("error", (err) => {
+    console.error("[mcp-confirm-server] failed to start", err);
   });
 
   await waitForPort(bindHost, port, proc, readyTimeout);

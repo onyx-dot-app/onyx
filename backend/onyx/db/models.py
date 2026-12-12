@@ -63,6 +63,7 @@ from onyx.agents.models import (
 )
 from onyx.auth.schemas import UserRole
 from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
+from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
     ANONYMOUS_USER_UUID,
     DEFAULT_BOOST,
@@ -167,7 +168,6 @@ from onyx.db.enums import (
 )
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.db.pydantic_type import PydanticListType, PydanticType
-from onyx.deep_research.models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.external_apps.url_glob import UrlGlob
 from onyx.file_store.models import FileDescriptor
 from onyx.kg.models import KGEntityTypeAttributes, KGStage
@@ -3621,6 +3621,8 @@ class ChatSession(Base):
         ForeignKey("chat_message.id", ondelete="CASCADE"), nullable=True, index=True
     )
     agent_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The name of the agent definition that a subagent was started with.
+    agent_type: Mapped[str | None] = mapped_column(String, nullable=True)
     restoration_config: Mapped[ResearchConfiguration | ChatConfiguration | None] = (
         mapped_column(
             PydanticType(
@@ -3875,6 +3877,11 @@ class QuestionRequest(Base):
     )
     # The card's answers (`ToolQuestionAnswer`), in question order.
     answers: Mapped[list[dict[str, JsonValue]] | None] = mapped_column(
+        PGJSONB, nullable=True
+    )
+    # The MCP server's form that the questions show (`SavedElicitation`);
+    # None for the other questions.
+    elicitation: Mapped[dict[str, JsonValue] | None] = mapped_column(
         PGJSONB, nullable=True
     )
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -5908,8 +5915,9 @@ class ChatArtifactVersion(Base):
 
 
 class Skill(Base):
-    """A built-in skill. Old custom rows stay in the table for a rollback, with
-    columns this model does not map (``alembic/env.py``)."""
+    """Rows that earlier releases read, built-in and custom. No code reads or
+    writes them: a built-in comes from ``onyx.skills.built_in`` and a custom
+    skill is a plugin. Some columns are not mapped (``alembic/env.py``)."""
 
     __tablename__ = "skill"
 
@@ -5921,9 +5929,8 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
 
-    # The definition (source files, has_template, etc.) comes from
-    # BUILT_IN_SKILLS in `onyx.skills.built_in`. NULL only on an old custom
-    # row, which no code reads: a custom skill is a plugin.
+    # The id in BUILT_IN_SKILLS of an old built-in row. NULL on an old custom
+    # row.
     built_in_skill_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
     created_at: Mapped[datetime.datetime] = mapped_column(

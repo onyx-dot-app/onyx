@@ -75,7 +75,6 @@ from tests.integration.common_utils.integration_rows import (
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMManager,
     MockLLMScript,
 )
 from tests.integration.common_utils.managers.persona import PersonaManager
@@ -2157,27 +2156,24 @@ ExtraModel = Callable[[str], tuple[MockLLMScript, int]]
 
 @pytest.fixture
 def extra_model(
-    mock_llm_server: str, admin_user: DATestUser
+    new_mock_llm_script: Callable[[], MockLLMScript], admin_user: DATestUser
 ) -> Generator[ExtraModel, None, None]:
-    made: list[tuple[MockLLMScript, DATestLLMProvider]] = []
+    providers: list[DATestLLMProvider] = []
 
     def make(model_name: str) -> tuple[MockLLMScript, int]:
-        script = MockLLMScript(mock_llm_server, uuid4().hex)
-        provider = MockLLMManager.create(
-            script.api_base, admin_user, model_name=model_name, make_default=False
+        script = new_mock_llm_script()
+        provider = LLMProviderManager.create(
+            admin_user,
+            api_base=script.api_base,
+            default_model_name=model_name,
+            set_as_default=False,
         )
-        made.append((script, provider))
+        providers.append(provider)
         return script, provider.model_configuration_ids[0]
 
-    try:
-        yield make
-    finally:
-        for script, provider in made:
-            try:
-                LLMProviderManager.delete(provider, user_performing_action=admin_user)
-                script.verify()
-            finally:
-                script.close()
+    yield make
+    for provider in providers:
+        LLMProviderManager.delete(provider, user_performing_action=admin_user)
 
 
 def _response_status(response_id: int) -> RunStatus | None:

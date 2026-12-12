@@ -3,6 +3,7 @@ import re
 import sys
 import traceback
 import warnings
+from collections import Counter
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
@@ -325,11 +326,16 @@ def use_route_function_names_as_operation_ids(app: FastAPI) -> None:
     function + route + HTTP method, which usually looks very redundant.
 
     This function changes the operation IDs to be just the function name.
+    A route whose function name another route also uses keeps its current ID,
+    because each operation ID in the schema must be unique. That ID is the
+    FastAPI default, or the name that an earlier call gave the route.
 
     Should be called only after all routes have been added.
     """
-    for route in app.routes:
-        if isinstance(route, APIRoute):
+    api_routes = [route for route in app.routes if isinstance(route, APIRoute)]
+    name_counts = Counter(route.name for route in api_routes)
+    for route in api_routes:
+        if name_counts[route.name] == 1:
             route.operation_id = route.name
 
 

@@ -41,6 +41,7 @@ from onyx.llm.models import ToolResult
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import ConnectionFieldsRequest
 from onyx.server.features.mcp.client import call_mcp_tool
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import ToolContext
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -426,6 +427,7 @@ def test_a_tool_result_over_one_mib_arrives() -> None:
     server = Server("Large result server", on_call_tool=call_tool)
     with serve_asgi(lowlevel_http_app(server)) as base:
         result = call_mcp_tool(f"{base}/mcp", "large", {})
+        assert isinstance(result, MCPCallResult)
 
     [content] = result.content
     assert isinstance(content, TextContent)
@@ -442,6 +444,7 @@ def test_a_tool_result_over_one_mib_arrives_over_legacy_sse() -> None:
 
     with serve_asgi(mcp.http_app(path="/sse", transport="sse")) as base:
         result = call_mcp_tool(f"{base}/sse", "large", {}, transport=MCPTransport.SSE)
+        assert isinstance(result, MCPCallResult)
 
     [content] = result.content
     assert isinstance(content, TextContent)

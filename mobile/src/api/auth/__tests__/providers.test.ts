@@ -1,22 +1,33 @@
 import { describe, expect, it } from "@jest/globals";
 
 import { visibleProviders } from "@/api/auth/providers";
-import type { AuthTypeMetadata } from "@/api/types";
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 
 function config(
   multi_tenant: boolean,
   oauth_enabled: boolean,
-): AuthTypeMetadata {
+): AuthConfigResponse {
   return {
     multi_tenant,
     requires_verification: false,
     password_min_length: 8,
+    password_max_length: 64,
+    password_require_uppercase: false,
+    password_require_lowercase: false,
+    password_require_digit: false,
+    password_require_special_char: false,
     has_users: true,
     oauth_enabled,
+    password_auth_enabled: true,
+    magic_link_enabled: false,
+    is_playground: false,
+    signup_code_required: false,
+    sso_providers: [],
+    auth_cookie_name: "fastapiusersauth",
   };
 }
 
-function ids(metadata: AuthTypeMetadata | undefined): string[] {
+function ids(metadata: AuthConfigResponse | undefined): string[] {
   return visibleProviders(metadata).map((provider) => provider.id);
 }
 

@@ -109,54 +109,6 @@
       ]
     },
     {
-      "type": "shell",
-      "label": "Generate Typescript Fetch client (openapi-generator)",
-      "envFile": "${workspaceFolder}/.env",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "command": "openapi-generator",
-      "args": [
-        "generate",
-        "-i",
-        "backend/generated/openapi.json",
-        "-g",
-        "typescript-fetch",
-        "-o",
-        "${workspaceFolder}/web/src/lib/generated/onyx_api",
-        "--additional-properties=disallowAdditionalPropertiesIfNotPresent=false,legacyDiscriminatorBehavior=false,supportsES6=true"
-      ]
-    },
-    {
-      "type": "shell",
-      "label": "Generate TypeScript Client (openapi-ts)",
-      "envFile": "${workspaceFolder}/.env",
-      "options": {
-        "cwd": "${workspaceFolder}/web"
-      },
-      "command": "npx",
-      "args": [
-        "openapi-typescript",
-        "../backend/generated/openapi.json",
-        "--output",
-        "./src/lib/generated/onyx-schema.ts"
-      ]
-    },
-    {
-      "type": "shell",
-      "label": "Generate TypeScript Client (orval)",
-      "envFile": "${workspaceFolder}/.env",
-      "options": {
-        "cwd": "${workspaceFolder}/web"
-      },
-      "command": "npx",
-      "args": [
-        "orval",
-        "--config",
-        "orval.config.js"
-      ]
-    },
-    {
       "label": "k8s: cluster up",
       "detail": "Create the kind cluster + helm install Onyx. Idempotent.",
       "type": "shell",

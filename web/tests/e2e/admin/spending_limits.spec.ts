@@ -1,4 +1,4 @@
-import { test, type Page } from "@playwright/test";
+import { test, type Page } from "@tests/e2e/fixtures/base";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { AdminSpendingLimitsPage } from "@tests/e2e/pages/AdminSpendingLimitsPage";
 

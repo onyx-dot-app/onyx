@@ -867,3 +867,101 @@ test("Uninstall turns the integration off and removes the user's sign-in", async
     enabled: false,
   });
 });
+
+test("lets a manager edit the integration description on Customize Overview", async () => {
+  const detailCopyCommon = messages.customize.detail;
+  let stored = makeMemberIntegration({
+    description: null,
+    access: makeAccess({ is_owner: true, can_manage: true }),
+  });
+  const fetchMock = open(stored, {
+    "/api/integrations": () => [stored],
+    "/api/admin/integrations": () => [],
+    "PATCH /api/admin/integrations/1": (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        description: string | null;
+      };
+      stored = { ...stored, description: body.description };
+      return stored;
+    },
+  });
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: detailCopyCommon.addDescription })
+  );
+  const input = screen.getByRole("textbox", {
+    name: detailCopyCommon.description,
+  });
+  expect(input).toHaveValue("");
+  await u.type(input, "Team ticket tracker");
+  await u.click(screen.getByRole("button", { name: detailCopyCommon.save }));
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PATCH", "/api/admin/integrations/1")
+    ).toEqual({
+      description: "Team ticket tracker",
+    })
+  );
+  expect(await screen.findByText("Team ticket tracker")).toBeInTheDocument();
+});
+
+test("keeps a description draft across a tab switch", async () => {
+  const detailCopy = messages.customize.detail;
+  open(
+    makeMemberIntegration({
+      description: null,
+      access: makeAccess({ is_owner: true, can_manage: true }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [makeMemberAction()],
+      },
+    }
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: detailCopy.addDescription })
+  );
+  await u.type(
+    screen.getByRole("textbox", { name: detailCopy.description }),
+    "Team ticket tracker"
+  );
+  await u.click(await screen.findByRole("tab", { name: copy.tabs.actions }));
+  await u.click(screen.getByRole("tab", { name: copy.tabs.overview }));
+  expect(
+    screen.getByRole("textbox", { name: detailCopy.description })
+  ).toHaveValue("Team ticket tracker");
+});
+
+test("the next edit starts from the saved description when the refresh fails", async () => {
+  const detailCopy = messages.customize.detail;
+  const stored = makeMemberIntegration({
+    description: null,
+    access: makeAccess({ is_owner: true, can_manage: true }),
+  });
+  let saved = false;
+  open(stored, {
+    "/api/integrations": () =>
+      saved ? new Response(null, { status: 500 }) : [stored],
+    "PATCH /api/admin/integrations/1": () => {
+      saved = true;
+      return { ...stored, description: "Team ticket tracker" };
+    },
+  });
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: detailCopy.addDescription })
+  );
+  await u.type(
+    screen.getByRole("textbox", { name: detailCopy.description }),
+    "Team ticket tracker"
+  );
+  await u.click(screen.getByRole("button", { name: detailCopy.save }));
+  await u.click(
+    await screen.findByRole("button", { name: detailCopy.editDescription })
+  );
+  expect(
+    screen.getByRole("textbox", { name: detailCopy.description })
+  ).toHaveValue("Team ticket tracker");
+});

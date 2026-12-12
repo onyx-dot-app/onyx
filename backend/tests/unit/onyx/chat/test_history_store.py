@@ -99,6 +99,7 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
     setup.chat_files_for_tools = []
     setup.reasoning_effort = ReasoningEffort.AUTO
     setup.has_chat_skills = False
+    setup.agent_definitions = ()
     setup.all_injected_file_metadata = {}
     setup.incognito_record_mode = None
     configuration = ChatConfiguration(kind="chat")

@@ -124,6 +124,12 @@ def built_in_skill_address(
     return _address((ONYX_NAMESPACE, built_in_name, skill_name))
 
 
+def built_in_agent_address(built_in_name: str, agent_name: str) -> str:
+    """``onyx:<built-in>:<agent>``, the name of an agent definition that a
+    built-in ships."""
+    return _SEPARATOR.join((ONYX_NAMESPACE, built_in_name, agent_name))
+
+
 def _source(state: UserPluginState) -> tuple[str, str]:
     """The source prefix of a plugin's skills and the label that names it.
     An upload shared from another user's uploads has the sharer's handle,

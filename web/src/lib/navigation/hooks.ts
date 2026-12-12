@@ -45,7 +45,7 @@ type AppPositionType =
         | "user-settings"
         | "shared-chat"
         | "customize"
-        | "scheduled-tasks";
+        | "automations";
     };
 
 /** A row id, or null for a parameter that is absent or is not one. */
@@ -81,8 +81,8 @@ function hrefFor(value: AppPositionType): Route {
       return "/app/agents";
     case "customize":
       return "/app/customize";
-    case "scheduled-tasks":
-      return "/app/scheduled-tasks";
+    case "automations":
+      return "/app/automations";
     case "user-settings":
       return "/app/settings";
     case "new-session":
@@ -317,10 +317,10 @@ export function appPositionOf(
     return { location: "customize" };
   }
   if (
-    pathname === "/app/scheduled-tasks" ||
-    pathname.startsWith("/app/scheduled-tasks/")
+    pathname === "/app/automations" ||
+    pathname.startsWith("/app/automations/")
   ) {
-    return { location: "scheduled-tasks" };
+    return { location: "automations" };
   }
   if (pathname.startsWith("/app/agents")) return { location: "more-agents" };
   const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);

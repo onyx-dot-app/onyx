@@ -273,7 +273,7 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert _stops(first) == [AWAITING_USER]
         [asked] = _approvals(first)
         assert asked.tool_name == "CronCreate"
-        assert asked.display_name == "Create scheduled task"
+        assert asked.display_name == "Create automation"
         assert not asked.can_approve_for_chat
         card = ScheduledTaskCreateApproval.model_validate(asked.arguments)
         assert card.prompt == prompt
@@ -318,7 +318,7 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert {task["id"] for task in _tasks(http)} == before | {created["id"]}
         assert created["schedule"] == "0 9 * * 1-5"
         assert created["default_timezone"] == LA
-        assert created["url"].endswith(f"/app/scheduled-tasks/{created['id']}")
+        assert created["url"].endswith(f"/app/automations/{created['id']}")
         task = _task(http, created["id"])
         assert (task["name"], task["timezone"], task["cron_expression"]) == (
             "Summarize my unread email",
@@ -567,7 +567,13 @@ def test_automations_update_peek_and_run_now(
             ),
             stop=stop_before_delay(90),
             wait=wait_fixed(0.2),
-        )(lambda: http.get(f"/scheduled-tasks/{task['id']}/runs").json()["items"])
+        )(
+            lambda: (
+                http.get(f"/scheduled-tasks/{task['id']}/runs")
+                .raise_for_status()
+                .json()["items"]
+            )
+        )
         _send(http, UUID(run["chat_session_id"]), f"And the summary? {follow_nonce}")
         mock_llm.wait_for_requests(
             follow_nonce,
@@ -986,7 +992,7 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
         session = ChatSessionManager.create(user_performing_action=admin_user)
         [asked] = _approvals(_send(http, session.id, f"Resume it. {rejected_nonce}"))
         assert asked.tool_name == "automations_update"
-        assert asked.display_name == "Resume scheduled task"
+        assert asked.display_name == "Resume automation"
         assert not asked.can_approve_for_chat
         card = ScheduledTaskResumeApproval.model_validate(asked.arguments)
         assert (card.task_id, card.prompt, card.timezone) == (
@@ -1234,9 +1240,11 @@ def test_a_queued_turn_uses_the_time_zone_of_the_turn_before_it(
             stop=stop_before_delay(60),
             wait=wait_fixed(0.2),
         )(
-            lambda: http.get(f"/chat/get-chat-session/{session.id}").json()[
-                "is_processing"
-            ]
+            lambda: (
+                http.get(f"/chat/get-chat-session/{session.id}")
+                .raise_for_status()
+                .json()["is_processing"]
+            )
         )
         _decide(http, session.id, str(approval.id), "approve_once")
         created = json.loads(_result(mock_llm, nonce, "queued-create"))["task"]

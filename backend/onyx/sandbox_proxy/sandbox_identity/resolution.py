@@ -110,11 +110,6 @@ class IdentityResolver(SandboxIdentityResolver):
         is active and may chat. Deactivation or a removed Chat permission
         keeps shared app credentials, so this check stops a running command
         of that user from using them.
-
-        The id is the user name of the proxy URL of the command. Each chat of
-        a user runs its commands as one user in one VM, so a command can send
-        the id of a second chat of the same user. The gate therefore never
-        gives a chat request more than the Allow actions of that chat.
         """
         with get_session_with_tenant(tenant_id=tenant_id) as db:
             chat_session = get_chat_session_for_user(db, session_id, user_id)

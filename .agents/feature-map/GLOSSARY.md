@@ -36,9 +36,9 @@ owns the rules.
   or an MCP tool. The column that is set tells them apart: `in_code_tool_id`,
   `openapi_schema` or `mcp_server_id`. See [[tools-framework]].
 - `backend/onyx/agents/tools.py:AgentTool` is the tool the shared runtime runs.
-  A chat `Tool` becomes one through `Tool.bind`. The control tools of the
-  research agents, such as `generate_report`, are
-  `AgentTool` objects only, with no `Tool` class and no table row. See
+  A chat `Tool` becomes one through `Tool.bind`. Saved deep research
+  responses hold calls of control tools, such as `generate_report`, that no
+  `Tool` class or table row defines (`chat/renderer.py:HIDDEN_TOOLS`). See
   [[tools-framework]].
 
 **"Turn"** means two things.
@@ -57,8 +57,8 @@ owns the rules.
   See [[chat-persistence]].
 
 **"Agent"** means three things: a `Persona`; an `agents/runtime.py:Agent` of
-the shared runtime, which runs a feature such as `ChatFeature`,
-`DeepResearchFeature` or `ResearchFeature` ([[agent-runtime]]); or the AI
+the shared runtime, which runs a feature such as `ChatFeature`
+([[agent-runtime]]); or the AI
 assistant in general.
 
 **"Flow"** means two things.
@@ -221,8 +221,8 @@ mobile code checks for it. See [[streaming-protocol]].
 | Active branch | The chain of `latest_child_message_id` pointers from a session's root message. See [[chat-persistence]]. |
 | Reserved message | An assistant `ChatMessage` row created with placeholder text before streaming starts. See [[chat-persistence]]. |
 | Incognito and record mode | `IncognitoRecordMode` is fixed on a session and decides what the database keeps. See [[chat-persistence]]. |
-| Child session | A `ChatSession` with `spawned_by_message_id` set. Research and background subagents get one in a session that keeps content. See [[chat-persistence]]. |
-| Not wired | A part of the shared runtime that no product path reaches: explicit suspension (`Run.suspend`). Suspension on `ChildRunWait`, on chat tool approvals and on tool questions is live, and so are checkpoint handoff and resume: a run whose waits are all on people parks and resumes on any pod ([[mcp-and-custom-tools#chat-approval-durable-wait]]). See [[agent-runtime#wire-module]]. |
+| Child session | A `ChatSession` with `spawned_by_message_id` set. Background subagents get one in a session that keeps content. The research agents of saved deep research responses have one too. See [[chat-persistence]]. |
+| Not wired | A part of the shared runtime that no product path reaches: explicit suspension (`Run.suspend`), and a tool that waits for a foreground child (`ChildRunWait`). Suspension on chat tool approvals and on tool questions is live, and so are checkpoint handoff and resume: a run whose waits are all on people parks and resumes on any pod ([[mcp-and-custom-tools#chat-approval-durable-wait]]). See [[agent-runtime#wire-module]]. |
 | Tool question | A question that the root chat agent's question tool asks the user (`QuestionRequest`, `question_request`), not the user's chat message, which code also calls a question. Its run waits like an approval. See [[tools-framework]]. |
 | `use_memories` vs `enable_memory_tool` | `use_memories` controls whether memories reach the prompt. `enable_memory_tool` controls whether the memory tool can write them. See [[chat-preferences]]. |
 | Decision model | A model that answers typed predicate, choice or score questions with probabilities, not through LiteLLM. See [[llm-providers]]. |

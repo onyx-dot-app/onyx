@@ -7,6 +7,7 @@ from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import GenerationOptions, ReasoningEffort, UserMessage
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.tracing.flows import LLMFlow
+from tests.common.models import CI_OPENAI_MODEL
 from tests.utils.secret_names import TestSecret
 
 
@@ -18,13 +19,13 @@ def test_agent_reuse_preserves_context_with_a_fresh_budget(
         LitellmLLM(
             api_key=test_secrets[TestSecret.OPENAI_API_KEY],
             model_provider="openai",
-            model_name="gpt-6-luna",
+            model_name=CI_OPENAI_MODEL,
             max_input_tokens=6000,
         ),
         options=GenerationOptions(
             reasoning_effort=ReasoningEffort.LOW, max_tokens=1024
         ),
-        generation_context=GenerationContext(flow=LLMFlow.DEEP_RESEARCH),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
     )
     first = agent.start(
         max_steps=1,

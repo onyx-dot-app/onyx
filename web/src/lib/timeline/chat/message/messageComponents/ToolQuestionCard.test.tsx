@@ -6,12 +6,7 @@ import {
   waitFor,
 } from "@tests/setup/test-utils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
-import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import {
-  PENDING_QUESTION,
-  type ToolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
 import {
   PacketType,
   type ToolQuestionRequest,
@@ -35,6 +30,7 @@ const continuation: ChatStream = { stream_id: 900, response_ids: [82] };
 
 const request: ToolQuestionRequest = {
   type: PacketType.TOOL_QUESTION_REQUEST,
+  agent_name: null,
   question_request_id: "question-1",
   tool_call_id: "call-1",
   questions: [
@@ -79,21 +75,14 @@ const threeQuestions: ToolQuestionRequest = {
   ],
 };
 
-/** A waiting card as the trailing region renders it: an answer this client
- * sent decides its status. */
+/** A waiting card as the requests dock renders it. */
 function Harness({ questions = request }: { questions?: ToolQuestionRequest }) {
-  const status = useToolRequestUi((state) =>
-    state.localAnswers.get(questions.question_request_id)
-  );
-  return (
-    <ToolQuestionCard
-      question={{
-        turnIndex: 1,
-        request: questions,
-        status: status ?? PENDING_QUESTION,
-      }}
-    />
-  );
+  return <ToolQuestionCard request={questions} />;
+}
+
+/** What this client recorded for the question after its answer. */
+function localAnswer(questionRequestId: string) {
+  return useToolRequestUi.getState().localAnswers.get(questionRequestId);
 }
 
 function respond(status: number, body: unknown) {
@@ -116,6 +105,19 @@ beforeEach(() => {
   jest.mocked(readChatSessionStatus).mockReset();
 });
 afterEach(() => jest.restoreAllMocks());
+
+test("the card's title is the question it shows, with no requester line", async () => {
+  const user = setupUser();
+  render(<Harness questions={threeQuestions} />);
+
+  expect(screen.getByText("Which files should I change?")).toBeVisible();
+  expect(screen.queryByText(/wants to/)).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("How should the notes look?")).toBeVisible();
+  expect(screen.queryByText("Which files should I change?")).toBeNull();
+  expect(screen.getAllByText("How should the notes look?")).toHaveLength(1);
+});
 
 test("the Other note is one of the choices and the answer follows the continuation", async () => {
   const fetchSpy = respond(200, {
@@ -163,11 +165,17 @@ test("the Other note is one of the choices and the answer follows the continuati
       },
     ],
   });
-  expect(screen.getByRole("status")).toHaveTextContent("Answered 1 question");
-  await user.click(
-    screen.getByRole("button", { name: "Expand Answered 1 question" })
-  );
-  expect(screen.getByText("Docs and the README")).toBeVisible();
+  expect(localAnswer("question-1")).toEqual({
+    kind: "answered",
+    answers: [
+      {
+        question_id: "scope",
+        option_labels: [],
+        user_note: "Docs and the README",
+      },
+    ],
+    message: null,
+  });
 });
 
 test("a multi-select question takes several options and a note", async () => {
@@ -229,10 +237,7 @@ test("a multi-select question takes several options and a note", async () => {
       },
     ],
   });
-  await user.click(
-    screen.getByRole("button", { name: "Expand Answered 1 question" })
-  );
-  expect(screen.getByText("Email and Wiki (Teams too)")).toBeVisible();
+  expect(localAnswer("question-3")?.kind).toBe("answered");
 });
 
 test("each option of a multi-select question shows whether it is chosen with a mark", async () => {
@@ -376,7 +381,7 @@ test("a question that no longer waits shows so and reads the chat status", async
   await user.click(screen.getByRole("button", { name: "Submit" }));
 
   await waitFor(() =>
-    expect(screen.getByRole("status")).toHaveTextContent("No longer waiting")
+    expect(localAnswer("question-1")).toEqual({ kind: "closed" })
   );
   expect(followChatStream).toHaveBeenCalledWith(
     "session",
@@ -497,81 +502,315 @@ test("each question has its own page, and the choices stay across pages", async 
       { question_id: "tone", option_labels: ["Formal"], user_note: null },
     ],
   });
-  // The record's title counts the answers; its body pairs each with its question.
-  await user.click(
-    screen.getByRole("button", { name: "Expand Answered 3 questions" })
-  );
-  expect(screen.getByText("How should the notes look?")).toBeVisible();
-  expect(screen.getByText("A table")).toBeVisible();
+  expect(localAnswer("question-2")?.kind).toBe("answered");
 });
 
-describe("record", () => {
-  function renderRecord(status: ToolQuestionStatus) {
-    return render(
-      <ToolQuestionCard question={{ turnIndex: 1, request, status }} />
-    );
-  }
-
-  test("an answered question is a step titled with the answer count that opens onto the question and its answer", async () => {
-    const user = setupUser();
-    renderRecord({
-      kind: "answered",
-      answers: [
-        {
-          question_id: "scope",
-          option_labels: ["Docs"],
-          user_note: "and the README",
-        },
+const form: ToolQuestionRequest = {
+  ...request,
+  question_request_id: "form-1",
+  elicitation: {
+    server_name: "Google Workspace · Gmail",
+    message:
+      "**Send a message** to [Ann](https://evil.example) ![x](https://evil.example/x.png)",
+  },
+  questions: [
+    {
+      id: "approval_choice",
+      header: "Approval ch…",
+      question: "Approval choice",
+      options: [
+        { label: "Allow once", description: "" },
+        { label: "Allow always", description: "" },
+        { label: "Allow for this file", description: "" },
+        { label: "Allow for this owner", description: "" },
+        { label: "Allow for this audience", description: "" },
+        { label: "Deny", description: "" },
       ],
-      message: null,
-    });
+      multi_select: false,
+      defaults: ["Deny"],
+    },
+    {
+      id: "note",
+      header: "Note",
+      question: "Note",
+      description: "A note for the owner",
+      options: [],
+      multi_select: false,
+      input: { type: "string", max_length: 20 },
+      optional: true,
+    },
+  ],
+};
 
-    const title = "Answered 1 question";
-    expect(screen.getByRole("status")).toHaveTextContent(title);
-    const toggle = screen.getByRole("button", { name: `Expand ${title}` });
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Which files should I change?")).toBeVisible();
-    expect(screen.getByText("Docs (and the README)")).toBeVisible();
+test("an MCP server's form names the server, shows its message and has no Other answer", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-1",
+    continuation,
   });
+  const user = setupUser();
+  render(<Harness questions={form} />);
 
-  function iconMarkup(Icon: (typeof STEP_ICONS)[keyof typeof STEP_ICONS]) {
-    const view = render(<Icon />);
-    const markup = view.container.querySelector("svg")?.innerHTML;
-    view.unmount();
-    return markup;
-  }
-
-  test.each([
-    [
-      "answered in the chat",
-      { kind: "answered", answers: null, message: "Only the docs" },
-      "Answered in the chat",
-      STEP_ICONS.request,
-    ],
-    ["cancelled", { kind: "cancelled" }, "Not answered", STEP_ICONS.stopped],
-    ["closed", { kind: "closed" }, "No longer waiting", STEP_ICONS.stopped],
-  ] satisfies [
-    string,
-    ToolQuestionStatus,
-    string,
-    (typeof STEP_ICONS)[keyof typeof STEP_ICONS],
-  ][])(
-    "a question %s is a step titled with its outcome that opens onto the question",
-    async (_, status, outcome, icon) => {
-      const user = setupUser();
-      const expectedIcon = iconMarkup(icon);
-      renderRecord(status);
-
-      expect(screen.getByRole("status")).toHaveTextContent(outcome);
-      const toggle = screen.getByRole("button", { name: `Expand ${outcome}` });
-      // Only an answered question shows the question icon of a done step.
-      expect(expectedIcon).toBeTruthy();
-      expect(
-        screen.getByTestId("tool-question-card").querySelector("svg")?.innerHTML
-      ).toBe(expectedIcon);
-      await user.click(toggle);
-      expect(screen.getByText("Which files should I change?")).toBeVisible();
-    }
+  expect(
+    screen.getByText("Google Workspace · Gmail asks for your input")
+  ).toBeVisible();
+  // A field with no description shows its title once, not its short header.
+  expect(screen.getByText("Approval choice")).toBeVisible();
+  expect(screen.queryByText("Approval ch…")).toBeNull();
+  expect(screen.getByText("Send a message").tagName).toBe("STRONG");
+  // A URL in a form is not a link, and an image does not load.
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getAllByRole("radio")).toHaveLength(6);
+  expect(screen.getByRole("radio", { name: /^Deny/ })).toHaveAttribute(
+    "aria-checked",
+    "true"
   );
+  expect(screen.queryByRole("textbox", { name: /Other answer/ })).toBeNull();
+
+  await user.click(screen.getByRole("radio", { name: /^Allow once/ }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  // A field shows its description under its title.
+  expect(screen.getByText("A note for the owner")).toBeVisible();
+  const field = screen.getByRole("textbox", { name: "Note" });
+  expect(field).toHaveAccessibleDescription("A note for the owner");
+  expect(field).toHaveAttribute("maxlength", "20");
+  // The field is optional; its text goes as typed as the value, not as a note.
+  await user.type(field, " Thanks ");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "approval_choice",
+        option_labels: ["Allow once"],
+        user_note: null,
+      },
+      {
+        question_id: "note",
+        option_labels: [],
+        user_note: null,
+        value: " Thanks ",
+      },
+    ],
+  });
+});
+
+test("a background agent's waiting form names the agent", () => {
+  render(<Harness questions={{ ...form, agent_name: "mailer" }} />);
+
+  expect(screen.getByText("mailer wants your answer")).toBeVisible();
+  expect(
+    screen.getByText("Google Workspace · Gmail asks for your input")
+  ).toBeVisible();
+});
+
+test("choosing the chosen option again clears a single-select field only when it is not required", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-1",
+    continuation,
+  });
+  const user = setupUser();
+  const choiceField = form.questions[0]!;
+  render(
+    <Harness
+      questions={{
+        ...form,
+        questions: [
+          choiceField,
+          { ...choiceField, id: "kept", optional: true },
+        ],
+      }}
+    />
+  );
+
+  const deny = () => screen.getByRole("radio", { name: /^Deny/ });
+  await user.click(deny());
+  expect(deny()).toHaveAttribute("aria-checked", "true");
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(deny());
+  expect(deny()).toHaveAttribute("aria-checked", "false");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "approval_choice",
+        option_labels: ["Deny"],
+        user_note: null,
+      },
+      { question_id: "kept", option_labels: [], user_note: null },
+    ],
+  });
+});
+
+test("a key that lands on the chosen option of an optional field keeps it", async () => {
+  const user = setupUser();
+  const choiceField = form.questions[0]!;
+  render(
+    <Harness
+      questions={{
+        ...form,
+        questions: [{ ...choiceField, optional: true, defaults: [] }],
+      }}
+    />
+  );
+  const [first] = screen.getAllByRole("radio");
+
+  await user.click(first!);
+  await user.keyboard("{Home}");
+  expect(first).toHaveFocus();
+  expect(first).toHaveAttribute("aria-checked", "true");
+  await user.keyboard("{End}");
+  const last = screen.getByRole("radio", { name: /^Deny/ });
+  await user.keyboard("{End}");
+  expect(last).toHaveAttribute("aria-checked", "true");
+  await user.keyboard("{ArrowDown}{ArrowUp}");
+  expect(last).toHaveAttribute("aria-checked", "true");
+});
+
+test("Decline declines the form", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-1",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={form} />);
+
+  await user.click(screen.getByRole("button", { name: "Decline" }));
+
+  await waitFor(() =>
+    expect(localAnswer("form-1")).toEqual({ kind: "declined" })
+  );
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    decline: true,
+  });
+});
+
+// Jest runs in America/Los_Angeles, eight hours behind UTC in December.
+const meetingForm: ToolQuestionRequest = {
+  ...form,
+  question_request_id: "form-2",
+  questions: [
+    {
+      id: "start",
+      header: "Start",
+      question: "Start",
+      options: [],
+      multi_select: false,
+      input: { type: "string", format: "date-time" },
+      defaults: ["2026-12-10T22:30:45Z"],
+    },
+  ],
+};
+
+test("a date-time field shows its default in local time and sends a timestamp with a time zone", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-2",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={meetingForm} />);
+
+  const field = screen.getByLabelText("Start", { selector: "input" });
+  expect(field).toHaveValue("2026-12-10T14:30");
+  fireEvent.change(field, { target: { value: "2026-12-11T09:05" } });
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "start",
+        option_labels: [],
+        user_note: null,
+        value: "2026-12-11T17:05:00.000Z",
+      },
+    ],
+  });
+});
+
+test("an unchanged date-time default goes back as the server sent it", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-2",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={meetingForm} />);
+
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "start",
+        option_labels: [],
+        user_note: null,
+        value: "2026-12-10T22:30:45Z",
+      },
+    ],
+  });
+});
+
+test("a local time that the clocks skip keeps the field invalid", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-2",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={meetingForm} />);
+
+  // Los Angeles moves its clocks from 02:00 to 03:00 on 8 March 2026.
+  const field = screen.getByLabelText("Start", { selector: "input" });
+  fireEvent.change(field, { target: { value: "2026-03-08T02:30" } });
+
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "This time does not exist in your time zone. Enter another time."
+  );
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+
+  fireEvent.change(field, { target: { value: "2026-03-08T03:30" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(
+    JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body)).answers[0].value
+  ).toBe("2026-03-08T10:30:00.000Z");
+});
+
+test("a date-time default that is not a time leaves the field empty and unanswered", () => {
+  render(
+    <Harness
+      questions={{
+        ...meetingForm,
+        questions: [{ ...meetingForm.questions[0]!, defaults: ["next week"] }],
+      }}
+    />
+  );
+
+  expect(screen.getByLabelText("Start", { selector: "input" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+});
+
+test("a required field is marked required", async () => {
+  const user = setupUser();
+  render(
+    <Harness
+      questions={{
+        ...form,
+        question_request_id: "form-3",
+        questions: [
+          { ...form.questions[1]!, optional: false },
+          form.questions[1]!,
+        ],
+      }}
+    />
+  );
+
+  expect(screen.getByRole("textbox", { name: "Note" })).toBeRequired();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByRole("textbox", { name: "Note" })).not.toBeRequired();
 });

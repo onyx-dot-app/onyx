@@ -53,14 +53,20 @@ export interface RunStepProps {
   status: TimelineEntryStatus;
   /** The step kind's icon; a running or failed step shows its status. */
   icon?: IconFunctionComponent;
-  /** The title while the step runs, and after it fails or is stopped. */
+  /** The title while the step runs. */
   title?: string | RichStr;
   /** The title once the step is done. Defaults to `title`. */
   doneTitle?: string | RichStr;
+  /** The title while the step waits or after it stopped: the call's name,
+   *  with no verb. Defaults to `title`. */
+  neutralTitle?: string | RichStr;
   /** The title's identity: a new key swaps the title. Defaults to its text. */
   titleKey?: React.Key;
   /** Rendered at the end of the header, before the chevron. */
   headerAccessory?: React.ReactNode;
+  /** A short status at the end of the header, such as what the step waits
+   *  for. */
+  note?: string;
   /** The step's body; `null` for a step with nothing to show. */
   body?: React.ReactNode;
   /** Start open. */
@@ -94,8 +100,10 @@ export function RunStep({
   icon,
   title,
   doneTitle,
+  neutralTitle,
   titleKey,
   headerAccessory,
+  note,
   body = null,
   defaultExpanded = false,
   hideHeader = false,
@@ -115,7 +123,11 @@ export function RunStep({
   };
 
   const shownTitle =
-    status === "done" || status === "error" ? (doneTitle ?? title) : title;
+    status === "done" || status === "error"
+      ? (doneTitle ?? title)
+      : status === "waiting" || status === "stopped"
+        ? (neutralTitle ?? title)
+        : title;
   // A running step can always be opened (it still starts closed): before its
   // first content arrives, its body is a loading shimmer. A finished step
   // with nothing to show is a static row, so a click cannot open it.
@@ -144,16 +156,27 @@ export function RunStep({
         title={shownTitle ?? ""}
         titleKey={titleKey}
         shimmer={status === "streaming"}
-        // A failed step says so in one red word. The row is not tinted. Any
-        // other step passes its accessory alone, so a row without one keeps
-        // the whole width for its title.
+        // A failed step says so in one red word. The row is not tinted. A
+        // step without an accessory or a note keeps the whole width for its
+        // title.
         rightChildren={
-          status === "error" ? (
+          status === "error" || note ? (
             <>
               {headerAccessory}
-              <Text font="secondary-body" color="status-error-05" maxLines={1}>
-                {t("stepFailed.label")}
-              </Text>
+              {note && (
+                <Text font="secondary-body" color="text-03" maxLines={1}>
+                  {note}
+                </Text>
+              )}
+              {status === "error" && (
+                <Text
+                  font="secondary-body"
+                  color="status-error-05"
+                  maxLines={1}
+                >
+                  {t("stepFailed.label")}
+                </Text>
+              )}
             </>
           ) : (
             headerAccessory

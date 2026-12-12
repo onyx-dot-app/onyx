@@ -70,8 +70,6 @@ It does not own:
   ([[file-store-and-user-files]]).
 - How the timeline and the answer show the images ([[chat-frontend]]).
 - The chat cycle and its tool-call limit ([[core-chat-loop]]).
-- The built-in `image-generation` skill, which calls the CLI ([[skills]]). The
-  skill is offered only when `is_image_generation_configured` is true.
 
 ---
 

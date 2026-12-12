@@ -4,7 +4,7 @@ from collections.abc import Collection
 from uuid import UUID
 
 from pydantic import JsonValue
-from sqlalchemy import and_, func, insert, or_, select, union_all, update
+from sqlalchemy import and_, exists, func, insert, or_, select, union_all, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
@@ -209,6 +209,22 @@ def get_approval_requests(
     }
 
 
+def has_pending_approval_requests(
+    db_session: Session, chat_message_ids: Collection[int]
+) -> bool:
+    """Whether a request of the responses waits for its decision."""
+    return bool(
+        db_session.scalar(
+            select(
+                exists().where(
+                    ApprovalRequest.chat_message_id.in_(chat_message_ids),
+                    ApprovalRequest.decision.is_(None),
+                )
+            )
+        )
+    )
+
+
 def close_pending_approval_requests__no_commit(
     db_session: Session,
     decision: ApprovalDecision,
@@ -217,7 +233,7 @@ def close_pending_approval_requests__no_commit(
     approval_ids: Collection[UUID] | None = None,
     chat_message_ids: Collection[int] | None = None,
 ) -> list[UUID]:
-    """Decide the given requests, or the responses' requests, that are still
+    """Decide the given requests and the responses' requests that are still
     pending: EXPIRED when nothing waits for them anymore, or the user's
     rejection when the user stops the responses. Returns the decided IDs."""
     return list(
@@ -225,9 +241,10 @@ def close_pending_approval_requests__no_commit(
             update(ApprovalRequest)
             .where(
                 ApprovalRequest.decision.is_(None),
-                ApprovalRequest.id.in_(approval_ids)
-                if approval_ids is not None
-                else ApprovalRequest.chat_message_id.in_(chat_message_ids or []),
+                or_(
+                    ApprovalRequest.id.in_(approval_ids or []),
+                    ApprovalRequest.chat_message_id.in_(chat_message_ids or []),
+                ),
             )
             .values(decision=decision, decided_via=decided_via, decided_at=func.now())
             .returning(ApprovalRequest.id)

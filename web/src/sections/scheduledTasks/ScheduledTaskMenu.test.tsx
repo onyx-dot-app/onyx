@@ -81,10 +81,10 @@ it("says that a resumed task whose rule has ended is completed", async () => {
 
   await waitFor(() =>
     expect(success).toHaveBeenCalledWith(
-      "This task has no more runs, so it is completed."
+      "This automation has no more runs, so it is completed."
     )
   );
-  expect(success).not.toHaveBeenCalledWith("Task resumed.");
+  expect(success).not.toHaveBeenCalledWith("Automation resumed.");
 });
 
 it("keeps the unread task's menu trigger revealed until the menu closes", async () => {

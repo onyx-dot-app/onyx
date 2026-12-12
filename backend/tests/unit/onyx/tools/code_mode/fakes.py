@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
+from mcp.types import ElicitResult
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation, ToolOutcome
@@ -27,6 +28,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.question.models import SavedElicitation
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 
 RunFunction = Callable[[ToolInvocation, ToolContext], ToolOutcome]
@@ -210,7 +212,13 @@ class FakeMCPTool(MCPTool):
         self._tool_definition = parameters
         self._run_function = run
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+    def _run(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        form: SavedElicitation | None = None,  # noqa: ARG002
+        reply: ElicitResult | None = None,  # noqa: ARG002
+    ) -> ToolResult:
         """A `{"tool_result": value}` result gets the CallToolResult that
         MCPTool attaches: the value as text, and as structured content when
         it is an object."""

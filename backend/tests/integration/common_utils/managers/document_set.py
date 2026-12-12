@@ -3,6 +3,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
+from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestDocumentSet, DATestUser
 
@@ -128,7 +129,8 @@ class DocumentSetManager:
 
             if all_up_to_date:
                 print("Document sets synced successfully.")
-                break
+                DocumentIndexClient().refresh()
+                return
 
             if time.time() - start > MAX_DELAY:
                 not_synced_doc_sets = [
