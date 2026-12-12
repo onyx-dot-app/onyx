@@ -1,36 +1,7 @@
 @reference "#reference.css";
 
+/* The fold's box: `Fold` animates its height in JavaScript and clips what is
+   past it. The content's opacity animates alongside. */
 .opal-fold-grid {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 150ms ease-out 100ms;
-}
-
-.opal-fold-content {
-  opacity: 0;
-  transition: opacity 100ms ease-in;
-}
-
-.opal-fold-grid[data-open="true"] {
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 150ms ease-out;
-}
-
-.opal-fold-content[data-open="true"] {
-  opacity: 1;
-  transition: opacity 100ms ease-out 150ms;
-}
-
-.opal-fold-inner {
-  @apply overflow-hidden;
-  min-height: 0;
-}
-
-.opal-fold-grid,
-.opal-fold-grid[data-open="true"],
-.opal-fold-content,
-.opal-fold-content[data-open="true"] {
-  @variant motion-reduce {
-    transition: none;
-  }
+  overflow: hidden;
 }

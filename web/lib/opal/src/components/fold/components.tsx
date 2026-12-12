@@ -1,32 +1,46 @@
 "use client";
 
 import "@opal/components/fold/styles.css";
-import { useEffect, useRef, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { prefersReducedMotion } from "@opal/utils";
 
-/** The whole close in `styles.css`: the fade, then the collapse. */
-const FOLD_CLOSE_MS: number = 250;
-/** Extra wait before the fallback unmount, past the close's own length. */
-const CLOSE_FALLBACK_SLACK_MS: number = 100;
+/** How long a fold takes to open or close, in ms. */
+const FOLD_OPEN_MS: number = 220;
 
-/** The longest `duration + delay` of an element's transitions, in ms: what
- *  CSS actually runs, e.g. a slowed close. 0 when none runs. */
-function transitionMs(element: HTMLElement): number {
-  const style = getComputedStyle(element);
-  const toMs = (value: string): number =>
-    value.trim().endsWith("ms")
-      ? parseFloat(value)
-      : parseFloat(value) * 1000 || 0;
-  const durations = style.transitionDuration.split(",").map(toMs);
-  const delays = style.transitionDelay.split(",").map(toMs);
-  return Math.max(
-    0,
-    ...durations.map(
-      (duration, index) => duration + (delays[index % delays.length] ?? 0)
-    )
+/** Slow at both ends, even in the middle. */
+function easeInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+/** The scroll area that the folds inside `Fold.ScrollArea` live in. */
+const FoldScrollAreaContext = createContext<
+  React.RefObject<HTMLElement | null> | undefined
+>(undefined);
+
+interface FoldScrollAreaProps {
+  /** The element that scrolls the folds inside. */
+  scrollContainerRef: React.RefObject<HTMLElement | null>;
+  children: React.ReactNode;
+}
+
+/**
+ * Tells the folds inside which element scrolls them, so an opening fold
+ * scrolls it in the same frame as its own growth. It adds no element.
+ */
+function FoldScrollArea({ scrollContainerRef, children }: FoldScrollAreaProps) {
+  return (
+    <FoldScrollAreaContext.Provider value={scrollContainerRef}>
+      {children}
+    </FoldScrollAreaContext.Provider>
   );
 }
-/** The height expansion of an open in `styles.css`. */
-const FOLD_OPEN_MS: number = 150;
 
 type FoldProps = {
   /** Whether the fold is open. */
@@ -49,99 +63,129 @@ type FoldProps = {
 };
 
 /**
- * Content that opens and closes by animating its height, with a fade. A grid
- * row moves between `0fr` and `1fr`, so the fold animates on a pure CSS clock:
- * no measured height, no state machine. It paints nothing of its own, so the
- * content stays part of whatever surrounds it.
+ * Content that opens and closes as an accordion item: its height animates in
+ * JavaScript, one curve each way (`FOLD_OPEN_MS`, ease-in-out) with the fade
+ * alongside. It paints nothing of its own, so the content stays part of
+ * whatever surrounds it.
+ *
+ * Inside a `Fold.ScrollArea`, an opening fold also scrolls that area in the
+ * same frame as its own growth, to show as much of its item (its parent
+ * element) as fits. Elsewhere it only opens and closes.
  *
  * A closed fold takes no space. Its children stay through the closing
  * animation, so it has something to collapse, then drop, unless
  * `keepMounted`. While closed or closing it is inert and hidden from
  * assistive tech.
  */
-function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
-  // True from the moment the fold opens until its closing animation ends,
-  // the window where the children must stay mounted though `open` is false.
+function FoldRoot({
+  open,
+  keepMounted = false,
+  id,
+  frame,
+  children,
+}: FoldProps) {
+  const scrollContainerRef = useContext(FoldScrollAreaContext);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<number | null>(null);
+  // True while a close animates, the window where the children must stay
+  // mounted though `open` is false.
   const [closing, setClosing] = useState<boolean>(false);
+  const [previousOpen, setPreviousOpen] = useState<boolean>(open);
+  if (open !== previousOpen) {
+    setPreviousOpen(open);
+    setClosing(!open);
+  }
   const mounted: boolean = keepMounted || open || closing;
-  const gridRef = useRef<HTMLDivElement>(null);
 
-  // A close drops the children when the grid's height transition ends
-  // (`onTransitionEnd` below), so they never leave mid-animation, also when
-  // a busy frame delays the transition. The timer is a fallback for a close
-  // that runs no transition (reduced motion), sized from the transition CSS
-  // actually runs.
-  useEffect(() => {
-    if (open) {
-      setClosing(true);
-      return;
-    }
-    const grid = gridRef.current;
-    const length = grid ? transitionMs(grid) : FOLD_CLOSE_MS;
-    if (length === 0) {
-      setClosing(false);
-      return;
-    }
-    const timeout: ReturnType<typeof setTimeout> = setTimeout(
-      () => setClosing(false),
-      length + CLOSE_FALLBACK_SLACK_MS
-    );
-    return () => clearTimeout(timeout);
-  }, [open]);
-
-  // Whether the content shows. A transition runs only on an element that
-  // already exists, so opening mounts the content hidden and shows it a frame
-  // later, which lets it fade in after the height. Open from the start, it
-  // shows at once, with no fade on page load.
-  const [shown, setShown] = useState<boolean>(open);
-  useEffect(() => {
-    if (!open) {
-      setShown(false);
-      return;
-    }
-    let second: number = 0;
-    const first: number = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setShown(true));
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [open]);
-
-  // The fade is on the content alone, so a frame around it stays visible.
-  const content = (
-    <div
-      className="opal-fold-content"
-      data-open={open && shown ? "true" : "false"}
-    >
-      {children}
-    </div>
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    },
+    []
   );
 
-  // The grid animates the height. A frame wraps the grid rather than sitting
-  // inside its clip, so the frame's own height follows the animation and its
-  // bottom edge, border and all, rides the moving edge.
-  const grid = (
-    <div
-      ref={gridRef}
-      className="opal-fold-grid"
-      data-open={open ? "true" : "false"}
-      onTransitionEnd={(event) => {
-        if (
-          !open &&
-          event.target === event.currentTarget &&
-          event.propertyName === "grid-template-rows"
-        )
-          setClosing(false);
-      }}
-    >
-      <div className="opal-fold-inner">{mounted ? content : null}</div>
+  // The effect owns the box's height and the content's opacity. Open from the
+  // start, the fold shows at once, with no animation.
+  const firstRun = useRef(true);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const content = contentRef.current;
+    if (!box || !content) return;
+    if (firstRun.current) {
+      firstRun.current = false;
+      box.style.height = open ? "" : "0px";
+      content.style.opacity = open ? "" : "0";
+      return;
+    }
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+
+    if (prefersReducedMotion()) {
+      box.style.height = open ? "" : "0px";
+      content.style.opacity = open ? "" : "0";
+      if (!open) setClosing(false);
+      return;
+    }
+
+    // A change mid-animation continues from the current height and opacity.
+    const from = box.getBoundingClientRect().height;
+    const to = open ? content.offsetHeight : 0;
+    const startOpacity = parseFloat(getComputedStyle(content).opacity);
+    const container = scrollContainerRef?.current ?? null;
+    const item = rootRef.current?.parentElement ?? null;
+    let height = from;
+    const start = performance.now();
+    box.style.height = `${from}px`;
+
+    const step = (now: number) => {
+      frameRef.current = null;
+      const t = Math.min(1, (now - start) / FOLD_OPEN_MS);
+      const eased = easeInOut(t);
+      const next = from + (to - from) * eased;
+      box.style.height = `${next}px`;
+      content.style.opacity = String(
+        startOpacity + ((open ? 1 : 0) - startOpacity) * eased
+      );
+      // Inside a scroll area, an opening fold shows as much of its item as
+      // fits: the scroll grows with it, by what is newly hidden below, never
+      // past the item's top.
+      if (open && container && item) {
+        const gained = next - height;
+        const itemBox = item.getBoundingClientRect();
+        const areaBox = container.getBoundingClientRect();
+        const hidden = Math.min(
+          itemBox.bottom - areaBox.bottom,
+          itemBox.top - areaBox.top
+        );
+        if (gained > 0 && hidden > 0)
+          container.scrollTop += Math.min(gained, hidden);
+      }
+      height = next;
+      if (t < 1) {
+        frameRef.current = requestAnimationFrame(step);
+        return;
+      }
+      box.style.height = open ? "" : "0px";
+      content.style.opacity = open ? "" : "0";
+      if (!open) setClosing(false);
+    };
+    frameRef.current = requestAnimationFrame(step);
+  }, [open, scrollContainerRef]);
+
+  // The fade is on the content alone, so a frame around it stays visible.
+  const box = (
+    <div ref={boxRef} className="opal-fold-grid">
+      <div ref={contentRef} className="opal-fold-content">
+        {mounted ? children : null}
+      </div>
     </div>
   );
 
   return (
     <div
+      ref={rootRef}
       id={id}
       className="opal-fold"
       data-open={open ? "true" : "false"}
@@ -153,9 +197,11 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
       aria-hidden={!open || undefined}
       inert={!open || undefined}
     >
-      {frame ? frame(grid) : grid}
+      {frame ? frame(box) : box}
     </div>
   );
 }
 
-export { Fold, FOLD_OPEN_MS, type FoldProps };
+const Fold = Object.assign(FoldRoot, { ScrollArea: FoldScrollArea });
+
+export { Fold, FOLD_OPEN_MS, type FoldProps, type FoldScrollAreaProps };

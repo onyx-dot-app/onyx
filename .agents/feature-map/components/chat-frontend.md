@@ -1583,10 +1583,9 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     container's `prepareReveal` at once: while the fold opens, each frame
     scrolls a share (`REVEAL_EASE_SHARE`) of the smaller of the part of the row
     hidden below and the room above it, so the row and the view move together.
-    Scroll input stops it. Inside an open run card, a step that opens
-    eases into view once, showing as much of it as fits (its top stays in
-    view); a step that closes is an accordion: its fold closes, the content
-    below follows, and nothing scrolls on its own;
+    Scroll input stops it. Inside an open run card, its steps' folds sit
+    in a `Fold.ScrollArea`: an opening step scrolls the list in the same frame
+    as its JavaScript height animation, showing as much of it as fits;
     the chat reveals the card only when the card itself opens, and a step's
     toggle only stops a following view (`releaseFollowing`), so the card's
     new height does not snap it to the end

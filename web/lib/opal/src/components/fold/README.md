@@ -2,9 +2,14 @@
 
 **Import:** `import { Fold } from "@opal/components";`
 
-Content that opens and closes by animating its height, with a fade. It paints
-nothing of its own (no border, background or padding), so the content stays
-part of whatever surrounds it: rows folding inside a card stay in the card.
+Content that opens and closes as an accordion item: its height animates, with
+the fade alongside. It is the one foldable in Opal. It paints nothing of its
+own (no border, background or padding), so the content stays part of whatever
+surrounds it: rows folding inside a card stay in the card.
+
+Inside a `Fold.ScrollArea`, a fold also moves with its scroll area: an opening
+fold scrolls the area, in the same frame as its own growth, to show as much of
+its item as fits. A fold elsewhere only opens and closes.
 
 ## Props
 
@@ -16,19 +21,33 @@ part of whatever surrounds it: rows folding inside a card stay in the card.
 | `frame`       | `(content) => ReactNode` | —       | Wraps the content in a frame (e.g. a bordered box) that grows with the height and stays visible; only the content fades |
 | `children`    | `ReactNode`              | —       | The folded content                                                                                                      |
 
+### `Fold.ScrollArea`
+
+| Prop                 | Type                             | Description                                                    |
+| -------------------- | -------------------------------- | -------------------------------------------------------------- |
+| `scrollContainerRef` | `RefObject<HTMLElement \| null>` | The element that scrolls the folds inside. It adds no element |
+
 ## Behaviour
 
-- A CSS grid row moves between `0fr` and `1fr`; no height is measured. Opening
-  expands the height fully (150ms), then fades the content in (100ms). Closing
-  fades it out first, then collapses. Reduced motion turns the animation off.
+- The height animates in JavaScript: one curve each way (`FOLD_OPEN_MS`,
+  220ms, ease-in-out), with the content's fade alongside, so each way is one
+  motion. A change mid-animation continues from the current height. A fold
+  open from the start shows at once. Reduced motion turns the animation off.
+- In a scroll area, a CSS height animation fights the browser's scroll
+  correction: a tall body collapses from more height than the area shows, and
+  the area's own height follows only once its content is shorter than its cap.
+  Animating in JavaScript moves the height, the scroll and the area's height
+  in the same frame.
+- Inside a `Fold.ScrollArea`, an opening fold's item is its parent element
+  (for a `Line` or a `Collapsible`, the header and the fold). The area scrolls
+  by what is newly hidden below, never past the item's top, so an item that
+  fits shows whole and a taller one stops with its top at the area's top.
 - Closed, the fold takes no space. In a flex parent with a `gap`, put the
   spacing inside the fold's content, or the gap stays around the closed fold.
 - Children stay mounted through the closing animation, then drop, so a closed
   fold holds nothing, unless `keepMounted`.
-- They drop when the grid's height transition ends (`transitionend`), not on a
-  timer, so a busy frame or a slowed transition never cuts the close short. A
-  fallback timer, sized from the transition the browser actually runs, covers
-  a close with no transition (reduced motion drops them at once).
+- They drop when the close animation ends, so a busy frame never cuts it
+  short.
 - The root carries `data-open` (open now), `data-visible` (open or still
   closing, so it has height) and `data-mounted` (its children are mounted,
   which `keepMounted` makes always true). Style on `data-visible` for anything
@@ -44,4 +63,16 @@ part of whatever surrounds it: rows folding inside a card stay in the card.
 <Fold open={expanded}>
   <CheckList />
 </Fold>
+
+// Folds in a scrolling list move with it.
+<Fold.ScrollArea scrollContainerRef={listRef}>
+  <div ref={listRef} className="max-h-72 overflow-y-auto">
+    {items.map((item) => (
+      <Collapsible.Root key={item.id} open={open[item.id]}>
+        <Collapsible.Header>…</Collapsible.Header>
+        <Collapsible.Content>…</Collapsible.Content>
+      </Collapsible.Root>
+    ))}
+  </div>
+</Fold.ScrollArea>
 ```
