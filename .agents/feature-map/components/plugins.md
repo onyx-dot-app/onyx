@@ -294,8 +294,8 @@ Group or user restriction needs EE.
   access. For a user who can set it up, a card that needs setup
   (`needsSetup`) shows Set up and the description, not the reason; for
   other cards the line is the reason line,
-  else the integration's own description, else its ready-made app's, else its
-  kind and host (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
+  else the integration's own description, else its kind and host
+  (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
   cards in a section are all one height (`CardGrid` `equalRows`). The
   sidebar lists the connected integrations
   (`lib/customize/integrations.ts:connectedIntegrations`). The header has a

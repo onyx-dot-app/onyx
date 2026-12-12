@@ -71,6 +71,7 @@ from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
     OTHER_REQUEST_ACTION_KEY,
     ActionSettings,
+    EffectivePolicy,
     IntegrationActionSpec,
     McpServerActions,
     PersonaIntegrationLink,
@@ -1216,8 +1217,6 @@ def test_admin_actions_get_put_and_refresh(
     assert by_key["set_alert"].default_policy.value == "ask"
     forecast, alert = by_key["get_forecast"].id, by_key["set_alert"].id
 
-    from onyx.integrations.models import EffectivePolicy
-
     updated = admin_api.set_integration_actions(
         detail.id,
         IntegrationActionsUpdate(
@@ -1721,8 +1720,6 @@ def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
 def test_member_cannot_change_an_action_the_admin_blocks(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
-    from onyx.integrations.models import EffectivePolicy
-
     detail = admin_api.create_integration(_openapi_create(), admin, db_session)
     created.add(detail.id)
     alert = stored_action_id(db_session, detail.id, "set_alert")
@@ -1753,8 +1750,6 @@ def test_member_cannot_change_an_action_the_admin_blocks(
 def test_member_can_block_or_ask_for_an_action_the_admin_allows(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
-    from onyx.integrations.models import EffectivePolicy
-
     detail = admin_api.create_integration(_openapi_create(), admin, db_session)
     created.add(detail.id)
     admin_api.update_integration(
@@ -2726,7 +2721,6 @@ def test_the_policy_of_a_removed_action_does_not_come_back(
     db_session: Session, admin: User, created: Created
 ) -> None:
     from onyx.db.models import IntegrationActionPolicy
-    from onyx.integrations.models import EffectivePolicy
 
     integration, server = make_mcp_integration(
         db_session,
@@ -2769,7 +2763,6 @@ def test_a_server_that_does_not_answer_after_an_edit_keeps_the_policies(
     db_session: Session, admin: User, created: Created
 ) -> None:
     from onyx.db.enums import MCPTransport
-    from onyx.integrations.models import EffectivePolicy
 
     integration, server = make_mcp_integration(
         db_session,
@@ -2876,7 +2869,6 @@ def test_a_refresh_without_an_action_drops_its_policy_after_a_failed_edit(
 ) -> None:
     from onyx.db.enums import MCPTransport
     from onyx.db.models import IntegrationActionPolicy
-    from onyx.integrations.models import EffectivePolicy
 
     integration, server = make_mcp_integration(
         db_session,
@@ -3076,8 +3068,6 @@ def test_a_key_is_trimmed_and_a_key_that_a_header_cannot_carry_is_refused(
 def test_a_member_can_clear_always_allow_after_the_admin_turns_it_off(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
-    from onyx.integrations.models import EffectivePolicy
-
     detail = admin_api.create_integration(_openapi_create(), admin, db_session)
     created.add(detail.id)
     alert = stored_action_id(db_session, detail.id, "set_alert")
@@ -3188,3 +3178,52 @@ def test_member_list_carries_the_saved_values_and_server_url(
         view.id: view for view in api.list_integrations_for_member(member, db_session)
     }
     assert listed[mcp.id].server_url == "https://mcp.example.com/mcp"
+
+
+def test_action_views_flag_the_other_request_action_that_always_asks(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    openapi = admin_api.create_integration(_openapi_create(), admin, db_session)
+    created.add(openapi.id)
+
+    admin_actions = admin_api.get_integration_actions(
+        openapi.id, admin, db_session
+    ).actions
+    assert {a.key: a.always_asks for a in admin_actions} == {
+        "get_forecast": False,
+        "set_alert": False,
+        OTHER_REQUEST_ACTION_KEY: True,
+    }
+    member_actions = api.get_integration_for_member(openapi.id, admin, db_session)
+    assert {a.key: a.always_asks for a in member_actions.actions} == {
+        "get_forecast": False,
+        "set_alert": False,
+        OTHER_REQUEST_ACTION_KEY: True,
+    }
+
+
+def test_member_cannot_save_always_allow_for_an_action_that_always_asks(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    openapi = admin_api.create_integration(_openapi_create(), admin, db_session)
+    created.add(openapi.id)
+    _make_available(db_session, openapi.id)
+
+    with pytest.raises(OnyxError) as error:
+        api.save_action_grants(
+            openapi.id,
+            ActionGrantsUpdate(
+                actions={
+                    stored_action_id(
+                        db_session, openapi.id, OTHER_REQUEST_ACTION_KEY
+                    ): EffectivePolicy.ALLOW
+                }
+            ),
+            member,
+            db_session,
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert all(
+        action.user_policy is None
+        for action in api.get_action_grants(openapi.id, member, db_session).actions
+    )

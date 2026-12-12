@@ -143,19 +143,6 @@ export type IntegrationConfigView =
   | GraphQLConfig
   | OpenApiConfigView;
 
-export interface IntegrationPreset {
-  id: string;
-  name: string;
-  auth_methods: (IntegrationAuthMethod | null)[];
-  required_org_credential_fields: CredentialField[];
-  setup_steps: string[];
-  /** The vendor page where the admin creates the OAuth app. */
-  setup_url: string | null;
-  /** The redirect URI to register with the service. Null without OAuth. */
-  callback_url: string | null;
-  scopes: string[];
-}
-
 export interface MemberActionPolicies {
   users_can_save_always_allow: boolean;
   actions: MemberAction[];
