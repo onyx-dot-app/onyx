@@ -144,8 +144,8 @@ export class CustomizePluginPage {
     );
   }
 
-  /** The add form, a page, checks the prefilled server at once: the review
-   * shows the prefilled name, and Back shows the URL. */
+  /** The add form, a page, checks the prefilled server at once: the Name
+   * field of the review has the prefilled name, and Back shows the URL. */
   async expectIntegrationPrefill(
     name: string,
     serverUrl: string
@@ -153,7 +153,6 @@ export class CustomizePluginPage {
     const integrations = new AdminIntegrationsPage(this.page);
     const form = integrations.addForm;
     await expect(this.page).toHaveURL(/\/integrations\/new\?/);
-    await expect(form.getByText(name, { exact: true }).first()).toBeVisible();
     await expect(integrations.nameInput).toHaveValue(name);
     await form.getByRole("button", { name: "Back", exact: true }).click();
     await expect(integrations.serverUrlInput).toHaveValue(serverUrl);
