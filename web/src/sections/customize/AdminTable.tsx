@@ -100,6 +100,8 @@ export function AdminSourceFilter({
     <InputSingleSelect
       aria-label={label}
       placeholder={allLabel}
+      // Tall enough for two titled groups without a cut-off last row.
+      dropdownMaxHeight="24rem"
       value={value ?? ALL}
       defaultOption={ALL}
       disabled={disabled}
