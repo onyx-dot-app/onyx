@@ -112,12 +112,20 @@ async function fillConnect(
   urlLabel: string,
   url: string
 ): Promise<void> {
+  await connect(user, urlLabel, url);
+  await rename(user, name);
+}
+
+async function connect(
+  user: ReturnType<typeof setupUser>,
+  urlLabel: string,
+  url: string
+): Promise<void> {
   // Waits for the form, and pastes rather than types: each typed key
   // re-renders the form, which under CI load ran past Jest's 5 s limit.
   await user.click(await screen.findByRole("textbox", { name: urlLabel }));
   await user.paste(url);
   await user.click(screen.getByRole("button", { name: add.continue }));
-  await rename(user, name);
 }
 
 /** The name is in the second step, filled in from what Onyx found. A
@@ -1325,6 +1333,19 @@ describe("Custom API", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  /** An import of a spec with more endpoints than the Add flow lists. */
+  function largeSpec(keys: string[], lines = keys.map((key) => `${key} Run`)) {
+    return {
+      shape: "openapi",
+      openapi_document: "{}",
+      base_url: "https://cloud.example.com/api",
+      endpoints: lines,
+      operation_keys: keys,
+      skipped: [],
+      title: "Onyx Cloud",
+    };
+  }
+
   test("a spec prefills the name, sign-in and description, and a large one shows the picker", async () => {
     // A path with a space shows that the key comes from Onyx, not the line.
     const keys = Array.from({ length: 31 }, (_, i) =>
@@ -1335,13 +1356,7 @@ describe("Custom API", () => {
     );
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": {
-        shape: "openapi",
-        openapi_document: "{}",
-        base_url: "https://cloud.example.com/api",
-        endpoints: lines,
-        operation_keys: keys,
-        skipped: [],
-        title: "Onyx Cloud",
+        ...largeSpec(keys, lines),
         description: "The Onyx API.",
         detected_sign_in: {
           auth_method: "api_key",
@@ -1355,11 +1370,7 @@ describe("Custom API", () => {
       "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
-    await user.click(
-      await screen.findByRole("textbox", { name: add.api.url.title })
-    );
-    await user.paste("https://x.example.com");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await connect(user, add.api.url.title, "https://x.example.com");
 
     expect(
       await screen.findByRole("textbox", { name: add.name.title })
@@ -1398,26 +1409,13 @@ describe("Custom API", () => {
 
   test("a large spec with no endpoint selected asks for one on Add", async () => {
     const keys = Array.from({ length: 31 }, (_, i) => `POST /items/${i}`);
-    const lines = keys.map((key) => `${key} Add`);
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
-        shape: "openapi",
-        openapi_document: "{}",
-        base_url: "https://cloud.example.com/api",
-        endpoints: lines,
-        operation_keys: keys,
-        skipped: [],
-        title: "Onyx Cloud",
-      },
+      "POST /api/admin/integrations/openapi-import": largeSpec(keys),
       "POST /api/admin/integrations": makeDetail({ id: 16 }),
       "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
-    await user.click(
-      await screen.findByRole("textbox", { name: add.api.url.title })
-    );
-    await user.paste("https://x.example.com");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await connect(user, add.api.url.title, "https://x.example.com");
     await submitWithoutSignIn(user);
 
     expect(
@@ -1435,15 +1433,7 @@ describe("Custom API", () => {
     const keys = Array.from({ length: 31 }, (_, i) => `GET /items/${i}`);
     let finish: (value: Response) => void = () => {};
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
-        shape: "openapi",
-        openapi_document: "{}",
-        base_url: "https://cloud.example.com/api",
-        endpoints: keys.map((key) => `${key} Read`),
-        operation_keys: keys,
-        skipped: [],
-        title: "Onyx Cloud",
-      },
+      "POST /api/admin/integrations/openapi-import": largeSpec(keys),
       "POST /api/admin/integrations": () =>
         new Promise<Response>((resolve) => {
           finish = resolve;
@@ -1451,11 +1441,7 @@ describe("Custom API", () => {
       "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
-    await user.click(
-      await screen.findByRole("textbox", { name: add.api.url.title })
-    );
-    await user.paste("https://x.example.com");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await connect(user, add.api.url.title, "https://x.example.com");
     await submitWithoutSignIn(user);
 
     expect(

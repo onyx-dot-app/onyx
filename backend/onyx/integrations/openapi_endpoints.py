@@ -533,6 +533,8 @@ def operation_keys(spec: dict[str, Any]) -> list[str]:
 
 def _absolute_url(url: Any, base_url: str | None) -> str | None:
     """``url`` resolved against ``base_url``; None when it is not http(s)."""
+    if not url:
+        return None
     try:
         resolved = urljoin(base_url or "", str(url))
     except ValueError:
@@ -559,12 +561,10 @@ def detected_sign_in(
             return DetectedSignIn(auth_method="api_key", header_template=header)
         flows = scheme.get("flows") if kind == "oauth2" else None
         code = flows.get("authorizationCode") if isinstance(flows, dict) else None
-        if not isinstance(code, dict) or not (
-            code.get("authorizationUrl") and code.get("tokenUrl")
-        ):
+        if not isinstance(code, dict):
             continue
-        authorization_url = _absolute_url(code["authorizationUrl"], base_url)
-        token_url = _absolute_url(code["tokenUrl"], base_url)
+        authorization_url = _absolute_url(code.get("authorizationUrl"), base_url)
+        token_url = _absolute_url(code.get("tokenUrl"), base_url)
         if authorization_url is None or token_url is None:
             continue
         scopes = code.get("scopes")

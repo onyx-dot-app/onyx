@@ -1,7 +1,6 @@
 import { FetchError } from "@/lib/fetcher";
 import { importOpenApiSpec, introspectGraphQL } from "@/lib/integrations/svc";
 import type {
-  DetectedSignIn,
   GraphQLConfig,
   OpenApiConfigView,
 } from "@/lib/integrations/types";
@@ -15,7 +14,6 @@ export type DetectedApi =
       /** The base URL is not one server URL of the spec, so the admin
        * checks it. */
       baseUrlGuessed: boolean;
-      signIn: DetectedSignIn | null;
       needsPicker: boolean;
     }
   | {
@@ -32,7 +30,7 @@ export type DetectedApi =
       mutations: number;
     };
 
-export const OPERATION_PICKER_THRESHOLD = 30;
+const OPERATION_PICKER_THRESHOLD = 30;
 
 /** The largest spec or schema file, as the backend limits it. */
 export const SPEC_MAX_SIZE_KB = 5 * 1024;
@@ -178,7 +176,6 @@ function openApiResult(
         shape: "openapi",
         view: { ...view, base_url: baseUrl },
         baseUrlGuessed,
-        signIn: view.detected_sign_in ?? null,
         needsPicker: view.endpoints.length > OPERATION_PICKER_THRESHOLD,
       }
     : null;

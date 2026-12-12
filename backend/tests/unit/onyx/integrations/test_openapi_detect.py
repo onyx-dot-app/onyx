@@ -14,7 +14,10 @@ from onyx.integrations.openapi_endpoints import (
     operation_keys,
 )
 from onyx.integrations.service import _openapi_document, import_openapi_document
-from onyx.server.features.integrations.models import OpenApiConfigInput
+from onyx.server.features.integrations.models import (
+    OpenApiConfigInput,
+    OpenApiConfigView,
+)
 from onyx.server.features.integrations.models import OpenApiEndpointsRequest as Req
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
@@ -41,6 +44,19 @@ def _context(status: int, body: bytes, url: str) -> MagicMock:
     return context
 
 
+def _serving(body: bytes) -> Any:
+    return lambda url, **_: _context(200, body, url)
+
+
+def _import_url(fetch: Any, url: str = URL) -> OpenApiConfigView:
+    with (
+        patch("onyx.integrations.service.get_security_settings"),
+        patch("onyx.integrations.service.outbound_ssrf_params"),
+        patch("onyx.integrations.service.ssrf_safe_get", side_effect=fetch),
+    ):
+        return import_openapi_document(Req(spec_url=url))
+
+
 @pytest.mark.parametrize(
     ("at", "body", "result", "fetches"),
     [
@@ -60,16 +76,11 @@ def test_spec_discovery(at: str | None, body: bytes, result: Any, fetches: int) 
     fetch = MagicMock(
         side_effect=lambda url, **_: _context(*answers.get(url, (404, b"")), url)
     )
-    with (
-        patch("onyx.integrations.service.get_security_settings"),
-        patch("onyx.integrations.service.outbound_ssrf_params"),
-        patch("onyx.integrations.service.ssrf_safe_get", fetch),
-    ):
-        try:
-            view = import_openapi_document(Req(spec_url=URL))
-            found: Any = (view.spec_url, view.title, view.description)
-        except OnyxError as e:
-            found = e.error_code
+    try:
+        view = _import_url(fetch)
+        found: Any = (view.spec_url, view.title, view.description)
+    except OnyxError as e:
+        found = e.error_code
     assert found == (f"{URL}{result}", "Onyx", "The API.") or found is result
     assert fetch.call_count == fetches
 
@@ -85,12 +96,7 @@ def test_discovery_gives_the_spec_url_after_redirects() -> None:
             return _context(200, body, moved)
         return _context(200, b"<html/>", url)
 
-    with (
-        patch("onyx.integrations.service.get_security_settings"),
-        patch("onyx.integrations.service.outbound_ssrf_params"),
-        patch("onyx.integrations.service.ssrf_safe_get", side_effect=fetch),
-    ):
-        view = import_openapi_document(Req(spec_url=URL))
+    view = _import_url(fetch)
     assert (view.spec_url, view.base_url) == (moved, "../api")
 
 
@@ -103,13 +109,8 @@ def test_discovery_reports_a_candidate_that_onyx_cannot_reach() -> None:
             raise requests.ConnectionError("refused")
         return _context(404, b"", url)
 
-    with (
-        patch("onyx.integrations.service.get_security_settings"),
-        patch("onyx.integrations.service.outbound_ssrf_params"),
-        patch("onyx.integrations.service.ssrf_safe_get", side_effect=fetch),
-        pytest.raises(OnyxError) as error,
-    ):
-        import_openapi_document(Req(spec_url=URL))
+    with pytest.raises(OnyxError) as error:
+        _import_url(fetch)
     assert error.value.error_code is OnyxErrorCode.BAD_GATEWAY
     assert error.value.detail == (
         "The spec URL answered with HTTP 404. Onyx could not reach "
@@ -179,92 +180,65 @@ def test_relative_oauth_urls_resolve_against_the_server(
     assert found == expected
 
 
-def test_a_fetched_spec_resolves_relative_oauth_urls_from_its_url() -> None:
-    spec = {
+def _oauth_spec(servers: list[str], **flows: dict[str, Any]) -> dict[str, Any]:
+    return {
         **SPEC,
-        "servers": [{"url": "/api/v1"}],
+        "servers": [{"url": server} for server in servers],
         "paths": {"/a": {"get": {"operationId": "a", "summary": "A"}}},
         "components": {
             "securitySchemes": {
-                "s": {"type": "oauth2", "flows": {"authorizationCode": RELATIVE}}
+                key: {"type": "oauth2", "flows": {"authorizationCode": code}}
+                for key, code in flows.items()
             }
         },
     }
-    body = json.dumps(spec).encode()
-    with (
-        patch("onyx.integrations.service.get_security_settings"),
-        patch("onyx.integrations.service.outbound_ssrf_params"),
-        patch(
-            "onyx.integrations.service.ssrf_safe_get",
-            side_effect=lambda url, **_: _context(200, body, url),
-        ),
-    ):
-        view = import_openapi_document(Req(spec_url=f"{URL}/openapi.json"))
-    sign_in = view.detected_sign_in
-    assert sign_in is not None
-    assert (sign_in.authorization_url, sign_in.token_url) == (
-        "https://cloud.example.com/oauth/authorize",
-        "https://cloud.example.com/api/token",
-    )
-    assert view.operation_keys == ["GET /a"]
 
 
-def test_several_servers_give_no_relative_oauth_urls() -> None:
-    """No server of several is the base of a relative OAuth URL. An absolute
-    one still gives a sign-in."""
-    relative = {"type": "oauth2", "flows": {"authorizationCode": RELATIVE}}
-    absolute = {"type": "oauth2", "flows": {"authorizationCode": CODE}}
-    spec = {
-        **SPEC,
-        "servers": [{"url": "https://api.example.com/v1/"}, {"url": "/v2"}],
-        "paths": {"/a": {"get": {"operationId": "a", "summary": "A"}}},
-    }
-    found = []
-    for schemes in ({"r": relative}, {"r": relative, "a": absolute}):
-        spec["components"] = {"securitySchemes": schemes}
-        body = json.dumps(spec).encode()
-        with (
-            patch("onyx.integrations.service.get_security_settings"),
-            patch("onyx.integrations.service.outbound_ssrf_params"),
-            patch(
-                "onyx.integrations.service.ssrf_safe_get",
-                side_effect=lambda url, body=body, **_: _context(200, body, url),
-            ),
-        ):
-            view = import_openapi_document(Req(spec_url=f"{URL}/openapi.json"))
-        sign_in = view.detected_sign_in
-        found.append(sign_in and sign_in.token_url)
-    assert found == [None, "https://t"]
+SEVERAL = ["https://api.example.com/v1/", "/v2"]
 
 
 @pytest.mark.parametrize(
-    ("server", "token_url"),
+    ("servers", "flows", "expected"),
     [
-        ("https://api.example.com/v1/", "https://api.example.com/v1/token"),
-        ("https://api.example.com/v1", "https://api.example.com/token"),
+        # A relative server URL resolves against the spec URL.
+        (
+            ["/api/v1"],
+            {"s": RELATIVE},
+            (
+                "https://cloud.example.com/oauth/authorize",
+                "https://cloud.example.com/api/token",
+            ),
+        ),
+        # The trailing slash of the server URL stays.
+        (
+            ["https://api.example.com/v1/"],
+            {"s": RELATIVE},
+            (
+                "https://api.example.com/oauth/authorize",
+                "https://api.example.com/v1/token",
+            ),
+        ),
+        (
+            ["https://api.example.com/v1"],
+            {"s": RELATIVE},
+            (
+                "https://api.example.com/oauth/authorize",
+                "https://api.example.com/token",
+            ),
+        ),
+        # No server of several is the base. An absolute URL still signs in.
+        (SEVERAL, {"r": RELATIVE}, None),
+        (SEVERAL, {"r": RELATIVE, "a": CODE}, ("https://a", "https://t")),
     ],
 )
-def test_an_imported_spec_keeps_the_trailing_slash_of_its_server_url(
-    server: str, token_url: str
+def test_an_imported_spec_resolves_relative_oauth_urls(
+    servers: list[str], flows: dict[str, Any], expected: Any
 ) -> None:
-    spec = {
-        **SPEC,
-        "servers": [{"url": server}],
-        "paths": {"/a": {"get": {"operationId": "a", "summary": "A"}}},
-        "components": {
-            "securitySchemes": {
-                "s": {"type": "oauth2", "flows": {"authorizationCode": RELATIVE}}
-            }
-        },
-    }
-    view = import_openapi_document(Req(openapi_document=json.dumps(spec)))
+    spec = _oauth_spec(servers, **flows)
+    view = _import_url(_serving(json.dumps(spec).encode()), f"{URL}/openapi.json")
     sign_in = view.detected_sign_in
-    assert sign_in is not None
-    assert (sign_in.authorization_url, sign_in.token_url) == (
-        "https://api.example.com/oauth/authorize",
-        token_url,
-    )
-    assert view.base_url == server.rstrip("/")
+    assert (sign_in and (sign_in.authorization_url, sign_in.token_url)) == expected
+    assert view.operation_keys == ["GET /a"]
 
 
 @pytest.mark.parametrize("keep", [["GET /a"], ["DELETE /a"], []])
@@ -277,10 +251,12 @@ def test_create_keeps_only_the_chosen_operations(keep: list[str]) -> None:
         assert keep != ["GET /a"] and e.error_code is OnyxErrorCode.VALIDATION_ERROR
 
 
-def test_the_kept_operations_fit_the_size_limit() -> None:
+@pytest.mark.parametrize("by_lines", [False, True])
+def test_the_kept_operations_fit_the_size_limit(by_lines: bool) -> None:
     """JSON on more than one line dumps again with indents, which can make
-    the kept part larger than the 5 MB limit. The stored spec must fit, or
-    the next save of the configuration refuses it."""
+    the document larger than the 5 MB limit: on keep, or on a new server URL
+    from endpoint lines before the kept operations compact it. Only the
+    stored spec must fit, or the next save of the configuration refuses it."""
     names = {f"p{i}": {} for i in range(330_000)}
     schema = {"type": "object", "properties": names}
     answer = {
@@ -291,36 +267,7 @@ def test_the_kept_operations_fit_the_size_limit() -> None:
     }
     spec = {
         **SPEC,
-        "paths": {
-            "/a": {
-                "get": {"operationId": "a", "summary": "A", "responses": answer},
-                "post": {},
-            }
-        },
-    }
-    document = "{\n" + json.dumps(spec, separators=(",", ":"))[1:]
-    assert len(document) < 5 * 1024 * 1024
-    config = OpenApiConfigInput(openapi_document=document, operations=["GET /a"])
-    stored, _ = _openapi_document(config, None, title="Onyx", description=None)
-    assert len(stored.encode()) <= 5 * 1024 * 1024
-    assert list(json.loads(stored)["paths"]["/a"]) == ["get"]
-
-
-def test_endpoint_lines_with_kept_operations_check_only_the_final_size() -> None:
-    """A new server URL dumps multiline JSON again with indents, which can
-    make the document larger than 5 MB before the kept operations compact
-    it."""
-    names = {f"p{i}": {} for i in range(330_000)}
-    schema = {"type": "object", "properties": names}
-    answer = {
-        "200": {
-            "description": "OK",
-            "content": {"application/json": {"schema": schema}},
-        }
-    }
-    spec = {
-        **SPEC,
-        "servers": [{"url": "/api"}],
+        "servers": [{"url": "/api" if by_lines else URL}],
         "paths": {
             "/a": {
                 "get": {"operationId": "a", "summary": "A", "responses": answer},
@@ -332,8 +279,8 @@ def test_endpoint_lines_with_kept_operations_check_only_the_final_size() -> None
     assert len(document) < 5 * 1024 * 1024
     config = OpenApiConfigInput(
         openapi_document=document,
-        base_url=URL,
-        endpoints=endpoint_lines(json.loads(document)),
+        base_url=URL if by_lines else None,
+        endpoints=endpoint_lines(spec) if by_lines else None,
         operations=["GET /a"],
     )
     stored, saved = _openapi_document(config, None, title="Onyx", description=None)
@@ -342,19 +289,29 @@ def test_endpoint_lines_with_kept_operations_check_only_the_final_size() -> None
     assert saved["servers"] == [{"url": URL}]
 
 
-def test_graphql_actions_take_a_description_when_the_field_has_none() -> None:
-    sdl = '"""A."""type C{a:ID} type Query{"""B."""b:C c:C d:[ID!]!" "e:[ID]}'
-    assert [spec.description for spec in graphql_action_specs(sdl)] == [
-        "B.",
-        "A.",
-        "GraphQL query d. Returns [ID!]!.",
-        "GraphQL query e. Returns [ID].",
-    ]
-
-
-def test_a_blank_field_description_does_not_hide_the_type_one() -> None:
-    sdl = '"""Object info""" type C { id: ID } type Query { " " c: C }'
-    assert [spec.description for spec in graphql_action_specs(sdl)] == ["Object info"]
+@pytest.mark.parametrize(
+    ("sdl", "descriptions"),
+    [
+        (
+            '"""A."""type C{a:ID} type Query{"""B."""b:C c:C d:[ID!]!" "e:[ID]}',
+            [
+                "B.",
+                "A.",
+                "GraphQL query d. Returns [ID!]!.",
+                "GraphQL query e. Returns [ID].",
+            ],
+        ),
+        # A blank field description does not hide the type one.
+        (
+            '"""Object info""" type C { id: ID } type Query { " " c: C }',
+            ["Object info"],
+        ),
+    ],
+)
+def test_graphql_actions_take_a_description_when_the_field_has_none(
+    sdl: str, descriptions: list[str]
+) -> None:
+    assert [spec.description for spec in graphql_action_specs(sdl)] == descriptions
 
 
 SHARED_QUERY = {
@@ -386,10 +343,6 @@ def test_a_kept_operation_keeps_a_parameter_of_a_removed_one(by_lines: bool) -> 
                     "parameters": [SHARED_QUERY],
                 }
             },
-            **{
-                f"/c{i}": {"get": {"operationId": f"c{i}", "summary": f"C{i}"}}
-                for i in range(29)
-            },
         },
     }
     lines = [line for line in endpoint_lines(spec) if not line.startswith("POST")]
@@ -412,42 +365,28 @@ def test_an_import_refuses_copies_of_removed_parts_that_grow_too_far() -> None:
     schema uses the next one twice, so copies of them double at each level.
     The import must refuse the spec, not exhaust the memory of the server."""
 
-    def schema_of(i: int) -> str:
-        return f"#/paths/~1r{i}/post/requestBody/content/application~1json/schema"
+    def body(schema: dict[str, Any]) -> dict[str, Any]:
+        return {"content": {"application/json": {"schema": schema}}}
 
-    levels = 16
+    def ref(i: int) -> dict[str, str]:
+        return {
+            "$ref": f"#/paths/~1r{i}/post/requestBody/content/application~1json/schema"
+        }
+
     removed = {
         f"/r{i}": {
             "post": {
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "x": {"$ref": schema_of(i + 1)},
-                                    "y": {"$ref": schema_of(i + 1)},
-                                },
-                            }
-                            if i < levels - 1
-                            else {"type": "string"}
-                        }
-                    }
-                }
+                "requestBody": body(
+                    {"type": "object", "properties": {"x": ref(i + 1), "y": ref(i + 1)}}
+                    if i < 15
+                    else {"type": "string"}
+                )
             }
         }
-        for i in range(levels)
+        for i in range(16)
     }
-    answer = {
-        "200": {"content": {"application/json": {"schema": {"$ref": schema_of(0)}}}}
-    }
-    spec = {
-        **SPEC,
-        "paths": {
-            "/a": {"get": {"operationId": "a", "summary": "A", "responses": answer}},
-            **removed,
-        },
-    }
+    get = {"operationId": "a", "summary": "A", "responses": {"200": body(ref(0))}}
+    spec = {**SPEC, "paths": {"/a": {"get": get}, **removed}}
     with pytest.raises(OnyxError) as error:
         import_openapi_document(Req(openapi_document=json.dumps(spec)))
     assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR

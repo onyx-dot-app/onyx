@@ -587,17 +587,12 @@ def _imported_view(document: str, spec_url: str | None) -> OpenApiConfigView:
     plain = strip_markdown_for_tts(line)[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS]
     view.description = plain or None
     view.operation_keys = operation_keys(spec)
-    # OpenAPI resolves a relative URL against the server URL, and a relative
-    # server URL against the spec URL. The base URL of the view has no
-    # trailing slash, which would drop the last path segment. With no server
-    # URL, OpenAPI uses "/". With several, none is the base, so a relative
-    # OAuth URL gives no sign-in.
+    # OpenAPI resolves a relative URL against the server URL as written (the
+    # view's base URL drops its trailing slash), which is "/" when there is
+    # none, and that against the spec URL. Of several servers none is the base.
     try:
-        server: str | None = openapi_server_url(spec)
-    except ValueError:
-        server = None if spec.get("servers") else "/"
-    try:
-        server_url = None if server is None else urljoin(spec_url or "", server)
+        server = openapi_server_url(spec) if spec.get("servers") else "/"
+        server_url: str | None = urljoin(spec_url or "", server)
     except ValueError:
         server_url = None
     view.detected_sign_in = detected_sign_in(spec, server_url)

@@ -486,8 +486,8 @@ export default function AddIntegrationForm({
       detected,
       sameRestApi
         ? signIn
-        : detected.shape === "openapi" && detected.signIn
-          ? signInDraftFromDetected(detected.signIn)
+        : detected.shape === "openapi" && detected.view.detected_sign_in
+          ? signInDraftFromDetected(detected.view.detected_sign_in)
           : DEFAULT_SIGN_IN,
       detected.shape === "rest" && detected.warning !== null
         ? null
@@ -979,7 +979,7 @@ export default function AddIntegrationForm({
           keyValues={keyValues}
           detected={
             found?.shape === "mcp_server" ||
-            (found?.shape === "openapi" && found.signIn)
+            (found?.shape === "openapi" && found.view.detected_sign_in)
               ? detected
               : undefined
           }
