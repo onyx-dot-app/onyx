@@ -90,7 +90,7 @@ describe("DocumentAccessField Specific Groups", () => {
   it("starts with no reader groups and loads shareable groups", () => {
     renderPrivate();
 
-    expect(useShareableGroups).toHaveBeenCalledWith(true);
+    expect(useShareableGroups).toHaveBeenCalledWith(true, undefined, true);
     expect(useUserGroups).toHaveBeenCalledWith(false);
     expect(screen.getByTestId("data-access")).toHaveTextContent("[]");
   });

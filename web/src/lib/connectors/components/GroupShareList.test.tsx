@@ -63,7 +63,7 @@ describe("GroupShareList below its required tier", () => {
     renderLocked();
 
     expect(useUserGroups).toHaveBeenCalledWith(false);
-    expect(useShareableGroups).toHaveBeenCalledWith(false);
+    expect(useShareableGroups).toHaveBeenCalledWith(false, undefined, true);
     expect(
       screen.queryByText("Could not load groups. Reload the page to try again.")
     ).not.toBeInTheDocument();

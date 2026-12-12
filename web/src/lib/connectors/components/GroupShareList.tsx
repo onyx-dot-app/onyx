@@ -114,7 +114,11 @@ export default function GroupShareList({
   const lockForTier = useTierLockedOptions(requiredTier);
   // Below the tier the groups request is refused, so it is not sent.
   const managed = useUserGroups(!locked && groupScope === "managed");
-  const shareable = useShareableGroups(!locked && groupScope === "shareable");
+  const shareable = useShareableGroups(
+    !locked && groupScope === "shareable",
+    undefined,
+    true
+  );
   const {
     data: userGroups,
     isLoading,
