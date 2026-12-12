@@ -58,23 +58,6 @@ export function mcpToolAction(
   return action;
 }
 
-/** The action of an MCP tool. Its key is the reference
- * `<mcp_server_id>:<tool>`. */
-export function mcpToolAction<T extends { key: string }>(
-  actions: T[],
-  toolName: string
-): T {
-  const action = actions.find((candidate) =>
-    candidate.key.endsWith(`:${toolName}`)
-  );
-  if (!action) {
-    throw new Error(
-      `Missing ${toolName}. Saw: ${actions.map((a) => a.key).join(", ")}`
-    );
-  }
-  return action;
-}
-
 /**
  * Send a chat message and return the tool's invocation packet counts. The mock LLM
  * calls the tool only when the request offers it.

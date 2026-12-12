@@ -21,9 +21,9 @@ import { PluginInstallModal } from "@tests/e2e/pages/PluginInstallModal";
 import { CustomizePluginPage } from "@tests/e2e/pages/CustomizePluginPage";
 import type { AdminIntegration } from "@/lib/integrations/types";
 
+// The only entry of the backend's test catalog
+// (backend/tests/integration/mock_services/mcp_test_server/mock_vendor_catalog.json).
 const ENTRY = "Google Workspace";
-// A catalog entry that needs an OAuth client that no admin enters here.
-const NOT_SET_UP = "Slack";
 
 async function withAdmin<T>(
   browser: Browser,
@@ -69,7 +69,9 @@ test.describe("Integration catalog @exclusive", () => {
   const pluginIds: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
-    // The test catalog of the backend points Gmail and Drive at this vendor.
+    // TEST_INTEGRATION_CATALOG_PATH gives the backend a catalog whose Gmail
+    // and Drive are the mail and files servers of this vendor at
+    // http://host.docker.internal:8096 (MOCK_MCP_VENDOR_URL in CI).
     vendor = await startMockMcpVendor();
     // Only this spec sets up Google Workspace; a stopped run can leave one.
     await deleteCatalogIntegrations(browser, ["google_workspace"]);
@@ -87,6 +89,20 @@ test.describe("Integration catalog @exclusive", () => {
     }
   });
 
+  test("a user who can set up integrations gets Set up on a catalog entry", async ({
+    page,
+  }) => {
+    await page.context().clearCookies();
+    await loginAs(page, "admin");
+    const customize = new CustomizePage(page);
+    await customize.goto("Integrations");
+    await customize.expectIntegrationState(ENTRY, "set_up");
+    await expectScreenshot(page, {
+      name: "integration-catalog-manager-set-up-on-customize",
+      fullPage: true,
+    });
+  });
+
   test("an admin sets up a catalog entry from its Needs setup row", async ({
     page,
   }) => {
@@ -100,7 +116,7 @@ test.describe("Integration catalog @exclusive", () => {
     });
     await integrations.expectNeedsSetup(
       ENTRY,
-      "Gmail, Drive, Docs, Sheets, Slides, Calendar, Tasks and Chat."
+      "Gmail and Drive on the mock MCP vendor."
     );
 
     await integrations.openCatalogSetup(ENTRY);
@@ -108,21 +124,12 @@ test.describe("Integration catalog @exclusive", () => {
     await setup.expectLoaded(ENTRY);
     // Each product is on by default.
     await expect(setup.product("Gmail")).toBeChecked();
-    await expect(setup.product("Calendar")).toBeChecked();
+    await expect(setup.product("Drive")).toBeChecked();
     await expectScreenshot(page, {
       name: "integration-catalog-admin-setup-page",
       fullPage: true,
     });
 
-    for (const product of [
-      "Docs",
-      "Sheets",
-      "Slides",
-      "Calendar",
-      "Tasks",
-      "Chat",
-    ])
-      await setup.setProduct(product, false);
     await setup.fillClient(vendor.clientId, vendor.clientSecret);
     await setup.chooseAccess("Available");
     integrationId = await setup.submit();
@@ -162,7 +169,8 @@ test.describe("Integration catalog @exclusive", () => {
         oauth_client: null,
         config: {
           shape: "mcp_server",
-          server_url: vendor.url("files"),
+          // Not a catalog product: a catalog product signs in with OAuth.
+          server_url: `${vendor.baseUrl}/custom/mcp`,
           transport: "STREAMABLE_HTTP",
         },
       })
@@ -187,20 +195,6 @@ test.describe("Integration catalog @exclusive", () => {
     }
   });
 
-  test("a user who can set up integrations gets Set up on a catalog entry", async ({
-    page,
-  }) => {
-    await page.context().clearCookies();
-    await loginAs(page, "admin");
-    const customize = new CustomizePage(page);
-    await customize.goto("Integrations");
-    await customize.expectIntegrationState(NOT_SET_UP, "set_up");
-    await expectScreenshot(page, {
-      name: "integration-catalog-manager-set-up-on-customize",
-      fullPage: true,
-    });
-  });
-
   test("a member sees the integrations, not the catalog entries", async ({
     page,
   }, testInfo) => {
@@ -210,7 +204,8 @@ test.describe("Integration catalog @exclusive", () => {
     await customize.goto("Integrations");
 
     await customize.expectIntegrationState(ENTRY, "not_connected");
-    await customize.expectIntegrationState(NOT_SET_UP, "absent");
+    // Only the integration: the entry is not a card for a member.
+    await expect(customize.integrationRow(ENTRY)).toHaveCount(1);
     await expectScreenshot(page, {
       name: "integration-catalog-member-not-connected",
       fullPage: true,

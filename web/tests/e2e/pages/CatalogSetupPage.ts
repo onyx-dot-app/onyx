@@ -22,10 +22,6 @@ export class CatalogSetupPage {
     return this.form.getByRole("checkbox", { name, exact: true });
   }
 
-  async setProduct(name: string, on: boolean): Promise<void> {
-    await this.product(name).setChecked(on);
-  }
-
   async fillClient(clientId: string, clientSecret: string): Promise<void> {
     await this.form
       .getByRole("textbox", { name: "Client ID", exact: true })
