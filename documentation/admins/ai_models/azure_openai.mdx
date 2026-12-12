@@ -1,0 +1,98 @@
+---
+title: "Azure"
+description: "Configure GPT and Claude models from Azure OpenAI and Azure AI Foundry"
+icon: "microsoft"
+---
+
+import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
+
+## Guide
+
+One **Azure** provider serves the GPT and Claude deployments of an Azure OpenAI or Azure AI Foundry resource.
+The deployments share the resource's endpoint and API key.
+
+<Steps>
+  <Step title="Create a Resource">
+    Create the resource type that serves your models:
+
+    - For Claude models, or for GPT and Claude models, create an Azure AI Foundry resource in the
+    [Azure AI Foundry portal](https://ai.azure.com).
+    - For GPT models only, you can also create an Azure OpenAI resource. In the [Azure Portal](https://portal.azure.com/),
+    open the Azure OpenAI Service and click **Create**.
+
+    The resource can take a few minutes to deploy.
+
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployment.webp" alt="Azure OpenAI Deployment"/>
+  </Step>
+
+  <Step title="Deploy a Model">
+    Open your resource in the [Azure AI Foundry portal](https://ai.azure.com). For an Azure OpenAI resource,
+    you can also use the [Azure OpenAI Service](https://oai.azure.com/).
+
+    Open the **Model Catalog** tab and select the model you want to use with Onyx.
+    Click **Use this model** → **Deploy to selected resource**.
+
+    **Fetch models** finds Claude deployments by their model, whatever their name.
+    If you add a Claude deployment by name, keep `claude` in the name, for example `claude-sonnet-4-5`.
+
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_home.webp" alt="Azure OpenAI Service Landing Page"/>
+
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deploy_model.webp" alt="Azure OpenAI Model Deployment"/>
+  </Step>
+
+  <Step title="Copy the Endpoint and API Key">
+    On the resource's **Overview** page, copy any endpoint, or a deployment's **Target URI**, and the **API Key**.
+
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_model_details.webp" alt="Azure OpenAI Deployed Model Details"/>
+
+    <Warning>
+      If Onyx chat responses say `I'm sorry, but I cannot assist with that request`,
+      change the deployment's **Content filter** to **Default** instead of **DefaultV2**.
+
+      <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_content_filter.webp" alt="Azure OpenAI content filter configuration"/>
+    </Warning>
+  </Step>
+
+  <NavigateToAiModels />
+
+  <Step title="Connect Azure">
+    Under **Add Provider**, click **Connect** on the **Azure** card.
+
+    Paste the endpoint or Target URI into **Endpoint**, for example `https://onyxazureai.services.ai.azure.com`.
+
+    A deployment's Target URI sends every model to that deployment. To use several deployments,
+    paste the resource endpoint.
+
+    Paste your **API Key**.
+
+    If you paste a deployment Target URI and it points to an image model deployment,
+    such as an `images/generations` URL, select **Image Deployment**.
+    Image models on this provider then use that deployment.
+
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_provider_config.webp" alt="Azure provider setup dialog"/>
+  </Step>
+
+  <Step title="Add Your Models">
+    In the **Models** section, click **Fetch models** to list the resource's ready deployments by deployment name.
+    Image generation deployments show as **Image** models that you can turn on.
+
+    If the list fails, for example behind an API gateway, type the deployment name (for example,
+    `gpt-4.1` or `claude-sonnet-4-5`) and click **Add Model**. A typed image model name (for example, `gpt-image-1`)
+    becomes an **Image** model that you can turn on.
+  </Step>
+
+  <Step title="Set Models Access">
+    Under **Models Access**, choose **All Users & Agents** or **Named Groups & Agents**.
+
+    With **Named Groups & Agents**, only the groups and agents you add can use this provider. Admins can always use it.
+    See [Language Model Access Controls](/admins/advanced_configs/llm_access_controls).
+
+    <Note>
+      Group-based access requires the Business tier or higher.
+    </Note>
+  </Step>
+
+  <Step title="Connect">
+    Click **Connect**. When you select a chat model, Onyx tests the connection before it saves the provider.
+  </Step>
+</Steps>
