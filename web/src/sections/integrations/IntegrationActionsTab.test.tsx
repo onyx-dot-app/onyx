@@ -116,7 +116,7 @@ test("groups actions with an unknown read-only state apart from write actions", 
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
 });
 
-test("an app lists the tools of each product under the product's name", async () => {
+test("an app lists its tools in one list, with no product name", async () => {
   mockFetch({
     [URL_ACTIONS]: {
       default_policy: null,
@@ -172,12 +172,12 @@ test("an app lists the tools of each product under the product's name", async ()
       onOpenConfiguration={jest.fn()}
     />
   );
-  expect(await screen.findByText("Gmail")).toBeInTheDocument();
-  expect(screen.getByText("Drive")).toBeInTheDocument();
+  expect(await screen.findByText("Read-Only Actions")).toBeInTheDocument();
+  expect(screen.getByText("Write Actions")).toBeInTheDocument();
   expect(screen.getByText("2 actions")).toBeInTheDocument();
   expect(screen.getByText("1 action")).toBeInTheDocument();
-  expect(screen.queryByText("Read-Only Actions")).not.toBeInTheDocument();
-  expect(screen.queryByText("Calendar")).not.toBeInTheDocument();
+  for (const product of ["Gmail", "Drive", "Calendar"])
+    expect(screen.queryByText(product)).not.toBeInTheDocument();
 });
 
 test("shows the default row, then read-only and write actions with their counts", async () => {

@@ -10376,11 +10376,6 @@
         "retry": "다시 시도",
         "notFound": "Onyx 카탈로그에 이 항목이 없습니다.",
         "cannotSetUp": "Onyx 카탈로그에서 연동을 설정할 수 없습니다.",
-        "products": {
-          "title": "제품",
-          "description": "켜는 각 제품의 도구를 채팅에서 사용할 수 있습니다.",
-          "required": "제품을 하나 이상 켜세요."
-        },
         "steps": {
           "title": "OAuth 앱 만들기",
           "description": "공급업체 콘솔에서 이 단계를 수행한 다음 클라이언트를 입력하세요.",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "유형",
         "signIn": "로그인",
-        "url": "서버 URL",
-        "products": "제품"
+        "url": "서버 URL"
       },
       "usedBy": {
         "title": "{count, plural, other {플러그인 #개}}에서 사용 중",

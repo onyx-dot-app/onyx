@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { integrationHref } from "@/lib/customize/paths";
@@ -126,7 +126,6 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
   const saveDescription = useSaveIntegrationDescription(integration.id);
-  const format = useFormatter();
 
   return (
     <>
@@ -146,14 +145,6 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
           {
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
-          },
-          // A catalog integration has a server for each product: the
-          // Overview names the products that are on, not one server.
-          integration.products.length > 0 && {
-            label: t("overview.products"),
-            value: format.list(
-              integration.products.map((product) => product.name)
-            ),
           },
           !!integration.server_url && {
             label: t("overview.url"),

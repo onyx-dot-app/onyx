@@ -10376,11 +10376,6 @@
         "retry": "再試行",
         "notFound": "Onyx カタログにこのエントリはありません。",
         "cannotSetUp": "Onyx カタログから連携をセットアップすることはできません。",
-        "products": {
-          "title": "プロダクト",
-          "description": "オンにした各プロダクトのツールをチャットで使えます。",
-          "required": "少なくとも 1 つのプロダクトをオンにしてください。"
-        },
         "steps": {
           "title": "OAuth アプリを作成",
           "description": "ベンダーのコンソールでこれらの手順を行い、クライアントを入力してください。",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "種類",
         "signIn": "サインイン",
-        "url": "サーバー URL",
-        "products": "プロダクト"
+        "url": "サーバー URL"
       },
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",

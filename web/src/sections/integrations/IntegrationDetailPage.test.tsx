@@ -2524,10 +2524,8 @@ test("a catalog integration on Onyx's own client switches to the organization's 
   });
   expect(ownClient).not.toBeChecked();
   expect(view.queryByLabelText(catalogCopy.client.id)).not.toBeInTheDocument();
-  expect(view.getByRole("checkbox", { name: "Chat" })).toHaveAttribute(
-    "aria-disabled",
-    "true"
-  );
+  // The page shows the app as one integration, with no product to pick.
+  expect(view.queryByRole("checkbox", { name: "Chat" })).toBeNull();
   expect(
     view.queryByText(copy.signIn.oauth.providerMode.title)
   ).not.toBeInTheDocument();
@@ -2552,7 +2550,7 @@ test("a catalog integration on Onyx's own client switches to the organization's 
 
   await u.type(view.getByLabelText(catalogCopy.client.id), "own-id");
   await u.type(view.getByLabelText(catalogCopy.client.secret), "own-secret");
-  await u.click(view.getByRole("checkbox", { name: "Chat" }));
+  // The own client can serve each product, so each one turns on.
   await u.click(save);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
@@ -2620,12 +2618,8 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
     name: copy.catalog.ownClient.title,
   });
   expect(ownClient).toBeChecked();
-  const chat = view.getByRole("checkbox", { name: "Chat" });
-  expect(chat).toBeChecked();
 
   await u.click(ownClient);
-  expect(chat).not.toBeChecked();
-  expect(chat).toHaveAttribute("aria-disabled", "true");
   await u.click(
     view.getByRole("button", { name: detailCopy.configuration.save })
   );
@@ -2804,8 +2798,8 @@ test("a manual OAuth client on a server that matches the catalog keeps the sign-
   });
 });
 
-test("a product change keeps the saved transport of a catalog integration", async () => {
-  const detail = googleDetail("own-id");
+test("a client change keeps the saved transport of a catalog integration", async () => {
+  const detail = googleDetail(null);
   if (detail.config.shape !== "mcp_server")
     throw new Error("not an MCP server");
   const sse = {
@@ -2822,7 +2816,11 @@ test("a product change keeps the saved transport of a catalog integration", asyn
   const u = user();
   open("configuration");
   const view = await inPanel();
-  await u.click(await view.findByRole("checkbox", { name: "Chat" }));
+  await u.click(
+    await view.findByRole("switch", { name: copy.catalog.ownClient.title })
+  );
+  await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
+  await u.type(view.getByLabelText(copy.catalog.client.secret), "own-secret");
   await u.click(
     view.getByRole("button", { name: detailCopy.configuration.save })
   );

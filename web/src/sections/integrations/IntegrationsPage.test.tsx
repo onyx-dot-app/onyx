@@ -455,11 +455,8 @@ test.each([
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
   expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
-  for (const product of ["Gmail", "Docs"]) {
-    const checkbox = screen.getByRole("checkbox", { name: product });
-    expect(checkbox).toBeChecked();
-    expect(checkbox).toBeEnabled();
-  }
+  // The setup shows the app as one integration, with no product to pick.
+  expect(screen.queryByRole("checkbox", { name: "Gmail" })).toBeNull();
 });
 
 test.each([
@@ -511,6 +508,53 @@ test.each([
     );
   }
 );
+
+test("a catalog setup turns on each product that the client can serve", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  const [gmail, docs] = GOOGLE_ENTRY.products;
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        onyx_client_available: true,
+        products: [
+          { ...gmail!, default_on: false },
+          { ...docs!, allowed: false, reason: "needs_own_client" },
+        ],
+      },
+    ],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Set up Google Workspace",
+  });
+  await user.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      config: {
+        products: [
+          { key: "gmail", enabled: true },
+          { key: "docs", enabled: false },
+        ],
+      },
+    })
+  );
+});
 
 test("shows each integration with its type and its state", async () => {
   mockList();

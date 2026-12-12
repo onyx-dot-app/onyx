@@ -65,9 +65,10 @@ Group or user restriction needs EE.
   (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
   catalog entry (`sections/integrations/CatalogSetupPage.tsx`). It always
   opens the create form for a user with `can_set_up`, also when integrations
-  from the entry exist; other users read why they cannot set it up. The form
-  has the product checklist, all on by default (a product that the client in use
-  cannot serve is off with its reason); the numbered vendor console steps with
+  from the entry exist; other users read why they cannot set it up. The UI
+  shows an app as one integration and never names its MCP servers or
+  products: the form sends each product on that the client in use can serve
+  (`productAllowed`), and the others off; the numbered vendor console steps with
   links, and the redirect URI and the enable command with copy buttons; the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
   "Use your own OAuth app" under Advanced (off sends `oauth_client` with
@@ -104,9 +105,9 @@ Group or user restriction needs EE.
   description, added by, access, switch),
   Configuration (the name, in `sections/integrations/IntegrationNameField.tsx`,
   which the add form and the catalog setup page also use; an empty name blocks
-  Save, and Save refreshes the admin and member integration lists; the products
-  of a catalog integration with their on/off checkboxes, which
-  `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
+  Save, and Save refreshes the admin and member integration lists; a catalog
+  integration has no Connection card, and a change of its client sends each
+  product on that the new client can serve, and the others off; sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes) and the organization connection (no Disconnect while the
   integration is Required for the company or a group: a line says to change
@@ -117,13 +118,12 @@ Group or user restriction needs EE.
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
   OAuth app" when Onyx has its own client; `productAllowed` in that module
-  decides which product checkboxes can be on on both pages, from the catalog
+  decides which products are on on both pages, from the catalog
   product flag, so a switch back to Onyx's client turns off the products
   that it cannot use; a server that matches the catalog with another saved
   sign-in, such as a manual OAuth client, shows the regular sign-in fields) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Auto, Ask or Blocked; a catalog integration lists
-  the tools of each product under the product: the actions whose
-  `mcp_server_id` is the product's `mcp_server_id`; the web never parses an
+  Read-only and Write actions, each Allow, Auto, Ask or Blocked, in one list
+  also for a catalog integration with many servers; the web never parses an
   action key). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   name and the sign-in fields only when they changed, because the backend replaces each
@@ -283,9 +283,8 @@ Group or user restriction needs EE.
   Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
   which turns it off and deletes the user's own connection. A catalog entry
   has no member state: its card shows only Set up. The member page of a
-  catalog integration names the products that are on
-  (`MemberIntegration.products`, not the catalog entry) in place of a server
-  URL. Logos of
+  catalog integration shows no server URL and no product names
+  (`MemberIntegration.products` stays in the API). Logos of
   catalog entries and of the integrations from them come from
   `sections/integrations/integrationLogo.ts:catalogLogo`.
   The integration page's status line (`IntegrationStatus`) shows the state

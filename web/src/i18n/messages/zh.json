@@ -10376,11 +10376,6 @@
         "retry": "重试",
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
-        "products": {
-          "title": "产品",
-          "description": "聊天可以使用你开启的每个产品的工具。",
-          "required": "请至少开启一个产品。"
-        },
         "steps": {
           "title": "创建 OAuth 应用",
           "description": "在供应商控制台中完成这些步骤，然后输入客户端。",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "类型",
         "signIn": "登录",
-        "url": "服务器 URL",
-        "products": "产品"
+        "url": "服务器 URL"
       },
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",

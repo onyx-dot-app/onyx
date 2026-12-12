@@ -10376,11 +10376,6 @@
         "retry": "Retry",
         "notFound": "The Onyx catalog has no such entry.",
         "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
-        "products": {
-          "title": "Products",
-          "description": "Chat can use the tools of each product that you turn on.",
-          "required": "Turn on at least one product."
-        },
         "steps": {
           "title": "Create the OAuth App",
           "description": "Do these steps in the vendor's console, then enter the client.",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "Type",
         "signIn": "Sign-in",
-        "url": "Server URL",
-        "products": "Products"
+        "url": "Server URL"
       },
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",

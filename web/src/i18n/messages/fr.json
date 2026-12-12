@@ -10376,11 +10376,6 @@
         "retry": "Réessayer",
         "notFound": "Le catalogue Onyx ne contient pas cette entrée.",
         "cannotSetUp": "Vous ne pouvez pas configurer d'intégrations depuis le catalogue Onyx.",
-        "products": {
-          "title": "Produits",
-          "description": "Le chat peut utiliser les outils de chaque produit que vous activez.",
-          "required": "Activez au moins un produit."
-        },
         "steps": {
           "title": "Créer l'app OAuth",
           "description": "Suivez ces étapes dans la console du fournisseur, puis saisissez le client.",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "Type",
         "signIn": "Connexion",
-        "url": "URL du serveur",
-        "products": "Produits"
+        "url": "URL du serveur"
       },
       "usedBy": {
         "title": "Utilisé par {count, plural, one {# plugin} other {# plugins}}",
