@@ -462,6 +462,16 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+      # Lower the baseline with `check_user_load_permissions.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: user-load-permissions
+        name: User row loads decide about permissions
+        description: "Fail when backend code loads User rows without SKIP_USER_PERMISSIONS or a needed marker"
+        language: system
+        entry: python3 backend/lint/check_user_load_permissions.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
       - id: import-boundaries
         name: backend import boundaries
         description: "Fail on an import that crosses a boundary in backend/lint/import_boundaries.toml"

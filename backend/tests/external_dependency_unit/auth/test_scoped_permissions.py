@@ -56,7 +56,7 @@ def _manage(db_session: Session, user: User, *groups: UserGroup) -> None:
             User__UserGroup(user_id=user.id, user_group_id=group.id, is_manager=True)
         )
     db_session.commit()
-    db_session.refresh(user)
+    db_session.refresh(user, ["is_group_manager"])
 
 
 def _doc_set(db_session: Session, *, is_public: bool, groups: list[UserGroup]) -> int:

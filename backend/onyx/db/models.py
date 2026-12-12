@@ -562,12 +562,18 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         lazy="selectin",
     )
 
-    # The sorted, distinct permissions that the user's groups grant, read in the
-    # user row's own SELECT, so a grant or membership change applies on the next
-    # load. A service account in no group gets write:chat (which implies
-    # read:chat): it has no grants to draw chat scope from. Implied permissions
-    # expand at read time in get_effective_permissions. The aliases keep the
-    # subquery from correlating with a membership table in the outer query.
+    # Every User row load computes the two permission values below in its own
+    # SELECT, so a grant or membership change applies on the next load. Bulk
+    # loads use SKIP_USER_PERMISSIONS (db/permissions.py) or select only the
+    # columns they need. A flush does not expire the values: a flush of the user
+    # row in async code would otherwise reload them outside the event loop. A
+    # refresh or an expiry reads them again.
+    #
+    # The sorted, distinct permissions that the user's groups grant. A service
+    # account in no group gets write:chat (which implies read:chat): it has no
+    # grants to draw chat scope from. Implied permissions expand at read time in
+    # get_effective_permissions. The aliases keep the subquery from correlating
+    # with a membership table in the outer query.
     @declared_attr
     def effective_permissions(cls) -> Mapped[list[str]]:
         membership = User__UserGroup.__table__.alias("permission_membership")
@@ -612,18 +618,21 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
                     ),
                 ),
                 PGJSONB,
-            )
+            ),
+            expire_on_flush=False,
         )
 
-    # Whether the user manages any group, default groups included. The managed
-    # groups themselves are read live (db/scoped_permissions.py).
+    # Whether the user manages any group, default groups included, computed on
+    # every User row load like effective_permissions. The managed groups
+    # themselves are read live (db/scoped_permissions.py).
     @declared_attr
     def is_group_manager(cls) -> Mapped[bool]:
         membership = User__UserGroup.__table__.alias("manager_membership")
         return column_property(
             exists().where(
                 membership.c.user_id == cls.id, membership.c.is_manager.is_(True)
-            )
+            ),
+            expire_on_flush=False,
         )
 
     oidc_expiry: Mapped[datetime.datetime] = mapped_column(
