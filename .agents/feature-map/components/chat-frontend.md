@@ -1414,11 +1414,12 @@ shows live status from the session store and unseen Done or Failed status
 from a separate store. The row has no tooltip; the status mark carries the
 status as its label. With no status mark, the row shows the relative update time
 at its end until hover. Right-click, or the context-menu key, opens the options
-menu at the pointer. Double-click renames. The menu has Regenerate title (a
-rename with `name: null` and `regenerate: true`, which replaces a saved name) and Mark as unread or Mark as read. Working shimmers
+menu at the pointer. Double-click renames. The menu has Regenerate Title (a
+rename with `name: null` and `regenerate: true`, which replaces a saved name) and Mark as Unread or Mark as Read. Working shimmers
 the title (`SidebarTab` `loading`). The other statuses put a mark at the row's
-end. On hover, the options button replaces the warning icon, error icon, or
-blue unseen dot for Done. Working (`loading`, `streaming` or `cancelling`), Needs
+end: a blue alert circle for Needs approval, a help circle for Question
+waiting, a red alert circle for Failed, or a blue unseen dot for Done. On hover,
+the options button replaces it. Working (`loading`, `streaming` or `cancelling`), Needs
 approval or Question waiting (`lib/chat/runStatus.ts:liveRunStatus`, from
 `readWaitingToolRequests`, less the requests that this client decided), and
 Failed or Done for a run that ended while its chat was not on screen.
