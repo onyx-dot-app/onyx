@@ -299,6 +299,15 @@ class AppPosition {
       this.isSharedChat()
     );
   }
+
+  /**
+   * True on a page built around a chat composer: a chat, a new session, an
+   * agent's or a project's chat, or a shared chat. In the playground's
+   * read-only week these stay as they are; the composer locks itself.
+   */
+  isChatSurface(): boolean {
+    return this.isAgentTabHighlightable() || this.isProject();
+  }
 }
 
 /** Props for a link to an app position; see `AppPosition.linkToChat`. */

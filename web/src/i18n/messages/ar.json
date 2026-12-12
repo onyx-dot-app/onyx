@@ -11877,7 +11877,8 @@
           "placeholder": "كيف يمكنني مساعدتك اليوم؟",
           "queuedPlaceholder": "اضغط السهم لأعلى لتعديل الرسائل في قائمة الانتظار",
           "searchPlaceholder": "البحث في المصادر المتصلة",
-          "speakingPlaceholder": "{appName} يتحدث..."
+          "speakingPlaceholder": "{appName} يتحدث...",
+          "readOnlyPlaceholder": "للقراءة فقط"
         },
         "sendButton": {
           "processingFilesTooltip": "في انتظار انتهاء معالجة الملفات المرفقة",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
         "noModels": {
           "askAdminTooltip": "الدردشة ليست جاهزة بعد. اطلب من المسؤول ربط نموذج ذكاء اصطناعي، وستكون جاهزًا للبدء."
+        },
+        "readOnly": {
+          "tooltip": "الـ playground للقراءة فقط: انتهت فترته التجريبية."
         }
       },
       "baseInputBar": {

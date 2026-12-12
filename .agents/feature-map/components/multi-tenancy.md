@@ -285,7 +285,15 @@ so a route added later is covered; reads do no lookup. Nothing runs for the
 tenant in the background: the cloud beat fan-out skips `get_paused_tenants()`
 (gated or read-only) except for the cleanup entries with `skip_gated: False`,
 the Discord bot drops the tenant, and the Slack bot answers with a read-only
-notice. At day 21 the control plane gates the tenant before the delete.
+notice. On the web, `usePlaygroundReadOnly` (`web/src/lib/playground-trial/`)
+reads `application_status`; both chromes put the page in
+`PlaygroundReadOnlyRegion` (`web/src/sections/playground-trial/`), an Opal
+`ReadOnlyRegion` in its `readable` mode: Opal input fields turn off (search
+stays on); text, links, buttons, tabs and scrolling work, and the server
+refuses any change a button sends. Chats, new sessions, agents' chats and
+projects are exempt, and the composer locks itself with the reason. A refused
+change shows the refusal toast with the way to sales. At day 21 the control
+plane gates the tenant before the delete.
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key

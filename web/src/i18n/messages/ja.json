@@ -11877,7 +11877,8 @@
           "placeholder": "今日はどのようなご用件でしょうか？",
           "queuedPlaceholder": "上キーを押すとキュー内のメッセージを編集できます",
           "searchPlaceholder": "接続済みのソースを検索",
-          "speakingPlaceholder": "{appName} が話しています..."
+          "speakingPlaceholder": "{appName} が話しています...",
+          "readOnlyPlaceholder": "読み取り専用"
         },
         "sendButton": {
           "processingFilesTooltip": "添付ファイルの処理が完了するのを待っています",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
         "noModels": {
           "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
+        },
+        "readOnly": {
+          "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
         }
       },
       "baseInputBar": {

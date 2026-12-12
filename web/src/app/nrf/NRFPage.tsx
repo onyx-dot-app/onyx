@@ -72,6 +72,7 @@ import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { resendFiles } from "@/lib/projects/utils";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
 
 const SearchUI = paidTierGated(EESearchUI);
 
@@ -82,6 +83,7 @@ interface NRFPageProps {
 export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
   const { appName, chrome_browser_available } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
   const { setUseOnyxAsNewTab } = useNRFPreferences();
 
   const searchParams = useSearchParams();
@@ -614,8 +616,9 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     activeAgent={activeAgent}
                     handleFileUpload={handleFileUpload}
                     disabled={
-                      !llmManager.isLoadingProviders &&
-                      !llmManager.hasAnyProvider
+                      (!llmManager.isLoadingProviders &&
+                        !llmManager.hasAnyProvider) ||
+                      playgroundReadOnly
                     }
                     {...(tabReading && {
                       tabReadingEnabled,

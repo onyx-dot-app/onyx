@@ -11877,7 +11877,8 @@
           "placeholder": "今天我能帮您做些什么？",
           "queuedPlaceholder": "按上箭头键编辑排队的消息",
           "searchPlaceholder": "搜索已连接的来源",
-          "speakingPlaceholder": "{appName} 正在朗读..."
+          "speakingPlaceholder": "{appName} 正在朗读...",
+          "readOnlyPlaceholder": "只读"
         },
         "sendButton": {
           "processingFilesTooltip": "正在等待附件处理完成",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
         "noModels": {
           "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
+        },
+        "readOnly": {
+          "tooltip": "playground 现为只读：试用已结束。"
         }
       },
       "baseInputBar": {

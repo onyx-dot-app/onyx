@@ -11877,7 +11877,8 @@
           "placeholder": "¿En qué puedo ayudarte hoy?",
           "queuedPlaceholder": "Pulsa la flecha arriba para editar los mensajes en cola",
           "searchPlaceholder": "Buscar en las fuentes conectadas",
-          "speakingPlaceholder": "{appName} está hablando..."
+          "speakingPlaceholder": "{appName} está hablando...",
+          "readOnlyPlaceholder": "Solo lectura"
         },
         "sendButton": {
           "processingFilesTooltip": "Esperando a que terminen de procesarse los archivos adjuntos",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "Las respuestas a las preguntas del agente no pueden incluir archivos. Quita los archivos para responder.",
         "noModels": {
           "askAdminTooltip": "El chat aún no está listo. Pide a tu administrador que conecte un modelo de IA y podrás empezar."
+        },
+        "readOnly": {
+          "tooltip": "El playground es de solo lectura: su prueba ha terminado."
         }
       },
       "baseInputBar": {

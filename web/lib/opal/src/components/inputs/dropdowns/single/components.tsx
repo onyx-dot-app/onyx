@@ -57,7 +57,7 @@ import { useInputDisabled } from "@opal/components/inputs/disabled";
  * `tooltip`.
  */
 function SingleSelectField(props: WithoutStyles<SingleSelectFieldProps>) {
-  const disabled = useInputDisabled(props.disabled);
+  const disabled = useInputDisabled(props.disabled, props.readingAid);
   const fieldContext = useContext(FieldContext);
   const autoId = useId();
   const fieldId = fieldContext?.baseId || props.name || `combo-box-${autoId}`;
@@ -99,6 +99,7 @@ function SingleSelectFieldInner({
   search = false,
   onSearchChange,
   onReachEnd,
+  readingAid: _readingAid,
   ...rest
 }: WithoutStyles<SingleSelectFieldProps> & { fieldId: string }) {
   const typeIn = trigger === "type-in";
@@ -331,6 +332,8 @@ function SingleSelectFieldInner({
       >
         <Dropdown.Trigger asChild typeIn={typeIn} behavior="none">
           <InputTypeIn
+            // The field has applied the read-only region; `disabled` decides.
+            readingAid
             name={name}
             placeholder={placeholder}
             aria-label={ariaLabel ?? placeholder}

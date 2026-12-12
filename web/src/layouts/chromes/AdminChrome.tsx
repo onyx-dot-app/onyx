@@ -34,6 +34,7 @@ import ChromeHeaderEnd, {
 } from "@/layouts/chromes/ChromeHeaderEnd";
 import { useTranslations } from "next-intl";
 import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 
 export interface AdminChromeProps {
   children: React.ReactNode;
@@ -162,9 +163,11 @@ export default function AdminChrome({
         <AdminTopBarSlotContext.Provider value={isMobile ? topBarSlot : null}>
           <RootLayout.MainContent>
             <PendingRoute base={base} loader={<PageLoader />}>
-              <PlaygroundRestrictedPage featureKey={rendered?.featureKey}>
-                {content}
-              </PlaygroundRestrictedPage>
+              <PlaygroundReadOnlyRegion>
+                <PlaygroundRestrictedPage featureKey={rendered?.featureKey}>
+                  {content}
+                </PlaygroundRestrictedPage>
+              </PlaygroundReadOnlyRegion>
             </PendingRoute>
           </RootLayout.MainContent>
         </AdminTopBarSlotContext.Provider>

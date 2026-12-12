@@ -67,6 +67,7 @@ import { Tier } from "@/lib/tiers/types";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 
 interface ChatTitleProps {
   sessionId: string;
@@ -655,7 +656,13 @@ export default function AppChrome({ children }: AppChromeProps) {
                 <KeptAppPage />
                 <RoutedPages>
                   <PendingRoute base="/app" loader={<AppChromeLoader />}>
-                    {children}
+                    {/* Reading a chat is the point of the read-only week; the
+                        composer locks itself there. */}
+                    <PlaygroundReadOnlyRegion
+                      exempt={appPosition.isChatSurface()}
+                    >
+                      {children}
+                    </PlaygroundReadOnlyRegion>
                   </PendingRoute>
                 </RoutedPages>
               </RootLayout.MainContent>

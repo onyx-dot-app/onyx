@@ -54,6 +54,17 @@ describe("playground refusals", () => {
     );
   });
 
+  test("a change refused in the read-only week", () => {
+    const body = {
+      detail: "The trial has ended, so the playground is read-only.",
+      error_code: "TRIAL_READ_ONLY",
+      policy: "playground",
+    };
+    expect(playgroundRefusalDetail(new FetchError("x", 403, body))).toBe(
+      body.detail
+    );
+  });
+
   test("a feature the playground does not offer", () => {
     const body = {
       detail: "This model is not available on the playground.",

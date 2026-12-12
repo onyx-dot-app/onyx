@@ -119,7 +119,8 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
    */
   loading?: boolean;
 }) {
-  const disabled = useInputDisabled(disabledProp);
+  // A date range filters what is shown, so a read-only page keeps it.
+  const disabled = useInputDisabled(disabledProp, true);
   const strings = useOpalStrings();
   const buttonSize = size === "sm" ? "sm" : "md";
   const [isOpen, setIsOpen] = useState(false);
