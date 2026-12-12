@@ -6,6 +6,7 @@ import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { usePlaygroundRestriction } from "@/lib/playground/hooks";
 import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+import type { RichStr } from "@opal/types";
 
 export interface PlaygroundRestrictedPageProps {
   /** The page's feature key. `undefined` renders the children as they are. */
@@ -50,9 +51,24 @@ export default function PlaygroundRestrictedPage({
       data-testid="playground-restricted-page"
     >
       <Section padding={4} height="auto">
-        <MessageCard icon={SvgLock} title={title} description={description} />
+        <PlaygroundRestrictedNotice title={title} description={description} />
       </Section>
       <ReadOnlyRegion>{children}</ReadOnlyRegion>
     </Section>
   );
+}
+
+export interface PlaygroundRestrictedNoticeProps {
+  title: string | RichStr;
+  description: string | RichStr;
+}
+
+/** Why a feature is locked on the playground, with the way to sales. A
+ * restricted page shows it above the page; a restricted section shows it in
+ * place of its content. */
+export function PlaygroundRestrictedNotice({
+  title,
+  description,
+}: PlaygroundRestrictedNoticeProps) {
+  return <MessageCard icon={SvgLock} title={title} description={description} />;
 }
