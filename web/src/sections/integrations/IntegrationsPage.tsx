@@ -311,7 +311,18 @@ export default function IntegrationsPage() {
           illustration={SvgUnPlugged}
           title={t("empty.title")}
           description={t("empty.description")}
-          action={canCreate && <AddIntegrationMenu from="admin" />}
+          action={
+            canCreate && (
+              <Section
+                flexDirection="row"
+                justifyContent="center"
+                gap={2}
+                height="auto"
+              >
+                <AddIntegrationMenu from="admin" inline />
+              </Section>
+            )
+          }
         />
       ) : (
         <>

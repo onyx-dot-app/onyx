@@ -306,6 +306,31 @@ def test_a_members_refresh_adds_no_tools_on_a_per_user_server(
     assert _keys(integration_id, db_session) == ["shared"]
 
 
+def test_a_connection_test_keeps_the_tools_that_its_account_does_not_list(
+    db_session: Session, admin: User, created: list[int], per_user_url: str
+) -> None:
+    integration_id = _individual_integration(
+        db_session, admin, per_user_url, tools=("shared", "export")
+    )
+    created.append(integration_id)
+    set_policy(
+        db_session, integration_id, "export", IntegrationActionPolicyValue.BLOCKED
+    )
+
+    # The admin's key lists only "shared".
+    result = admin_api.test_integration_connection(
+        integration_id, None, admin, db_session
+    )
+
+    assert (result.outcome, result.action_count) == ("passed", 1)
+    actions = admin_api.get_integration_actions(
+        integration_id, admin, db_session
+    ).actions
+    by_key = {action.key: action for action in actions}
+    assert sorted(by_key) == ["export", "shared"]
+    assert by_key["export"].admin_policy is EffectivePolicy.BLOCKED
+
+
 def test_a_tool_that_the_users_server_does_not_list_fails_its_call(
     db_session: Session,
     admin: User,

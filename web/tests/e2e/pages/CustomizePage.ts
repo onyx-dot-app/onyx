@@ -298,9 +298,7 @@ export class CustomizePage {
     oauth?: { client: { clientId: string; clientSecret: string } | null };
   }): Promise<number> {
     await this.openAddMenu();
-    await this.page
-      .getByRole("menuitem", { name: "MCP server", exact: true })
-      .click();
+    await this.page.getByRole("menuitem", { name: /^MCP server/ }).click();
     const addPage = new AdminIntegrationsPage(this.page);
     const form = addPage.addForm;
     await expect(form).toBeVisible();
@@ -314,7 +312,7 @@ export class CustomizePage {
         );
       }
     }
-    await addPage.openAdvanced();
+    await addPage.openMoreOptions();
     await expect(
       form.getByRole("combobox", { name: "Owner", exact: true })
     ).toHaveCount(0);

@@ -49,23 +49,22 @@ Onyx has three plugin types. Each type connects to a different kind of external 
   <Step title="Select what to add">
     Go to **Admin Panel → Integrations** and click **Add**. Select one of these:
 
+    - **Browse apps**: an app of the Onyx catalog, such as GitHub. See [Apps](/admins/plugins/apps).
     - **MCP server**: a remote MCP server.
     - **Custom API**: any REST or GraphQL API. See [OpenAPI](/admins/plugins/openapi).
-
-    To add an app from the Onyx catalog, such as GitHub, click **Needs setup** on its row in the list instead.
-    You can set up an app more than once. See [Apps](/admins/plugins/apps).
   </Step>
 
-  <Step title="Enter a name and a URL">
-    Enter a **Name** and the URL, then click **Continue**. Onyx checks the URL and finds the type of server or API.
-    For an MCP server, it also finds how users sign in.
+  <Step title="Enter the URL">
+    Enter the URL, then click **Continue**. Onyx checks the URL and finds the type of server or API. For an MCP server,
+    it also finds how users sign in.
   </Step>
 
   <Step title="Set the sign-in and add">
-    Onyx shows what it found. Select a **Sign-in Mode**: **No sign-in**, **One account for the organization**,
-    or **Each user signs in**. A custom API starts at **No sign-in**. Change it if your API requires sign-in.
-    Open **Advanced** to change the sign-in method, such as **OAuth** or **API key**. Click **Add**.
-    Onyx opens the integration. Add a description and set the actions there.
+    Onyx shows one page of cards: the **Name**, filled in from what it found; **What Onyx Found**;
+    the **Sign-in Method** with all of its fields, such as the API key or the redirect URI of your own OAuth app;
+    **Who Can Use It**; and **More Options**. A custom API starts at **API key** with one key for everyone.
+    Click **Add**. Onyx saves the integration, the key and the access together, runs a test call,
+    and opens the integration with the result. **Test** on the page runs the test again.
   </Step>
 </Steps>
 

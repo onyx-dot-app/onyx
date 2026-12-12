@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
+  Collapsible,
   InputCheckbox,
   InputSwitch,
   InputTypeIn,
@@ -46,9 +47,7 @@ import {
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import IntegrationSignInFields, {
-  SignInModeField,
-} from "@/sections/integrations/IntegrationSignInFields";
+import IntegrationSignInCard from "@/sections/integrations/IntegrationSignInFields";
 import CatalogClientFields, {
   ownClientRequired,
   productAllowed,
@@ -82,6 +81,7 @@ export default function IntegrationConfigurationTab({
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
   const productsCopy = useTranslations("admin.integrations.catalog.products");
+  const urlsCopy = useTranslations("admin.integrations.catalog.urls");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const refreshIntegrationLists = useRefreshIntegrationLists();
@@ -95,8 +95,10 @@ export default function IntegrationConfigurationTab({
       ? integration.config.server_url
       : ""
   );
-  // The products of a catalog integration that the admin turned on or off.
+  // The products of a catalog integration that the admin turned on or off,
+  // and the server URLs that the admin changed.
   const [products, setProducts] = useState<Record<string, boolean>>({});
+  const [urls, setUrls] = useState<Record<string, string>>({});
   const savedRest =
     integration.config.shape === "openapi"
       ? restDraftFrom(integration.config)
@@ -128,7 +130,10 @@ export default function IntegrationConfigurationTab({
   const [ownClientDraft, setOwnClientDraft] = useState(
     () => !!integration.oauth_client?.client_id
   );
-  const ownClient = (!!entry && ownClientRequired(entry)) || ownClientDraft;
+  const clientRequired = !!entry && ownClientRequired(entry);
+  const ownClient = clientRequired || ownClientDraft;
+  const savedOwnClient =
+    clientRequired || !!integration.oauth_client?.client_id;
   // The saved products tell what the saved client serves; the catalog tells
   // what the default client serves.
   const allowed = (product: CatalogProductView) =>
@@ -145,21 +150,45 @@ export default function IntegrationConfigurationTab({
     catalogKey !== null ? ["oauth2"] : SIGN_IN_METHODS[integration.shape];
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
   const signInChanged = !isEqual(signInPayload(signIn), savedSignIn);
+  // A new key remounts the sign-in card, so its send-as choice follows a
+  // draft that replaces the old one.
+  const [signInKey, setSignInKey] = useState(0);
+  function replaceSignIn(next: SignInDraft) {
+    setSignIn(next);
+    setSignInKey((key) => key + 1);
+  }
+  // A sign-in that another admin saved replaces a draft with no change.
+  const [lastSavedSignIn, setLastSavedSignIn] = useState(savedSignIn);
+  if (!isEqual(savedSignIn, lastSavedSignIn)) {
+    setLastSavedSignIn(savedSignIn);
+    if (isEqual(signInPayload(signIn), lastSavedSignIn))
+      replaceSignIn(signInDraftFromDetail(integration));
+  }
 
-  function nextConfig(): IntegrationConfig | null | undefined {
+  /** The config of the Connection card. `withUrls: false` leaves out the
+   * server URL drafts, as the sign-in save sends only the products. */
+  function nextConfig(withUrls = true): IntegrationConfig | null | undefined {
     const config = integration.config;
     if (config.shape === "mcp_server" && config.catalog_key !== null) {
+      const url = (product: CatalogProductView) =>
+        (withUrls ? urls[product.key]?.trim() : undefined) ?? product.url;
       const changed = config.products.filter(
-        (product) => productOn(product) !== product.enabled
+        (product) =>
+          productOn(product) !== product.enabled || url(product) !== product.url
       );
       if (changed.length === 0) return undefined;
-      if (!config.products.some(productOn)) return null;
+      if (
+        !config.products.some(productOn) ||
+        changed.some((product) => !normalizedUrl(url(product)))
+      )
+        return null;
       return {
         shape: "mcp_server",
         catalog_key: config.catalog_key,
         products: changed.map((product) => ({
           key: product.key,
-          enabled: !product.enabled,
+          enabled: productOn(product),
+          url: url(product),
         })),
       };
     }
@@ -205,13 +234,26 @@ export default function IntegrationConfigurationTab({
     await Promise.all([refreshIntegrationLists(), onChanged()]);
   }
 
-  async function save() {
-    const config = nextConfig();
+  /** Each card saves only its own part. A catalog app's client decides
+   * which products can be on, so a sign-in save sends the products too, and
+   * a products save sends a changed client choice too. */
+  async function save(part: "name" | "connection" | "signIn") {
+    const config =
+      part === "connection"
+        ? nextConfig()
+        : part === "signIn" && catalogKey !== null
+          ? nextConfig(false)
+          : undefined;
+    const signInPart =
+      part === "signIn" ||
+      (part === "connection" &&
+        catalogKey !== null &&
+        ownClient !== savedOwnClient);
     if (
-      !name.trim() ||
+      (part === "name" && !name.trim()) ||
       config === null ||
-      missingClientId ||
-      (signInChanged && signInErrors(signIn).length > 0)
+      (signInPart && missingClientId) ||
+      (signInPart && signInChanged && signInErrors(signIn).length > 0)
     ) {
       setShowErrors(true);
       return;
@@ -219,21 +261,39 @@ export default function IntegrationConfigurationTab({
     setBusy(true);
     setLineErrors([]);
     try {
-      const update: IntegrationUpdate = {
-        users_can_save_always_allow: alwaysAllow,
-      };
+      const update: IntegrationUpdate = {};
       // The sign-in fields replace the stored ones, so send them only on a
       // change.
-      if (signInChanged) Object.assign(update, signInPayload(signIn));
+      if (part === "signIn") update.users_can_save_always_allow = alwaysAllow;
+      if (signInPart && signInChanged)
+        Object.assign(update, signInPayload(signIn));
       if (config) update.config = config;
-      if (nameChanged) update.name = name.trim();
+      if (part === "name") update.name = name.trim();
+      if (Object.keys(update).length === 0) return setBusy(false);
       const saved = await updateIntegration(integration.id, update);
-      setName(saved.name);
-      setSignIn(signInDraftFromDetail(saved));
-      if (saved.config.shape === "openapi")
-        setRest(restDraftFrom(saved.config));
-      if (saved.config.shape === "graphql") setGraphql(saved.config);
-      setProducts({});
+      // Only the saved card takes the saved values; the drafts of the other
+      // cards stay.
+      if (part === "name") setName(saved.name);
+      if (part === "connection") {
+        if (saved.config.shape === "openapi")
+          setRest(restDraftFrom(saved.config));
+        if (saved.config.shape === "graphql") setGraphql(saved.config);
+        if (saved.config.shape === "mcp_server")
+          setServerUrl(saved.config.server_url);
+        setUrls({});
+      }
+      if (config) setProducts({});
+      if (signInPart) {
+        replaceSignIn(signInDraftFromDetail(saved));
+        setOwnClientDraft(!!saved.oauth_client?.client_id);
+        // An unsaved organization value stays while its field stays.
+        const kept = new Set(saved.credential_fields.map((field) => field.key));
+        setFields((previous) =>
+          Object.fromEntries(
+            Object.entries(previous).filter(([key]) => kept.has(key))
+          )
+        );
+      }
       toast.success(t("saved"));
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
@@ -305,6 +365,18 @@ export default function IntegrationConfigurationTab({
     integration.auth_mode === "shared" && integration.auth_method !== null;
   const disabled = busy || readOnly;
 
+  const saveButton = (part: Parameters<typeof save>[0], blocked = false) => (
+    <Section flexDirection="row" justifyContent="end" height="auto">
+      <Button
+        disabled={disabled || blocked}
+        aria-label={t("saveLabel", { card: part })}
+        onClick={() => void save(part)}
+      >
+        {busy ? t("saving") : t("save")}
+      </Button>
+    </Section>
+  );
+
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       {readOnly && (
@@ -313,12 +385,15 @@ export default function IntegrationConfigurationTab({
         </Text>
       )}
       <Card padding={4}>
-        <IntegrationNameField
-          value={name}
-          onChange={setName}
-          showErrors={showErrors}
-          disabled={disabled}
-        />
+        <Section gap={4} alignItems="stretch" height="auto">
+          <IntegrationNameField
+            value={name}
+            onChange={setName}
+            showErrors={showErrors}
+            disabled={disabled}
+          />
+          {saveButton("name")}
+        </Section>
       </Card>
       <Card padding={4}>
         <Section gap={4} alignItems="stretch" height="auto">
@@ -417,42 +492,42 @@ export default function IntegrationConfigurationTab({
               onImportErrorChange={setImportError}
             />
           )}
+          {integration.config.shape === "mcp_server" &&
+            integration.config.catalog_key !== null && (
+              <Collapsible
+                defaultOpen={false}
+                title={urlsCopy("title")}
+                description={urlsCopy("description")}
+              >
+                <Section gap={2} alignItems="stretch" height="auto">
+                  {integration.config.products.map((product) => (
+                    <InputTypeIn
+                      key={product.key}
+                      aria-label={urlsCopy("label", { name: product.name })}
+                      value={urls[product.key] ?? product.url}
+                      variant={disabled ? "disabled" : "primary"}
+                      onChange={(event) =>
+                        setUrls({ ...urls, [product.key]: event.target.value })
+                      }
+                    />
+                  ))}
+                </Section>
+              </Collapsible>
+            )}
+          {saveButton("connection", loadingSchema || importError !== null)}
         </Section>
       </Card>
-      <Card padding={4}>
-        <Section gap={4} alignItems="stretch" height="auto">
-          <Content
-            font="main-ui-action"
-            title={t("signIn.title")}
-            description={
-              integration.auth_mode === "none"
-                ? undefined
-                : signIn.authMethod === "client_credentials"
-                  ? t("signIn.clientCredentialsDescription")
-                  : t("signIn.description")
-            }
-          />
-          {catalogKey === null ? (
-            <IntegrationSignInFields
-              draft={signIn}
-              onChange={setSignIn}
-              methods={methods}
-              shape={integration.shape}
-              showErrors={showErrors}
-              disabled={disabled}
-            />
-          ) : (
-            <SignInModeField
-              draft={signIn}
-              onChange={setSignIn}
-              methods={methods}
-              shape={integration.shape}
-              showErrors={showErrors}
-              disabled={disabled}
-              requiresSignIn
-            />
-          )}
-          {entry && (
+      <IntegrationSignInCard
+        key={signInKey}
+        draft={signIn}
+        onChange={setSignIn}
+        methods={methods}
+        shape={integration.shape}
+        showErrors={showErrors}
+        disabled={disabled}
+        requiresSignIn={catalogKey !== null}
+        oauthClient={
+          catalogKey === null ? undefined : entry?.needs_oauth_client ? (
             <CatalogClientFields
               entry={entry}
               ownClient={ownClient}
@@ -482,30 +557,34 @@ export default function IntegrationConfigurationTab({
               missingClientId={showErrors && missingClientId}
               hasClientSecret={signIn.hasClientSecret}
             />
-          )}
-          <InputHorizontal
-            withLabel
-            title={t("alwaysAllow.title")}
-            description={t("alwaysAllow.description")}
-            disabled={disabled}
-          >
-            <InputSwitch
-              aria-label={t("alwaysAllow.title")}
-              checked={alwaysAllow}
+          ) : null
+        }
+        footer={
+          <>
+            {integration.auth_mode !== "none" && (
+              <Text as="p" font="secondary-body" color="text-03">
+                {signIn.authMethod === "client_credentials"
+                  ? t("signIn.clientCredentialsDescription")
+                  : t("signIn.description")}
+              </Text>
+            )}
+            <InputHorizontal
+              withLabel
+              title={t("alwaysAllow.title")}
+              description={t("alwaysAllow.description")}
               disabled={disabled}
-              onCheckedChange={setAlwaysAllow}
-            />
-          </InputHorizontal>
-          <Section flexDirection="row" justifyContent="end" height="auto">
-            <Button
-              disabled={disabled || loadingSchema || importError !== null}
-              onClick={() => void save()}
             >
-              {busy ? t("saving") : t("save")}
-            </Button>
-          </Section>
-        </Section>
-      </Card>
+              <InputSwitch
+                aria-label={t("alwaysAllow.title")}
+                checked={alwaysAllow}
+                disabled={disabled}
+                onCheckedChange={setAlwaysAllow}
+              />
+            </InputHorizontal>
+            {saveButton("signIn")}
+          </>
+        }
+      />
       {shared && (
         <Card padding={4}>
           <Section gap={4} alignItems="stretch" height="auto">

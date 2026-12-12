@@ -35,30 +35,31 @@ export class CatalogSetupPage {
       .fill(clientSecret);
   }
 
-  async openAdvanced(): Promise<void> {
+  async openMoreOptions(): Promise<void> {
     const toggle = this.form.getByRole("button", {
-      name: /^(Expand|Fold) Advanced$/,
+      name: /^(Expand|Fold) More Options$/,
     });
     if ((await toggle.getAttribute("aria-expanded")) !== "true")
       await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
   }
 
-  /** Points a product at another server, under Advanced. */
+  /** Points a product at another server, under More options. */
   async setProductUrl(name: string, url: string): Promise<void> {
-    await this.openAdvanced();
+    await this.openMoreOptions();
     await this.form
       .getByRole("textbox", { name: `Server URL of ${name}`, exact: true })
       .fill(url);
   }
 
-  async chooseAccess(access: "Off" | "Available" | "Required"): Promise<void> {
-    await this.form
-      .getByRole("combobox", { name: "Access", exact: true })
-      .click();
-    await this.page
-      .getByRole("option", { name: new RegExp(`^${access}`) })
-      .click();
+  /** Who can use the new integration. "Only me" saves it Off, given to
+   * the admin. */
+  async chooseAccess(
+    access: "Only me" | "Everyone in the organization"
+  ): Promise<void> {
+    const choice = this.form.getByRole("button", { name: access, exact: true });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
   }
 
   /** Sets up an integration from the entry and returns its id. */

@@ -68,6 +68,8 @@ logger = setup_logger()
 def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
     """One OpenAPI operation as an action: GET runs, each other method asks."""
     is_get = method_spec.method.upper() == "GET"
+    input_schema = method_spec.to_tool_definition().parameters
+    required = method_spec.required_argument_names()
     return IntegrationActionSpec(
         key=method_spec.raw_name,
         source=IntegrationActionSource.OPENAPI,
@@ -79,7 +81,9 @@ def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
             if is_get
             else IntegrationActionPolicyValue.ASK
         ),
-        input_schema=method_spec.to_tool_definition().parameters,
+        input_schema={**input_schema, "required": required}
+        if required
+        else input_schema,
         http_method=method_spec.method.upper(),
         path_template=method_spec.path,
     )

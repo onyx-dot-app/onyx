@@ -97,6 +97,7 @@ const NOTION_ENTRY: CatalogEntry = {
   key: "notion",
   name: "Notion",
   description: "Pages and databases",
+  category: "productivity",
   needs_oauth_client: false,
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
@@ -283,7 +284,7 @@ test("the setup link opens the create form also when an integration from the ent
   );
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions"
+      "/admin/integrations/9?tab=actions&test=1"
     )
   );
 });
@@ -327,7 +328,7 @@ test("a setup opens the new integration on the tab that it needs", async () => {
 
   await waitFor(() =>
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      "/admin/integrations/9?tab=actions"
+      "/admin/integrations/9?tab=actions&test=1"
     )
   );
 });
@@ -404,6 +405,7 @@ const GOOGLE_ENTRY: CatalogEntry = {
   key: "google_workspace",
   name: "Google Workspace",
   description: "Gmail, Docs and more",
+  category: "productivity",
   needs_oauth_client: true,
   setup_steps: [{ text: "Create an OAuth client.", url: null }],
   products: [
@@ -446,7 +448,6 @@ test.each([
     level: 1,
     name: "Set up Google Workspace",
   });
-  await setupUser().click(screen.getByText(catalogCopy.advanced));
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
   expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
@@ -658,7 +659,11 @@ test("the Add menu has MCP server and Custom API", async () => {
   await user.click(screen.getByRole("button", { name: copy.add.label }));
   expect(
     (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
-  ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
+  ).toEqual([
+    copy.add.menu.browse + copy.add.menu.browseDescription,
+    copy.add.menu.mcpServer + copy.add.modal.mcp_server.description,
+    copy.add.menu.customApi + copy.add.modal.api.description,
+  ]);
 });
 
 test("Needs setup opens the configuration of an integration that needs setup", async () => {
@@ -969,9 +974,9 @@ test("with no integrations, the empty state replaces the table and offers Add", 
 
   expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button", { name: copy.add.label })).toHaveLength(
-    2
-  );
+  expect(
+    screen.getByRole("button", { name: copy.add.menu.browse })
+  ).toBeVisible();
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────
@@ -1063,4 +1068,32 @@ test("off the playground, neither caps nor a notice", async () => {
       String(input).includes("playground-caps")
     )
   ).toBe(false);
+});
+
+test("Browse apps lists the catalog by category and search, and Set up opens an app", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  window.history.replaceState(null, "", "/admin/integrations/new?browse=1");
+  mockList({
+    "/api/admin/integrations": [{ ...linear, catalog_key: "notion" }],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      { ...NOTION_ENTRY, key: "gh", name: "GitHub", category: "development" },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText("GitHub")).toBeInTheDocument();
+  expect(await screen.findByText(copy.catalog.added)).toBeInTheDocument();
+  const productivity = screen.getByRole("button", { name: "Productivity" });
+  await user.click(productivity);
+  expect(productivity).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("GitHub")).not.toBeInTheDocument();
+  // Set up is a link, so it can open in a new tab.
+  const setUp = screen.getByRole("link", { name: "Set up Notion" });
+  expect(setUp).toHaveAttribute(
+    "href",
+    expect.stringContaining("catalog=notion")
+  );
+  await user.click(setUp);
+  await waitFor(() => expect(window.location.search).toBe("?catalog=notion"));
 });

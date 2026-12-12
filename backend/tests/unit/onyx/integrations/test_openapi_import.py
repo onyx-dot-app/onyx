@@ -396,6 +396,17 @@ def test_import_keeps_yaml_as_yaml() -> None:
     assert yaml.safe_load(view.openapi_document) == _callable_spec()
 
 
+def test_import_gives_the_title_of_the_spec() -> None:
+    spec = copy.deepcopy(_callable_spec())
+    spec["info"]["title"] = 'Bob\'s "API"'
+    # A schema with its own title comes first in the text.
+    spec["components"] = {"schemas": {"Pet": {"title": "Pet", "type": "object"}}}
+    spec = {"components": spec.pop("components"), **spec}
+
+    assert _import(json.dumps(spec)).title == 'Bob\'s "API"'
+    assert _import(yaml.safe_dump(spec, sort_keys=False)).title == 'Bob\'s "API"'
+
+
 def test_import_keeps_the_text_when_it_drops_nothing() -> None:
     document = "# Pets\n" + yaml.safe_dump(_callable_spec(), sort_keys=False)
 

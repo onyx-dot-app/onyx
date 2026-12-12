@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
+import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
+import { testIntegrationConnection } from "@/lib/integrations/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import type {
@@ -74,6 +77,44 @@ export function useAdminIntegrationActions(id: number) {
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
+}
+
+/** Runs a connection test and shows its result in a toast. `running` holds
+ * the tested action key, `""` for the whole integration, or null. A test of
+ * an MCP server loads its tools, so the detail and the actions load again. */
+export function useConnectionTest(integrationId: number) {
+  const t = useTranslations("admin.integrations.detail");
+  const { mutate } = useSWRConfig();
+  const [running, setRunning] = useState<string | null>(null);
+
+  async function run(actionKey?: string): Promise<void> {
+    setRunning(actionKey ?? "");
+    try {
+      const result = await testIntegrationConnection(integrationId, actionKey);
+      const message =
+        actionKey && result.outcome === "passed"
+          ? t("testActionPassed")
+          : t("testResult", {
+              outcome: result.outcome,
+              count: result.action_count,
+              status: result.status_code ?? "none",
+            });
+      if (result.outcome === "passed") toast.success(message);
+      else toast.error(message, { description: result.detail ?? undefined });
+    } catch (testError) {
+      toast.error(
+        testError instanceof Error ? testError.message : t("loadFailed")
+      );
+    } finally {
+      setRunning(null);
+    }
+    await Promise.all([
+      mutate(SWR_KEYS.adminIntegration(integrationId)),
+      mutate(SWR_KEYS.adminIntegrationActions(integrationId)),
+    ]);
+  }
+
+  return { running, run };
 }
 
 export function useMemberIntegrations() {

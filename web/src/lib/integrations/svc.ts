@@ -2,6 +2,7 @@ import { fetchErrorDetail, fetchErrorFrom } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegrationDetail,
+  ConnectionTestResult,
   GraphQLConfig,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
@@ -106,6 +107,22 @@ export async function refreshIntegrationActions(
 ): Promise<IntegrationActionsResponse> {
   const res = await request(
     `${SWR_KEYS.adminIntegrationActions(id)}/refresh`,
+    "POST"
+  );
+  return res.json();
+}
+
+/** A safe call with the caller's credential: the action `actionKey`, or
+ * the first safe call that Onyx finds. */
+export async function testIntegrationConnection(
+  id: number,
+  actionKey?: string
+): Promise<ConnectionTestResult> {
+  const query = actionKey
+    ? `?${new URLSearchParams({ action_key: actionKey })}`
+    : "";
+  const res = await request(
+    `${SWR_KEYS.adminIntegration(id)}/test${query}`,
     "POST"
   );
   return res.json();

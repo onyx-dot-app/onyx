@@ -10068,7 +10068,9 @@
         },
         "menu": {
           "mcpServer": "خادم MCP",
-          "customApi": "واجهة API مخصصة"
+          "customApi": "واجهة API مخصصة",
+          "browse": "تصفح التطبيقات",
+          "browseDescription": "أعدّ تطبيقًا يعرفه Onyx، مثل GitHub أو Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10102,24 +10104,28 @@
         },
         "detected": {
           "openapi": "واجهة REST، {count, plural, one {# نقطة نهاية} other {# نقاط نهاية}}",
-          "openapiSkipped": "واجهة REST، {count, plural, one {# نقطة نهاية} other {# نقاط نهاية}}. تم تخطي {skipped}.",
           "skippedTitle": "نقاط النهاية التي تم تخطيها",
           "rest": "واجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restUnreachable": "لا يمكن لـ Onyx الوصول إلى عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restTooLarge": "لا يمكن لـ Onyx التحقق من وجود مواصفة في عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة، أو رفع ملف مواصفة أصغر. أضف نقاط النهاية أدناه.",
-          "graphql": "واجهة GraphQL، {queries, plural, one {# استعلام} other {# استعلامات}} و{mutations, plural, one {# تعديل} other {# تعديلات}}"
+          "graphql": "واجهة GraphQL، {queries, plural, one {# استعلام} other {# استعلامات}} و{mutations, plural, one {# تعديل} other {# تعديلات}}",
+          "skipped": "تم تخطي {count}"
         },
         "continue": "متابعة",
         "back": "رجوع",
         "detecting": "جارٍ فحص عنوان URL…",
-        "advanced": "متقدم",
+        "advanced": "خيارات إضافية",
         "useExisting": {
           "title": "لديك {name} بالفعل",
           "description": "استخدمه لهذا الخادم بدلًا من إضافة تكامل جديد.",
           "action": "استخدام {name}",
           "done": "تستخدم الإضافات الآن {name} لهذا الخادم.",
           "failed": "تعذر ربط {name}."
-        }
+        },
+        "foundTitle": "ما وجده Onyx",
+        "onlyMe": "أنا فقط",
+        "useCatalogTitle": "{name} موجود في تصفح التطبيقات",
+        "useCatalogDescription": "اضبطه من صفحة التطبيق. تعرض هذه الصفحة خطوات المورّد وعنوان إعادة التوجيه وطريقة تسجيل الدخول الصحيحة."
       },
       "filters": {
         "mcp": "خوادم MCP",
@@ -10145,20 +10151,8 @@
       },
       "signInSummary": "{mode, select, none {بدون تسجيل دخول} shared {{method, select, oauth2 {حساب المؤسسة (OAuth)} api_key {مفتاح API للمؤسسة} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {حساب المؤسسة}}} individual {{method, select, oauth2 {كل مستخدم (OAuth)} api_key {كل مستخدم (مفتاح API)} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {كل مستخدم}}} other {غير معروف}}",
       "signIn": {
-        "mode": {
-          "title": "وضع تسجيل الدخول",
-          "description": "اختر من يسجّل الدخول إلى الخدمة.",
-          "none": "بدون تسجيل دخول",
-          "shared": "حساب واحد للمؤسسة",
-          "individual": "يسجّل كل مستخدم الدخول"
-        },
         "method": {
-          "title": "طريقة تسجيل الدخول",
-          "oauth2": "OAuth",
-          "apiKey": "مفتاح API",
-          "onyxLogin": "تسجيل الدخول إلى Onyx",
-          "managed": "يديره Onyx",
-          "clientCredentials": "بيانات اعتماد العميل (من جهاز إلى جهاز)"
+          "title": "طريقة تسجيل الدخول"
         },
         "header": {
           "name": {
@@ -10201,7 +10195,14 @@
         },
         "clientCredentials": {
           "description": "يحصل Onyx على رمز الوصول الخاص به من عنوان URL للرمز باستخدام معرّف العميل وسرّه، ويجدّده قبل انتهاء صلاحيته. لا يسجّل أحد الدخول."
-        }
+        },
+        "sendAsTitle": "الإرسال كـ",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (بدون بادئة)} header {ترويسة مخصصة} other {قالب ترويسات مخصص}}",
+        "keyTitle": "مفتاح API",
+        "keyRequired": "أضف المفتاح.",
+        "optionTitle": "{option, select, none {بدون تسجيل دخول} api_shared {مفتاح API، مفتاح واحد للجميع} api_individual {مفتاح API، يضيف كل مستخدم مفتاحه} oauth_individual {OAuth، يسجّل كل مستخدم الدخول} oauth_shared {OAuth، حساب واحد للمؤسسة} machine {OAuth، من آلة إلى آلة} onyx_login {تسجيل دخول Onyx} other {}}",
+        "optionDescription": "{option, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_shared {تلصق مفتاحًا واحدًا الآن. الجميع يستخدمه.} api_individual {يُدخل كل مستخدم مفتاحًا عند الربط.} oauth_individual {يربط كل مستخدم حسابه الخاص.} oauth_shared {تسجّل الدخول مرة واحدة. الجميع يستخدم ذلك الحساب.} machine {يحصل Onyx على رمزه الخاص بمعرّف العميل وسرّه.} onyx_login {يرسل Onyx تسجيل دخول Onyx لكل مستخدم.} other {}}",
+        "detected": "مكتشف"
       },
       "detail": {
         "title": "التكامل",
@@ -10264,7 +10265,8 @@
             "failed": "تعذّر تغيير اتصال المؤسسة.",
             "newToken": "الحصول على رمز جديد",
             "requiredNoDisconnect": "لا يمكنك فصل حساب المؤسسة لتكامل مطلوب. غيّر الوصول إليه أولًا."
-          }
+          },
+          "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} urls {حفظ عناوين الخوادم} other {حفظ}}"
         },
         "actions": {
           "loadFailed": "تعذّر تحميل الإجراءات.",
@@ -10297,7 +10299,10 @@
             "individualDescription": "يسجل كل مستخدم الدخول إلى هذا الخادم. اربط حسابك على صفحة التكامل، ثم انقر على تحديث.",
             "openIntegration": "فتح التكامل"
           }
-        }
+        },
+        "testActionPassed": "نجح استدعاء الاختبار.",
+        "testResult": "{outcome, select, passed {تم الاتصال. {count, plural, zero {لا إجراءات جاهزة} one {إجراء واحد جاهز} two {إجراءان جاهزان} few {# إجراءات جاهزة} many {# إجراءً جاهزًا} other {# إجراء جاهز}}.} failed {{status, select, none {فشل استدعاء الاختبار.} other {فشل استدعاء الاختبار برمز HTTP {status}.}}} not_connected {اربط حسابك لاختبار هذا التكامل.} other {لم يجد Onyx استدعاءً آمنًا للاختبار.}}",
+        "testRun": "اختبار"
       },
       "groupAccess": {
         "saved": "تم حفظ إعدادات المجموعة لـ {name}.",
@@ -10376,7 +10381,6 @@
           "title": "الوصول",
           "description": "من في المؤسسة يمكنه ربط هذا التكامل."
         },
-        "advanced": "متقدم",
         "ownClient": {
           "title": "استخدام تطبيق OAuth الخاص بك",
           "description": "سجّل الدخول بتطبيق OAuth خاص بمؤسستك. تصبح المنتجات التي تحتاج إلى وصول أكبر متاحة."
@@ -10389,7 +10393,9 @@
           "title": "عناوين URL للخوادم",
           "description": "غيّر عنوان URL فقط لاستخدام خادم آخر للمورّد.",
           "label": "عنوان URL لخادم {name}"
-        }
+        },
+        "category": "{category, select, all {الكل} productivity {الإنتاجية} development {التطوير} communication {التواصل} sales {المبيعات} other {أخرى}}",
+        "added": "مضاف"
       }
     },
     "plugins": {

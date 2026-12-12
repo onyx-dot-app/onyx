@@ -15,19 +15,6 @@ export const SIGN_IN_METHODS: Record<IntegrationShape, readonly AuthMethod[]> =
     graphql: ["oauth2", "api_key", "onyx_login"],
   };
 
-/** The methods that fit a sign-in mode. Onyx login sends each user's own
- * login, so the server accepts it only with `individual`. Client credentials
- * are one Onyx sign-in, so only with `shared`. */
-export function methodsForMode(
-  methods: readonly AuthMethod[],
-  mode: AuthMode
-): AuthMethod[] {
-  if (mode === "none") return [];
-  const other: AuthMethod =
-    mode === "individual" ? "client_credentials" : "onyx_login";
-  return methods.filter((method) => method !== other);
-}
-
 /** The method uses the client fields: a manual OAuth client, or client
  * credentials, which have no authorization URL. */
 export function usesClientFields(draft: SignInDraft): boolean {
@@ -96,12 +83,14 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   pkce: null,
 };
 
-/** Without `user_email`. */
-function placeholders(headers: Record<string, string>): string[] {
+/** The placeholders of header values that a person fills, in order and
+ * without `user_email`. `{{` and `}}` are literal braces, as the server
+ * reads them. */
+export function headerPlaceholders(values: string[]): string[] {
   return [
     ...new Set(
-      Object.values(headers).flatMap((value) =>
-        [...value.matchAll(/\{([^}]+)\}/g)].flatMap((match) =>
+      values.flatMap((value) =>
+        [...value.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((match) =>
           match[1] && match[1] !== "user_email" ? [match[1]] : []
         )
       )
@@ -137,7 +126,7 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
       errors.push("headerName");
     else if (new Set(names).size !== names.length)
       errors.push("headerDuplicate");
-    if (placeholders(headerTemplate(draft)).length === 0)
+    if (headerPlaceholders(Object.values(headerTemplate(draft))).length === 0)
       errors.push("headerValue");
   }
   if (draft.authMethod === "oauth2" && draft.providerMode === "manual") {

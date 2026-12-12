@@ -9,6 +9,16 @@ export function parseIntegrationTab(
   return value === "configuration" || value === "actions" ? value : "overview";
 }
 
+/** The URL param that runs a connection test when the detail page opens,
+ * as it does right after Add. */
+export const CONNECTION_TEST_PARAM = "test";
+
+export function withConnectionTest(
+  href: ReturnType<typeof integrationDetailHref>
+): `/admin/integrations/${string}` {
+  return `${href}${href.includes("?") ? "&" : "?"}${CONNECTION_TEST_PARAM}=1`;
+}
+
 export function integrationDetailHref(
   id: number,
   tab?: IntegrationDetailTab

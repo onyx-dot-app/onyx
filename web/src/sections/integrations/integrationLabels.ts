@@ -104,8 +104,9 @@ export function useIntegrationStateCopy() {
           ? ("status-error-05" as const)
           : ("text-03" as const),
       adminLabel: (state: AdminState) => t("admin", { state }),
-      /** The access for everyone. Off reads as private: only the owner and
-       * the groups and users that it is shared with use it. */
+      /** The access for everyone. Off reads as private: only the users and
+       * groups that get it use it. An integration created private gives
+       * its creator a user grant; a later change to private does not. */
       everyoneLabel: (state: IntegrationAvailability) =>
         t("everyone", { state }),
       adminBadge: (state: AdminState): BadgeProps => ({

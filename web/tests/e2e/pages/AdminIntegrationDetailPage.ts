@@ -105,25 +105,6 @@ export class AdminIntegrationDetailPage {
 
   /** Fills the credential fields of the organization connection by label and
    * connects. */
-  async connectOrganization(fields: Record<string, string>): Promise<void> {
-    await this.openTab("Configuration");
-    for (const [label, value] of Object.entries(fields))
-      await this.page.getByLabel(label, { exact: true }).fill(value);
-    const response = this.page.waitForResponse(
-      (candidate) =>
-        /\/api\/admin\/integrations\/\d+\/organization-connection$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
-    );
-    await this.page
-      .getByRole("button", { name: "Connect", exact: true })
-      .click();
-    expect((await response).ok()).toBeTruthy();
-    await expect(
-      this.page.getByText("Connected", { exact: true })
-    ).toBeVisible();
-  }
-
   async expectSetByAdmin(action: string): Promise<void> {
     await expect(
       this.page
@@ -137,8 +118,8 @@ export class AdminIntegrationDetailPage {
     return this.activePanel.getByLabel(label, { exact: true });
   }
 
-  /** Saves the Configuration tab with the integration PATCH. */
-  async saveConfiguration(): Promise<void> {
+  /** Saves one card of the Configuration tab with the integration PATCH. */
+  async saveConfiguration(card: "connection" | "sign-in"): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /^\/api\/admin\/integrations\/\d+$/.test(
@@ -146,7 +127,7 @@ export class AdminIntegrationDetailPage {
         ) && candidate.request().method() === "PATCH"
     );
     await this.activePanel
-      .getByRole("button", { name: "Save", exact: true })
+      .getByRole("button", { name: `Save the ${card}`, exact: true })
       .click();
     expect((await response).ok()).toBeTruthy();
   }
@@ -162,7 +143,7 @@ export class AdminIntegrationDetailPage {
     await expect(
       this.page.getByText(/^Imported \d+ endpoints?\.$/)
     ).toBeVisible();
-    await this.saveConfiguration();
+    await this.saveConfiguration("connection");
   }
 
   /** Replaces the endpoint lines on the Configuration tab and saves them. */
@@ -171,7 +152,7 @@ export class AdminIntegrationDetailPage {
     await this.activePanel
       .getByRole("textbox", { name: "Endpoints", exact: true })
       .fill(endpoints.join("\n"));
-    await this.saveConfiguration();
+    await this.saveConfiguration("connection");
   }
 
   /** Replaces the base URL of a REST app on the Configuration tab and saves
@@ -179,7 +160,7 @@ export class AdminIntegrationDetailPage {
   async replaceBaseUrl(baseUrl: string): Promise<void> {
     await this.openTab("Configuration");
     await this.field("Base URL").fill(baseUrl);
-    await this.saveConfiguration();
+    await this.saveConfiguration("connection");
   }
 
   async expectBaseUrl(baseUrl: string): Promise<void> {
@@ -195,8 +176,7 @@ export class AdminIntegrationDetailPage {
   async configureOAuth(settings: OAuthSettings): Promise<void> {
     await this.openTab("Configuration");
     await new AdminIntegrationsPage(this.page).selectSignIn(
-      "Each user signs in",
-      "OAuth",
+      "OAuth, each user signs in",
       this.activePanel
     );
     await this.field("Authorization URL").fill(settings.authorizationUrl);
@@ -204,7 +184,7 @@ export class AdminIntegrationDetailPage {
     await this.field("Client ID").fill(settings.clientId);
     await this.field("Client Secret").fill(settings.clientSecret);
     await this.field("Scopes").fill(settings.scopes);
-    await this.saveConfiguration();
+    await this.saveConfiguration("sign-in");
   }
 
   async expectOAuthPersisted(

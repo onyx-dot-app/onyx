@@ -148,6 +148,7 @@ from onyx.integrations.kinds.mcp_server import (
 )
 from onyx.integrations.models import (
     EffectivePolicy,
+    IntegrationActionSpec,
     McpEndpoint,
     McpServerActions,
 )
@@ -220,7 +221,10 @@ from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import check_integration_cap
-from onyx.tools.argument_overrides import top_level_argument_schemas
+from onyx.tools.argument_overrides import (
+    flatten_root_schema,
+    top_level_argument_schemas,
+)
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -401,6 +405,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 key=entry.key,
                 name=entry.name,
                 description=entry.description,
+                category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
                 can_set_up=manages,
@@ -552,6 +557,9 @@ def _imported_view(document: str) -> OpenApiConfigView:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
     view = _openapi_view(document, spec)
     view.skipped = skipped
+    info = spec.get("info")
+    title = info.get("title") if isinstance(info, dict) else None
+    view.title = title.strip() or None if isinstance(title, str) else None
     return view
 
 
@@ -1186,9 +1194,10 @@ def create_integration__no_commit(
     save_unreachable_server: bool = False,
 ) -> Integration:
     """Make the integration, its kind row, its OAuth client and its actions,
-    for the organization. The user is its creator, with no access from that.
-    An organization-wide action manager sets the company setting (Available
-    when left out). A scoped manager adds it Off and given to the manager.
+    for the organization. An organization-wide action manager sets the
+    company setting (Available when left out). A scoped manager adds it Off.
+    An integration that starts Off is given to its creator, who has no other
+    access from being its creator.
     The caller commits; an error leaves nothing.
     With ``save_unreachable_server``, an MCP server with no sign-in that
     cannot be reached is saved with no actions until a refresh."""
@@ -1335,7 +1344,7 @@ def create_integration__no_commit(
         with _reaching(name):
             mcp_actions = fetch_mcp_actions(integration, user, db_session)
 
-    if not organization_wide:
+    if not organization_wide or request.state is IntegrationAvailability.OFF:
         set_integration_user_grants__no_commit(integration, [user.id], db_session)
         set_integration_preferences__no_commit(
             user.id, [integration.id], True, db_session
@@ -1772,6 +1781,16 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
     return sorted(top_level_argument_schemas(input_schema))
 
 
+def action_can_test(action: IntegrationAction | IntegrationActionSpec) -> bool:
+    """A read-only action with no required argument is a safe call. A path
+    parameter is required, also when the schema does not say so."""
+    return (
+        action.read_only is True
+        and not flatten_root_schema(dict(action.input_schema or {})).get("required")
+        and "{" not in (action.path_template or "")
+    )
+
+
 def _action_views(
     actions: list[IntegrationAction],
     admin_rows: Mapping[str, IntegrationActionPolicyValue],
@@ -1790,6 +1809,7 @@ def _action_views(
             ),
             effective_admin_policy=admin_policy(admin_rows, action.key, action),
             argument_names=_argument_names(action.input_schema),
+            can_test=action_can_test(action),
         )
         for action in actions
     ]
@@ -2387,6 +2407,22 @@ def refresh_actions__no_commit(
 ) -> None:
     with _reaching(integration.name):
         _discover_and_sync(integration, user, db_session)
+
+
+def load_mcp_actions_for_test__no_commit(
+    user: User, integration: Integration, db_session: Session
+) -> McpServerActions:
+    """The live tool list of each MCP server of the integration, with the
+    sign-in of ``user``. The listing adds and updates actions and removes
+    none: another account can list more tools, and a removal deletes the
+    policies of the action."""
+    target = _mcp_target(integration.id, db_session)
+    with _reaching(integration.name):
+        listing = fetch_mcp_actions(integration, user, db_session)
+    _save_mcp_listing__no_commit(
+        integration.id, target, listing, db_session, keep_missing=True
+    )
+    return listing
 
 
 def refresh_mcp_actions_in_background(integration_id: int) -> None:

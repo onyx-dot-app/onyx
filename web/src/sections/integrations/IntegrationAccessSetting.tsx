@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import { Button, Dropdown } from "@opal/components";
+import { Button, Card, Dropdown, InputChoice } from "@opal/components";
 import { SvgChevronDown } from "@opal/icons";
-import { toast } from "@opal/layouts";
+import { InputVertical, toast } from "@opal/layouts";
 import { setIntegrationAvailability } from "@/lib/integrations/svc";
 import type {
   AdminIntegration,
@@ -126,5 +126,36 @@ export default function IntegrationAccessSetting({
         }}
       />
     </Dropdown>
+  );
+}
+
+interface AudienceCardProps {
+  value: "off" | "available";
+  onChange: (value: "off" | "available") => void;
+  disabled: boolean;
+}
+
+/** Who can use a new integration: only its owner, or everyone. */
+export function AudienceCard({ value, onChange, disabled }: AudienceCardProps) {
+  const t = useTranslations("admin.integrations");
+  const everyone = useTranslations("skills.bulk")("everyone");
+  return (
+    <Card padding={4}>
+      <InputVertical
+        title={t("access.title")}
+        description={t(`access.${value}`)}
+      >
+        <InputChoice
+          label={t("access.title")}
+          value={value}
+          disabled={disabled}
+          options={[
+            { value: "off", label: t("add.onlyMe") },
+            { value: "available", label: everyone },
+          ]}
+          onValueChange={onChange}
+        />
+      </InputVertical>
+    </Card>
   );
 }
