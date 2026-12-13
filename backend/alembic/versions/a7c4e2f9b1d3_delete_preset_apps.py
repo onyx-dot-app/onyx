@@ -7,7 +7,8 @@ custom apps. Their connections, OAuth clients, actions, policies, grants,
 choices and agent and task links go with them by cascade. A scheduled task
 that used one gets a removal record, as a delete in the app gives. The
 built-in skill rows of the preset apps go too, and so do the ``external_app``
-rows.
+rows and their ``gated_app`` rows. Approval requests in chats stay: they let
+go of the gated app first.
 
 The ``external_app`` tables and the ``external_app_id`` columns of
 ``integration`` and ``gated_app`` stay, empty and unused. The code reads
@@ -94,6 +95,15 @@ def upgrade() -> None:
     deleted = bind.execute(
         sa.text("DELETE FROM integration WHERE external_app_id IS NOT NULL")
     ).rowcount
+    # A chat keeps its approval cards: the delete of a gated app would cascade
+    # to them, so they let go of it first, as they do of a deleted integration.
+    bind.execute(
+        sa.text(
+            "UPDATE approval_request SET gated_app_id = NULL "
+            "WHERE gated_app_id IN "
+            "(SELECT id FROM gated_app WHERE external_app_id IS NOT NULL)"
+        )
+    )
     bind.execute(sa.text("DELETE FROM external_app"))
     bind.execute(
         sa.text("DELETE FROM skill WHERE built_in_skill_id = ANY(:ids)").bindparams(
