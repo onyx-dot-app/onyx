@@ -203,6 +203,7 @@ def test_schema_references_are_inlined_into_the_tool() -> None:
 
     (tool,) = build_rest_tools(
         1,
+        {"addPet": 1},
         spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
@@ -316,6 +317,7 @@ def test_a_spec_that_expands_too_far_keeps_its_tools_and_later_refs() -> None:
 
     tools = build_rest_tools(
         1,
+        {"addThing": 1, "addOther": 2},
         spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
@@ -345,6 +347,7 @@ def test_server_variables_take_their_defaults() -> None:
     assert _import(json.dumps(spec)).base_url == "https://pets.example.com/v2"
     tools = build_rest_tools(
         1,
+        {"getPet": 1, "deletePet": 2},
         spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},

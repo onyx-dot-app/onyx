@@ -1,3 +1,7 @@
+import type {
+  IntegrationActionView,
+  IntegrationActionsUpdate,
+} from "@onyx-ai/shared/api";
 export type IntegrationKind = "mcp" | "api";
 export type IntegrationShape =
   | "mcp_server"
@@ -77,19 +81,7 @@ export interface IntegrationSharesUpdate {
   group_ids: number[];
 }
 
-export interface IntegrationAction {
-  key: string;
-  display_name: string;
-  description: string | null;
-  read_only: boolean | null;
-  default_policy: PolicyValue;
-  admin_policy: PolicyValue | null;
-  effective_admin_policy: PolicyValue;
-  /** Onyx asks before each call of this action, so Allow has no effect. */
-  always_asks: boolean;
-  /** The top-level argument names of the action's input schema, sorted. */
-  argument_names: string[];
-}
+export type IntegrationAction = IntegrationActionView;
 
 /** One integration in `GET /integrations/agent-catalog`. */
 export interface AgentCatalogIntegration {
@@ -257,11 +249,7 @@ export interface IntegrationActionsResponse {
   actions: IntegrationAction[];
 }
 
-export interface IntegrationActionsUpdate {
-  /** Left out, the default row stays as it is. */
-  default_policy?: PolicyValue | null;
-  actions: Record<string, PolicyValue | null>;
-}
+export type { IntegrationActionsUpdate };
 
 export interface MemberIntegration {
   id: number;

@@ -200,7 +200,9 @@ class FakeMCPTool(MCPTool):
         server_description: str | None = None,
         output_schema: dict[str, JsonValue] | None = None,
     ) -> None:
-        self.integration_action = IntegrationActionRef(integration_id=1, action=name)
+        self.integration_action = IntegrationActionRef(
+            integration_id=1, action_id=1, key=name
+        )
         self._integration_id = 1
         self._integration_name = server
         self._namespace_description = server_description

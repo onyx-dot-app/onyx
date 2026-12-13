@@ -27,22 +27,30 @@ from onyx.db.integration import (
     replace_integration_actions__no_commit,
     write_openapi_document__no_commit,
 )
+from onyx.db.integration_policy import (
+    list_persona_link_settings,
+    write_persona_integration_links__no_commit,
+)
 from onyx.db.models import (
     ApiApp,
     ExternalApp,
     Integration,
     Integration__User,
     Integration__UserGroup,
+    IntegrationAction,
     IntegrationActionPolicy,
     IntegrationOAuthClient,
     MCPServer,
-    Persona__Integration,
     Tool,
     UserIntegrationPreference,
 )
 from onyx.integrations.kinds.api import sync_integration_actions__no_commit
 from onyx.integrations.kinds.mcp_server import mcp_action_default_policy
-from onyx.integrations.models import IntegrationActionSpec
+from onyx.integrations.models import (
+    ActionSettings,
+    IntegrationActionSpec,
+    PersonaIntegrationLink,
+)
 
 DEFAULT_INPUT_SCHEMA: dict[str, JsonValue] = {
     "type": "object",
@@ -125,7 +133,7 @@ def make_mcp_integration(
     )
     replace_integration_actions__no_commit(
         integration.id,
-        IntegrationActionSource.MCP,
+        [IntegrationActionSource.MCP],
         [
             IntegrationActionSpec(
                 key=tool,
@@ -142,6 +150,7 @@ def make_mcp_integration(
             for tool in tools
         ],
         db_session,
+        authoritative=True,
     )
     db_session.commit()
     return integration, server
@@ -291,18 +300,33 @@ def turn_off_integrations(
     db_session.commit()
 
 
+def stored_action_id(db_session: Session, integration_id: int, key: str) -> int:
+    """The id of the stored action of the integration with this key."""
+    return db_session.scalars(
+        select(IntegrationAction.id).where(
+            IntegrationAction.integration_id == integration_id,
+            IntegrationAction.key == key,
+        )
+    ).one()
+
+
 def link_persona(
     db_session: Session,
     persona_id: int,
     integration_id: int,
-    action_settings: dict[str, Any] | None = None,
+    action_settings: ActionSettings | None = None,
 ) -> None:
-    db_session.add(
-        Persona__Integration(
-            persona_id=persona_id,
-            integration_id=integration_id,
-            action_settings=action_settings or {},
-        )
+    """Add the integration to the agent's links, with ``action_settings``
+    (by action id). The other links of the agent stay."""
+    links = list_persona_link_settings(db_session, persona_id)
+    links[integration_id] = action_settings or ActionSettings()
+    write_persona_integration_links__no_commit(
+        persona_id,
+        [
+            PersonaIntegrationLink(integration_id=link_id, action_settings=settings)
+            for link_id, settings in links.items()
+        ],
+        db_session,
     )
     db_session.commit()
 
@@ -310,17 +334,21 @@ def link_persona(
 def set_policy(
     db_session: Session,
     integration_id: int,
-    action: str,
+    action: str | None,
     policy: IntegrationActionPolicyValue,
     *,
     user_id: UUID | None = None,
 ) -> None:
-    """An admin row (no user) or a user's row. The empty action is the
-    default row."""
+    """An admin row (no user) or a user's row for the stored action with the
+    key ``action``. None is the default row."""
     db_session.add(
         IntegrationActionPolicy(
             integration_id=integration_id,
-            action=action,
+            action_id=(
+                None
+                if action is None
+                else stored_action_id(db_session, integration_id, action)
+            ),
             user_id=user_id,
             policy=policy,
         )

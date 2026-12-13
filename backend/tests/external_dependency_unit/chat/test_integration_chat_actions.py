@@ -43,6 +43,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.external_dependency_unit.tools.test_code_mode import (  # noqa: F401
     mcp_server_url,
@@ -232,7 +233,10 @@ def test_an_ask_action_in_a_program_opens_one_request(
             select(ApprovalRequest).where(ApprovalRequest.chat_session_id == chat.id)
         )
     )
-    assert [(row.integration_id, row.action_id) for row in rows] == [
-        (integration_agent.mcp_id, "hello")
+    assert [(row.integration_id, row.integration_action_id) for row in rows] == [
+        (
+            integration_agent.mcp_id,
+            stored_action_id(db_session, integration_agent.mcp_id, "hello"),
+        )
     ]
     assert rows[0].gated_app_id is None

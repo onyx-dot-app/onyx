@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from onyx.db.enums import (
     POLICY_SEVERITY,
@@ -33,6 +33,9 @@ class MatchedAction(BaseModel):
     display_name: str
     description: str
     policy: ActionPolicy
+    # The stored integration action; None for a request that names no stored
+    # action, such as an MCP tool that no listing has returned yet.
+    action_id: int | None = None
     # An ASK action whose stored policy is Auto: the Auto Approve Model
     # decides the request before it asks (sandbox_proxy/addons/gate.py).
     auto: bool = False
@@ -94,31 +97,39 @@ PersistedMatchedAction = Mapping[str, Any]
 ActionLike = MatchedAction | PersistedMatchedAction
 
 
-def actions_requiring_approval(actions: Iterable[ActionLike]) -> list[str]:
-    """Return the action types whose policy requires a user approval.
+def asked_actions(actions: Iterable[ActionLike]) -> list[MatchedAction]:
+    """The actions whose policy requires a user approval.
 
     The live gate works with ``MatchedAction`` models while the approval API
     reads the same shape back from JSONB. Keeping both paths here avoids
     mismatched grant semantics between current and persisted requests.
     """
-    action_types: set[str] = set()
+    asked: list[MatchedAction] = []
     for action in actions:
-        if isinstance(action, MatchedAction):
-            policy = action.policy
-            action_type = action.action_type
-        else:
+        if not isinstance(action, MatchedAction):
             try:
-                policy = ActionPolicy(action["policy"])
-            except (KeyError, TypeError, ValueError):
+                action = MatchedAction.model_validate(action)
+            except ValidationError:
                 continue
-            raw_action_type = action.get("action_type")
-            if not isinstance(raw_action_type, str):
-                continue
-            action_type = raw_action_type
+        if action.policy is ActionPolicy.ASK:
+            asked.append(action)
+    return asked
 
-        if policy is ActionPolicy.ASK:
-            action_types.add(action_type)
-    return sorted(action_types)
+
+def action_identity(action: MatchedAction) -> str:
+    """The action that a grant or a recheck names: the stored action id, or
+    the name of an action with no stored row."""
+    return (
+        f"id:{action.action_id}"
+        if action.action_id is not None
+        else f"key:{action.action_type}"
+    )
+
+
+def actions_requiring_approval(actions: Iterable[ActionLike]) -> list[str]:
+    """The identity (``action_identity``) of each action whose policy
+    requires a user approval."""
+    return sorted({action_identity(action) for action in asked_actions(actions)})
 
 
 def url_matches_patterns(url: str, regexes: Iterable[str]) -> bool:

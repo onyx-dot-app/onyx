@@ -81,6 +81,7 @@ from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeFunctionName,
+    IntegrationActionRef,
     ResolvedArgumentOverrides,
     ToolContext,
 )
@@ -236,6 +237,8 @@ class Agents:
         self.prepare: Callable[[ToolResultContext], ToolResult] | None = None
         # The agent's argument values for `send`.
         self.overrides: ResolvedArgumentOverrides | None = None
+        # The integration action that `send` runs.
+        self.send_action: IntegrationActionRef | None = None
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
@@ -262,6 +265,7 @@ class Agents:
         cells = CodeCells(OPENAI_CODE_MODE)
         send = FakeTool("send", self.send, parameters=self.parameters)
         send.argument_overrides = self.overrides
+        send.integration_action = self.send_action
         tools: list[Tool] = [
             *([] if self.send_removed else [send]),
             FakeTool("wait", self.wait),
@@ -1104,6 +1108,36 @@ def test_a_restored_call_whose_tool_changed_does_not_run(change: str) -> None:
 
     assert agents.sent == []
     assert UNAVAILABLE_CALL_MESSAGE in output
+
+
+@pytest.mark.parametrize("rebound", [False, True])
+def test_a_restored_call_runs_only_on_a_tool_of_its_saved_action(
+    rebound: bool,
+) -> None:
+    """A later turn can give the tool name of a parked call to another
+    integration action with the same parameters; its approval does not carry
+    over to that action."""
+    agents = Agents(_execute("program", PROGRAM))
+    agents.send_action = IntegrationActionRef(integration_id=1, action_id=1, key="send")
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Send")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+
+    if rebound:
+        agents.send_action = IntegrationActionRef(
+            integration_id=1, action_id=2, key="send"
+        )
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state, answers=[_answer(InputDecision.APPROVE)]
+    )
+    output = resumed.result(timeout=20).output.text
+    assert resumed.wait_for_idle(10)
+
+    if rebound:
+        assert agents.sent == []
+        assert UNAVAILABLE_CALL_MESSAGE in output
+    else:
+        assert agents.sent == ["x"]
 
 
 def test_a_restored_call_whose_overridden_argument_changed_does_not_run() -> None:
@@ -2010,6 +2044,7 @@ def _mcp_tool(integration_id: int, server_url: str) -> MCPTool:
         namespace_description=None,
         server_url=server_url,
         transport=None,
+        action_id=integration_id * 10,
         tool_name="send_message",
         tool_description="",
         tool_definition={"type": "object", "properties": {"to": {"type": "string"}}},

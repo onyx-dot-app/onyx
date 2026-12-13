@@ -29,6 +29,7 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     IntegrationKind,
     IntegrationOAuthProviderMode,
+    LinkValue,
     PluginInstallationPolicy,
 )
 from onyx.db.integration import (
@@ -41,7 +42,7 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.integration_connection import get_connection, get_oauth_client
-from onyx.db.integration_policy import list_persona_integration_links
+from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import (
     ApiApp,
     ExternalApp,
@@ -72,6 +73,7 @@ from onyx.integrations.connections import (
     integration_status,
 )
 from onyx.integrations.models import (
+    ActionSettings,
     IntegrationActionSpec,
     McpServerActions,
     PersonaIntegrationLink,
@@ -112,6 +114,7 @@ from tests.external_dependency_unit.integration_helpers import (
     give_access,
     make_app_integration,
     make_mcp_integration,
+    stored_action_id,
 )
 
 OPENAPI_SPEC: dict[str, Any] = {
@@ -219,8 +222,8 @@ def test_create_openapi_makes_integration_tool_and_actions_and_no_plugin(
     actions = {
         action.key: action for action in list_integration_actions(detail.id, db_session)
     }
-    assert set(actions) == {"get_forecast", "set_alert"}
-    assert detail.action_count == 2
+    assert set(actions) == {"get_forecast", "set_alert", OTHER_REQUEST_ACTION_KEY}
+    assert detail.action_count == 3
 
 
 def test_a_personal_integration_starts_on_for_its_creator(
@@ -697,8 +700,11 @@ def test_action_views_flag_the_custom_app_action_that_always_asks(
     openapi_actions = admin_api.get_integration_actions(
         openapi.id, admin, db_session
     ).actions
-    assert openapi_actions
-    assert not any(a.always_asks for a in openapi_actions)
+    assert {a.key: a.always_asks for a in openapi_actions} == {
+        "get_forecast": False,
+        "set_alert": False,
+        OTHER_REQUEST_ACTION_KEY: True,
+    }
 
 
 def test_create_mcp_saves_nothing_when_discovery_fails(
@@ -1280,10 +1286,17 @@ def test_admin_actions_get_put_and_refresh(
 ) -> None:
     detail = admin_api.create_integration(_openapi_create(), admin, db_session)
     created.add(detail.id)
+    other = admin_api.create_integration(_openapi_create(), admin, db_session)
+    created.add(other.id)
     actions = admin_api.get_integration_actions(detail.id, admin, db_session)
     by_key = {action.key: action for action in actions.actions}
+    assert {key: action.id for key, action in by_key.items()} == {
+        action.key: action.id
+        for action in list_integration_actions(detail.id, db_session)
+    }
     assert by_key["get_forecast"].default_policy.value == "allow"
     assert by_key["set_alert"].default_policy.value == "ask"
+    forecast, alert = by_key["get_forecast"].id, by_key["set_alert"].id
 
     from onyx.integrations.models import EffectivePolicy
 
@@ -1291,42 +1304,50 @@ def test_admin_actions_get_put_and_refresh(
         detail.id,
         IntegrationActionsUpdate(
             default_policy=EffectivePolicy.BLOCKED,
-            actions={"get_forecast": EffectivePolicy.ASK},
+            actions={forecast: EffectivePolicy.ASK},
         ),
         admin,
         db_session,
     )
-    by_key = {action.key: action for action in updated.actions}
+    by_id = {action.id: action for action in updated.actions}
     assert updated.default_policy is EffectivePolicy.BLOCKED
-    assert by_key["get_forecast"].effective_admin_policy is EffectivePolicy.ASK
-    assert by_key["set_alert"].effective_admin_policy is EffectivePolicy.BLOCKED
-    assert by_key["set_alert"].admin_policy is None
+    assert by_id[forecast].effective_admin_policy is EffectivePolicy.ASK
+    assert by_id[alert].effective_admin_policy is EffectivePolicy.BLOCKED
+    assert by_id[alert].admin_policy is None
 
     refreshed = admin_api.refresh_integration_actions(detail.id, admin, db_session)
-    assert {action.key for action in refreshed.actions} == {
-        "get_forecast",
-        "set_alert",
+    assert {action.key: action.id for action in refreshed.actions} == {
+        "get_forecast": forecast,
+        "set_alert": alert,
+        OTHER_REQUEST_ACTION_KEY: by_key[OTHER_REQUEST_ACTION_KEY].id,
     }
 
-    with pytest.raises(OnyxError):
-        admin_api.set_integration_actions(
-            detail.id,
-            IntegrationActionsUpdate(actions={"missing": EffectivePolicy.ASK}),
-            admin,
-            db_session,
-        )
+    # An id that is no action, and an action of another integration.
+    for unknown in (
+        max(by_id) + 100_000,
+        stored_action_id(db_session, other.id, "set_alert"),
+    ):
+        with pytest.raises(OnyxError) as error:
+            admin_api.set_integration_actions(
+                detail.id,
+                IntegrationActionsUpdate(actions={unknown: EffectivePolicy.ASK}),
+                admin,
+                db_session,
+            )
+        assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+        db_session.rollback()
 
     # A save from a stale page names only what it changed, so it keeps the
     # newer settings of the other rows, the default row too.
     admin_api.set_integration_actions(
         detail.id,
-        IntegrationActionsUpdate(actions={"set_alert": EffectivePolicy.ALLOW}),
+        IntegrationActionsUpdate(actions={alert: EffectivePolicy.ALLOW}),
         admin,
         db_session,
     )
     stale = admin_api.set_integration_actions(
         detail.id,
-        IntegrationActionsUpdate(actions={"get_forecast": EffectivePolicy.BLOCKED}),
+        IntegrationActionsUpdate(actions={forecast: EffectivePolicy.BLOCKED}),
         admin,
         db_session,
     )
@@ -1745,9 +1766,10 @@ def test_member_cannot_change_an_action_the_admin_blocks(
 
     detail = admin_api.create_integration(_openapi_create(), admin, db_session)
     created.add(detail.id)
+    alert = stored_action_id(db_session, detail.id, "set_alert")
     admin_api.set_integration_actions(
         detail.id,
-        IntegrationActionsUpdate(actions={"set_alert": EffectivePolicy.BLOCKED}),
+        IntegrationActionsUpdate(actions={alert: EffectivePolicy.BLOCKED}),
         admin,
         db_session,
     )
@@ -1756,12 +1778,12 @@ def test_member_cannot_change_an_action_the_admin_blocks(
         with pytest.raises(OnyxError) as error:
             api.save_action_grants(
                 detail.id,
-                ActionGrantsUpdate(actions={"set_alert": value}),
+                ActionGrantsUpdate(actions={alert: value}),
                 member,
                 db_session,
             )
         assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
-        assert "set_alert" in error.value.detail
+        assert "Set an alert" in error.value.detail
         db_session.rollback()
     assert all(
         action.user_policy is None
@@ -1783,27 +1805,28 @@ def test_member_can_block_or_ask_for_an_action_the_admin_allows(
         db_session,
     )
 
-    def user_policies() -> dict[str, EffectivePolicy | None]:
+    forecast = stored_action_id(db_session, detail.id, "get_forecast")
+    alert = stored_action_id(db_session, detail.id, "set_alert")
+
+    def user_policies() -> dict[int, EffectivePolicy | None]:
         return {
-            action.key: action.user_policy
+            action.id: action.user_policy
             for action in api.get_action_grants(detail.id, member, db_session).actions
+            if action.key != OTHER_REQUEST_ACTION_KEY
         }
 
     # get_forecast is read only, so the admin allows it; set_alert asks.
     api.save_action_grants(
         detail.id,
         ActionGrantsUpdate(
-            actions={
-                "get_forecast": EffectivePolicy.ASK,
-                "set_alert": EffectivePolicy.BLOCKED,
-            }
+            actions={forecast: EffectivePolicy.ASK, alert: EffectivePolicy.BLOCKED}
         ),
         member,
         db_session,
     )
     assert user_policies() == {
-        "get_forecast": EffectivePolicy.ASK,
-        "set_alert": EffectivePolicy.BLOCKED,
+        forecast: EffectivePolicy.ASK,
+        alert: EffectivePolicy.BLOCKED,
     }
 
     # An Allow equal to the admin value follows the admin again. An Ask is
@@ -1811,35 +1834,50 @@ def test_member_can_block_or_ask_for_an_action_the_admin_allows(
     api.save_action_grants(
         detail.id,
         ActionGrantsUpdate(
-            actions={
-                "get_forecast": EffectivePolicy.ALLOW,
-                "set_alert": EffectivePolicy.ASK,
-            }
+            actions={forecast: EffectivePolicy.ALLOW, alert: EffectivePolicy.ASK}
         ),
         member,
         db_session,
     )
-    assert user_policies() == {"get_forecast": None, "set_alert": EffectivePolicy.ASK}
+    assert user_policies() == {forecast: None, alert: EffectivePolicy.ASK}
 
     # None clears the Ask, so the action follows the admin.
     api.save_action_grants(
         detail.id,
-        ActionGrantsUpdate(actions={"set_alert": None}),
+        ActionGrantsUpdate(actions={alert: None}),
         member,
         db_session,
     )
-    assert user_policies() == {"get_forecast": None, "set_alert": None}
+    assert user_policies() == {forecast: None, alert: None}
+
+    # An id that is no action of the integration is refused.
+    with pytest.raises(OnyxError) as error:
+        api.save_action_grants(
+            detail.id,
+            ActionGrantsUpdate(actions={max(forecast, alert) + 100_000: None}),
+            member,
+            db_session,
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
 
 
 def test_member_cannot_save_always_allow_for_an_action_that_always_asks(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
+    from onyx.integrations.models import EffectivePolicy
+
     custom_id = created.add(_custom_app(db_session, admin, for_organization=True))
 
     with pytest.raises(OnyxError) as error:
         api.save_action_grants(
             custom_id,
-            ActionGrantsUpdate(actions={OTHER_REQUEST_ACTION_KEY: "allow"}),
+            ActionGrantsUpdate(
+                actions={
+                    stored_action_id(
+                        db_session, custom_id, OTHER_REQUEST_ACTION_KEY
+                    ): EffectivePolicy.ALLOW
+                }
+            ),
             member,
             db_session,
         )
@@ -1918,7 +1956,11 @@ def test_agent_catalog_lists_the_integrations_the_user_has_access_to(
         option.id: option for option in api.get_agent_catalog(member, db_session)
     }
     assert options[detail.id].name == detail.name
-    assert len(options[detail.id].actions) == 2
+    assert {action.key for action in options[detail.id].actions} == {
+        "get_forecast",
+        "set_alert",
+        OTHER_REQUEST_ACTION_KEY,
+    }
     assert options[detail.id].users_can_save_always_allow
 
 
@@ -1947,11 +1989,12 @@ def _persona(
     return persona.id
 
 
-def _links(db_session: Session, persona_id: int) -> dict[int, dict[str, Any]]:
-    return {
-        link.integration_id: link.action_settings
-        for link in list_persona_integration_links(db_session, persona_id)
-    }
+def _blocked_except(action_ids: list[int]) -> ActionSettings:
+    """The settings that old MCP tool ids give: each other action Blocked."""
+    return ActionSettings(
+        default=LinkValue.BLOCKED,
+        actions=dict.fromkeys(action_ids, LinkValue.INHERIT),
+    )
 
 
 def test_persona_integrations_and_legacy_tool_ids(
@@ -1977,9 +2020,9 @@ def test_persona_integrations_and_legacy_tool_ids(
         tool_ids=[openapi_tool.id, old_mcp_tool.id],
         integration_links=None,
     )
-    assert _links(db_session, persona_id) == {
-        openapi.id: {},
-        mcp.id: {"default": "blocked", "actions": {"hello": "inherit"}},
+    assert list_persona_link_settings(db_session, persona_id) == {
+        openapi.id: ActionSettings(),
+        mcp.id: _blocked_except([stored_action_id(db_session, mcp.id, "hello")]),
     }
     snapshot = persona_api.get_persona(persona_id, admin, db_session)
     assert [
@@ -1991,7 +2034,7 @@ def test_persona_integrations_and_legacy_tool_ids(
     _persona(
         db_session, admin, tool_ids=[], integration_links=None, persona_id=persona_id
     )
-    assert _links(db_session, persona_id) == {}
+    assert list_persona_link_settings(db_session, persona_id) == {}
 
 
 def _old_mcp_tool(db_session: Session, server_id: int, name: str) -> Tool:
@@ -2028,9 +2071,9 @@ def test_legacy_tool_ids_of_two_servers_give_one_link_for_each_server(
         db_session, admin, tool_ids=[alpha.id, beta.id], integration_links=None
     )
 
-    assert _links(db_session, persona_id) == {
-        first.id: {"default": "blocked", "actions": {"alpha": "inherit"}},
-        second.id: {"default": "blocked", "actions": {"beta": "inherit"}},
+    assert list_persona_link_settings(db_session, persona_id) == {
+        first.id: _blocked_except([stored_action_id(db_session, first.id, "alpha")]),
+        second.id: _blocked_except([stored_action_id(db_session, second.id, "beta")]),
     }
 
 
@@ -2066,7 +2109,9 @@ def test_an_agent_link_needs_access_to_the_integration(
         persona_id=persona_id,
     )
 
-    assert _links(db_session, persona_id) == {mcp.id: {}}
+    assert list_persona_link_settings(db_session, persona_id) == {
+        mcp.id: ActionSettings()
+    }
     assert api.get_agent_integration_ids(persona_id, member, db_session) == []
     assert api.get_agent_integration_ids(persona_id, admin, db_session) == [mcp.id]
 
@@ -2136,9 +2181,9 @@ def test_a_destination_change_resets_connections(
         _connection_status(db_session, integration_id, member)
         is IntegrationConnectionStatus.NEEDS_RECONNECT
     )
-    assert [a.key for a in list_integration_actions(integration_id, db_session)] == [
-        "get_forecast"
-    ]
+    assert sorted(
+        a.key for a in list_integration_actions(integration_id, db_session)
+    ) == ["get_forecast", OTHER_REQUEST_ACTION_KEY]
 
 
 def test_scoped_owner_cannot_move_an_onyx_login_integration(
@@ -2744,7 +2789,11 @@ def test_a_server_url_change_replaces_the_actions_of_the_old_server(
             admin,
             db_session,
         )
-    assert list_integration_actions(integration.id, db_session) == []
+    # The actions of the old server stay unavailable until a listing confirms them.
+    assert [
+        (a.key, a.available)
+        for a in list_integration_actions(integration.id, db_session)
+    ] == [("new_tool", False)]
 
 
 def test_the_policy_of_a_removed_action_does_not_come_back(
@@ -2760,9 +2809,10 @@ def test_the_policy_of_a_removed_action_does_not_come_back(
         tools=("tool",),
     )
     created.add(integration.id)
+    tool_id = stored_action_id(db_session, integration.id, "tool")
     admin_api.set_integration_actions(
         integration.id,
-        IntegrationActionsUpdate(actions={"tool": EffectivePolicy.BLOCKED}),
+        IntegrationActionsUpdate(actions={tool_id: EffectivePolicy.BLOCKED}),
         admin,
         db_session,
     )
@@ -2774,11 +2824,11 @@ def test_the_policy_of_a_removed_action_does_not_come_back(
         ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
+    assert stored_action_id(db_session, integration.id, "tool") != tool_id
     assert (
         db_session.scalars(
             select(IntegrationActionPolicy).where(
-                IntegrationActionPolicy.integration_id == integration.id,
-                IntegrationActionPolicy.action == "tool",
+                IntegrationActionPolicy.integration_id == integration.id
             )
         ).all()
         == []
@@ -2798,9 +2848,10 @@ def test_a_server_that_does_not_answer_after_an_edit_keeps_the_policies(
         tools=("tool",),
     )
     created.add(integration.id)
+    tool_id = stored_action_id(db_session, integration.id, "tool")
     admin_api.set_integration_actions(
         integration.id,
-        IntegrationActionsUpdate(actions={"tool": EffectivePolicy.BLOCKED}),
+        IntegrationActionsUpdate(actions={tool_id: EffectivePolicy.BLOCKED}),
         admin,
         db_session,
     )
@@ -2820,7 +2871,10 @@ def test_a_server_that_does_not_answer_after_an_edit_keeps_the_policies(
             admin,
             db_session,
         )
-    assert list_integration_actions(integration.id, db_session) == []
+    assert [
+        (a.id, a.available)
+        for a in list_integration_actions(integration.id, db_session)
+    ] == [(tool_id, False)]
 
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
@@ -2830,18 +2884,19 @@ def test_a_server_that_does_not_answer_after_an_edit_keeps_the_policies(
             integration.id, admin, db_session
         )
 
-    assert [(a.key, a.admin_policy) for a in actions.actions] == [
-        ("tool", EffectivePolicy.BLOCKED)
+    assert [(a.id, a.available, a.admin_policy) for a in actions.actions] == [
+        (tool_id, True, EffectivePolicy.BLOCKED)
     ]
 
 
 def test_a_spec_sync_keeps_the_policy_of_the_other_request_action(
     db_session: Session, created: Created
 ) -> None:
+    """The other-request action has its own source, so a listing of the
+    operations does not delete it or its policy."""
     from onyx.db.enums import IntegrationActionPolicyValue, IntegrationActionSource
     from onyx.db.integration import replace_integration_actions__no_commit
-    from onyx.db.models import IntegrationActionPolicy
-    from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
+    from onyx.db.models import IntegrationAction, IntegrationActionPolicy
 
     integration, _ = make_mcp_integration(
         db_session,
@@ -2850,27 +2905,39 @@ def test_a_spec_sync_keeps_the_policy_of_the_other_request_action(
         tools=(),
     )
     created.add(integration.id)
+    other_requests = IntegrationAction(
+        integration_id=integration.id,
+        key=OTHER_REQUEST_ACTION_KEY,
+        source=IntegrationActionSource.EXTERNAL_APP,
+        display_name="Any other request",
+    )
+    db_session.add(other_requests)
+    db_session.flush()
     db_session.add(
         IntegrationActionPolicy(
             integration_id=integration.id,
-            action=OTHER_REQUEST_ACTION_KEY,
+            action_id=other_requests.id,
             policy=IntegrationActionPolicyValue.BLOCKED,
         )
     )
     db_session.flush()
 
     replace_integration_actions__no_commit(
-        integration.id, IntegrationActionSource.OPENAPI, [], db_session
+        integration.id,
+        [IntegrationActionSource.OPENAPI],
+        [],
+        db_session,
+        authoritative=True,
     )
 
     assert db_session.scalars(
-        select(IntegrationActionPolicy.action).where(
+        select(IntegrationActionPolicy.action_id).where(
             IntegrationActionPolicy.integration_id == integration.id
         )
-    ).all() == [OTHER_REQUEST_ACTION_KEY]
+    ).all() == [other_requests.id]
 
 
-def test_a_refresh_without_an_action_drops_the_policy_that_a_failed_edit_kept(
+def test_a_refresh_without_an_action_drops_its_policy_after_a_failed_edit(
     db_session: Session, admin: User, created: Created
 ) -> None:
     from onyx.db.enums import MCPTransport
@@ -2884,9 +2951,10 @@ def test_a_refresh_without_an_action_drops_the_policy_that_a_failed_edit_kept(
         tools=("tool",),
     )
     created.add(integration.id)
+    tool_id = stored_action_id(db_session, integration.id, "tool")
     admin_api.set_integration_actions(
         integration.id,
-        IntegrationActionsUpdate(actions={"tool": EffectivePolicy.BLOCKED}),
+        IntegrationActionsUpdate(actions={tool_id: EffectivePolicy.BLOCKED}),
         admin,
         db_session,
     )
@@ -2913,11 +2981,11 @@ def test_a_refresh_without_an_action_drops_the_policy_that_a_failed_edit_kept(
         ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
+    assert stored_action_id(db_session, integration.id, "tool") != tool_id
     assert (
         db_session.scalars(
             select(IntegrationActionPolicy).where(
-                IntegrationActionPolicy.integration_id == integration.id,
-                IntegrationActionPolicy.action == "tool",
+                IntegrationActionPolicy.integration_id == integration.id
             )
         ).all()
         == []
@@ -3088,11 +3156,14 @@ def test_a_key_is_trimmed_and_a_key_that_a_header_cannot_carry_is_refused(
 def test_a_member_can_clear_always_allow_after_the_admin_turns_it_off(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
+    from onyx.integrations.models import EffectivePolicy
+
     detail = admin_api.create_integration(_openapi_create(), admin, db_session)
     created.add(detail.id)
+    alert = stored_action_id(db_session, detail.id, "set_alert")
     api.save_action_grants(
         detail.id,
-        ActionGrantsUpdate(actions={"set_alert": "allow"}),
+        ActionGrantsUpdate(actions={alert: EffectivePolicy.ALLOW}),
         member,
         db_session,
     )
@@ -3106,13 +3177,13 @@ def test_a_member_can_clear_always_allow_after_the_admin_turns_it_off(
     with pytest.raises(OnyxError):
         api.save_action_grants(
             detail.id,
-            ActionGrantsUpdate(actions={"set_alert": "allow"}),
+            ActionGrantsUpdate(actions={alert: EffectivePolicy.ALLOW}),
             member,
             db_session,
         )
     db_session.rollback()
     api.save_action_grants(
-        detail.id, ActionGrantsUpdate(actions={"set_alert": None}), member, db_session
+        detail.id, ActionGrantsUpdate(actions={alert: None}), member, db_session
     )
     assert all(
         action.user_policy is None

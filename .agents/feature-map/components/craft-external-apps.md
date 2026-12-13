@@ -158,7 +158,10 @@ action. The gate maps Allow, Auto, Ask and Blocked to the `ActionPolicy` values
 that approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
 Auto is stored as Ask, and `MatchedAction.auto` marks it. A
 request from a chat VM takes the policies of the agent of that chat
-(`integrations/policy.py:resolve_chat_action_policies`), and the evaluator
+(`integrations/policy.py:resolve_chat_action_policies`, by the
+`MatchedAction.action_id` that the kind's matcher sets from the stored,
+available action of each matched key; a request with no stored action takes
+the defaults, and an action that always asks still asks), and the evaluator
 matches it against that agent's integrations, linked ones that the user
 turned off included. The chat's saved tool options narrow both as they narrow
 the chat tools (`integrations/policy.py:apply_tool_options`). The evaluator
@@ -255,7 +258,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    enough. `IdentityResolver.resolve_chat_session` then accepts
    only a chat of the IP-resolved user that is not deleted. Keep the user
    check. Such a request takes the
-   agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
+   agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`, by action id)
    with no chat grant and no run mode. Allow goes out, and Blocked is denied.
    Auto is Ask with `MatchedAction.auto` set. When each action that asks is
    Auto (`sandbox_proxy/addons/gate.py:_auto_only`), `GateAddon._approve_without_card`

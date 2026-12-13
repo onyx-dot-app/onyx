@@ -12378,7 +12378,11 @@ export interface components {
         ActionPolicy: "ALWAYS" | "ASK" | "DENY";
         /**
          * ActionPreference
-         * @description One action of an integration, by its action key.
+         * @description One integration action, by its id; ``integration_id`` names its
+         *     integration, so a client can drop a preference of an integration that is
+         *     off. ``integration_id`` with ``action`` and no id is the deprecated name
+         *     form, which the request boundary turns into the id
+         *     (``resolve_action_names``).
          */
         ActionPreference: {
             /**
@@ -12386,15 +12390,19 @@ export interface components {
              * @enum {string}
              */
             type: "action";
+            /** Action Id */
+            action_id?: number | null;
             /** Integration Id */
-            integration_id: number;
+            integration_id?: number | null;
             /** Action */
-            action: string;
+            action?: string | null;
         };
         /**
          * ActionSettings
-         * @description The ``action_settings`` of a ``persona__integration`` or
-         *     ``scheduled_task__integration`` row. ``{}`` inherits each action.
+         * @description The settings of an agent or task link: the link's ``default_policy``
+         *     and its rows in ``persona__integration_action`` or
+         *     ``scheduled_task__integration_action``, by action id. The empty
+         *     settings inherit each action.
          */
         ActionSettings: {
             /** @default inherit */
@@ -18556,8 +18564,12 @@ export interface components {
         };
         /** IntegrationActionView */
         IntegrationActionView: {
+            /** Id */
+            id: number;
             /** Key */
             key: string;
+            /** Available */
+            available: boolean;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -18633,8 +18645,9 @@ export interface components {
         };
         /**
          * IntegrationEntry
-         * @description An integration of the agent. ``actions`` names the action keys to
-         *     keep; None keeps each action.
+         * @description An integration of the agent. ``action_ids`` names the actions to
+         *     keep; None keeps each action. ``actions`` is the deprecated name form,
+         *     which the request boundary turns into ids (``resolve_action_names``).
          */
         IntegrationEntry: {
             /**
@@ -18644,6 +18657,8 @@ export interface components {
             type: "integration";
             /** Integration Id */
             integration_id: number;
+            /** Action Ids */
+            action_ids?: number[] | null;
             /** Actions */
             actions?: string[] | null;
         };
@@ -19939,8 +19954,12 @@ export interface components {
         };
         /** MemberAction */
         MemberAction: {
+            /** Id */
+            id: number;
             /** Key */
             key: string;
+            /** Available */
+            available: boolean;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -25351,8 +25370,12 @@ export interface components {
         };
         /** TaskActionView */
         TaskActionView: {
+            /** Id */
+            id: number;
             /** Key */
             key: string;
+            /** Available */
+            available: boolean;
             /** Display Name */
             display_name: string;
             /** Description */

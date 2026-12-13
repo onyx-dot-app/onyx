@@ -231,6 +231,7 @@ class GraphQLTool(ApiTool):
     def __init__(
         self,
         integration_id: int,
+        action_id: int,
         action_key: str,
         schema: GraphQLSchema,
         field: GraphQLField,
@@ -244,6 +245,7 @@ class GraphQLTool(ApiTool):
         operation, field_name = action_key.split(".", 1)
         super().__init__(
             integration_id=integration_id,
+            action_id=action_id,
             action_key=action_key,
             name=api_app_tool_name(integration_id, action_key),
             display_name=field_name,

@@ -41,7 +41,9 @@ const LINEAR_MCP: TaskIntegrationView = {
   status: { state: "connected", reason: null },
   actions: [
     {
+      id: 1,
       key: "search",
+      available: true,
       display_name: "Search issues",
       description: "Find issues",
       read_only: true,
@@ -49,7 +51,9 @@ const LINEAR_MCP: TaskIntegrationView = {
       locked: false,
     },
     {
+      id: 2,
       key: "create",
+      available: true,
       display_name: "Create issue",
       description: null,
       read_only: false,
@@ -188,7 +192,7 @@ it("keeps the stored settings of an existing task across turning it off and on",
   const user = setupUser();
   const stored: TaskActionSettings = {
     default: "ask",
-    actions: { search: "allow" },
+    actions: { 1: "allow" },
   };
   mockData = [integrationView({ action_settings: stored })];
   await renderLoaded({ taskId: "task-1" });
@@ -209,7 +213,7 @@ it("editing an integration that was turned off keeps its other settings", async 
   const user = setupUser();
   mockData = [
     integrationView({
-      action_settings: { default: "ask", actions: { search: "blocked" } },
+      action_settings: { default: "ask", actions: { 1: "blocked" } },
     }),
   ];
   await renderLoaded({ taskId: "task-1" });
@@ -223,7 +227,7 @@ it("editing an integration that was turned off keeps its other settings", async 
     user,
     link(7, {
       default: "ask",
-      actions: { search: "blocked", create: "blocked" },
+      actions: { 1: "blocked", 2: "blocked" },
     })
   );
 });
@@ -249,7 +253,7 @@ it("disables Allow for a locked action but lets it go back to an inherited Allow
   await saveChanges(user);
   await expectSaved(
     user,
-    link(7, { default: "inherit", actions: { search: "inherit" } })
+    link(7, { default: "inherit", actions: { 1: "inherit" } })
   );
 });
 
@@ -264,7 +268,7 @@ it("keeps Auto on a locked action whose integration setting is Allow", async () 
   await saveChanges(user);
   await expectSaved(
     user,
-    link(7, { default: "inherit", actions: { search: "auto" } })
+    link(7, { default: "inherit", actions: { 1: "auto" } })
   );
 });
 
@@ -299,7 +303,7 @@ it("sets an action, sets all actions and resets to the integration settings", as
   ).toBeInTheDocument();
   await expectSaved(
     user,
-    link(7, { default: "inherit", actions: { create: "blocked" } })
+    link(7, { default: "inherit", actions: { 2: "blocked" } })
   );
 
   await openSettings(user);
@@ -398,7 +402,7 @@ it("drops a stored action that a refetch no longer lists", async () => {
   const user = setupUser();
   const stored: TaskActionSettings = {
     default: "inherit",
-    actions: { search: "allow", create: "blocked" },
+    actions: { 1: "allow", 2: "blocked" },
   };
   mockData = [integrationView({ action_settings: stored })];
   await renderLoaded({ taskId: "task-1" });
@@ -410,7 +414,7 @@ it("drops a stored action that a refetch no longer lists", async () => {
       actions: LINEAR_MCP.actions.filter((action) => action.key !== "create"),
     }),
   ]);
-  const trimmed = { default: "inherit", actions: { search: "allow" } } as const;
+  const trimmed = { default: "inherit", actions: { 1: "allow" } } as const;
   await waitFor(() =>
     expect(
       screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")
@@ -421,6 +425,36 @@ it("drops a stored action that a refetch no longer lists", async () => {
   await user.click(enableSwitch("Linear"));
   await user.click(enableSwitch("Linear"));
   await expectSaved(user, link(7, trimmed));
+});
+
+it("hides an unavailable action and keeps its stored setting", async () => {
+  const user = setupUser();
+  const stored: TaskActionSettings = {
+    default: "inherit",
+    actions: { 1: "allow", 2: "blocked" },
+  };
+  mockData = [
+    integrationView({
+      action_settings: stored,
+      actions: LINEAR_MCP.actions.map((action) =>
+        action.id === 2 ? { ...action, available: false } : action
+      ),
+    }),
+  ];
+  await renderLoaded({ taskId: "task-1" });
+  expect(
+    screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")
+  ).toBeInTheDocument();
+  await openSettings(user);
+  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  await user.click(
+    setting("Search issues").getByRole("button", { name: "Ask" })
+  );
+  await saveChanges(user);
+  await expectSaved(
+    user,
+    link(7, { default: "inherit", actions: { 1: "ask", 2: "blocked" } })
+  );
 });
 
 it("does not add a readied integration that the user turns off before the list returns", async () => {
@@ -474,7 +508,7 @@ it("drops an action that leaves the integration while its approval settings are 
   const user = setupUser();
   const stored: TaskActionSettings = {
     default: "inherit",
-    actions: { search: "allow", create: "blocked" },
+    actions: { 1: "allow", 2: "blocked" },
   };
   mockData = [integrationView({ action_settings: stored })];
   await renderLoaded({ taskId: "task-1" });
@@ -492,7 +526,7 @@ it("drops an action that leaves the integration while its approval settings are 
   await saveChanges(user);
   await expectSaved(
     user,
-    link(7, { default: "inherit", actions: { search: "ask" } })
+    link(7, { default: "inherit", actions: { 1: "ask" } })
   );
 });
 
@@ -575,7 +609,7 @@ it("drops a link that leaves the list and brings it back without lost actions", 
     name: "GitHub",
     action_settings: {
       default: "ask",
-      actions: { search: "allow", create: "blocked" },
+      actions: { 1: "allow", 2: "blocked" },
     },
   });
   mockData = [integrationView(), github];
@@ -608,7 +642,7 @@ it("drops a link that leaves the list and brings it back without lost actions", 
   await expectSaved(
     user,
     link(7),
-    link(8, { default: "ask", actions: { search: "allow" } })
+    link(8, { default: "ask", actions: { 1: "allow" } })
   );
 });
 
@@ -619,13 +653,13 @@ it.each<[string, RestoredIntegrations, TaskIntegrationLink[]]>([
       links: [
         link(7, {
           default: "ask",
-          actions: { search: "allow", removed: "blocked" },
+          actions: { 1: "allow", 99: "blocked" },
         }),
         link(99),
       ],
       connectingId: 9,
     },
-    [link(7, { default: "ask", actions: { search: "allow" } }), link(9)],
+    [link(7, { default: "ask", actions: { 1: "allow" } }), link(9)],
   ],
   [
     "starts from the list after a redirect that left before it loaded",

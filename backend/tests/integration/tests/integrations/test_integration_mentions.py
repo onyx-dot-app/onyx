@@ -13,6 +13,7 @@ from onyx.agents.models import MessageDelivery
 from onyx.chat.mention_models import IntegrationMention, RecordedIntegrationMention
 from onyx.configs.constants import MessageType
 from onyx.db.enums import IntegrationKind
+from onyx.integrations.models import ActionSettings
 from onyx.server.query_and_chat.models import PendingChatMessageRequest
 from onyx.server.query_and_chat.streaming_models import StreamingType
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -74,7 +75,7 @@ def agent_with_integration(
     name = f"ping-{uuid4().hex[:8]}"
     integration_id = _create_integration(admin_user, name)
     persona = PersonaManager.create(user_performing_action=admin_user)
-    link_persona(persona.id, integration_id, {})
+    link_persona(persona.id, integration_id, ActionSettings())
     yield persona, integration_id, name
     PersonaManager.delete(persona, user_performing_action=admin_user)
     IntegrationManager.delete(integration_id, admin_user).raise_for_status()

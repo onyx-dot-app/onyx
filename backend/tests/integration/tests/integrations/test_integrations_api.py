@@ -7,9 +7,11 @@ from collections.abc import Generator
 from typing import Any
 from uuid import uuid4
 
+import httpx2
 import pytest
 from fastapi.routing import APIRoute
 
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.server.features.integrations.admin_api import router as admin_router
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -58,7 +60,8 @@ def test_admin_create_read_update_delete(
     created.append(detail.id)
     assert detail.shape.value == "openapi"
     assert detail.access.shared_with_everyone is True
-    assert detail.action_count == 2
+    # Two operations and the "Any other request" action.
+    assert detail.action_count == 3
     assert detail.needs_setup is True
 
     assert detail.id in {view.id for view in IntegrationManager.list_admin(admin_user)}
@@ -190,18 +193,24 @@ def test_actions_get_put_and_refresh(
     created.append(detail.id)
     actions = IntegrationManager.get_actions(detail.id, admin_user)
     defaults = {a.key: a.default_policy.value for a in actions.actions}
-    assert defaults == {"get_forecast": "allow", "set_alert": "ask"}
+    assert defaults == {
+        "get_forecast": "allow",
+        "set_alert": "ask",
+        OTHER_REQUEST_ACTION_KEY: "ask",
+    }
+    ids = {a.key: a.id for a in actions.actions}
 
     updated = IntegrationManager.set_actions(
         detail.id,
-        {"default_policy": "blocked", "actions": {"get_forecast": "ask"}},
+        {"default_policy": "blocked", "actions": {ids["get_forecast"]: "ask"}},
         admin_user,
     )
     effective = {a.key: a.effective_admin_policy.value for a in updated.actions}
-    assert effective == {"get_forecast": "ask", "set_alert": "blocked"}
+    assert effective["get_forecast"] == "ask"
+    assert effective["set_alert"] == "blocked"
 
     refreshed = IntegrationManager.refresh_actions(detail.id, admin_user)
-    assert {a.key for a in refreshed.actions} == {"get_forecast", "set_alert"}
+    assert {a.key: a.id for a in refreshed.actions} == ids
 
 
 def test_member_routes(
@@ -219,18 +228,22 @@ def test_member_routes(
         == "connected"
     )
 
+    set_alert = next(
+        action.id
+        for action in IntegrationManager.get_grants(detail.id, basic_user).actions
+        if action.key == "set_alert"
+    )
     response = IntegrationManager.set_grants_raw(
-        detail.id, {"set_alert": "allow"}, basic_user
+        detail.id, {set_alert: "allow"}, basic_user
     )
     response.raise_for_status()
     grants = IntegrationManager.get_grants(detail.id, basic_user)
-    assert {a.key: a.user_policy for a in grants.actions} == {
-        "get_forecast": None,
-        "set_alert": "allow",
+    assert {a.id: a.user_policy for a in grants.actions if a.user_policy} == {
+        set_alert: "allow"
     }
     assert IntegrationManager.get_member(detail.id, basic_user).id == detail.id
     IntegrationManager.set_grants_raw(
-        detail.id, {"set_alert": None}, basic_user
+        detail.id, {set_alert: None}, basic_user
     ).raise_for_status()
     assert all(
         action.user_policy is None
@@ -245,7 +258,7 @@ def test_member_routes(
     )
     assert (
         IntegrationManager.set_grants_raw(
-            detail.id, {"set_alert": "allow"}, basic_user
+            detail.id, {set_alert: "allow"}, basic_user
         ).status_code
         == 403
     )
@@ -318,29 +331,39 @@ def test_persona_integrations_and_legacy_custom_tool_ids(
             detail.id
         ]
 
-        body = _persona_body(
-            [],
-            [
-                {
-                    "integration_id": detail.id,
-                    "action_settings": {
-                        "default": "inherit",
-                        "actions": {"set_alert": "blocked"},
-                    },
-                }
-            ],
+        set_alert = next(
+            action.id
+            for action in IntegrationManager.get_actions(detail.id, admin_user).actions
+            if action.key == "set_alert"
         )
-        client.patch(
-            f"{API_SERVER_URL}/persona/{persona_id}",
-            json=body,
-            headers=admin_user.headers,
-        ).raise_for_status()
+
+        def save(action_id: int) -> httpx2.Response:
+            return client.patch(
+                f"{API_SERVER_URL}/persona/{persona_id}",
+                json=_persona_body(
+                    [],
+                    [
+                        {
+                            "integration_id": detail.id,
+                            "action_settings": {
+                                "default": "inherit",
+                                "actions": {action_id: "blocked"},
+                            },
+                        }
+                    ],
+                ),
+                headers=admin_user.headers,
+            )
+
+        save(set_alert).raise_for_status()
         persona = client.get(
             f"{API_SERVER_URL}/persona/{persona_id}", headers=admin_user.headers
         ).json()
         assert persona["integrations"][0]["action_settings"]["actions"] == {
-            "set_alert": "blocked"
+            str(set_alert): "blocked"
         }
+        # An id that is no action of the integration is refused.
+        assert save(2_000_000_000).status_code == 400
     finally:
         client.delete(
             f"{API_SERVER_URL}/persona/{persona_id}", headers=admin_user.headers

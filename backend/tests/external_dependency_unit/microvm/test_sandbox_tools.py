@@ -286,6 +286,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_mcp_integration,
+    stored_action_id,
 )
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
@@ -698,7 +699,8 @@ def test_a_program_call_whose_saved_output_is_cut_is_marked_truncated(
 
 
 @pytest.fixture
-def gated_integration(db_session: Session) -> Generator[int, None, None]:
+def gated_integration(db_session: Session) -> Generator[tuple[int, int], None, None]:
+    """The integration id and the id of its `ACTION`."""
     integration, _ = make_mcp_integration(
         db_session,
         server_url="https://example.com/mcp",
@@ -709,7 +711,7 @@ def gated_integration(db_session: Session) -> Generator[int, None, None]:
         db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
     )
     integration_id = integration.id
-    yield integration_id
+    yield integration_id, stored_action_id(db_session, integration_id, ACTION)
     assert chat_turn_work.wait_idle(timeout=30)
     delete_integrations(db_session, [integration_id])
 
@@ -720,11 +722,11 @@ def test_a_turn_that_parks_for_approval_and_its_resumed_root_each_end_the_turn(
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     chat: SandboxChat,
-    gated_integration: int,
+    gated_integration: tuple[int, int],
 ) -> None:
     ended = _ended_turns(monkeypatch, sandbox)
     sent: list[str] = []
-    gated = _gated(gated_integration, sent)
+    gated = _gated(*gated_integration, sent)
     real_construct_tools = construct_tools
 
     def with_gated_tool(**kwargs: Any) -> list[Tool]:
@@ -3351,11 +3353,11 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     chat: SandboxChat,
-    gated_integration: int,
+    gated_integration: tuple[int, int],
     resume: bool,
 ) -> None:
     sandbox.write_file(chat.ref(db_session), "report.md", b"# Report\n")
-    gated = _gated(gated_integration, [])
+    gated = _gated(*gated_integration, [])
     real_construct_tools = construct_tools
 
     def with_gated_tool(**kwargs: Any) -> list[Tool]:

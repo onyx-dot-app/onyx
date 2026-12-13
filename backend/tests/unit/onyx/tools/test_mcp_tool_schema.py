@@ -131,6 +131,7 @@ def _make_tool(
         namespace_description=None,
         server_url="http://mcp.example",
         transport=None,
+        action_id=1,
         tool_name=tool_name,
         tool_description="List AWS regions",
         tool_definition=input_schema,
@@ -203,6 +204,7 @@ class TestMCPToolLLMNames:
                 base_url="https://example.com",
                 headers={},
                 approval=None,
+                action_id=1,
                 action_key=method.raw_name,
                 credentials=NO_CREDENTIALS,
             )
@@ -253,6 +255,7 @@ class TestMCPToolLLMNames:
                         base_url="https://example.com",
                         headers={},
                         approval=None,
+                        action_id=1,
                         action_key=method.raw_name,
                         credentials=NO_CREDENTIALS,
                     ),

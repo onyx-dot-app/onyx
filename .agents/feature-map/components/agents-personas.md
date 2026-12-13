@@ -18,10 +18,15 @@ adds group shares, group ownership and per-agent usage stats.
 - **Integrations in the editor.** The agent editor links integrations by id,
   not single MCP or OpenAPI tools. `web/src/sections/agents/AgentIntegrationsSection.tsx`
   offers the integrations of `GET /integrations/agent-catalog` and saves
-  `integrations: [{integration_id, action_settings}]`. For each action the owner
-  picks Use the agent default (no key), Use the integration setting
+  `integrations: [{integration_id, action_settings}]`, where
+  `action_settings` is `{default, actions: {action id: value},
+  argument_overrides: {action id: {...}}}`. The backend stores `default` as
+  the link's `default_policy` and each action as a
+  `persona__integration_action` row; a save refuses an action id that is not
+  an action of that integration. For each action the owner
+  picks Use the agent default (no entry), Use the integration setting
   (`inherit`), Allow, Auto, Ask or Blocked, and a "Default for other actions" row
-  covers the actions with no key. Allow is hidden when the admin value is
+  covers the actions with no entry. Allow is hidden when the admin value is
   locked (`web/src/lib/agents/integrations.ts:lockReason`), and Auto when it
   would loosen a locked value (`canSetAuto`), except a value that is
   already stored. Each action shows the value that applies
@@ -29,12 +34,12 @@ adds group shares, group ownership and per-agent usage stats.
   An agent gives no access: when the agent is shared and an integration is
   not shared with everyone (`access.shared_with_everyone`), the card shows a
   warning; the agent viewer marks an integration the viewer cannot use. Save
-  sends each action key as loaded, so a migrated
-  `{"default": "blocked", "actions": {"x": "inherit"}}` stays as it is, and
+  sends each action id as loaded, so a stored
+  `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
 - **Tool argument overrides** (Advanced Options,
   `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
-  `action_settings.argument_overrides: {action key: {argument: template}}`.
+  `action_settings.argument_overrides: {action id: {argument: template}}`.
   A template is text with `{{header.Name}}` placeholders
   (`backend/onyx/tools/argument_overrides.py`); any other placeholder fails
   the save with 422. At chat time `_integration_tools`

@@ -1,3 +1,4 @@
+import type { ActionSettings, TaskActionView } from "@onyx-ai/shared/api";
 import type { ExternalAppType } from "@/lib/integrations/registry";
 import type {
   ConnectionState,
@@ -164,10 +165,7 @@ export interface UnviewedTaskCountResponse {
   count: number;
 }
 
-export interface TaskActionSettings {
-  default: LinkValue;
-  actions: Record<string, LinkValue>;
-}
+export type TaskActionSettings = Pick<ActionSettings, "default" | "actions">;
 
 /** An integration the task uses, with its action settings. */
 export interface TaskIntegrationLink {
@@ -175,16 +173,7 @@ export interface TaskIntegrationLink {
   action_settings: TaskActionSettings;
 }
 
-export interface TaskActionView {
-  key: string;
-  display_name: string;
-  description: string | null;
-  /** Null: the integration does not say. */
-  read_only: boolean | null;
-  integration_policy: PolicyValue;
-  /** A task Allow keeps the integration policy. */
-  locked: boolean;
-}
+export type { TaskActionView };
 
 /** An integration a task can use; mirrors ``TaskIntegrationView`` in the
  * backend. */

@@ -1356,7 +1356,7 @@ def _attach_plugin_hooks(
             continue
         tool.plugin_hooks_attached = True
         action = tool.integration_action
-        integration_action = (action.integration_id, action.action) if action else None
+        integration_action = (action.integration_id, action.key) if action else None
         names = claude_tool_names(tool.name, integration_action, servers.names)
         tool.argument_overrides = preset_argument_overrides(
             tool_presets(turn_hooks.hooks, names, integration_action, servers),

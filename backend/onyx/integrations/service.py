@@ -32,6 +32,8 @@ from onyx.db.enums import (
 )
 from onyx.db.external_app import require_only_built_in_app_of_its_type
 from onyx.db.integration import (
+    check_integration_action_ids,
+    count_integration_actions,
     create_external_app_row__no_commit,
     create_graphql_app_row__no_commit,
     create_mcp_server_row__no_commit,
@@ -45,11 +47,13 @@ from onyx.db.integration import (
     insert_integration__no_commit,
     list_external_apps_by_integration,
     list_integration_actions,
+    list_integration_actions_by_id,
     list_integrations,
     list_integrations_by_ids,
     list_mcp_servers_by_integration,
     lock_integration,
     lock_integration__no_commit,
+    mark_actions_unavailable__no_commit,
     rename_kind_row__no_commit,
     replace_integration_actions__no_commit,
     set_integration_description_if_empty__no_commit,
@@ -73,7 +77,7 @@ from onyx.db.integration_connection import (
 )
 from onyx.db.integration_policy import (
     get_policy_rows,
-    list_admin_policy_rows,
+    list_policy_rows,
 )
 from onyx.db.models import (
     ExternalApp,
@@ -90,11 +94,6 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.providers.base import OAuthExternalAppProvider
 from onyx.external_apps.providers.registry import get_onyx_managed_provider
-from onyx.integrations.actions import (
-    count_actions,
-    integration_actions,
-    integration_actions_by_id,
-)
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
     SIGN_IN_SETTINGS_CHANGED_REASON,
@@ -143,7 +142,6 @@ from onyx.integrations.openapi_endpoints import (
     endpoint_lines,
 )
 from onyx.integrations.policy import (
-    DEFAULT_ACTION_KEY,
     STORED_TO_EFFECTIVE,
     action_default_policy,
     admin_policy,
@@ -1032,23 +1030,32 @@ def _discover_new_server(
 
 
 def _save_mcp_actions(
-    integration_id: int,
+    integration: Integration,
     listing: McpServerActions,
     db_session: Session,
     *,
-    keep_missing: bool = False,
+    by_admin: bool,
 ) -> None:
+    """Save the tools of a listing. Only a listing that an admin started with
+    the organization connection or no sign-in sees each tool of the server,
+    so only it deletes the tools that it leaves out, with their policies and
+    settings. A listing with one member's own sign-in (individual) can see
+    fewer tools, and a background refresh lacks the chat's headers: they only
+    add and update tools."""
+    authoritative = (
+        by_admin and integration.auth_mode is not IntegrationAuthMode.INDIVIDUAL
+    )
     replace_integration_actions__no_commit(
-        integration_id,
-        IntegrationActionSource.MCP,
+        integration.id,
+        [IntegrationActionSource.MCP],
         listing.actions,
         db_session,
-        keep_missing=keep_missing,
+        authoritative=authoritative,
     )
     # The server's own description of itself fills an empty description;
-    # one that an admin wrote stays. Not from the chat refresh: a member's
+    # one that an admin wrote stays. Not from another refresh: a member's
     # credential can return instructions about that member's account.
-    if keep_missing:
+    if not by_admin:
         return
     first_line = next(
         (
@@ -1060,30 +1067,30 @@ def _save_mcp_actions(
     )
     if first_line:
         set_integration_description_if_empty__no_commit(
-            integration_id,
+            integration.id,
             first_line[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS],
             db_session,
         )
 
 
 def _save_mcp_listing__no_commit(
-    integration_id: int,
+    integration: Integration,
     target: tuple[str, MCPTransport | None, dict[str, str] | None] | None,
     listing: McpServerActions,
     db_session: Session,
     *,
-    keep_missing: bool = False,
+    by_admin: bool,
 ) -> None:
     """Discovery calls the server, so it runs before the lock. Under the
     lock, an update that changed the server meanwhile refuses the result."""
-    lock_integration__no_commit(integration_id, db_session)
-    if _mcp_target(integration_id, db_session) != target:
+    lock_integration__no_commit(integration.id, db_session)
+    if _mcp_target(integration.id, db_session) != target:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "The server settings changed while Onyx loaded the actions. "
             "Refresh the actions again.",
         )
-    _save_mcp_actions(integration_id, listing, db_session, keep_missing=keep_missing)
+    _save_mcp_actions(integration, listing, db_session, by_admin=by_admin)
 
 
 def _discover_and_sync(
@@ -1092,7 +1099,9 @@ def _discover_and_sync(
     if integration.kind is IntegrationKind.MCP:
         target = _mcp_target(integration.id, db_session)
         listing = fetch_mcp_actions(integration, user, db_session)
-        _save_mcp_listing__no_commit(integration.id, target, listing, db_session)
+        _save_mcp_listing__no_commit(
+            integration, target, listing, db_session, by_admin=True
+        )
         return
     sync_integration_actions__no_commit(integration, db_session)
 
@@ -1282,7 +1291,7 @@ def create_integration__no_commit(
         )
 
     if mcp_actions is not None:
-        _save_mcp_actions(integration.id, mcp_actions, db_session)
+        _save_mcp_actions(integration, mcp_actions, db_session, by_admin=True)
     elif shape is not IntegrationShape.MCP_SERVER:
         sync_integration_actions__no_commit(integration, db_session)
 
@@ -1558,9 +1567,11 @@ def _apply_sign_in_change(
 def _reload_mcp_actions(
     integration: Integration, user: User, db_session: Session
 ) -> None:
-    """The actions of a changed MCP server. A server that does not answer
-    with the current credential leaves no actions until a refresh, so the
-    old server's actions do not stay. Their policies stay for the refresh."""
+    """The actions of a changed MCP server. Each stored action is unavailable
+    until a listing of the new server confirms it, so the old server's
+    actions do not reach chat. A server that does not answer leaves them so
+    until a refresh; their rows and references stay."""
+    mark_actions_unavailable__no_commit(integration.id, db_session)
     try:
         with _reaching(integration.name):
             listing = fetch_mcp_actions(integration, user, db_session)
@@ -1570,15 +1581,8 @@ def _reload_mcp_actions(
             integration.id,
             error.detail,
         )
-        replace_integration_actions__no_commit(
-            integration.id,
-            IntegrationActionSource.MCP,
-            [],
-            db_session,
-            keep_policies=True,
-        )
         return
-    _save_mcp_actions(integration.id, listing, db_session)
+    _save_mcp_actions(integration, listing, db_session, by_admin=True)
 
 
 def delete_integration_for_user__no_commit(
@@ -1669,35 +1673,28 @@ def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
 def _action_views(
     kind: IntegrationKind,
     actions: list[IntegrationAction],
-    admin_rows: Mapping[str, IntegrationActionPolicyValue],
+    admin_rows: Mapping[int | None, IntegrationActionPolicyValue],
 ) -> list[IntegrationActionView]:
     return [
         IntegrationActionView(
+            id=action.id,
             key=action.key,
+            available=action.available,
             display_name=action.display_name,
             description=action.description,
             read_only=action.read_only,
             default_policy=action_default_policy(action),
             admin_policy=(
-                STORED_TO_EFFECTIVE[admin_rows[action.key]]
-                if action.key in admin_rows
+                STORED_TO_EFFECTIVE[admin_rows[action.id]]
+                if action.id in admin_rows
                 else None
             ),
-            effective_admin_policy=admin_policy(admin_rows, action.key, action),
+            effective_admin_policy=admin_policy(admin_rows, action),
             always_asks=always_asks(kind, action.key),
             argument_names=_argument_names(action.input_schema),
         )
         for action in actions
     ]
-
-
-def action_views(
-    integration: Integration, db_session: Session
-) -> list[IntegrationActionView]:
-    rows = get_policy_rows(db_session, integration.id, None)
-    return _action_views(
-        integration.kind, integration_actions(integration.id, db_session), rows.admin
-    )
 
 
 def _setup_reason(
@@ -1865,7 +1862,7 @@ def _admin_views(
         integration_statuses(integrations, user, db_session),
         db_session,
     )
-    action_counts = count_actions(
+    action_counts = count_integration_actions(
         [integration.id for integration in integrations], db_session
     )
     views: list[AdminIntegration] = []
@@ -2052,14 +2049,14 @@ def admin_actions(
     integration: Integration, db_session: Session
 ) -> IntegrationActionsResponse:
     rows = get_policy_rows(db_session, integration.id, None)
-    default_row = rows.admin.get(DEFAULT_ACTION_KEY)
+    default_row = rows.admin.get(None)
     return IntegrationActionsResponse(
         default_policy=(
             STORED_TO_EFFECTIVE[default_row] if default_row is not None else None
         ),
         actions=_action_views(
             integration.kind,
-            integration_actions(integration.id, db_session),
+            list_integration_actions(integration.id, db_session),
             rows.admin,
         ),
     )
@@ -2069,17 +2066,6 @@ def _stored_value(
     policy: EffectivePolicy | None,
 ) -> IntegrationActionPolicyValue | None:
     return IntegrationActionPolicyValue(policy.value) if policy is not None else None
-
-
-def _check_action_keys(
-    integration: Integration, keys: Collection[str], db_session: Session
-) -> None:
-    known = {action.key for action in integration_actions(integration.id, db_session)}
-    unknown = sorted(set(keys) - known)
-    if unknown:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "Unknown actions: " + ", ".join(unknown)
-        )
 
 
 def save_connection_fields__no_commit(
@@ -2111,19 +2097,17 @@ def save_connection_fields__no_commit(
 def set_admin_actions__no_commit(
     integration: Integration, request: IntegrationActionsUpdate, db_session: Session
 ) -> None:
-    _check_action_keys(integration, request.actions, db_session)
-    if integration.kind is IntegrationKind.API and not list_integration_actions(
-        integration.id, db_session
-    ):
-        # The migration writes no API actions, and a read never writes them.
-        sync_integration_actions__no_commit(integration, db_session)
+    check_integration_action_ids(integration.id, request.actions, db_session)
     # Only the fields that the request names change, so a save from a stale
     # page does not undo a newer save of another action.
-    values: dict[str, IntegrationActionPolicyValue | None] = {}
+    values: dict[int | None, IntegrationActionPolicyValue | None] = {}
     if "default_policy" in request.model_fields_set:
-        values[DEFAULT_ACTION_KEY] = _stored_value(request.default_policy)
+        values[None] = _stored_value(request.default_policy)
     values.update(
-        {key: _stored_value(policy) for key, policy in request.actions.items()}
+        {
+            action_id: _stored_value(policy)
+            for action_id, policy in request.actions.items()
+        }
     )
     set_policy_rows__no_commit(
         integration_id=integration.id,
@@ -2195,8 +2179,11 @@ def _refresh_mcp_actions(integration_id: int, token: str) -> None:
         with _reaching(name, log_traceback=False):
             listing = fetch()
         with get_session_with_current_tenant() as db_session:
+            integration = get_integration_by_id(integration_id, db_session)
+            if integration is None:
+                return
             _save_mcp_listing__no_commit(
-                integration_id, target, listing, db_session, keep_missing=True
+                integration, target, listing, db_session, by_admin=False
             )
             db_session.commit()
         ttl = listing.refresh_ttl_seconds
@@ -2217,14 +2204,16 @@ def _refresh_mcp_actions(integration_id: int, token: str) -> None:
 def load_unloaded_mcp_actions(
     integration_id: int, user: User, db_session: Session
 ) -> None:
-    """Load the actions of an MCP server that has none, with the sign-in that
-    `user` just saved, so the chat that asked to connect gets its tools. A
-    server that does not answer keeps none until a refresh."""
+    """Load the actions of an MCP server that has no available action, with
+    the sign-in that `user` just saved, so the chat that asked to connect
+    gets its tools. The listing only adds: a member's server can list fewer
+    tools than the admin's. A server that does not answer keeps none until a
+    refresh."""
     integration = get_integration_by_id(integration_id, db_session)
     if (
         integration is None
         or integration.kind is not IntegrationKind.MCP
-        or list_integration_actions(integration_id, db_session)
+        or _has_available_actions(integration_id, db_session)
     ):
         return
     target = _mcp_target(integration_id, db_session)
@@ -2242,19 +2231,18 @@ def load_unloaded_mcp_actions(
     # Discovery ran before the lock. Under it, another sign-in that loaded
     # the actions meanwhile, or a changed server, keeps what is stored.
     lock_integration__no_commit(integration_id, db_session)
-    if _mcp_target(
-        integration_id, db_session
-    ) == target and not list_integration_actions(integration_id, db_session):
-        # A member's server can list fewer tools than the admin's, so the
-        # admin policies of the missing ones stay.
-        replace_integration_actions__no_commit(
-            integration_id,
-            IntegrationActionSource.MCP,
-            listing.actions,
-            db_session,
-            keep_policies=True,
-        )
+    if _mcp_target(integration_id, db_session) == target and not (
+        _has_available_actions(integration_id, db_session)
+    ):
+        _save_mcp_actions(integration, listing, db_session, by_admin=False)
     db_session.commit()
+
+
+def _has_available_actions(integration_id: int, db_session: Session) -> bool:
+    return any(
+        action.available
+        for action in list_integration_actions(integration_id, db_session)
+    )
 
 
 def check_chat_can_use(
@@ -2272,7 +2260,7 @@ def check_chat_can_use(
     if integration.kind is not IntegrationKind.MCP:
         return
     load_unloaded_mcp_actions(integration_id, user, db_session)
-    if not list_integration_actions(integration_id, db_session):
+    if not _has_available_actions(integration_id, db_session):
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             f"{name} is connected, but Onyx could not load its actions. Try "
@@ -2457,14 +2445,14 @@ def member_actions(
         MemberAction(
             **view.model_dump(),
             user_policy=(
-                STORED_TO_EFFECTIVE[rows.user[view.key]]
-                if view.key in rows.user
+                STORED_TO_EFFECTIVE[rows.user[view.id]]
+                if view.id in rows.user
                 else None
             ),
         )
         for view in _action_views(
             integration.kind,
-            integration_actions(integration.id, db_session),
+            list_integration_actions(integration.id, db_session),
             rows.admin,
         )
     ]
@@ -2491,34 +2479,42 @@ def action_grants(
 def set_action_grants__no_commit(
     user: User,
     integration: Integration,
-    grants: Mapping[str, EffectivePolicy | None],
+    grants: Mapping[int, EffectivePolicy | None],
     db_session: Session,
 ) -> None:
     lock_integration__no_commit(integration.id, db_session)
-    _check_action_keys(integration, grants, db_session)
-    admin_policies = {
-        view.key: view.effective_admin_policy
-        for view in action_views(integration, db_session)
+    check_integration_action_ids(integration.id, grants, db_session)
+    views = {
+        view.id: view
+        for view in _action_views(
+            integration.kind,
+            list_integration_actions(integration.id, db_session),
+            get_policy_rows(db_session, integration.id, None).admin,
+        )
     }
     # A value equal to the admin value is not saved, so it follows the admin.
     # Ask and Auto are always saved: they are the user's only way to make an
     # agent's Allow stricter again. None clears the choice.
     values = {
-        key: (
-            None if value == admin_policies[key] and not value.needs_approval else value
+        action_id: (
+            None
+            if value == views[action_id].effective_admin_policy
+            and not value.needs_approval
+            else value
         )
-        for key, value in grants.items()
+        for action_id, value in grants.items()
     }
-    for key, value in sorted(values.items()):
+    for action_id, value in sorted(values.items()):
         if value is None or value is EffectivePolicy.BLOCKED:
             continue
-        if admin_policies[key] is EffectivePolicy.BLOCKED:
+        view = views[action_id]
+        if view.effective_admin_policy is EffectivePolicy.BLOCKED:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"Your admin blocks {key}. You cannot change it.",
+                f"Your admin blocks {view.display_name}. You cannot change it.",
             )
         # Auto in place of the admin's Ask is less strict, as Allow is.
-        if admin_policies[key].stricter(value) is value:
+        if view.effective_admin_policy.stricter(value) is value:
             continue
         label = "Always allow" if value is EffectivePolicy.ALLOW else "Auto"
         if not integration.users_can_save_always_allow:
@@ -2526,16 +2522,16 @@ def set_action_grants__no_commit(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 f"Your admin does not let users save {label} for {integration.name}.",
             )
-        if always_asks(integration.kind, key):
+        if view.always_asks:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"Onyx asks for approval for each {key} request. "
+                f"Onyx asks for approval for each {view.display_name} request. "
                 f"You cannot save {label} for it.",
             )
     set_policy_rows__no_commit(
         integration_id=integration.id,
         user_id=user.id,
-        values={key: _stored_value(value) for key, value in values.items()},
+        values={action_id: _stored_value(value) for action_id, value in values.items()},
         db_session=db_session,
     )
 
@@ -2548,8 +2544,8 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
     shapes = _shapes(listed, _external_apps(listed, db_session), skip_unknown=True)
     integrations = [i for i in listed if i.id in shapes]
     integration_ids = [integration.id for integration in integrations]
-    actions = integration_actions_by_id(integration_ids, db_session)
-    admin_rows = list_admin_policy_rows(db_session, integration_ids)
+    actions = list_integration_actions_by_id(integration_ids, db_session)
+    policy_rows = list_policy_rows(db_session, integration_ids, None)
     return [
         AgentIntegrationOption(
             id=integration.id,
@@ -2559,7 +2555,9 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
             shape=shapes[integration.id][0],
             users_can_save_always_allow=integration.users_can_save_always_allow,
             actions=_action_views(
-                integration.kind, actions[integration.id], admin_rows[integration.id]
+                integration.kind,
+                actions[integration.id],
+                policy_rows[integration.id].admin,
             ),
         )
         for integration in sorted(

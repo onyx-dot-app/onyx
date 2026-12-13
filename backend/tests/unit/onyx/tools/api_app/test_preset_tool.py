@@ -60,6 +60,7 @@ def _tool(
             acting_user_id=None,
             offered_keys=frozenset(offered),
         ),
+        action_id=1,
         action_key=action_key,
         display_name=action_key,
         description="Test action.",

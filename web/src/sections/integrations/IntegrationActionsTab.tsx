@@ -29,14 +29,15 @@ import type {
 
 interface Draft {
   defaultPolicy: PolicyValue | null;
-  actions: Record<string, PolicyValue | null>;
+  /** By action id. */
+  actions: Record<number, PolicyValue | null>;
 }
 
 function savedDraft(data: IntegrationActionsResponse): Draft {
   return {
     defaultPolicy: data.default_policy,
     actions: Object.fromEntries(
-      data.actions.map((action) => [action.key, action.admin_policy])
+      data.actions.map((action) => [action.id, action.admin_policy])
     ),
   };
 }
@@ -62,7 +63,8 @@ function changes(
   const update: IntegrationActionsUpdate = {
     actions: Object.fromEntries(
       Object.entries(edits.actions).filter(
-        ([key, value]) => key in saved.actions && value !== saved.actions[key]
+        ([id, value]) =>
+          id in saved.actions && value !== saved.actions[Number(id)]
       )
     ),
   };
@@ -145,8 +147,10 @@ export default function IntegrationActionsTab({
     return applied(action, current.defaultPolicy ?? action.default_policy);
   }
 
+  // An unavailable action is hidden; a save leaves its setting as it is.
+  const listed = data.actions.filter((action) => action.available);
   const search = query.trim().toLocaleLowerCase();
-  const shown = data.actions.filter((action) =>
+  const shown = listed.filter((action) =>
     `${action.display_name} ${action.description ?? ""}`
       .toLocaleLowerCase()
       .includes(search)
@@ -157,7 +161,7 @@ export default function IntegrationActionsTab({
 
   function items(actions: IntegrationAction[]): PolicyEditorItem[] {
     return actions.map((action) => ({
-      id: action.key,
+      id: String(action.id),
       name: action.display_name,
       description:
         action.description && action.description !== action.display_name
@@ -167,7 +171,7 @@ export default function IntegrationActionsTab({
       disabledPolicies: action.always_asks ? ["allow", "auto"] : undefined,
       note: action.always_asks
         ? t("alwaysAsks")
-        : (current.actions[action.key] ?? null) === null
+        : (current.actions[action.id] ?? null) === null
           ? t("usesDefault")
           : t("setByAdmin"),
     }));
@@ -176,8 +180,8 @@ export default function IntegrationActionsTab({
   function policies(actions: IntegrationAction[]): Record<string, PolicyValue> {
     return Object.fromEntries(
       actions.flatMap((action) => {
-        const value = current.actions[action.key];
-        return value ? [[action.key, applied(action, value)]] : [];
+        const value = current.actions[action.id];
+        return value ? [[String(action.id), applied(action, value)]] : [];
       })
     );
   }
@@ -191,7 +195,7 @@ export default function IntegrationActionsTab({
       actions: {
         ...current.actions,
         ...Object.fromEntries(
-          actions.map((action) => [action.key, next[action.key] ?? null])
+          actions.map((action) => [action.id, next[String(action.id)] ?? null])
         ),
       },
     });
@@ -202,7 +206,7 @@ export default function IntegrationActionsTab({
       ...current,
       actions: {
         ...current.actions,
-        ...Object.fromEntries(actions.map((action) => [action.key, null])),
+        ...Object.fromEntries(actions.map((action) => [action.id, null])),
       },
     });
   }
@@ -245,7 +249,7 @@ export default function IntegrationActionsTab({
 
   const waitingForConnection =
     isMcp &&
-    data.actions.length === 0 &&
+    listed.length === 0 &&
     integration.organization_status?.state !== "connected" &&
     integration.auth_mode !== "none";
   const individual = integration.auth_mode === "individual";
@@ -254,12 +258,12 @@ export default function IntegrationActionsTab({
     <Section gap={4} alignItems="stretch" height="auto">
       <Section
         flexDirection="row"
-        justifyContent={data.actions.length > 0 ? "between" : "end"}
+        justifyContent={listed.length > 0 ? "between" : "end"}
         gap={2}
         wrap
         height="auto"
       >
-        {data.actions.length > 0 && (
+        {listed.length > 0 && (
           <Section width="auto" height="auto">
             <InputTypeIn
               icon="search"
@@ -347,7 +351,7 @@ export default function IntegrationActionsTab({
             )
           }
         />
-      ) : data.actions.length === 0 ? (
+      ) : listed.length === 0 ? (
         <Text font="secondary-body" color="text-03">
           {t("empty")}
         </Text>

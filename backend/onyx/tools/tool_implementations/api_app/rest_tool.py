@@ -2,7 +2,7 @@ import abc
 import copy
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from io import BytesIO
 from typing import Any, List
 from urllib.parse import urlsplit
@@ -93,6 +93,7 @@ class ApiTool(Tool):
         self,
         *,
         integration_id: int,
+        action_id: int,
         action_key: str,
         name: str,
         display_name: str,
@@ -107,7 +108,7 @@ class ApiTool(Tool):
         self.approval = approval
         self._integration_id = integration_id
         self.integration_action = IntegrationActionRef(
-            integration_id=integration_id, action=action_key
+            integration_id=integration_id, action_id=action_id, key=action_key
         )
         self._name = name
         self._display_name = display_name
@@ -298,6 +299,7 @@ class RestTool(ApiTool):
         base_url: str,
         headers: dict[str, str],
         approval: ToolApprovalScope | None,
+        action_id: int,
         # The operationId before placeholder substitution.
         action_key: str,
         credentials: CallCredentials,
@@ -305,6 +307,7 @@ class RestTool(ApiTool):
     ) -> None:
         super().__init__(
             integration_id=integration_id,
+            action_id=action_id,
             action_key=action_key,
             name=api_app_tool_name(integration_id, action_key),
             display_name=method_spec.display_name,
@@ -355,6 +358,7 @@ class RestTool(ApiTool):
 
 def build_rest_tools(
     integration_id: int,
+    action_ids: Mapping[str, int],
     openapi_schema: dict[str, Any],
     dynamic_schema_info: DynamicSchemaInfo,
     headers: dict[str, str],
@@ -377,7 +381,8 @@ def build_rest_tools(
     are left untouched in the schema rather than substituted with an empty
     string. Substitution only happens inside the OpenAPI schema; static
     ``headers`` are not templated. ``approval_for`` gets the
-    operationId from before the substitution.
+    operationId from before the substitution. Only the operations in
+    ``action_ids`` (operationId to stored action id) give a tool.
     """
     # Mark each operation with its position, so that it keeps its own action
     # key when two paths render to the same path.
@@ -404,6 +409,8 @@ def build_rest_tools(
     tools = []
     for method_spec in method_specs:
         action_key = action_keys[method_spec.spec.pop(_OPERATION_POSITION_KEY)]
+        if action_key not in action_ids:
+            continue
         tools.append(
             RestTool(
                 integration_id=integration_id,
@@ -411,6 +418,7 @@ def build_rest_tools(
                 base_url=url,
                 headers=headers,
                 approval=approval_for(action_key) if approval_for else None,
+                action_id=action_ids[action_key],
                 action_key=action_key,
                 credentials=credentials,
                 acting_user_id=acting_user_id,

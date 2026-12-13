@@ -25,11 +25,13 @@ const URL_ACTIONS = "/api/admin/integrations/1/actions";
 const actions = [
   makeAction(),
   makeAction({
+    id: 2,
     key: "get_issue",
     display_name: "Get issue",
     description: "Read one issue",
   }),
   makeAction({
+    id: 3,
     key: "create_issue",
     display_name: "Create issue",
     description: "Create an issue",
@@ -69,6 +71,7 @@ test("groups actions with an unknown read-only state apart from write actions", 
       actions: [
         ...actions,
         makeAction({
+          id: 4,
           key: "read_wiki",
           display_name: "Read wiki",
           read_only: null,
@@ -156,20 +159,20 @@ test("saves only the default row and the actions that changed", async () => {
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
       default_policy: "ask",
-      actions: { get_issue: "ask" },
+      actions: { 2: "ask" },
     })
   );
 });
 
 test("a save after a revalidation keeps the newer values of rows it did not change", async () => {
   // Another admin blocked Get issue and allowed Create issue.
-  const newerPolicy = { get_issue: "blocked", create_issue: "allow" } as const;
+  const newerPolicy = { 2: "blocked", 3: "allow" } as const;
   const newer = actions.map((action) =>
-    action.key === "get_issue" || action.key === "create_issue"
+    action.id === 2 || action.id === 3
       ? {
           ...action,
-          admin_policy: newerPolicy[action.key],
-          effective_admin_policy: newerPolicy[action.key],
+          admin_policy: newerPolicy[action.id],
+          effective_admin_policy: newerPolicy[action.id],
         }
       : action
   );
@@ -225,7 +228,7 @@ test("a save after a revalidation keeps the newer values of rows it did not chan
 test("an edit that a revalidation saved does not cover a later value", async () => {
   const withCreateIssue = (policy: "ask" | "allow") =>
     actions.map((action) =>
-      action.key === "create_issue"
+      action.id === 3
         ? { ...action, admin_policy: policy, effective_admin_policy: policy }
         : action
     );
@@ -267,6 +270,34 @@ test("an edit that a revalidation saved does not cover a later value", async () 
   expect(screen.getByRole("button", { name: copy.save })).toBeDisabled();
 });
 
+test("hides an unavailable action and leaves its setting out of a save", async () => {
+  const fetchMock = mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: actions.map((action) =>
+        action.id === 3 ? { ...action, available: false } : action
+      ),
+    },
+    [`PUT ${URL_ACTIONS}`]: { default_policy: null, actions },
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const getIssue = within(await waitFor(() => rowOf("Get issue")));
+  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  await u.click(getIssue.getByRole("button", { name: labels.ask.label }));
+  await u.click(screen.getByRole("button", { name: copy.save }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
+      actions: { 2: "ask" },
+    })
+  );
+});
+
 test("Use defaults clears the admin values of a group", async () => {
   const fetchMock = mockFetch({
     [URL_ACTIONS]: { default_policy: "allow", actions },
@@ -289,7 +320,7 @@ test("Use defaults clears the admin values of a group", async () => {
   await u.click(screen.getByRole("button", { name: copy.save }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
-      actions: { create_issue: null },
+      actions: { 3: null },
     })
   );
 });
@@ -413,6 +444,7 @@ test("locks Allow for an action that always asks, with the reason", async () => 
       actions: [
         makeAction({ read_only: false }),
         makeAction({
+          id: 5,
           key: "unspecified",
           display_name: "Other requests",
           description: "Requests that match no other action",
@@ -454,7 +486,7 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   await u.click(screen.getByRole("button", { name: copy.save }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
-      actions: { list_issues: "allow" },
+      actions: { 1: "allow" },
     })
   );
 });

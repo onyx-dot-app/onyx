@@ -201,6 +201,7 @@ from onyx.tools.models import (
     LlmPythonExecutionResult,
     MemoryResult,
     PythonExecutionFile,
+    ToolApprovalScope,
     ToolCallInfo,
     ToolExecutionError,
 )
@@ -3252,8 +3253,7 @@ def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
             db_session,
             chat_session_id=root_id,
             chat_message_id=response.id,
-            integration_id=None,
-            action_id="acme",
+            scope=ToolApprovalScope(builtin_action="onyx:acme"),
             tool_call_id="gated",
             tool_name="acme",
             display_name="Acme",

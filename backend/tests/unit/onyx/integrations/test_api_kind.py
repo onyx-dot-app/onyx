@@ -17,7 +17,6 @@ from onyx.db.enums import (
     IntegrationKind,
 )
 from onyx.db.models import ApiApp, ExternalApp, Integration, IntegrationAction
-from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
@@ -25,7 +24,7 @@ from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.kinds import api as api_kind
 from onyx.integrations.kinds.api import ApiKindHandler, chat_tool_name
 from onyx.integrations.kinds.models import ChatToolContext
-from onyx.integrations.models import BUILTIN_ACTION_PREFIX, ApiShape
+from onyx.integrations.models import ApiShape
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
 from onyx.sandbox_proxy.usable_integrations import (
     app_match_target,
@@ -107,18 +106,18 @@ def _use_openapi_tool(
 ) -> tuple[Integration, IntegrationMatchTarget]:
     """Patch the api_app getter and the stored actions that the sync writes."""
     app = _api_app(5, spec)
+    monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
+    integration = _integration(api_app_id=app.id, external_app_id=None)
     rows = [
-        IntegrationAction(**action.model_dump())
-        for action in (
-            api_kind.openapi_action_spec(method_spec)
-            for method_spec in openapi_to_method_specs(spec)
+        IntegrationAction(id=action_id, available=True, **action.model_dump())
+        for action_id, action in enumerate(
+            HANDLER.discover_actions(integration, DB), start=1
         )
     ]
-    monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
     monkeypatch.setattr(api_kind, "list_integration_actions", lambda *_: rows)
     target = openapi_match_target(21, json.dumps(spec))
     assert target is not None
-    return _integration(api_app_id=app.id, external_app_id=None), target
+    return integration, target
 
 
 def _use_external_app(
@@ -168,29 +167,6 @@ def test_openapi_action_display_name_is_the_summary_else_the_operation_id() -> N
         "getOrder": "Get one order for USER_EMAIL",
         "deleteOrder": "deleteOrder",
     }
-
-
-def test_openapi_operation_cannot_take_a_builtin_action_key(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    spec = {
-        **OPENAPI_SPEC,
-        "paths": {
-            "/files/{file_id}": {
-                "delete": {
-                    "operationId": f"{BUILTIN_ACTION_PREFIX}artifacts.delete",
-                    "summary": "Delete a file",
-                }
-            }
-        },
-    }
-    app = _api_app(5, spec)
-    monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
-    integration = _integration(api_app_id=app.id, external_app_id=None)
-
-    with pytest.raises(OnyxError) as error:
-        HANDLER.discover_actions(integration, DB)
-    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
 
 
 @pytest.mark.parametrize(
@@ -384,10 +360,10 @@ def test_openapi_build_chat_tools_keeps_names_placeholders_and_approval(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     integration, target = _use_openapi_tool(monkeypatch)
-    scope = ToolApprovalScope(integration_id=21, action_id="getOrder")
+    scope = ToolApprovalScope(integration_id=21, integration_action_id=1)
     actions = [
-        IntegrationAction(key="getOrder"),
-        IntegrationAction(key="createOrder"),
+        IntegrationAction(id=1, key="getOrder"),
+        IntegrationAction(id=2, key="createOrder"),
     ]
     ctx = ChatToolContext(
         user_id=uuid4(),
@@ -428,7 +404,7 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     app = _api_app(6, spec)
     monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
     integration = _integration(api_app_id=app.id, external_app_id=None)
-    scope = ToolApprovalScope(integration_id=21, action_id="get_USER_ID")
+    scope = ToolApprovalScope(integration_id=21, integration_action_id=1)
     ctx = ChatToolContext(
         user_id=uuid4(),
         credentials=_credentials({}),
@@ -436,14 +412,14 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     )
 
     tools = HANDLER.build_chat_tools(
-        integration, [IntegrationAction(key="get_USER_ID")], ctx, DB
+        integration, [IntegrationAction(id=1, key="get_USER_ID")], ctx, DB
     )
 
     assert len(tools) == 1
     assert isinstance(tools[0], RestTool)
     assert tools[0].approval == scope
     assert tools[0].integration_action == IntegrationActionRef(
-        integration_id=integration.id, action="get_USER_ID"
+        integration_id=integration.id, action_id=1, key="get_USER_ID"
     )
     assert tools[0].name == chat_tool_name(
         ApiShape.OPENAPI, integration.id, "get_USER_ID"
@@ -533,9 +509,9 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
         monkeypatch, ExternalAppType.GITHUB, [r"https://api\.github\.com/.*"]
     )
     actions = [
-        IntegrationAction(key="github.user.read", display_name="Read the user"),
-        IntegrationAction(key="unspecified", display_name="Any other request"),
-        IntegrationAction(key="github.removed", display_name="Removed"),
+        IntegrationAction(id=1, key="github.user.read", display_name="Read the user"),
+        IntegrationAction(id=2, key="unspecified", display_name="Any other request"),
+        IntegrationAction(id=3, key="github.removed", display_name="Removed"),
     ]
 
     tools = HANDLER.build_chat_tools(
@@ -544,7 +520,7 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
         ChatToolContext(
             credentials=_credentials({}),
             approval_for=lambda key: (
-                ToolApprovalScope(integration_id=21, action_id=key)
+                ToolApprovalScope(integration_id=21, integration_action_id=2)
                 if key == "unspecified"
                 else None
             ),
@@ -558,7 +534,7 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
     ]
     assert tools[0].approval is None
     assert tools[1].approval == ToolApprovalScope(
-        integration_id=21, action_id="unspecified"
+        integration_id=21, integration_action_id=2
     )
 
 

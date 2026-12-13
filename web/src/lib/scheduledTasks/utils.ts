@@ -19,7 +19,7 @@ export function taskActionValue(
   settings: TaskActionSettings,
   action: TaskActionView
 ): LinkValue {
-  return settings.actions[action.key] ?? settings.default;
+  return settings.actions[action.id] ?? settings.default;
 }
 
 /** How a run of the task treats an action. */

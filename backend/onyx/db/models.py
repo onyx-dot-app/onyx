@@ -120,6 +120,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     InterfaceFont,
+    LinkValue,
     LLMModelFlowType,
     LLMProviderPurpose,
     MarketplaceKind,
@@ -3775,8 +3776,7 @@ class ApprovalRequest(Base):
         Index(
             "ix_approval_request_session_action",
             "chat_session_id",
-            "gated_app_id",
-            "action_id",
+            "integration_action_id",
         ),
         Index("ix_approval_request_chat_message", "chat_message_id"),
     )
@@ -3809,9 +3809,20 @@ class ApprovalRequest(Base):
         ),
         nullable=True,
     )
-    # The action key that the request asks to run, such as an MCP tool name,
-    # an OpenAPI operationId, or `onyx:<operation>` for a built-in action.
-    action_id: Mapped[str] = mapped_column(String, nullable=False)
+    # The integration action that the request asks to run. NULL for a
+    # built-in Onyx action, and after the action is deleted.
+    integration_action_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey(
+            "integration_action.id",
+            ondelete="SET NULL",
+            name="fk_approval_request_integration_action_id",
+        ),
+        nullable=True,
+    )
+    # The key of a built-in Onyx action, `onyx:<operation>`. NULL for an
+    # integration action.
+    builtin_action: Mapped[str | None] = mapped_column(String, nullable=True)
     # The call of the response's step whose card shows the request: the call
     # that waits, or the call whose tool, such as a program, made it. Places
     # the request's record when the saved response is shown again.
@@ -6514,8 +6525,10 @@ class ApiApp(Base):
 
 class IntegrationAction(Base):
     """One action of an integration: an MCP tool, an OpenAPI operation, a
-    GraphQL root field, or an entry of a built-in provider catalog. Policies
-    key on ``key``."""
+    GraphQL root field, or an entry of a built-in provider catalog. Every
+    reference (policies, agent and task settings, approvals, chat tool
+    options) points at ``id``. A sync keeps the row of a tool that it lists
+    again, so the id lasts as long as the tool."""
 
     __tablename__ = "integration_action"
 
@@ -6557,6 +6570,11 @@ class IntegrationAction(Base):
     # OpenAPI only: the egress proxy matches a request on these.
     http_method: Mapped[str | None] = mapped_column(String, nullable=True)
     path_template: Mapped[str | None] = mapped_column(String, nullable=True)
+    # False: no listing has confirmed the tool since its server changed or
+    # stopped answering. Chat does not offer it; its references stay.
+    available: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -6802,8 +6820,8 @@ class UserIntegrationPreference(Base):
 
 class IntegrationActionPolicy(Base):
     """The admin value (no user_id and no user_group_id), the value for one
-    group, or the saved choice of one user for one action. The row with the
-    empty action is the default for each action with no row of its own."""
+    group, or the saved choice of one user for one action. The row with no
+    action is the default for each action with no row of its own."""
 
     __tablename__ = "integration_action_policy"
 
@@ -6811,7 +6829,16 @@ class IntegrationActionPolicy(Base):
     integration_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("integration.id", ondelete="CASCADE"), nullable=False
     )
-    action: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    # NULL: the default row of the integration.
+    action_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey(
+            "integration_action.id",
+            ondelete="CASCADE",
+            name="fk_integration_action_policy_action_id",
+        ),
+        nullable=True,
+    )
     user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("user.id", ondelete="CASCADE"),
@@ -6851,10 +6878,13 @@ class IntegrationActionPolicy(Base):
             name="ck_integration_action_policy_single_scope",
         ),
         Index("ix_integration_action_policy_integration_id", "integration_id"),
+        Index("ix_integration_action_policy_action_id", "action_id"),
+        # COALESCE: Postgres before 15 has no NULLS NOT DISTINCT, and the
+        # default row has no action.
         Index(
             "uq_integration_action_policy_admin",
             "integration_id",
-            "action",
+            text("COALESCE(action_id, 0)"),
             unique=True,
             postgresql_where=text("user_id IS NULL AND user_group_id IS NULL"),
         ),
@@ -6862,7 +6892,7 @@ class IntegrationActionPolicy(Base):
             "uq_integration_action_policy_user_group",
             "user_group_id",
             "integration_id",
-            "action",
+            text("COALESCE(action_id, 0)"),
             unique=True,
             postgresql_where=text("user_group_id IS NOT NULL"),
         ),
@@ -6870,16 +6900,11 @@ class IntegrationActionPolicy(Base):
             "uq_integration_action_policy_user",
             "user_id",
             "integration_id",
-            "action",
+            text("COALESCE(action_id, 0)"),
             unique=True,
             postgresql_where=text("user_id IS NOT NULL"),
         ),
     )
-
-
-# action_settings of an agent or task link: {"default": <value>, "actions":
-# {<action name>: <value>}}, each value inherit, allow, ask or blocked. A
-# missing key is inherit.
 
 
 class Persona__Integration(Base):
@@ -6894,12 +6919,74 @@ class Persona__Integration(Base):
     integration_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("integration.id", ondelete="CASCADE"), primary_key=True
     )
-    action_settings: Mapped[dict[str, Any]] = mapped_column(
-        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    # The setting of each action that has no row in persona__integration_action.
+    default_policy: Mapped[LinkValue] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=False,
+        default=LinkValue.INHERIT,
+        server_default=LinkValue.INHERIT.value,
     )
 
     __table_args__ = (
         Index("ix_persona__integration_integration_id", "integration_id"),
+        CheckConstraint(
+            "default_policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_persona__integration_default_policy",
+        ),
+    )
+
+
+class Persona__IntegrationAction(Base):
+    """The setting of one action on an agent link. A row exists only for an action with a setting or argument
+    overrides; each other action takes the link's ``default_policy``.
+    Removing the integration from the link, or deleting the action, deletes
+    the row."""
+
+    __tablename__ = "persona__integration_action"
+
+    persona_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    integration_action_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("integration_action.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    integration_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    # NULL: the row holds only argument overrides, and the action takes the
+    # link's default. Inherit is an explicit choice of the integration's
+    # value over a stricter or looser link default.
+    policy: Mapped[LinkValue | None] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=True,
+    )
+    # Argument name to value template (onyx/tools/argument_overrides.py). The
+    # model does not see these arguments.
+    argument_overrides: Mapped[dict[str, str]] = mapped_column(
+        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["persona_id", "integration_id"],
+            ["persona__integration.persona_id", "persona__integration.integration_id"],
+            ondelete="CASCADE",
+            name="fk_persona__integration_action_link",
+        ),
+        Index(
+            "ix_persona__integration_action_integration_action_id",
+            "integration_action_id",
+        ),
+        CheckConstraint(
+            "policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_persona__integration_action_policy",
+        ),
     )
 
 
@@ -6932,12 +7019,79 @@ class ScheduledTask__Integration(Base):
     integration_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("integration.id", ondelete="CASCADE"), primary_key=True
     )
-    action_settings: Mapped[dict[str, Any]] = mapped_column(
-        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    # The setting of each action that has no row in scheduled_task__integration_action.
+    default_policy: Mapped[LinkValue] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=False,
+        default=LinkValue.INHERIT,
+        server_default=LinkValue.INHERIT.value,
     )
 
     __table_args__ = (
         Index("ix_scheduled_task__integration_integration_id", "integration_id"),
+        CheckConstraint(
+            "default_policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_scheduled_task__integration_default_policy",
+        ),
+    )
+
+
+class ScheduledTask__IntegrationAction(Base):
+    """The setting of one action on a task link. A row exists only for an action with a setting or argument
+    overrides; each other action takes the link's ``default_policy``.
+    Removing the integration from the link, or deleting the action, deletes
+    the row."""
+
+    __tablename__ = "scheduled_task__integration_action"
+
+    scheduled_task_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True
+    )
+    integration_action_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("integration_action.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    integration_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    # NULL: the row holds only argument overrides, and the action takes the
+    # link's default. Inherit is an explicit choice of the integration's
+    # value over a stricter or looser link default.
+    policy: Mapped[LinkValue | None] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=True,
+    )
+    # Argument name to value template (onyx/tools/argument_overrides.py). The
+    # model does not see these arguments.
+    argument_overrides: Mapped[dict[str, str]] = mapped_column(
+        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["scheduled_task_id", "integration_id"],
+            [
+                "scheduled_task__integration.scheduled_task_id",
+                "scheduled_task__integration.integration_id",
+            ],
+            ondelete="CASCADE",
+            name="fk_scheduled_task__integration_action_link",
+        ),
+        Index(
+            "ix_scheduled_task__integration_action_integration_action_id",
+            "integration_action_id",
+        ),
+        CheckConstraint(
+            "policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_scheduled_task__integration_action_policy",
+        ),
     )
 
 

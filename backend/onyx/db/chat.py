@@ -2463,6 +2463,27 @@ def _raise_tool_options_too_large() -> NoReturn:
     )
 
 
+def check_tool_options_size(tool_options: ToolOptions) -> None:
+    """Refuse tool options with a list or a JSON form over the limits."""
+    filters = tool_options.internal_search_filters
+    item_lists = [
+        tool_options.allowed,
+        *(
+            items
+            for entry in tool_options.allowed or []
+            if isinstance(entry, IntegrationEntry)
+            for items in (entry.action_ids, entry.actions)
+        ),
+        filters.source_type if filters else None,
+        filters.document_set if filters else None,
+        filters.tags if filters else None,
+    ]
+    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
+        _raise_tool_options_too_large()
+    if len(tool_options.model_dump_json().encode()) > MAX_TOOL_OPTIONS_BYTES:
+        _raise_tool_options_too_large()
+
+
 def get_saved_tool_options(
     db_session: Session, chat_session_id: UUID
 ) -> ToolOptions | None:
@@ -2493,20 +2514,8 @@ def set_chat_session_tool_options__no_commit(
         chat_session.incognito_record_mode
     ):
         return None
+    check_tool_options_size(tool_options)
     filters = tool_options.internal_search_filters
-    item_lists = [
-        tool_options.allowed,
-        *(
-            entry.actions
-            for entry in tool_options.allowed or []
-            if isinstance(entry, IntegrationEntry)
-        ),
-        filters.source_type if filters else None,
-        filters.document_set if filters else None,
-        filters.tags if filters else None,
-    ]
-    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
-        _raise_tool_options_too_large()
     require_document_set_access(
         db_session, filters.document_set if filters else None, user
     )

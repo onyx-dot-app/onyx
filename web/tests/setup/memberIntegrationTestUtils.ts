@@ -49,7 +49,9 @@ export function makeMemberAction(
   overrides: Partial<MemberAction> = {}
 ): MemberAction {
   return {
+    id: 1,
     key: "create_issue",
+    available: true,
     display_name: "Create issue",
     description: "Make a new issue",
     read_only: false,

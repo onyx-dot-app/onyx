@@ -19,13 +19,13 @@ from onyx.db.integration_access import (
     set_integration_group_settings__no_commit,
     set_integration_preferences__no_commit,
 )
+from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import Integration, User
 from onyx.db.persona import get_persona_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.policy import (
     agent_integration_ids,
-    persona_link_settings,
     unchosen_chat_integrations,
 )
 from onyx.server.features.integrations.models import (
@@ -51,7 +51,7 @@ def agent_integration_ids_for_user(
         db_session,
         user.id,
         persona_id,
-        persona_link_settings(db_session, persona_id),
+        list_persona_link_settings(db_session, persona_id),
         for_everyone_only=user.is_anonymous,
     )
 
@@ -83,7 +83,7 @@ def mentionable_integrations(
         db_session,
         user.id,
         persona_id,
-        persona_link_settings(db_session, persona_id),
+        list_persona_link_settings(db_session, persona_id),
         for_everyone_only=user.is_anonymous,
     )
     return {

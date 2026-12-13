@@ -86,6 +86,7 @@ from onyx.db.models import (
     ChatResponseItem,
     ChatSession,
     Integration,
+    IntegrationAction,
     QuestionRequest,
     StoredToolResult,
     ToolCall,
@@ -1640,8 +1641,17 @@ def load_chat_approvals(
     )
     rows = (
         db_session.execute(
-            select(ApprovalRequest, Integration.kind, Integration.name)
+            select(
+                ApprovalRequest,
+                Integration.kind,
+                Integration.name,
+                IntegrationAction.key,
+            )
             .outerjoin(Integration, Integration.id == ApprovalRequest.integration_id)
+            .outerjoin(
+                IntegrationAction,
+                IntegrationAction.id == ApprovalRequest.integration_action_id,
+            )
             .where(
                 ApprovalRequest.chat_session_id == chat_session_id,
                 ApprovalRequest.chat_message_id.in_(run_ids),
@@ -1664,11 +1674,12 @@ def load_chat_approvals(
                 update={"waiting_call": waiting_calls.get(str(question.id))}
             )
         )
-    for request, integration_kind, app_name in rows:
+    for request, integration_kind, app_name, key in rows:
         approvals.requests.setdefault(request.chat_message_id, []).append(
             SavedToolApproval.model_validate(request).model_copy(
                 update={
                     "integration_kind": integration_kind,
+                    "action_key": key,
                     "app_name": app_name,
                     "waiting_call": waiting_calls.get(str(request.id)),
                 }

@@ -20,7 +20,7 @@ from onyx.db.enums import (
 )
 from onyx.db.integration_policy import (
     delete_removed_integration__no_commit,
-    list_task_integration_links,
+    list_task_link_settings,
 )
 from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
@@ -45,7 +45,6 @@ from onyx.integrations.craft import (
     task_integration_problems,
 )
 from onyx.integrations.models import ActionSettings
-from onyx.integrations.policy import parse_action_settings
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
@@ -134,10 +133,11 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         else [],
         integrations=[
             IntegrationLinkConfiguration(
-                integration_id=link.integration_id,
-                action_settings=parse_action_settings(link.action_settings),
+                integration_id=integration_id, action_settings=settings
             )
-            for link in list_task_integration_links(db_session, task.id)
+            for integration_id, settings in list_task_link_settings(
+                db_session, task.id
+            ).items()
         ],
     )
 

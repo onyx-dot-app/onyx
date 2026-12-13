@@ -34,7 +34,6 @@ from onyx.db.enums import (
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
     ExternalAppType,
-    IntegrationActionPolicyValue,
     IntegrationAuthMode,
     IntegrationOAuthProviderMode,
     MarketplaceKind,
@@ -50,7 +49,6 @@ from onyx.db.models import (
     ExternalApp,
     Integration,
     Integration__User,
-    IntegrationActionPolicy,
     IntegrationOAuthClient,
     Marketplace,
     Plugin,
@@ -290,13 +288,11 @@ def make_external_app(
     organization_credentials: dict[str, str] | None = None,
     app_type: ExternalAppType = ExternalAppType.CUSTOM,
     upstream_url_patterns: list[str] | None = None,
-    action_policies: dict[str, IntegrationActionPolicyValue] | None = None,
     enabled: bool = True,
 ) -> ExternalApp:
     """Insert an ``ExternalApp`` row and its integration, plus the preset
-    OAuth client that holds ``organization_credentials`` and the admin rows
-    in ``action_policies`` (``{action_key: policy}``). ``skill`` gives the
-    default name."""
+    OAuth client that holds ``organization_credentials``. ``skill`` gives
+    the default name."""
     from tests.external_dependency_unit.integration_helpers import (
         make_app_integration,
     )
@@ -325,14 +321,6 @@ def make_external_app(
     )
     app.enabled = enabled
     db_session.flush()
-    if action_policies:
-        db_session.add_all(
-            IntegrationActionPolicy(
-                integration_id=integration.id, action=action, policy=policy
-            )
-            for action, policy in action_policies.items()
-        )
-        db_session.flush()
     return app
 
 

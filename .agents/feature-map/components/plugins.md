@@ -430,7 +430,7 @@ integration of the custom tool, and refuses Off for a Required one as
 integrations that are on. On the web,
 `lib/tools/chat.ts:effectiveChatPreference` names a built-in tool of the agent,
 else a saved integration action (`tool_options.preferred` with `type: "action"`
-and `integration_id`) whose integration is on. The web has no control that sets an action preference; it
+and `action_id`) whose integration is on. The web has no control that sets an action preference; it
 keeps one that another client saved, and pinning a built-in tool releases it.
 
 **Tool options of an existing chat.** The server owns them.

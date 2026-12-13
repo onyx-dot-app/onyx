@@ -137,6 +137,7 @@ def test_mcp_auth_failure_counts_on_the_query(monkeypatch: pytest.MonkeyPatch) -
         namespace_description=None,
         server_url="https://mcp.example/mcp",
         transport=None,
+        action_id=1,
         tool_name="private_tool",
         tool_description="test",
         tool_definition={},

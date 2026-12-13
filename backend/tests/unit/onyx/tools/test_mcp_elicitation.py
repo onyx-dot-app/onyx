@@ -94,7 +94,7 @@ def _form(
     return SavedElicitation(
         server_name="Google Workspace · Gmail",
         integration_id=1,
-        tool_key="send_message",
+        integration_action_id=11,
         message=message,
         request_key="approval",
         request_state=request_state,
@@ -310,6 +310,7 @@ def _gmail_tool(
     chat_session_id: UUID | None = None,
     *,
     integration_id: int = 1,
+    action_id: int = 11,
     tool_name: str = "send_message",
     server_url: str = "https://gmailmcp.googleapis.com/mcp/v1",
 ) -> MCPTool:
@@ -319,6 +320,7 @@ def _gmail_tool(
         namespace_description=None,
         server_url=server_url,
         transport=None,
+        action_id=action_id,
         tool_name=tool_name,
         tool_description="",
         tool_definition={"type": "object"},
@@ -812,19 +814,21 @@ def test_an_answer_goes_back_only_with_the_arguments_that_the_server_got(
 
 
 @pytest.mark.parametrize(
-    ("integration_id", "tool_name"),
-    [(2, "send_message"), (1, "send_draft")],
-    ids=["other integration", "other tool"],
+    ("integration_id", "action_id", "tool_name"),
+    [(2, 11, "send_message"), (1, 12, "send_draft"), (1, 12, "send_message")],
+    ids=["other integration", "other tool", "same name, other action"],
 )
 def test_a_form_answer_continues_only_the_tool_that_asked(
-    servers: _Servers, integration_id: int, tool_name: str
+    servers: _Servers, integration_id: int, action_id: int, tool_name: str
 ) -> None:
     """While a form waits, another MCP tool can take the call's name, with
-    the same arguments and schema. The answer then reaches no server, and the
-    call gets the result of a tool that is no longer available."""
+    the same arguments and schema, also a tool of the same name that is now
+    another action. The answer then reaches no server, and the call gets the
+    result of a tool that is no longer available."""
     asked = _gmail_tool(server_url="https://a.example.com/mcp")
     now_named = _gmail_tool(
         integration_id=integration_id,
+        action_id=action_id,
         tool_name=tool_name,
         server_url="https://b.example.com/mcp",
     )

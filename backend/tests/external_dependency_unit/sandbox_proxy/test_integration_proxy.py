@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from mitmproxy import http
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -23,22 +24,29 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     PluginInstallationPolicy,
 )
+from onyx.db.integration_policy import replace_task_integration_links__no_commit
 from onyx.db.models import (
     ActionApproval,
     ChatSession,
     Integration,
+    IntegrationAction,
     IntegrationActionPolicy,
     MCPServer,
     ScheduledTask,
-    ScheduledTask__Integration,
     User,
 )
 from onyx.external_apps.matching.engine import (
     AllMatchedActions,
 )
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.craft import list_task_integration_views
-from onyx.integrations.models import ApiShape, EffectivePolicy, LinkValue
+from onyx.integrations.models import (
+    ActionSettings,
+    ApiShape,
+    EffectivePolicy,
+    LinkValue,
+)
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import (
     CredentialInjectionDispatcher,
@@ -64,6 +72,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
+    stored_action_id,
     turn_off_integrations,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
@@ -465,7 +474,9 @@ def test_an_unparsable_mcp_body_is_blocked(
     assert matched.governing_action.policy is ActionPolicy.DENY
 
 
-def _task(db_session: Session, user: User, links: dict[int, Any]) -> ScheduledTask:
+def _task(
+    db_session: Session, user: User, links: dict[int, ActionSettings]
+) -> ScheduledTask:
     task = ScheduledTask(
         user_id=user.id,
         name="Report",
@@ -475,14 +486,7 @@ def _task(db_session: Session, user: User, links: dict[int, Any]) -> ScheduledTa
     )
     db_session.add(task)
     db_session.flush()
-    db_session.add_all(
-        ScheduledTask__Integration(
-            scheduled_task_id=task.id,
-            integration_id=integration_id,
-            action_settings=settings,
-        )
-        for integration_id, settings in links.items()
-    )
+    replace_task_integration_links__no_commit(db_session, task.id, links)
     db_session.commit()
     return task
 
@@ -492,7 +496,7 @@ def test_the_task_catalog_shows_the_inherited_policies(
 ) -> None:
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
     _run(db_session, [mcp])
-    task = _task(db_session, user, {mcp.id: {}})
+    task = _task(db_session, user, {mcp.id: ActionSettings()})
 
     shown = {
         action.key: action.integration_policy
@@ -589,7 +593,7 @@ def test_the_task_catalog_ignores_the_owners_always_allow(
     db_session.add(
         IntegrationActionPolicy(
             integration_id=mcp.id,
-            action="update",
+            action_id=stored_action_id(db_session, mcp.id, "update"),
             user_id=user.id,
             policy=IntegrationActionPolicyValue.ALLOW,
         )
@@ -604,25 +608,33 @@ def test_the_task_catalog_ignores_the_owners_always_allow(
     assert policies[(mcp.id, "update")] is EffectivePolicy.ASK
 
 
-def test_the_task_catalog_leaves_out_an_action_key_that_the_integration_lost(
+def test_an_action_that_the_integration_loses_takes_its_task_setting(
     db_session: Session, created: list[int], user: User
 ) -> None:
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
     _run(db_session, [mcp])
+    update = stored_action_id(db_session, mcp.id, "update")
+    search = stored_action_id(db_session, mcp.id, "search")
     task = _task(
-        db_session, user, {mcp.id: {"actions": {"update": "allow", "removed": "allow"}}}
+        db_session,
+        user,
+        {
+            mcp.id: ActionSettings(
+                actions={update: LinkValue.ALLOW, search: LinkValue.ALLOW}
+            )
+        },
     )
+    db_session.execute(delete(IntegrationAction).where(IntegrationAction.id == search))
+    db_session.commit()
 
     views = {
         view.id: view for view in list_task_integration_views(db_session, user, task.id)
     }
 
     assert views[mcp.id].enabled
-    # A key that the integration has no more is left out, so a save that
-    # sends the settings back passes the action check.
     settings = views[mcp.id].action_settings
     assert settings is not None
-    assert settings.actions == {"update": LinkValue.ALLOW}
+    assert settings.actions == {update: LinkValue.ALLOW}
 
 
 def test_a_chat_session_takes_the_policies_of_its_chat(
@@ -658,7 +670,16 @@ def test_a_chat_session_takes_the_policies_of_its_chat(
         user_id=user.id,
     )
     agent = create_test_persona(db_session, user)
-    link_persona(db_session, agent.id, rest.id, {"actions": {"readItem": "blocked"}})
+    link_persona(
+        db_session,
+        agent.id,
+        rest.id,
+        ActionSettings(
+            actions={
+                stored_action_id(db_session, rest.id, "readItem"): LinkValue.BLOCKED
+            }
+        ),
+    )
     chat = ChatSession(
         id=uuid4(),
         user_id=user.id,
@@ -680,6 +701,52 @@ def test_a_chat_session_takes_the_policies_of_its_chat(
     assert policy("POST", "/items") is ActionPolicy.DENY
     assert policy("DELETE", "/items/7") is ActionPolicy.ASK
     assert policy("GET", "/other") is ActionPolicy.ASK
+
+
+def test_a_request_to_an_app_with_no_other_request_row_still_asks(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """A request that is no operation always asks, also when the app has no
+    stored row for it yet and the admin default is Allow."""
+    host = _host()
+    rest, _ = make_openapi_integration(
+        db_session,
+        openapi_schema={
+            "openapi": "3.0.0",
+            "info": {"title": "Items", "description": "Items", "version": "1"},
+            "servers": [{"url": f"https://{host}"}],
+            "paths": {
+                "/items/{id}": {"get": {"operationId": "readItem", "summary": "Read"}}
+            },
+        },
+    )
+    created.append(rest.id)
+    _run(db_session, [rest])
+    db_session.execute(
+        delete(IntegrationAction).where(
+            IntegrationAction.integration_id == rest.id,
+            IntegrationAction.key == OTHER_REQUEST_ACTION_KEY,
+        )
+    )
+    db_session.commit()
+    set_policy(db_session, rest.id, None, IntegrationActionPolicyValue.ALLOW)
+    chat_ctx = _chat_ctx(db_session, user, rest.id)
+
+    matched = _evaluate(_request(f"https://{host}/other", method="GET"), user)
+    assert isinstance(matched, AllMatchedActions)
+    [action] = matched.actions
+    assert (action.action_type, action.action_id) == (OTHER_REQUEST_ACTION_KEY, None)
+    resolved = _addon()._resolve_request_policies(chat_ctx, matched)
+
+    assert resolved.governing_action.policy is ActionPolicy.ASK
+    assert (
+        _addon()
+        ._resolve_request_policies(
+            chat_ctx, _evaluate(_request(f"https://{host}/items/7", method="GET"), user)
+        )
+        .governing_action.policy
+        is ActionPolicy.ALWAYS
+    )
 
 
 def test_a_chat_cannot_call_an_action_whose_arguments_its_agent_sets(
@@ -711,7 +778,13 @@ def test_a_chat_cannot_call_an_action_whose_arguments_its_agent_sets(
         db_session,
         agent.id,
         rest.id,
-        {"argument_overrides": {"readItem": {"id": "{{header.X-Item-Id}}"}}},
+        ActionSettings(
+            argument_overrides={
+                stored_action_id(db_session, rest.id, "readItem"): {
+                    "id": "{{header.X-Item-Id}}"
+                }
+            }
+        ),
     )
     chat = ChatSession(
         id=uuid4(),
@@ -808,3 +881,45 @@ def test_a_command_gets_only_the_sandbox_owners_credential(
         IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, others_chat.id)
         is None
     )
+
+
+def test_an_unavailable_mcp_action_keeps_its_settings_and_asks_by_default(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """After the server changes and no listing confirms its tools, a
+    proxied call of a stored tool keeps the tool's saved settings (an admin
+    Blocked stays Blocked), and a read-only tool asks instead of taking its
+    old Allow default."""
+    url = f"https://{_host()}/mcp"
+    mcp = _mcp(db_session, created, url)
+    _run(db_session, [mcp])
+    set_policy(db_session, mcp.id, "update", IntegrationActionPolicyValue.BLOCKED)
+    set_policy(db_session, mcp.id, None, IntegrationActionPolicyValue.ALLOW)
+    db_session.execute(
+        update(IntegrationAction)
+        .where(IntegrationAction.integration_id == mcp.id)
+        .values(available=False)
+    )
+    db_session.commit()
+    chat_ctx = _chat_ctx(db_session, user, mcp.id)
+
+    def policy(tool: str) -> ActionPolicy:
+        matched = _evaluate(_request(url, _tool_call(tool)), user)
+        assert isinstance(matched, AllMatchedActions)
+        [action] = matched.actions
+        assert action.action_id == stored_action_id(db_session, mcp.id, tool)
+        return (
+            _addon()
+            ._resolve_request_policies(chat_ctx, matched)
+            .governing_action.policy
+        )
+
+    assert policy("update") is ActionPolicy.DENY
+    db_session.execute(
+        delete(IntegrationActionPolicy).where(
+            IntegrationActionPolicy.integration_id == mcp.id,
+            IntegrationActionPolicy.action_id.is_(None),
+        )
+    )
+    db_session.commit()
+    assert policy("search") is ActionPolicy.ASK

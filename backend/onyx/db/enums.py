@@ -1204,6 +1204,16 @@ class IntegrationActionPolicyValue(str, PyEnum):
     BLOCKED = "blocked"
 
 
+class LinkValue(str, PyEnum):
+    """The setting of one action on an agent or a task link."""
+
+    INHERIT = "inherit"
+    ALLOW = "allow"
+    AUTO = "auto"
+    ASK = "ask"
+    BLOCKED = "blocked"
+
+
 class ConnectorEventType(str, PyEnum):
     """What an inbound connector event says happened to one document."""
 
