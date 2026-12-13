@@ -22,7 +22,10 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.db.integration import get_openapi_tool_for_integration
-from onyx.db.integration_access import set_integration_preferences__no_commit
+from onyx.db.integration_access import (
+    load_integration_group_settings,
+    set_integration_preferences__no_commit,
+)
 from onyx.db.integration_connection import (
     delete_connection__no_commit,
     get_connection,
@@ -195,6 +198,15 @@ def _set_policy(
         admin,
         db_session,
     )
+
+
+def _group_settings(
+    db_session: Session, integration_id: int
+) -> dict[int, PluginInstallationPolicy]:
+    return {
+        setting.group_id: setting.installation_policy
+        for setting in load_integration_group_settings(integration_id, db_session)
+    }
 
 
 def _installation_policy(
@@ -749,6 +761,9 @@ def test_an_availability_write_with_no_company_setting_keeps_it(
     assert _installation_policy(db_session, integration_id) is (
         PluginInstallationPolicy.REQUIRED
     )
+    assert _group_settings(db_session, integration_id) == {
+        group.id: PluginInstallationPolicy.NOT_AVAILABLE
+    }
 
 
 def test_a_scoped_manager_changes_its_groups_with_no_company_setting(
@@ -778,6 +793,9 @@ def test_a_scoped_manager_changes_its_groups_with_no_company_setting(
     assert _installation_policy(db_session, integration_id) is (
         PluginInstallationPolicy.NOT_AVAILABLE
     )
+    assert _group_settings(db_session, integration_id) == {
+        managed_group.id: PluginInstallationPolicy.AVAILABLE
+    }
 
 
 def test_a_scoped_manager_stops_managing_an_integration_given_outside_its_scope(
