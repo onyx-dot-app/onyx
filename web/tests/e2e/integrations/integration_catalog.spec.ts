@@ -133,8 +133,8 @@ test.describe("Integration catalog @exclusive", () => {
     integrationId = await setup.submit();
 
     await integrations.goto();
-    // The entry stays beside its integration: an admin can set it up again.
-    await integrations.expectRowCount(ENTRY, 2);
+    // A shared app has no Needs setup row; Browse apps sets it up again.
+    await integrations.expectRowCount(ENTRY, 1);
     await expect(integrations.accessSetting(ENTRY)).toHaveText("Available");
     await expectScreenshot(page, {
       name: "integration-catalog-admin-state-available",
