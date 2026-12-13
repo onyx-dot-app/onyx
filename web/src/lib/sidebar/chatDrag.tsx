@@ -12,12 +12,16 @@ import {
   type ReactNode,
 } from "react";
 import { useDndContext } from "@dnd-kit/core";
-import type {
-  Active,
-  DragEndEvent,
-  DragOverEvent,
-  DragStartEvent,
-  Over,
+import {
+  closestCenter,
+  pointerWithin,
+  type Active,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  type Over,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
   hasSortableData,
@@ -106,6 +110,15 @@ export function ChatDragProvider({
 /** The chat drag the sidebar shows, or null. */
 export function useChatDragState(): ChatDragState | null {
   return useContext(ChatDragContext);
+}
+
+/** Whether a dragged chat from another list shows in this list: the drop
+ *  would move it here, so the list is highlighted. */
+export function useChatDropHighlight(listId: string): boolean {
+  const drag = useContext(ChatDragContext);
+  return (
+    drag !== null && !drag.dropped && drag.to === listId && drag.from !== listId
+  );
 }
 
 /** How long a row takes to grow in when the dragged chat joins a list, or a
@@ -225,6 +238,33 @@ export const chatListSortingStrategy: SortingStrategy = (args) => {
     ...args,
     rects: rects.map((rect, index) => (index === activeIndex ? full : rect)),
   });
+};
+
+function isChatListId(id: UniqueIdentifier): boolean {
+  const value = String(id);
+  return value === DRAG_TYPES.RECENTS || value.startsWith("project-");
+}
+
+/**
+ * The drop target under the pointer, as sortable needs it to keep sorting: a
+ * chat row when the pointer is on one; inside a list but on none of its rows
+ * (below the last one, say), the nearest row of that list. Without that, the
+ * list itself is the target and sortable puts every row back, leaving the gap
+ * where the dragged chat started.
+ */
+export const chatCollisionDetection: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  const row = hits.find((hit) => !isChatListId(hit.id));
+  if (row) return [row];
+  const list = hits.find((hit) => isChatListId(hit.id));
+  if (!list) return hits;
+  const rows = args.droppableContainers.filter(
+    (container) =>
+      hasSortableData(container) &&
+      String(container.data.current.sortable.containerId) === String(list.id)
+  );
+  if (rows.length === 0) return [list];
+  return closestCenter({ ...args, droppableContainers: rows });
 };
 
 interface UseChatDragOptions {

@@ -26,7 +26,6 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  pointerWithin,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -37,7 +36,9 @@ import {
   ChatDragProvider,
   projectIdOfChatList,
   useChatDrag,
+  chatCollisionDetection,
   chatListSortingStrategy,
+  useChatDropHighlight,
   useChatList,
   withLeavingSlot,
 } from "@/lib/sidebar/chatDrag";
@@ -115,7 +116,8 @@ function RecentsSection({
     alt: t("chatSearch.keys.alt"),
     shift: t("chatSearch.keys.shift"),
   };
-  const { setNodeRef, isOver } = useDroppable({
+  const highlighted = useChatDropHighlight(DRAG_TYPES.RECENTS);
+  const { setNodeRef } = useDroppable({
     id: DRAG_TYPES.RECENTS,
     data: {
       type: DRAG_TYPES.RECENTS,
@@ -155,7 +157,7 @@ function RecentsSection({
       ref={setNodeRef}
       className={cn(
         "transition-colors duration-200 rounded-08 h-full",
-        isOver && "bg-background-tint-03"
+        highlighted && "bg-background-tint-03"
       )}
     >
       <SidebarLayouts.Section title={t("appSidebar.recents.title")}>
@@ -467,7 +469,7 @@ export default function AppSidebar() {
             <>
               <DndContext
                 sensors={sensors}
-                collisionDetection={pointerWithin}
+                collisionDetection={chatCollisionDetection}
                 // Rows grow and shrink as the dragged chat joins and leaves a
                 // list, so the drop targets are measured on every frame.
                 measuring={{

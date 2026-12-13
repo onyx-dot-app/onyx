@@ -19,6 +19,7 @@ import {
   useChatDragState,
   useChatList,
   withLeavingSlot,
+  useChatDropHighlight,
 } from "@/lib/sidebar/chatDrag";
 import {
   Button,
@@ -221,7 +222,8 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   }
   const shownOpen = open || peek;
 
-  const { setNodeRef, isOver } = useDroppable({
+  const highlighted = useChatDropHighlight(dropId);
+  const { setNodeRef } = useDroppable({
     id: dropId,
     data: {
       type: DRAG_TYPES.PROJECT,
@@ -265,7 +267,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
       ref={setNodeRef}
       className={cn(
         "transition-colors duration-200",
-        isOver && "bg-background-tint-03 rounded-08"
+        highlighted && "bg-background-tint-03 rounded-08"
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
