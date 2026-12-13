@@ -1,5 +1,5 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 1f734b2c927287620f006a68e99723a5557598ee)
-# at commit 3be401fe6a by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 902e79306d364c976d0bcdf549e347ecd8cc1291)
+# at commit 4f18afd447 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2
@@ -37,6 +37,7 @@ class ErrorReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ARCHIVE_INVALID: _ClassVar[ErrorReason]
     EXECUTION_CAP_REACHED: _ClassVar[ErrorReason]
     BROWSER_START_FAILED: _ClassVar[ErrorReason]
+    FILE_CHANGED: _ClassVar[ErrorReason]
 
 class OutputStream(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -108,6 +109,7 @@ LIMIT_EXCEEDED: ErrorReason
 ARCHIVE_INVALID: ErrorReason
 EXECUTION_CAP_REACHED: ErrorReason
 BROWSER_START_FAILED: ErrorReason
+FILE_CHANGED: ErrorReason
 OUTPUT_STREAM_UNSPECIFIED: OutputStream
 STDOUT: OutputStream
 STDERR: OutputStream
@@ -484,7 +486,7 @@ class ReadFileResponse(_message.Message):
     def __init__(self, info: _Optional[_Union[FileInfo, _Mapping]] = ..., data: _Optional[bytes] = ...) -> None: ...
 
 class WriteFileHeader(_message.Message):
-    __slots__ = ("session_id", "path", "size", "sha256", "mode", "overwrite", "make_parents")
+    __slots__ = ("session_id", "path", "size", "sha256", "mode", "overwrite", "make_parents", "replace_sha256")
     SESSION_ID_FIELD_NUMBER: _ClassVar[int]
     PATH_FIELD_NUMBER: _ClassVar[int]
     SIZE_FIELD_NUMBER: _ClassVar[int]
@@ -492,6 +494,7 @@ class WriteFileHeader(_message.Message):
     MODE_FIELD_NUMBER: _ClassVar[int]
     OVERWRITE_FIELD_NUMBER: _ClassVar[int]
     MAKE_PARENTS_FIELD_NUMBER: _ClassVar[int]
+    REPLACE_SHA256_FIELD_NUMBER: _ClassVar[int]
     session_id: str
     path: str
     size: int
@@ -499,7 +502,8 @@ class WriteFileHeader(_message.Message):
     mode: int
     overwrite: bool
     make_parents: bool
-    def __init__(self, session_id: _Optional[str] = ..., path: _Optional[str] = ..., size: _Optional[int] = ..., sha256: _Optional[str] = ..., mode: _Optional[int] = ..., overwrite: bool = ..., make_parents: bool = ...) -> None: ...
+    replace_sha256: str
+    def __init__(self, session_id: _Optional[str] = ..., path: _Optional[str] = ..., size: _Optional[int] = ..., sha256: _Optional[str] = ..., mode: _Optional[int] = ..., overwrite: bool = ..., make_parents: bool = ..., replace_sha256: _Optional[str] = ...) -> None: ...
 
 class WriteFileRequest(_message.Message):
     __slots__ = ("header", "data")

@@ -22,7 +22,7 @@ func code(r pb.ErrorReason) codes.Code {
 		return codes.InvalidArgument
 	case pb.ErrorReason_NOT_INITIALIZED, pb.ErrorReason_STDIN_NOT_OPEN, pb.ErrorReason_EXECUTION_ENDED,
 		pb.ErrorReason_KEY_NOT_SET, pb.ErrorReason_KEY_ALREADY_SET, pb.ErrorReason_MANAGED_SLOT_BUSY,
-		pb.ErrorReason_MANAGED_DEVICE_MISMATCH:
+		pb.ErrorReason_MANAGED_DEVICE_MISMATCH, pb.ErrorReason_FILE_CHANGED:
 		return codes.FailedPrecondition
 	case pb.ErrorReason_UNAUTHENTICATED:
 		return codes.Unauthenticated

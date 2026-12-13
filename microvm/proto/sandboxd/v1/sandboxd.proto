@@ -265,6 +265,9 @@ enum ErrorReason {
   // BrowserStart: Chrome did not start, or its DevTools endpoint did not
   // answer in time. The message has the end of Chrome's stderr.
   BROWSER_START_FAILED = 21;
+  // WriteFile with replace_sha256: the file at the path is not the one
+  // that the hash names.
+  FILE_CHANGED = 22;
 }
 
 message HealthRequest {}
@@ -599,6 +602,10 @@ message WriteFileHeader {
   bool overwrite = 6;
   // Create missing parent directories (mode 0755).
   bool make_parents = 7;
+  // Optional hex SHA-256, with overwrite: replace the file at the path only
+  // when its bytes have this hash, checked just before the rename. A missing
+  // file, another type or another hash fails with FILE_CHANGED.
+  string replace_sha256 = 8;
 }
 
 message WriteFileRequest {

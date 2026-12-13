@@ -344,6 +344,48 @@ func TestWrite(t *testing.T) {
 	}
 }
 
+func TestWriteReplaceSHA256(t *testing.T) {
+	s, base := newStore(t, Config{MaxFileBytes: 100})
+	ctx := context.Background()
+	put(t, base, "work/plan.md", "v1")
+	replace := func(path, held, data string) error {
+		_, _, err := s.Write(ctx, sid, WriteSpec{Path: path, Size: int64(len(data)), Overwrite: true, ReplaceSHA256: sum([]byte(held))},
+			strings.NewReader(data))
+		return err
+	}
+	if err := replace("work/plan.md", "v1", "v2"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(base, "work/plan.md")); string(b) != "v2" {
+		t.Fatalf("content %q", b)
+	}
+	// The file no longer has the hash: an edit since the caller read it stays.
+	if err := replace("work/plan.md", "v1", "v3"); !errors.Is(err, ErrChanged) {
+		t.Fatalf("changed file: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(base, "work/plan.md")); string(b) != "v2" {
+		t.Fatalf("content after a refused replace %q", b)
+	}
+	if err := os.Symlink("plan.md", filepath.Join(base, "work", "ln")); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"work/missing.md", "work/ln"} {
+		if err := replace(path, "v2", "v3"); !errors.Is(err, ErrChanged) {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if _, _, err := s.Write(ctx, sid, WriteSpec{Path: "work/plan.md", Size: 2, ReplaceSHA256: sum([]byte("v2"))},
+		strings.NewReader("v3")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("replace without overwrite: %v", err)
+	}
+	ents, _ := os.ReadDir(filepath.Join(base, "work"))
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), writePrefix) {
+			t.Fatalf("temp file left: %s", e.Name())
+		}
+	}
+}
+
 func TestUploadNames(t *testing.T) {
 	s, base := newStore(t, Config{})
 	ctx := context.Background()

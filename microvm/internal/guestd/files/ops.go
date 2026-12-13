@@ -152,6 +152,9 @@ type WriteSpec struct {
 	Mode        uint32
 	Overwrite   bool
 	MakeParents bool
+	// ReplaceSHA256 is optional (hex), with Overwrite: the file at Path must
+	// have this hash, or the write fails with ErrChanged.
+	ReplaceSHA256 string
 }
 
 var hexSHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -224,6 +227,13 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	if err != nil {
 		return Info{}, "", err
 	}
+	replace := strings.ToLower(spec.ReplaceSHA256)
+	switch {
+	case replace != "" && !hexSHA256.MatchString(replace):
+		return Info{}, "", fmt.Errorf("%w: replace_sha256 must be 64 hex characters", ErrInvalid)
+	case replace != "" && !spec.Overwrite:
+		return Info{}, "", fmt.Errorf("%w: replace_sha256 needs overwrite", ErrInvalid)
+	}
 	mode := fs.FileMode(spec.Mode) & fs.ModePerm
 	if mode == 0 {
 		mode = 0o644
@@ -248,6 +258,12 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	tmp, sum, err := s.spool(ctx, root, dir, spec.Size, want, mode, r)
 	if err != nil {
 		return Info{}, "", err
+	}
+	if replace != "" {
+		if err := holds(root, rel, replace); err != nil {
+			_ = root.Remove(tmp)
+			return Info{}, "", err
+		}
 	}
 	if spec.Overwrite {
 		err = root.Rename(tmp, rel)
@@ -282,6 +298,28 @@ func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string
 		return nil, "", "", err
 	}
 	return root, rel, rel, nil
+}
+
+// holds fails with ErrChanged unless name is a regular file whose bytes have
+// the hex SHA-256 sum.
+func holds(root *os.Root, name, sum string) error {
+	fi, err := root.Lstat(name)
+	if err != nil || !fi.Mode().IsRegular() {
+		return fmt.Errorf("%w: %s is not the file to replace", ErrChanged, name)
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return fmt.Errorf("%w: %s: %v", ErrChanged, name, err)
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != sum {
+		return fmt.Errorf("%w: %s", ErrChanged, name)
+	}
+	return nil
 }
 
 // linkNoReplace moves tmp to name unless name exists.
