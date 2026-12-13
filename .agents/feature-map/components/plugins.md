@@ -411,7 +411,8 @@ runs `POST /admin/integrations/{id}/test` once, after the detail loads
 service refuses (HTTP 401 or 403) reads "{name} refused the key. Connect it
 again." (or "the sign-in") with no raw answer, and the Test marks the
 connection Needs reconnect for a 403 too (`backend/onyx/integrations/connection_test.py:_run_action`;
-chat marks only a 401). A failed Test with no status shows its detail alone.
+chat marks only a 401). With no sign-in, a 401 or 403 is a plain HTTP
+failure and marks nothing. A failed Test with no status shows its detail alone.
 A shared sign-in with no organization account reads "Connect the organization
 account first." with an Open Configuration action, which scrolls to and
 focuses the organization account card; an own sign-in that is missing offers
@@ -482,7 +483,7 @@ manages has the same brand logo as the server
 (`sections/integrations/integrationLogo.ts:serverBrandLogo`, host then name); "Use <name>" links the
 need's URL to it (`PUT /admin/integrations/{id}/server-urls`, stored in
 `integration.extra_server_urls`). On any MCP add, `sections/integrations/CatalogSuggestion.tsx`
-links to the catalog setup when the URL (origin and path, lowercase, no trailing slash) is a
+links to the catalog setup when the URL (origin, path and query; no trailing slash or fragment; the path and query keep their case) is a
 catalog product URL; the frontend does this match on the product URLs only. `plugin_needs.need_views` matches on
 `integrations/integration_catalog.py:server_identity`, which wraps
 `utils/url.py:mcp_server_match_key` (the normalized URL without the fragment
