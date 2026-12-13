@@ -184,6 +184,51 @@ def test_security_schemes_map_to_a_sign_in(scheme: dict, expected: Any) -> None:
     assert found == expected
 
 
+OAUTH_AND_KEY = {
+    "oauth": {"type": "oauth2", "flows": {"authorizationCode": CODE}},
+    "key": {"type": "http", "scheme": "bearer"},
+}
+
+
+def _secured(top: Any, *operations: Any) -> dict[str, Any]:
+    spec: dict[str, Any] = {
+        "paths": {
+            f"/{i}": {"get": {} if security is None else {"security": security}}
+            for i, security in enumerate(operations)
+        },
+        "components": {"securitySchemes": OAUTH_AND_KEY},
+    }
+    if top is not None:
+        spec["security"] = top
+    return spec
+
+
+KEY, OAUTH, NONE = [{"key": []}], [{"oauth": ["r"]}], [{}]
+
+
+@pytest.mark.parametrize(
+    ("spec", "expected"),
+    [
+        # The top-level requirement wins over the first scheme.
+        (_secured(KEY, None), "api_key"),
+        (_secured([{"oauth": [], "key": []}, {"key": []}], OAUTH), "api_key"),
+        (_secured(NONE + KEY, None), None),
+        # With no top-level one, the most common one of the operations.
+        (_secured(None, KEY, KEY, OAUTH), "api_key"),
+        (_secured([], OAUTH, OAUTH, KEY), "oauth2"),
+        (_secured(None, NONE, NONE, KEY), None),
+        (_secured(None, [{"other": []}]), None),
+        # With no requirement, the first scheme.
+        (_secured(None, None), "oauth2"),
+    ],
+)
+def test_the_security_requirements_choose_the_sign_in(
+    spec: dict[str, Any], expected: str | None
+) -> None:
+    sign_in = detected_sign_in(spec, None)
+    assert (sign_in and sign_in.auth_method) == expected
+
+
 RELATIVE = {"authorizationUrl": "/oauth/authorize", "tokenUrl": "token", "scopes": 42}
 
 

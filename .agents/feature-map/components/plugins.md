@@ -388,8 +388,10 @@ found OAuth metadata, and `mcpRegistrationUnavailable` turns off "Register a
 client automatically" when the probe shows no registration or no answer.
 Discovered http OAuth endpoints are not prefilled (`sections/integrations/signIn.ts:isHttpsUrl`; the
 server takes only https for a manual client). The sign-in of a custom API
-comes from what detection found: an imported spec's security scheme
-(`integrations/openapi_endpoints.py:detected_sign_in`, read by
+comes from what detection found: the scheme that an imported spec's `security`
+requirements ask for (top level, else the most common one of the operations; a
+`{}` requirement gives No sign-in; with no requirements, the first scheme that
+Onyx supports) (`integrations/openapi_endpoints.py:detected_sign_in`, read by
 `sections/integrations/signIn.ts:signInDraftFromDetected`) selects its
 sign-in, a GraphQL endpoint that refused introspection with `needs_key`
 starts at one API key for everyone, and else the API starts at No sign-in. A custom API URL or uploaded spec goes through

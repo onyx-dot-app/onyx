@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import re
+from collections import Counter
 from typing import Any
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
@@ -552,36 +553,83 @@ def _absolute_url(url: Any, base_url: str | None) -> str | None:
     return resolved if scheme in ("http", "https") else None
 
 
+def _scheme_sign_in(scheme: Any, base_url: str | None) -> DetectedSignIn | None:
+    kind = scheme.get("type") if isinstance(scheme, dict) else None
+    if kind == "apiKey" and scheme.get("in") == "header" and scheme.get("name"):
+        header = {str(scheme["name"]): "{api_key}"}
+        return DetectedSignIn(auth_method="api_key", header_template=header)
+    if kind == "http" and str(scheme.get("scheme")).lower() == "bearer":
+        header = {"Authorization": "Bearer {api_key}"}
+        return DetectedSignIn(auth_method="api_key", header_template=header)
+    flows = scheme.get("flows") if kind == "oauth2" else None
+    code = flows.get("authorizationCode") if isinstance(flows, dict) else None
+    if not isinstance(code, dict):
+        return None
+    authorization_url = _absolute_url(code.get("authorizationUrl"), base_url)
+    token_url = _absolute_url(code.get("tokenUrl"), base_url)
+    if authorization_url is None or token_url is None:
+        return None
+    scopes = code.get("scopes")
+    return DetectedSignIn(
+        auth_method="oauth2",
+        authorization_url=authorization_url,
+        token_url=token_url,
+        scopes=[str(s) for s in scopes] if isinstance(scopes, dict) else [],
+    )
+
+
+# A requirement that only allows no sign-in.
+_NO_SIGN_IN = ""
+
+
+def _met_requirement(
+    requirements: list[Any], signs_in: dict[str, DetectedSignIn]
+) -> str | None:
+    """The first requirement Onyx can meet: ``_NO_SIGN_IN`` for ``{}`` or no
+    requirement, else the name of its one scheme. Onyx sends one credential,
+    so a requirement with more schemes is not met."""
+    if not requirements:
+        return _NO_SIGN_IN
+    for requirement in requirements:
+        if requirement == {}:
+            return _NO_SIGN_IN
+        if isinstance(requirement, dict) and len(requirement) == 1:
+            (name,) = requirement
+            if name in signs_in:
+                return name
+    return None
+
+
 def detected_sign_in(
     spec: dict[str, Any], base_url: str | None
 ) -> DetectedSignIn | None:
-    """The first ``securitySchemes`` entry that Onyx can sign in with. A
-    relative OAuth URL resolves against ``base_url``, the server URL of the
-    spec, as OpenAPI says. A relative one with no http(s) base gives no
-    sign-in, so the admin enters it."""
+    """The sign-in that the ``security`` requirements of the spec ask for:
+    the top-level ones, else the most common one of the operations. With no
+    requirements, the first ``securitySchemes`` entry that Onyx can sign in
+    with. A relative OAuth URL resolves against ``base_url``, the server URL
+    of the spec, as OpenAPI says. A relative one with no http(s) base gives
+    no sign-in, so the admin enters it."""
     components = spec.get("components")
     schemes = components.get("securitySchemes") if isinstance(components, dict) else {}
-    for scheme in schemes.values() if isinstance(schemes, dict) else []:
-        kind = scheme.get("type") if isinstance(scheme, dict) else None
-        if kind == "apiKey" and scheme.get("in") == "header" and scheme.get("name"):
-            header = {str(scheme["name"]): "{api_key}"}
-            return DetectedSignIn(auth_method="api_key", header_template=header)
-        if kind == "http" and str(scheme.get("scheme")).lower() == "bearer":
-            header = {"Authorization": "Bearer {api_key}"}
-            return DetectedSignIn(auth_method="api_key", header_template=header)
-        flows = scheme.get("flows") if kind == "oauth2" else None
-        code = flows.get("authorizationCode") if isinstance(flows, dict) else None
-        if not isinstance(code, dict):
-            continue
-        authorization_url = _absolute_url(code.get("authorizationUrl"), base_url)
-        token_url = _absolute_url(code.get("tokenUrl"), base_url)
-        if authorization_url is None or token_url is None:
-            continue
-        scopes = code.get("scopes")
-        return DetectedSignIn(
-            auth_method="oauth2",
-            authorization_url=authorization_url,
-            token_url=token_url,
-            scopes=[str(s) for s in scopes] if isinstance(scopes, dict) else [],
-        )
-    return None
+    signs_in = {
+        str(name): sign_in
+        for name, scheme in (schemes.items() if isinstance(schemes, dict) else [])
+        if (sign_in := _scheme_sign_in(scheme, base_url)) is not None
+    }
+    top = spec.get("security")
+    if isinstance(top, list) and top:
+        name = _met_requirement(top, signs_in)
+        return signs_in.get(name) if name else None
+    declared = [
+        operation["security"]
+        for operation in _operations(spec).values()
+        if isinstance(operation, dict) and isinstance(operation.get("security"), list)
+    ]
+    if not declared:
+        return next(iter(signs_in.values()), None)
+    met = [_met_requirement(requirements, signs_in) for requirements in declared]
+    counts = Counter(name for name in met if name is not None)
+    if not counts:
+        return None
+    name = counts.most_common(1)[0][0]
+    return signs_in.get(name) if name else None
