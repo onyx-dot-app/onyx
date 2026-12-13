@@ -1,7 +1,7 @@
 """add library
 
 Revision ID: ac494296dcae
-Revises: a7c3e91d5b24
+Revises: 5c1e7a9b3d20
 Create Date: 2026-12-07 12:00:00.000000
 
 The Library: every chat artifact moves into its owner's My Library, a drive
@@ -58,7 +58,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "ac494296dcae"
-down_revision = "a7c3e91d5b24"
+down_revision = "5c1e7a9b3d20"
 branch_labels = None
 depends_on = None
 
