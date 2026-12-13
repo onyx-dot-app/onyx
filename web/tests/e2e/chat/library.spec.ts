@@ -11,7 +11,6 @@ import {
   buildMockPublishFilesStream,
   mockChatEndpoint,
 } from "@tests/e2e/utils/chatMock";
-import { sendMessage } from "@tests/e2e/utils/chatActions";
 
 test.use({ storageState: "admin_auth.json" });
 
@@ -50,14 +49,14 @@ test("the Library rail tab shows the user's folders and files", async ({
 
   await shell.expectRailTabCurrent("library");
 
-  // Edit in chat brings the empty chat beside the file, with its question
-  // started, and the user is in Chats
+  // Edit in chat brings the empty chat beside the file, with the file
+  // mentioned in the composer, and the user is in Chats
   await library.editInChat();
   await shell.expectRailTabCurrent("chat");
   await shell.expectChatSidebar();
-  await expect(new ChatPage(page).inputBar.textbox).toContainText(
-    `About my Library file “plan.md” (url: /app/artifacts/${PLAN.id}, library_file_id: ${PLAN.id})`
-  );
+  await expect(
+    new ChatPage(page).inputBar.fileMention("plan.md")
+  ).toBeVisible();
   await library.expectFilePage("plan.md", PLAN_TEXT);
 });
 
@@ -104,11 +103,15 @@ test("the open file's tab shows the version that its chat saves", async ({
   await library.expectFilePage("plan.md", PLAN_TEXT);
 
   await library.editInChat();
+  const { inputBar } = new ChatPage(page);
+  await expect(inputBar.fileMention("plan.md")).toBeVisible();
   const sent = page.waitForRequest("**/api/chat/send-chat-message");
-  await sendMessage(page, "Plan two releases");
-  // The first message attaches the file, so the chat's sandbox has it
-  expect((await sent).postDataJSON().file_descriptors).toEqual([
-    expect.objectContaining({ id: plan.file_id, library_file_id: plan.id }),
+  await inputBar.typeText("Plan two releases");
+  await inputBar.sendButton.click();
+  // The message mentions the file, so the chat's sandbox keeps its newest
+  // version
+  expect((await sent).postDataJSON().mentions).toEqual([
+    { type: "file", library_file_id: plan.id, name: "plan.md" },
   ]);
   await expect(new ChatPage(page).answerText(reply)).toBeVisible();
   await library.expectFilePage("plan.md", newText);

@@ -1448,8 +1448,9 @@ shows a placeholder page: its type's icon and extension on its type family's
 theme colour (`PlaceholderPage`, keyed by `lib/library/fileKind.ts:libraryFileKind`
 as the card's kind label is; doc, sheet and slides reuse the starter tiles'
 colours). The page header holds the Search, Sort, Upload and New folder
-buttons, and the search field below the title (`views/LibraryPage/page.tsx`). Edit in chat starts its prompt with the file's url
-(`/app/artifacts/<id>`) and its `library_file_id` (`library.file.askPrompt`). A file opens as Claude opens an artifact: in
+buttons, and the search field below the title (`views/LibraryPage/page.tsx`). Edit in chat puts the file in the composer as an `@` mention
+(`LibraryFileActions`, `AppInputBarHandle.replaceMessage`); the composer's `@`
+menu offers Library files (`lib/chat/mentions.ts:FILE_MENTION_TRIGGER`). A file opens as Claude opens an artifact: in
 a new chat's right panel, at full size (`/app?libraryFile=<id>[&libraryVersion=<n>]`,
 `lib/library/paths.ts:libraryFileHref`; `/app/library/files/<id>` redirects
 there). Before its first message a new chat keeps a draft panel in the

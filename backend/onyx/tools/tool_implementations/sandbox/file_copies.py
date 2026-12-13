@@ -81,7 +81,18 @@ The rules:
 - No response. A write, delete or listing that times out, or finds the VM
   instance gone, fails the copy's remaining files at once. Per-VM slot caps
   keep a hung VM from holding the other VMs' copies.
-- Status. Only chat files have the `[files]` status line; the search result
+- Linked files. The chat copy also keeps each Library file that the chat
+  links with an `@` mention (library/linked_files.py) in the working
+  directory, at its safe name: the newest version that the user can read,
+  with a checkout of that version, so a publish of the path adds a version.
+  A missing copy is written without replacing a file that appears in the
+  meantime. A copy of an older version is replaced only when it still
+  holds that version (its hash): a changed copy stays, and its publish
+  merges the newer versions in. The path stays the chat's only while its
+  checkout (or the chat's own publish of the path) names the file; another
+  file there is never written over. A file the user can no longer read is
+  not copied, and its checkout goes; the copy stays.
+- Status. Only chat files and linked files have the `[files]` status line; the search result
   is the only place that names search files. No result names a VM path of
   a tool file.
 - Session saves skip attachments/, since the copies come from the file store
@@ -109,14 +120,25 @@ import grpc
 from onyx.access.hierarchy_access import get_user_external_group_ids
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.chat.mention_models import RecordedFileMention
+from onyx.db.chat import get_user_published_file
 from onyx.db.document_access import get_accessible_documents_by_ids
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.file_record import get_filerecords_by_file_ids
+from onyx.db.library import (
+    LibraryVersionRef,
+    delete_library_checkout__no_commit,
+    get_chat_file_at_path,
+    get_library_checkouts,
+    get_library_version_ref,
+    upsert_library_checkout,
+)
 from onyx.db.users import fetch_user_by_id
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
     get_default_file_store,
 )
+from onyx.library.commit import sha256, version_sha
 from onyx.microvm.agent_client import (
     HostAgentError,
     InstanceMismatchError,
@@ -140,10 +162,11 @@ from onyx.server.features.sandbox.harness_base import (
     SandboxPathError,
     SessionFiles,
     chat_file_name,
+    safe_file_name,
     search_file_name,
     session_relative_path,
 )
-from onyx.server.features.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef, session_workspace
 from onyx.server.settings.store import load_settings
 from onyx.tools.models import ToolResultFile
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -345,7 +368,8 @@ class FileWrite(NamedTuple):
 
 
 class _Listing(NamedTuple):
-    # By path: the entries in the directories of chat files; None: unknown.
+    # By path: the entries in the session directory and the directories of
+    # chat files; None: unknown.
     entries: dict[str, FileEntry] | None
     # By directory of chat files that is not a verified directory: why. The
     # copy neither lists nor writes in it.
@@ -396,8 +420,7 @@ def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
                 )
         if listing.truncated:
             unchecked(directory, {entry.path for entry in listing.entries})
-        if directory:
-            entries.update((entry.path, entry) for entry in listing.entries)
+        entries.update((entry.path, entry) for entry in listing.entries)
     return _Listing(entries, not_dirs)
 
 
@@ -722,12 +745,26 @@ class TurnFileCopies:
         vm_chat_files: Sequence[VmChatFile],
         *,
         generation: int,
+        user_id: UUID | None = None,
+        linked_files: Sequence[RecordedFileMention] = (),
     ) -> None:
-        """Copy `vm_chat_files`, the chat's complete set of chat files, into
-        `ref`'s session under the turn's copy `generation`. The copy reads
-        any file store file that it gets, so callers must authorize every
-        `file_id`. Raises SandboxPathError for a path outside the directories
-        of chat files."""
+        """Copy `vm_chat_files`, the chat's complete set of chat files, and
+        `linked_files`, the Library files that the chat links, into `ref`'s
+        session under the turn's copy `generation`. The copy reads any file
+        store file that it gets, so callers must authorize every `file_id`;
+        it checks that `user_id` can read each linked file. Raises
+        SandboxPathError for a path outside the directories of chat files."""
+        if linked_files and user_id is None:
+            raise ValueError("Linked files need the user who reads them")
+        self._user_id = user_id
+        # By path in the working directory; a name that two files share is
+        # the first's.
+        self._linked: dict[str, RecordedFileMention] = {}
+        for linked in linked_files:
+            self._linked.setdefault(safe_file_name([linked.name]), linked)
+        # By path: the file and version (None for an upload) that a
+        # linked file's write puts there, for its checkout.
+        self._linked_writes: dict[str, tuple[UUID, int | None]] = {}
         self._vm_chat_files: dict[str, str] = {}
         for chat_file in vm_chat_files:
             path = session_relative_path(ref.session_id, chat_file.path)
@@ -747,19 +784,173 @@ class TurnFileCopies:
             ref.session_id,
             generation,
         )
-        self.status = CopyStatus(self._vm_chat_files)
+        self.status = CopyStatus([*self._vm_chat_files, *self._linked])
         intake = [self._intake]
         self._pool.intake.want(ref.sandbox_id, lambda: intake.pop() if intake else None)
 
     def _written(self, files: Sequence[FileWrite], failure: CopyFailure | None) -> None:
         if failure is None:
+            for file in files:
+                self._check_out(file.path)
             self.status.update(
                 ((file.path, CopyState.DONE, None) for file in files), written=True
+            )
+        elif failure == EXISTS:
+            # Only a linked file's write keeps a file that appeared.
+            self.status.update(
+                (file.path, CopyState.NOT_COPIED, "another file is at the path")
+                for file in files
             )
         else:
             self.status.update(
                 (file.path, CopyState.FAILED, failure.reason) for file in files
             )
+
+    def _check_out(self, path: str) -> None:
+        """Record the version that a linked file's write put at `path`, so
+        that a publish of the path adds a version. An upload has none."""
+        written = self._linked_writes.get(path)
+        if written is None or written[1] is None:
+            return
+        try:
+            upsert_library_checkout(
+                self._ref.session_id,
+                posixpath.join(session_workspace(self._ref.session_id), path),
+                written[0],
+                written[1],
+            )
+        except Exception:
+            logger.warning(
+                "sandbox_linked_file_checkout_failed path=%s", path, exc_info=True
+            )
+
+    def _take_linked(
+        self,
+        entries: Mapping[str, FileEntry] | None,
+        budget: int,
+        max_file_bytes: int,
+        changes: list[tuple[str, CopyState, str | None]],
+        writes: list[FileWrite],
+    ) -> None:
+        """Add each linked file's state to `changes` and its write, within
+        the limits and the turn's `budget` that is left, to `writes`."""
+        for path, state, reason, write in self._plan_linked(entries):
+            if write is not None and write.size > min(max_file_bytes, MAX_TURN_BYTES):
+                state, reason = (
+                    CopyState.NOT_COPIED,
+                    f"{_size_text(write.size)}, over the copy limit of one file",
+                )
+            elif write is not None and write.size > budget:
+                state = CopyState.NOT_COPIED
+                reason = "over the copy limit of one turn; copying next turn"
+            elif write is not None:
+                budget -= write.size
+                writes.append(write)
+            changes.append((path, state, reason))
+
+    def _plan_linked(
+        self, entries: Mapping[str, FileEntry] | None
+    ) -> list[tuple[str, CopyState, str | None, FileWrite | None]]:
+        """Each linked file's state, and its write if it needs one (the
+        Linked files rule). The lookups come first, in one session; the
+        hash reads of the VM come after it."""
+        if not self._linked or self._user_id is None:
+            return []
+        ref = self._ref
+        workspace = session_workspace(ref.session_id)
+        planned: list[tuple[str, CopyState, str | None, FileWrite | None]] = []
+        # Copies of an older version, to replace when they still hold it.
+        older: list[tuple[str, FileEntry, FileWrite, UUID, LibraryVersionRef, int]] = []
+        with get_session_with_current_tenant() as db_session:
+            checkouts = {
+                checkout.vm_path: checkout
+                for checkout in get_library_checkouts(db_session, ref.session_id)
+            }
+            for path, linked in self._linked.items():
+                vm_path = posixpath.join(workspace, path)
+                file_id = linked.library_file_id
+                checkout = checkouts.get(vm_path)
+                file = get_user_published_file(
+                    db_session, self._user_id, artifact_id=file_id
+                )
+                if file is None:
+                    if checkout is not None and checkout.file_id == file_id:
+                        delete_library_checkout__no_commit(
+                            db_session, ref.session_id, vm_path
+                        )
+                        db_session.commit()
+                    planned.append(
+                        (path, CopyState.NOT_COPIED, "no longer in your Library", None)
+                    )
+                    continue
+                newest = None if file.uploaded else file.version_number
+                write = FileWrite(path, file.file_id, file.file_size_bytes)
+                entry = None if entries is None else entries.get(path)
+                if entry is None:
+                    # Missing, or unknown: never replace a file there.
+                    self._linked_writes[path] = (file_id, newest)
+                    planned.append(
+                        (path, CopyState.COPYING, None, write._replace(overwrite=False))
+                    )
+                    continue
+                ours = (
+                    checkout.file_id == file_id
+                    if checkout is not None
+                    else get_chat_file_at_path(db_session, ref.session_id, vm_path)
+                    == file_id
+                )
+                if entry.type is not FileType.REGULAR or not ours:
+                    planned.append(
+                        (
+                            path,
+                            CopyState.NOT_COPIED,
+                            "another file is at the path",
+                            None,
+                        )
+                    )
+                    continue
+                base = (
+                    None
+                    if newest is None
+                    or checkout is None
+                    or checkout.base_version >= newest
+                    else get_library_version_ref(
+                        db_session, file_id, checkout.base_version
+                    )
+                )
+                if base is None or newest is None:
+                    # Newest already, an upload (one version), or the chat's
+                    # own publish, which merges against what the chat wrote.
+                    planned.append((path, CopyState.DONE, None, None))
+                    continue
+                older.append((path, entry, write, file_id, base, newest))
+        for path, entry, write, file_id, base, newest in older:
+            if self._holds(path, entry, base):
+                self._linked_writes[path] = (file_id, newest)
+                planned.append((path, CopyState.COPYING, None, write))
+            else:
+                planned.append(
+                    (
+                        path,
+                        CopyState.NOT_COPIED,
+                        f"you changed your copy of v{base.version}; "
+                        f"publishing it merges v{newest} in",
+                        None,
+                    )
+                )
+        return planned
+
+    def _holds(self, path: str, entry: FileEntry, version: LibraryVersionRef) -> bool:
+        """Whether the VM file at `path` still holds `version`. A read that
+        fails counts as changed, so the copy stays."""
+        try:
+            data = self._sandbox.read_file(self._ref, path, max_bytes=entry.size + 1)
+            return sha256(data) == version_sha(version)
+        except Exception:
+            logger.warning(
+                "sandbox_linked_file_hash_failed path=%s", path, exc_info=True
+            )
+            return False
 
     def _intake(self) -> None:
         try:
@@ -845,6 +1036,7 @@ class TurnFileCopies:
                 budget -= size
                 writes.append(FileWrite(path, file_id, size))
             changes.append((path, state, reason))
+        self._take_linked(listing.entries, budget, max_file_bytes, changes, writes)
         self.status.update(changes)
 
         stale = (

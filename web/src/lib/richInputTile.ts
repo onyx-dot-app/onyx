@@ -2,7 +2,7 @@ import { BADGE_COLORS, badgeTextClass } from "@opal/components/badge/colors";
 import type { StatusColor } from "@opal/types";
 import type { Mention } from "@/lib/chat/types";
 
-/** Value stored in a tile's `data-tile-type` for `/` mention tiles. */
+/** Value stored in a tile's `data-tile-type` for `/` and `@` mention tiles. */
 export const MENTION_TILE_TYPE = "mention";
 
 /** Whether `el` is a mention rich tile. */
@@ -51,6 +51,8 @@ const SPARKLE_PATH =
 
 const LINK_PATH =
   "M7 4.40971L8.45903 2.95068C9.06184 2.34787 9.90168 2 10.7542 2C11.6067 2 12.4465 2.34787 13.0493 2.95068C13.6521 3.55349 14 4.39333 14 5.24583C14 6.09832 13.6521 6.93816 13.0493 7.54097L11.5903 9M9 11.5903L7.54097 13.0493C6.93817 13.6521 6.09832 14 5.24583 14C4.38498 14 3.55939 13.658 2.95068 13.0493C2.34197 12.4406 2 11.615 2 10.7542C2 9.89333 2.34197 9.06774 2.95068 8.45903L4.40971 7M6 10L10 6";
+const FILE_PATH =
+  "M13.3333 5.33337L9.33334 1.33337H4.00001C3.27378 1.33337 2.66667 1.94048 2.66667 2.66671V13.3334C2.66667 14.0596 3.27378 14.6667 4.00001 14.6667H12C12.7262 14.6667 13.3333 14.0596 13.3333 13.3334V5.33337ZM9.33334 1.33337L9.33334 5.33337L13.3333 5.33337M10.6667 8.66671H5.33334M10.6667 11.3334H5.33334M6.66667 6.00004H5.33334";
 
 const X_PATH = "M21 7L7 21M7 7L21 21";
 
@@ -96,6 +98,16 @@ const MENTION_TILE_SPECS: Record<Mention["type"], TileSpec> = {
     tagColor: "info",
     icon: {
       paths: [LINK_PATH],
+      viewBox: "0 0 16 16",
+      size: 14,
+      strokeWidth: 1.5,
+      strokeLinecap: "round",
+    },
+  },
+  file: {
+    tagColor: "info",
+    icon: {
+      paths: [FILE_PATH],
       viewBox: "0 0 16 16",
       size: 14,
       strokeWidth: 1.5,
@@ -174,7 +186,7 @@ export function setRichTileText(
 export interface RichTileConfig extends RichTileText {
   type: string;
   /** Set for mention tiles. Stored as data-mention-type,
-   * data-mention-name and, for an integration, data-mention-id. */
+   * data-mention-name and, for an integration or a file, data-mention-id. */
   mention?: Mention;
   /** Translated accessible name of the remove button. */
   removeLabel: string;
@@ -186,6 +198,10 @@ export function tileMention(tile: Element): Mention | null {
   const name = tile.getAttribute("data-mention-name");
   if (!name) return null;
   if (type === "skill") return { type, name };
+  if (type === "file") {
+    const fileId = tile.getAttribute("data-mention-id");
+    return fileId ? { type, library_file_id: fileId, name } : null;
+  }
   const id = Number(tile.getAttribute("data-mention-id"));
   return type === "integration" && Number.isInteger(id)
     ? { type, integration_id: id, name }
@@ -206,6 +222,8 @@ export function createRichInputTileNode(
     tile.setAttribute("data-mention-name", mention.name);
     if (mention.type === "integration")
       tile.setAttribute("data-mention-id", String(mention.integration_id));
+    if (mention.type === "file")
+      tile.setAttribute("data-mention-id", mention.library_file_id);
   }
   tile.className = "rich-input-tile";
   const spec =

@@ -72,14 +72,20 @@
 - **Versions are for power users.** A file opens in a new chat's panel with
   no versions panel: a file with more than one version has Version history in
   its menu, a dialog with Open, Restore and Compare.
-- **A chat started from a file has the file.** The first message sent from a
-  file's new-chat panel attaches the version that the panel shows
-  (`web/src/lib/chat/rightPanel.ts:draftLibraryFiles`, a file descriptor with
-  `library_file_id`). `verify_user_files` refuses a version of a file that
-  the user cannot read, and each turn copies the version into the sandbox's
-  `attachments/`, as an upload, while the user can still read it
-  (`backend/onyx/db/chat.py:readable_library_descriptors`,
-  `backend/onyx/chat/files.py:place_chat_files`).
+- **A chat links a file with an `@` mention.** The composer's `@` menu
+  (`web/src/sections/input/AppInputBar.tsx`,
+  `web/src/lib/library/hooks.ts:useMentionableLibraryFiles`) puts a file
+  mention in the message (`backend/onyx/chat/mention_models.py:FileMention`);
+  acceptance records the files the user can read
+  (`backend/onyx/library/linked_files.py:mentionable_library_files`), and the
+  model gets a `<library_file>` message (`backend/onyx/chat/models.py:mention_messages`).
+  The chat stays linked to every file its branch mentioned
+  (`linked_library_files`): each turn's first sandbox call copies the newest
+  version into the working directory at the file's name, with a checkout, so a
+  publish of the path adds a version
+  (`backend/onyx/tools/tool_implementations/sandbox/file_copies.py:TurnFileCopies`,
+  the Linked files rule). A changed copy stays, and another file at the name
+  is never replaced. Edit in chat starts a new chat with the file mentioned.
 
 ## Scope
 

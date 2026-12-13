@@ -85,7 +85,7 @@ import {
 import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { Packet, MessageStart } from "@/app/app/services/streamingModels";
-import { INITIAL_RIGHT_PANEL, draftLibraryFiles } from "@/lib/chat/rightPanel";
+import { INITIAL_RIGHT_PANEL } from "@/lib/chat/rightPanel";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import {
   flushToolOptions,
@@ -574,11 +574,6 @@ export default function useChatController({
         )
       );
 
-      // The new chat's first message attaches the Library file that its
-      // draft shows; the draft panel goes to the new chat below
-      const libraryFiles = isNewSession
-        ? draftLibraryFiles(useChatSessionStore.getState().draftRightPanel)
-        : [];
       updateStatesWithNewSessionId(
         currChatSessionId,
         incognito,
@@ -639,13 +634,10 @@ export default function useChatController({
           file,
         ])
       );
-      const effectiveFileDescriptors = [
-        ...libraryFiles,
-        ...currentMessageFiles.map(
-          (file) =>
-            originalFiles.get(file.id) ?? projectsFileToFileDescriptor(file)
-        ),
-      ];
+      const effectiveFileDescriptors = currentMessageFiles.map(
+        (file) =>
+          originalFiles.get(file.id) ?? projectsFileToFileDescriptor(file)
+      );
 
       updateChatStateAction(frozenSessionId, "loading");
 

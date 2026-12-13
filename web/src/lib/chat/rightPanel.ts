@@ -20,7 +20,6 @@ import {
   type OutputPanelMode,
 } from "@/lib/outputPanel/layout";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
-import { ChatFileType, type FileDescriptor } from "@/app/app/types";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
 import type { TimeFilter } from "@opal/time";
 import { artifactKey, newestVersion } from "@/lib/chat/publishedFiles";
@@ -108,29 +107,6 @@ export interface ChatRightPanelState {
   // Whether the panel has shown files yet. The files listed then count as
   // seen; files published later are new until opened.
   seenInitialized: boolean;
-}
-
-/**
- * The Library files that a new chat's panel shows, as attachments of its
- * first message, so each turn copies them into the chat's sandbox.
- */
-export function draftLibraryFiles(
-  panel: ChatRightPanelState
-): FileDescriptor[] {
-  return panel.tabs.flatMap((tab) =>
-    typeof tab === "object" && !isDocumentTab(tab) && tab.file.artifact_id
-      ? [
-          {
-            id: tab.file.file_id,
-            type: tab.file.mime_type.startsWith("image/")
-              ? ChatFileType.IMAGE
-              : ChatFileType.DOCUMENT,
-            name: tab.file.name,
-            library_file_id: tab.file.artifact_id,
-          },
-        ]
-      : []
-  );
 }
 
 export const INITIAL_RIGHT_PANEL: ChatRightPanelState = {

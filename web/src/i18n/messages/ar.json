@@ -12032,6 +12032,9 @@
         "integrationsGroup": {
           "label": "التكاملات"
         },
+        "filesGroup": {
+          "label": "الملفات"
+        },
         "manageSkills": {
           "label": "إدارة المهارات"
         }
@@ -18158,7 +18161,6 @@
     "file": {
       "editWith": "تعديل باستخدام",
       "editInChat": "تعديل في المحادثة",
-      "askPrompt": "بخصوص ملف مكتبتي ”{name}“ (url: /app/artifacts/{id}, library_file_id: {id}): ",
       "download": "تنزيل",
       "details": {
         "location": "الموقع",

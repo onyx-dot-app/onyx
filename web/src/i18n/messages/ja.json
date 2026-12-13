@@ -12032,6 +12032,9 @@
         "integrationsGroup": {
           "label": "統合"
         },
+        "filesGroup": {
+          "label": "ファイル"
+        },
         "manageSkills": {
           "label": "スキルを管理"
         }
@@ -18158,7 +18161,6 @@
     "file": {
       "editWith": "編集",
       "editInChat": "チャットで編集",
-      "askPrompt": "ライブラリのファイル「{name}」(url: /app/artifacts/{id}, library_file_id: {id}) について：",
       "download": "ダウンロード",
       "details": {
         "location": "場所",

@@ -1,4 +1,5 @@
 import type { MemberIntegration } from "@/lib/integrations/types";
+import type { LibraryFile } from "@/lib/library/types";
 import type { CaretText } from "@/lib/contentEditable";
 
 export interface PickerSkill {
@@ -21,11 +22,19 @@ export interface PickerIntegration {
   integration: MemberIntegration;
 }
 
-export type PickerEntry = PickerSkill | PickerIntegration;
+/** A Library file, for the `@` menu. */
+export interface PickerFile {
+  kind: "file";
+  file: LibraryFile;
+}
+
+export type PickerEntry = PickerSkill | PickerIntegration | PickerFile;
 
 export interface PickerSections {
   skills: PickerSkill[];
   integrations: PickerIntegration[];
+  /** Only the `@` menu has files. */
+  files?: PickerFile[];
 }
 
 export interface PickerTrigger {
@@ -67,11 +76,17 @@ export function pickerEntryKey(entry: PickerEntry): string {
       return `skill:${entry.name}`;
     case "integration":
       return `integration:${entry.integration.id}`;
+    case "file":
+      return `file:${entry.file.id}`;
   }
 }
 
-// Skills, then integrations; must match the popover's visual render order so
-// keyboard nav indices line up.
+// Skills, then integrations, then files; must match the popover's visual
+// render order so keyboard nav indices line up.
 export function flattenSections(sections: PickerSections): PickerEntry[] {
-  return [...sections.skills, ...sections.integrations];
+  return [
+    ...sections.skills,
+    ...sections.integrations,
+    ...(sections.files ?? []),
+  ];
 }

@@ -35,6 +35,7 @@ from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import (
     Mentions,
     PickedSkillMessage,
+    RecordedFileMention,
     RecordedIntegrationMention,
     RecordedMention,
     RecordedSkillMention,
@@ -74,7 +75,12 @@ from onyx.llm.models import (
 )
 from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
-from onyx.prompts.skill_prompts import MENTIONED_INTEGRATION_PROMPT
+from onyx.prompts.skill_prompts import (
+    MENTIONED_INTEGRATION_PROMPT,
+    MENTIONED_LIBRARY_FILE_COPY,
+    MENTIONED_LIBRARY_FILE_PROMPT,
+    MENTIONED_UPLOADED_FILE_COPY,
+)
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     MultiModelMessageResponseIDInfo,
@@ -209,14 +215,36 @@ def _integration_message(
     )
 
 
+def _library_file_message(message_id: str, mention: RecordedFileMention) -> UserMessage:
+    copy = (
+        MENTIONED_UPLOADED_FILE_COPY
+        if mention.uploaded
+        else MENTIONED_LIBRARY_FILE_COPY
+    )
+    content = MENTIONED_LIBRARY_FILE_PROMPT.format(
+        name=mention.name,
+        library_file_id=mention.library_file_id,
+        copy=copy.format(name=mention.name),
+    )
+    return UserMessage(
+        id=f"{message_id}:file:{mention.library_file_id}",
+        content=content,
+        metadata=PromptMetadata(
+            token_count=max(1, len(content) // APPROX_CHARS_PER_TOKEN),
+            is_input_context=True,
+        ),
+    )
+
+
 def mention_messages(
     message_id: str,
     mentions: Sequence[RecordedMention],
     skill_messages: Sequence[PickedSkillMessage],
 ) -> list[UserMessage]:
     """The messages that follow a message in history, in the order it picked:
-    a picked skill's saved `<skill>` message, and an `<integration>` message
-    built from a picked integration's record."""
+    a picked skill's saved `<skill>` message, and an `<integration>` or
+    `<library_file>` message built from a picked integration's or file's
+    record."""
     by_skill = {
         (message.version_id, message.path): message for message in skill_messages
     }
@@ -229,6 +257,9 @@ def mention_messages(
     for mention in mentions:
         if isinstance(mention, RecordedIntegrationMention):
             messages.append(_integration_message(message_id, mention))
+            continue
+        if isinstance(mention, RecordedFileMention):
+            messages.append(_library_file_message(message_id, mention))
             continue
         skill = by_skill[(mention.version_id, mention.path)]
         messages.append(
@@ -1111,6 +1142,9 @@ class ChatTurnSetup(BaseModel):
     vm_chat_files: list[VmChatFile]
     # The turn's first sandbox call copies them (SandboxTurn).
     copy_vm_chat_files: bool
+    # The Library files that the chat's branch links with `@` mentions
+    # (library/linked_files.py); the same call copies them.
+    linked_files: list[RecordedFileMention] = Field(default_factory=list)
     question_tool: bool = False
     schedule_tools: bool = False
     checkpoint: CompactionCheckpoint | None

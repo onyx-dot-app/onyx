@@ -9,12 +9,9 @@ import httpx
 import pytest
 from sqlalchemy import delete, select, update
 
+from onyx.chat.mention_models import FileMention, RecordedFileMention
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
-from onyx.db.chat import (
-    get_user_published_files_by_id,
-    readable_library_descriptors,
-    save_chat_artifact,
-)
+from onyx.db.chat import get_user_published_files_by_id, save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.library import (
@@ -33,8 +30,7 @@ from onyx.db.models import (
     LibraryFolder,
 )
 from onyx.file_processing.file_types import SPREADSHEET_MIME_TYPE
-from onyx.file_store.models import ChatFileType, FileDescriptor
-from onyx.file_store.utils import verify_user_files
+from onyx.library.linked_files import mentionable_library_files
 from onyx.library.models import (
     ArtifactAtPath,
     ArtifactById,
@@ -796,78 +792,57 @@ def test_the_agent_tools_refuse_a_second_user() -> None:
     )
 
 
-def test_a_chat_attaches_only_library_files_that_its_user_can_read() -> None:
-    """A chat started from a Library file attaches a version of it; the
-    check refuses another user's file and a version id under another
-    file's id."""
+def test_a_message_links_only_library_files_that_its_user_can_read() -> None:
+    """A file mention is recorded with the file's own name; a file of
+    another user is left out."""
     owner, other = _user(), _user()
     mine = _upload(owner, "plan.md", b"plan\n").json()
     theirs = _upload(other, "secret.md", b"secret\n").json()
 
-    def descriptor(file: dict[str, Any], library_file_id: str) -> FileDescriptor:
-        return {
-            "id": file["file_id"],
-            "type": ChatFileType.DOC,
-            "name": file["name"],
-            "library_file_id": library_file_id,
-        }
-
     with get_session_with_current_tenant() as db_session:
-        verify_user_files([descriptor(mine, mine["id"])], UUID(owner.id), db_session)
-        for refused in (
-            descriptor(theirs, theirs["id"]),
-            descriptor(theirs, mine["id"]),
-        ):
-            with pytest.raises(ValueError):
-                verify_user_files([refused], UUID(owner.id), db_session)
-        assert readable_library_descriptors(
-            db_session,
+        records = mentionable_library_files(
             UUID(owner.id),
-            [descriptor(mine, mine["id"]), descriptor(theirs, theirs["id"])],
-        ) == [descriptor(mine, mine["id"])]
-
-    sent = client.post(
-        f"{API_SERVER_URL}/chat/send-chat-message",
-        json={
-            "message": "hi",
-            "chat_session_id": str(_chat(owner)),
-            "parent_message_id": None,
-            "file_descriptors": [descriptor(theirs, theirs["id"])],
-        },
-        headers=owner.headers,
-    )
-    # The stream's error says why; nothing runs
-    assert sent.json()["error"] == "A Library file is not found", sent.text
+            [
+                [
+                    FileMention(library_file_id=UUID(mine["id"]), name="old"),
+                    FileMention(library_file_id=UUID(theirs["id"])),
+                ]
+            ],
+            db_session,
+        )
+    assert records == {
+        UUID(mine["id"]): RecordedFileMention(
+            library_file_id=UUID(mine["id"]), name="plan.md", uploaded=True
+        )
+    }
 
 
 def test_edit_in_chat_opens_the_users_newest_chat_with_the_file() -> None:
     """The file's details name the user's newest chat that wrote a version
-    of the file or attached it; another user's chat and a deleted chat do
+    of the file or mentioned it; another user's chat and a deleted chat do
     not count."""
     owner, other = _user(), _user()
     made_in = _chat(owner)
     published = _publish(made_in, "plan.md")
+    file_id = published.artifact_id
+    if file_id is None:
+        raise RuntimeError("Bug: a publish has a file id")
 
     def latest() -> str | None:
         return _get(owner, f"/library/files/{published.artifact_id}").json()[
             "latest_chat_id"
         ]
 
-    def attach(chat_id: UUID) -> None:
+    def mention(chat_id: UUID) -> None:
         with get_session_with_current_tenant() as db_session:
             db_session.add(
                 ChatMessage(
                     chat_session_id=chat_id,
-                    message="Edit it",
+                    message="Edit @plan.md",
                     token_count=2,
                     message_type=MessageType.USER,
-                    files=[
-                        {
-                            "id": published.file_id,
-                            "type": ChatFileType.DOC,
-                            "name": "plan.md",
-                            "library_file_id": str(published.artifact_id),
-                        }
+                    mentions=[
+                        RecordedFileMention(library_file_id=file_id, name="plan.md")
                     ],
                 )
             )
@@ -875,9 +850,9 @@ def test_edit_in_chat_opens_the_users_newest_chat_with_the_file() -> None:
 
     assert latest() == str(made_in)
     asked_in = _chat(owner)
-    attach(asked_in)
+    mention(asked_in)
     assert latest() == str(asked_in)
-    attach(_chat(other))
+    mention(_chat(other))
     assert latest() == str(asked_in)
     with get_session_with_current_tenant() as db_session:
         db_session.execute(

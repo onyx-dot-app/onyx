@@ -77,6 +77,7 @@ def _accept_pick(db_session: Session, user: User) -> AcceptedPicks:
             [[SkillMention(name=_SKILL_NAME)]],
             list_chat_skills(db_session, user, with_sandbox=False),
             {},
+            {},
             user.id,
             db_session,
             with_sandbox=False,

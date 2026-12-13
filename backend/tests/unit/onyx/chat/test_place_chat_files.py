@@ -151,26 +151,3 @@ def test_a_name_keeps_no_character_that_a_shell_reads() -> None:
         "attachments/3f2a9c1e-_id___x__y_____________.txt"
     )
     assert _upload_path("Résumé – v2.pdf") == "attachments/3f2a9c1e-Résumé – v2.pdf"
-
-
-def test_a_library_file_goes_in_attachments_as_an_upload_does() -> None:
-    library_file: FileDescriptor = {
-        "id": _FILE_ID,
-        "type": ChatFileType.DOC,
-        "name": "plan.md",
-        "library_file_id": str(uuid4()),
-    }
-    placed = place_chat_files(
-        [], ContextUserFiles(project=[], agent=[]), [library_file], [library_file]
-    )
-    assert [(file.file_id, file.path) for file in placed.files] == [
-        (_FILE_ID, "attachments/3f2a9c1e-plan.md")
-    ]
-    assert placed.upload_paths == {_FILE_ID: "attachments/3f2a9c1e-plan.md"}
-    # A descriptor alone, which the user can no longer read, is not placed.
-    assert (
-        place_chat_files(
-            [], ContextUserFiles(project=[], agent=[]), [library_file]
-        ).files
-        == []
-    )

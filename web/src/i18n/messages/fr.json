@@ -12032,6 +12032,9 @@
         "integrationsGroup": {
           "label": "Intégrations"
         },
+        "filesGroup": {
+          "label": "Fichiers"
+        },
         "manageSkills": {
           "label": "Gérer les compétences"
         }
@@ -18158,7 +18161,6 @@
     "file": {
       "editWith": "Modifier avec",
       "editInChat": "Modifier dans le chat",
-      "askPrompt": "À propos de mon fichier de bibliothèque « {name} » (url: /app/artifacts/{id}, library_file_id: {id}) : ",
       "download": "Télécharger",
       "details": {
         "location": "Emplacement",

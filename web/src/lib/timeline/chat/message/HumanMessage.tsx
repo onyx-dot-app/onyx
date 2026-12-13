@@ -11,6 +11,7 @@ import {
   SvgChevronDown,
   SvgChevronUp,
   SvgEdit,
+  SvgFileText,
   SvgLink,
   SvgSparkle,
 } from "@opal/icons";
@@ -32,6 +33,7 @@ import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
   skill: SvgSparkle,
   integration: SvgLink,
+  file: SvgFileText,
 };
 
 interface HumanMessageBubbleProps {

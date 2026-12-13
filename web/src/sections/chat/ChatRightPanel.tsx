@@ -32,6 +32,7 @@ import {
   useCurrentRightPanelState,
 } from "@/app/app/stores/useChatSessionStore";
 import { publishedFileVersionsOf, usePublishedFiles } from "@/lib/chat/hooks";
+import type { ComposedMessage } from "@/lib/chat/types";
 import { reloadChatPublishedFiles } from "@/lib/chat/pagedSession";
 import {
   artifactKey,
@@ -121,8 +122,8 @@ interface ChatRightPanelProps {
   lastUserNodeId?: number | null;
   // A file tab links to the file's Library page: the user owns the chat
   libraryLinks?: boolean;
-  // A new chat's Library file: puts a question about it in the composer
-  onAsk?: (prompt: string) => void;
+  // A new chat's Library file: puts it in the composer as an `@` mention
+  onEditInChat?: (composed: ComposedMessage) => void;
 }
 
 /**
@@ -155,7 +156,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   turnPending = false,
   lastUserNodeId = null,
   libraryLinks = false,
-  onAsk,
+  onEditInChat,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
   const navigation = useNavigation();
@@ -768,7 +769,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                     <LibraryFileActions
                       fileId={shownFile.artifact_id}
                       version={shownPinned ? shownFile.version : null}
-                      onAsk={(prompt) => {
+                      onEditInChat={(composed) => {
                         // The chat comes beside the file, or in its place
                         // where both do not fit
                         dispatch(
@@ -776,7 +777,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                             ? { type: "closePanel" }
                             : { type: "setMode", mode: "medium" }
                         );
-                        onAsk?.(prompt);
+                        onEditInChat?.(composed);
                       }}
                     />
                   )}
@@ -933,7 +934,7 @@ interface CurrentChatRightPanelProps {
   open: boolean;
   sources: ReactNode;
   hasSources: boolean;
-  onAsk?: (prompt: string) => void;
+  onEditInChat?: (composed: ComposedMessage) => void;
 }
 
 /**

@@ -1277,6 +1277,7 @@ def construct_chat_tools(
                 chat_session_id=setup.chat_session_id,
                 vm_chat_files=setup.vm_chat_files,
                 copy_vm_chat_files=setup.copy_vm_chat_files,
+                linked_files=setup.linked_files,
                 shell=sandbox.shell,
                 takes_copy_generation=not setup.request_rebuild,
             )

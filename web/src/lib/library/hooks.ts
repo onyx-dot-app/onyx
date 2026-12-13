@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import useSWR, { mutate } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
+  LibraryFile,
   LibraryFileDetail,
   LibraryFolderContents,
   LibraryRoot,
@@ -13,6 +14,33 @@ import type {
   LibrarySort,
 } from "@/lib/library/types";
 import type { LibraryFileFilters } from "@/lib/library/views";
+
+/** The files that the chat's `@` menu offers: those whose name holds
+ * `query`, then the newest. None until `enabled`, so a composer fetches
+ * nothing until the user types `@`. */
+export function useMentionableLibraryFiles(
+  enabled: boolean,
+  query: string
+): LibraryFile[] {
+  const recent = useSWR<LibraryFilePage, Error>(
+    enabled ? SWR_KEYS.libraryRecent("", {}, "recent", null) : null,
+    errorHandlingFetcher
+  );
+  const found = useSWR<LibraryFilePage, Error>(
+    enabled && query ? SWR_KEYS.libraryRecent(query, {}, "recent", null) : null,
+    errorHandlingFetcher,
+    { keepPreviousData: true }
+  );
+  return useMemo(() => {
+    const files = new Map<string, LibraryFile>();
+    for (const file of [
+      ...(query ? (found.data?.items ?? []) : []),
+      ...(recent.data?.items ?? []),
+    ])
+      if (!files.has(file.id)) files.set(file.id, file);
+    return [...files.values()];
+  }, [query, found.data, recent.data]);
+}
 
 /** My Library, the root folder; its id opens its contents. */
 export function useLibraryRoot() {

@@ -22,6 +22,8 @@ import {
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { Logo } from "@/lib/app/components";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { FILE_MENTION_TRIGGER } from "@/lib/chat/mentions";
+import type { ComposedMessage } from "@/lib/chat/types";
 
 /** The Library file and version that the new chat's URL names. */
 function useLibraryFileParams(): { fileId: string | null; version: number } {
@@ -150,9 +152,9 @@ interface LibraryFileActionsProps {
   fileId: string;
   // The version that the panel shows
   version: number | null;
-  // Starts a chat about the file: the chat comes beside the panel with the
-  // question started
-  onAsk: (prompt: string) => void;
+  // Starts a chat with the file: the chat comes beside the panel with the
+  // file mentioned in the composer
+  onEditInChat: (composed: ComposedMessage) => void;
 }
 
 /**
@@ -162,7 +164,7 @@ interface LibraryFileActionsProps {
 export function LibraryFileActions({
   fileId,
   version,
-  onAsk,
+  onEditInChat,
 }: LibraryFileActionsProps) {
   const t = useTranslations("library");
   const navigation = useNavigation();
@@ -202,7 +204,7 @@ export function LibraryFileActions({
           </Modal.Content>
         </Modal>
       )}
-      {/* The user's chat with the file, or a new one with its question started */}
+      {/* The user's chat with the file, or a new one that mentions it */}
       <Button
         size="sm"
         prominence="secondary"
@@ -213,7 +215,17 @@ export function LibraryFileActions({
           ? appPosition.linkToChat(detail.latest_chat_id)
           : {
               onClick: () =>
-                onAsk(t("file.askPrompt", { name: file.name, id: file.id })),
+                onEditInChat({
+                  message: `${FILE_MENTION_TRIGGER}${file.name} `,
+                  mentions: [
+                    {
+                      type: "file",
+                      library_file_id: file.id,
+                      name: file.name,
+                      index: 0,
+                    },
+                  ],
+                }),
             })}
       >
         {t("file.editWith")}

@@ -396,22 +396,7 @@ def verify_user_files(
     user_file_descriptors: list[tuple[UUID, str]] = []
     project_file_ids = []
 
-    library_files = [
-        descriptor for descriptor in user_files if descriptor.get("library_file_id")
-    ]
-    if library_files and user_id is not None:
-        from onyx.db.chat import readable_library_descriptors
-
-        if len(readable_library_descriptors(db_session, user_id, library_files)) != len(
-            library_files
-        ):
-            raise ValueError("A Library file is not found")
-    elif library_files:
-        raise ValueError("A Library file is not found")
-
     for file_descriptor in user_files:
-        if file_descriptor.get("library_file_id"):
-            continue
         descriptor_user_file_id = file_descriptor.get("user_file_id")
         if descriptor_user_file_id:
             try:

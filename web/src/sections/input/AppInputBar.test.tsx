@@ -27,6 +27,7 @@ import { SYSTEM_NODE_ID } from "@/app/app/services/messageTree";
 import type { PickerSections } from "@/lib/skills/picker";
 import { useChatSkills } from "@/lib/skills/hooks";
 import type { ChatSkill } from "@/lib/skills/types";
+import type { LibraryFile } from "@/lib/library/types";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 import { draftKey } from "@/hooks/useDraft";
@@ -172,6 +173,14 @@ jest.mock("@/lib/integrations/hooks", () => ({
     refresh: jest.fn(),
   }),
 }));
+let mockLibraryFiles: LibraryFile[] = [];
+jest.mock("@/lib/library/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/library/hooks")>(
+    "@/lib/library/hooks"
+  ),
+  useMentionableLibraryFiles: (enabled: boolean) =>
+    enabled ? mockLibraryFiles : [],
+}));
 jest.mock("@/lib/agents/hooks", () => ({ useActiveAgent: () => undefined }));
 const mockProjectsContext: {
   currentMessageFiles: ProjectFile[];
@@ -275,6 +284,7 @@ beforeEach(() => {
   mockUser = { id: "test-user", preferences: {} };
   mockChatSkills = NO_SKILLS;
   mockIntegrations = [];
+  mockLibraryFiles = [];
   mockIncognitoEnabled = false;
   mockSearchResults = false;
   mockSttEnabled = false;
@@ -1779,6 +1789,53 @@ describe("`/` skill mentions", () => {
           integration_id: 7,
           name: "Google Calendar",
           index: 4,
+        },
+      ],
+    });
+  });
+
+  test("`@` offers Library files by name, and a pick sends the file", async () => {
+    const libraryFile = (id: string, name: string): LibraryFile => ({
+      id,
+      name,
+      folder_id: "root",
+      mime_type: "text/markdown",
+      size: 10,
+      updated_at: "2026-12-12T00:00:00Z",
+      version: 3,
+      file_id: `stored-${id}`,
+      thumbnail_file_id: null,
+      chat_id: null,
+      uploaded: false,
+      searchable: true,
+    });
+    mockLibraryFiles = [
+      libraryFile("plan-id", "launch-plan.md"),
+      libraryFile("notes-id", "notes.txt"),
+    ];
+    const onSubmit = jest.fn();
+    render(<Composer onSubmit={onSubmit} />);
+    const user = setupUser();
+
+    await user.type(screen.getByRole("textbox"), "edit @plan");
+    expect(
+      await screen.findByTestId("file-picker-row-plan-id")
+    ).toHaveTextContent("launch-plan.md");
+    expect(screen.queryByTestId("file-picker-row-notes-id")).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByRole("textbox").querySelectorAll('[data-mention-type="file"]')
+    ).toHaveLength(1);
+    await user.type(screen.getByRole("textbox"), "now{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "edit @launch-plan.md now",
+      mentions: [
+        {
+          type: "file",
+          library_file_id: "plan-id",
+          name: "launch-plan.md",
+          index: 5,
         },
       ],
     });

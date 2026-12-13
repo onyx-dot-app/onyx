@@ -212,6 +212,29 @@ describe("integration mentions", () => {
   });
 });
 
+describe("file mentions", () => {
+  const file: Mention = {
+    type: "file",
+    library_file_id: "plan-id",
+    name: "plan.md",
+  };
+
+  test("a file takes its `@name`, a skill of the same name its `/name`", () => {
+    expect(
+      placeMentions("compare /plan.md with @plan.md", [file, skill("plan.md")])
+    ).toEqual([
+      { ...skill("plan.md"), index: 8 },
+      { ...file, index: 22 },
+    ]);
+  });
+
+  test("a file is sent once, by its id", () => {
+    expect(
+      requestMentions([file, { ...file, name: "renamed.md", index: 3 }])
+    ).toEqual([file]);
+  });
+});
+
 describe("requestMentions", () => {
   it("sends each mention once, in order, without its index", () => {
     expect(

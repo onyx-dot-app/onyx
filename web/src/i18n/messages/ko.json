@@ -12032,6 +12032,9 @@
         "integrationsGroup": {
           "label": "통합"
         },
+        "filesGroup": {
+          "label": "파일"
+        },
         "manageSkills": {
           "label": "스킬 관리"
         }
@@ -18158,7 +18161,6 @@
     "file": {
       "editWith": "편집",
       "editInChat": "채팅에서 편집",
-      "askPrompt": "내 라이브러리 파일 “{name}”(url: /app/artifacts/{id}, library_file_id: {id})에 대해: ",
       "download": "다운로드",
       "details": {
         "location": "위치",

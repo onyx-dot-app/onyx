@@ -107,9 +107,6 @@ export interface FileDescriptor {
   name?: string | null;
 
   user_file_id?: string | null;
-  // A version of this Library file, which each turn copies into the chat's
-  // sandbox
-  library_file_id?: string | null;
   // FE only
   isUploading?: boolean;
 }

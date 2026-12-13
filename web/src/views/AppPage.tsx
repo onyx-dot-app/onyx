@@ -790,12 +790,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // these inputs changes, not on each streamed packet or panel change
   const rightPanelOpen =
     rightPanelShown && (!!retrievalEnabled || !sourcesPanelVisible);
-  // A Library file opens in a new chat's panel; asking about it starts the
-  // question in the composer
+  // A Library file opens in a new chat's panel; Edit in chat puts the file
+  // in the composer as an `@` mention
   useLibraryFileDraft(currentChatSessionId);
-  const askAboutFile = useCallback((prompt: string) => {
-    // Another file's question, left in the draft, gives way to this one
-    chatInputBarRef.current?.replaceMessage(prompt);
+  const editFileInChat = useCallback((composed: ComposedMessage) => {
+    // Another file's mention, left in the draft, gives way to this one
+    chatInputBarRef.current?.replaceMessage(composed);
   }, []);
   const rightPanel = useMemo(
     () => (
@@ -803,10 +803,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         open={rightPanelOpen}
         sources={sourcesView}
         hasSources={sourcesHaveContent}
-        onAsk={askAboutFile}
+        onEditInChat={editFileInChat}
       />
     ),
-    [rightPanelOpen, sourcesView, sourcesHaveContent, askAboutFile]
+    [rightPanelOpen, sourcesView, sourcesHaveContent, editFileInChat]
   );
 
   // When no chat session exists but a project is selected, fetch the

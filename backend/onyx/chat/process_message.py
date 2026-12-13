@@ -98,7 +98,6 @@ from onyx.db.chat import (
     get_chat_session_file_descriptors,
     get_chat_session_user_files,
     load_message_branch,
-    readable_library_descriptors,
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
@@ -141,6 +140,7 @@ from onyx.hooks.points.query_processing import (
 )
 from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
+from onyx.library.linked_files import linked_library_files, mentionable_library_files
 from onyx.llm.factory import (
     get_llm_for_persona,
     get_llm_token_counter,
@@ -904,6 +904,7 @@ def prepare_chat_turn(
                         [picked],
                         db_session,
                     ),
+                    mentionable_library_files(user.id, [picked], db_session),
                     user.id,
                     db_session,
                     with_sandbox=sandbox_tools,
@@ -1076,12 +1077,7 @@ def prepare_chat_turn(
                 place_chat_files(
                     get_chat_session_user_files(chat_session.id, db_session),
                     context_files,
-                    session_descriptors := get_chat_session_file_descriptors(
-                        chat_session.id, db_session
-                    ),
-                    readable_library_descriptors(
-                        db_session, user.id, session_descriptors
-                    ),
+                    get_chat_session_file_descriptors(chat_session.id, db_session),
                 )
                 if sandbox_tools
                 else None
@@ -1356,6 +1352,11 @@ def prepare_chat_turn(
             browser_target=browser_target,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
+            linked_files=linked_library_files(
+                message.mentions for message in chat_history
+            )
+            if sandbox_tools
+            else [],
             question_tool=question_tool,
             schedule_tools=schedule_tools,
             checkpoint=checkpoint,

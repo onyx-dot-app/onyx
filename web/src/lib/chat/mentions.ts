@@ -10,9 +10,38 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
 export const MENTION_TRIGGER = "/";
 
-/** Messages sent before `/` hold their mentions as `@name`, so placement
- * accepts both. The composer writes only `MENTION_TRIGGER`. */
-const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
+/** Opens the chat's `@` menu of Library files; a picked file shows as
+ * `@name` in the text. */
+export const FILE_MENTION_TRIGGER = "@";
+
+/** Messages sent before `/` hold their skill and integration mentions as
+ * `@name`, so placement accepts both for every kind. */
+const PLACEABLE_TRIGGERS: readonly string[] = [
+  MENTION_TRIGGER,
+  FILE_MENTION_TRIGGER,
+];
+
+/** The text before a mention's name: `@` for a file, else `/`. Both are one
+ * character, so a tile's length is its name's plus one. */
+export function mentionTrigger(mention: Mention): string {
+  return mention.type === "file" ? FILE_MENTION_TRIGGER : MENTION_TRIGGER;
+}
+
+/** The `@` menu's match, ignoring case: the files whose name holds the
+ * query. */
+export function filterFileEntries(
+  entries: PickerSections,
+  query: string
+): PickerSections {
+  const part = query.toLowerCase();
+  return {
+    skills: [],
+    integrations: [],
+    files: (entries.files ?? []).filter(({ file }) =>
+      file.name.toLowerCase().includes(part)
+    ),
+  };
+}
 
 const WORD_OPENERS = `([{"'“‘`;
 
@@ -45,22 +74,37 @@ export function filterMentionEntries(
   };
 }
 
-/** What a mention names: a skill by its name, an integration by its id. */
+/** What a mention names: a skill by its name, an integration or a file by
+ * its id. */
 export function mentionKey(mention: Mention): string {
-  return mention.type === "skill"
-    ? `skill:${mention.name}`
-    : `integration:${mention.integration_id}`;
+  switch (mention.type) {
+    case "skill":
+      return `skill:${mention.name}`;
+    case "integration":
+      return `integration:${mention.integration_id}`;
+    case "file":
+      return `file:${mention.library_file_id}`;
+  }
 }
 
 /** A mention without the fields a record or a tile adds. */
 export function bareMention(mention: Mention): Mention {
-  return mention.type === "skill"
-    ? { type: "skill", name: mention.name }
-    : {
+  switch (mention.type) {
+    case "skill":
+      return { type: "skill", name: mention.name };
+    case "integration":
+      return {
         type: "integration",
         integration_id: mention.integration_id,
         name: mention.name,
       };
+    case "file":
+      return {
+        type: "file",
+        library_file_id: mention.library_file_id,
+        name: mention.name,
+      };
+  }
 }
 
 function hasToken(text: string, name: string, index: number): boolean {
@@ -114,7 +158,8 @@ export function placeMentions(
     while (start > 0 && WORD_OPENERS.includes(text.charAt(start - 1))) start--;
     return start === 0 || /\s/.test(text.charAt(start - 1));
   };
-  const recover = (name: string) => {
+  const recover = (mention: ComposedMention) => {
+    const { name } = mention;
     let firstWord: number | undefined;
     let firstToken: number | undefined;
     for (const trigger of PLACEABLE_TRIGGERS) {
@@ -128,7 +173,7 @@ export function placeMentions(
           const at = run.start + offset;
           if (!isFree(at, token.length)) continue;
           if (startsWord(at)) {
-            if (trigger === MENTION_TRIGGER) return at;
+            if (trigger === mentionTrigger(mention)) return at;
             firstWord ??= at;
           }
           firstToken ??= at;
@@ -138,7 +183,7 @@ export function placeMentions(
     return firstWord ?? firstToken;
   };
   for (const mention of unplaced) {
-    const index = recover(mention.name);
+    const index = recover(mention);
     if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);

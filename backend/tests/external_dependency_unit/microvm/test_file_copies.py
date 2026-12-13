@@ -21,12 +21,17 @@ from sqlalchemy.orm import Session
 from onyx.agents.tools import ToolInvocation
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.configs.constants import FileOrigin
-from onyx.db.models import FileRecord, User
+from onyx.chat.mention_models import RecordedFileMention
+from onyx.configs.constants import DEFAULT_PERSONA_ID, FileOrigin
+from onyx.db.chat import create_chat_session, save_chat_artifact
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library import get_library_checkouts
+from onyx.db.models import FileRecord, LibraryCheckout, User
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
     get_default_file_store,
 )
+from onyx.library.models import ArtifactAtPath, ArtifactById
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
@@ -46,7 +51,7 @@ from onyx.server.features.sandbox.harness_base import (
     SandboxPathError,
     SessionFiles,
 )
-from onyx.server.features.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef, session_workspace
 from onyx.server.settings.models import Settings
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.sandbox import file_copies
@@ -86,6 +91,7 @@ class NewTurn(Protocol):
         chat_files: list[VmChatFile] | None = None,
         chat: UUID | None = None,
         user_id: UUID | None = None,
+        linked: list[RecordedFileMention] | None = None,
     ) -> tuple[SandboxTurn, HarnessSandboxRef]: ...
 
 
@@ -144,14 +150,16 @@ def new_turn(
         chat_files: list[VmChatFile] | None = None,
         chat: UUID | None = None,
         user_id: UUID | None = None,
+        linked: list[RecordedFileMention] | None = None,
     ) -> tuple[SandboxTurn, HarnessSandboxRef]:
         turn = SandboxTurn(
             tenant_id=TENANT_ID,
             user_id=user_id or user.id,
             chat_session_id=chat or chat_session_id,
             vm_chat_files=chat_files or [],
-            copy_vm_chat_files=chat_files is not None,
+            copy_vm_chat_files=chat_files is not None or linked is not None,
             shell=SHELL_SHAPES[ToolFamily.OPENAI],
+            linked_files=linked or [],
         )
         refs.append(turn.start_call())
         return turn, refs[-1]
@@ -1898,3 +1906,142 @@ def test_pod_shutdown_stops_the_copies(
     # A copy after shutdown starts nothing.
     new_turn([_file(b, "attachments/late.txt")], uuid4())
     assert idle()
+
+
+def _chat(owner: User) -> UUID:
+    with get_session_with_current_tenant() as db_session:
+        return create_chat_session(
+            db_session, "Linked", owner.id, persona_id=DEFAULT_PERSONA_ID
+        ).id
+
+
+def _save(
+    chat: UUID, name: str, data: bytes, file_id: UUID | None = None, *, by: User
+) -> UUID:
+    """Version 1 of a new Library file that the chat published at `name`, or
+    the next version of `file_id`, written by `by`; the file's ID."""
+    saved = save_chat_artifact(
+        data,
+        name=name,
+        mime_type="text/markdown",
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactAtPath(
+            chat_session_id=chat, path=f"{session_workspace(chat)}/{name}"
+        )
+        if file_id is None
+        else ArtifactById(artifact_id=file_id),
+        writer_chat_session_id=chat,
+        writer_user_id=by.id,
+    )
+    if saved.artifact_id is None:
+        raise RuntimeError("Bug: a save has a file ID")
+    return saved.artifact_id
+
+
+def _checkouts(chat: UUID) -> dict[str, tuple[UUID, int]]:
+    with get_session_with_current_tenant() as db_session:
+        return {
+            checkout.vm_path.removeprefix(session_workspace(chat) + "/"): (
+                checkout.file_id,
+                checkout.base_version,
+            )
+            for checkout in get_library_checkouts(db_session, chat)
+        }
+
+
+def test_a_linked_file_is_kept_at_its_newest_version_unless_changed(
+    new_turn: NewTurn, node: RunningFakeAgent, user: User, idle: Idle
+) -> None:
+    """Another chat made the file; the linking chat gets its newest version
+    at its name, with a checkout, so a publish of the path adds a version.
+    An unchanged copy moves to a newer version; a changed copy stays."""
+    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
+    chat = _chat(user)
+    linked = [RecordedFileMention(library_file_id=plan, name="plan.md")]
+    turn, ref = new_turn(chat=chat, linked=linked)
+    _wait_until(idle)
+    key = _key(ref, "plan.md")
+    assert node.agent.files[key] == b"v1\n"
+    assert _checkouts(chat) == {"plan.md": (plan, 1)}
+    _wait_for_status(turn, "Done since last status: plan.md.")
+
+    _save(chat, "plan.md", b"v2\n", file_id=plan, by=user)
+    new_turn(chat=chat, linked=linked)
+    _wait_until(idle)
+    assert node.agent.files[key] == b"v2\n"
+    assert _checkouts(chat) == {"plan.md": (plan, 2)}
+
+    node.agent.files[key] = b"my edit\n"
+    _save(chat, "plan.md", b"v3\n", file_id=plan, by=user)
+    turn, _ = new_turn(chat=chat, linked=linked)
+    _wait_until(idle)
+    assert node.agent.files[key] == b"my edit\n"
+    assert _checkouts(chat) == {"plan.md": (plan, 2)}
+    _wait_for_status(
+        turn,
+        "Not copied: plan.md (you changed your copy of v2; "
+        "publishing it merges v3 in).",
+    )
+
+
+def test_a_linked_file_never_replaces_another_file_at_its_name(
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    idle: Idle,
+) -> None:
+    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
+    chat = _chat(user)
+    _, ref = new_turn(chat=chat)
+    _wait_until(idle)
+    key = _key(ref, "plan.md")
+    sandbox.write_file(ref, "plan.md", b"the model's own plan\n")
+
+    turn, _ = new_turn(
+        chat=chat, linked=[RecordedFileMention(library_file_id=plan, name="plan.md")]
+    )
+    _wait_until(idle)
+    assert node.agent.files[key] == b"the model's own plan\n"
+    assert _checkouts(chat) == {}
+    _wait_for_status(turn, "Not copied: plan.md (another file is at the path).")
+
+
+def test_a_linked_file_the_user_cannot_read_loses_its_checkout(
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    make_test_user: MakeTestUser,
+    idle: Idle,
+) -> None:
+    """A file of another user is not copied; the checkout of a copy goes,
+    and the copy stays."""
+    other = make_test_user("file_copies_other")
+    theirs = _save(_chat(other), "secret.md", b"secret\n", by=other)
+    chat = _chat(user)
+    _, ref = new_turn(chat=chat)
+    _wait_until(idle)
+    key = _key(ref, "secret.md")
+    sandbox.write_file(ref, "secret.md", b"an old copy\n")
+    with get_session_with_current_tenant() as db_session:
+        db_session.add(
+            LibraryCheckout(
+                chat_session_id=chat,
+                vm_path=f"{session_workspace(chat)}/secret.md",
+                file_id=theirs,
+                base_version=1,
+            )
+        )
+        db_session.commit()
+
+    turn, _ = new_turn(
+        chat=chat,
+        linked=[RecordedFileMention(library_file_id=theirs, name="secret.md")],
+    )
+    _wait_until(idle)
+    assert node.agent.files[key] == b"an old copy\n"
+    assert _checkouts(chat) == {}
+    _wait_for_status(turn, "Not copied: secret.md (no longer in your Library).")

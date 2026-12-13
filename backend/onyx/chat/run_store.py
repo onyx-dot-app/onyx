@@ -162,6 +162,7 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import always_asks
+from onyx.library.linked_files import mentionable_library_files
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
@@ -801,6 +802,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     mentionable_integrations(
                         self._user, self._persona_id, picks, session
                     ),
+                    mentionable_library_files(self._user.id, picks, session),
                     self._user.id,
                     session,
                     with_sandbox=self._sandbox_tools,

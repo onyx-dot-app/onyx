@@ -193,7 +193,7 @@ def _read(stored_file_id: str) -> bytes:
     return get_default_file_store().read_file(stored_file_id, mode="b").read()
 
 
-def _version_sha(version: LibraryVersionRef) -> str:
+def version_sha(version: LibraryVersionRef) -> str:
     """The version's hash, computed and stored when it has none."""
     if version.content_sha256 is not None:
         return version.content_sha256
@@ -303,7 +303,7 @@ def commit_version(
     current, current_sha = yours, yours_sha
     merged_text: str | None = None
     for _ in range(COMMIT_MAX_ATTEMPTS):
-        head_sha = _version_sha(head)
+        head_sha = version_sha(head)
         if current_sha == head_sha:
             return Unchanged(
                 head_version=head.version,
@@ -330,7 +330,7 @@ def commit_version(
                 base_text,
                 merged_text,
             )
-        if merged_text is None and yours_sha == _version_sha(base):
+        if merged_text is None and yours_sha == version_sha(base):
             head_writers = _writers(
                 file_id, head.version - 1, head.version, chat_session_id
             )
@@ -413,7 +413,7 @@ def _overwrite(
     save: Callable[[bytes, str, int], PublishedFile],
 ) -> Saved | Unchanged:
     """`yours` as the next version of whichever head the save finds."""
-    if yours_sha == _version_sha(head):
+    if yours_sha == version_sha(head):
         return Unchanged(
             head_version=head.version, head_file_id=head.file_id, based_on=head.version
         )

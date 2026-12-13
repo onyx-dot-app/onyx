@@ -47,11 +47,14 @@ import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry } from "@/lib/skills/picker";
 import type { CaretText } from "@/lib/contentEditable";
 import {
+  FILE_MENTION_TRIGGER,
+  filterFileEntries,
   filterMentionEntries,
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
 } from "@/lib/chat/mentions";
+import { useMentionableLibraryFiles } from "@/lib/library/hooks";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { cn, markdown } from "@opal/utils";
@@ -133,8 +136,9 @@ export interface AppInputBarHandle {
   /** Puts back a question that failed to send, unless a newer draft exists. */
   restore: (unsent: UnsentMessage) => void;
   focus: () => void;
-  /** Puts `message` in place of the input's text and focuses it. */
-  replaceMessage: (message: string) => void;
+  /** Puts `composed`, its text and mention tiles, in place of the input's
+   * content. */
+  replaceMessage: (composed: ComposedMessage) => void;
   /** Focuses the input and pastes the clipboard data at its end. */
   paste: (data: DataTransfer) => void;
   /** Loads a sent question into the composer and sets the draft aside. */
@@ -384,6 +388,8 @@ const AppInputBar = React.memo(function AppInputBar({
   }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
+      // The `/` menu has no files.
+      if (entry.kind === "file") return;
       // Each mention kind maps its picker entry kind.
       insertMentionTile(
         entry.kind === "skill"
@@ -423,9 +429,49 @@ const AppInputBar = React.memo(function AppInputBar({
     onSelect: insertMention,
   });
 
+  // The `@` menu offers Library files. The files load once the message has
+  // an `@`; the word after a trailing `@` also searches the whole Library.
+  const fileQuery = message.match(/(?:^|\s)@([^\s@]*)$/)?.[1] ?? "";
+  const libraryFiles = useMentionableLibraryFiles(
+    message.includes(FILE_MENTION_TRIGGER),
+    fileQuery
+  );
+  const fileEntries = useMemo(() => {
+    const picked = new Set(mentions.map(mentionKey));
+    return {
+      skills: [],
+      integrations: [],
+      files: libraryFiles
+        .filter(
+          (file) =>
+            picked.size < MAX_MENTIONS_PER_MESSAGE ||
+            picked.has(`file:${file.id}`)
+        )
+        .map((file) => ({ kind: "file" as const, file })),
+    };
+  }, [libraryFiles, mentions]);
+  const insertFileMention = useCallback(
+    (entry: PickerEntry, token: CaretText) => {
+      if (entry.kind !== "file") return;
+      insertMentionTile(
+        { type: "file", library_file_id: entry.file.id, name: entry.file.name },
+        token
+      );
+    },
+    [insertMentionTile]
+  );
+  const filePicker = useEntryPicker({
+    trigger: FILE_MENTION_TRIGGER,
+    entries: fileEntries,
+    filter: filterFileEntries,
+    onSelect: insertFileMention,
+  });
+
   useEffect(() => {
-    if (!message) mentionPicker.reset();
-  }, [message, mentionPicker.reset]);
+    if (message) return;
+    mentionPicker.reset();
+    filePicker.reset();
+  }, [message, mentionPicker.reset, filePicker.reset]);
 
   const filesWrapperRef = useRef<HTMLDivElement>(null);
   const filesContentRef = useRef<HTMLDivElement>(null);
@@ -805,9 +851,9 @@ const AppInputBar = React.memo(function AppInputBar({
       inputRef.current?.focus();
       setCursorToEnd();
     },
-    replaceMessage: (text: string) => {
+    replaceMessage: (composed: ComposedMessage) => {
       if (disabled) return;
-      setMessage(text);
+      setMessage(composed.message, composed.mentions);
     },
     paste: (data: DataTransfer) => {
       if (disabled) return;
@@ -1112,8 +1158,9 @@ const AppInputBar = React.memo(function AppInputBar({
     (event: React.SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       mentionPicker.onInput(event);
+      filePicker.onInput(event);
     },
-    [handleInput, mentionPicker.onInput]
+    [handleInput, mentionPicker.onInput, filePicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1651,6 +1698,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     event.key === "Escape" &&
                     editing &&
                     !mentionPicker.open &&
+                    !filePicker.open &&
                     !event.nativeEvent.isComposing
                   ) {
                     event.preventDefault();
@@ -1663,6 +1711,7 @@ const AppInputBar = React.memo(function AppInputBar({
                   if (
                     event.key === "Enter" &&
                     !mentionPicker.open &&
+                    !filePicker.open &&
                     !event.shiftKey &&
                     !event.nativeEvent.isComposing
                   ) {
@@ -1736,6 +1785,16 @@ const AppInputBar = React.memo(function AppInputBar({
             onDismiss={mentionPicker.reset}
             trigger={MENTION_TRIGGER}
             onManageSkills={() => navigation.go(customizeTabHref("skills"))}
+          />
+          <EntryPickerPopover
+            open={filePicker.open}
+            anchorRect={filePicker.anchorRect}
+            query={filePicker.query}
+            sections={filePicker.sections}
+            onSelect={filePicker.onSelect}
+            onEscape={filePicker.onEscape}
+            onDismiss={filePicker.reset}
+            trigger={FILE_MENTION_TRIGGER}
           />
         </div>
       </Disabled>
