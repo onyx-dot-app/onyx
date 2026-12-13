@@ -102,6 +102,12 @@ export interface AgentCatalogIntegration {
   actions: IntegrationAction[];
 }
 
+export interface IntegrationGroupSummary {
+  group_id: number;
+  group_name: string;
+  installation_policy: InstallationPolicy | null;
+}
+
 export interface AdminIntegration {
   id: number;
   kind: IntegrationKind;
@@ -123,6 +129,7 @@ export interface AdminIntegration {
   can_manage: boolean;
   /** False when the user cannot manage it, or when Onyx provides the app. */
   can_delete: boolean;
+  group_summaries?: IntegrationGroupSummary[];
 }
 
 export interface OAuthClientInput {

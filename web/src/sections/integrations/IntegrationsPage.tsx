@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, type TableColumn } from "@opal/components";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
@@ -46,6 +46,7 @@ import RequestedIntegrations, {
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import { AdminSourceFilter } from "@/sections/customize/AdminTable";
+import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import { useIntegrationStateReason } from "@/sections/customize/IntegrationAccessControls";
 
 /** The admin list of integrations. An integration and the add form are
@@ -86,19 +87,28 @@ export default function IntegrationsPage() {
     placeholder: t("search"),
   };
   const requested = useRequestedServers(search);
-  // The kind in the table's filter, or null for all.
+  // The kind and group in the table's filters, or null for all.
   const [kind, setKind] = useState<string | null>(null);
+  const [group, setGroup] = useState<number | null>(null);
   // The MCP servers that plugins need replace the table, from a header
   // button with their count.
   const [showRequested, setShowRequested] = useState(false);
   const hasRequested = requested.total > 0 || requested.failed;
-  const integrations = sortIntegrations(data ?? [], locale).filter(
-    (integration) =>
-      (kind === null || integration.kind === kind) &&
-      `${integration.name} ${integration.description ?? ""}`
+  const fromKind = sortIntegrations(data ?? [], locale).filter(
+    (integration) => kind === null || integration.kind === kind
+  );
+  const groupFilter = useGroupFilter(fromKind, group);
+  const activeGroup = groupFilter.active;
+  useEffect(() => {
+    if (activeGroup !== group) setGroup(activeGroup);
+  }, [activeGroup, group]);
+  const integrations = fromKind
+    .filter(groupFilter.matches)
+    .filter((integration) =>
+      `${integration.name} ${integration.description ?? ""} ${(integration.group_summaries ?? []).map((summary) => summary.group_name).join(" ")}`
         .toLocaleLowerCase()
         .includes(search)
-  );
+    );
 
   const selected = integrations.filter((row) =>
     selectedIds.has(String(row.id))
@@ -213,19 +223,31 @@ export default function IntegrationsPage() {
           columns={columns}
           search={searchBar}
           filters={
-            <AdminSourceFilter
-              label={t("filters.label")}
-              allLabel={t("filters.all")}
-              value={kind}
-              options={[
-                { value: "mcp", title: t("filters.mcp") },
-                { value: "api", title: t("filters.api") },
-              ]}
-              onChange={(next) => {
-                setKind(next);
-                setSelectedIds(new Set());
-              }}
-            />
+            <>
+              <AdminSourceFilter
+                label={t("filters.label")}
+                allLabel={t("filters.all")}
+                value={kind}
+                options={[
+                  { value: "mcp", title: t("filters.mcp") },
+                  { value: "api", title: t("filters.api") },
+                ]}
+                onChange={(next) => {
+                  setKind(next);
+                  setSelectedIds(new Set());
+                }}
+              />
+              {groupFilter.groups.length > 0 && (
+                <GroupFilter
+                  filter={groupFilter}
+                  disabled={uninstalling}
+                  onChange={(next) => {
+                    setGroup(next);
+                    setSelectedIds(new Set());
+                  }}
+                />
+              )}
+            </>
           }
           selectionBehavior="multi-select"
           values={selectedIds}

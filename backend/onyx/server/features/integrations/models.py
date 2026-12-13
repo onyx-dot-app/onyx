@@ -227,6 +227,12 @@ IntegrationConfigView = Annotated[
 ]
 
 
+class IntegrationGroupSummary(BaseModel):
+    group_id: int
+    group_name: str
+    installation_policy: PluginInstallationPolicy | None
+
+
 class AdminIntegration(BaseModel):
     id: int
     kind: IntegrationKind
@@ -246,6 +252,7 @@ class AdminIntegration(BaseModel):
     can_manage: bool
     # False when the user cannot manage it, or when Onyx provides the app.
     can_delete: bool
+    group_summaries: list[IntegrationGroupSummary] = Field(default_factory=list)
 
 
 class IntegrationGroupShare(BaseModel):

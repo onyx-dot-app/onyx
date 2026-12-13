@@ -1061,3 +1061,34 @@ def test_lower_company_and_group_settings_save_in_one_request(
     assert [setting.installation_policy for setting in detail.group_settings] == [
         PluginInstallationPolicy.DEFAULT
     ]
+
+
+def test_admin_list_returns_group_summaries_for_shares_and_settings(
+    db_session: Session, admin: User, group: UserGroup, created: list[int]
+) -> None:
+    shared_id = _create(admin, db_session, created, for_organization=False)
+    policy_id = _create(admin, db_session, created, for_organization=True)
+    plain_id = _create(admin, db_session, created, for_organization=True)
+
+    api.set_integration_shares(
+        shared_id,
+        IntegrationSharesUpdate(user_ids=[], group_ids=[group.id]),
+        admin,
+        db_session,
+    )
+    _set_group_setting(
+        admin, policy_id, group.id, PluginInstallationPolicy.REQUIRED, db_session
+    )
+
+    by_id = {
+        row.id: row for row in admin_api.list_integrations_admin(admin, db_session)
+    }
+    assert [
+        (summary.group_id, summary.group_name, summary.installation_policy)
+        for summary in by_id[shared_id].group_summaries
+    ] == [(group.id, group.name, None)]
+    assert [
+        (summary.group_id, summary.group_name, summary.installation_policy)
+        for summary in by_id[policy_id].group_summaries
+    ] == [(group.id, group.name, PluginInstallationPolicy.REQUIRED)]
+    assert by_id[plain_id].group_summaries == []

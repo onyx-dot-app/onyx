@@ -8,6 +8,7 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import messages from "@/i18n/messages/en.json";
 import {
   makeDetail,
@@ -54,13 +55,16 @@ function user() {
   return setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 }
 
-function open(tab?: string) {
+function open(tab?: string, fallback?: Record<string, unknown>) {
   window.history.replaceState(
     null,
     "",
     tab ? `/admin/integrations/1?tab=${tab}` : "/admin/integrations/1"
   );
-  render(<IntegrationDetailPage integrationId={1} />);
+  render(
+    <IntegrationDetailPage integrationId={1} />,
+    fallback ? { swrConfig: { fallback } } : undefined
+  );
 }
 
 function activePanel(): HTMLElement {
@@ -160,7 +164,8 @@ test("Share holds the install setting and the group settings, and Save stores bo
       name: new RegExp(`^${messages.skills.installationPolicy.REQUIRED.label}`),
     })
   );
-  await u.click(dialog.getByRole("button", { name: /Remove Sales/ }));
+  await u.click(dialog.getByRole("button", { name: "Setting for Sales" }));
+  await u.click(await screen.findByRole("option", { name: /Remove Sales/ }));
   // Nothing saves before Save.
   expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
     false
@@ -186,6 +191,74 @@ test("Share holds the install setting and the group settings, and Save stores bo
       String(input).endsWith("/installation-policy")
     )
   ).toBe(false);
+});
+
+test("Share adds a group from the people picker and sets its install setting inline", async () => {
+  mockGlobalHolder = true;
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      installation_policy: "DEFAULT",
+      group_settings: [],
+    }),
+    "/api/settings": { ee_features_enabled: true },
+    "/api/enterprise-settings": { application_name: "Onyx" },
+    "/api/manage/user-groups/minimal": [
+      { id: 7, name: "Engineering" },
+      { id: 8, name: "Sales" },
+    ],
+    [`PUT ${URL_DETAIL}/group-settings`]: makeDetail(),
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  const u = user();
+  open(undefined, {
+    [SWR_KEYS.settings]: { ee_features_enabled: true },
+    [SWR_KEYS.enterpriseSettings]: { application_name: "Onyx" },
+  });
+
+  await u.click(
+    await screen.findByRole("button", {
+      name: messages.integrations.menu.share,
+    })
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(
+    dialog.queryByText(messages.skills.modals.share.groupAccess.title)
+  ).not.toBeInTheDocument();
+
+  const picker = dialog.getByRole("combobox", {
+    name: "Add users, groups, and accounts",
+  });
+  await u.click(picker);
+  await u.type(picker, "Eng");
+  await u.click(await screen.findByRole("option", { name: /Engineering/ }));
+
+  expect(
+    dialog.getByText(messages.skills.modals.share.groupAccess.settingOnly)
+  ).toBeInTheDocument();
+
+  await u.click(
+    dialog.getByRole("button", { name: "Setting for Engineering" })
+  );
+  await u.click(
+    await screen.findByRole("option", {
+      name: new RegExp(`^${messages.skills.installationPolicy.REQUIRED.label}`),
+    })
+  );
+
+  await u.click(
+    dialog.getByRole("button", {
+      name: messages.integrations.share.submit.label,
+    })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", `${URL_DETAIL}/group-settings`)
+    ).toEqual({
+      group_settings: [{ group_id: 7, installation_policy: "REQUIRED" }],
+    })
+  );
 });
 
 test("lists the URL patterns of a URL-pattern app", async () => {
