@@ -184,9 +184,12 @@ function ChatRequestsDock({
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey ||
+        // A control that moves with the arrows keeps them: a text field,
+        // or a question's options. This native listener runs before the
+        // control's React handler, so it cannot wait for that handler.
         (event.target instanceof HTMLElement &&
           event.target.closest(
-            'input, textarea, select, [contenteditable="true"]'
+            'input, textarea, select, [contenteditable="true"], [role="radiogroup"]'
           ))
       )
         return;

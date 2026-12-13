@@ -152,7 +152,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
           )
         }
         details={
-          <Section gap={3} alignItems="stretch" height="auto">
+          <Section gap={2} alignItems="stretch" height="auto">
             {item && (
               <div
                 ref={pageRef}
@@ -161,7 +161,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                 tabIndex={-1}
                 className="outline-none"
               >
-                <Section gap={3} alignItems="stretch" height="auto">
+                <Section gap={2} alignItems="stretch" height="auto">
                   <QuestionOptions
                     key={item.id}
                     question={item}
@@ -170,7 +170,16 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                       setChoice(
                         item,
                         !item.multi_select
-                          ? { optionLabels: [optionLabel], note: "" }
+                          ? {
+                              // A second click on the chosen option clears
+                              // it, which disables Submit again.
+                              optionLabels: choice.optionLabels.includes(
+                                optionLabel
+                              )
+                                ? []
+                                : [optionLabel],
+                              note: "",
+                            }
                           : {
                               ...choice,
                               optionLabels: choice.optionLabels.includes(

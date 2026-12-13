@@ -93,7 +93,13 @@ import {
   SvgX,
   SvgRefreshCw,
 } from "@opal/icons";
-import { Button, SelectButton, Spacer, Text } from "@opal/components";
+import {
+  Button,
+  MessageCard,
+  SelectButton,
+  Spacer,
+  Text,
+} from "@opal/components";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import MicrophoneButton from "@/sections/input/MicrophoneButton";
@@ -1474,11 +1480,12 @@ const AppInputBar = React.memo(function AppInputBar({
       />
       {editing && <EditMessageBanner onCancel={() => endEdit(editing.stash)} />}
       {queue.error && (
-        <Section padding={1} width="full" height="fit">
-          <Text font="secondary-body" color="text-03">
-            {queue.error}
-          </Text>
-        </Section>
+        <MessageCard
+          variant="error"
+          outerPadding={1}
+          innerPadding={1}
+          title={queue.error}
+        />
       )}
       <Disabled
         disabled={disabled}

@@ -91,7 +91,17 @@ export default function RequestCard({
               bodyInset="title"
               expandable
               expanded={isOpen}
-              expandedContent={details}
+              expandedContent={
+                // 0.5rem from the title and from the card's end, as the
+                // footer's buttons sit: `Line` gives 0.25rem, this the rest.
+                <Section
+                  alignItems="stretch"
+                  height="auto"
+                  padding={[1, 1, 0, 0]}
+                >
+                  {details}
+                </Section>
+              }
             />
             {/* The footer starts where the title's text does: the card's
                 padding and `Line`'s title inset, 2rem (the glyph's 2px
