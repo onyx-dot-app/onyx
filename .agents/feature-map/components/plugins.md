@@ -402,9 +402,10 @@ this kind": a non-2xx answer to the spec GET is a 400, so detection tries
 GraphQL next, after the import tries `SPEC_DISCOVERY_PATHS`. A 502 from the
 spec GET (blocked, timed out or no connection) stays on step 1 with
 `detected.unreachable`, as a 404 does with `detected.notFound`; **Add the
-endpoints by hand** (`byHand`) opens REST setup with a warning that holds the
-server's detail (`detected.restUnreachable`, or `detected.restNotFound` after a
-404). An introspection 400 with `graphql_error` (a 2xx answer with a GraphQL
+endpoints by hand** (`byHand`) opens REST setup with a warning: a generic
+message for no answer (`detected.restUnreachable`), the server's detail only for
+a blocked request (`detected.restBlocked`), and `detected.restNotFound` after a
+404. An introspection 400 with `graphql_error` (a 2xx answer with a GraphQL
 `errors` list) is GraphQL with `apiError`: the message, **Try again** and the
 schema upload. A 413
 from the import of a URL (an answer over 5 MB, read before Onyx knows if it is
