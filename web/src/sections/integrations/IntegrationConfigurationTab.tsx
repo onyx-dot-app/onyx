@@ -65,6 +65,7 @@ import {
   signInErrors,
   signInPayload,
   type SignInDraft,
+  type SignInPayload,
 } from "@/sections/integrations/signIn";
 
 interface IntegrationConfigurationTabProps {
@@ -172,6 +173,18 @@ export default function IntegrationConfigurationTab({
       ? { ...signIn, providerMode: "discovery" }
       : signIn;
   const signInChanged = !isEqual(signInPayload(signInToSave), savedSignIn);
+  // A new client secret alone keeps the users' connections.
+  const withoutSecret = (payload: SignInPayload) =>
+    payload.oauth_client
+      ? {
+          ...payload,
+          oauth_client: { ...payload.oauth_client, client_secret: null },
+        }
+      : payload;
+  const signInReconnects = !isEqual(
+    withoutSecret(signInPayload(signInToSave)),
+    withoutSecret(savedSignIn)
+  );
   // A new key remounts the sign-in card, so its send-as choice follows a
   // draft that replaces the old one.
   const [signInKey, setSignInKey] = useState(0);
@@ -311,7 +324,7 @@ export default function IntegrationConfigurationTab({
       setShowErrors(true);
       return;
     }
-    if (signInPart && signInChanged && usersReconnect && !confirmed) {
+    if (signInPart && signInReconnects && usersReconnect && !confirmed) {
       setConfirming("signIn");
       return;
     }

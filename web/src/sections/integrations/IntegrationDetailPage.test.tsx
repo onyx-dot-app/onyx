@@ -2394,6 +2394,34 @@ test("clears a saved client secret from the draft", async () => {
   });
 });
 
+test("a new client secret alone saves with no reconnect warning", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      auth_mode: "individual",
+      auth_method: "oauth2",
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail({
+      auth_mode: "individual",
+      auth_method: "oauth2",
+    }),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.type(
+    await view.findByLabelText(copy.signIn.oauth.clientSecret),
+    "secret-2"
+  );
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+
+  await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
+  expect(
+    screen.queryByText(detailCopy.configuration.signIn.confirm.title)
+  ).not.toBeInTheDocument();
+});
+
 test("keeps the saved spec as the server returns it", async () => {
   const saved = {
     ...OPENAPI_VIEW,
