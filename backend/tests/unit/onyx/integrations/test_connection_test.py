@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from onyx.db.enums import IntegrationAuthMethod, IntegrationKind
+from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, IntegrationKind
 from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -29,7 +29,15 @@ CASES = {
     "no sign-in": ("api", "rx", {"outcome": "not_connected", "detail": "No."}),
     "no safe call": ("api", "wp", {"outcome": "no_safe_call", "action_count": 2}),
     "passed": ("api", "wr", {"outcome": "passed", "status_code": 200}),
-    "failed": ("api", "r!", {"outcome": "failed", "status_code": 401}),
+    "failed": (
+        "api",
+        "r!",
+        {
+            "outcome": "failed",
+            "status_code": 401,
+            "detail": "Pets refused the credential. Reconnect it and try again.",
+        },
+    ),
     "redirect": ("api", "r3", {"outcome": "failed", "status_code": 302}),
     "stale row": ("api", "q", {"outcome": "no_safe_call", "action_count": 1}),
     "file answer": ("api", "f", {"outcome": "passed", "status_code": 200}),
@@ -309,3 +317,33 @@ def test_the_key_check_skips_an_integration_with_no_safe_call(
     )
 
     handler.build_chat_tools.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "auth_mode, code, detail",
+    [
+        (
+            IntegrationAuthMode.SHARED,
+            ConnectionState.NOT_SET_UP,
+            "Connect the organization account first.",
+        ),
+        (IntegrationAuthMode.INDIVIDUAL, ConnectionState.NOT_CONNECTED, "No."),
+    ],
+)
+def test_a_manager_without_the_organization_account_is_told_to_connect_it(
+    monkeypatch: pytest.MonkeyPatch,
+    auth_mode: IntegrationAuthMode,
+    code: ConnectionState,
+    detail: str,
+) -> None:
+    problem = ConnectionProblem(code=code, reason="No.")
+    monkeypatch.setattr(ct, "resolve_call_credentials", lambda *_: problem)
+
+    result = ct.run_connection_test__no_commit(
+        User(email="a@example.com"),
+        Integration(id=7, kind=IntegrationKind.API, name="Pets", auth_mode=auth_mode),
+        None,
+        MagicMock(),
+    )
+
+    assert (result.outcome, result.detail) == ("not_connected", detail)

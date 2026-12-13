@@ -1285,6 +1285,23 @@ def header_field_keys(header_template: Mapping[str, str]) -> list[str]:
     return keys
 
 
+_LABEL_ACRONYMS = {"api": "API", "id": "ID", "url": "URL", "oauth": "OAuth"}
+
+
+def default_credential_label(key: str) -> str:
+    """A field name in plain words: ``api_key`` reads "API key"."""
+    words = [
+        _LABEL_ACRONYMS.get(word.lower(), word.lower())
+        for word in key.replace("-", "_").split("_")
+        if word
+    ]
+    if not words:
+        return key
+    first = words[0]
+    words[0] = first if first in _LABEL_ACRONYMS.values() else first.capitalize()
+    return " ".join(words)
+
+
 def credential_fields_json(
     fields: list[CredentialField] | None,
     header_template: Mapping[str, str] | None,
@@ -1298,7 +1315,8 @@ def credential_fields_json(
         return stored if fields is not None else None
     kept = {field.get("key"): field for field in stored or []}
     template_fields = [
-        kept.get(key) or {"key": key, "label": key.replace("_", " "), "secret": True}
+        kept.get(key)
+        or {"key": key, "label": default_credential_label(key), "secret": True}
         for key in header_field_keys(header_template)
     ]
     if fields is not None:

@@ -119,6 +119,7 @@ from onyx.integrations.connections import (
     connect_with_fields__no_commit,
     credential_field_keys,
     credential_fields_json,
+    default_credential_label,
     has_placeholder,
     header_field_keys,
     header_template_missing,
@@ -1270,7 +1271,8 @@ def create_integration__no_commit(
     ):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only an organization-wide action manager can set the company setting.",
+            "Only an organization-wide action manager can set the organization "
+            "setting.",
         )
     name = request.name.strip()
     if not name:
@@ -1880,11 +1882,13 @@ def _credential_fields(integration: Integration) -> list[CredentialField]:
     fields: list[CredentialField] = []
     for key in credential_field_keys(integration):
         field = stored.get(key, {})
+        label = str(field.get("label") or "")
+        # Older rows saved the raw name, such as "api key", as the label.
+        if not label or label == key.replace("_", " "):
+            label = default_credential_label(key)
         fields.append(
             CredentialField(
-                key=key,
-                label=str(field.get("label") or key.replace("_", " ")),
-                secret=bool(field.get("secret", True)),
+                key=key, label=label, secret=bool(field.get("secret", True))
             )
         )
     return fields
@@ -2162,8 +2166,8 @@ def set_availability__no_commit(
         if policy != integration.installation_policy:
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "Only an organization-wide action manager can change the company "
-                "setting.",
+                "Only an organization-wide action manager can change the "
+                "organization setting.",
             )
         managed = set(scope.group_ids)
         if any(group_id not in managed for group_id in group_changes):

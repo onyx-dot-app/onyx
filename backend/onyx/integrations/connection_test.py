@@ -7,14 +7,14 @@ from collections.abc import Mapping
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import CancellationSignal, ToolInvocation
-from onyx.db.enums import IntegrationAuthMethod, IntegrationKind
+from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, IntegrationKind
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.call_credentials import resolve_call_credentials
-from onyx.integrations.connection_models import ConnectionSecret
+from onyx.integrations.connection_models import ConnectionSecret, ConnectionState
 from onyx.integrations.connections import (
     ConnectionProblem,
     MissingHeaderValueError,
@@ -49,7 +49,18 @@ def run_connection_test__no_commit(
 ) -> ConnectionTestResult:
     credentials = resolve_call_credentials(integration, user, db_session)
     if isinstance(credentials, ConnectionProblem):
-        return ConnectionTestResult(outcome="not_connected", detail=credentials.reason)
+        # Only a manager runs the test, and a manager connects the
+        # organization account: "Ask your admin" does not apply.
+        organization_not_set_up = (
+            integration.auth_mode is IntegrationAuthMode.SHARED
+            and credentials.code is ConnectionState.NOT_SET_UP
+        )
+        return ConnectionTestResult(
+            outcome="not_connected",
+            detail="Connect the organization account first."
+            if organization_not_set_up
+            else credentials.reason,
+        )
     if action_id is None and integration.kind is IntegrationKind.MCP:
         endpoints = load_mcp_server_config(integration, db_session).enabled_endpoints
         if not endpoints:
@@ -131,18 +142,26 @@ def _run_action(
         for file_id in details.tool_result.file_ids:
             file_store.delete_file(file_id, error_on_missing=False)
     error = not isinstance(outcome, ToolResult) or outcome.is_error
-    return ConnectionTestResult(
-        outcome="failed" if error else "passed",
-        status_code=(
+    status_code = (
+        (
             details.status_code
             if details.status_code is not None or details.error is None
             else details.error.status_code
         )
         if isinstance(details, CustomToolCallSummary)
-        else None,
-        detail=outcome.content[:300]
-        if error and isinstance(outcome, ToolResult)
-        else None,
+        else None
+    )
+    detail = (
+        outcome.content[:300] if error and isinstance(outcome, ToolResult) else None
+    )
+    if error and status_code in _REFUSED_STATUSES:
+        detail = (
+            f"{integration.name} refused the credential. Reconnect it and try again."
+        )
+    return ConnectionTestResult(
+        outcome="failed" if error else "passed",
+        status_code=status_code,
+        detail=detail,
         action_count=count,
     )
 
