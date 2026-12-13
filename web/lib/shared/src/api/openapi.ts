@@ -18730,7 +18730,7 @@ export interface components {
          *     what ``IntegrationAccessScope`` allows.
          */
         IntegrationAvailabilityUpdate: {
-            state: components["schemas"]["IntegrationAvailability"];
+            state?: components["schemas"]["IntegrationAvailability"] | null;
             /**
              * Group Settings
              * @default []

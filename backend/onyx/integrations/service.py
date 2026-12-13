@@ -2350,9 +2350,14 @@ def set_availability__no_commit(
 ) -> None:
     """Set who gets a locked integration that the user manages: the company
     setting, the group settings and the user grants, within the user's
-    ``availability_scope``. While the integration needs setup, only a change
-    that gives no more access than now is accepted."""
-    policy = POLICY_OF_AVAILABILITY[update.state]
+    ``availability_scope``. A write with no company setting keeps it, so a
+    scoped manager can leave it out. While the integration needs setup, only a
+    change that gives no more access than now is accepted."""
+    policy = (
+        POLICY_OF_AVAILABILITY[update.state]
+        if update.state is not None
+        else integration.installation_policy
+    )
     group_changes = {
         setting.group_id: (
             POLICY_OF_AVAILABILITY[setting.state] if setting.state is not None else None

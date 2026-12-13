@@ -421,7 +421,8 @@ class IntegrationAvailabilityUpdate(BaseModel):
     and the users that an admin gives it to. A scoped manager changes only
     what ``IntegrationAccessScope`` allows."""
 
-    state: IntegrationAvailability
+    # None keeps the company setting.
+    state: IntegrationAvailability | None = None
     group_settings: list[IntegrationGroupSettingChange] = []
     # The users that get the integration as Available, whatever the company
     # setting. None keeps the users.

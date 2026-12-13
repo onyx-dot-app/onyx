@@ -727,6 +727,59 @@ def test_a_scoped_manager_gives_its_integration_within_its_groups(
     assert _enabled_in_member_list(member, integration_id, db_session) is False
 
 
+def test_an_availability_write_with_no_company_setting_keeps_it(
+    db_session: Session, admin: User, group: UserGroup, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created)
+    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
+
+    admin_api.set_integration_availability(
+        integration_id,
+        IntegrationAvailabilityUpdate.model_validate(
+            {
+                "group_settings": [
+                    {"group_id": group.id, "state": IntegrationAvailability.OFF.value}
+                ]
+            }
+        ),
+        admin,
+        db_session,
+    )
+
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.REQUIRED
+    )
+
+
+def test_a_scoped_manager_changes_its_groups_with_no_company_setting(
+    db_session: Session, scoped: User, managed_group: UserGroup, created: list[int]
+) -> None:
+    integration_id = _create(
+        scoped, db_session, created, state=IntegrationAvailability.OFF
+    )
+
+    detail = admin_api.set_integration_availability(
+        integration_id,
+        IntegrationAvailabilityUpdate.model_validate(
+            {
+                "group_settings": [
+                    {
+                        "group_id": managed_group.id,
+                        "state": IntegrationAvailability.AVAILABLE.value,
+                    }
+                ]
+            }
+        ),
+        scoped,
+        db_session,
+    )
+
+    assert detail.state is IntegrationAvailability.OFF
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.NOT_AVAILABLE
+    )
+
+
 def test_a_scoped_manager_stops_managing_an_integration_given_outside_its_scope(
     db_session: Session,
     admin: User,
