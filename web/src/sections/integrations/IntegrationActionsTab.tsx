@@ -29,6 +29,7 @@ import type {
   IntegrationActionsUpdate,
   EffectivePolicy,
 } from "@/lib/integrations/types";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface Draft {
   defaultPolicy: EffectivePolicy | null;
@@ -261,9 +262,7 @@ export default function IntegrationActionsTab({
       setEdits({ actions: {} });
       toast.success(t("saved"));
     } catch (saveError) {
-      toast.error(
-        saveError instanceof Error ? saveError.message : t("saveFailed")
-      );
+      toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -276,11 +275,7 @@ export default function IntegrationActionsTab({
       await mutate(next, { revalidate: false });
       toast.success(t("refreshed"));
     } catch (refreshError) {
-      toast.error(
-        refreshError instanceof Error
-          ? refreshError.message
-          : t("refreshFailed")
-      );
+      toast.error(fetchErrorDetail(refreshError) ?? t("refreshFailed"));
     } finally {
       setBusy(false);
     }

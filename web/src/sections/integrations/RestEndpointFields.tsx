@@ -25,6 +25,7 @@ import {
   specTextTooLarge,
   specBaseUrl,
 } from "@/sections/integrations/detectApi";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** The REST endpoint form: a base URL and one endpoint per line. */
 export interface RestDraft {
@@ -107,9 +108,7 @@ export default function RestEndpointFields({
       toast.success(t("import.done", { count: view.endpoints.length }));
     } catch (error) {
       setErrorSource("spec_url" in body ? "url" : "file");
-      onImportErrorChange(
-        error instanceof Error ? error.message : t("import.failed")
-      );
+      onImportErrorChange(fetchErrorDetail(error) ?? t("import.failed"));
     } finally {
       onImportingChange(false);
     }

@@ -48,6 +48,7 @@ import {
   signInPayload,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** A catalog app signs in with OAuth, by each user or one account. */
 const CATALOG_SIGN_IN_METHODS: readonly IntegrationAuthMethod[] = ["oauth2"];
@@ -184,9 +185,8 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
     } catch (error) {
       popup?.close();
       setError(
-        error instanceof Error && error.message
-          ? error.message
-          : t("createFailed", { name: name.trim() || entry.name })
+        fetchErrorDetail(error) ??
+          t("createFailed", { name: name.trim() || entry.name })
       );
       setBusy(false);
     }

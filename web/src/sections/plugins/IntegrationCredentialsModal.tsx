@@ -8,6 +8,7 @@ import { SvgKey } from "@opal/icons";
 import { saveUserConnection } from "@/lib/integrations/svc";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface IntegrationCredentialsModalProps {
   integration: MemberIntegration;
@@ -46,7 +47,7 @@ export default function IntegrationCredentialsModal({
       }
       onConnected();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("failed"));
+      toast.error(fetchErrorDetail(error) ?? t("failed"));
     } finally {
       setBusy(false);
     }
