@@ -6342,9 +6342,10 @@ class Integration(Base):
     (``integration__user``) and the on/off choice of each user
     (``user_integration_preference``). It is for the organization: an
     action manager adds it and gives it to people. A plugin gives no
-    access to it. The settings of each kind stay on the kind's own table
-    (``mcp_server``, ``external_app``, or the OpenAPI ``tool`` row), which this
-    row points at, as ``GatedApp`` does.
+    access to it. The settings of each kind stay on the kind's own table:
+    the ``external_app`` or OpenAPI ``tool`` row that this row points at, as
+    ``GatedApp`` does, or the ``mcp_server`` rows, which point at this row
+    (``mcp_server.integration_id``).
 
     Read a kind table only for the settings of its kind: the server URL and
     transport, the preset and URL patterns, the spec. Its name, owner, access,
