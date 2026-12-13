@@ -177,8 +177,8 @@ Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `DIRECT`), `code_mode_function_name` (an MCP tool gives its per-turn model
 name as `qualified_name`, and its integration as the namespace that groups it,
 with the integration's description as `namespace_description`; for a
-catalog integration, the products that are on,
-`integrations/integration_catalog.py:integration_description`)
+catalog integration with no description of its own, the products that are
+on, `integrations/integration_catalog.py:integration_description`)
 and `code_mode_result` (the value and stub type a program receives); see
 [[code-execution]]. A tool that must not run twice sets `interrupted_result`:
 on restore, the runtime saves it as the result of a call that a lost
