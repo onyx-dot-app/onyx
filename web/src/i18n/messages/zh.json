@@ -10001,6 +10001,7 @@
       "loadFailed": "无法加载集成。",
       "add": {
         "personal": "{share, select, yes {只有您可以使用。您可以稍后共享。} other {只有您可以使用。}}",
+        "personalDescription": "{flow, select, mcp_server {通过 URL 连接远程 MCP 服务器。} other {连接 REST 或 GraphQL API。Onyx 会从 URL 或规范中找到端点。}}{share, select, yes {只有您可以使用。您可以稍后共享。} other {只有您可以使用。}}",
         "label": "添加",
         "created": "已添加 {name}。",
         "createFailed": "无法添加集成。",

@@ -10001,6 +10001,7 @@
       "loadFailed": "連携を読み込めませんでした。",
       "add": {
         "personal": "{share, select, yes {使用できるのはあなただけです。後で共有できます。} other {使用できるのはあなただけです。}}",
+        "personalDescription": "{flow, select, mcp_server {URL でリモート MCP サーバーに接続します。} other {REST または GraphQL API に接続します。Onyx は URL または仕様からエンドポイントを見つけます。}}{share, select, yes {使用できるのはあなただけです。後で共有できます。} other {使用できるのはあなただけです。}}",
         "label": "追加",
         "created": "{name} を追加しました。",
         "createFailed": "連携を追加できませんでした。",

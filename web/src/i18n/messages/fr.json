@@ -10001,6 +10001,7 @@
       "loadFailed": "Impossible de charger les intégrations.",
       "add": {
         "personal": "{share, select, yes {Vous seul pouvez l'utiliser. Vous pouvez le partager plus tard.} other {Vous seul pouvez l'utiliser.}}",
+        "personalDescription": "{flow, select, mcp_server {Connectez un serveur MCP distant par son URL.} other {Connectez une API REST ou GraphQL. Onyx trouve les points de terminaison à partir de l'URL ou d'une spécification.}} {share, select, yes {Vous seul pouvez l'utiliser. Vous pouvez le partager plus tard.} other {Vous seul pouvez l'utiliser.}}",
         "label": "Ajouter",
         "created": "{name} a été ajoutée.",
         "createFailed": "Impossible d’ajouter l’intégration.",

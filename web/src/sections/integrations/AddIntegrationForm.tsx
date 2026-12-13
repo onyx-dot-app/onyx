@@ -1262,9 +1262,7 @@ export default function AddIntegrationForm({
 
   // Customize adds the user's own integration: the page says who can use it.
   const description = own
-    ? `${t(`modal.${flow}.description`)} ${t("personal", {
-        share: canShare ? "yes" : "no",
-      })}`
+    ? t("personalDescription", { flow, share: canShare ? "yes" : "no" })
     : t(`modal.${flow}.description`);
   const atCap = salesHandoffParts(
     capsT(flow === "mcp_server" ? "mcpServersTooltip" : "customApisTooltip"),

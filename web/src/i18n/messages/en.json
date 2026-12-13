@@ -10001,6 +10001,7 @@
       "loadFailed": "Could not load the integrations.",
       "add": {
         "personal": "{share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
+        "personalDescription": "{flow, select, mcp_server {Connect a remote MCP server by its URL.} other {Connect a REST or GraphQL API. Onyx finds the endpoints from the URL or a spec.}} {share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
         "label": "Add",
         "created": "Added {name}.",
         "createFailed": "Could not add the integration.",
