@@ -79,7 +79,6 @@ export default function IntegrationAccessSection({
   const t = useTranslations("admin.integrations.access");
   const refreshIntegration = useRefreshIntegration(integration.id);
   const policyOptions = useIntegrationPolicyOptions();
-  const groupPolicyOptions = useIntegrationPolicyOptions("group");
   const scope = integration.access_scope;
   const storedGroups: GroupSettingRow[] = integration.group_settings.map(
     (setting) => ({
@@ -250,7 +249,7 @@ export default function IntegrationAccessSection({
             title: t("inherit"),
             description: t("inheritDescription"),
           },
-          ...groupPolicyOptions.map((option) => ({
+          ...policyOptions.map((option) => ({
             ...option,
             value: POLICY_OF[option.value],
           })),

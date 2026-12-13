@@ -25,19 +25,14 @@ export const AVAILABILITIES = [
 
 /** The access choices with their labels, the same words as the admin
  * states. One that is Off stays in use by its owner, its shares and the
- * groups with their own setting, so for everyone it reads as Private. */
-export function useIntegrationPolicyOptions(
-  scope: "everyone" | "group" = "everyone"
-) {
+ * groups with their own setting. */
+export function useIntegrationPolicyOptions() {
   const t = useTranslations("admin.integrations.access");
   const stateCopy = useIntegrationStateCopy();
   return [
     {
       value: "off",
-      title:
-        scope === "everyone"
-          ? stateCopy.everyoneLabel("off")
-          : stateCopy.adminLabel("off"),
+      title: stateCopy.adminLabel("off"),
       description: t("off"),
     },
     {
@@ -107,7 +102,7 @@ export default function IntegrationAccessSetting({
           disabled={disabled}
           aria-label={label}
         >
-          {stateCopy.everyoneLabel(integration.state)}
+          {stateCopy.adminLabel(integration.state)}
         </Button>
       </Dropdown.Trigger>
       <Dropdown.Data

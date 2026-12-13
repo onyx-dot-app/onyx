@@ -1,6 +1,6 @@
 import * as yup from "yup";
-import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 import { fetchErrorDetail } from "@/lib/fetcher";
+import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 
 export type OAuthLaunchFailure =
   | "popup_blocked"
@@ -444,10 +444,12 @@ export function oauthFailureMessage(
   );
 }
 
-/** The text of a failed sign-in: the provider's detail, else the error. */
+/** The text of a failed sign-in: the provider's detail, else the server's
+ * detail, else `fallback`. */
 export function oauthErrorMessage(error: unknown, fallback: string): string {
   return (
     oauthFailureDetail(error)?.description ??
-    (error instanceof Error && error.message ? error.message : fallback)
+    fetchErrorDetail(error) ??
+    fallback
   );
 }

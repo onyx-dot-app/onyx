@@ -277,7 +277,10 @@ describe("MCP server", () => {
         "https://mcp.example.com/mcp"
       );
       await screen.findByText(add.mcp.probe.oauth);
-      expect(screen.getByText(personal)).toBeVisible();
+      // The page description says what to enter, then who can use it.
+      expect(
+        screen.getByText(`${add.modal.mcp_server.description} ${personal}`)
+      ).toBeVisible();
       // Only the user's own sign-in: organization credentials are set up in
       // the Admin panel, also by an admin.
       expect(
@@ -1923,7 +1926,7 @@ type Ticket { id: ID! }`,
 
   test("a base URL that Onyx guessed is flagged until it is edited", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "",
@@ -1952,7 +1955,7 @@ type Ticket { id: ID! }`,
 
   test("a server variable left in the base URL asks for a real value", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "http://127.0.0.1:{port}/var2",
@@ -1981,7 +1984,7 @@ type Ticket { id: ID! }`,
 
   test("a spec file URL over the size limit does not become the base URL", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({
             error_code: "PAYLOAD_TOO_LARGE",
@@ -2004,7 +2007,7 @@ type Ticket { id: ID! }`,
 
   test("a URL that answers 404 asks to fix it, with endpoints by hand second", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({
             error_code: "INVALID_INPUT",
@@ -2013,7 +2016,7 @@ type Ticket { id: ID! }`,
           }),
           { status: 400 }
         ),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+      "POST /api/integrations/graphql": () => failure(400),
     });
     const { user } = open({ kind: "api" });
     await connect(
@@ -2376,8 +2379,8 @@ type Ticket { id: ID! }`,
     const schema = "type Query { viewer: String }";
     let introspections = 0;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         ++introspections === 1
           ? new Response(
               JSON.stringify({
@@ -2419,8 +2422,7 @@ type Ticket { id: ID! }`,
       })
     );
     const withKey = fetchMock.mock.calls.filter(
-      ([input]) =>
-        String(input) === "/api/admin/integrations/graphql-introspect"
+      ([input]) => String(input) === "/api/integrations/graphql"
     )[1];
     expect(JSON.parse(String(withKey?.[1]?.body))).toEqual({
       endpoint_url: endpoint,

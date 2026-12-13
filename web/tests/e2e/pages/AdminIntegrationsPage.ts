@@ -369,13 +369,11 @@ export class AdminIntegrationsPage {
           new URL(candidate.url()).pathname
         ) && candidate.request().method() === "PUT"
     );
-    // For everyone, Off reads as Private.
-    const label = access === "Off" ? "Private" : access;
     await select.click();
     await this.page
-      .getByRole("option", { name: new RegExp(`^${label}`) })
+      .getByRole("option", { name: new RegExp(`^${access}`) })
       .click();
     expect((await response).ok()).toBeTruthy();
-    await expect(select).toHaveText(label);
+    await expect(select).toHaveText(access);
   }
 }

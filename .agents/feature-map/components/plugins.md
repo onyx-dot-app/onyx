@@ -35,8 +35,8 @@ Group or user restriction needs EE.
   `AdminIntegration.setup_reason` or for a catalog entry, which opens the
   Configuration tab or the entry's setup page; for a user who cannot set it up,
   the Needs setup badge; else the access select of `AdminIntegration.state`
-  (`sections/integrations/IntegrationAccessSetting.tsx`: Private (the state
-  `off`; group settings still read Off), Available or Required; a global action manager changes it through
+  (`sections/integrations/IntegrationAccessSetting.tsx`: Not available (the
+  state `off`), Available or Required; a global action manager changes it through
   `PUT /admin/integrations/{id}/availability`). The sort applies to the
   integrations and puts the rows that need setup first; the catalog entry
   rows follow the integrations. Integrations are deleted with

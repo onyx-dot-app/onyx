@@ -1,9 +1,11 @@
 import { BroadcastChannel as NativeBroadcastChannel } from "node:worker_threads";
+import { FetchError } from "@/lib/fetcher";
 import { isDesktopOAuthCallback } from "@/lib/oauth/desktopCallback";
 import {
   desktopOAuthReturnUrl,
   launchOAuth,
   notifyOAuthComplete,
+  oauthErrorMessage,
   oauthFailureDetail,
   reportOAuthCallback,
   stripDesktopOAuthState,
@@ -324,5 +326,23 @@ test("desktop state helpers", () => {
   expect(returnUrl.searchParams.get("origin")).toBe("https://onyx.example");
   expect(returnUrl.searchParams.get("path")).toBe(
     "/mcp/oauth/callback?code=x&state=abc.desktop"
+  );
+});
+
+test("a failed sign-in request shows the server's detail, never the raw error", () => {
+  expect(
+    oauthErrorMessage(
+      new FetchError("Failed to fetch", 400, { detail: "No client." }),
+      "Could not connect."
+    )
+  ).toBe("No client.");
+  expect(
+    oauthErrorMessage(
+      new FetchError("Bad Request", 500, null),
+      "Could not connect."
+    )
+  ).toBe("Could not connect.");
+  expect(oauthErrorMessage(new Error("boom"), "Could not connect.")).toBe(
+    "Could not connect."
   );
 });
