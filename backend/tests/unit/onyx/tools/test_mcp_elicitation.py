@@ -999,3 +999,60 @@ def test_an_integer_answer_is_checked_as_written(text: str, value: int | None) -
         assert elicitation_content(form, [_answer("count", value=text)]) == {
             "count": value
         }
+
+
+@pytest.mark.parametrize("changed", [True, False], ids=["changed", "same"])
+def test_an_answer_goes_back_only_with_the_file_content_that_the_server_got(
+    servers: _Servers, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    """A file argument is read again when the form's answer resumes the call;
+    a file that changed while the form waited does not go with the answer."""
+    files = {"out/report.pdf": b"first"}
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.read_file_reference",
+        lambda reference, _max_bytes, **_kwargs: files[reference],
+    )
+    tool = MCPTool(
+        integration_id=1,
+        integration_name="Google Workspace",
+        namespace_description=None,
+        server_name="Gmail",
+        server_url="https://gmailmcp.googleapis.com/mcp/v1",
+        mcp_server_id=1,
+        transport=None,
+        action_id=11,
+        tool_name="send_message",
+        tool_description="",
+        tool_definition={
+            "type": "object",
+            "properties": {"attachment": {"type": "string", "format": "byte"}},
+        },
+        acting_user_id=None,
+        credentials=CallCredentials(
+            integration_id=1,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+        chat_session_id=uuid4(),
+    )
+    invocation = ToolInvocation(
+        call_id="call",
+        arguments={"attachment": "out/report.pdf"},
+        cancellation=CancellationSignal(),
+        update=lambda _: None,
+    )
+    saved = _asked_form(tool, invocation)
+    if changed:
+        files["out/report.pdf"] = b"second"
+
+    result = _resume(tool, invocation, saved)
+
+    if changed:
+        assert isinstance(result, ToolResult) and result.is_error
+        assert "changed" in result.text and "did not run" in result.text
+        assert len(servers.calls) == 1
+    else:
+        assert len(servers.calls) == 2
+        assert servers.calls[1][1] == servers.calls[0][1]
