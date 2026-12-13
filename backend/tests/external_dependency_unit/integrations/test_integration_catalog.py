@@ -74,6 +74,7 @@ from onyx.integrations.service import (
     member_actions,
     member_view,
     refresh_actions__no_commit,
+    set_availability__no_commit,
     update_integration__no_commit,
 )
 from onyx.llm.cancellation import CancellationSignal
@@ -82,6 +83,7 @@ from onyx.server.features.integrations.models import (
     CatalogIntegrationView,
     CatalogProductInput,
     IntegrationAvailability,
+    IntegrationAvailabilityUpdate,
     IntegrationCreate,
     IntegrationStateReason,
     IntegrationUpdate,
@@ -1032,6 +1034,29 @@ def test_admin_states_and_the_required_flag(
     )
     assert states()[required.id] == (
         IntegrationAvailability.REQUIRED,
+        IntegrationStateReason.NEEDS_OWN_CLIENT,
+    )
+    # While its setup needs a client, it goes to no more people, and a lower
+    # setting saves.
+    with pytest.raises(OnyxError, match="Finish the setup"):
+        set_availability__no_commit(
+            admin,
+            required,
+            IntegrationAvailabilityUpdate(
+                state=IntegrationAvailability.REQUIRED, user_ids=[admin.id]
+            ),
+            db_session,
+        )
+    db_session.rollback()
+    set_availability__no_commit(
+        admin,
+        required,
+        IntegrationAvailabilityUpdate(state=IntegrationAvailability.AVAILABLE),
+        db_session,
+    )
+    db_session.commit()
+    assert states()[required.id] == (
+        IntegrationAvailability.AVAILABLE,
         IntegrationStateReason.NEEDS_OWN_CLIENT,
     )
 

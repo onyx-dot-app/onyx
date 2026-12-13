@@ -440,7 +440,10 @@ it.
   company setting (`IntegrationAvailability`: off, available or required),
   and `setup_reason` with `message`: what the setup needs, None when it is
   done (`integrations/service.py:_admin_state`). `_setup_problem` is the one check
-  of a setup that only an admin can fix, for both.
+  of a setup that only an admin can fix, for both. A write that gives an
+  integration to more people (`refuse_wider_access_while_needs_setup`, also
+  the create-as-Required refusal in `server/features/integrations/admin_api.py`)
+  is refused while `admin_setup_reason`, the reason of `_admin_state`, is set.
 - Migration `730bce2814a0` fills the access tables, `persona__integration`,
   `scheduled_task__integration` and `disabled_integration_ids` from the
   released tables. For a private MCP server selected in default Chat, it keeps

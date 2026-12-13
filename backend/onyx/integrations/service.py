@@ -2265,22 +2265,29 @@ def organization_status(
     return _organization_statuses([integration], db_session)[integration.id]
 
 
-def refuse_wider_access_while_needs_setup(
-    integration: Integration,
-    db_session: Session,
-    message: str = (
-        "Finish the setup of this integration before you give it to more people."
-    ),
-) -> None:
-    """Refuse a write that gives the integration to more people while the
-    admin views show that its setup needs something (``_admin_state``)."""
+def admin_setup_reason(
+    integration: Integration, db_session: Session
+) -> IntegrationStateReason | None:
+    """What the setup of the integration needs, as the admin views show it
+    (``_admin_state``); None when it is done."""
     _, reason, _ = _admin_state(
         integration,
         organization_status(integration, db_session),
         get_oauth_client(db_session, integration.id),
         list_mcp_servers(integration.id, db_session),
     )
-    if reason is not None:
+    return reason
+
+
+def refuse_wider_access_while_needs_setup(
+    setup_reason: IntegrationStateReason | None,
+    message: str = (
+        "Finish the setup of this integration before you give it to more people."
+    ),
+) -> None:
+    """Refuse a write that gives the integration to more people while its
+    setup needs something (``admin_setup_reason``)."""
+    if setup_reason is not None:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, message)
 
 
@@ -2301,12 +2308,15 @@ def refuse_disconnect_while_required(
 
 
 def check_company_setting_change(
-    integration: Integration, policy: PluginInstallationPolicy, db_session: Session
+    integration: Integration,
+    policy: PluginInstallationPolicy,
+    setup_reason: IntegrationStateReason | None,
 ) -> None:
-    """An integration that needs setup takes only a lower company install
-    setting, so an admin can take back one that lost its setup."""
+    """An integration that needs setup (``setup_reason``) takes only a lower
+    company install setting, so an admin can take back one that lost its
+    setup."""
     if policy_rank(policy) > policy_rank(integration.installation_policy):
-        refuse_wider_access_while_needs_setup(integration, db_session)
+        refuse_wider_access_while_needs_setup(setup_reason)
 
 
 def check_group_setting_changes(
@@ -2314,6 +2324,7 @@ def check_group_setting_changes(
     changes: Mapping[int, PluginInstallationPolicy | None],
     db_session: Session,
     company_after: PluginInstallationPolicy,
+    setup_reason: IntegrationStateReason | None,
 ) -> None:
     """As ``check_company_setting_change``, for each group. A group with no
     own setting uses the company setting: the stored one now, and
@@ -2328,7 +2339,7 @@ def check_group_setting_changes(
         > policy_rank(current.get(group_id) or company)
         for group_id, policy in changes.items()
     ):
-        refuse_wider_access_while_needs_setup(integration, db_session)
+        refuse_wider_access_while_needs_setup(setup_reason)
 
 
 def set_availability__no_commit(
@@ -2378,11 +2389,14 @@ def set_availability__no_commit(
                 "You can give the integration only to members of the groups "
                 "that you manage.",
             )
-    check_company_setting_change(integration, policy, db_session)
-    check_group_setting_changes(integration, group_changes, db_session, policy)
+    setup_reason = admin_setup_reason(integration, db_session)
+    check_company_setting_change(integration, policy, setup_reason)
+    check_group_setting_changes(
+        integration, group_changes, db_session, policy, setup_reason
+    )
     # A new user grant gives the integration to more people.
     if set(update.user_ids or ()) - granted:
-        refuse_wider_access_while_needs_setup(integration, db_session)
+        refuse_wider_access_while_needs_setup(setup_reason)
     integration.installation_policy = policy
     db_session.flush()
     if update.user_ids is not None:

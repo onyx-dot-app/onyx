@@ -18,6 +18,7 @@ from onyx.integrations.plugin_needs import requested_servers
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
+    admin_setup_reason,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -111,8 +112,7 @@ def create_integration(
         # The gate would block each user on an integration nobody can use.
         db_session.flush()
         refuse_wider_access_while_needs_setup(
-            integration,
-            db_session,
+            admin_setup_reason(integration, db_session),
             "Create this integration with a lower install setting. Finish its "
             "setup, then make it Required.",
         )
