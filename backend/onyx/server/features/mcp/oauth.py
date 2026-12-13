@@ -18,7 +18,6 @@ from mcp.client.auth import OAuthClientProvider, PKCEParameters, TokenStorage
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
 from mcp.client.auth.utils import issuers_match
-from mcp.shared._httpx_utils import _AUTH_REDIRECT_LIMIT, next_request_within_origin
 from mcp.shared.auth import (
     OAuthClientInformationFull,
     OAuthClientMetadata,
@@ -375,6 +374,44 @@ class _IssuerIdentifier(str):
         return not self == other
 
 
+# The redirects that the token refresh after a refused token follows, as the
+# MCP SDK follows them for its own auth requests.
+_REFRESH_REDIRECT_LIMIT = 5
+
+
+def _within_origin(url: httpx2.URL, location: httpx2.URL) -> bool:
+    """Same scheme, host and port, or the https upgrade on default ports."""
+    if (url.scheme, url.host, url.port) == (
+        location.scheme,
+        location.host,
+        location.port,
+    ):
+        return True
+    return (
+        url.host == location.host
+        and url.scheme == "http"
+        and url.port is None
+        and location.scheme == "https"
+        and location.port is None
+    )
+
+
+def _next_request_within_origin(response: httpx2.Response) -> httpx2.Request | None:
+    """The request of a redirect that keeps its method, stays within the
+    origin and brings no new userinfo; else None."""
+    follow = response.next_request
+    if follow is None:
+        return None
+    sent = response.request
+    if (
+        follow.method != sent.method
+        or (follow.url.userinfo and follow.url.userinfo != sent.url.userinfo)
+        or not _within_origin(sent.url, follow.url)
+    ):
+        return None
+    return follow
+
+
 class OnyxOAuthClientProvider(OAuthClientProvider):
     """MCP SDK provider with an optional resumable browser handoff.
 
@@ -526,8 +563,8 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                         refresh_response = yield await self._refresh_token()
                         # The SDK's own requests follow a redirect within
                         # the origin of the token URL; this one must too.
-                        for _ in range(_AUTH_REDIRECT_LIMIT):
-                            follow = next_request_within_origin(refresh_response)
+                        for _ in range(_REFRESH_REDIRECT_LIMIT):
+                            follow = _next_request_within_origin(refresh_response)
                             if follow is None:
                                 break
                             refresh_response = yield follow
