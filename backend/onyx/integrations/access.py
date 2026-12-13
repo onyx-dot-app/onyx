@@ -128,7 +128,7 @@ def refuse_off_while_required(
     if state.installation_policy == PluginInstallationPolicy.REQUIRED:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            f"Your admin made {integration.name} Required. You cannot disconnect it.",
+            f"Your admin made {integration.name} Required. You cannot turn it off.",
         )
 
 

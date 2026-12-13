@@ -642,8 +642,13 @@ because they are the user's only way to make an agent's Allow stricter again.
   cannot go off; no access gives 404),
   `PUT /admin/integrations/{id}/availability` sets who gets the integration
   in one write: `state` off, available or required is the company setting,
-  `group_settings` changes groups with the same values, and `user_ids`
-  replaces the users it is given to. While the setup is not done, it refuses
+  `group_settings` changes groups with the same values (a group left out
+  keeps its setting), and `added_user_ids` and `removed_user_ids` give it to
+  users and take it from users (each other grant stays), so two saves from one
+  page keep both changes. `state` left out keeps the company setting. The old
+  `/admin/mcp/server` routes still send full `users` and `groups` lists;
+  `server/features/mcp/api.py:_apply_access` turns them into that change
+  against the stored grants under the integration lock. While the setup is not done, it refuses
   only a change that gives more access than now. An organization-wide action manager changes each part; a scoped
   manager (`integrations/access.py:availability_scope`, sent as
   `access_scope` on the admin detail) keeps the company setting and changes

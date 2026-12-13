@@ -43,7 +43,10 @@ from onyx.db.models import ApiApp, Integration, IntegrationConnection, Tool, Use
 from onyx.db.tools import get_tools, get_tools_by_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.access import refuse_off_while_required
+from onyx.integrations.access import (
+    refuse_off_while_required,
+    set_member_switch__no_commit,
+)
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     literal_header_value,
@@ -534,8 +537,9 @@ def update_tool_user_preferences(
     db_session: Session = Depends(get_session),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> ToolUserPreferences:
-    """Save the user's on or off choice of the integration of the custom tool.
-    Off keeps the user's sign-in; Disconnect deletes it."""
+    """Turn the integration of the custom tool on or off for the user. On
+    needs a connected individual sign-in; Off saves only the choice and keeps
+    the user's sign-in (Disconnect deletes it)."""
     tools = get_tools_by_ids([tool_id], db_session)
     if tools and (
         tools[0].in_code_tool_id is not None or tools[0].mcp_server_id is not None
@@ -550,11 +554,15 @@ def update_tool_user_preferences(
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "Plugin is not available"
         )
-    if not request.enabled_in_chat:
+    if request.enabled_in_chat:
+        # On goes through the member's Connect, which needs a connected
+        # individual sign-in.
+        set_member_switch__no_commit(user, integration, True, db_session)
+    else:
         refuse_off_while_required(states[0], integration)
-    set_integration_preferences__no_commit(
-        user.id, [integration.id], request.enabled_in_chat, db_session
-    )
+        set_integration_preferences__no_commit(
+            user.id, [integration.id], False, db_session
+        )
     db_session.commit()
     return ToolUserPreferences(enabled_in_chat=request.enabled_in_chat)
 

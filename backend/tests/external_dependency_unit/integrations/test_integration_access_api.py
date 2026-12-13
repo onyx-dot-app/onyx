@@ -843,19 +843,20 @@ def test_a_scoped_manager_changes_its_groups_with_no_company_setting(
     }
 
 
-def test_two_saves_from_one_read_keep_both_grant_changes(
+def test_each_grant_save_carries_only_its_change(
     db_session: Session, admin: User, member: User, other: User, created: list[int]
 ) -> None:
-    """Two admins open the same page: one takes the integration from
-    ``member``, the other gives it to ``other``. Both changes stay."""
+    """Two admins open the page that shows ``member``. One gives the
+    integration to ``other``, the other takes it from ``member``: each request
+    carries only its change, so each other grant stays."""
     integration_id = _create(
         admin, db_session, created, state=IntegrationAvailability.OFF
     )
     _change_grants(admin, integration_id, db_session, added=[member.id])
 
-    _change_grants(admin, integration_id, db_session, removed=[member.id])
     _change_grants(admin, integration_id, db_session, added=[other.id])
-
+    assert _grants(db_session, integration_id) == {member.id, other.id}
+    _change_grants(admin, integration_id, db_session, removed=[member.id])
     assert _grants(db_session, integration_id) == {other.id}
 
 
@@ -1259,7 +1260,7 @@ def test_a_member_cannot_disconnect_a_required_integration(
         ),
     }[route]
 
-    with pytest.raises(OnyxError, match="Required. You cannot disconnect it."):
+    with pytest.raises(OnyxError, match="Required. You cannot turn it off."):
         disconnect()
     db_session.rollback()
 
@@ -1291,6 +1292,24 @@ def test_the_old_tool_route_turns_off_and_keeps_the_sign_in(
     assert access is not None
     assert (access.user_enabled, access.user_choice) == (False, False)
     assert get_connection(db_session, integration_id, member.id) is not None
+
+
+def test_the_old_tool_route_turns_on_only_a_connected_sign_in(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created, own_key=True)
+    tool = get_openapi_tool_for_integration(integration_id, db_session)
+    assert tool is not None
+
+    def turn_on() -> None:
+        update_tool_user_preferences(
+            tool.id, ToolUserPreferences(enabled_in_chat=True), db_session, member
+        )
+
+    assert _status(turn_on) == 400
+    db_session.rollback()
+    access = _member_access(member, integration_id, db_session)
+    assert access is not None and access.user_choice is None
 
 
 def test_the_old_tool_route_cannot_turn_off_a_required_integration(
