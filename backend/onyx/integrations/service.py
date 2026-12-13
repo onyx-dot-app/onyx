@@ -1874,7 +1874,9 @@ def update_integration__no_commit(
     )
     # The client that the save writes: the one sent, else, for a catalog
     # sign-in with no client to keep, the discovery client of the catalog.
-    written_client = request.oauth_client if "oauth_client" in fields else None
+    # A null client is no client sent: it changes nothing.
+    sent_client = request.oauth_client if "oauth_client" in fields else None
+    written_client = sent_client
     becomes_catalog = entry is not None and (
         stored_entry is None or stored_entry.key != entry.key
     )
@@ -1885,24 +1887,22 @@ def update_integration__no_commit(
     if entry is not None and (
         becomes_catalog
         or auth_method is not integration.auth_method
-        or written_client is not None
+        or sent_client is not None
     ):
         # The client after the save: the one sent, else the stored one, else
         # the discovery client of the catalog, which the save then stores.
         checked = _catalog_oauth_client(
             entry,
             auth_method,
-            request.oauth_client
-            if "oauth_client" in fields and request.oauth_client is not None
+            sent_client
+            if sent_client is not None
             else OAuthClientInput(provider_mode=stored_client.provider_mode)
             if stored_client is not None
             else None,
         )
         if stored_client is None and written_client is None:
             written_client = checked
-    _check_onyx_client_choice(
-        entry, request.oauth_client if "oauth_client" in fields else None
-    )
+    _check_onyx_client_choice(entry, sent_client)
     if auth_method is not integration.auth_method or fields & {
         "config",
         "header_template",
@@ -1942,7 +1942,7 @@ def update_integration__no_commit(
         )
 
     config = request.config if "config" in fields else None
-    if config is None and entry is not None and "oauth_client" in fields:
+    if config is None and entry is not None and sent_client is not None:
         # A new client checks the products and URLs that it can serve.
         # No transport: each server keeps its own.
         config = McpServerConfigInput(catalog_key=entry.key)
@@ -1957,7 +1957,7 @@ def update_integration__no_commit(
         integration,
         before,
         fields_before,
-        new_client="oauth_client" in fields,
+        new_client=sent_client is not None,
         reload_actions=needs_sync,
         db_session=db_session,
     )

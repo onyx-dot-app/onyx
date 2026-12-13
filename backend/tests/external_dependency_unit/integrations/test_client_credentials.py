@@ -347,6 +347,28 @@ def test_a_new_secret_gets_a_new_token(
     assert _organization_secret(db_session, detail.id).access_token == "minted-2"
 
 
+def test_a_save_that_sends_a_null_oauth_client_changes_nothing(
+    db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
+) -> None:
+    with patch(_DISCOVER, return_value=_listing()):
+        detail = admin_api.create_integration(_create_request(), admin, db_session)
+    requests = len(cc_token_endpoint.requests)
+
+    with (
+        patch(
+            "onyx.integrations.service.connect_client_credentials__no_commit"
+        ) as connect,
+        patch("onyx.integrations.service._apply_config") as apply_config,
+    ):
+        admin_api.update_integration(
+            detail.id, IntegrationUpdate(oauth_client=None), admin, db_session
+        )
+
+    connect.assert_not_called()
+    apply_config.assert_not_called()
+    assert len(cc_token_endpoint.requests) == requests
+
+
 def test_a_new_client_id_needs_its_secret(
     db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
 ) -> None:

@@ -257,8 +257,8 @@ def _apply_access(
     db_session: Session,
 ) -> None:
     """Public is Available to the organization; a private server that turns
-    public loses its user grants and its group settings. Private is Off, with the groups and the
-    users as the ones it is given to.
+    public loses its user grants and its group settings. Private is Off, with
+    the groups and the users as the ones it is given to.
     ``group_ids`` and ``user_ids`` are the full sets; ``None`` keeps them.
     The caller locked the integration and checked that the user manages
     it."""
