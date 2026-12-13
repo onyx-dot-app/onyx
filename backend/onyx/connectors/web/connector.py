@@ -320,7 +320,11 @@ def extract_urls_from_sitemap(sitemap_url: str) -> list[str]:
             block_link_local_only=True,
         )
         response.raise_for_status()
-        effective_url = getattr(response, "url", None) or sitemap_url
+        effective_url = (
+            response.url
+            if isinstance(response.url, str) and response.url
+            else sitemap_url
+        )
         soup = BeautifulSoup(response.content, "html.parser")
         urls = [
             _ensure_absolute_url(effective_url, loc_tag.text.strip())

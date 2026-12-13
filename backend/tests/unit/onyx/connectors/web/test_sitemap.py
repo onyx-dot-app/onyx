@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
@@ -200,3 +200,35 @@ def test_empty_sitemap_index_raises_value_error() -> None:
     ):
         with pytest.raises(RuntimeError, match="No URLs found in sitemap"):
             extract_urls_from_sitemap("https://example.com/empty_index.xml")
+
+
+def test_extract_urls_from_sitemap_mock_without_string_url() -> None:
+    mock_index = MagicMock(status_code=200)
+    mock_index.content = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>/child.xml</loc></sitemap>
+    </sitemapindex>"""
+    mock_child = MagicMock(status_code=200)
+    mock_child.content = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>/docs/intro</loc></url>
+    </urlset>"""
+
+    def mock_ssrf_safe_get(url: str, **_kwargs: object) -> MagicMock:
+        if url == "https://example.com/sitemap_index.xml":
+            return mock_index
+        if url == "https://example.com/child.xml":
+            return mock_child
+        return MagicMock(status_code=404, content=b"")
+
+    with (
+        patch.object(web_connector, "protected_url_check"),
+        patch("onyx.utils.sitemap.ssrf_safe_get", side_effect=mock_ssrf_safe_get),
+        patch(
+            "onyx.connectors.web.connector.ssrf_safe_get",
+            side_effect=mock_ssrf_safe_get,
+        ),
+    ):
+        urls = extract_urls_from_sitemap("https://example.com/sitemap_index.xml")
+
+    assert urls == ["https://example.com/docs/intro"]

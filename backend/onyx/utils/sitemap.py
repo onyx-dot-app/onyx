@@ -81,7 +81,9 @@ def _extract_urls_from_sitemap(
         namespace = re.match(r"\{.*\}", root.tag)
         ns = namespace.group(0) if namespace else ""
 
-        effective_url = resp.url or sitemap_url
+        effective_url = (
+            resp.url if isinstance(resp.url, str) and resp.url else sitemap_url
+        )
         if root.tag == f"{ns}sitemapindex":
             for sitemap in root.findall(f".//{ns}loc"):
                 loc_text = sitemap.text.strip() if sitemap.text else ""
