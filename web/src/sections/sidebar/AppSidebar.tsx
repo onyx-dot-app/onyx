@@ -38,7 +38,7 @@ import {
   useChatDrag,
   chatCollisionDetection,
   chatListSortingStrategy,
-  useChatDropHighlight,
+  useChatListHighlighted,
   useChatList,
   withLeavingSlot,
 } from "@/lib/sidebar/chatDrag";
@@ -116,7 +116,7 @@ function RecentsSection({
     alt: t("chatSearch.keys.alt"),
     shift: t("chatSearch.keys.shift"),
   };
-  const highlighted = useChatDropHighlight(DRAG_TYPES.RECENTS);
+  const highlighted = useChatListHighlighted(DRAG_TYPES.RECENTS);
   const { setNodeRef } = useDroppable({
     id: DRAG_TYPES.RECENTS,
     data: {

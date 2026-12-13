@@ -112,13 +112,12 @@ export function useChatDragState(): ChatDragState | null {
   return useContext(ChatDragContext);
 }
 
-/** Whether a dragged chat from another list shows in this list: the drop
- *  would move it here, so the list is highlighted. */
-export function useChatDropHighlight(listId: string): boolean {
+/** Whether the dragged chat is over this list, which then shows a fill. The
+ *  same for every list, Recents and each project alike: the list the chat came
+ *  from too. */
+export function useChatListHighlighted(listId: string): boolean {
   const drag = useContext(ChatDragContext);
-  return (
-    drag !== null && !drag.dropped && drag.to === listId && drag.from !== listId
-  );
+  return drag !== null && !drag.dropped && drag.to === listId;
 }
 
 /** How long a row takes to grow in when the dragged chat joins a list, or a
@@ -184,9 +183,44 @@ export function useChatList(
   return { chats: shown, ids, leaving };
 }
 
+/**
+ * Re-measures the drop targets on each frame of a height animation and once
+ * at its end. A row growing in or a slot shrinking moves the rows below while
+ * the pointer can rest, and sortable would otherwise place the gap from the
+ * places they had before. Returns a stop for the effect's cleanup.
+ */
+/** Re-measures every drop target, for a layout change while the pointer rests. */
+export function useRemeasureDropTargets(): () => void {
+  const { droppableContainers, measureDroppableContainers } = useDndContext();
+  const latest = useRef({ droppableContainers, measureDroppableContainers });
+  useLayoutEffect(() => {
+    latest.current = { droppableContainers, measureDroppableContainers };
+  });
+  return useCallback(() => {
+    const {
+      droppableContainers: targets,
+      measureDroppableContainers: measure,
+    } = latest.current;
+    measure([...targets.keys()]);
+  }, []);
+}
+
+export function remeasureDuring(
+  animation: Animation,
+  measure: () => void
+): () => void {
+  let frame = requestAnimationFrame(function tick() {
+    measure();
+    if (animation.playState === "running") frame = requestAnimationFrame(tick);
+  });
+  animation.finished.then(measure, () => {});
+  return () => cancelAnimationFrame(frame);
+}
+
 /** The slot the dragged chat leaves in a list: its height, shrinking to 0. */
 function LeavingSlot() {
   const { active } = useDndContext();
+  const remeasure = useRemeasureDropTargets();
   const ref = useRef<HTMLDivElement>(null);
   const [from] = useState(() => active?.rect.current.initial?.height ?? 0);
   useLayoutEffect(() => {
@@ -195,8 +229,13 @@ function LeavingSlot() {
       [{ height: `${from}px` }, { height: "0px" }],
       { duration: CHAT_SLOT_MS, easing: "ease", fill: "forwards" }
     );
-    return () => shrink?.cancel();
-  }, [from]);
+    if (!shrink) return;
+    const stop = remeasureDuring(shrink, remeasure);
+    return () => {
+      stop();
+      shrink.cancel();
+    };
+  }, [from, remeasure]);
   return <div ref={ref} aria-hidden style={{ height: 0 }} />;
 }
 

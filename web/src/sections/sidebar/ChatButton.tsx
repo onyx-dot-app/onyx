@@ -11,7 +11,12 @@ import React, {
 import { useLocale, useTranslations } from "next-intl";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CHAT_SLOT_MS, chatDragId } from "@/lib/sidebar/chatDrag";
+import {
+  CHAT_SLOT_MS,
+  chatDragId,
+  remeasureDuring,
+  useRemeasureDropTargets,
+} from "@/lib/sidebar/chatDrag";
 import useChatSessions from "@/hooks/useChatSessions";
 import { deleteChatSession, renameChatSession } from "@/app/app/services/lib";
 import { ChatSession } from "@/app/app/types";
@@ -209,6 +214,7 @@ const ChatButton = memo(
     // it grows in from no height, so the rows below move down instead of
     // jumping. It is hidden then, so only its height shows.
     const rowRef = useRef<HTMLDivElement | null>(null);
+    const remeasure = useRemeasureDropTargets();
     const joinedWhileDragged = useRef(isDragging);
     useLayoutEffect(() => {
       const row = rowRef.current;
@@ -219,10 +225,14 @@ const ChatButton = memo(
         duration: CHAT_SLOT_MS,
         easing: "ease",
       });
+      const stop = remeasureDuring(grow, remeasure);
       // A re-run (React runs effects twice in development) must measure the
       // row's own height, not one this animation holds.
-      return () => grow.cancel();
-    }, []);
+      return () => {
+        stop();
+        grow.cancel();
+      };
+    }, [remeasure]);
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
     useEffect(() => {

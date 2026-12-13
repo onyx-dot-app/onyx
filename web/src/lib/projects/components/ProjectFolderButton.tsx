@@ -19,7 +19,7 @@ import {
   useChatDragState,
   useChatList,
   withLeavingSlot,
-  useChatDropHighlight,
+  useChatListHighlighted,
 } from "@/lib/sidebar/chatDrag";
 import {
   Button,
@@ -147,8 +147,9 @@ export function FolderIconProvider({
 // window away from Chat and back remounts the rows.
 const expandedProjects = new Map<number, boolean>();
 
-/** How long a dragged chat rests over a folded project before it opens. */
-const DRAG_HOVER_OPEN_MS = 500;
+/** How long a dragged chat rests over a folded project before it opens:
+ *  short, yet long enough that a drag passing over does not open it. */
+const DRAG_HOVER_OPEN_MS = 150;
 
 export interface ProjectFolderButtonProps {
   project: Project;
@@ -213,8 +214,9 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     const timer = setTimeout(() => setPeek(true), DRAG_HOVER_OPEN_MS);
     return () => clearTimeout(timer);
   }, [dragOverThis, open]);
-  if (peek && chatDrag?.dropped && chatDrag.to === dropId) {
-    // Dropped in while peeking: the chat lands here, so the project stays open.
+  if (chatDrag?.dropped && chatDrag.to === dropId && (!open || peek)) {
+    // A chat moved in by a drop lands here, so the project stays open, also
+    // when the drop came before the peek.
     setOpen(true);
     setPeek(false);
   } else if (peek && !dragOverThis) {
@@ -222,7 +224,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   }
   const shownOpen = open || peek;
 
-  const highlighted = useChatDropHighlight(dropId);
+  const highlighted = useChatListHighlighted(dropId);
   const { setNodeRef } = useDroppable({
     id: dropId,
     data: {
@@ -266,8 +268,8 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     <div
       ref={setNodeRef}
       className={cn(
-        "transition-colors duration-200",
-        highlighted && "bg-background-tint-03 rounded-08"
+        "transition-colors duration-200 rounded-08",
+        highlighted && "bg-background-tint-03"
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
