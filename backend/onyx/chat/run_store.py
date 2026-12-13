@@ -3,7 +3,7 @@
 import json
 import threading
 import time
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
@@ -150,7 +150,7 @@ from onyx.db.chat_subagents import (
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision, QuestionOutcome
-from onyx.db.models import User
+from onyx.db.models import ApprovalRequest, User
 from onyx.db.question_request import (
     get_question_requests,
     resolve_question_requests__no_commit,
@@ -167,13 +167,11 @@ from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolApprovalScope, ToolOptions
 from onyx.tools.tool_implementations.question.models import FormRequest
-from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
 from onyx.tools.tool_implementations.subagents.shapes import (
     SPAWN_TOOL_NAMES,
 )
-from onyx.tools.tool_name import can_ask_to_connect
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -409,13 +407,30 @@ def _is_connect_request(request: PendingToolInput) -> bool:
     return _is_question(request) and request.input_kind is InputKind.CONNECT
 
 
+def _approves_another_action(
+    approval: ApprovalRequest, identities: Mapping[str, int]
+) -> bool:
+    """The tool that now has the request's tool name is not the integration
+    action that the user approved (``identities``: the action id of each
+    integration tool by name), such as after two integrations swapped names
+    while the call waited. A built-in action has no id, and its name is
+    fixed."""
+    return identities.get(approval.tool_name) != approval.integration_action_id
+
+
 def _saved_answers(
-    session: Session, requests: Sequence[PendingToolInput], *, deleted: bool = True
+    session: Session,
+    requests: Sequence[PendingToolInput],
+    identities: Mapping[str, int],
+    *,
+    deleted: bool = True,
 ) -> dict[str, HumanToolAnswer]:
     """The answers that the saved rows give `requests`, by request ID: each
     approval request's decision and each question's answer. A deleted row
     gives its call no tool, or with `deleted` False no answer; a row that
-    still waits gives no answer."""
+    still waits gives no answer. `identities` holds the action of each tool
+    by name: an approval of a call whose tool is now another action gives
+    the call no tool."""
     approval_ids = [
         UUID(request.request_id) for request in requests if request.approval
     ]
@@ -432,7 +447,13 @@ def _saved_answers(
         ):
             answers[str(approval_id)] = tool_answer(
                 approval_id,
-                SavedToolApproval.model_validate(approval) if approval else None,
+                SavedToolApproval.model_validate(approval)
+                if approval is not None
+                and not (
+                    approval.decision == ApprovalDecision.APPROVED
+                    and _approves_another_action(approval, identities)
+                )
+                else None,
             )
     for question_id in question_ids:
         question = questions.get(question_id)
@@ -557,6 +578,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._has_running_children = True
         self._next_input_poll = 0.0
         self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {}
+        self._tool_identities: dict[str, int] = {}
         self.add_gated_tools(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
@@ -1453,16 +1475,16 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             owned.stream.close()
         with owned.lease.lock:
             owned.lease.released = True
-        # Only the root asks, and only a run that called the question tool,
-        # or a tool that can ask the user to connect, can leave a question
-        # open; any run can leave a form open (request_input).
+        # Only the root asks, and only a run that called a tool (the question
+        # tool, or a tool of an integration, which can ask the user to
+        # connect) can leave a question open; any run can leave a form open
+        # (request_input).
         asked = self._form_opened or (
             owned.run.status.is_terminal
             and not is_child
             and any(
-                call.name in QUESTION_TOOL_NAMES or can_ask_to_connect(call.name)
+                step.message.tool_calls
                 for step in owned.run.snapshot(include_children=False).steps
-                for call in step.message.tool_calls
             )
         )
         if (self._approval_opened or asked) and owned.run.status.is_terminal:
@@ -1609,7 +1631,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         try:
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 answers = _saved_answers(
-                    session, [request for _, request in waits], deleted=False
+                    session,
+                    [request for _, request in waits],
+                    self._tool_identities,
+                    deleted=False,
                 )
         except Exception:
             logger.exception("Could not read saved answers; a later poll retries")
@@ -1659,11 +1684,17 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
 
     def add_gated_tools(self, tools: Sequence[Tool]) -> None:
         """Gate the calls of `tools` that wait for approval: the configured
-        tools, and the tools that only a root agent offers."""
+        tools, and the tools that only a root agent offers. A saved approval
+        applies only to a tool of the action it names."""
         self._gated_tools |= {
             tool.name: (tool, scope)
             for tool in tools
             if (scope := tool.approval) is not None
+        }
+        self._tool_identities |= {
+            tool.name: action.action_id
+            for tool in tools
+            if (action := tool.integration_action) is not None
         }
 
     def request_approval(
@@ -1829,7 +1860,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             if _is_question(request)
                         ],
                     )
-                    answers = _saved_answers(session, requests)
+                    answers = _saved_answers(session, requests, self._tool_identities)
                     session.commit()
             except Exception:
                 logger.exception("Could not end the tool requests of a Stop")
@@ -2021,7 +2052,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             progress = captured.run_state.progress
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 answers = _saved_answers(
-                    session, progress.input_requests if progress else []
+                    session,
+                    progress.input_requests if progress else [],
+                    self._tool_identities,
                 )
             agent = self._with_tenant(lambda: build_agent(captured, saved.agent.depth))
             self._coordinator.register(saved.agent)

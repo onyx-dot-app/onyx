@@ -12,11 +12,8 @@ from onyx.db.enums import (
     IntegrationKind,
     MCPTransport,
 )
-from onyx.db.integration import (
-    get_mcp_server_for_integration,
-    list_integration_actions,
-)
-from onyx.db.models import Integration, IntegrationAction, MCPServer, User
+from onyx.db.integration import list_integration_actions
+from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
@@ -30,17 +27,25 @@ from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.connections import (
     ConnectionProblem,
     MissingHeaderValueError,
+    literal_headers,
     render_headers,
+)
+from onyx.integrations.integration_catalog import (
+    confirms_actions,
+    load_mcp_server_config,
 )
 from onyx.integrations.kinds.base import IntegrationKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     IntegrationActionSpec,
     MatchedIntegrationAction,
+    McpEndpoint,
     McpServerActions,
     McpServerConfig,
     RequestMatch,
+    default_action_policy,
 )
+from onyx.integrations.policy import stored_default_policy
 from onyx.sandbox_proxy.mcp_jsonrpc import (
     MCP_UNCLASSIFIABLE_ACTION_TYPE,
     classify_mcp_request,
@@ -49,42 +54,44 @@ from onyx.sandbox_proxy.models import McpRpcKind
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,
     match_request,
+    parse_target,
 )
 from onyx.server.features.mcp.client import (
     discover_mcp_tools,
     has_auth_rejection_response,
     has_unauthorized_response,
 )
-from onyx.server.features.mcp.models import OnyxChatMeta
-from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
+from onyx.server.features.mcp.models import MCPToolListing, OnyxChatMeta
+from onyx.server.features.mcp.oauth import (
+    MCPInsufficientScope,
+    MCPReauthenticationRequired,
+)
 from onyx.tools.interface import Tool
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
 
 
-def mcp_action_default_policy(read_only: bool | None) -> IntegrationActionPolicyValue:
-    """A tool that the server marks read-only runs; each other tool asks."""
-    return (
-        IntegrationActionPolicyValue.ALLOW
-        if read_only
-        else IntegrationActionPolicyValue.ASK
-    )
-
-
-def mcp_tool_action_spec(tool: MCPLibTool) -> IntegrationActionSpec:
+def mcp_tool_action_spec(
+    tool: MCPLibTool, key: str, mcp_server_id: int | None, confirms: bool
+) -> IntegrationActionSpec:
+    """``confirms``: the server asks the user to confirm its actions itself
+    (``integration_catalog.confirms_actions``)."""
     annotations = tool.annotations
     read_only = annotations.read_only_hint if annotations is not None else None
     return IntegrationActionSpec(
-        key=tool.name,
+        key=key,
+        mcp_server_id=mcp_server_id,
         source=IntegrationActionSource.MCP,
         display_name=tool.title
         or (annotations.title if annotations is not None else None)
         or tool.name,
         description=tool.description,
         read_only=read_only,
-        default_policy=mcp_action_default_policy(read_only),
+        default_policy=default_action_policy(read_only, confirms),
+        confirms_actions=confirms,
         input_schema=tool.input_schema,
         output_schema=tool.output_schema,
     )
@@ -97,10 +104,13 @@ def fetch_mcp_actions(
     *,
     reject_credentials: bool = True,
 ) -> McpServerActions:
-    """Ask the MCP server for its tools with the credential of
-    ``acting_user``: the organization connection of a shared server, or the
-    connection of ``acting_user`` on an individual server. Raises a 400 when
-    there is no usable credential or the server refuses it. Without
+    """Ask each MCP server of the integration that is on for its tools, in
+    parallel, with the credential of ``acting_user``: the organization
+    connection of a shared integration, or the connection of ``acting_user``
+    on an individual one. With no usable OAuth sign-in, each server is asked
+    with none, as Google's servers allow for their tool list. A server
+    that fails is left out of the result and does not stop the others. Raises
+    a 400 when every server fails for its credential. Without
     ``reject_credentials``, a refusal does not mark the credential rejected:
     the listing lacks the headers that a chat request can add."""
     return prepare_mcp_actions_fetch(
@@ -116,61 +126,142 @@ def prepare_mcp_actions_fetch(
     reject_credentials: bool = True,
 ) -> Callable[[], McpServerActions]:
     """``fetch_mcp_actions`` in two steps: this call reads the database, and
-    the call that it returns asks the server and does not use
+    the call that it returns asks the servers and does not use
     ``db_session``."""
-    server = get_mcp_server_for_integration(integration.id, db_session)
-    if server is None:
-        raise OnyxError(
-            OnyxErrorCode.NOT_FOUND,
-            f"Integration {integration.id} has no MCP server settings.",
-        )
-    credentials = resolve_call_credentials(integration, acting_user, db_session)
-    if isinstance(credentials, ConnectionProblem):
+    config = McpServerKindHandler().load_config(integration, db_session)
+    endpoints = config.enabled_endpoints
+    resolved = resolve_call_credentials(integration, acting_user, db_session)
+    if (
+        isinstance(resolved, ConnectionProblem)
+        and integration.auth_method is not IntegrationAuthMethod.OAUTH2
+    ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Connect {integration.name} first to load its actions.",
         )
+    credentials = None if isinstance(resolved, ConnectionProblem) else resolved
+    oauth_server = (
+        mcp_oauth_server(integration, credentials, config, db_session)
+        if credentials is not None
+        else None
+    )
+    headers = (
+        credentials.headers
+        if credentials is not None
+        else {
+            name: value
+            for name, value in literal_headers(integration.header_template).items()
+            if name.lower() != "authorization"
+        }
+    )
+    integration_id = integration.id
     name = integration.name
-    server_url = server.server_url
-    transport = server.transport or MCPTransport.STREAMABLE_HTTP
-    oauth_server = mcp_oauth_server(integration, credentials, transport, db_session)
 
-    def fetch() -> McpServerActions:
+    def load(endpoint: McpEndpoint) -> MCPToolListing | Exception:
         try:
-            listing = discover_mcp_tools(
-                server_url,
-                credentials.headers,
-                transport=transport,
-                auth=(
-                    mcp_oauth_provider(oauth_server, credentials)
+            return discover_mcp_tools(
+                endpoint.url,
+                headers,
+                endpoint.transport or MCPTransport.STREAMABLE_HTTP,
+                (
+                    mcp_oauth_provider(
+                        oauth_server.model_copy(
+                            update={
+                                "id": endpoint.mcp_server_id,
+                                "server_url": endpoint.url,
+                            }
+                        ),
+                        credentials,
+                    )
                     if oauth_server is not None
+                    and credentials is not None
+                    and endpoint.transport is not MCPTransport.SSE
                     else None
                 ),
             )
         except Exception as error:
-            reauthentication = isinstance(error, MCPReauthenticationRequired)
+            return error
+
+    def fetch() -> McpServerActions:
+        results: list[MCPToolListing | Exception] = run_functions_tuples_in_parallel(
+            [(load, (endpoint,)) for endpoint in endpoints]
+        )
+        actions: list[IntegrationActionSpec] = []
+        listings: list[MCPToolListing] = []
+        listed_server_ids: list[int] = []
+        # The servers share one credential: only a refusal by every server
+        # shows that the credential is bad, not a server's own failure.
+        refusals: list[str | None] = []
+        for endpoint, result in zip(endpoints, results, strict=True):
+            if not isinstance(result, Exception):
+                actions.extend(mcp_action_specs(result.tools, endpoint))
+                listings.append(result)
+                listed_server_ids.append(endpoint.mcp_server_id)
+                continue
+            logger.info(
+                "MCP server %s of integration %s gave no tools: %s",
+                endpoint.mcp_server_id,
+                integration_id,
+                result,
+            )
             rejected_token_fingerprint = (
-                error.rejected_token_fingerprint
-                if isinstance(error, MCPReauthenticationRequired)
+                result.rejected_token_fingerprint
+                if isinstance(result, MCPReauthenticationRequired)
                 else None
             )
-            if reject_credentials and (
+            if not isinstance(result, MCPInsufficientScope) and (
                 rejected_token_fingerprint is not None
-                or has_unauthorized_response(error)
+                or has_unauthorized_response(result)
             ):
+                refusals.append(rejected_token_fingerprint)
+        if (
+            reject_credentials
+            and credentials is not None
+            and refusals
+            and len(refusals) == len(endpoints)
+        ):
+            for rejected_token_fingerprint in refusals:
                 mark_credential_rejected(
                     credentials, rejected_token_fingerprint=rejected_token_fingerprint
                 )
-            if reauthentication or has_auth_rejection_response(error):
+        errors = [result for result in results if isinstance(result, Exception)]
+        if endpoints and len(errors) == len(endpoints):
+            error = errors[0]
+            if credentials is None:
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    f"Connect {name} first to load its actions.",
+                ) from error
+            if isinstance(error, MCPInsufficientScope):
+                raise OnyxError(
+                    OnyxErrorCode.CREDENTIAL_INVALID,
+                    f"{name} needs more access to list its tools. "
+                    "Connect it again, or ask your admin about its permissions.",
+                ) from error
+            if isinstance(
+                error, MCPReauthenticationRequired
+            ) or has_auth_rejection_response(error):
                 raise OnyxError(
                     OnyxErrorCode.CREDENTIAL_INVALID,
                     f"{name} refused the credential. Reconnect it and try again.",
                 ) from error
-            raise
+            raise error
+        # The listing stays fresh only as long as every server says.
+        ttls = [
+            listing.refresh_ttl_seconds
+            for listing in listings
+            if listing.refresh_ttl_seconds is not None
+        ]
         return McpServerActions(
-            actions=mcp_action_specs(listing.tools),
-            instructions=listing.instructions,
-            refresh_ttl_seconds=listing.refresh_ttl_seconds,
+            actions=actions,
+            instructions=next(
+                (listing.instructions for listing in listings if listing.instructions),
+                None,
+            ),
+            refresh_ttl_seconds=(
+                min(ttls) if ttls and len(ttls) == len(endpoints) else None
+            ),
+            listed_server_ids=listed_server_ids,
         )
 
     return fetch
@@ -191,7 +282,9 @@ def check_mcp_credential_fields(
         or integration.auth_method is not IntegrationAuthMethod.API_KEY
     ):
         return
-    server = get_mcp_server_for_integration(integration.id, db_session)
+    server = (
+        McpServerKindHandler().load_config(integration, db_session).sign_in_endpoint
+    )
     if server is None:
         return
     try:
@@ -204,7 +297,7 @@ def check_mcp_credential_fields(
         return
     try:
         discover_mcp_tools(
-            server.server_url,
+            server.url,
             headers,
             transport=server.transport or MCPTransport.STREAMABLE_HTTP,
         )
@@ -219,15 +312,22 @@ def check_mcp_credential_fields(
         )
 
 
-def mcp_action_specs(tools: Sequence[MCPLibTool]) -> list[IntegrationActionSpec]:
-    """One spec for each tool name; the first tool of a name wins."""
+def mcp_action_specs(
+    tools: Sequence[MCPLibTool], endpoint: McpEndpoint
+) -> list[IntegrationActionSpec]:
+    """One spec for each tool name of one server; the first tool of a name
+    wins."""
     specs: dict[str, IntegrationActionSpec] = {}
+    confirms = confirms_actions(endpoint.url)
     for tool in tools:
-        if tool.name and tool.name not in specs:
-            try:
-                specs[tool.name] = mcp_tool_action_spec(tool)
-            except ValueError as e:
-                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        if not tool.name or tool.name in specs:
+            continue
+        try:
+            specs[tool.name] = mcp_tool_action_spec(
+                tool, tool.name, endpoint.mcp_server_id, confirms
+            )
+        except ValueError as e:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     return list(specs.values())
 
 
@@ -252,29 +352,16 @@ class McpServerKindHandler(IntegrationKindHandler):
     """An MCP server. Its actions are the tools of the server, stored as
     ``integration_action`` rows by ``fetch_mcp_actions``."""
 
-    def _server(self, integration: Integration, db_session: Session) -> MCPServer:
-        server = get_mcp_server_for_integration(integration.id, db_session)
-        if server is None:
+    def load_config(
+        self, integration: Integration, db_session: Session
+    ) -> McpServerConfig:
+        config = load_mcp_server_config(integration, db_session)
+        if not config.endpoints:
             raise OnyxError(
                 OnyxErrorCode.NOT_FOUND,
                 f"Integration {integration.id} has no MCP server settings.",
             )
-        return server
-
-    def load_config(
-        self, integration: Integration, db_session: Session
-    ) -> McpServerConfig:
-        server = self._server(integration, db_session)
-        return self.config_from_server(server)
-
-    @staticmethod
-    def config_from_server(server: MCPServer) -> McpServerConfig:
-        return McpServerConfig(
-            mcp_server_id=server.id,
-            server_url=server.server_url,
-            transport=server.transport,
-            sends_chat_file_ids=server.sends_chat_file_ids,
-        )
+        return config
 
     def build_chat_tools(
         self,
@@ -283,43 +370,65 @@ class McpServerKindHandler(IntegrationKindHandler):
         ctx: ChatToolContext,
         db_session: Session,
     ) -> list[Tool]:
+        """One tool for each action of a server that is on. A call goes to
+        the server of its action."""
         if not actions:
             return []
-        server = (
+        config = (
             ctx.config
             if isinstance(ctx.config, McpServerConfig)
             else self.load_config(integration, db_session)
         )
+        routed = [
+            (action, endpoint)
+            for action in actions
+            if (endpoint := config.route(action.mcp_server_id)) is not None
+        ]
+        if not routed:
+            return []
         oauth_server = mcp_oauth_server(
-            integration, ctx.credentials, server.transport, db_session
-        )
-        chat_meta = (
-            OnyxChatMeta(chat_session_id=ctx.chat_session_id, files=ctx.session_files)
-            if server.sends_chat_file_ids and ctx.chat_session_id is not None
-            else None
+            integration, ctx.credentials, config, db_session
         )
         return [
             MCPTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
                 namespace_description=integration.description,
-                server_url=server.server_url,
-                transport=server.transport,
+                server_url=endpoint.url,
+                mcp_server_id=endpoint.mcp_server_id,
+                transport=endpoint.transport,
                 action_id=action.id,
                 tool_name=action.key,
+                server_name=endpoint.name,
                 display_name=action.display_name,
                 tool_description=action.description or "",
                 tool_definition=action.input_schema or {},
                 output_schema=action.output_schema,
                 acting_user_id=ctx.user_id,
                 credentials=ctx.credentials,
-                oauth_server=oauth_server,
+                oauth_server=(
+                    oauth_server.model_copy(
+                        update={
+                            "id": endpoint.mcp_server_id,
+                            "server_url": endpoint.url,
+                        }
+                    )
+                    if oauth_server is not None
+                    and endpoint.transport is not MCPTransport.SSE
+                    else None
+                ),
                 additional_headers=ctx.mcp_headers,
-                approval=ctx.approval_for(action.key),
+                approval=ctx.approval_for(action.id),
                 chat_session_id=ctx.chat_session_id,
-                chat_meta=chat_meta,
+                chat_meta=(
+                    OnyxChatMeta(
+                        chat_session_id=ctx.chat_session_id, files=ctx.session_files
+                    )
+                    if endpoint.sends_chat_file_ids and ctx.chat_session_id is not None
+                    else None
+                ),
             )
-            for action in actions
+            for action, endpoint in routed
         ]
 
     def match_request(
@@ -365,11 +474,33 @@ class McpServerKindHandler(IntegrationKindHandler):
                 prefix_length,
             )
 
-        # An unavailable action keeps its id, so its saved settings apply;
-        # its default is Ask until a listing confirms it.
+        endpoint = next(
+            (
+                endpoint
+                for endpoint in load_mcp_server_config(
+                    integration, db_session
+                ).enabled_endpoints
+                if parse_target(integration.id, endpoint.url) == target.endpoint
+            ),
+            None,
+        )
+        # A cached target can outlive its server. It still claims the request,
+        # so a broader integration on the host cannot send its own credential,
+        # and a tool name with no server would miss the policies of its tools.
+        if endpoint is None:
+            return _blocked_unclassifiable(
+                integration.id,
+                f"The {integration.name} server at this address is no longer on; "
+                "blocked.",
+                prefix_length,
+            )
+        # The actions are the tools of this server. An unavailable action
+        # keeps its id, so its saved settings apply; its default is Ask until
+        # a listing confirms it.
         stored = {
             action.key: action
             for action in list_integration_actions(integration.id, db_session)
+            if action.mcp_server_id == endpoint.mcp_server_id
         }
         counts: Counter[str] = Counter(classification.tool_names)
         actions = [
@@ -381,14 +512,13 @@ class McpServerKindHandler(IntegrationKindHandler):
                     f"Call the “{tool_name}” tool on {integration.name}."
                     + (f" This request invokes it {count} times." if count > 1 else "")
                 ),
-                default_policy=(
-                    action.default_policy or mcp_action_default_policy(action.read_only)
-                    if (action := stored.get(tool_name)) is not None
-                    and action.available
-                    else IntegrationActionPolicyValue.ASK
-                ),
+                default_policy=stored_default_policy(action := stored.get(tool_name)),
                 action_id=action.id if action is not None else None,
             )
             for tool_name, count in counts.items()
         ]
-        return RequestMatch(actions=actions, path_prefix_length=prefix_length)
+        return RequestMatch(
+            actions=actions,
+            path_prefix_length=prefix_length,
+            mcp_server_id=endpoint.mcp_server_id,
+        )

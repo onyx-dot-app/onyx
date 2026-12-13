@@ -49,9 +49,9 @@ from onyx.external_apps.matching.engine import (
     MatchedAction,
     actions_requiring_approval,
 )
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.external_apps.presentation.decode import decode_payload
-from onyx.integrations.kinds.api import chat_tool_name
-from onyx.integrations.models import EffectivePolicy
+from onyx.integrations.models import ApiShape, EffectivePolicy
 from onyx.integrations.policy import (
     always_asks,
     chat_session_integrations,
@@ -102,7 +102,8 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     parse_signed_identity_header,
 )
 from onyx.skills.hook_runtime import preset_action_keys
-from onyx.tools.tool_name import connect_tool_name
+from onyx.tools.tool_implementations.api_app.preset_tool import preset_tool_name_parts
+from onyx.tools.tool_name import model_tool_name
 from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
 from onyx.tracing.framework.traces import TraceContentMode
 from onyx.utils.logger import setup_logger
@@ -169,7 +170,13 @@ def resolve_gate_policies(
     }
     user = fetch_user_by_id(db_session, user_id)
     if user is not None:
-        overridden |= preset_action_keys(user, integration.id, action_ids, db_session)
+        overridden |= preset_action_keys(
+            user,
+            integration.id,
+            recognized_actions.target.mcp_server_id,
+            action_ids,
+            db_session,
+        )
     policies: dict[str, EffectivePolicy] = {}
     for key, action_id in action_ids.items():
         policy = EffectivePolicy.BLOCKED if key in overridden else resolved[action_id]
@@ -1728,19 +1735,35 @@ def _chat_tool_hint(matched_actions: AllMatchedActions) -> str:
     shape = target.api_shape
     if shape is None:
         return f"Use the tool of {target.app_name} for this action."
-    tools = [
-        name
+    asked = [
+        action.action_type
         for action in matched_actions.actions
         if action.policy is ActionPolicy.ASK
-        and (name := chat_tool_name(shape, target.integration_id, action.action_type))
-        is not None
     ]
+    # The names that ApiKindHandler.build_chat_tools gives. A best effort: a
+    # turn where two tools share a name gives each a hash (model_tool_names).
+    # A URL-pattern app has no chat tools, and a REST or GraphQL app has none
+    # for the other-request action.
+    tools = (
+        []
+        if not shape.has_chat_tools
+        else [
+            model_tool_name(*preset_tool_name_parts(target.app_name, key))
+            for key in asked
+        ]
+        if shape is ApiShape.PRESET
+        else [
+            model_tool_name(target.app_name, key)
+            for key in asked
+            if key != OTHER_REQUEST_ACTION_KEY
+        ]
+    )
     if not tools:
         return f"{target.app_name} has no tool for this request."
     # Chat offers only the connect tool while the user has no sign-in.
     connect = (
         f" If {target.app_name} is not connected, call "
-        f"{connect_tool_name(target.integration_id)} instead."
+        f"{model_tool_name(target.app_name, 'connect')} instead."
     )
     if len(tools) == 1:
         return f"For {target.app_name}, call: {tools[0]}.{connect}"

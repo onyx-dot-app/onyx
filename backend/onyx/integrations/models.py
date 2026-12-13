@@ -1,9 +1,15 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, InstanceOf, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    InstanceOf,
+    field_validator,
+    model_validator,
+)
 
 from onyx.db.enums import (
     ExternalAppType,
@@ -16,6 +22,7 @@ from onyx.db.enums import (
 from onyx.external_apps.providers.base import ExternalAppProvider
 from onyx.skills.models import PluginNeed
 from onyx.tools.argument_overrides import check_override_template
+from onyx.utils.url import mcp_server_match_key
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
@@ -24,6 +31,24 @@ SCHEDULED_TASK_RESUME_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.resume"
 ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
     {SCHEDULED_TASK_CREATE_ACTION, SCHEDULED_TASK_RESUME_ACTION}
 )
+
+
+def default_action_policy(
+    read_only: bool | None,
+    confirms_actions: bool = False,
+    stored: IntegrationActionPolicyValue | None = None,
+) -> IntegrationActionPolicyValue:
+    """The default policy of an action: its ``stored`` one, else a tool that
+    its server marks read-only runs, and so does each tool of a server that
+    asks the user to confirm its actions itself
+    (``CatalogProduct.confirms_actions``); each other action asks."""
+    if stored is not None:
+        return stored
+    return (
+        IntegrationActionPolicyValue.ALLOW
+        if read_only or confirms_actions
+        else IntegrationActionPolicyValue.ASK
+    )
 
 
 class IntegrationActionSpec(BaseModel):
@@ -42,6 +67,11 @@ class IntegrationActionSpec(BaseModel):
     output_schema: dict[str, Any] | None = None
     http_method: str | None = None
     path_template: str | None = None
+    # The server of an MCP tool.
+    mcp_server_id: int | None = None
+    # The server asks the user to confirm its actions itself, so a stored row
+    # of the tool with no default is Allow (``default_action_policy``).
+    confirms_actions: bool = False
 
 
 class MatchedIntegrationAction(BaseModel):
@@ -68,26 +98,64 @@ class RequestMatch(BaseModel):
 
     actions: list[MatchedIntegrationAction]
     path_prefix_length: int = 0
+    # The MCP server that the request goes to; None for another kind.
+    mcp_server_id: int | None = None
 
 
-class McpServerConfig(BaseModel):
-    """The settings of an ``mcp_server`` integration, from its ``mcp_server`` row."""
+class McpEndpoint(BaseModel):
+    """One ``mcp_server`` row of an MCP integration. All servers of an
+    integration share its sign-in."""
 
     model_config = ConfigDict(frozen=True)
 
     mcp_server_id: int
-    server_url: str
+    # The catalog product name, or the name that the admin gave the server.
+    name: str
+    url: str
     transport: MCPTransport | None
     sends_chat_file_ids: bool = False
+    enabled: bool = True
+
+
+class McpServerConfig(BaseModel):
+    """The settings of an MCP integration: its ``mcp_server`` rows, oldest
+    first, whether on or off."""
+
+    model_config = ConfigDict(frozen=True)
+
+    endpoints: tuple[McpEndpoint, ...]
+
+    @property
+    def enabled_endpoints(self) -> tuple[McpEndpoint, ...]:
+        return tuple(endpoint for endpoint in self.endpoints if endpoint.enabled)
+
+    @property
+    def sign_in_endpoint(self) -> McpEndpoint | None:
+        """The server whose metadata a sign-in discovers OAuth from: the
+        oldest server that is on, else the oldest server."""
+        return next(iter(self.enabled_endpoints), next(iter(self.endpoints), None))
+
+    def route(self, mcp_server_id: int | None) -> McpEndpoint | None:
+        """The server of an action. None when the server is off or gone."""
+        return next(
+            (
+                endpoint
+                for endpoint in self.enabled_endpoints
+                if endpoint.mcp_server_id == mcp_server_id
+            ),
+            None,
+        )
 
 
 class McpServerActions(BaseModel):
-    """An MCP server's tools as actions, and its instructions."""
+    """The tools of the MCP servers of an integration that answered, as
+    actions, their instructions, and the servers that answered."""
 
     actions: list[IntegrationActionSpec]
     instructions: str | None
     # How long the tool listing stays fresh, from the public `ttlMs` hint.
     refresh_ttl_seconds: int | None = None
+    listed_server_ids: list[int]
 
 
 class ApiShape(str, Enum):
@@ -253,10 +321,11 @@ class PersonaIntegrationSnapshot(PersonaIntegrationLink):
 
 
 class PluginNeedState(str, Enum):
-    ON = "on"
-    TURN_ON = "turn_on"
-    SIGN_IN = "sign_in"
-    NO_ACCESS = "no_access"
+    """The member state of the matching integration, or why none matches."""
+
+    CONNECTED = "connected"
+    NOT_CONNECTED = "not_connected"
+    NOT_AVAILABLE = "not_available"
     NOT_ADDED = "not_added"
     NOT_SUPPORTED = "not_supported"
 
@@ -274,9 +343,13 @@ class RequestedPlugin(BaseModel):
 
 
 class RequestedServer(BaseModel):
+    """A server that plugins need and no integration serves, or a catalog
+    entry (``catalog_key``) for all the servers of the entry that they need."""
+
     name: str
     url: str
     transport: str | None
+    catalog_key: str | None = None
     plugins: list[RequestedPlugin]
 
 
@@ -286,3 +359,119 @@ class NeedCounts(BaseModel):
     available_count: int
     needed_count: int
     integration_ids: list[int] = []
+
+
+class IntegrationUserGrant(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID
+    email: str
+
+
+class CatalogSetupStep(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    url: str | None = None
+
+
+class CatalogSetup(BaseModel):
+    """What an admin does in the vendor's console before the first sign-in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    console_url: str | None = None
+    steps: tuple[CatalogSetupStep, ...] = ()
+    apis_to_enable: tuple[str, ...] = ()
+    enable_command: str | None = None
+
+
+class CatalogProduct(BaseModel):
+    """One MCP server of a catalog entry."""
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    name: str
+    url: str
+    # URLs that the product had before: a server stored at one is still this
+    # product. Setup and new servers use ``url``; a stored URL is never
+    # changed.
+    former_urls: tuple[str, ...] = ()
+    default_on: bool = True
+    # Onyx's own client serves the product. A curated choice: a product off
+    # this list needs the organization's own client.
+    onyx_client: bool = False
+    # The server asks the user to confirm its sensitive actions with a form
+    # (MCP elicitation), so each of its tools runs without Onyx's approval
+    # card by default.
+    confirms_actions: bool = False
+
+
+class CatalogIntegration(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    name: str
+    description: str
+    # Names the Onyx client of the vendor, for cloud.
+    vendor: str
+    # The issuer of the vendor's authorization server. Onyx's own client
+    # signs in only there, so its secret never goes to another server.
+    authorization_server: str | None = None
+    # The scopes that Onyx's own client is approved for. None: Onyx's client
+    # does not serve this catalog entry.
+    onyx_client_scopes: tuple[str, ...] | None = None
+    # The vendor gives no automatic client registration, so the admin
+    # creates a client in the vendor's console and enters it.
+    needs_oauth_client: bool
+    setup: CatalogSetup = CatalogSetup()
+    products: tuple[CatalogProduct, ...]
+
+    @field_validator("products")
+    @classmethod
+    def _unique_products(
+        cls, products: tuple[CatalogProduct, ...]
+    ) -> tuple[CatalogProduct, ...]:
+        keys = [product.key for product in products]
+        if not keys or len(keys) != len(set(keys)):
+            raise ValueError("A catalog entry needs products with unique keys")
+        return products
+
+    def product(self, key: str | None) -> CatalogProduct | None:
+        return next((product for product in self.products if product.key == key), None)
+
+
+class IntegrationCatalog(BaseModel):
+    integrations: tuple[CatalogIntegration, ...]
+
+    @model_validator(mode="after")
+    def _one_product_at_each_url(self) -> "IntegrationCatalog":
+        urls = [
+            mcp_server_match_key(url)
+            for entry in self.integrations
+            for product in entry.products
+            for url in (product.url, *product.former_urls)
+        ]
+        if None in urls or len(urls) != len(set(urls)):
+            raise ValueError(
+                "Each catalog product needs URLs of its own, former URLs included"
+            )
+        return self
+
+
+class CatalogMatch(NamedTuple):
+    entry: CatalogIntegration
+    product: CatalogProduct
+
+
+class McpServerPlan(BaseModel):
+    """What one ``mcp_server`` row of an integration becomes: a row to make
+    when ``server_id`` is None."""
+
+    server_id: int | None
+    # The catalog product's name; for a custom server at a new URL the name it
+    # gives itself in initialize (else the integration's), else the stored one.
+    name: str
+    url: str
+    enabled: bool

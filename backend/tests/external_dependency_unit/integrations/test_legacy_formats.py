@@ -22,7 +22,6 @@ from onyx.db.enums import (
     IntegrationLegacyFormat,
     IntegrationOAuthProviderMode,
 )
-from onyx.db.integration import get_mcp_server_for_integration
 from onyx.db.integration_connection import (
     get_connection,
     get_oauth_client,
@@ -53,6 +52,7 @@ from onyx.integrations.connections import (
     render_headers,
     resolve_connection,
 )
+from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
     integration_mcp_server_connection,
@@ -392,7 +392,7 @@ def test_mcp_config_registration_saves_new_format(
     integration = _mcp_oauth_integration(db_session)
     user = make_test_user("legacy_mcp_registration")
     storage = IntegrationTokenStorage(integration.id, user.id)
-    server = get_mcp_server_for_integration(integration.id, db_session)
+    server = load_mcp_server_config(integration, db_session).sign_in_endpoint
     assert server is not None
     oauth_client = get_oauth_client(db_session, integration.id)
     assert oauth_client is not None
@@ -519,7 +519,7 @@ def test_preset_registration_and_user_token(
         "zd-secret",
     )
     assert preset_host_values(integration, db_session) == {"subdomain": "acme"}
-    assert oauth_client_configured(integration, oauth_client)
+    assert oauth_client_configured(integration, oauth_client, None)
 
     _seed(
         db_session,

@@ -81,8 +81,11 @@ test.describe("Agent integration action settings", () => {
     });
     integrationId = integration.id;
     integrationName = integration.name;
+    const { actions } = await client.getIntegrationActions(integration.id);
+    const archive = actions.find((action) => action.key === ARCHIVE_ACTION);
+    if (!archive) throw new Error(`Missing ${ARCHIVE_ACTION}`);
     await client.setIntegrationActionPolicies(integration.id, {
-      [ARCHIVE_ACTION]: "blocked",
+      [archive.id]: "blocked",
     });
     await context.close();
   });

@@ -14,7 +14,7 @@ result means for each event is up to the caller.
 
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Final, Literal
 from uuid import UUID
 
@@ -30,7 +30,7 @@ from onyx.db.plugin import (
 )
 from onyx.db.plugin_access import load_user_plugin_states
 from onyx.file_store.file_store import get_default_file_store
-from onyx.integrations.plugin_needs import integrations_for_needs, need_integration_ids
+from onyx.integrations.plugin_needs import integrations_for_needs, need_server_keys
 from onyx.llm.cancellation import check_cancelled
 from onyx.server.features.sandbox.harness_base import HarnessSandbox
 from onyx.server.features.sandbox.models import (
@@ -47,6 +47,7 @@ from onyx.skills.models import (
     HookRun,
     PluginHook,
     PluginServers,
+    ServerKey,
     ToolPresets,
 )
 from onyx.skills.plugin_hooks import (
@@ -363,33 +364,36 @@ def plugin_servers(
     if not any(needs.values()):
         return PluginServers()
     integrations = integrations_for_needs(user, db_session)
-    by_version: dict[UUID, dict[str, frozenset[int]]] = {}
+    by_version: dict[UUID, dict[str, frozenset[ServerKey]]] = {}
     for version_id, version_needs in needs.items():
         servers = by_version.setdefault(version_id, {})
-        for name, integration_ids in need_integration_ids(version_needs, integrations):
+        for name, keys in need_server_keys(version_needs, integrations):
             if _RESERVED_SERVER.fullmatch(name):
                 continue
-            servers[name] = servers.get(name, frozenset()) | integration_ids
+            servers[name] = servers.get(name, frozenset()) | keys
     return PluginServers.from_versions(by_version)
 
 
 def integration_tool_names(
-    integration_id: int, action: str, server_names: Mapping[int, Iterable[str]]
+    integration_id: int,
+    mcp_server_id: int | None,
+    action: str,
+    servers: PluginServers,
 ) -> list[str]:
     """The Claude Code names of an integration's action: one
-    ``mcp__<server>__<action>`` for each name a plugin gives the server, and
-    always ``mcp__integration_<id>__<action>``, so a plugin that names the
-    server does not take that name away."""
-    servers = sorted(server_names.get(integration_id, ()))
+    ``mcp__<server>__<action>`` for each name a plugin gives the action's
+    server, and always ``mcp__integration_<id>__<action>``, so a plugin that
+    names the server does not take that name away."""
+    named = sorted(servers.names_of(integration_id, mcp_server_id))
     return [
-        *(f"mcp__{server}__{action}" for server in servers),
+        *(f"mcp__{server}__{action}" for server in named),
         f"mcp__integration_{integration_id}__{action}",
     ]
 
 
 def _preset_targets(
     hook: ActivePluginHook, servers: PluginServers
-) -> set[tuple[frozenset[int], str]]:
+) -> set[tuple[frozenset[ServerKey], str]]:
     """Each (integrations, action) that the preset's matcher can name. A
     name of ``__``-joined parts can split in more than one place, so each
     split by a known server name is one reading. The ``integration_<id>``
@@ -398,36 +402,45 @@ def _preset_targets(
     matcher = hook.hook.matcher or ""
     stable = _INTEGRATION_TOOL.fullmatch(matcher)
     if stable is not None:
-        return {(frozenset({int(stable.group(1))}), stable.group(2))}
+        return {(frozenset({(int(stable.group(1)), None)}), stable.group(2))}
 
     def readings(
-        named: Iterable[tuple[str, frozenset[int]]],
-    ) -> set[tuple[frozenset[int], str]]:
-        found: set[tuple[frozenset[int], str]] = set()
-        for name, integration_ids in named:
+        named: Iterable[tuple[str, frozenset[ServerKey]]],
+    ) -> set[tuple[frozenset[ServerKey], str]]:
+        found: set[tuple[frozenset[ServerKey], str]] = set()
+        for name, keys in named:
             prefix = f"mcp__{name}__"
             if matcher.startswith(prefix) and len(matcher) > len(prefix):
-                found.add((integration_ids, matcher[len(prefix) :]))
+                found.add((keys, matcher[len(prefix) :]))
         return found
 
     own = readings(servers.by_version.get(hook.version_id, {}).items())
     if own:
         return own
     return readings(
-        (name, integration_ids)
+        (name, keys)
         for version_servers in servers.by_version.values()
-        for name, integration_ids in version_servers.items()
-        if integration_ids
+        for name, keys in version_servers.items()
+        if keys
     )
 
 
 def _preset_target(
-    hook: ActivePluginHook, integration_id: int, action: str, servers: PluginServers
+    hook: ActivePluginHook,
+    integration_id: int,
+    mcp_server_id: int | None,
+    action: str,
+    servers: PluginServers,
 ) -> Literal["applied", "ambiguous"] | None:
+    """A matcher names the action's server, or every server of the
+    integration (``integration_<id>`` or a linked URL)."""
     targets = _preset_targets(hook, servers)
     if not any(
-        integration_id in integration_ids and action == target_action
-        for integration_ids, target_action in targets
+        action == target_action
+        and not keys.isdisjoint(
+            {(integration_id, mcp_server_id), (integration_id, None)}
+        )
+        for keys, target_action in targets
     ):
         return None
     return "applied" if len(targets) == 1 else "ambiguous"
@@ -436,7 +449,7 @@ def _preset_target(
 def tool_presets(
     hooks: Iterable[ActivePluginHook],
     names: Sequence[str],
-    integration_action: tuple[int, str] | None,
+    integration_action: tuple[int, int | None, str] | None,
     servers: PluginServers,
 ) -> ToolPresets:
     """The preset hooks of ``hooks`` for a tool with Claude Code ``names``.
@@ -463,11 +476,16 @@ def tool_presets(
 
 
 def preset_action_keys(
-    user: User, integration_id: int, action_keys: Iterable[str], db_session: Session
+    user: User,
+    integration_id: int,
+    mcp_server_id: int | None,
+    keys: Collection[str],
+    db_session: Session,
 ) -> set[str]:
-    """The actions of the integration that a preset hook of the user's
-    plugins sets arguments for, or names ambiguously. Raises when the Plugin
-    hooks setting cannot be read: no preset would let the caller allow
+    """The ``keys`` of actions of the integration, on its MCP server
+    ``mcp_server_id`` (None for another kind), that a preset hook of the
+    user's plugins sets arguments for, or names ambiguously. Raises when the
+    Plugin hooks setting cannot be read: no preset would let the caller allow
     arguments that a preset sets."""
     hooks = active_plugin_hooks(user.id, db_session, raise_on_unreadable_setting=True)
     presets = [
@@ -479,8 +497,9 @@ def preset_action_keys(
     # same here: a preset can match a server that a command plugin names.
     servers = plugin_servers(user, db_session, hooks)
     matched: set[str] = set()
-    for key in action_keys:
-        found = tool_presets(presets, [], (integration_id, key), servers)
+    for key in keys:
+        # A hook names an MCP tool by its server and its name there.
+        found = tool_presets(presets, [], (integration_id, mcp_server_id, key), servers)
         if found.applied or found.ambiguous:
             matched.add(key)
     return matched

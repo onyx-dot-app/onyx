@@ -17,19 +17,23 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     LinkValue,
 )
-from onyx.db.integration import get_integration_by_id, list_integration_actions
+from onyx.db.integration import (
+    get_integration_by_id,
+    list_integration_actions,
+    list_mcp_servers,
+)
 from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import Integration, IntegrationActionPolicy, Persona, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.chat_tools import build_integration_chat_tools
-from onyx.integrations.kinds.mcp_server import mcp_action_default_policy
 from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
     IntegrationActionSpec,
     McpServerActions,
+    default_action_policy,
 )
 from onyx.integrations.policy import resolve_action_policies
 from onyx.integrations.service import (
@@ -89,7 +93,10 @@ def agent(db_session: Session, admin: User) -> Generator[Persona, None, None]:
 def _listing(*keys: str) -> Callable[..., McpServerActions]:
     """A server whose listing gives the tools ``keys``."""
 
-    def fetch(*_: object, **__: object) -> McpServerActions:
+    def fetch(
+        integration: Integration, _user: object, db_session: Session
+    ) -> McpServerActions:
+        (server,) = list_mcp_servers(integration.id, db_session)
         return McpServerActions(
             actions=[
                 IntegrationActionSpec(
@@ -98,12 +105,14 @@ def _listing(*keys: str) -> Callable[..., McpServerActions]:
                     display_name=key,
                     description=f"The {key} tool.",
                     read_only=None,
-                    default_policy=mcp_action_default_policy(None),
+                    default_policy=default_action_policy(None),
                     input_schema=DEFAULT_INPUT_SCHEMA,
+                    mcp_server_id=server.id,
                 )
                 for key in keys
             ],
             instructions=None,
+            listed_server_ids=[server.id],
         )
 
     return fetch

@@ -6,6 +6,7 @@ import {
   mockLlmToolCallReply,
   MOCK_LLM_BACKEND_URL,
 } from "@tests/e2e/utils/mockLlm";
+import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
 
 // Code mode runs behind the scenes; none of it is user-facing copy.
 const CODE_MODE_TEXT =
@@ -66,8 +67,7 @@ test("custom tool output and answer survive a history reload @code-mode", async 
     );
     sessionId = await api.createChatSession("Tool history", agentId);
     const callId = `call-${nonce}`;
-    // Matches `RestTool.name` in the backend.
-    const toolName = `custom__${created.id}__${operation}`;
+    const toolName = qualifiedMcpToolName(created.name, operation);
     await addMockLlmConversation({
       name: nonce,
       conditions: { prompt_contains: [nonce] },

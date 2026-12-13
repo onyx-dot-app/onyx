@@ -22,7 +22,7 @@ from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.kinds import api as api_kind
-from onyx.integrations.kinds.api import ApiKindHandler, chat_tool_name
+from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import ApiShape
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
@@ -109,7 +109,11 @@ def _use_openapi_tool(
     monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
     integration = _integration(api_app_id=app.id, external_app_id=None)
     rows = [
-        IntegrationAction(id=action_id, available=True, **action.model_dump())
+        IntegrationAction(
+            id=action_id,
+            available=True,
+            **action.model_dump(exclude={"confirms_actions"}),
+        )
         for action_id, action in enumerate(
             HANDLER.discover_actions(integration, DB), start=1
         )
@@ -371,18 +375,18 @@ def test_openapi_build_chat_tools_keeps_names_placeholders_and_approval(
         chat_session_id=uuid4(),
         credentials=_credentials({"X-Key": "secret"}),
         additional_headers={"X-Key": "request", "X-Trace": "1"},
-        approval_for=lambda key: scope if key == "getOrder" else None,
+        approval_for=lambda action_id: scope if action_id == 1 else None,
     )
 
     tools = HANDLER.build_chat_tools(integration, actions, ctx, DB)
 
     assert all(isinstance(t, RestTool) for t in tools)
-    by_key = {t.name.removeprefix("custom__21__"): t for t in tools}
+    by_key = {t.name.removeprefix("mcp__Orders_API__"): t for t in tools}
     assert set(by_key) == {"getOrder", "createOrder"}
     get_order = by_key["getOrder"]
     # The chat shows the action's name: the summary, else the operationId.
     assert get_order.display_name == "Get one order for pat@example.com"
-    assert get_order.name == "custom__21__getOrder"
+    assert get_order.name == "mcp__Orders_API__getOrder"
     assert get_order.approval == scope
     assert by_key["createOrder"].approval is None
     assert get_order.description == "Get one order for pat@example.com"
@@ -408,7 +412,7 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     ctx = ChatToolContext(
         user_id=uuid4(),
         credentials=_credentials({}),
-        approval_for=lambda key: scope if key == "get_USER_ID" else None,
+        approval_for=lambda action_id: scope if action_id == 1 else None,
     )
 
     tools = HANDLER.build_chat_tools(
@@ -421,9 +425,7 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     assert tools[0].integration_action == IntegrationActionRef(
         integration_id=integration.id, action_id=1, key="get_USER_ID"
     )
-    assert tools[0].name == chat_tool_name(
-        ApiShape.OPENAPI, integration.id, "get_USER_ID"
-    )
+    assert tools[0].name == "mcp__Orders_API__get_USER_ID"
 
 
 def test_openapi_build_chat_tools_with_no_actions_is_empty(
@@ -519,9 +521,9 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
         actions,
         ChatToolContext(
             credentials=_credentials({}),
-            approval_for=lambda key: (
+            approval_for=lambda action_id: (
                 ToolApprovalScope(integration_id=21, integration_action_id=2)
-                if key == "unspecified"
+                if action_id == 2
                 else None
             ),
         ),
@@ -529,8 +531,8 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
     )
 
     assert [tool.name for tool in tools] == [
-        "app__21__github_user_read",
-        "app__21__request",
+        "mcp__Orders_API__github_user_read",
+        "mcp__Orders_API__request",
     ]
     assert tools[0].approval is None
     assert tools[1].approval == ToolApprovalScope(

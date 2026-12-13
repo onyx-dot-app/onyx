@@ -15,7 +15,6 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationKind,
     PluginInstallationPolicy,
-    SkillSharePermission,
 )
 from onyx.db.models import (
     ApiApp,
@@ -100,7 +99,6 @@ def _limit_to_group(
         Integration__UserGroup(
             integration_id=integration.id,
             user_group_id=group.id,
-            permission=SkillSharePermission.VIEWER,
             installation_policy=PluginInstallationPolicy.AVAILABLE,
         )
     )
@@ -155,9 +153,12 @@ def test_member_list_shows_a_graphql_app(db_session: Session, rows: _Rows) -> No
     views = {
         view.id: view for view in list_member_integrations(rows.member, db_session)
     }
-    assert views[rows.graphql.id].access.state is not MemberIntegrationState.NO_ACCESS
     assert (
-        views[rows.graphql_grouped.id].access.state is MemberIntegrationState.NO_ACCESS
+        views[rows.graphql.id].access.state is not MemberIntegrationState.NOT_AVAILABLE
+    )
+    assert (
+        views[rows.graphql_grouped.id].access.state
+        is MemberIntegrationState.NOT_AVAILABLE
     )
     assert rows.openapi.id in views
 

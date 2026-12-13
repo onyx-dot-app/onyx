@@ -39,7 +39,6 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationKind,
-    PluginInstallationPolicy,
 )
 from onyx.db.integration import (
     list_integration_actions,
@@ -121,9 +120,7 @@ def chat(
     integration_id = app_integration_id(db_session, app)
     integration = db_session.get(Integration, integration_id)
     assert integration is not None
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[user.id])
     # The actions that the tests' requests call.
     replace_integration_actions__no_commit(
         integration_id,

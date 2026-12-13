@@ -114,6 +114,10 @@ _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
         ("integration_action_policy", "action"),
         ("persona__integration", "action_settings"),
         ("scheduled_task__integration", "action_settings"),
+        # An MCP integration's servers point at it (mcp_server.integration_id).
+        ("integration", "mcp_server_id"),
+        # An integration has no group shares.
+        ("integration__user_group", "permission"),
     }
 )
 # Kept indexes that the column rule above does not catch, for example one

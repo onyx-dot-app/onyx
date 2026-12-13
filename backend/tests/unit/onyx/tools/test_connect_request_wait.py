@@ -51,7 +51,6 @@ from onyx.tools.tool_implementations.question.models import (
     ToolQuestionAnswer,
     ToolQuestionOption,
 )
-from onyx.tools.tool_name import can_ask_to_connect
 
 FAILURE = ToolResult(content="Not connected", is_error=True)
 QUESTION = ToolQuestion(
@@ -72,6 +71,14 @@ REQUEST = PendingToolInput(
     display_arguments={"questions": [QUESTION.model_dump(mode="json")]},
     input_kind=InputKind.CONNECT,
 )
+
+
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
 
 
 def _asks(asked: list[tuple[str, int, str, bool]]) -> ToolContext:
@@ -270,7 +277,7 @@ def test_the_models_own_questions_are_not_a_connect_request() -> None:
 
 
 def test_a_waiting_call_shows_its_connect_card_and_how_it_ended() -> None:
-    call = ToolCall(id="call", name="app__9__connect", arguments={})
+    call = ToolCall(id="call", name="mcp__App9__connect", arguments={})
     renderer = ToolRenderer(call, Placement(turn_index=0))
     saved = _saved(CONNECTED_LABEL)
     [asked] = renderer.consume(
@@ -323,9 +330,11 @@ MCP_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 
 def _mcp_tool(own_sign_in: bool) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=9,
         integration_name="GitHub",
         namespace_description=None,
+        server_name="GitHub",
         server_url="https://mcp.example/mcp",
         transport=None,
         action_id=1,
@@ -402,22 +411,6 @@ def test_an_mcp_call_after_a_wait_reads_the_new_sign_in() -> None:
     assert call.call_args.kwargs["connection_headers"]["Authorization"] == (
         "Bearer renewed"
     )
-
-
-@pytest.mark.parametrize(
-    "name, can_ask",
-    [
-        ("mcp__9__GitHub__get_me", True),
-        ("app__9__connect", True),
-        ("app__9__github_user_read", False),
-        ("custom__4__list_reports", False),
-        ("search", False),
-    ],
-)
-def test_only_an_mcp_tool_or_a_connect_tool_can_ask_to_connect(
-    name: str, can_ask: bool
-) -> None:
-    assert can_ask_to_connect(name) is can_ask
 
 
 @pytest.mark.parametrize(

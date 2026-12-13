@@ -187,8 +187,9 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         the shape's run name) when code mode applies; in
                                         both modes
                                         SearchTool._run, not the prompt, caps queries at 3
-  stubs.py:build_tool_stubs             function names `<namespace>__<name>` from
-                                        Tool.code_mode_function_name (MCP: server), as
+  stubs.py:build_tool_stubs             function names from Tool.code_mode_function_name
+                                        (its qualified_name, such as an MCP tool's model
+                                        name, else `<namespace>__<name>`), as
                                         methods of `class tools` (programs call
                                         `await tools.<name>(...)`);
                                         `listed_text` (no DEFERRED ones, in the description);
@@ -1238,9 +1239,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     that waits for a child run (`Tool.result_from_children`) must be `DIRECT`.
     `tools/tool_implementations/code_mode/code_mode_tool.py:with_code_mode`
     raises otherwise. The code mode tools are `DIRECT` too. MCP functions are
-    named from `mcp__<server id>__<server>__<tool>`
-    (`MCPTool.code_mode_function_name`), converted to a Python identifier
-    that stays unique among the turn's functions. The description lists each
+    named by the tool's model name (`mcp__<server>__<tool>`, made unique in
+    the turn by `tools/tool_name.py:model_tool_names`;
+    `CodeModeFunctionName.qualified_name`), converted to a Python identifier;
+    the namespace `mcp__<integration>` groups an integration's functions. The description lists each
     namespace of deferred functions on one line with the first line of its
     description (`CodeModeFunctionName.namespace_description`, set by the
     group's owner: a fixed line for a built-in group such as `library`, the

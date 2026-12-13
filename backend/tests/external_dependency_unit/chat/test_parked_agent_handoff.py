@@ -88,7 +88,7 @@ from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, until
 
 __all__ = ["chat", "owned_runs"]
 
-PROGRAM = f"r = await tools.mcp__1__acme__{ACTION}(value='team')\nprint('sent', r)"
+PROGRAM = f"r = await tools.mcp__acme__{ACTION}(value='team')\nprint('sent', r)"
 
 
 def _reply(request: GenerationRequest, _signal: CancellationSignal) -> AssistantMessage:
@@ -111,6 +111,10 @@ def _gated(integration_id: int, action_id: int, sent: list[str]) -> FakeMCPTool:
         sent.append(str(invocation.arguments["value"]))
         return ToolResult(content=json.dumps({"tool_result": "sent"}))
 
+    with get_session_with_tenant(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+    ) as db_session:
+        gated_action = stored_action_id(db_session, integration_id, ACTION)
     tool = FakeMCPTool(
         ACTION,
         send,
@@ -119,6 +123,11 @@ def _gated(integration_id: int, action_id: int, sent: list[str]) -> FakeMCPTool:
             "properties": {"value": {"type": "string"}},
             "required": ["value"],
         },
+        integration_id=integration_id,
+        action_id=gated_action,
+    )
+    tool.approval = ToolApprovalScope(
+        integration_id=integration_id, integration_action_id=gated_action
     )
     tool.integration_action = IntegrationActionRef(
         integration_id=integration_id, action_id=action_id, key=ACTION

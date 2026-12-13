@@ -37,7 +37,7 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.integration import (
-    get_mcp_server_for_integration,
+    list_mcp_servers,
     replace_integration_actions__no_commit,
 )
 from onyx.db.models import QuestionRequest
@@ -102,9 +102,9 @@ def _tool(chat: ApprovalChat, confirm_server: ConfirmServer) -> MCPTool:
     """The confirming tool of the chat's stored server, which now has the
     test server's URL."""
     with get_session_with_current_tenant() as session:
-        server = get_mcp_server_for_integration(chat.integration_id, session)
-        assert server is not None
+        [server] = list_mcp_servers(chat.integration_id, session)
         server.server_url = confirm_server.url
+        server_id = server.id
         replace_integration_actions__no_commit(
             chat.integration_id,
             [IntegrationActionSource.MCP],
@@ -116,18 +116,23 @@ def _tool(chat: ApprovalChat, confirm_server: ConfirmServer) -> MCPTool:
                     description=None,
                     read_only=False,
                     default_policy=IntegrationActionPolicyValue.ASK,
+                    mcp_server_id=server_id,
                 )
             ],
             session,
             authoritative=False,
         )
         session.commit()
-        action_id = stored_action_id(session, chat.integration_id, "send_message")
+        action_id = stored_action_id(
+            session, chat.integration_id, "send_message", mcp_server_id=server_id
+        )
     return MCPTool(
         integration_id=chat.integration_id,
         integration_name="confirmer",
         namespace_description=None,
+        server_name="confirmer",
         server_url=confirm_server.url,
+        mcp_server_id=server_id,
         transport=None,
         action_id=action_id,
         tool_name="send_message",

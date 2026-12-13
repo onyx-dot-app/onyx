@@ -22,7 +22,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.tools.constants import SEND_MESSAGE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import ToolOptions
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import link_persona
@@ -572,7 +572,6 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     enabled, blocked = "Queued with the tool", "Queued without the tool"
     created = IntegrationManager.create(
         {
-            "for_organization": True,
             "name": f"options-{nonce}",
             "description": "Ping a service",
             "auth_mode": "none",
@@ -609,7 +608,7 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
         for action in IntegrationManager.get_actions(integration_id, admin_user).actions
         if action.key == "ping"
     ]
-    tool_name = normalize_external_tool_name(f"custom__{integration_id}__ping")
+    tool_name = model_tool_name(f"options-{nonce}", "ping")
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
     link_persona(persona.id, integration_id, ActionSettings())
     mock_llm.conversation(

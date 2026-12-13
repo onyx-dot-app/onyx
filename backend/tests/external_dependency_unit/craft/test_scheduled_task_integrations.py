@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 import onyx.integrations.craft as craft
 from onyx.agents.tools import InputMode, PendingToolInput, ToolInvocation
@@ -65,7 +65,7 @@ from onyx.tools.models import (
     IntegrationLinkConfiguration,
     ToolContext,
 )
-from onyx.tools.tool_name import connect_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
@@ -106,6 +106,7 @@ def created(
 def _mcp(
     db_session: Session,
     created: list[int],
+    owner: User,
     *,
     published: bool = True,
     auth_mode: IntegrationAuthMode = IntegrationAuthMode.NONE,
@@ -126,17 +127,32 @@ def _mcp(
     give_access(
         db_session,
         [integration],
-        published=published,
-        installation_policy=PluginInstallationPolicy.DEFAULT,
+        for_everyone=published,
+        turned_on_for=[owner.id] if published else [],
     )
     return integration
 
 
+def _refs(
+    integration: Integration, actions: dict[str, LinkValue]
+) -> dict[int, LinkValue]:
+    """``actions`` by tool name, by action id as settings name them."""
+    if not actions:
+        return {}
+    session = object_session(integration)
+    assert session is not None
+    return {
+        stored_action_id(session, integration.id, tool): value
+        for tool, value in actions.items()
+    }
+
+
 def _link(
-    integration: Integration, actions: dict[int, LinkValue]
+    integration: Integration, actions: dict[str, LinkValue]
 ) -> IntegrationLinkConfiguration:
     return IntegrationLinkConfiguration(
-        integration_id=integration.id, action_settings=ActionSettings(actions=actions)
+        integration_id=integration.id,
+        action_settings=ActionSettings(actions=_refs(integration, actions)),
     )
 
 
@@ -169,14 +185,16 @@ def _create(
 def test_a_task_stores_and_replaces_its_integrations(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    first = _mcp(db_session, created, published=True)
-    second = _mcp(db_session, created, published=True)
-    allow = {stored_action_id(db_session, first.id, "send_report"): LinkValue.ALLOW}
+    first = _mcp(db_session, created, owner, published=True)
+    second = _mcp(db_session, created, owner, published=True)
+    allow = {"send_report": LinkValue.ALLOW}
     task_id = _create(db_session, owner, [_link(first, allow)])
 
     views = _views(db_session, owner, task_id)
     assert views[first.id].enabled is True
-    assert views[first.id].action_settings == ActionSettings(actions=allow)
+    assert views[first.id].action_settings == ActionSettings(
+        actions=_refs(first, allow)
+    )
     assert views[second.id].enabled is False
     assert views[second.id].action_settings is None
 
@@ -196,21 +214,22 @@ def test_a_task_stores_and_replaces_its_integrations(
 def test_a_task_refuses_an_integration_with_no_access_and_an_unknown_action(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    usable = _mcp(db_session, created, published=True)
-    private = _mcp(db_session, created, published=False)
+    usable = _mcp(db_session, created, owner, published=True)
+    private = _mcp(db_session, created, owner, published=False)
 
     for links, status in (
         ([_link(private, {})], 404),
-        # An action of another integration.
         (
             [
-                _link(
-                    usable,
-                    {
-                        stored_action_id(
-                            db_session, private.id, "search"
-                        ): LinkValue.ALLOW
-                    },
+                IntegrationLinkConfiguration(
+                    integration_id=usable.id,
+                    action_settings=ActionSettings(
+                        actions={
+                            stored_action_id(
+                                db_session, private.id, "search"
+                            ): LinkValue.ALLOW
+                        }
+                    ),
                 )
             ],
             400,
@@ -226,7 +245,7 @@ def test_a_task_refuses_an_integration_with_no_access_and_an_unknown_action(
 def test_a_task_loses_an_integration_when_its_owner_loses_access(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    integration = _mcp(db_session, created, published=True)
+    integration = _mcp(db_session, created, owner, published=True)
     task_id = _create(db_session, owner, [_link(integration, {})])
     assert _views(db_session, owner, task_id)[integration.id].enabled is True
 
@@ -239,10 +258,8 @@ def test_a_task_loses_an_integration_when_its_owner_loses_access(
 def test_a_save_keeps_a_link_the_owner_lost_access_to(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    integration = _mcp(db_session, created, published=True)
-    allow = {
-        stored_action_id(db_session, integration.id, "send_report"): LinkValue.ALLOW
-    }
+    integration = _mcp(db_session, created, owner, published=True)
+    allow = {"send_report": LinkValue.ALLOW}
     task_id = _create(db_session, owner, [_link(integration, allow)])
 
     integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
@@ -258,11 +275,11 @@ def test_a_save_keeps_a_link_the_owner_lost_access_to(
     )
     db_session.commit()
 
-    integration.installation_policy = PluginInstallationPolicy.DEFAULT
+    integration.installation_policy = PluginInstallationPolicy.AVAILABLE
     db_session.commit()
     assert _views(db_session, owner, task_id)[
         integration.id
-    ].action_settings == ActionSettings(actions=allow)
+    ].action_settings == ActionSettings(actions=_refs(integration, allow))
 
 
 def _notices(db_session: Session, owner: User, kind: NotificationType) -> list[str]:
@@ -279,12 +296,13 @@ def _notices(db_session: Session, owner: User, kind: NotificationType) -> list[s
 def test_task_integration_problems_name_each_case(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    ok, lost, removed = (_mcp(db_session, created) for _ in range(3))
-    signed_out = _mcp(db_session, created, auth_mode=INDIVIDUAL)
-    org_key = _mcp(db_session, created, auth_mode=SHARED)
+    ok, lost, removed = (_mcp(db_session, created, owner) for _ in range(3))
+    signed_out = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
+    org_key = _mcp(db_session, created, owner, auth_mode=SHARED)
     sso = _mcp(
         db_session,
         created,
+        owner,
         auth_mode=INDIVIDUAL,
         auth_method=IntegrationAuthMethod.ONYX_LOGIN,
     )
@@ -297,7 +315,7 @@ def test_task_integration_problems_name_each_case(
         header_template={"X-Api-Key": "{api_key}"},
     )
     created.append(url_app.id)
-    give_access(db_session, [url_app], published=True)
+    give_access(db_session, [url_app])
     catalog = {view.id for view in list_task_integration_views(db_session, owner, None)}
     assert ok.id in catalog and signed_out.id not in catalog
     task_id = _create(
@@ -379,12 +397,9 @@ def _connect_tool_ids(db_session: Session, owner: User, chat_id: UUID) -> set[st
 def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
     db_session: Session, created: list[int], owner: User, not_available: bool
 ) -> None:
-    blocked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
-    asked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
-    each_blocked = {
-        stored_action_id(db_session, blocked.id, key): LinkValue.BLOCKED
-        for key in ("search", "send_report")
-    }
+    blocked = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
+    asked = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
+    each_blocked = {"search": LinkValue.BLOCKED, "send_report": LinkValue.BLOCKED}
     task_id = _create(
         db_session, owner, [_link(blocked, each_blocked), _link(asked, {})]
     )
@@ -395,9 +410,9 @@ def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
         db_session.commit()
     chat_id = _run_chat(db_session, task_id, owner)
     assert _connect_tool_ids(db_session, owner, chat_id) & {
-        connect_tool_name(blocked.id),
-        connect_tool_name(asked.id),
-    } == {connect_tool_name(asked.id)}
+        model_tool_name(blocked.name, "connect"),
+        model_tool_name(asked.name, "connect"),
+    } == {model_tool_name(asked.name, "connect")}
 
     def connect_request(outcome: QuestionOutcome) -> None:
         db_session.add(
@@ -432,10 +447,12 @@ def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
     db_session.flush()
     # A request that a cancel closed is no answer: the run asks again.
     connect_request(QuestionOutcome.CANCELLED)
-    assert connect_tool_name(asked.id) in _connect_tool_ids(db_session, owner, chat_id)
+    assert model_tool_name(asked.name, "connect") in _connect_tool_ids(
+        db_session, owner, chat_id
+    )
     connect_request(QuestionOutcome.ANSWERED)
 
-    assert connect_tool_name(asked.id) not in _connect_tool_ids(
+    assert model_tool_name(asked.name, "connect") not in _connect_tool_ids(
         db_session, owner, chat_id
     )
 
@@ -457,7 +474,7 @@ def test_a_run_waits_for_a_task_integration_it_cannot_use(
     admin_change: str | None,
     needs_admin: bool,
 ) -> None:
-    integration = _mcp(db_session, created, auth_mode=auth_mode)
+    integration = _mcp(db_session, created, owner, auth_mode=auth_mode)
     task_id = _create(db_session, owner, [_link(integration, {})])
     if admin_change == "not_available":
         integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
@@ -491,7 +508,11 @@ def test_a_run_waits_for_a_task_integration_it_cannot_use(
         ),
     )
 
-    [tool] = [tool for tool in tools if tool.name == connect_tool_name(integration.id)]
+    [tool] = [
+        tool
+        for tool in tools
+        if tool.name == model_tool_name(integration.name, "connect")
+    ]
     asked: list[tuple[int, bool]] = []
     pending = PendingToolInput(
         request_id="request", prompt="Connect", mode=InputMode.RESULT
@@ -519,7 +540,7 @@ def test_a_run_waits_for_a_task_integration_it_cannot_use(
 def test_an_integration_deleted_during_the_check_does_not_block_the_run(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    integration = _mcp(db_session, created, auth_mode=INDIVIDUAL)
+    integration = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
     task_id = _create(db_session, owner, [_link(integration, {})])
     read_statuses = craft.integration_statuses
 
@@ -543,7 +564,7 @@ def test_an_integration_deleted_during_the_check_does_not_block_the_run(
 def test_deleting_a_task_deletes_its_removed_integration_records(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    integration = _mcp(db_session, created)
+    integration = _mcp(db_session, created, owner)
     task_id = _create(db_session, owner, [_link(integration, {})])
     record_removed_task_integration__no_commit(
         db_session, integration.id, integration.name
@@ -589,7 +610,7 @@ def test_a_not_available_integration_gets_a_connect_tool_only_with_an_action_lef
         tools=(),
     )
     created.append(integration.id)
-    give_access(db_session, [integration], published=True)
+    give_access(db_session, [integration])
     task_id = _create(
         db_session,
         owner,
@@ -620,4 +641,4 @@ def test_a_not_available_integration_gets_a_connect_tool_only_with_an_action_lef
             ),
         )
     }
-    assert (connect_tool_name(integration.id) in names) is offered
+    assert (model_tool_name(integration.name, "connect") in names) is offered

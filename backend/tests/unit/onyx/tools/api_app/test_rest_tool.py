@@ -164,6 +164,7 @@ class TestCustomTool(unittest.TestCase):
         tools = build_rest_tools(
             integration_id=-1,
             action_ids={"getAssistant": 1, "createAssistant": 2},
+            integration_name="Shop",
             openapi_schema=self.openapi_schema,
             dynamic_schema_info=self.dynamic_schema_info,
             headers={},
@@ -193,7 +194,7 @@ class TestCustomTool(unittest.TestCase):
         assert isinstance(result.details, CustomToolCallSummary)
         self.assertEqual(
             result.details.tool_name,
-            "custom__-1__getAssistant",
+            "mcp__Shop__getAssistant",
             "Tool name in response does not match expected value",
         )
 
@@ -210,6 +211,7 @@ class TestCustomTool(unittest.TestCase):
         tools = build_rest_tools(
             integration_id=-1,
             action_ids={"getAssistant": 1, "createAssistant": 2},
+            integration_name="Shop",
             openapi_schema=self.openapi_schema,
             dynamic_schema_info=self.dynamic_schema_info,
             headers={},
@@ -239,7 +241,7 @@ class TestCustomTool(unittest.TestCase):
         assert isinstance(result.details, CustomToolCallSummary)
         self.assertEqual(
             result.details.tool_name,
-            "custom__-1__createAssistant",
+            "mcp__Shop__createAssistant",
             "Tool name in response does not match expected value",
         )
 
@@ -256,6 +258,7 @@ class TestCustomTool(unittest.TestCase):
         tools = build_rest_tools(
             integration_id=-1,
             action_ids={"getAssistant": 1, "createAssistant": 2},
+            integration_name="Shop",
             openapi_schema=self.openapi_schema,
             headers={
                 "Authorization": "Bearer token123",
@@ -345,6 +348,7 @@ class TestCustomTool(unittest.TestCase):
         tools = build_rest_tools(
             integration_id=-1,
             action_ids={"lookupByEmail": 1},
+            integration_name="Shop",
             openapi_schema=schema,
             headers={
                 "X-Onyx-User-Id": "USER_ID",
@@ -416,6 +420,7 @@ class TestCustomTool(unittest.TestCase):
         tools = build_rest_tools(
             integration_id=-1,
             action_ids={"ping": 1},
+            integration_name="Shop",
             openapi_schema=schema,
             dynamic_schema_info=DynamicSchemaInfo(
                 chat_session_id=None,
@@ -561,6 +566,7 @@ def test_custom_tool_http_outcome_sets_shared_error_flag(status_code: int) -> No
     tools = build_rest_tools(
         integration_id=1,
         action_ids={"status": 1},
+        integration_name="Shop",
         dynamic_schema_info=_NO_PLACEHOLDERS,
         openapi_schema={
             "openapi": "3.0.0",
@@ -616,6 +622,7 @@ def test_a_graphql_response_with_errors_is_an_error(
     tool = GraphQLTool(
         integration_id=1,
         action_id=1,
+        integration_name="Shop",
         action_key="mutation.close",
         schema=schema,
         field=dict(graphql_root_fields(schema))["mutation.close"],
@@ -654,6 +661,7 @@ def test_custom_tool_file_response_is_serialized_for_llm(
     tools = build_rest_tools(
         integration_id=1,
         action_ids={"getFile": 1},
+        integration_name="Shop",
         dynamic_schema_info=_NO_PLACEHOLDERS,
         openapi_schema={
             "openapi": "3.0.0",
@@ -855,6 +863,7 @@ def _run_ping(server_url: str) -> ToolResult:
     tool = build_rest_tools(
         integration_id=1,
         action_ids={"ping": 1},
+        integration_name="Shop",
         openapi_schema=_schema(server_url),
         dynamic_schema_info=_NO_PLACEHOLDERS,
         headers={},
@@ -1055,6 +1064,7 @@ def _items_tool(path: str) -> Any:
     return build_rest_tools(
         integration_id=1,
         action_ids={"getItem": 1},
+        integration_name="Shop",
         openapi_schema=schema,
         dynamic_schema_info=_NO_PLACEHOLDERS,
         headers={"Authorization": "Bearer secret"},

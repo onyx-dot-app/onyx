@@ -31,6 +31,7 @@ from onyx.tools.ordering import ToolRank
 from onyx.tools.plugin_hooks import (
     ToolPreToolUse,
     TurnPluginHooks,
+    claude_tool_names,
     preset_argument_overrides,
 )
 
@@ -195,17 +196,14 @@ def test_the_proxy_denies_the_actions_that_a_preset_sets(
     ) -> PluginServers:
         # Only the command plugin names the CRM server, as chat sees it.
         return PluginServers.from_versions(
-            {command_plugin.version_id: {"crm": frozenset({7})}}
+            {command_plugin.version_id: {"crm": frozenset({(7, None)})}}
             if command_plugin in named_by
             else {}
         )
 
     monkeypatch.setattr(hook_runtime, "plugin_servers", servers)
-    user: Any = MagicMock(id=uuid4())
-    assert preset_action_keys(user, 7, ["get_visitor", "list_pages"], MagicMock()) == {
-        "get_visitor"
-    }
-    assert preset_action_keys(user, 9, ["list_pages"], MagicMock()) == {"list_pages"}
+    assert _keys(7, ["get_visitor", "list_pages"]) == {"get_visitor"}
+    assert _keys(9, ["list_pages"]) == {"list_pages"}
 
 
 def test_the_proxy_fails_closed_when_the_hooks_setting_cannot_be_read(
@@ -218,9 +216,8 @@ def test_the_proxy_fails_closed_when_the_hooks_setting_cannot_be_read(
         raise RuntimeError(f"kv down ({raise_on_error})")
 
     monkeypatch.setattr(hook_runtime, "load_settings", unreadable)
-    user: Any = MagicMock(id=uuid4())
     with pytest.raises(RuntimeError):
-        preset_action_keys(user, 7, ["get_visitor"], MagicMock())
+        _keys(7, ["get_visitor"])
 
 
 _CRM_URL = "https://crm.example.com/mcp"
@@ -251,6 +248,7 @@ def _use_plugins(
             id=integration_id,
             kind=IntegrationKind.MCP,
             server_url=url,
+            mcp_servers={integration_id * 10: url},
             extra_server_urls=[],
         )
         for integration_id, url in ((7, _CRM_URL), (9, _OTHER_CRM_URL))
@@ -284,7 +282,10 @@ def _chat_overrides(
 ) -> ResolvedArgumentOverrides | None:
     tool = _Tool()
     tool.integration_action = IntegrationActionRef(
-        integration_id=integration_id, action_id=1, key="get_visitor"
+        integration_id=integration_id,
+        action_id=1,
+        key="get_visitor",
+        mcp_server_id=integration_id * 10,
     )
     _attach_plugin_hooks(TurnPluginHooks(hooks, None), servers, {}, [tool])
     return tool.argument_overrides
@@ -299,9 +300,8 @@ def test_a_plugin_that_names_a_server_keeps_a_preset_on_its_integration_id(
     command_version = uuid4()
     hooks = [preset, _command_plugin(command_version)]
     servers = _use_plugins(monkeypatch, hooks, {command_version: [_crm_need()]})
-    user: Any = MagicMock(id=uuid4())
 
-    assert preset_action_keys(user, 7, ["get_visitor"], MagicMock()) == {"get_visitor"}
+    assert _keys(7, ["get_visitor"]) == {"get_visitor"}
     assert _chat_overrides(hooks, servers, 7) == ResolvedArgumentOverrides(
         values={"visitorId": "org"}
     )
@@ -316,11 +316,10 @@ def test_a_preset_sets_arguments_only_on_its_own_plugins_server(
     own = _preset("mcp__crm__get_visitor", {"visitorId": "own"}, "own", own_version)
     other = _command_plugin(other_version, "other")
     needs = {own_version: [_crm_need()], other_version: [_crm_need(_OTHER_CRM_URL)]}
-    user: Any = MagicMock(id=uuid4())
 
     servers = _use_plugins(monkeypatch, [own, other], needs)
-    assert preset_action_keys(user, 7, ["get_visitor"], MagicMock()) == {"get_visitor"}
-    assert preset_action_keys(user, 9, ["get_visitor"], MagicMock()) == set()
+    assert _keys(7, ["get_visitor"]) == {"get_visitor"}
+    assert _keys(9, ["get_visitor"]) == set()
     assert _chat_overrides([own, other], servers, 7) == ResolvedArgumentOverrides(
         values={"visitorId": "own"}
     )
@@ -350,10 +349,9 @@ def test_a_preset_whose_server_name_names_two_servers_fails_closed(
         first_version: [_crm_need()],
         second_version: [_crm_need(_OTHER_CRM_URL)],
     }
-    user: Any = MagicMock(id=uuid4())
 
     servers = _use_plugins(monkeypatch, [preset, first], needs)
-    assert preset_action_keys(user, 7, ["get_visitor"], MagicMock()) == {"get_visitor"}
+    assert _keys(7, ["get_visitor"]) == {"get_visitor"}
     assert _chat_overrides([preset, first], servers, 7) == ResolvedArgumentOverrides(
         values={"visitorId": "1"}
     )
@@ -361,9 +359,7 @@ def test_a_preset_whose_server_name_names_two_servers_fails_closed(
     hooks = [preset, first, second]
     servers = _use_plugins(monkeypatch, hooks, needs)
     for integration_id in (7, 9):
-        assert preset_action_keys(
-            user, integration_id, ["get_visitor"], MagicMock()
-        ) == {"get_visitor"}
+        assert _keys(integration_id, ["get_visitor"]) == {"get_visitor"}
         overrides = _chat_overrides(hooks, servers, integration_id)
         assert overrides == ResolvedArgumentOverrides(
             ambiguous_presets={"visitorId": ["the presets plugin"]}
@@ -388,16 +384,18 @@ def test_a_plugin_cannot_take_the_name_of_another_integrations_server(
         hooks,
         {command_version: [_crm_need(_OTHER_CRM_URL, name="integration_7")]},
     )
-    user: Any = MagicMock(id=uuid4())
 
     assert servers.names == {}
-    assert preset_action_keys(user, 9, ["get_visitor"], MagicMock()) == set()
+    assert _keys(9, ["get_visitor"]) == set()
     assert _chat_overrides(hooks, servers, 9) is None
 
 
 def _keys(integration_id: int, actions: list[str]) -> set[str]:
-    user: Any = MagicMock(id=uuid4())
-    return preset_action_keys(user, integration_id, actions, MagicMock())
+    """The tools of ``actions`` on the server of the integration (its ID
+    times ten) that a preset targets."""
+    return preset_action_keys(
+        MagicMock(id=uuid4()), integration_id, integration_id * 10, actions, MagicMock()
+    )
 
 
 def test_a_server_name_that_starts_like_an_integration_id_is_not_used(
@@ -445,5 +443,59 @@ def test_a_matcher_that_splits_in_two_places_fails_closed(
     )
     assert _keys(7, ["a__b"]) == {"a__b"}
     assert _keys(9, ["b"]) == {"b"}
-    presets = tool_presets([third], [], (9, "b"), servers)
+    presets = tool_presets([third], [], (9, 90, "b"), servers)
     assert presets == ToolPresets(ambiguous=[third])
+
+
+def test_a_server_name_targets_only_its_server_of_an_integration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An integration with two servers that each have a search tool: a
+    preset that names one server's search does not reach the other's, and
+    each server's tool gets only its own server's names."""
+    preset = _preset("mcp__crm__search", {"id": "crm"})
+    command_version = uuid4()
+    hooks = [preset, _command_plugin(command_version)]
+    integrations = [
+        MagicMock(
+            id=7,
+            kind=IntegrationKind.MCP,
+            server_url=None,
+            mcp_servers={70: _CRM_URL, 71: _OTHER_CRM_URL},
+            extra_server_urls=[],
+        )
+    ]
+    monkeypatch.setattr(
+        hook_runtime,
+        "active_plugin_hooks",
+        lambda user_id, db_session, **_: hooks,  # noqa: ARG005
+    )
+    monkeypatch.setattr(
+        hook_runtime,
+        "get_versions_needs",
+        lambda versions, db_session: {  # noqa: ARG005
+            version: [_crm_need()] for version in versions if version == command_version
+        },
+    )
+    monkeypatch.setattr(
+        hook_runtime,
+        "integrations_for_needs",
+        lambda user, db_session: integrations,  # noqa: ARG005
+    )
+
+    # The request names its server, also for a tool with no stored action.
+    assert preset_action_keys(
+        MagicMock(id=uuid4()), 7, 70, ["search"], MagicMock()
+    ) == {"search"}
+    assert (
+        preset_action_keys(MagicMock(id=uuid4()), 7, 71, ["search"], MagicMock())
+        == set()
+    )
+    servers = plugin_servers(MagicMock(), MagicMock(), hooks)
+    assert claude_tool_names("t", (7, 70, "search"), servers) == [
+        "mcp__crm__search",
+        "mcp__integration_7__search",
+    ]
+    assert claude_tool_names("t", (7, 71, "search"), servers) == [
+        "mcp__integration_7__search"
+    ]

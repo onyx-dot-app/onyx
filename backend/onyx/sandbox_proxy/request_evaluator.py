@@ -169,6 +169,7 @@ class IntegrationRequestEvaluator(RequestEvaluator):
                 kind=integration.kind,
                 app_name=integration.name,
                 api_shape=match_target.api_shape,
+                mcp_server_id=match.mcp_server_id,
             )
         if not match.actions:
             return McpProtocolRequest(target=target)

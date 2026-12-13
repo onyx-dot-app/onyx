@@ -109,6 +109,7 @@ from onyx.server.features.persona.models import PersonaUpsertRequest
 from onyx.server.manage.administrative import create_deletion_attempt_for_connector_id
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.craft.db_helpers import make_skill
+from tests.external_dependency_unit.integration_helpers import add_mcp_server
 
 
 def _guard_raises(
@@ -906,13 +907,13 @@ def _make_tool(
 
 
 def _make_mcp_server(db_session: Session, *, owner_email: str) -> MCPServer:
-    server = MCPServer(
-        name=f"proj-mcp-{uuid4().hex[:12]}",
+    server = add_mcp_server(
+        db_session,
         owner=owner_email,
+        name=f"proj-mcp-{uuid4().hex[:12]}",
         server_url="https://mcp.example.com",
-        status=MCPServerStatus.CONNECTED,
     )
-    db_session.add(server)
+    server.status = MCPServerStatus.CONNECTED
     db_session.flush()
     return server
 

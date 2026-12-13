@@ -11,7 +11,10 @@ import {
   mockLlmNonce,
   mockLlmToolCallReply,
 } from "@tests/e2e/utils/mockLlm";
-import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
+import {
+  mcpToolAction,
+  qualifiedMcpToolName,
+} from "@tests/e2e/mcp/mcpToolInvocation";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
@@ -93,29 +96,15 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     expect(connect.ok(), await connect.text()).toBeTruthy();
     const { actions } =
       await adminClient.refreshIntegrationActions(integrationId);
-    const tool = actions.find((action) => action.key === TOOL_NAME);
-    if (!actions.some((action) => action.key === SLOW_TOOL_NAME) || !tool) {
-      throw new Error(
-        `Missing ${TOOL_NAME} or ${SLOW_TOOL_NAME}. Saw: ${actions
-          .map((action) => action.key)
-          .join(", ")}`
-      );
-    }
+    const tool = mcpToolAction(actions, TOOL_NAME);
+    const slowTool = mcpToolAction(actions, SLOW_TOOL_NAME);
     toolDisplayName = tool.display_name;
     cardHeadline = `${toolDisplayName} in ${serverName}`;
-    qualifiedToolName = qualifiedMcpToolName(
-      integrationId,
-      serverName,
-      TOOL_NAME
-    );
+    qualifiedToolName = qualifiedMcpToolName(serverName, TOOL_NAME);
     await adminClient.setIntegrationActionPolicies(integrationId, {
-      [SLOW_TOOL_NAME]: "allow",
+      [slowTool.id]: "allow",
     });
-    qualifiedSlowToolName = qualifiedMcpToolName(
-      integrationId,
-      serverName,
-      SLOW_TOOL_NAME
-    );
+    qualifiedSlowToolName = qualifiedMcpToolName(serverName, SLOW_TOOL_NAME);
     agentName = `PW Approval Agent ${Date.now()}`;
     agentId = await adminClient.createAgentWithIntegrations(agentName, [
       integrationId,

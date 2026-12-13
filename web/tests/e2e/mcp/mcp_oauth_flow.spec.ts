@@ -19,6 +19,7 @@ import {
 } from "@tests/e2e/mcp/McpOAuthFlow";
 import {
   expectMcpToolInvoked,
+  mcpToolAction,
   qualifiedMcpToolName,
 } from "@tests/e2e/mcp/mcpToolInvocation";
 
@@ -161,9 +162,10 @@ test.describe("MCP OAuth flows", () => {
     );
     await member.expectInstalled(serverName, true);
 
-    await adminClient.refreshIntegrationActions(integrationId);
+    const { actions } =
+      await adminClient.refreshIntegrationActions(integrationId);
     await adminClient.setIntegrationActionPolicies(integrationId, {
-      [TOOL_NAME]: "allow",
+      [mcpToolAction(actions, TOOL_NAME).id]: "allow",
     });
     agentName = `PW OAuth Agent ${Date.now()}`;
     agentId = await adminClient.createAgentWithIntegrations(
@@ -197,7 +199,7 @@ test.describe("MCP OAuth flows", () => {
     await new ChatPage(page).gotoAgent(agentId!, agentName);
     await expectMcpToolInvoked(
       page,
-      qualifiedMcpToolName(integrationId!, serverName, TOOL_NAME)
+      qualifiedMcpToolName(serverName, TOOL_NAME)
     );
   });
 
@@ -223,7 +225,7 @@ test.describe("MCP OAuth flows", () => {
     await popover.close();
     await expectMcpToolInvoked(
       page,
-      qualifiedMcpToolName(integrationId!, serverName, TOOL_NAME)
+      qualifiedMcpToolName(serverName, TOOL_NAME)
     );
   });
 
