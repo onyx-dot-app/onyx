@@ -326,12 +326,14 @@ def get_recent_library_files(
     limit: int = Query(LIBRARY_PAGE_DEFAULT, ge=1, le=LIBRARY_PAGE_MAX),
     source: LibraryFileSource | None = Query(None),
     category: ArtifactType | None = Query(None),
+    chat_id: UUID | None = Query(None),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryFilePage:
     """The files of the whole drive whose name holds `q`, made by a chat or
-    uploaded (`source`) and of a type (`category`) when given, newest change
-    first (`recent`) or by name, a page at a time."""
+    uploaded (`source`), of a type (`category`) and written by the chat
+    `chat_id` when given, newest change first (`recent`) or by name, a page
+    at a time."""
     by_name = sort == "name"
     after = None
     if cursor is not None:
@@ -346,6 +348,7 @@ def get_recent_library_files(
         limit=limit + 1,
         source=source,
         category=category,
+        chat_session_id=chat_id,
     )
     page = rows[:limit]
     return LibraryFilePage(

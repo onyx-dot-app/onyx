@@ -64,6 +64,7 @@ _DAEMON_REASON_CODES: dict[SandboxDaemonErrorReason, grpc.StatusCode] = {
     SandboxDaemonErrorReason.EXECUTION_NOT_FOUND: grpc.StatusCode.NOT_FOUND,
     SandboxDaemonErrorReason.FILE_NOT_FOUND: grpc.StatusCode.NOT_FOUND,
     SandboxDaemonErrorReason.FILE_EXISTS: grpc.StatusCode.ALREADY_EXISTS,
+    SandboxDaemonErrorReason.FILE_CHANGED: grpc.StatusCode.FAILED_PRECONDITION,
     SandboxDaemonErrorReason.LIMIT_EXCEEDED: grpc.StatusCode.RESOURCE_EXHAUSTED,
     SandboxDaemonErrorReason.EXECUTION_CAP_REACHED: grpc.StatusCode.RESOURCE_EXHAUSTED,
 }
@@ -1481,6 +1482,12 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             path = key[2]
             if key in self.agent.files and not header.overwrite:
                 abort_daemon(context, SandboxDaemonErrorReason.FILE_EXISTS, path)
+            if header.replace_sha256 and (
+                key not in self.agent.files
+                or hashlib.sha256(self.agent.files[key]).hexdigest()
+                != header.replace_sha256
+            ):
+                abort_daemon(context, SandboxDaemonErrorReason.FILE_CHANGED, path)
             digest = self._store(
                 context, sandbox_id, header.session_id, path, data, header
             )

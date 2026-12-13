@@ -73,7 +73,8 @@
   its menu, a dialog with Open, Restore and Compare.
 - **A chat links a file with an `@` mention.** The composer's `@` menu
   (`web/src/sections/input/AppInputBar.tsx`,
-  `web/src/lib/library/hooks.ts:useMentionableLibraryFiles`) puts a file
+  `web/src/lib/library/hooks.ts:useMentionableLibraryFiles`, the files the
+  chat wrote first, from `/api/library/recent?chat_id=`) puts a file
   mention in the message (`backend/onyx/chat/mention_models.py:FileMention`);
   acceptance records the files the user can read
   (`backend/onyx/library/linked_files.py:mentionable_library_files`), and the
@@ -83,8 +84,13 @@
   version into the working directory at the file's name, with a checkout, so a
   publish of the path adds a version
   (`backend/onyx/tools/tool_implementations/sandbox/file_copies.py:TurnFileCopies`,
-  the Linked files rule). A changed copy stays, and another file at the name
-  is never replaced. Edit in chat starts a new chat with the file mentioned.
+  the Linked files rule). A changed copy stays: the daemon replaces a copy
+  only while it still has its version's hash (`WriteFile.replace_sha256`,
+  `microvm/internal/guestd/files/ops.go`), and another file at the name is
+  never replaced. A message sent into the running response links its files
+  at once (`backend/onyx/chat/agent.py` → `SandboxTurn.link` →
+  `TurnFileCopies.offer_linked`). Edit in chat starts a new chat with the file
+  mentioned.
 
 ## Scope
 

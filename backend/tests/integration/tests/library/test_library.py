@@ -878,3 +878,32 @@ def test_the_recent_files_filter_by_source_and_type() -> None:
     assert listed(category="other") == [other["id"]]
     assert listed(source="CHAT", category="sheet") == []
     assert _get(owner, "/library/recent?category=video").status_code == 422
+
+
+def test_the_recent_files_filter_by_the_chat_that_wrote_them() -> None:
+    """A chat's files are those it made and those it wrote a version of."""
+    owner = _user()
+    chat, other_chat = _chat(owner), _chat(owner)
+    made = _publish(chat, "made.md")
+    edited = _publish(other_chat, "edited.md")
+    _publish(other_chat, "theirs.md")
+    assert edited.artifact_id is not None
+    save_chat_artifact(
+        b"v2\n",
+        name="edited.md",
+        mime_type="text/markdown",
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactById(artifact_id=edited.artifact_id),
+        writer_chat_session_id=chat,
+    )
+
+    page = _get(owner, f"/library/recent?chat_id={chat}")
+    assert page.status_code == 200, page.text
+    assert [item["id"] for item in page.json()["items"]] == [
+        str(edited.artifact_id),
+        str(made.artifact_id),
+    ]
+    stranger = _get(_user(), f"/library/recent?chat_id={chat}")
+    assert stranger.json()["items"] == []

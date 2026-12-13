@@ -15,13 +15,22 @@ import type {
 } from "@/lib/library/types";
 import type { LibraryFileFilters } from "@/lib/library/views";
 
-/** The files that the chat's `@` menu offers: those whose name holds
- * `query`, then the newest. None until `enabled`, so a composer fetches
- * nothing until the user types `@`. */
+/** The files that the chat's `@` menu offers: the files that the chat
+ * `chatId` wrote, then the others whose name holds `query`, then the
+ * newest. None until `enabled`, so a composer fetches nothing until the
+ * user types `@`. */
 export function useMentionableLibraryFiles(
   enabled: boolean,
-  query: string
+  query: string,
+  chatId: string | null
 ): LibraryFile[] {
+  const chat = useSWR<LibraryFilePage, Error>(
+    enabled && chatId
+      ? SWR_KEYS.libraryRecent(query, { chatId }, "recent", null)
+      : null,
+    errorHandlingFetcher,
+    { keepPreviousData: true }
+  );
   const recent = useSWR<LibraryFilePage, Error>(
     enabled ? SWR_KEYS.libraryRecent("", {}, "recent", null) : null,
     errorHandlingFetcher
@@ -34,12 +43,13 @@ export function useMentionableLibraryFiles(
   return useMemo(() => {
     const files = new Map<string, LibraryFile>();
     for (const file of [
+      ...(chatId ? (chat.data?.items ?? []) : []),
       ...(query ? (found.data?.items ?? []) : []),
       ...(recent.data?.items ?? []),
     ])
       if (!files.has(file.id)) files.set(file.id, file);
     return [...files.values()];
-  }, [query, found.data, recent.data]);
+  }, [chatId, query, chat.data, found.data, recent.data]);
 }
 
 /** My Library, the root folder; its id opens its contents. */

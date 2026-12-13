@@ -267,10 +267,20 @@ class _Wrapped(SessionFiles):
         self.files = files
 
     def write(
-        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+        self,
+        path: str,
+        data: IO[bytes],
+        *,
+        timeout_seconds: float,
+        overwrite: bool,
+        replace_sha256: str | None = None,
     ) -> None:
         self.files.write(
-            path, data, timeout_seconds=timeout_seconds, overwrite=overwrite
+            path,
+            data,
+            timeout_seconds=timeout_seconds,
+            overwrite=overwrite,
+            replace_sha256=replace_sha256,
         )
 
     def delete(self, path: str) -> bool:
@@ -770,7 +780,13 @@ class _DyingFiles(_Wrapped):
         self._pod = pod
 
     def write(
-        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+        self,
+        path: str,
+        data: IO[bytes],
+        *,
+        timeout_seconds: float,
+        overwrite: bool,
+        replace_sha256: str | None = None,
     ) -> None:
         if self._pod.broke.is_set():
             raise HarnessSandboxError("the pod is gone")
@@ -782,6 +798,7 @@ class _DyingFiles(_Wrapped):
                 io.BufferedReader(_BreaksAtHalf(data, size)),
                 timeout_seconds=timeout_seconds,
                 overwrite=overwrite,
+                replace_sha256=replace_sha256,
             )
         except Exception:
             self._pod.broke.set()
@@ -2045,3 +2062,88 @@ def test_a_linked_file_the_user_cannot_read_loses_its_checkout(
     assert node.agent.files[key] == b"an old copy\n"
     assert _checkouts(chat) == {}
     _wait_for_status(turn, "Not copied: secret.md (no longer in your Library).")
+
+
+def test_a_file_linked_while_the_turn_runs_is_copied_then(
+    new_turn: NewTurn, node: RunningFakeAgent, user: User, idle: Idle
+) -> None:
+    """A message sent into the running response links a file: the turn
+    copies it at once. Linking it again brings a newer version in."""
+    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
+    chat = _chat(user)
+    turn, ref = new_turn(chat=chat, linked=[])
+    _wait_until(idle)
+    key = _key(ref, "plan.md")
+    assert key not in node.agent.files
+
+    mention = RecordedFileMention(library_file_id=plan, name="plan.md")
+    turn.link([mention])
+    _wait_until(lambda: node.agent.files.get(key) == b"v1\n")
+    _wait_until(idle)
+    assert _checkouts(chat) == {"plan.md": (plan, 1)}
+    _wait_for_status(turn, "Done since last status: plan.md.")
+
+    _save(_chat(user), "plan.md", b"v2\n", file_id=plan, by=user)
+    turn.link([mention])
+    _wait_until(lambda: node.agent.files.get(key) == b"v2\n")
+    _wait_until(idle)
+    assert _checkouts(chat) == {"plan.md": (plan, 2)}
+
+
+class _EditsBeforeReplace(_Wrapped):
+    """The model edits the file just before a conditional replace lands."""
+
+    def write(
+        self,
+        path: str,
+        data: IO[bytes],
+        *,
+        timeout_seconds: float,
+        overwrite: bool,
+        replace_sha256: str | None = None,
+    ) -> None:
+        if replace_sha256 is not None:
+            self.files.write(
+                path,
+                io.BytesIO(b"my edit\n"),
+                timeout_seconds=timeout_seconds,
+                overwrite=True,
+            )
+        super().write(
+            path,
+            data,
+            timeout_seconds=timeout_seconds,
+            overwrite=overwrite,
+            replace_sha256=replace_sha256,
+        )
+
+
+def test_an_edit_made_while_a_linked_copy_is_replaced_stays(
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    idle: Idle,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The copy checks that the file still holds its version, then writes
+    the newest; an edit between the check and the write stays."""
+    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
+    chat = _chat(user)
+    linked = [RecordedFileMention(library_file_id=plan, name="plan.md")]
+    _, ref = new_turn(chat=chat, linked=linked)
+    _wait_until(idle)
+    key = _key(ref, "plan.md")
+    assert node.agent.files[key] == b"v1\n"
+
+    _save(_chat(user), "plan.md", b"v2\n", file_id=plan, by=user)
+    _wrap(monkeypatch, sandbox, _EditsBeforeReplace)
+    turn, _ = new_turn(chat=chat, linked=linked)
+    _wait_until(idle)
+    assert node.agent.files[key] == b"my edit\n"
+    assert _checkouts(chat) == {"plan.md": (plan, 1)}
+    _wait_for_status(
+        turn,
+        "Not copied: plan.md (you changed your copy of v1; "
+        "publishing it merges v2 in).",
+    )

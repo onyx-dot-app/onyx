@@ -537,7 +537,7 @@ export const SWR_KEYS = {
   },
   libraryRecent: (
     query: string,
-    filters: { source?: string; category?: string },
+    filters: { source?: string; category?: string; chatId?: string },
     sort: string,
     cursor: string | null
   ) => {
@@ -545,6 +545,7 @@ export const SWR_KEYS = {
     if (query) params.set("q", query);
     if (filters.source) params.set("source", filters.source);
     if (filters.category) params.set("category", filters.category);
+    if (filters.chatId) params.set("chat_id", filters.chatId);
     if (cursor) params.set("cursor", cursor);
     return `/api/library/recent?${params}`;
   },

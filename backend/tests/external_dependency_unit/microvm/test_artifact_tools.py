@@ -1002,10 +1002,20 @@ def test_a_vm_that_is_gone_fails_the_remaining_items(
 
     class _GoneAfterFirst(_Wrapped):
         def write(
-            self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+            self,
+            path: str,
+            data: IO[bytes],
+            *,
+            timeout_seconds: float,
+            overwrite: bool,
+            replace_sha256: str | None = None,
         ) -> None:
             super().write(
-                path, data, timeout_seconds=timeout_seconds, overwrite=overwrite
+                path,
+                data,
+                timeout_seconds=timeout_seconds,
+                overwrite=overwrite,
+                replace_sha256=replace_sha256,
             )
             if path == first_path:
                 node.agent.vms.pop(str(ref.sandbox_id))
@@ -1042,11 +1052,21 @@ def test_the_next_items_write_keeps_its_busy_mark(
 
     class _Recorded(_Wrapped):
         def write(
-            self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+            self,
+            path: str,
+            data: IO[bytes],
+            *,
+            timeout_seconds: float,
+            overwrite: bool,
+            replace_sha256: str | None = None,
         ) -> None:
             events.append(f"write {path}")
             super().write(
-                path, data, timeout_seconds=timeout_seconds, overwrite=overwrite
+                path,
+                data,
+                timeout_seconds=timeout_seconds,
+                overwrite=overwrite,
+                replace_sha256=replace_sha256,
             )
 
         def mark_busy(self, seconds: float | None) -> None:

@@ -1997,9 +1997,11 @@ def list_recent_library_files(
     limit: int,
     source: LibraryFileSource | None = None,
     category: ArtifactType | None = None,
+    chat_session_id: UUID | None = None,
 ) -> list[Row]:
     """Up to `limit` files of the drive whose name holds `query` (any
-    case), of `source` and `category` when given, newest change first from
+    case), of `source` and `category` when given, and that the chat
+    `chat_session_id` wrote a version of when given, newest change first from
     ix_chat_artifact_root_id_updated_at, or by name; each row has
     `sort_key`, the lowercase name or the change time that `after` (the
     last row's sort key and id) pages from."""
@@ -2010,6 +2012,13 @@ def list_recent_library_files(
         true()
         if category is None
         else artifact_category_clause(ChatArtifact.name, category),
+        true()
+        if chat_session_id is None
+        else ChatArtifact.id.in_(
+            select(ChatArtifactVersion.artifact_id).where(
+                ChatArtifactVersion.chat_session_id == chat_session_id
+            )
+        ),
     )
     return list(
         db_session.execute(

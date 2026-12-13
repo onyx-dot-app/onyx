@@ -432,9 +432,11 @@ const AppInputBar = React.memo(function AppInputBar({
   // The `@` menu offers Library files. The files load once the message has
   // an `@`; the word after a trailing `@` also searches the whole Library.
   const fileQuery = message.match(/(?:^|\s)@([^\s@]*)$/)?.[1] ?? "";
+  const appPosition = useAppPosition();
   const libraryFiles = useMentionableLibraryFiles(
     message.includes(FILE_MENTION_TRIGGER),
-    fileQuery
+    fileQuery,
+    appPosition.chat()
   );
   const fileEntries = useMemo(() => {
     const picked = new Set(mentions.map(mentionKey));
@@ -495,7 +497,6 @@ const AppInputBar = React.memo(function AppInputBar({
     isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
   const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
   const isTTSActuallySpeaking = isTTSPlaying || isManualTTSPlaying;
-  const appPosition = useAppPosition();
   const navigation = useNavigation();
   const isNewSession = appPosition.isNewSession();
   const appMode = state.phase === "idle" ? state.appMode : undefined;
