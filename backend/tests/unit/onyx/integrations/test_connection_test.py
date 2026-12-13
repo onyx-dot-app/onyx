@@ -86,6 +86,9 @@ def test_connection_test(
             ),
         )
     )
+    tool.tool_definition.return_value.parameters = {
+        "properties": {"status": {"default": "open"}, "any": True}
+    }
     handler = MagicMock()
     handler.build_chat_tools.return_value = [tool]
     file_store = MagicMock()
@@ -96,7 +99,10 @@ def test_connection_test(
             display_name=code,
             read_only=code != "w",
             # OpenAPI 3.1 takes `true` as a schema.
-            input_schema={"properties": {"status": {"default": "open"}, "any": True}},
+            # The built tool renders the USER_ID placeholder.
+            input_schema={
+                "properties": {"status": {"default": "USER_ID"}, "any": True}
+            },
             path_template="/{id}" if code == "p" else "/pets",
         )
         for i, code in enumerate(codes.strip("!x-30"))
@@ -158,7 +164,7 @@ def test_connection_test(
 
     assert result.model_dump(exclude_defaults=True).items() >= expected.items()
     if kind == "api" and result.outcome in ("passed", "failed"):
-        # The safe action runs with the defaults of the spec.
+        # The safe action runs with the defaults of the built tool.
         assert tool.run.call_args.args[0].arguments == {"status": "open"}
     # A file that the test call saved does not stay.
     assert [call.args[0] for call in file_store.delete_file.call_args_list] == (

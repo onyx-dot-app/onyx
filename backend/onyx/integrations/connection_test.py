@@ -124,8 +124,12 @@ def _run_action(
     )
     if not tools:
         return ConnectionTestResult(outcome="no_safe_call", action_count=count)
-    # A server can require a parameter that the spec gives a default.
-    properties = (action.input_schema or {}).get("properties") or {}
+    # A server can require a parameter that the spec gives a default. The
+    # built tool has the defaults with the user values, such as USER_ID, in
+    # place.
+    properties = tools[0].tool_definition().parameters.get("properties")
+    if not isinstance(properties, dict):
+        properties = {}
     outcome = tools[0].run(
         ToolInvocation(
             call_id=f"integration-test-{integration.id}",
