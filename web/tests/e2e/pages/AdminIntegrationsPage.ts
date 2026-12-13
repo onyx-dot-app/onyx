@@ -217,7 +217,7 @@ export class AdminIntegrationsPage {
   /** Fills the key of "API key, one key for everyone" on the review. Add
    * saves it with the integration. */
   async fillSharedKey(value: string): Promise<void> {
-    await this.addForm.getByLabel("API Key", { exact: true }).fill(value);
+    await this.addForm.getByLabel("API key", { exact: true }).fill(value);
   }
 
   /** Fills a manual OAuth client and keeps the discovered endpoint URLs. */
