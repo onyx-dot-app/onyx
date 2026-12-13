@@ -40,6 +40,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.api_app.openapi_parsing import InlineBudget
 from onyx.tools.tool_implementations.api_app.rest_tool import ApiTool
+from onyx.tools.tool_implementations.code_mode.stubs import MAX_TOOL_DESCRIPTION_CHARS
 
 SELECTION = "selection"
 # An input object deeper than this takes any object, so a recursive filter
@@ -224,12 +225,13 @@ def graphql_failed(tool_result: CustomToolUserFileSnapshot | JsonValue) -> bool:
 
 
 def graphql_action_description(key: str, field: GraphQLField) -> str:
-    """The field's description, else its return type's, else a made one."""
+    """The field's description, else its return type's, else a made one.
+    Many fields can share one type, so its description is cut short."""
     named = get_named_type(field.type)
     type_text = named.description if isinstance(named, GraphQLObjectType) else None
     return (
         (field.description or "").strip()
-        or (type_text or "").strip()
+        or (type_text or "").strip()[:MAX_TOOL_DESCRIPTION_CHARS]
         or f"GraphQL {key.replace('.', ' ')}. Returns {field.type}."
     )
 

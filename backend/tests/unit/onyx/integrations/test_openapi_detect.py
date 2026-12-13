@@ -320,6 +320,12 @@ def test_the_kept_operations_fit_the_size_limit(by_lines: bool) -> None:
             '"""Object info""" type C { id: ID } type Query { " " c: C }',
             ["Object info"],
         ),
+        # Each field of a shared type gets a short copy of its description.
+        pytest.param(
+            f'"""{"x" * 5000}""" type C {{ id: ID }} type Query {{ c: C d: C }}',
+            ["x" * 2000, "x" * 2000],
+            id="long-shared-type-description",
+        ),
     ],
 )
 def test_graphql_actions_take_a_description_when_the_field_has_none(
@@ -431,3 +437,58 @@ def test_an_import_refuses_copies_of_removed_parts_that_grow_too_far() -> None:
         import_openapi_document(Req(openapi_document=json.dumps(spec)))
     assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR
     assert "expand too far" in error.value.detail
+
+
+def _removed_schema(i: int) -> dict[str, str]:
+    return {"$ref": f"#/paths/~1r{i}/post/requestBody/content/application~1json/schema"}
+
+
+def _import_with_removed(
+    get: dict[str, Any], removed: dict[int, dict[str, Any]]
+) -> OnyxError:
+    paths = {
+        f"/r{i}": {
+            "post": {"requestBody": {"content": {"application/json": {"schema": s}}}}
+        }
+        for i, s in removed.items()
+    }
+    spec = {**SPEC, "paths": {"/a": {"get": get}, **paths}}
+    with pytest.raises(OnyxError) as error:
+        import_openapi_document(Req(openapi_document=json.dumps(spec)))
+    assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR
+    return error.value
+
+
+def test_an_import_refuses_many_copies_of_a_long_text() -> None:
+    """Few values, but each copy of the removed schema has a 100 KB text."""
+    answers = {
+        str(200 + i): {
+            "description": "OK",
+            "content": {"application/json": {"schema": _removed_schema(0)}},
+        }
+        for i in range(100)
+    }
+    get = {"operationId": "a", "summary": "A", "responses": answers}
+    error = _import_with_removed(get, {0: {"description": "x" * 100_000}})
+    assert "expand too far" in error.detail
+
+
+def test_an_import_refuses_a_long_chain_of_removed_parts() -> None:
+    """Each removed schema uses the next one, 1100 times in a row. The spec
+    itself is flat, but its copies would nest deeper than Python recurses."""
+    removed = {
+        i: {"type": "object", "properties": {"x": _removed_schema(i + 1)}}
+        for i in range(1100)
+    }
+    get = {
+        "operationId": "a",
+        "summary": "A",
+        "responses": {
+            "200": {
+                "description": "OK",
+                "content": {"application/json": {"schema": _removed_schema(0)}},
+            }
+        },
+    }
+    error = _import_with_removed(get, removed)
+    assert "nested too deeply" in error.detail

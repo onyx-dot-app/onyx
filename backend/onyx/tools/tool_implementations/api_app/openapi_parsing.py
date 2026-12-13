@@ -55,7 +55,7 @@ _OpenApiYamlLoader.add_implicit_resolver(
 )
 
 
-_MAX_NESTING_DEPTH = 200
+MAX_NESTING_DEPTH = 200
 
 
 def check_nesting_depth(value: Any) -> None:
@@ -65,7 +65,7 @@ def check_nesting_depth(value: Any) -> None:
     stack: list[tuple[Any, int]] = [(value, 1)]
     while stack:
         node, depth = stack.pop()
-        if depth > _MAX_NESTING_DEPTH:
+        if depth > MAX_NESTING_DEPTH:
             raise ValueError("The OpenAPI document is nested too deeply.")
         if isinstance(node, dict):
             stack.extend((child, depth + 1) for child in node.values())
@@ -223,6 +223,9 @@ class MethodSpec(BaseModel):
 # exponentially, as YAML aliases do. This caps the JSON values that the
 # inlining of one spec copies.
 _MAX_INLINED_NODES = 200_000
+# One long text can also be copied many times. This caps the characters of
+# the copies at the size of the largest spec that Onyx takes.
+_MAX_INLINED_CHARS = 5 * 1024 * 1024
 
 
 class InlineBudget:
@@ -231,6 +234,7 @@ class InlineBudget:
 
     def __init__(self) -> None:
         self.remaining = _MAX_INLINED_NODES
+        self.chars = _MAX_INLINED_CHARS
 
 
 def inline_refs(openapi_spec: dict[str, Any], value: Any, budget: InlineBudget) -> Any:

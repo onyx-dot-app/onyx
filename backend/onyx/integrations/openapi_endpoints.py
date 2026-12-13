@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from onyx.server.features.integrations.models import DetectedSignIn
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    MAX_NESTING_DEPTH,
     OPENAPI_METHODS,
     PATH_PARAM,
     TOOL_HTTP_METHODS,
@@ -132,24 +133,28 @@ def _remove_operations(spec: dict[str, Any], targets: list[tuple[str, str]]) -> 
     }
     for path, method_key in targets:
         _remove_operation(paths, path, method_key)
-    _inline_lost_refs(spec, spec, before, frozenset(), InlineBudget())
+    _inline_lost_refs(spec, spec, before, frozenset(), InlineBudget(), 1)
 
 
 def _spend(budget: InlineBudget, value: Any) -> None:
-    """Take the JSON values of ``value`` from ``budget``."""
+    """Take the JSON values of ``value`` and the characters of its texts
+    from ``budget``."""
     stack = [value]
     while stack:
+        node = stack.pop()
         budget.remaining -= 1
-        if budget.remaining < 0:
+        if isinstance(node, str):
+            budget.chars -= len(node)
+        elif isinstance(node, dict):
+            budget.chars -= sum(len(str(key)) for key in node)
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+        if budget.remaining < 0 or budget.chars < 0:
             raise ValueError(
                 "The spec is too large: the parts of removed operations that "
                 "kept operations use expand too far when Onyx copies them."
             )
-        node = stack.pop()
-        if isinstance(node, dict):
-            stack.extend(node.values())
-        elif isinstance(node, list):
-            stack.extend(node)
 
 
 def _inline_lost_refs(
@@ -158,7 +163,10 @@ def _inline_lost_refs(
     before: dict[str, Any],
     open_refs: frozenset[str],
     budget: InlineBudget,
+    depth: int,
 ) -> None:
+    if depth > MAX_NESTING_DEPTH:
+        raise ValueError("The OpenAPI document is nested too deeply.")
     children = (
         node.items()
         if isinstance(node, dict)
@@ -183,7 +191,7 @@ def _inline_lost_refs(
             child = {**copied, **siblings} if isinstance(copied, dict) else copied
             node[key] = child
             refs = refs | {ref}
-        _inline_lost_refs(child, spec, before, refs, budget)
+        _inline_lost_refs(child, spec, before, refs, budget, depth + 1)
 
 
 def _endpoint_line(
