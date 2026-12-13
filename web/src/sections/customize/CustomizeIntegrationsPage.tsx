@@ -87,7 +87,8 @@ export default function CustomizeIntegrationsPage() {
   const refuseAdd = openAdd && !canAdd && !isUserLoading;
   useEffect(() => {
     if (!refuseAdd) return;
-    toast.error(t("cannotAdd"));
+    // Strict Mode runs the effect twice; the id keeps one toast.
+    toast.error(t("cannotAdd"), { id: "customize-cannot-add" });
     navigation.go(customizeTabHref("integrations"), { replace: true });
   }, [refuseAdd, navigation, t]);
   const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);

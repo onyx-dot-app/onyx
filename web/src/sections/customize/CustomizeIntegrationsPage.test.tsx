@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import {
   render,
@@ -354,7 +355,7 @@ test.each([
   ).toBe(shown);
 });
 
-test("a user who cannot add integrations and opens the add page goes to the list and reads why", async () => {
+test("a user who cannot add integrations and opens the add page goes to the list and reads why once", async () => {
   mockScopedCreate = true;
   window.history.replaceState(null, "", "/app/customize/integrations/new");
   const refused = jest.spyOn(toast, "error");
@@ -362,13 +363,22 @@ test("a user who cannot add integrations and opens the add page goes to the list
     "/api/integrations": integrations,
     "/api/integrations/catalog": [],
   });
-  render(<CustomizeIntegrationsPage />);
+  render(
+    <StrictMode>
+      <CustomizeIntegrationsPage />
+    </StrictMode>
+  );
   await waitFor(() =>
     expect(window.location.pathname).toBe("/app/customize/integrations")
   );
-  expect(refused).toHaveBeenCalledWith(
-    messages.customize.integrations.cannotAdd
-  );
+  expect(refused).toHaveBeenCalled();
+  // Strict Mode runs the effect twice: each call replaces the same toast.
+  for (const call of refused.mock.calls) {
+    expect(call).toEqual([
+      messages.customize.integrations.cannotAdd,
+      { id: "customize-cannot-add" },
+    ]);
+  }
 });
 
 test("From Onyx holds the integrations from the catalog, each one, and no setup card for an app it already shows", async () => {
