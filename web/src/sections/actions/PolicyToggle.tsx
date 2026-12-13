@@ -28,16 +28,38 @@ interface PolicyToggleProps {
 export interface PolicyOption {
   value: EffectivePolicy;
   label: string;
+  /** What the choice does, in words for a user who does not know the term. */
+  description: string;
   icon: IconFunctionComponent;
 }
 
 export function usePolicyOptions(): PolicyOption[] {
   const t = useTranslations("actions.policyToggle");
   return [
-    { value: "allow", label: t("always.label"), icon: SvgCheckCircle },
-    { value: "auto", label: t("auto.label"), icon: SvgSparkle },
-    { value: "ask", label: t("ask.label"), icon: SvgHelpCircle },
-    { value: "blocked", label: t("deny.label"), icon: SvgSlash },
+    {
+      value: "allow",
+      label: t("always.label"),
+      description: t("always.description"),
+      icon: SvgCheckCircle,
+    },
+    {
+      value: "auto",
+      label: t("auto.label"),
+      description: t("auto.description"),
+      icon: SvgSparkle,
+    },
+    {
+      value: "ask",
+      label: t("ask.label"),
+      description: t("ask.description"),
+      icon: SvgHelpCircle,
+    },
+    {
+      value: "blocked",
+      label: t("deny.label"),
+      description: t("deny.description"),
+      icon: SvgSlash,
+    },
   ];
 }
 
@@ -81,7 +103,7 @@ export default function PolicyToggle({
                 disabled={disabled || disabledValues.includes(option.value)}
                 aria-pressed={value === option.value}
                 aria-label={showLabels ? undefined : option.label}
-                tooltip={showLabels ? undefined : option.label}
+                tooltip={option.description}
                 size="sm"
                 // No hover fill, so the chosen option's surface stays
                 // white; hover only darkens the icon.

@@ -405,13 +405,26 @@ URL is the base URL, prefilled for the admin to check. Step 2 shows the sign-in 
 client and header template show below the sign-in choice, and only the
 transport is under More options. Add sends `organization_fields` (the shared
 key, saved in the same transaction) and opens the page with `?test=1`, which
-runs `POST /admin/integrations/{id}/test` once
-(`backend/onyx/integrations/connection_test.py`). The Configuration tab has
+runs `POST /admin/integrations/{id}/test` once, after the detail loads
+(`backend/onyx/integrations/connection_test.py`). The toast comes from
+`lib/integrations/hooks.ts:useConnectionTest`: a key that the service refuses
+(HTTP 401 or 403) reads "{name} refused the credential. Reconnect it and try
+again." with no raw answer; a shared sign-in with no organization account
+reads "Connect the organization account first." with an Open Configuration
+action; an own sign-in that is missing offers "Connect my account" as a text
+action; no safe call is an info toast. A refused organization key or a
+refused shared key at Add shows under the key field (`lib/fetcher.ts:isCredentialRefusal`).
+An organization account in `needs_reconnect` shows Needs reconnect
+(`sections/integrations/integrationLabels.ts:adminSetupState`) in the list, the header badge and the
+Configuration card, which then has one Reconnect button. The Configuration tab has
 one card per section, each with its own Save. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
 `allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
-their order).
+their order). Each choice has a tooltip that says what it does; on a phone
+the choices show only their icons. An MCP server with an own sign-in and no
+actions yet shows "Connect your account to see its actions." with Connect my
+account (`useMyAccountConnection`).
 
 **Member flow.** `web/src/sections/customize/` (the three tabs, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`

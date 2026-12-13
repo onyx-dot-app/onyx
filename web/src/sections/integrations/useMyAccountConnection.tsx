@@ -19,15 +19,24 @@ import {
   useIntegrationDisconnect,
 } from "@/sections/plugins/IntegrationConnectButton";
 
+/** Connect of the admin's own account, for a control outside the header. */
+export interface MyAccountConnect {
+  busy: boolean;
+  connect: () => void;
+}
+
 /**
  * The admin's own account on an integration where each user signs in, on
  * the admin page: the same Connect and Disconnect as Customize. `button` is
- * null when the admin has no own sign-in to make. `connectAction` offers
- * Connect in a toast while the admin is not connected.
+ * null when the admin has no own sign-in to make. While the admin is not
+ * connected, `connectAction` offers Connect in a toast and `connection`
+ * offers it to other controls. Render `dialog` once.
  */
 export function useMyAccountConnection(integrationId: number): {
   button: ReactNode;
   connectAction: ToastAction | undefined;
+  connection: MyAccountConnect | undefined;
+  dialog: ReactNode;
 } {
   const t = useTranslations("admin.integrations.detail.myAccount");
   const { mutate } = useSWRConfig();
@@ -60,12 +69,12 @@ export function useMyAccountConnection(integrationId: number): {
     (integration.auth_method === "oauth2" ||
       integration.auth_method === "api_key") &&
     integration.access.state !== "not_available";
-  if (!integration || !ownSignIn)
-    return { button: null, connectAction: undefined };
+  const none = { connectAction: undefined, connection: undefined, dialog };
+  if (!integration || !ownSignIn) return { ...none, button: null };
 
   if (integration.access.state === "connected") {
     return {
-      connectAction: undefined,
+      ...none,
       button: integration.access.required ? null : (
         <Button
           variant="danger"
@@ -79,24 +88,27 @@ export function useMyAccountConnection(integrationId: number): {
       ),
     };
   }
-  if (connectStep(integration) !== "sign_in")
-    return { button: null, connectAction: undefined };
+  if (connectStep(integration) !== "sign_in") return { ...none, button: null };
   return {
-    connectAction: { icon: SvgPlus, label: t("connect"), onClick: connect },
+    connectAction: {
+      icon: SvgPlus,
+      label: t("connect"),
+      showLabel: true,
+      onClick: connect,
+    },
+    connection: { busy, connect },
+    dialog,
     button: (
-      <>
-        <span ref={focusRef} className="contents">
-          <Button
-            prominence="secondary"
-            icon={busy ? IconLoader : SvgPlus}
-            disabled={busy}
-            onClick={connect}
-          >
-            {t("connect")}
-          </Button>
-        </span>
-        {dialog}
-      </>
+      <span ref={focusRef} className="contents">
+        <Button
+          prominence="secondary"
+          icon={busy ? IconLoader : SvgPlus}
+          disabled={busy}
+          onClick={connect}
+        >
+          {t("connect")}
+        </Button>
+      </span>
     ),
   };
 }

@@ -224,6 +224,7 @@ export default function IntegrationAccessSection({
         groups={groups}
         disabled={busy}
         readOnlyGroupIds={readOnlyGroupIds}
+        markSettingOnly={false}
         onChoice={(groupId, choice) => {
           const row = groupAccess.find((r) => r.group_id === groupId);
           if (!row) return;

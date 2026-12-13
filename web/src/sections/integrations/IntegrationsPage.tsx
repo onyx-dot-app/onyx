@@ -241,7 +241,11 @@ export default function IntegrationsPage() {
                       prominence="tertiary"
                       onClick={() => navigation.go(setUpHref(row))}
                     >
-                      {stateCopy.adminLabel("needs_setup")}
+                      {stateCopy.adminLabel(
+                        row.integration
+                          ? stateCopy.adminSetupState(row.integration)
+                          : "needs_setup"
+                      )}
                     </Button>
                   </Section>
                 ) : (
@@ -251,7 +255,13 @@ export default function IntegrationsPage() {
                     justifyContent="start"
                     height="auto"
                   >
-                    <Badge {...stateCopy.adminBadge("needs_setup")} />
+                    <Badge
+                      {...stateCopy.adminBadge(
+                        row.integration
+                          ? stateCopy.adminSetupState(row.integration)
+                          : "needs_setup"
+                      )}
+                    />
                   </Section>
                 )}
               </Section>

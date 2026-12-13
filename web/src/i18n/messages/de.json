@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Erlauben"
+        "label": "Erlauben",
+        "description": "Erlauben: Onyx führt die Aktion aus, ohne Sie zu fragen."
       },
       "auto": {
-        "label": "Automatisch"
+        "label": "Automatisch",
+        "description": "Automatisch: Ein Modell genehmigt sichere Aufrufe. Wenn kein Modell für automatische Genehmigung festgelegt ist, fragt Onyx Sie."
       },
       "ask": {
-        "label": "Nachfragen"
+        "label": "Nachfragen",
+        "description": "Nachfragen: Onyx fragt Sie vor jedem Aufruf."
       },
       "deny": {
-        "label": "Blockiert"
+        "label": "Blockiert",
+        "description": "Blockiert: Onyx führt die Aktion nie aus."
       }
     },
     "switchList": {
@@ -10224,7 +10228,8 @@
         "keyRequired": "Fügen Sie den Schlüssel hinzu.",
         "optionTitle": "{option, select, none {Keine Anmeldung} api_shared {API-Schlüssel, ein Schlüssel für alle} api_individual {API-Schlüssel, jeder Nutzer gibt seinen eigenen an} oauth_individual {OAuth, jeder Nutzer meldet sich an} oauth_shared {OAuth, ein Konto für die Organisation} machine {OAuth, Maschine zu Maschine} onyx_login {Onyx-Anmeldung} other {}}",
         "optionDescription": "{option, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_shared {Sie fügen jetzt einen Schlüssel ein. Alle nutzen ihn.} api_individual {Jeder Nutzer gibt beim Verbinden einen Schlüssel ein.} oauth_individual {Jeder Nutzer verbindet sein eigenes Konto.} oauth_shared {Sie melden sich einmal an. Alle nutzen dieses Konto.} machine {Onyx holt sich mit Client-ID und Secret ein eigenes Token.} onyx_login {Onyx sendet die Onyx-Anmeldung jedes Nutzers.} other {}}",
-        "detected": "Erkannt"
+        "detected": "Erkannt",
+        "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut."
       },
       "detail": {
         "title": "Integration",
@@ -10239,7 +10244,6 @@
           "readOnly": "Sie können diese Integration sehen, aber nicht ändern.",
           "signIn": "Anmeldung",
           "createdBy": "Hinzugefügt von",
-          "needsSetup": "Einrichtung nötig",
           "delete": {
             "label": "Löschen",
             "confirmTitle": "{name} löschen?",
@@ -10296,7 +10300,8 @@
             "confirmDisconnect": {
               "title": "Organisationskonto trennen?",
               "description": "Jedes Mitglied verliert den Zugriff auf {name}, bis Sie das Konto wieder verbinden."
-            }
+            },
+            "reconnect": "Neu verbinden"
           },
           "saveLabel": "{card, select, name {Namen speichern} connection {Verbindung speichern} signIn {Anmeldung speichern} other {Speichern}}"
         },
@@ -10329,8 +10334,7 @@
             "title": "Verbinden Sie zuerst den Server",
             "description": "Onyx lädt die Aktionen eines MCP-Servers, nachdem der Server verbunden ist.",
             "open": "Konfiguration öffnen",
-            "individualDescription": "Jeder Benutzer meldet sich bei diesem Server an. Verbinden Sie Ihr eigenes Konto auf der Integrationsseite und klicken Sie dann auf Aktualisieren.",
-            "openIntegration": "Integration Öffnen"
+            "individualTitle": "Verbinden Sie Ihr Konto, um seine Aktionen zu sehen."
           }
         },
         "testActionPassed": "Der Testaufruf war erfolgreich.",
@@ -10339,7 +10343,11 @@
         "myAccount": {
           "connect": "Mein Konto verbinden",
           "disconnect": "Mein Konto trennen"
-        }
+        },
+        "testRefused": "{name} hat die Anmeldedaten abgelehnt. Verbinden Sie neu und versuchen Sie es erneut.",
+        "testOrganizationFirst": "Verbinden Sie zuerst das Konto der Organisation.",
+        "testRunLabel": "Verbindung von {name} testen",
+        "testActionLabel": "{action} testen"
       },
       "groupAccess": {
         "saved": "Gruppeneinstellungen für {name} gespeichert.",
@@ -17351,9 +17359,10 @@
     },
     "state": {
       "member": "{state, select, not_available {Nicht verfügbar} not_connected {Nicht verbunden} connected {Verbunden} other {Unbekannt}}",
-      "admin": "{state, select, needs_setup {Einrichtung nötig} off {Nicht verfügbar} available {Verfügbar} required {Erforderlich} other {Unbekannt}}",
+      "admin": "{state, select, needs_setup {Einrichtung nötig} needs_reconnect {Neu verbinden nötig} off {Nicht verfügbar} available {Verfügbar} required {Erforderlich} other {Unbekannt}}",
       "memberReason": "{reason, select, not_set_up {Bitten Sie Ihren Admin, dies einzurichten.} no_access {Bitten Sie Ihren Admin um Zugriff.} organization_not_connected {Bitten Sie Ihren Admin, dies zu beheben.} sign_in_expired {Ihre Anmeldung ist abgelaufen.} sign_in_revoked {Ihre Anmeldung wurde widerrufen.} sign_in_settings_changed {Die Anmeldeeinstellungen haben sich geändert.} needs_more_access {Verbinden Sie erneut, um mehr Zugriff zu geben.} onyx_login_unavailable {Diese Integration verwendet Ihr Single Sign-On. Melden Sie sich von Onyx ab und mit SSO erneut an, um sie zu verwenden.} not_supported {Onyx kann diesen Server nicht verwenden.} product_off {Ein Produkt, das dieses Plugin verwendet, ist aus.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Schließen Sie die Einrichtung ab.} missing_client {Fügen Sie die OAuth-Client-ID und das Secret hinzu.} missing_header_template {Fügen Sie die Header-Vorlage hinzu.} organization_not_connected {Verbinden Sie das Konto der Organisation.} needs_own_client {Benötigt Ihre eigene OAuth-App.} tools_not_loaded {Tools laden nach der ersten Anmeldung.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Schließen Sie die Einrichtung ab.} missing_client {Fügen Sie die OAuth-Client-ID und das Secret hinzu.} missing_header_template {Fügen Sie die Header-Vorlage hinzu.} organization_not_connected {Verbinden Sie das Konto der Organisation.} needs_own_client {Benötigt Ihre eigene OAuth-App.} tools_not_loaded {Tools laden nach der ersten Anmeldung.} other {}}",
+      "reconnectReason": "{method, select, api_key {Der Dienst hat den Schlüssel abgelehnt. Verbinden Sie ihn erneut.} other {Der Dienst hat die Anmeldung abgelehnt. Verbinden Sie sie erneut.}}"
     }
   },
   "customize": {

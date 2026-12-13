@@ -758,6 +758,34 @@ test("Needs setup opens the configuration of an integration that needs setup", a
   );
 });
 
+test("a refused organization key reads Needs reconnect, not Needs setup", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      {
+        ...reports,
+        message: "The service no longer accepts this sign-in. Reconnect.",
+        organization_status: {
+          state: "needs_reconnect",
+          reason: "The service no longer accepts this sign-in. Reconnect.",
+          uses_organization_connection: true,
+        },
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  const row = within(
+    await screen.findByRole("row", { name: "Open Reports API" })
+  );
+  expect(
+    row.getByRole("button", { name: "Needs reconnect" })
+  ).toBeInTheDocument();
+  expect(
+    row.getByText("The service refused the key. Connect it again.")
+  ).toBeInTheDocument();
+  expect(row.queryByText("Needs setup")).not.toBeInTheDocument();
+});
+
 test("an integration that needs setup has only its state for a user who cannot manage it", async () => {
   mockList({
     "/api/admin/integrations": [{ ...reports, can_manage: false }],

@@ -89,6 +89,8 @@ The list shows each integration with its type next to the name. The **State** co
   Only users with the organization-wide **Manage Actions** permission can change it.
 - A **Needs setup** button, when the integration is not set up and you can set it up. It opens the setup.
 - A **Needs setup** badge, when the integration is not set up and you cannot set it up.
+- **Needs reconnect**, when the service refused the organization key or account. Connect it again on the
+  **Configuration** tab.
 
 Under the name, the row shows what the setup needs, for example a missing organization connection or OAuth client.
 Otherwise, it shows the description. An integration that needs setup comes first. After the integrations,
@@ -198,9 +200,14 @@ If you change the sign-in method, the OAuth client, the URLs, or the scopes, eac
 When each user signs in with their own account, Onyx asks you to confirm the change before it saves it.
 
 When the sign-in mode is **One account for the organization**,
-connect the organization account on the **Configuration** tab.
-The actions of an MCP server load after the server is connected.
+connect the organization account on the **Configuration** tab. If the service refuses the key,
+the error shows under the key field. If the service later refuses a saved key or account,
+the card shows **Needs reconnect**. Click **Reconnect**.
+The actions of an MCP server load after the server is connected. When each user signs in with their own account,
+click **Connect my account** on the **Actions** tab to load them.
 Click **Refresh** on the **Actions** tab to load them again.
+
+Point to **Allow**, **Auto**, **Ask**, or **Blocked** to see what each policy does.
 
 ## Approvals
 

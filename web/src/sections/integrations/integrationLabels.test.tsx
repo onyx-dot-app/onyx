@@ -97,6 +97,37 @@ describe("useIntegrationStateCopy", () => {
     expect(copy.adminReason({ setup_reason: null, message: null })).toBeNull();
   });
 
+  it("tells an admin to reconnect an organization account that the service refused", () => {
+    const copy = stateCopy();
+    const refused = {
+      setup_reason: "organization_not_connected" as const,
+      message: "The service no longer accepts this sign-in. Reconnect.",
+      organization_status: {
+        state: "needs_reconnect" as const,
+        reason: "The service no longer accepts this sign-in. Reconnect.",
+        uses_organization_connection: true,
+      },
+    };
+    expect(copy.adminSetupState(refused)).toBe("needs_reconnect");
+    expect(copy.adminLabel(copy.adminSetupState(refused))).toBe(
+      "Needs reconnect"
+    );
+    expect(copy.adminReason({ ...refused, auth_method: "api_key" })).toBe(
+      "The service refused the key. Connect it again."
+    );
+    expect(copy.adminReason({ ...refused, auth_method: "oauth2" })).toBe(
+      "The service no longer accepts this sign-in. Reconnect."
+    );
+    expect(
+      copy.adminSetupState({
+        organization_status: {
+          ...refused.organization_status,
+          state: "not_set_up",
+        },
+      })
+    ).toBe("needs_setup");
+  });
+
   it("shows the service's words only where the copy is generic", () => {
     const copy = stateCopy();
     expect(

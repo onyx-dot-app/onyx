@@ -1814,6 +1814,33 @@ describe("Review screen", () => {
     );
   });
 
+  test("a refused shared key shows under the key field", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await pickSharedKey(user);
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("wrong");
+    mockFetch({
+      "POST /api/admin/integrations": new Response(
+        JSON.stringify({
+          detail: "Pet Store refused the key. Check it and try again.",
+          error_code: "CREDENTIAL_INVALID",
+        }),
+        { status: 400 }
+      ),
+      "/api/admin/integrations": [],
+    });
+    await submit(user);
+
+    expect(await screen.findByText(copy.signIn.keyRefused)).toBeVisible();
+    // Not at the foot of the page, far from the key.
+    expect(
+      screen.queryByText("Pet Store refused the key. Check it and try again.")
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("2");
+    expect(screen.queryByText(copy.signIn.keyRefused)).not.toBeInTheDocument();
+  });
+
   test("an MCP URL edited after its check is checked again before Add", async () => {
     const { user, fetchMock } = await review(
       "mcp_server",

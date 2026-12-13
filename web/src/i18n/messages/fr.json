@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Autoriser"
+        "label": "Autoriser",
+        "description": "Autoriser : Onyx exécute l'action sans vous demander."
       },
       "auto": {
-        "label": "Automatique"
+        "label": "Automatique",
+        "description": "Auto : Un modèle approuve les appels sûrs. Si aucun modèle d'approbation automatique n'est défini, Onyx vous demande."
       },
       "ask": {
-        "label": "Demander"
+        "label": "Demander",
+        "description": "Demander : Onyx vous demande avant chaque appel."
       },
       "deny": {
-        "label": "Bloquée"
+        "label": "Bloquée",
+        "description": "Bloqué : Onyx n'exécute jamais l'action."
       }
     },
     "switchList": {
@@ -10224,7 +10228,8 @@
         "keyRequired": "Ajoutez la clé.",
         "optionTitle": "{option, select, none {Aucune connexion} api_shared {Clé d’API, une clé pour tous} api_individual {Clé d’API, chaque utilisateur ajoute la sienne} oauth_individual {OAuth, chaque utilisateur se connecte} oauth_shared {OAuth, un compte pour l’organisation} machine {OAuth, machine à machine} onyx_login {Connexion Onyx} other {}}",
         "optionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_shared {Vous collez une clé maintenant. Tout le monde l’utilise.} api_individual {Chaque utilisateur saisit une clé lors de la connexion.} oauth_individual {Chaque utilisateur connecte son propre compte.} oauth_shared {Vous vous connectez une fois. Tout le monde utilise ce compte.} machine {Onyx obtient son propre jeton avec l’ID et le secret client.} onyx_login {Onyx envoie la connexion Onyx de chaque utilisateur.} other {}}",
-        "detected": "Détecté"
+        "detected": "Détecté",
+        "keyRefused": "Le service a refusé cette clé. Vérifiez-la et réessayez."
       },
       "detail": {
         "title": "Intégration",
@@ -10239,7 +10244,6 @@
           "readOnly": "Vous pouvez voir cette intégration, mais pas la modifier.",
           "signIn": "Connexion",
           "createdBy": "Ajoutée par",
-          "needsSetup": "Configuration requise",
           "delete": {
             "label": "Supprimer",
             "confirmTitle": "Supprimer {name} ?",
@@ -10296,7 +10300,8 @@
             "confirmDisconnect": {
               "title": "Déconnecter le compte de l’organisation ?",
               "description": "Chaque membre perd l’accès à {name} jusqu’à ce que vous connectiez à nouveau le compte."
-            }
+            },
+            "reconnect": "Reconnecter"
           },
           "saveLabel": "{card, select, name {Enregistrer le nom} connection {Enregistrer la connexion} signIn {Enregistrer la méthode de connexion} other {Enregistrer}}"
         },
@@ -10329,8 +10334,7 @@
             "title": "Connectez d’abord le serveur",
             "description": "Onyx charge les actions d’un serveur MCP une fois le serveur connecté.",
             "open": "Ouvrir la configuration",
-            "individualDescription": "Chaque utilisateur se connecte à ce serveur. Connectez votre propre compte sur la page de l'intégration, puis cliquez sur Actualiser.",
-            "openIntegration": "Ouvrir l'Intégration"
+            "individualTitle": "Connectez votre compte pour voir ses actions."
           }
         },
         "testActionPassed": "L’appel de test a réussi.",
@@ -10339,7 +10343,11 @@
         "myAccount": {
           "connect": "Connecter mon compte",
           "disconnect": "Déconnecter mon compte"
-        }
+        },
+        "testRefused": "{name} a refusé l'identifiant. Reconnectez-le et réessayez.",
+        "testOrganizationFirst": "Connectez d'abord le compte de l'organisation.",
+        "testRunLabel": "Tester la connexion de {name}",
+        "testActionLabel": "Tester {action}"
       },
       "groupAccess": {
         "saved": "Paramètres de groupe de {name} enregistrés.",
@@ -17351,9 +17359,10 @@
     },
     "state": {
       "member": "{state, select, not_available {Non disponible} not_connected {Non connecté} connected {Connecté} other {Inconnu}}",
-      "admin": "{state, select, needs_setup {Configuration requise} off {Non disponible} available {Disponible} required {Obligatoire} other {Inconnu}}",
+      "admin": "{state, select, needs_setup {Configuration requise} needs_reconnect {Reconnexion requise} off {Non disponible} available {Disponible} required {Obligatoire} other {Inconnu}}",
       "memberReason": "{reason, select, not_set_up {Demandez à votre admin de le configurer.} no_access {Demandez l'accès à votre admin.} organization_not_connected {Demandez à votre admin de le réparer.} sign_in_expired {Votre connexion a expiré.} sign_in_revoked {Votre connexion a été révoquée.} sign_in_settings_changed {Les paramètres de connexion ont changé.} needs_more_access {Connectez-vous à nouveau pour donner plus d'accès.} onyx_login_unavailable {Cette intégration utilise votre authentification unique. Déconnectez-vous d'Onyx, puis reconnectez-vous avec le SSO pour l'utiliser.} not_supported {Onyx ne peut pas utiliser ce serveur.} product_off {Un produit utilisé par ce plugin est désactivé.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Terminez la configuration.} missing_client {Ajoutez l'ID et le secret du client OAuth.} missing_header_template {Ajoutez le modèle d'en-tête.} organization_not_connected {Connectez le compte de l'organisation.} needs_own_client {Nécessite votre propre app OAuth.} tools_not_loaded {Les outils se chargent après la première connexion.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Terminez la configuration.} missing_client {Ajoutez l'ID et le secret du client OAuth.} missing_header_template {Ajoutez le modèle d'en-tête.} organization_not_connected {Connectez le compte de l'organisation.} needs_own_client {Nécessite votre propre app OAuth.} tools_not_loaded {Les outils se chargent après la première connexion.} other {}}",
+      "reconnectReason": "{method, select, api_key {Le service a refusé la clé. Connectez-la à nouveau.} other {Le service a refusé la connexion. Connectez-vous à nouveau.}}"
     }
   },
   "customize": {

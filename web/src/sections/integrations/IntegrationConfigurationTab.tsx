@@ -3,14 +3,7 @@
 import { useState } from "react";
 import isEqual from "lodash/isEqual";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  Card,
-  InputSwitch,
-  InputTypeIn,
-  MessageCard,
-  Text,
-} from "@opal/components";
+import { Button, Card, InputSwitch, InputTypeIn, Text } from "@opal/components";
 import {
   ConfirmationModalLayout,
   Content,
@@ -30,7 +23,11 @@ import {
   startOrganizationOAuth,
   updateIntegration,
 } from "@/lib/integrations/svc";
-import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
+import {
+  FetchError,
+  fetchErrorDetail,
+  isCredentialRefusal,
+} from "@/lib/fetcher";
 import type {
   AdminIntegrationDetail,
   IntegrationAuthMethod,
@@ -78,6 +75,7 @@ export default function IntegrationConfigurationTab({
   integration,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
+  const signInCopy = useTranslations("admin.integrations.signIn");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const refresh = useRefreshIntegration(integration.id);
@@ -106,6 +104,7 @@ export default function IntegrationConfigurationTab({
   );
   const [fields, setFields] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
+  const [keyRefused, setKeyRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   // A step that cuts off users waits in a dialog until the admin confirms.
   const [confirming, setConfirming] = useState<"disconnect" | "signIn" | null>(
@@ -361,13 +360,17 @@ export default function IntegrationConfigurationTab({
 
   async function connectWithFields() {
     setBusy(true);
+    setKeyRefused(false);
     try {
       await saveOrganizationConnection(integration.id, fields);
       setFields({});
       toast.success(t("organization.connected"));
       await refresh();
     } catch (error) {
-      toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
+      // A refused key shows under the key field, where the admin fixes it.
+      if (isCredentialRefusal(error) && integration.auth_method === "api_key")
+        setKeyRefused(true);
+      else toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
     } finally {
       setBusy(false);
     }
@@ -406,6 +409,7 @@ export default function IntegrationConfigurationTab({
   }
 
   const organizationState = integration.organization_status?.state;
+  const reconnect = organizationState === "needs_reconnect";
   // The users of a Required integration call with the organization account,
   // so the server keeps it connected.
   const required =
@@ -581,27 +585,27 @@ export default function IntegrationConfigurationTab({
               title={t("organization.title")}
               description={t("organization.description")}
             />
-            {integration.organization_status?.reason && (
-              <MessageCard
-                variant="warning"
-                title={integration.organization_status.reason}
-              />
-            )}
             <Section gap={0.25} alignItems="start" height="auto">
               <Text
                 as="p"
                 font="secondary-body"
-                color={stateCopy.memberColor(
-                  organizationState === "connected"
-                    ? "connected"
-                    : "not_connected"
-                )}
+                color={
+                  reconnect
+                    ? "status-warning-05"
+                    : stateCopy.memberColor(
+                        organizationState === "connected"
+                          ? "connected"
+                          : "not_connected"
+                      )
+                }
               >
-                {stateCopy.memberLabel(
-                  organizationState === "connected"
-                    ? "connected"
-                    : "not_connected"
-                )}
+                {reconnect
+                  ? stateCopy.adminLabel("needs_reconnect")
+                  : stateCopy.memberLabel(
+                      organizationState === "connected"
+                        ? "connected"
+                        : "not_connected"
+                    )}
               </Text>
               {stateCopy.adminReason(integration) && (
                 <Text as="p" font="secondary-body" color="text-03">
@@ -614,8 +618,17 @@ export default function IntegrationConfigurationTab({
                 <CredentialFieldInputs
                   fields={integration.credential_fields}
                   values={fields}
-                  onChange={setFields}
+                  onChange={(values) => {
+                    setFields(values);
+                    setKeyRefused(false);
+                  }}
                   disabled={disabled}
+                  error={(field) =>
+                    keyRefused &&
+                    field.key === integration.credential_fields[0]?.key
+                      ? signInCopy("keyRefused")
+                      : undefined
+                  }
                 />
               )}
             <Section
@@ -635,8 +648,7 @@ export default function IntegrationConfigurationTab({
                 >
                   {t("organization.newToken")}
                 </Button>
-              ) : organizationState !== "connected" &&
-                organizationState !== "needs_reconnect" ? null : required ? (
+              ) : organizationState !== "connected" ? null : required ? (
                 <Text as="p" font="secondary-body" color="text-03">
                   {t("organization.requiredNoDisconnect")}
                 </Text>
@@ -652,7 +664,9 @@ export default function IntegrationConfigurationTab({
               {organizationState !== "connected" &&
                 (integration.auth_method === "oauth2" ? (
                   <Button disabled={disabled} onClick={connectOrganization}>
-                    {t("organization.connect")}
+                    {reconnect
+                      ? t("organization.reconnect")
+                      : t("organization.connect")}
                   </Button>
                 ) : integration.auth_method === "api_key" ? (
                   <Button
@@ -664,7 +678,9 @@ export default function IntegrationConfigurationTab({
                     }
                     onClick={() => void connectWithFields()}
                   >
-                    {t("organization.connect")}
+                    {reconnect
+                      ? t("organization.reconnect")
+                      : t("organization.connect")}
                   </Button>
                 ) : null)}
             </Section>

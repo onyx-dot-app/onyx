@@ -3247,10 +3247,10 @@ describe("connection test", () => {
     });
     open("actions&test=1");
 
+    // The service refused the key: plain words, not the raw answer.
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
-        "The test call failed with HTTP 401.",
-        { description: "bad key" }
+        "Linear refused the credential. Reconnect it and try again."
       )
     );
     expect(window.location.search).toBe("?tab=actions");
@@ -3315,12 +3315,138 @@ describe("connection test", () => {
     const view = await inPanel();
 
     await u.click(
-      await view.findByRole("button", { name: detailCopy.testRun })
+      await view.findByRole("button", { name: "Test List issues" })
     );
     // One action passed: the message does not count the other actions.
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith(detailCopy.testActionPassed)
     );
+  });
+});
+
+describe("the organization account", () => {
+  const configCopy = detailCopy.configuration;
+  const KEY_FIELD = { key: "api_key", label: "API key", secret: true };
+  const orgKey = (state: "not_set_up" | "needs_reconnect") =>
+    makeDetail({
+      can_manage: true,
+      auth_mode: "shared",
+      auth_method: "api_key",
+      oauth_client: null,
+      header_template: { Authorization: "Bearer {api_key}" },
+      credential_fields: [KEY_FIELD],
+      organization_status: {
+        state,
+        reason:
+          state === "needs_reconnect"
+            ? "The service no longer accepts this sign-in. Reconnect."
+            : "Connect the account of the organization.",
+        uses_organization_connection: true,
+      },
+      setup_reason: "organization_not_connected",
+      message:
+        state === "needs_reconnect"
+          ? "The service no longer accepts this sign-in. Reconnect."
+          : null,
+    });
+
+  test("a Test before the organization account is connected tells the admin to connect it", async () => {
+    const toastInfo = jest.spyOn(toast, "info");
+    mockFetch({
+      [URL_DETAIL]: orgKey("not_set_up"),
+      [URL_ACTIONS]: NO_ACTIONS,
+      [`POST ${URL_DETAIL}/test`]: {
+        outcome: "not_connected",
+        detail: "Linear is not set up for your organization. Ask your admin.",
+        action_count: 0,
+      },
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open();
+
+    await u.click(
+      await screen.findByRole("button", {
+        name: "Test the connection of Linear",
+      })
+    );
+
+    await waitFor(() => expect(toastInfo).toHaveBeenCalled());
+    const [message, options] = toastInfo.mock.calls[0]!;
+    expect(message).toBe("Connect the organization account first.");
+    expect(options?.description).toBeUndefined();
+    expect(options?.action?.label).toBe(detailCopy.actions.connectFirst.open);
+    act(() => options?.action?.onClick());
+    expect(window.location.search).toBe("?tab=configuration");
+  });
+
+  test("a refused organization key reads Needs reconnect, with one Reconnect", async () => {
+    mockFetch({
+      [URL_DETAIL]: orgKey("needs_reconnect"),
+      "/api/admin/integrations": [],
+    });
+    open("configuration");
+    const view = await inPanel();
+
+    expect(await screen.findAllByText("Needs reconnect")).not.toHaveLength(0);
+    expect(
+      view.getByText("The service refused the key. Connect it again.")
+    ).toBeInTheDocument();
+    expect(view.queryByText("Not connected")).not.toBeInTheDocument();
+    expect(
+      view.queryByText("The service no longer accepts this sign-in. Reconnect.")
+    ).not.toBeInTheDocument();
+    expect(
+      view.getByRole("button", { name: configCopy.organization.reconnect })
+    ).toBeInTheDocument();
+    expect(
+      view.queryByRole("button", { name: configCopy.organization.connect })
+    ).not.toBeInTheDocument();
+    expect(
+      view.queryByRole("button", { name: configCopy.organization.disconnect })
+    ).not.toBeInTheDocument();
+  });
+
+  test("a not connected organization account says what to do once", async () => {
+    mockFetch({
+      [URL_DETAIL]: orgKey("not_set_up"),
+      "/api/admin/integrations": [],
+    });
+    open("configuration");
+    const view = await inPanel();
+
+    expect(
+      await view.findByText("Connect the organization account.")
+    ).toBeInTheDocument();
+    expect(
+      view.queryByText("Connect the account of the organization.")
+    ).not.toBeInTheDocument();
+  });
+
+  test("a refused organization key shows under the key field", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: orgKey("not_set_up"),
+      [`PUT ${URL_DETAIL}/organization-connection`]: new Response(
+        JSON.stringify({
+          detail: "Linear refused the key. Check it and try again.",
+          error_code: "CREDENTIAL_INVALID",
+        }),
+        { status: 400 }
+      ),
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+
+    await u.type(await view.findByLabelText("API key"), "wrong");
+    await u.click(
+      view.getByRole("button", { name: configCopy.organization.connect })
+    );
+
+    expect(await view.findByText(copy.signIn.keyRefused)).toBeInTheDocument();
+    expect(toastError).not.toHaveBeenCalled();
   });
 });
 
@@ -3368,7 +3494,11 @@ describe("the admin's own account", () => {
     open("actions");
     const view = await inPanel();
 
-    await u.click(await screen.findByRole("button", { name: myCopy.connect }));
+    // The header and the Actions tab both offer Connect.
+    const [connect] = await screen.findAllByRole("button", {
+      name: myCopy.connect,
+    });
+    await u.click(connect!);
     await u.type(await screen.findByLabelText("API key"), "my-key");
     await u.click(
       screen.getByRole("button", {
@@ -3406,12 +3536,16 @@ describe("the admin's own account", () => {
     open();
     await screen.findByRole("button", { name: myCopy.connect });
 
-    await u.click(screen.getByRole("button", { name: detailCopy.testRun }));
+    await u.click(
+      screen.getByRole("button", { name: "Test the connection of Linear" })
+    );
 
     await waitFor(() => expect(toastInfo).toHaveBeenCalled());
     const [message, options] = toastInfo.mock.calls[0]!;
     expect(message).toBe("Connect your account to test this integration.");
     expect(options?.action?.label).toBe(myCopy.connect);
+    // The action reads as words, not a bare "+".
+    expect(options?.action?.showLabel).toBe(true);
     expect(toastError).not.toHaveBeenCalled();
   });
 
@@ -3425,7 +3559,9 @@ describe("the admin's own account", () => {
     });
     open();
     await inPanel();
-    await screen.findByRole("button", { name: detailCopy.testRun });
+    await screen.findByRole("button", {
+      name: "Test the connection of Linear",
+    });
     expect(
       screen.queryByRole("button", { name: myCopy.connect })
     ).not.toBeInTheDocument();

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { toast, type ToastAction } from "@opal/layouts";
+import { SvgSettings } from "@opal/icons";
 import {
   errorHandlingFetcher,
   skipRetryOnAuthError,
@@ -146,52 +147,120 @@ export function useAdminIntegrationActions(id: number) {
   );
 }
 
+// The statuses of a service that refuses the credential of a call.
+const REFUSED_STATUSES = new Set([401, 403]);
+
+interface ConnectionTestOptions {
+  /** Offered when the test needs the user's own sign-in. */
+  connectAction?: ToastAction;
+  /** The integration, for the toast of one organization account that is
+   * not connected or that the service refused. */
+  integration?: Pick<
+    AdminIntegrationDetail,
+    "name" | "auth_mode" | "organization_status"
+  >;
+  /** Opens the Configuration tab, where a manager connects the
+   * organization account. */
+  openConfiguration?: () => void;
+}
+
 /** Runs a connection test and shows its result in a toast. `running` holds
  * the id of the tested action, `"all"` for the whole integration, or null.
  * A test of an MCP server loads its tools, so the detail and the actions
- * load again. A test that needs the user's own sign-in is no failure: its
- * toast is informational and offers `connectAction`. */
+ * load again. A test that needs a sign-in is no failure: its toast is
+ * informational and offers the next step. */
 export function useConnectionTest(
   integrationId: number,
-  connectAction?: ToastAction
+  options: ConnectionTestOptions = {}
 ) {
   const t = useTranslations("admin.integrations.detail");
   const { mutate } = useSWRConfig();
   const refreshIntegration = useRefreshIntegration(integrationId);
   const [running, setRunning] = useState<number | "all" | null>(null);
   // A test that starts on page load ends after the user's integrations load.
-  const latestConnectAction = useRef(connectAction);
+  const latestOptions = useRef(options);
   useEffect(() => {
-    latestConnectAction.current = connectAction;
-  }, [connectAction]);
+    latestOptions.current = options;
+  });
+
+  function withDismiss(action: ToastAction, id: () => string): ToastAction {
+    return {
+      ...action,
+      showLabel: true,
+      onClick: () => {
+        toast.dismiss(id());
+        action.onClick();
+      },
+    };
+  }
+
+  function notConnected(detail: string | undefined) {
+    const { connectAction, integration, openConfiguration } =
+      latestOptions.current;
+    let id = "";
+    if (integration?.auth_mode === "shared") {
+      const refused =
+        integration.organization_status?.state === "needs_reconnect";
+      id = toast.info(
+        refused
+          ? t("testRefused", { name: integration.name })
+          : t("testOrganizationFirst"),
+        {
+          action:
+            openConfiguration &&
+            withDismiss(
+              {
+                icon: SvgSettings,
+                label: t("actions.connectFirst.open"),
+                onClick: openConfiguration,
+              },
+              () => id
+            ),
+        }
+      );
+      return;
+    }
+    id = toast.info(t("testResult", { outcome: "not_connected" }), {
+      description: detail,
+      action: connectAction && withDismiss(connectAction, () => id),
+    });
+  }
 
   async function run(actionId?: number): Promise<void> {
     setRunning(actionId ?? "all");
     try {
       const result = await testIntegrationConnection(integrationId, actionId);
-      const message =
-        actionId !== undefined && result.outcome === "passed"
-          ? t("testActionPassed")
-          : t("testResult", {
-              outcome: result.outcome,
-              count: result.action_count,
-              status: result.status_code ?? "none",
-            });
       const description = result.detail ?? undefined;
-      if (result.outcome === "passed") toast.success(message);
-      else if (result.outcome === "not_connected") {
-        const connectAction = latestConnectAction.current;
-        const id = toast.info(message, {
+      if (result.outcome === "passed")
+        toast.success(
+          actionId !== undefined
+            ? t("testActionPassed")
+            : t("testResult", {
+                outcome: "passed",
+                count: result.action_count,
+              })
+        );
+      else if (result.outcome === "not_connected") notConnected(description);
+      else if (result.outcome === "no_safe_call")
+        toast.info(t("testResult", { outcome: "no_safe_call" }), {
           description,
-          action: connectAction && {
-            ...connectAction,
-            onClick: () => {
-              toast.dismiss(id);
-              connectAction.onClick();
-            },
-          },
         });
-      } else toast.error(message, { description });
+      else if (
+        result.status_code != null &&
+        REFUSED_STATUSES.has(result.status_code)
+      ) {
+        const name = latestOptions.current.integration?.name;
+        toast.error(
+          name !== undefined ? t("testRefused", { name }) : (description ?? "")
+        );
+      } else
+        toast.error(
+          t("testResult", {
+            outcome: "failed",
+            status: result.status_code ?? "none",
+          }),
+          { description }
+        );
     } catch (testError) {
       toast.error(fetchErrorDetail(testError) ?? t("loadFailed"));
     } finally {

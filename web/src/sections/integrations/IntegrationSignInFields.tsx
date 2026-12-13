@@ -99,6 +99,8 @@ interface IntegrationSignInFieldsProps {
    * the organization connection has its own card. */
   keyValues?: Record<string, string>;
   onKeyValuesChange?: (values: Record<string, string>) => void;
+  /** The service refused the key: shown under the first key field. */
+  keyError?: string;
   /** Replaces the OAuth client fields, as a catalog app does. */
   oauthClient?: ReactNode;
   footer?: ReactNode;
@@ -180,14 +182,16 @@ export default function IntegrationSignInCard(
       )}
       {draft.authMode === "shared" &&
         keyValues &&
-        keyFieldNames(draft).map((key) => (
+        keyFieldNames(draft).map((key, index) => (
           <InputVertical
             key={key}
             title={key === "api_key" ? t("keyTitle") : key}
             error={
               showErrors && !keyValues[key]?.trim()
                 ? t("keyRequired")
-                : undefined
+                : index === 0
+                  ? props.keyError
+                  : undefined
             }
           >
             <InputPasswordTypeIn

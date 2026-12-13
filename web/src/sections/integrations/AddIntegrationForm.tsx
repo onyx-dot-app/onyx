@@ -30,7 +30,11 @@ import {
   parseNewIntegrationPrefill,
   type NewIntegrationPrefill,
 } from "@/lib/customize/paths";
-import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
+import {
+  FetchError,
+  fetchErrorDetail,
+  isCredentialRefusal,
+} from "@/lib/fetcher";
 import { connectWithOAuth } from "@/lib/integrations/connect";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import {
@@ -236,6 +240,7 @@ export default function AddIntegrationForm({
   const organizationCopy = useTranslations(
     "admin.integrations.detail.configuration.organization"
   );
+  const signInCopy = useTranslations("admin.integrations.signIn");
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
@@ -280,6 +285,7 @@ export default function AddIntegrationForm({
   const [showErrors, setShowErrors] = useState(badPrefillUrl);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [keyRefused, setKeyRefused] = useState(false);
   const [detected, setDetected] = useState<SignInOption>();
   const [registrationUnavailable, setRegistrationUnavailable] = useState<
     "unsupported" | "noAnswer" | undefined
@@ -538,6 +544,7 @@ export default function AddIntegrationForm({
 
   async function add() {
     setError(null);
+    setKeyRefused(false);
     const body = config();
     const missingKey = needsKeys && keys.some((key) => !keyValues[key]?.trim());
     if (
@@ -614,7 +621,9 @@ export default function AddIntegrationForm({
       popup?.close();
       if (error instanceof FetchError)
         setLineErrors(error.info?.line_errors ?? []);
-      if (!showRefusal(error))
+      // A refused key shows under the key field, where the user fixes it.
+      if (needsKeys && isCredentialRefusal(error)) setKeyRefused(true);
+      else if (!showRefusal(error))
         setError(fetchErrorDetail(error) ?? t("createFailed"));
       setBusy(false);
     }
@@ -920,6 +929,7 @@ export default function AddIntegrationForm({
           onChange={(draft) => {
             setSignIn(draft);
             setError(null);
+            setKeyRefused(false);
           }}
           methods={methods}
           shape={shape}
@@ -932,7 +942,9 @@ export default function AddIntegrationForm({
             setKeyUrl(normalizedUrl(url));
             setKeyValues(values);
             setError(null);
+            setKeyRefused(false);
           }}
+          keyError={keyRefused ? signInCopy("keyRefused") : undefined}
         />
         {showAudience && (
           <AudienceCard

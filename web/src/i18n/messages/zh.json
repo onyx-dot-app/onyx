@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "允许"
+        "label": "允许",
+        "description": "允许：Onyx 直接运行操作，不询问你。"
       },
       "auto": {
-        "label": "自动"
+        "label": "自动",
+        "description": "自动：由模型批准安全的调用。如果未设置自动批准模型，Onyx 会询问你。"
       },
       "ask": {
-        "label": "询问"
+        "label": "询问",
+        "description": "询问：Onyx 在每次调用前询问你。"
       },
       "deny": {
-        "label": "已阻止"
+        "label": "已阻止",
+        "description": "已阻止：Onyx 从不运行该操作。"
       }
     },
     "switchList": {
@@ -10224,7 +10228,8 @@
         "keyRequired": "请添加密钥。",
         "optionTitle": "{option, select, none {无需登录} api_shared {API 密钥，所有人共用一个密钥} api_individual {API 密钥，每位用户添加自己的密钥} oauth_individual {OAuth，每位用户登录} oauth_shared {OAuth，组织共用一个帐户} machine {OAuth，机器对机器} onyx_login {Onyx 登录} other {}}",
         "optionDescription": "{option, select, none {Onyx 不带凭据调用该服务。} api_shared {你现在粘贴一个密钥。所有人都使用它。} api_individual {每位用户在连接时输入密钥。} oauth_individual {每位用户连接自己的帐户。} oauth_shared {你登录一次。所有人都使用该帐户。} machine {Onyx 使用客户端 ID 和密钥获取自己的令牌。} onyx_login {Onyx 发送每位用户的 Onyx 登录。} other {}}",
-        "detected": "已检测"
+        "detected": "已检测",
+        "keyRefused": "服务拒绝了此密钥。请检查后重试。"
       },
       "detail": {
         "title": "集成",
@@ -10239,7 +10244,6 @@
           "readOnly": "您可以查看此集成，但无法更改。",
           "signIn": "登录",
           "createdBy": "添加者",
-          "needsSetup": "需要设置",
           "delete": {
             "label": "删除",
             "confirmTitle": "删除 {name}？",
@@ -10296,7 +10300,8 @@
             "confirmDisconnect": {
               "title": "断开组织账户？",
               "description": "在你重新连接该账户之前，每位成员都将无法访问 {name}。"
-            }
+            },
+            "reconnect": "重新连接"
           },
           "saveLabel": "{card, select, name {保存名称} connection {保存连接} signIn {保存登录方式} other {保存}}"
         },
@@ -10329,8 +10334,7 @@
             "title": "请先连接服务器",
             "description": "MCP 服务器连接后，Onyx 才会加载其操作。",
             "open": "打开配置",
-            "individualDescription": "每个用户都需登录此服务器。请在集成页面连接你自己的账户，然后点击“刷新”。",
-            "openIntegration": "打开集成"
+            "individualTitle": "连接你的账户以查看其操作。"
           }
         },
         "testActionPassed": "测试调用成功。",
@@ -10339,7 +10343,11 @@
         "myAccount": {
           "connect": "连接我的账户",
           "disconnect": "断开我的账户"
-        }
+        },
+        "testRefused": "{name} 拒绝了凭据。请重新连接后重试。",
+        "testOrganizationFirst": "请先连接组织账户。",
+        "testRunLabel": "测试 {name} 的连接",
+        "testActionLabel": "测试 {action}"
       },
       "groupAccess": {
         "saved": "已保存 {name} 的群组设置。",
@@ -17351,9 +17359,10 @@
     },
     "state": {
       "member": "{state, select, not_available {不可用} not_connected {未连接} connected {已连接} other {未知}}",
-      "admin": "{state, select, needs_setup {需要设置} off {不可用} available {可用} required {必需} other {未知}}",
+      "admin": "{state, select, needs_setup {需要设置} needs_reconnect {需要重新连接} off {不可用} available {可用} required {必需} other {未知}}",
       "memberReason": "{reason, select, not_set_up {请让管理员进行设置。} no_access {请向管理员申请访问权限。} organization_not_connected {请让管理员修复。} sign_in_expired {你的登录已过期。} sign_in_revoked {你的登录已被撤销。} sign_in_settings_changed {登录设置已更改。} needs_more_access {请重新连接以授予更多访问权限。} onyx_login_unavailable {此集成使用你的单点登录。请退出 Onyx，然后使用 SSO 重新登录以使用它。} not_supported {Onyx 无法使用此服务器。} product_off {此插件使用的一个产品已关闭。} other {}}",
-      "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} other {}}"
+      "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} other {}}",
+      "reconnectReason": "{method, select, api_key {服务拒绝了该密钥。请重新连接。} other {服务拒绝了登录。请重新连接。}}"
     }
   },
   "customize": {

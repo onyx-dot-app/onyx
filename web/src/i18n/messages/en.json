@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Allow"
+        "label": "Allow",
+        "description": "Allow: Onyx runs the action without asking you."
       },
       "auto": {
-        "label": "Auto"
+        "label": "Auto",
+        "description": "Auto: A model approves safe calls. If no Auto Approval Model is set, Onyx asks you."
       },
       "ask": {
-        "label": "Ask"
+        "label": "Ask",
+        "description": "Ask: Onyx asks you before each call."
       },
       "deny": {
-        "label": "Blocked"
+        "label": "Blocked",
+        "description": "Blocked: Onyx never runs the action."
       }
     },
     "switchList": {
@@ -10224,7 +10228,8 @@
         "keyRequired": "Add the key.",
         "optionTitle": "{option, select, none {No sign-in} api_shared {API key, one key for everyone} api_individual {API key, each user adds their own key} oauth_individual {OAuth, each user signs in} oauth_shared {OAuth, one account for the organization} machine {OAuth, machine to machine} onyx_login {Onyx login} other {}}",
         "optionDescription": "{option, select, none {Onyx calls the service with no credential.} api_shared {You paste one key now. Everyone uses it.} api_individual {Each user enters a key when they connect.} oauth_individual {Each user connects their own account.} oauth_shared {You sign in once. Everyone uses that account.} machine {Onyx gets its own token with a client ID and secret.} onyx_login {Onyx sends each user's Onyx login.} other {}}",
-        "detected": "Detected"
+        "detected": "Detected",
+        "keyRefused": "The service refused this key. Check it and try again."
       },
       "detail": {
         "title": "Integration",
@@ -10239,7 +10244,6 @@
           "readOnly": "You can see this integration. You cannot change it.",
           "signIn": "Sign-in",
           "createdBy": "Added by",
-          "needsSetup": "Needs setup",
           "delete": {
             "label": "Delete",
             "confirmTitle": "Delete {name}?",
@@ -10296,7 +10300,8 @@
             "confirmDisconnect": {
               "title": "Disconnect the organization account?",
               "description": "Every member loses access to {name} until you connect the account again."
-            }
+            },
+            "reconnect": "Reconnect"
           },
           "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} other {Save}}"
         },
@@ -10329,8 +10334,7 @@
             "title": "Connect the server first",
             "description": "Onyx loads the actions of an MCP server after the server is connected.",
             "open": "Open Configuration",
-            "individualDescription": "Each user signs in to this server. Connect your own account on the integration page, then click Refresh.",
-            "openIntegration": "Open Integration"
+            "individualTitle": "Connect your account to see its actions."
           }
         },
         "testActionPassed": "The test call passed.",
@@ -10339,7 +10343,11 @@
         "myAccount": {
           "connect": "Connect my account",
           "disconnect": "Disconnect my account"
-        }
+        },
+        "testRefused": "{name} refused the credential. Reconnect it and try again.",
+        "testOrganizationFirst": "Connect the organization account first.",
+        "testRunLabel": "Test the connection of {name}",
+        "testActionLabel": "Test {action}"
       },
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
@@ -17351,9 +17359,10 @@
     },
     "state": {
       "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
-      "admin": "{state, select, needs_setup {Needs setup} off {Not available} available {Available} required {Required} other {Unknown}}",
+      "admin": "{state, select, needs_setup {Needs setup} needs_reconnect {Needs reconnect} off {Not available} available {Available} required {Required} other {Unknown}}",
       "memberReason": "{reason, select, not_set_up {Ask your admin to set this up.} no_access {Ask your admin for access.} organization_not_connected {Ask your admin to fix this.} sign_in_expired {Your sign-in expired.} sign_in_revoked {Your sign-in was revoked.} sign_in_settings_changed {The sign-in settings changed.} needs_more_access {Connect again to give more access.} onyx_login_unavailable {This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.} not_supported {Onyx cannot use this server.} product_off {A product that this plugin uses is off.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} other {}}",
+      "reconnectReason": "{method, select, api_key {The service refused the key. Connect it again.} other {The service refused the sign-in. Connect it again.}}"
     }
   },
   "customize": {

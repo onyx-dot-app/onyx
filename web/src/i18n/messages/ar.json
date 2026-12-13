@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "سماح"
+        "label": "سماح",
+        "description": "سماح: ينفذ Onyx الإجراء دون أن يسألك."
       },
       "auto": {
-        "label": "تلقائي"
+        "label": "تلقائي",
+        "description": "تلقائي: يوافق نموذج على الاستدعاءات الآمنة. إذا لم يتم تعيين نموذج موافقة تلقائية، يسألك Onyx."
       },
       "ask": {
-        "label": "سؤال"
+        "label": "سؤال",
+        "description": "سؤال: يسألك Onyx قبل كل استدعاء."
       },
       "deny": {
-        "label": "محظور"
+        "label": "محظور",
+        "description": "محظور: لا ينفذ Onyx الإجراء أبدًا."
       }
     },
     "switchList": {
@@ -10224,7 +10228,8 @@
         "keyRequired": "أضف المفتاح.",
         "optionTitle": "{option, select, none {بدون تسجيل دخول} api_shared {مفتاح API، مفتاح واحد للجميع} api_individual {مفتاح API، يضيف كل مستخدم مفتاحه} oauth_individual {OAuth، يسجّل كل مستخدم الدخول} oauth_shared {OAuth، حساب واحد للمؤسسة} machine {OAuth، من آلة إلى آلة} onyx_login {تسجيل دخول Onyx} other {}}",
         "optionDescription": "{option, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_shared {تلصق مفتاحًا واحدًا الآن. الجميع يستخدمه.} api_individual {يُدخل كل مستخدم مفتاحًا عند الربط.} oauth_individual {يربط كل مستخدم حسابه الخاص.} oauth_shared {تسجّل الدخول مرة واحدة. الجميع يستخدم ذلك الحساب.} machine {يحصل Onyx على رمزه الخاص بمعرّف العميل وسرّه.} onyx_login {يرسل Onyx تسجيل دخول Onyx لكل مستخدم.} other {}}",
-        "detected": "مكتشف"
+        "detected": "مكتشف",
+        "keyRefused": "رفضت الخدمة هذا المفتاح. تحقق منه وحاول مرة أخرى."
       },
       "detail": {
         "title": "التكامل",
@@ -10239,7 +10244,6 @@
           "readOnly": "يمكنك رؤية هذا التكامل، لكن لا يمكنك تغييره.",
           "signIn": "تسجيل الدخول",
           "createdBy": "أضافه",
-          "needsSetup": "يحتاج إلى إعداد",
           "delete": {
             "label": "حذف",
             "confirmTitle": "حذف {name}؟",
@@ -10296,7 +10300,8 @@
             "confirmDisconnect": {
               "title": "فصل حساب المؤسسة؟",
               "description": "يفقد كل عضو الوصول إلى {name} حتى تربط الحساب مرة أخرى."
-            }
+            },
+            "reconnect": "إعادة الاتصال"
           },
           "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} other {حفظ}}"
         },
@@ -10329,8 +10334,7 @@
             "title": "اتصل بالخادم أولًا",
             "description": "يحمّل Onyx إجراءات خادم MCP بعد اتصال الخادم.",
             "open": "فتح التكوين",
-            "individualDescription": "يسجل كل مستخدم الدخول إلى هذا الخادم. اربط حسابك على صفحة التكامل، ثم انقر على تحديث.",
-            "openIntegration": "فتح التكامل"
+            "individualTitle": "اربط حسابك لترى إجراءاته."
           }
         },
         "testActionPassed": "نجح استدعاء الاختبار.",
@@ -10339,7 +10343,11 @@
         "myAccount": {
           "connect": "ربط حسابي",
           "disconnect": "فصل حسابي"
-        }
+        },
+        "testRefused": "رفض {name} بيانات الاعتماد. أعد الاتصال وحاول مرة أخرى.",
+        "testOrganizationFirst": "اربط حساب المؤسسة أولًا.",
+        "testRunLabel": "اختبار اتصال {name}",
+        "testActionLabel": "اختبار {action}"
       },
       "groupAccess": {
         "saved": "تم حفظ إعدادات المجموعة لـ {name}.",
@@ -17351,9 +17359,10 @@
     },
     "state": {
       "member": "{state, select, not_available {غير متاح} not_connected {غير متصل} connected {متصل} other {غير معروف}}",
-      "admin": "{state, select, needs_setup {يحتاج إلى إعداد} off {غير متاح} available {متاح} required {مطلوب} other {غير معروف}}",
+      "admin": "{state, select, needs_setup {يحتاج إلى إعداد} needs_reconnect {تحتاج إلى إعادة الاتصال} off {غير متاح} available {متاح} required {مطلوب} other {غير معروف}}",
       "memberReason": "{reason, select, not_set_up {اطلب من المسؤول إعداد هذا.} no_access {اطلب الوصول من المسؤول.} organization_not_connected {اطلب من المسؤول إصلاح هذا.} sign_in_expired {انتهت صلاحية تسجيل دخولك.} sign_in_revoked {تم إلغاء تسجيل دخولك.} sign_in_settings_changed {تغيّرت إعدادات تسجيل الدخول.} needs_more_access {اتصل مرة أخرى لمنح وصول أكبر.} onyx_login_unavailable {يستخدم هذا التكامل تسجيل الدخول الموحّد الخاص بك. سجّل الخروج من Onyx ثم سجّل الدخول مرة أخرى باستخدام SSO لاستخدامه.} not_supported {لا يستطيع Onyx استخدام هذا الخادم.} product_off {أحد المنتجات التي يستخدمها هذا المكوّن الإضافي متوقف.} other {}}",
-      "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} other {}}"
+      "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} other {}}",
+      "reconnectReason": "{method, select, api_key {رفضت الخدمة المفتاح. اتصل مرة أخرى.} other {رفضت الخدمة تسجيل الدخول. اتصل مرة أخرى.}}"
     }
   },
   "customize": {

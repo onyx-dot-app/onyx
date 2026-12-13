@@ -44,11 +44,17 @@ const SERVICE_WORD_REASONS: readonly IntegrationStateReason[] = [
 ];
 
 /** What an admin sees of an integration: Needs setup until the setup is
- * done, then its access for everyone. */
-type AdminState = IntegrationAvailability | "needs_setup";
+ * done, or Needs reconnect when the service refused the organization
+ * account; then its access for everyone. */
+type AdminSetupState = "needs_setup" | "needs_reconnect";
+type AdminState = IntegrationAvailability | AdminSetupState;
+
+type AdminSetupFacts = Pick<AdminIntegration, "setup_reason" | "message"> &
+  Partial<Pick<AdminIntegration, "auth_method" | "organization_status">>;
 
 const ADMIN_STATE_COLORS: Record<AdminState, BadgeProps["color"]> = {
   needs_setup: "warning",
+  needs_reconnect: "warning",
   off: "default",
   available: "success",
   required: "info",
@@ -114,11 +120,23 @@ export function useIntegrationStateCopy() {
         title: t("admin", { state }),
         color: ADMIN_STATE_COLORS[state],
       }),
+      /** The state of an integration that needs setup. */
+      adminSetupState: (
+        integration: Pick<AdminIntegration, "organization_status">
+      ): AdminSetupState =>
+        integration.organization_status?.state === "needs_reconnect"
+          ? "needs_reconnect"
+          : "needs_setup",
       /** What the setup needs, for an integration that needs setup. */
-      adminReason: (
-        integration: Pick<AdminIntegration, "setup_reason" | "message">
-      ): string | null => {
+      adminReason: (integration: AdminSetupFacts): string | null => {
         if (integration.setup_reason === null) return null;
+        // An organization key has no words of its own from the service;
+        // another sign-in keeps the service's reason, such as an expiry.
+        if (integration.organization_status?.state === "needs_reconnect")
+          return integration.auth_method === "api_key"
+            ? t("reconnectReason", { method: "api_key" })
+            : (integration.organization_status.reason ??
+                t("reconnectReason", { method: "other" }));
         const reason = known(integration.setup_reason);
         return (
           t("adminReason", { reason }) ||

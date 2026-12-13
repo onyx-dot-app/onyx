@@ -89,7 +89,9 @@ export default function IntegrationOverviewTab({
           ...(integration.setup_reason !== null
             ? [
                 {
-                  label: t("needsSetup"),
+                  label: stateCopy.adminLabel(
+                    stateCopy.adminSetupState(integration)
+                  ),
                   value: stateCopy.adminReason(integration) ?? "",
                 },
               ]

@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Permitir"
+        "label": "Permitir",
+        "description": "Permitir: Onyx ejecuta la acción sin preguntarle."
       },
       "auto": {
-        "label": "Automático"
+        "label": "Automático",
+        "description": "Automático: Un modelo aprueba las llamadas seguras. Si no hay un modelo de aprobación automática, Onyx le pregunta."
       },
       "ask": {
-        "label": "Preguntar"
+        "label": "Preguntar",
+        "description": "Preguntar: Onyx le pregunta antes de cada llamada."
       },
       "deny": {
-        "label": "Bloqueada"
+        "label": "Bloqueada",
+        "description": "Bloqueado: Onyx nunca ejecuta la acción."
       }
     },
     "switchList": {
@@ -10224,7 +10228,8 @@
         "keyRequired": "Agrega la clave.",
         "optionTitle": "{option, select, none {Sin inicio de sesión} api_shared {Clave de API, una clave para todos} api_individual {Clave de API, cada usuario agrega la suya} oauth_individual {OAuth, cada usuario inicia sesión} oauth_shared {OAuth, una cuenta para la organización} machine {OAuth, máquina a máquina} onyx_login {Inicio de sesión de Onyx} other {}}",
         "optionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_shared {Pegas una clave ahora. Todos la usan.} api_individual {Cada usuario introduce una clave al conectar.} oauth_individual {Cada usuario conecta su propia cuenta.} oauth_shared {Inicias sesión una vez. Todos usan esa cuenta.} machine {Onyx obtiene su propio token con el ID y el secreto del cliente.} onyx_login {Onyx envía el inicio de sesión de Onyx de cada usuario.} other {}}",
-        "detected": "Detectado"
+        "detected": "Detectado",
+        "keyRefused": "El servicio rechazó esta clave. Revísela e inténtelo de nuevo."
       },
       "detail": {
         "title": "Integración",
@@ -10239,7 +10244,6 @@
           "readOnly": "Puedes ver esta integración, pero no puedes cambiarla.",
           "signIn": "Inicio de sesión",
           "createdBy": "Agregada por",
-          "needsSetup": "Requiere configuración",
           "delete": {
             "label": "Eliminar",
             "confirmTitle": "¿Eliminar {name}?",
@@ -10296,7 +10300,8 @@
             "confirmDisconnect": {
               "title": "¿Desconectar la cuenta de la organización?",
               "description": "Cada miembro pierde el acceso a {name} hasta que vuelvas a conectar la cuenta."
-            }
+            },
+            "reconnect": "Volver a conectar"
           },
           "saveLabel": "{card, select, name {Guardar el nombre} connection {Guardar la conexión} signIn {Guardar el inicio de sesión} other {Guardar}}"
         },
@@ -10329,8 +10334,7 @@
             "title": "Conecta primero el servidor",
             "description": "Onyx carga las acciones de un servidor MCP después de que el servidor se conecta.",
             "open": "Abrir Configuración",
-            "individualDescription": "Cada usuario inicia sesión en este servidor. Conecta tu propia cuenta en la página de la integración y luego haz clic en Actualizar.",
-            "openIntegration": "Abrir Integración"
+            "individualTitle": "Conecte su cuenta para ver sus acciones."
           }
         },
         "testActionPassed": "La llamada de prueba se realizó correctamente.",
@@ -10339,7 +10343,11 @@
         "myAccount": {
           "connect": "Conectar mi cuenta",
           "disconnect": "Desconectar mi cuenta"
-        }
+        },
+        "testRefused": "{name} rechazó la credencial. Vuelva a conectarla e inténtelo de nuevo.",
+        "testOrganizationFirst": "Conecte primero la cuenta de la organización.",
+        "testRunLabel": "Probar la conexión de {name}",
+        "testActionLabel": "Probar {action}"
       },
       "groupAccess": {
         "saved": "Se guardó la configuración de grupo de {name}.",
@@ -17351,9 +17359,10 @@
     },
     "state": {
       "member": "{state, select, not_available {No disponible} not_connected {No conectado} connected {Conectado} other {Desconocido}}",
-      "admin": "{state, select, needs_setup {Requiere configuración} off {No disponible} available {Disponible} required {Obligatorio} other {Desconocido}}",
+      "admin": "{state, select, needs_setup {Requiere configuración} needs_reconnect {Requiere reconexión} off {No disponible} available {Disponible} required {Obligatorio} other {Desconocido}}",
       "memberReason": "{reason, select, not_set_up {Pide a tu administrador que lo configure.} no_access {Pide acceso a tu administrador.} organization_not_connected {Pide a tu administrador que lo arregle.} sign_in_expired {Tu inicio de sesión caducó.} sign_in_revoked {Tu inicio de sesión se revocó.} sign_in_settings_changed {La configuración de inicio de sesión cambió.} needs_more_access {Conecta de nuevo para dar más acceso.} onyx_login_unavailable {Esta integración usa tu inicio de sesión único. Cierra sesión en Onyx y vuelve a iniciar sesión con SSO para usarla.} not_supported {Onyx no puede usar este servidor.} product_off {Un producto que usa este plugin está desactivado.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Termina la configuración.} missing_client {Añade el ID y el secreto del cliente OAuth.} missing_header_template {Añade la plantilla de encabezado.} organization_not_connected {Conecta la cuenta de la organización.} needs_own_client {Necesita tu propia app OAuth.} tools_not_loaded {Las herramientas se cargan tras el primer inicio de sesión.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Termina la configuración.} missing_client {Añade el ID y el secreto del cliente OAuth.} missing_header_template {Añade la plantilla de encabezado.} organization_not_connected {Conecta la cuenta de la organización.} needs_own_client {Necesita tu propia app OAuth.} tools_not_loaded {Las herramientas se cargan tras el primer inicio de sesión.} other {}}",
+      "reconnectReason": "{method, select, api_key {El servicio rechazó la clave. Conéctela de nuevo.} other {El servicio rechazó el inicio de sesión. Conéctelo de nuevo.}}"
     }
   },
   "customize": {

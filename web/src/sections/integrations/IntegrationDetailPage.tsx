@@ -46,25 +46,28 @@ export default function IntegrationDetailPage({
   const { data, error, isLoading } = useAdminIntegration(integrationId);
   const tab = parseIntegrationTab(searchParams.get("tab"));
   const myAccount = useMyAccountConnection(integrationId);
-  const connectionTest = useConnectionTest(
-    integrationId,
-    myAccount.connectAction
-  );
+  const connectionTest = useConnectionTest(integrationId, {
+    connectAction: myAccount.connectAction,
+    integration: data,
+    openConfiguration: () => selectTab("configuration"),
+  });
 
   // Add opens the page with the test param: the page runs the test once and
-  // drops the param, so a reload does not call the service again.
+  // drops the param, so a reload does not call the service again. The test
+  // waits for the integration, whose sign-in picks the words of the result.
   const testRequested = searchParams.get(CONNECTION_TEST_PARAM) !== null;
   // React runs mount effects twice in development; the ref keeps one test.
   const testStarted = useRef(false);
+  const loaded = data !== undefined;
   useEffect(() => {
-    if (!testRequested || testStarted.current) return;
+    if (!testRequested || !loaded || testStarted.current) return;
     testStarted.current = true;
     navigation.go(integrationDetailHref(integrationId, tab), {
       replace: true,
       scroll: false,
     });
     void connectionTest.run();
-  }, [testRequested]);
+  }, [testRequested, loaded]);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -97,6 +100,7 @@ export default function IntegrationDetailPage({
             <IntegrationActionsTab
               integration={data}
               onOpenConfiguration={() => selectTab("configuration")}
+              myAccount={myAccount.connection}
             />
           ),
         },
@@ -126,7 +130,7 @@ export default function IntegrationDetailPage({
             {data.setup_reason !== null && (
               <Badge
                 size={6}
-                {...stateCopy.adminBadge("needs_setup")}
+                {...stateCopy.adminBadge(stateCopy.adminSetupState(data))}
                 tooltip={
                   stateCopy.serviceMessage({
                     reason: data.setup_reason,
@@ -138,10 +142,12 @@ export default function IntegrationDetailPage({
               />
             )}
             {myAccount.button}
+            {myAccount.dialog}
             {data.can_manage && (
               <Button
                 prominence="secondary"
                 disabled={connectionTest.running !== null}
+                aria-label={t("testRunLabel", { name: data.name })}
                 onClick={() => void connectionTest.run()}
               >
                 {t("testRun")}

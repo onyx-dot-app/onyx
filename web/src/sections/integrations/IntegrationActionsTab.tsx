@@ -7,9 +7,9 @@ import { useTranslations } from "next-intl";
 import { Button, Card, InputTypeIn, MessageCard, Text } from "@opal/components";
 import { ContentAction, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgRefreshCw } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
-import { integrationHref } from "@/lib/customize/paths";
+import { SvgPlus, SvgRefreshCw } from "@opal/icons";
+import { useScreenSize } from "@opal/hooks";
+import type { MyAccountConnect } from "@/sections/integrations/useMyAccountConnection";
 import PolicyEditor, {
   type PolicyEditorItem,
 } from "@/sections/actions/PolicyEditor";
@@ -92,11 +92,14 @@ function hasChanges(update: IntegrationActionsUpdate): boolean {
 interface IntegrationActionsTabProps {
   integration: AdminIntegrationDetail;
   onOpenConfiguration: () => void;
+  /** Connect of the admin's own account, while it is not connected. */
+  myAccount?: MyAccountConnect;
 }
 
 export default function IntegrationActionsTab({
   integration,
   onOpenConfiguration,
+  myAccount,
 }: IntegrationActionsTabProps) {
   const t = useTranslations("admin.integrations.detail.actions");
   const { data, error, isLoading, mutate } = useAdminIntegrationActions(
@@ -107,14 +110,19 @@ export default function IntegrationActionsTab({
   });
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
-  const connectionTest = useConnectionTest(integration.id);
+  const connectionTest = useConnectionTest(integration.id, {
+    integration,
+    openConfiguration: onOpenConfiguration,
+  });
   const detailCopy = useTranslations("admin.integrations.detail");
+  const myAccountCopy = useTranslations("admin.integrations.detail.myAccount");
+  // On a phone, the names of the choices leave no room for the action names.
+  const { isMobile } = useScreenSize();
   // An edit that newer saved values already match is dropped, so a later
   // change of that row is not covered by it.
   useEffect(() => {
     if (data) setEdits((previous) => changes(previous, savedDraft(data)));
   }, [data]);
-  const navigation = useNavigation();
   const readOnly = !integration.can_manage;
   const isMcp = integration.shape === "mcp_server";
   const dirty = data ? hasChanges(changes(edits, savedDraft(data))) : false;
@@ -309,7 +317,7 @@ export default function IntegrationActionsTab({
           </Section>
         )}
         <Section flexDirection="row" width="auto" height="auto" gap={2}>
-          {isMcp && (
+          {isMcp && !(waitingForConnection && individual) && (
             <Button
               prominence="secondary"
               icon={SvgRefreshCw}
@@ -351,7 +359,7 @@ export default function IntegrationActionsTab({
               )}
               <PolicyToggle
                 label={t("default.title")}
-                showLabels
+                showLabels={!isMobile}
                 disabled={busy || readOnly}
                 value={current.defaultPolicy}
                 onChange={(value) =>
@@ -363,29 +371,35 @@ export default function IntegrationActionsTab({
         />
       </Card>
       {waitingForConnection ? (
-        <MessageCard
-          variant="info"
-          title={t("connectFirst.title")}
-          description={
-            individual
-              ? t("connectFirst.individualDescription")
-              : t("connectFirst.description")
-          }
-          rightChildren={
-            individual ? (
-              <Button
-                prominence="secondary"
-                onClick={() => navigation.go(integrationHref(integration.id))}
-              >
-                {t("connectFirst.openIntegration")}
-              </Button>
-            ) : (
+        individual ? (
+          <MessageCard
+            variant="info"
+            title={t("connectFirst.individualTitle")}
+            rightChildren={
+              myAccount && (
+                <Button
+                  prominence="secondary"
+                  icon={myAccount.busy ? IconLoader : SvgPlus}
+                  disabled={myAccount.busy}
+                  onClick={myAccount.connect}
+                >
+                  {myAccountCopy("connect")}
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <MessageCard
+            variant="info"
+            title={t("connectFirst.title")}
+            description={t("connectFirst.description")}
+            rightChildren={
               <Button prominence="secondary" onClick={onOpenConfiguration}>
                 {t("connectFirst.open")}
               </Button>
-            )
-          }
-        />
+            }
+          />
+        )
       ) : listed.length === 0 ? (
         <Text font="secondary-body" color="text-03">
           {t("empty")}
@@ -419,7 +433,7 @@ export default function IntegrationActionsTab({
                   items={items(group.actions)}
                   policies={policies(group.actions)}
                   onChange={(next) => changeGroup(group.actions, next)}
-                  showLabels
+                  showLabels={!isMobile}
                   itemAction={(item) => {
                     const action = group.actions.find(
                       (candidate) => String(candidate.id) === item.id
@@ -429,6 +443,9 @@ export default function IntegrationActionsTab({
                         size="sm"
                         prominence="tertiary"
                         disabled={connectionTest.running !== null}
+                        aria-label={detailCopy("testActionLabel", {
+                          action: item.name,
+                        })}
                         onClick={() => void connectionTest.run(action.id)}
                       >
                         {detailCopy("testRun")}

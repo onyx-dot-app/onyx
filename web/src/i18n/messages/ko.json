@@ -179,16 +179,20 @@
     },
     "policyToggle": {
       "always": {
-        "label": "허용"
+        "label": "허용",
+        "description": "허용: Onyx가 묻지 않고 작업을 실행합니다."
       },
       "auto": {
-        "label": "자동"
+        "label": "자동",
+        "description": "자동: 모델이 안전한 호출을 승인합니다. 자동 승인 모델이 설정되지 않았으면 Onyx가 물어봅니다."
       },
       "ask": {
-        "label": "확인 요청"
+        "label": "확인 요청",
+        "description": "확인: Onyx가 호출할 때마다 물어봅니다."
       },
       "deny": {
-        "label": "차단"
+        "label": "차단",
+        "description": "차단됨: Onyx가 이 작업을 실행하지 않습니다."
       }
     },
     "switchList": {
@@ -10224,7 +10228,8 @@
         "keyRequired": "키를 추가하세요.",
         "optionTitle": "{option, select, none {로그인 없음} api_shared {API 키, 모두에게 하나의 키} api_individual {API 키, 각 사용자가 자신의 키 추가} oauth_individual {OAuth, 각 사용자가 로그인} oauth_shared {OAuth, 조직에 하나의 계정} machine {OAuth, 머신 간} onyx_login {Onyx 로그인} other {}}",
         "optionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_shared {지금 키 하나를 붙여넣습니다. 모두가 사용합니다.} api_individual {각 사용자가 연결할 때 키를 입력합니다.} oauth_individual {각 사용자가 자신의 계정을 연결합니다.} oauth_shared {한 번 로그인합니다. 모두가 그 계정을 사용합니다.} machine {Onyx가 클라이언트 ID와 시크릿으로 자체 토큰을 받습니다.} onyx_login {Onyx가 각 사용자의 Onyx 로그인을 보냅니다.} other {}}",
-        "detected": "감지됨"
+        "detected": "감지됨",
+        "keyRefused": "서비스가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요."
       },
       "detail": {
         "title": "연동",
@@ -10239,7 +10244,6 @@
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
           "signIn": "로그인",
           "createdBy": "추가한 사람",
-          "needsSetup": "설정 필요",
           "delete": {
             "label": "삭제",
             "confirmTitle": "{name}을(를) 삭제할까요?",
@@ -10296,7 +10300,8 @@
             "confirmDisconnect": {
               "title": "조직 계정의 연결을 해제할까요?",
               "description": "계정을 다시 연결할 때까지 모든 멤버가 {name}에 액세스할 수 없습니다."
-            }
+            },
+            "reconnect": "다시 연결"
           },
           "saveLabel": "{card, select, name {이름 저장} connection {연결 저장} signIn {로그인 저장} other {저장}}"
         },
@@ -10329,8 +10334,7 @@
             "title": "먼저 서버를 연결하세요",
             "description": "Onyx는 MCP 서버가 연결된 후 해당 서버의 액션을 불러옵니다.",
             "open": "구성 열기",
-            "individualDescription": "각 사용자가 이 서버에 로그인합니다. 통합 페이지에서 본인 계정을 연결한 다음 새로고침을 클릭하세요.",
-            "openIntegration": "통합 열기"
+            "individualTitle": "작업을 보려면 계정을 연결하세요."
           }
         },
         "testActionPassed": "테스트 호출에 성공했습니다.",
@@ -10339,7 +10343,11 @@
         "myAccount": {
           "connect": "내 계정 연결",
           "disconnect": "내 계정 연결 해제"
-        }
+        },
+        "testRefused": "{name}에서 자격 증명을 거부했습니다. 다시 연결한 후 다시 시도하세요.",
+        "testOrganizationFirst": "먼저 조직 계정을 연결하세요.",
+        "testRunLabel": "{name} 연결 테스트",
+        "testActionLabel": "{action} 테스트"
       },
       "groupAccess": {
         "saved": "{name}의 그룹 설정을 저장했습니다.",
@@ -17351,9 +17359,10 @@
     },
     "state": {
       "member": "{state, select, not_available {사용할 수 없음} not_connected {연결 안 됨} connected {연결됨} other {알 수 없음}}",
-      "admin": "{state, select, needs_setup {설정 필요} off {사용 불가} available {사용 가능} required {필수} other {알 수 없음}}",
+      "admin": "{state, select, needs_setup {설정 필요} needs_reconnect {다시 연결 필요} off {사용 불가} available {사용 가능} required {필수} other {알 수 없음}}",
       "memberReason": "{reason, select, not_set_up {관리자에게 설정을 요청하세요.} no_access {관리자에게 액세스를 요청하세요.} organization_not_connected {관리자에게 수정을 요청하세요.} sign_in_expired {로그인이 만료되었습니다.} sign_in_revoked {로그인이 취소되었습니다.} sign_in_settings_changed {로그인 설정이 변경되었습니다.} needs_more_access {더 많은 액세스를 주려면 다시 연결하세요.} onyx_login_unavailable {이 통합은 싱글 사인온을 사용합니다. 사용하려면 Onyx에서 로그아웃한 후 SSO로 다시 로그인하세요.} not_supported {Onyx는 이 서버를 사용할 수 없습니다.} product_off {이 플러그인이 사용하는 제품이 꺼져 있습니다.} other {}}",
-      "adminReason": "{reason, select, not_set_up {설정을 완료하세요.} missing_client {OAuth 클라이언트 ID와 시크릿을 추가하세요.} missing_header_template {헤더 템플릿을 추가하세요.} organization_not_connected {조직 계정을 연결하세요.} needs_own_client {자체 OAuth 앱이 필요합니다.} tools_not_loaded {도구는 첫 로그인 후에 로드됩니다.} other {}}"
+      "adminReason": "{reason, select, not_set_up {설정을 완료하세요.} missing_client {OAuth 클라이언트 ID와 시크릿을 추가하세요.} missing_header_template {헤더 템플릿을 추가하세요.} organization_not_connected {조직 계정을 연결하세요.} needs_own_client {자체 OAuth 앱이 필요합니다.} tools_not_loaded {도구는 첫 로그인 후에 로드됩니다.} other {}}",
+      "reconnectReason": "{method, select, api_key {서비스가 키를 거부했습니다. 다시 연결하세요.} other {서비스가 로그인을 거부했습니다. 다시 연결하세요.}}"
     }
   },
   "customize": {
