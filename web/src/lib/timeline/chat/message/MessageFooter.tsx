@@ -83,14 +83,26 @@ export default function MessageFooter({
         alignItems="center"
         width="fit"
         height="fit"
-        gap={0.5}
+        // The time keeps 0.5rem from the actions before it and the items after
+        // it; the actions sit closer together in their own group.
+        gap={2}
         id={id}
         data-testid={testId}
         // Every toolbar but the user's punches in by 0.5rem.
         padding={align === "start" ? [0, 0, 0, 2] : 0}
         className={cn(MESSAGE_ACTION_SIZING, className)}
       >
-        {children}
+        {children && (
+          <Section
+            flexDirection="row"
+            alignItems="center"
+            width="fit"
+            height="fit"
+            gap={0.5}
+          >
+            {children}
+          </Section>
+        )}
         {timeSent && <MessageTime timeSent={timeSent} />}
         {trailing}
       </Section>
