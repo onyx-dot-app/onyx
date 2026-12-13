@@ -815,13 +815,17 @@ because they are the user's only way to make an agent's Allow stricter again.
   of a scoped owner. Being the creator gives access (the owner rule in
   `db/integration_access.py`) but no right to manage. A creator with
   `create:integrations` changes only their own private integration, and only
-  through the member routes (`POST /integrations`, `PATCH`/`DELETE
-  /integrations/{id}`, which pass `own_private=True` to
-  `get_manageable_integration`; the rule is
-  `backend/onyx/integrations/service.py:owns_private_integration`), never `/admin`. `POST
-  /integrations` adds the integration Off and turns it on for its creator
-  (`personal=True`), and the member routes refuse OAuth with one account for
-  the organization, which only a manager can connect. Only
+  through the member routes, never `/admin`. `PATCH`/`DELETE
+  /integrations/{id}` pass `own_private=True` to
+  `get_manageable_integration` (the rule is
+  `backend/onyx/integrations/service.py:owns_private_integration`). `POST
+  /integrations` (`server/features/integrations/api.py:create_own_integration`)
+  needs no ownership check: it forces the new integration Off and calls
+  `admin_api.create_and_commit` with `personal=True`, which turns it on for
+  its creator. The member routes refuse organization sign-in (one key, one
+  OAuth account, machine to machine), which only a manager sets up. An
+  integration saved with organization sign-in before this rule keeps it,
+  but PATCH refuses a new method or a new OAuth client for it. Only
   organization-wide manage:actions adds for the organization or sets
   `onyx_login`. Manage-plugins scope gives no right on an integration.
 - PATCH compares `sign_in_settings_for` before and after and calls
