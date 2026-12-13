@@ -20,11 +20,13 @@ export type DetectedApi =
       shape: "rest";
       baseUrl: string;
       /** Why Onyx could not check the URL, with the server's detail, or
-       * that the URL answered 404. Null when the URL answered and is not a
-       * spec or a GraphQL endpoint. */
+       * that the URL answered 404. `blocked`: Onyx's network rules stopped
+       * the request, and the detail says which rule. Null when the URL
+       * answered and is not a spec or a GraphQL endpoint. */
       warning: {
         reason: "unreachable" | "tooLarge" | "notFound";
         detail: string;
+        blocked?: boolean;
       } | null;
     }
   | {
@@ -99,7 +101,11 @@ export async function detectApi(
     if (result) return result;
   } catch (error) {
     if (isUnreachable(error)) {
-      return restResult(url, { reason: "unreachable", detail: error.message });
+      return restResult(url, {
+        reason: "unreachable",
+        detail: error.message,
+        blocked: error.info?.blocked === true,
+      });
     }
     // Onyx stops reading at the size limit, before it knows if the answer is
     // a spec, so a REST base URL with a large answer stays possible.
@@ -140,10 +146,16 @@ function restResult(
   url: string,
   warning: Extract<DetectedApi, { shape: "rest" }>["warning"]
 ): DetectedApi {
-  // A spec file URL is not the API's base URL; the user enters that.
+  // A spec file URL is not the API's base URL; the user enters that. The
+  // path of a URL that answered 404 is wrong, so the base starts at its
+  // origin.
   return {
     shape: "rest",
-    baseUrl: isSpecFileUrl(url) ? "" : apiBaseUrl(url),
+    baseUrl: isSpecFileUrl(url)
+      ? ""
+      : warning?.reason === "notFound"
+        ? new URL(url).origin
+        : apiBaseUrl(url),
     warning,
   };
 }

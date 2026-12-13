@@ -29,14 +29,16 @@ test("a base URL with a server variable is not one to save", () => {
   );
 });
 
-test("a URL that answers 404 is a REST base URL marked not found", async () => {
+test("a URL that answers 404 is marked not found, with its origin as the base", async () => {
   mockImport.mockRejectedValue(notThisKind({ answer_status: 404 }));
   mockIntrospect.mockRejectedValue(notThisKind());
-  expect(await detectApi("https://api.example.com/v2", null)).toEqual({
-    shape: "rest",
-    baseUrl: "https://api.example.com/v2",
-    warning: { reason: "notFound", detail: "No" },
-  });
+  expect(await detectApi("https://api.example.com/nothing/here", null)).toEqual(
+    {
+      shape: "rest",
+      baseUrl: "https://api.example.com",
+      warning: { reason: "notFound", detail: "No" },
+    }
+  );
 });
 
 test("a URL that is not a spec and answers 405 is a REST base URL", async () => {
@@ -85,9 +87,24 @@ test("a URL that Onyx cannot reach is a REST base URL marked unreachable", async
   expect(await detectApi("https://api.example.com/v1", null)).toEqual({
     shape: "rest",
     baseUrl: "https://api.example.com/v1",
-    warning: { reason: "unreachable", detail: "Refused" },
+    warning: { reason: "unreachable", detail: "Refused", blocked: false },
   });
   expect(mockIntrospect).not.toHaveBeenCalled();
+});
+
+test("a URL that Onyx's network rules block is marked blocked", async () => {
+  mockImport.mockRejectedValue(
+    new FetchError("Onyx cannot fetch the spec: Not allowed.", 502, {
+      blocked: true,
+    })
+  );
+  expect(await detectApi("http://169.254.169.254/latest", null)).toMatchObject({
+    warning: {
+      reason: "unreachable",
+      detail: "Onyx cannot fetch the spec: Not allowed.",
+      blocked: true,
+    },
+  });
 });
 
 test("a spec file URL that Onyx cannot check gives no base URL", async () => {

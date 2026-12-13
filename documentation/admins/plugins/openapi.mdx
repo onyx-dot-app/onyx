@@ -66,11 +66,14 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
     or click **Add the endpoints by hand** to add it as a REST API with no schema. If Onyx cannot reach the URL,
     Onyx stays on this step and shows "Onyx cannot reach this URL. Check it." For example, the server does not answer,
     times out or fails to connect, or SSRF Protection blocks the URL. Correct the URL,
-    or click **Add the endpoints by hand**. Onyx then shows the reason above the endpoints.
-    If the URL answers the OpenAPI check with more than 5 MB, Onyx cannot check it for a schema and shows a warning.
-    Continue and add the API as a REST API with no schema, or upload a smaller schema file. If the URL is a schema file,
-    enter the base URL of the API in **Base URL**. If a GraphQL endpoint answers with a schema larger than 5 MB,
-    Onyx shows an error. Upload a smaller SDL file instead.
+    or click **Add the endpoints by hand**. Onyx then shows "Onyx cannot reach this URL.
+    Add the endpoints below." If SSRF Protection blocks the URL, Onyx shows that reason above the endpoints.
+    When you add the endpoints by hand after a 404, **Base URL** starts as the origin of the URL,
+    for example `https://api.example.com`. If the URL answers the OpenAPI check with more than 5 MB,
+    Onyx cannot check it for a schema and shows a warning. Continue and add the API as a REST API with no schema,
+    or upload a smaller schema file. If the URL is a schema file, enter the base URL of the API in **Base URL**.
+    If a GraphQL endpoint answers with a schema larger than 5 MB, Onyx shows an error.
+    Upload a smaller SDL file instead.
 
     For an API with no schema, add each endpoint in **Endpoints** by choosing the **Method** (`GET`, `POST`, `PUT`,
     `PATCH`, or `DELETE`), entering the **Path**, and giving it an **Action Name**.
@@ -115,6 +118,7 @@ or it answers with GraphQL errors), Onyx shows "This looks like a GraphQL API th
 or upload the schema." Do one of these:
 
 - For **One key for everyone**, paste the key and click **Add**. Onyx loads the schema with the key.
+  If the endpoint refuses the key, Onyx shows the error under the key field and does not add the API.
 - Under **Schema**, upload the schema as a `.graphql` file in GraphQL SDL.
 
 If you select **API key, each user adds their own key**, Onyx cannot read the schema when you add the API.

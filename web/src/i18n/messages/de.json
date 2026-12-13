@@ -10086,7 +10086,8 @@
             "description": "Fügen Sie das Schema als GraphQL-SDL ein, laden Sie eine .graphql-Datei hoch oder laden Sie es vom Endpunkt. Jede Query und Mutation wird zu einer Aktion.",
             "upload": "Eine .graphql-Datei hochladen",
             "required": "Fügen Sie ein Schema hinzu.",
-            "needsKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie jetzt einen Schlüssel hinzu, um es zu lesen."
+            "needsKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie jetzt einen Schlüssel hinzu, um es zu lesen.",
+            "needsSharedKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder wählen Sie „{option}“, um es zu lesen."
           },
           "introspect": {
             "submit": "Vom Endpunkt laden",
@@ -10134,9 +10135,10 @@
           "openapi": "REST-API, {count, plural, one {# Endpunkt} other {# Endpunkte}}",
           "skippedTitle": "Übersprungene Endpunkte",
           "rest": "REST-API ohne Spezifikation. Fügen Sie unten die Endpunkte hinzu.",
-          "restUnreachable": "Onyx kann die URL nicht erreichen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen. Fügen Sie unten die Endpunkte hinzu.",
+          "restUnreachable": "Onyx kann diese URL nicht erreichen. Fügen Sie unten die Endpunkte hinzu.",
+            "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
           "restTooLarge": "Onyx kann die URL nicht auf eine Spezifikation prüfen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen oder eine kleinere Spezifikationsdatei hochladen. Fügen Sie unten die Endpunkte hinzu.",
-          "notFound": "Onyx hat unter dieser URL keine API gefunden. Die URL hat mit 404 (Nicht gefunden) geantwortet. Prüfen Sie die URL.",
+          "notFound": "Onyx hat unter dieser URL keine API gefunden. Prüfen Sie sie.",
           "addByHand": "Endpunkte manuell hinzufügen",
           "unreachable": "Onyx kann diese URL nicht erreichen. Prüfen Sie sie.",
           "restNotFound": "Onyx hat unter dieser URL keine API-Spezifikation gefunden. Fügen Sie unten die Endpunkte hinzu.",

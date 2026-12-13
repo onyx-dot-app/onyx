@@ -1149,8 +1149,7 @@ describe("Custom API", () => {
   });
 
   test("a URL that Onyx cannot reach stays on the URL, with endpoints by hand second", async () => {
-    const detail =
-      "The URL is blocked. An admin can allow it in SSRF Protection.";
+    const detail = "Onyx could not connect to the spec URL.";
     const fetchMock = mockFetch({
       "POST /api/admin/integrations/openapi-import": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
@@ -1175,10 +1174,11 @@ describe("Custom API", () => {
       screen.getByRole("button", { name: add.detected.addByHand })
     );
     expect(
-      await screen.findByText(
-        add.detected.restUnreachable.replace("{detail}", detail)
-      )
+      await screen.findByText(add.detected.restUnreachable)
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(detail, { exact: false })
+    ).not.toBeInTheDocument();
     await rename(user, "Billing");
     await user.type(
       screen.getByRole("textbox", { name: "Path for endpoint 1" }),
@@ -1875,7 +1875,11 @@ type Ticket { id: ID! }`,
       "POST /api/admin/integrations/graphql-introspect": () => failure(400),
     });
     const { user } = open({ kind: "api" });
-    await connect(user, add.api.url.title, "https://billing.example.com/v2");
+    await connect(
+      user,
+      add.api.url.title,
+      "https://billing.example.com/nothing/here"
+    );
 
     expect(await screen.findByText(add.detected.notFound)).toBeInTheDocument();
     expect(screen.queryByText(add.detected.rest)).not.toBeInTheDocument();
@@ -1891,8 +1895,31 @@ type Ticket { id: ID! }`,
     ).toBeInTheDocument();
     expect(
       screen.getByRole("textbox", { name: add.rest.baseUrl.title })
-    ).toHaveValue("https://billing.example.com/v2");
+    ).toHaveValue("https://billing.example.com");
     expect(screen.getByText(add.detected.restNotFound)).toBeInTheDocument();
+  });
+
+  test("a URL that Onyx's network rules block keeps the reason after endpoints by hand", async () => {
+    const detail =
+      "Onyx cannot fetch the spec: Access to hostname 'billing.internal' is not allowed.";
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () =>
+        new Response(
+          JSON.stringify({ error_code: "BAD_GATEWAY", detail, blocked: true }),
+          { status: 502 }
+        ),
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://billing.internal/");
+    await user.click(
+      await screen.findByRole("button", { name: add.detected.addByHand })
+    );
+
+    expect(
+      await screen.findByText(
+        add.detected.restBlocked.replace("{detail}", detail)
+      )
+    ).toBeInTheDocument();
   });
 
   test("a GraphQL endpoint that answers an error is GraphQL, with Try again and the schema upload", async () => {
@@ -1966,8 +1993,14 @@ type Ticket { id: ID! }`,
     );
     await submit(user);
 
+    // That option has no key field, so the copy names the one that has.
     expect(
-      await screen.findByText(add.graphql.schema.needsKey)
+      await screen.findByText(
+        add.graphql.schema.needsSharedKey.replace(
+          "{option}",
+          "API key, one key for everyone"
+        )
+      )
     ).toBeInTheDocument();
     expect(
       screen.queryByText(add.graphql.schema.required)
@@ -2030,6 +2063,49 @@ type Ticket { id: ID! }`,
       header_template: { Authorization: "Bearer {api_key}" },
       fields: { api_key: "ghp-1" },
     });
+  });
+
+  test("a GraphQL API that refuses the key while Onyx loads its schema shows the error under the key field", async () => {
+    const refusal = "The endpoint refused the key. Check the key.";
+    let introspections = 0;
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        new Response(
+          JSON.stringify(
+            ++introspections === 1
+              ? {
+                  error_code: "INVALID_INPUT",
+                  detail: add.detected.graphqlNeedsKey,
+                  needs_key: true,
+                }
+              : { error_code: "CREDENTIAL_INVALID", detail: refusal }
+          ),
+          { status: 400 }
+        ),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "GitHub",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText(add.detected.graphqlNeedsKey);
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("wrong");
+    await submit(user);
+
+    expect(await screen.findByText(copy.signIn.keyRefused)).toBeVisible();
+    // Not at the foot of the page, far from the key.
+    expect(screen.queryByText(refusal)).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/admin/integrations" && init?.method === "POST"
+      )
+    ).toBe(false);
   });
 
   test("asks for a URL or a spec", async () => {

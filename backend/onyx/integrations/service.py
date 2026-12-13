@@ -676,6 +676,7 @@ def _import_spec_url(spec_url: str) -> OpenApiConfigView:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             f"Onyx cannot fetch the spec: {e}{ssrf_error_hint(spec_url, e)}",
+            extra={"blocked": True},
         ) from e
     except (requests.RequestException, urllib3.exceptions.HTTPError) as e:
         # The URL and the error text can carry tokens of a signed spec URL.
@@ -803,7 +804,7 @@ def _introspection_refused(
     if status_code in (401, 403):
         if signed_in:
             return OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
+                OnyxErrorCode.CREDENTIAL_INVALID,
                 "The endpoint refused the key. Check the key.",
             )
         if looks_like_graphql(endpoint_url, body.decode("utf-8", errors="replace")):

@@ -10086,7 +10086,8 @@
             "description": "Paste the schema in GraphQL SDL, upload a .graphql file, or load it from the endpoint. Each query and mutation becomes an action.",
             "upload": "Upload a .graphql file",
             "required": "Add a schema.",
-            "needsKey": "Onyx needs a key to read the schema. Upload the schema, or add one key now to read it."
+            "needsKey": "Onyx needs a key to read the schema. Upload the schema, or add one key now to read it.",
+            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it."
           },
           "introspect": {
             "submit": "Load from Endpoint",
@@ -10134,9 +10135,10 @@
           "openapi": "REST API, {count, plural, one {# endpoint} other {# endpoints}}",
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
-          "restUnreachable": "Onyx cannot reach the URL: {detail} You can still add it as a REST API with no spec. Add the endpoints below.",
+          "restUnreachable": "Onyx cannot reach this URL. Add the endpoints below.",
+            "restBlocked": "{detail} Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
-          "notFound": "Onyx found no API at this URL. The URL answered 404 Not Found. Check the URL.",
+          "notFound": "Onyx found no API at this URL. Check it.",
           "addByHand": "Add the endpoints by hand",
           "unreachable": "Onyx cannot reach this URL. Check it.",
           "restNotFound": "Onyx found no API spec at this URL. Add the endpoints below.",

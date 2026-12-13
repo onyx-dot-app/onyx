@@ -1261,7 +1261,9 @@ def test_a_refused_introspection_says_why(
 ) -> None:
     """A refused introspection says in plain words what to do. An endpoint
     that looks like GraphQL and needs a key gets ``needs_key``, so the add
-    flow does not take it for a REST API; with a key, the key is sent."""
+    flow does not take it for a REST API; with a key, the key is sent, and a
+    refused key is a credential error that the add flow shows under the key
+    field."""
     from onyx.error_handling.error_codes import OnyxErrorCode
     from onyx.integrations import service
     from onyx.server.features.integrations.models import GraphQLIntrospectRequest
@@ -1283,7 +1285,9 @@ def test_a_refused_introspection_says_why(
                 fields={"api_key": key} if key else {},
             )
         )
-    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert error.value.error_code is (
+        OnyxErrorCode.CREDENTIAL_INVALID if key else OnyxErrorCode.INVALID_INPUT
+    )
     assert error.value.detail == detail
     assert bool((error.value.extra or {}).get("needs_key")) is needs_key
     sent = pinned.call_args.args[5] or {}

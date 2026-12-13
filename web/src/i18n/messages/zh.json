@@ -10086,7 +10086,8 @@
             "description": "粘贴 GraphQL SDL 架构、上传 .graphql 文件，或从端点加载。每个查询和变更都会成为一个操作。",
             "upload": "上传 .graphql 文件",
             "required": "请添加架构。",
-            "needsKey": "Onyx 需要密钥才能读取架构。请上传架构，或现在添加一个密钥来读取它。"
+            "needsKey": "Onyx 需要密钥才能读取架构。请上传架构，或现在添加一个密钥来读取它。",
+            "needsSharedKey": "Onyx 需要密钥才能读取架构。请上传架构，或选择“{option}”来读取它。"
           },
           "introspect": {
             "submit": "从端点加载",
@@ -10134,9 +10135,10 @@
           "openapi": "REST API，{count, plural, other {# 个端点}}",
           "skippedTitle": "已跳过的端点",
           "rest": "没有规范的 REST API。请在下方添加端点。",
-          "restUnreachable": "Onyx 无法访问该 URL：{detail} 你仍然可以将其添加为没有规范的 REST API。请在下方添加端点。",
+          "restUnreachable": "Onyx 无法访问此 URL。请在下方添加端点。",
+            "restBlocked": "{detail} 请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
-          "notFound": "Onyx 在此 URL 未找到 API。该 URL 返回 404（未找到）。请检查 URL。",
+          "notFound": "Onyx 在此 URL 未找到 API。请检查。",
           "addByHand": "手动添加端点",
           "unreachable": "Onyx 无法访问此 URL。请检查。",
           "restNotFound": "Onyx 在此 URL 未找到 API 规范。请在下方添加端点。",

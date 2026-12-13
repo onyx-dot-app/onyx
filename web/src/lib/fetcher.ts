@@ -20,6 +20,8 @@ export interface ErrorResponseBody {
   needs_key?: boolean;
   /** A GraphQL endpoint that answers introspection with a GraphQL error. */
   graphql_error?: boolean;
+  /** Onyx's network rules stopped the spec fetch; the detail says which. */
+  blocked?: boolean;
 }
 
 export class FetchError extends Error {

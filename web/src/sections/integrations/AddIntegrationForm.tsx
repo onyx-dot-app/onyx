@@ -718,7 +718,9 @@ export default function AddIntegrationForm({
       setDetection(loaded);
       return loaded;
     } catch (failure) {
-      setError(fetchErrorDetail(failure) ?? t("graphql.introspect.failed"));
+      if (isCredentialRefusal(failure)) setKeyRefused(true);
+      else
+        setError(fetchErrorDetail(failure) ?? t("graphql.introspect.failed"));
       return null;
     } finally {
       setBusy(false);
@@ -893,9 +895,9 @@ export default function AddIntegrationForm({
           case "tooLarge":
             return t("detected.restTooLarge", { detail: found.warning.detail });
           case "unreachable":
-            return t("detected.restUnreachable", {
-              detail: found.warning.detail,
-            });
+            return found.warning.blocked
+              ? t("detected.restBlocked", { detail: found.warning.detail })
+              : t("detected.restUnreachable");
         }
       case "graphql":
         if (found.apiError !== null) return found.apiError;
@@ -1015,7 +1017,15 @@ export default function AddIntegrationForm({
                         : // One key for everyone loads the schema on Add.
                           needsKeys
                           ? undefined
-                          : t("graphql.schema.needsKey")
+                          : // Each user's own key gives no key field here.
+                            signIn.authMode === "individual" &&
+                              signIn.authMethod === "api_key"
+                            ? t("graphql.schema.needsSharedKey", {
+                                option: signInCopy("optionTitle", {
+                                  option: "api_shared",
+                                }),
+                              })
+                            : t("graphql.schema.needsKey")
                 }
               >
                 <InputSingleUpload

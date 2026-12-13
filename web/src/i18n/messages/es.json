@@ -10086,7 +10086,8 @@
             "description": "Pega el esquema en GraphQL SDL, sube un archivo .graphql o cárgalo desde el endpoint. Cada query y mutation se convierte en una acción.",
             "upload": "Subir un archivo .graphql",
             "required": "Añade un esquema.",
-            "needsKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o añada ahora una clave para leerlo."
+            "needsKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o añada ahora una clave para leerlo.",
+            "needsSharedKey": "Onyx necesita una clave para leer el esquema. Suba el esquema o elija «{option}» para leerlo."
           },
           "introspect": {
             "submit": "Cargar desde el endpoint",
@@ -10134,9 +10135,10 @@
           "openapi": "API REST, {count, plural, one {# endpoint} other {# endpoints}}",
           "skippedTitle": "Endpoints omitidos",
           "rest": "API REST sin especificación. Agrega los endpoints abajo.",
-          "restUnreachable": "Onyx no puede acceder a la URL: {detail} Aún puedes agregarla como una API REST sin especificación. Agrega los endpoints abajo.",
+          "restUnreachable": "Onyx no puede acceder a esta URL. Agrega los endpoints abajo.",
+            "restBlocked": "{detail} Agrega los endpoints abajo.",
           "restTooLarge": "Onyx no puede comprobar si la URL tiene una especificación: {detail} Aún puedes agregarla como una API REST sin especificación o subir un archivo de especificación más pequeño. Agrega los endpoints abajo.",
-          "notFound": "Onyx no encontró ninguna API en esta URL. La URL respondió 404 (No encontrado). Revisa la URL.",
+          "notFound": "Onyx no encontró ninguna API en esta URL. Revísala.",
           "addByHand": "Añadir los endpoints a mano",
           "unreachable": "Onyx no puede acceder a esta URL. Compruébela.",
           "restNotFound": "Onyx no encontró ninguna especificación de API en esta URL. Añada los endpoints a continuación.",

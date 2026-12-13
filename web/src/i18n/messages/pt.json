@@ -10086,7 +10086,8 @@
             "description": "Cole o esquema em GraphQL SDL, envie um arquivo .graphql ou carregue-o a partir do endpoint. Cada query e mutation vira uma ação.",
             "upload": "Enviar um arquivo .graphql",
             "required": "Adicione um esquema.",
-            "needsKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou adicione agora uma chave para lê-lo."
+            "needsKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou adicione agora uma chave para lê-lo.",
+            "needsSharedKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou escolha “{option}” para lê-lo."
           },
           "introspect": {
             "submit": "Carregar do endpoint",
@@ -10134,9 +10135,10 @@
           "openapi": "API REST, {count, plural, one {# endpoint} other {# endpoints}}",
           "skippedTitle": "Endpoints ignorados",
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
-          "restUnreachable": "O Onyx não consegue acessar a URL: {detail} Você ainda pode adicioná-la como uma API REST sem especificação. Adicione os endpoints abaixo.",
+          "restUnreachable": "O Onyx não consegue acessar esta URL. Adicione os endpoints abaixo.",
+            "restBlocked": "{detail} Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
-          "notFound": "O Onyx não encontrou nenhuma API nesta URL. A URL respondeu 404 (não encontrado). Verifique a URL.",
+          "notFound": "O Onyx não encontrou nenhuma API nesta URL. Verifique-a.",
           "addByHand": "Adicionar os endpoints manualmente",
           "unreachable": "O Onyx não consegue acessar esta URL. Verifique-a.",
           "restNotFound": "O Onyx não encontrou nenhuma especificação de API nesta URL. Adicione os endpoints abaixo.",

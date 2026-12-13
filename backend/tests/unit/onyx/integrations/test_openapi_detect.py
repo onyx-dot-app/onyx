@@ -151,7 +151,18 @@ def test_a_blocked_url_gets_no_discovery() -> None:
     ):
         import_openapi_document(Req(spec_url="http://169.254.169.254/latest"))
     assert error.value.error_code is OnyxErrorCode.BAD_GATEWAY
+    # The add flow shows why Onyx blocked the URL, not only that it cannot
+    # reach it.
+    assert error.value.extra == {"blocked": True}
     discovery.assert_not_called()
+
+
+def test_a_url_that_does_not_connect_is_not_blocked() -> None:
+    fetch = MagicMock(side_effect=requests.ConnectionError("refused"))
+    with pytest.raises(OnyxError) as error:
+        _import_url(fetch)
+    assert error.value.error_code is OnyxErrorCode.BAD_GATEWAY
+    assert not error.value.extra
 
 
 CODE = {"authorizationUrl": "https://a", "tokenUrl": "https://t", "scopes": {"r": ""}}
