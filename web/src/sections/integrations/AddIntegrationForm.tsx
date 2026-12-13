@@ -523,6 +523,10 @@ export default function AddIntegrationForm({
     );
   }
 
+  function detectAgain() {
+    void detectCustomApi(normalizedUrl(url));
+  }
+
   /** Goes on with a URL that answered 404 or that Onyx cannot reach, as a
    * REST API with no spec. */
   function addEndpointsByHand() {
@@ -968,7 +972,7 @@ export default function AddIntegrationForm({
                 size="sm"
                 prominence="secondary"
                 disabled={busy}
-                onClick={() => void detectCustomApi(normalizedUrl(url))}
+                onClick={detectAgain}
               >
                 {t("detected.tryAgain")}
               </Button>
