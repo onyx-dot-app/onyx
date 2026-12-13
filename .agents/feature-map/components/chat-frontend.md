@@ -33,7 +33,9 @@
   make them interrupt instead. Ctrl/Cmd+Enter always queues the next turn.
   Each pending message has Send now, which interrupts current work first.
   Arrow keys in the empty input highlight a pending message, and Enter sends
-  it now. Interrupting also stops speech playback. Queued text survives reload
+  it now. Otherwise Up on the composer's first line and Down on its last recall
+  the chat's sent messages (`lib/chat/hooks.ts:useComposerHistory`); Down past
+  the newest brings back the unsent draft. Interrupting also stops speech playback. Queued text survives reload
   and browser closure. A send that arrives
   after the response ends becomes a queued turn. One pending request runs at a
   time; text sent meanwhile stays in the input. Editing withdraws the pending

@@ -1,6 +1,12 @@
 "use client";
 
 import {
+  caretOnEdgeLine,
+  setCursorToEnd,
+  setCursorToStart,
+} from "@/lib/contentEditable";
+
+import {
   useKeptPageShown,
   useNavigation,
   useSearchParams,
@@ -1704,5 +1710,89 @@ export function useSubagentTranscript(
     messages,
     loading: isLoading,
     failed: error !== undefined,
+  };
+}
+
+interface UseComposerHistoryOptions {
+  /** The chat's sent user messages, oldest first. */
+  history: readonly ComposedMessage[];
+  /** What the composer holds now. */
+  composed: ComposedMessage;
+  /** Replaces what the composer holds. */
+  setMessage: (text: string, mentions?: ComposedMessage["mentions"]) => void;
+  /** The composer's editable element. */
+  inputRef: React.RefObject<HTMLDivElement | null>;
+}
+
+/**
+ * Up and Down recall the chat's sent messages in the composer, as a shell
+ * recalls its history. Inside a message of several lines they move the caret
+ * as usual; on its first line Up shows the message before, and on its last
+ * line Down the message after. The first Up keeps what the user was typing,
+ * which the server has not seen, and Down past the newest message puts it
+ * back unchanged. A send starts over from the newest message.
+ */
+export function useComposerHistory({
+  history,
+  composed,
+  setMessage,
+  inputRef,
+}: UseComposerHistoryOptions) {
+  // The shown message's place in `history`; null while the draft shows.
+  const [index, setIndex] = useState<number | null>(null);
+  const [draft, setDraft] = useState<ComposedMessage | null>(null);
+  const [historyLength, setHistoryLength] = useState(history.length);
+  if (history.length !== historyLength) {
+    setHistoryLength(history.length);
+    setIndex(null);
+    setDraft(null);
+  }
+
+  /** Handles Up or Down; returns whether it took the key. */
+  return function handleKeyDown(
+    event: React.KeyboardEvent<HTMLDivElement>
+  ): boolean {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+    if (
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.nativeEvent.isComposing
+    ) {
+      return false;
+    }
+    const element = inputRef.current;
+    if (!element || history.length === 0) return false;
+
+    if (event.key === "ArrowUp") {
+      if (!caretOnEdgeLine(element, "top")) return false;
+      const next = index === null ? history.length - 1 : index - 1;
+      if (next < 0) return false;
+      event.preventDefault();
+      if (index === null) setDraft(composed);
+      const shown = history[next]!;
+      setIndex(next);
+      setMessage(shown.message, shown.mentions);
+      requestAnimationFrame(() => setCursorToEnd(element));
+      return true;
+    }
+
+    if (index === null || !caretOnEdgeLine(element, "bottom")) return false;
+    event.preventDefault();
+    const next = index + 1;
+    if (next >= history.length) {
+      const restored = draft ?? { message: "", mentions: [] };
+      setDraft(null);
+      setIndex(null);
+      setMessage(restored.message, restored.mentions);
+      requestAnimationFrame(() => setCursorToEnd(element));
+      return true;
+    }
+    const shown = history[next]!;
+    setIndex(next);
+    setMessage(shown.message, shown.mentions);
+    requestAnimationFrame(() => setCursorToStart(element));
+    return true;
   };
 }

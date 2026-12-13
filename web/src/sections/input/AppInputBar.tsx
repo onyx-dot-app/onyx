@@ -106,7 +106,11 @@ import {
   useCurrentMessageTree,
   useCurrentResponseStopped,
 } from "@/app/app/stores/useChatSessionStore";
-import { useAnswerWithMessage, useWaitingQuestionIds } from "@/lib/chat/hooks";
+import {
+  useAnswerWithMessage,
+  useComposerHistory,
+  useWaitingQuestionIds,
+} from "@/lib/chat/hooks";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
 import { customizeTabHref } from "@/lib/customize/paths";
@@ -651,6 +655,23 @@ const AppInputBar = React.memo(function AppInputBar({
   // as shown.
   const messageTree = useCurrentMessageTree();
   const messageHistory = useCurrentMessageHistory();
+  // The chat's sent questions, oldest first, which Up and Down recall.
+  const sentQuestions = useMemo(
+    () =>
+      messageHistory
+        .filter((entry) => entry.type === "user")
+        .map((entry) => ({
+          message: entry.message,
+          mentions: entry.mentions ?? [],
+        })),
+    [messageHistory]
+  );
+  const handleHistoryKeys = useComposerHistory({
+    history: sentQuestions,
+    composed,
+    setMessage,
+    inputRef,
+  });
   const editedMessageId = editing?.messageId;
   const editedMessageShown = useMemo(() => {
     if (editedMessageId === undefined || !messageTree) return true;
@@ -1526,6 +1547,12 @@ const AppInputBar = React.memo(function AppInputBar({
                 data-empty={!message ? "" : undefined}
                 onKeyDown={(event) => {
                   if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
+                    return;
+                  if (
+                    !mentionPicker.open &&
+                    !editing &&
+                    handleHistoryKeys(event)
+                  )
                     return;
 
                   if (
