@@ -1204,6 +1204,93 @@ def test_a_setup_fetch_that_answers_an_error(status: int) -> None:
 
 
 @pytest.mark.parametrize(
+    ("url", "status", "body", "key", "detail", "needs_key"),
+    [
+        (
+            "https://api.example.com/graphql",
+            405,
+            b"",
+            None,
+            "Could not load the schema. This URL is not a GraphQL endpoint.",
+            False,
+        ),
+        # GitHub's GraphQL endpoint refuses a call with no sign-in.
+        (
+            "https://api.example.com/graphql",
+            401,
+            b'{"message": "Requires authentication"}',
+            None,
+            "This looks like a GraphQL API that needs a key. "
+            "Add the key, or upload the schema.",
+            True,
+        ),
+        (
+            "https://api.example.com/q",
+            403,
+            b'{"errors": [{"message": "Sign in."}]}',
+            None,
+            "This looks like a GraphQL API that needs a key. "
+            "Add the key, or upload the schema.",
+            True,
+        ),
+        (
+            "https://api.example.com/v1",
+            401,
+            b"no",
+            None,
+            "Could not load the schema. This URL is not a GraphQL endpoint.",
+            False,
+        ),
+        (
+            "https://api.example.com/graphql",
+            401,
+            b"",
+            "bad",
+            "The endpoint refused the key. Check the key.",
+            False,
+        ),
+    ],
+)
+def test_a_refused_introspection_says_why(
+    url: str,
+    status: int,
+    body: bytes,
+    key: str | None,
+    detail: str,
+    needs_key: bool,
+) -> None:
+    """A refused introspection says in plain words what to do. An endpoint
+    that looks like GraphQL and needs a key gets ``needs_key``, so the add
+    flow does not take it for a REST API; with a key, the key is sent."""
+    from onyx.error_handling.error_codes import OnyxErrorCode
+    from onyx.integrations import service
+    from onyx.server.features.integrations.models import GraphQLIntrospectRequest
+
+    response = _response(body, status=status)
+    with (
+        patch.object(service, "get_security_settings"),
+        patch(
+            "onyx.utils.url._validate_and_resolve_url",
+            return_value=("1.2.3.4", "api.example.com", 443),
+        ),
+        patch("onyx.utils.url._pinned_request", return_value=response) as pinned,
+        pytest.raises(OnyxError) as error,
+    ):
+        service.introspect_graphql_endpoint(
+            GraphQLIntrospectRequest(
+                endpoint_url=url,
+                header_template={"Authorization": "Bearer {api_key}"} if key else None,
+                fields={"api_key": key} if key else {},
+            )
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert error.value.detail == detail
+    assert bool((error.value.extra or {}).get("needs_key")) is needs_key
+    sent = pinned.call_args.args[5] or {}
+    assert sent.get("Authorization") == (f"Bearer {key}" if key else None)
+
+
+@pytest.mark.parametrize(
     ("level", "reaches"),
     [
         (SSRFProtectionLevel.VALIDATE_ALL, False),

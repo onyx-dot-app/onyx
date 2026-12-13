@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "基础 URL",
             "placeholder": "https://api.example.com",
-            "required": "请添加基础 URL。"
+            "required": "请添加基础 URL。",
+            "guessed": "Onyx 推测了此 URL。请检查。",
+            "variable": "将 {variable} 替换为实际值。"
           },
           "endpoints": {
             "title": "端点",
@@ -10133,7 +10135,10 @@
           "rest": "没有规范的 REST API。请在下方添加端点。",
           "restUnreachable": "Onyx 无法访问该 URL：{detail} 你仍然可以将其添加为没有规范的 REST API。请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
+          "notFound": "Onyx 在此 URL 未找到 API。该 URL 返回 404（未找到）。请检查 URL。",
+          "addByHand": "手动添加端点",
           "graphql": "GraphQL API，{queries, plural, other {# 个查询}}和{mutations, plural, other {# 个变更}}",
+          "graphqlNeedsKey": "这似乎是需要密钥的 GraphQL API。请添加密钥，或上传架构。",
           "skipped": "已跳过 {count} 个"
         },
         "continue": "继续",

@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "ベース URL",
             "placeholder": "https://api.example.com",
-            "required": "ベース URL を追加してください。"
+            "required": "ベース URL を追加してください。",
+            "guessed": "Onyx がこの URL を推測しました。確認してください。",
+            "variable": "{variable} を実際の値に置き換えてください。"
           },
           "endpoints": {
             "title": "エンドポイント",
@@ -10133,7 +10135,10 @@
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
           "restUnreachable": "Onyx は URL に接続できません: {detail} 仕様のない REST API として追加することはできます。下にエンドポイントを追加してください。",
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
+          "notFound": "この URL に API が見つかりませんでした。URL は 404 (Not Found) を返しました。URL を確認してください。",
+          "addByHand": "エンドポイントを手動で追加",
           "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}",
+          "graphqlNeedsKey": "キーが必要な GraphQL API のようです。キーを追加するか、スキーマをアップロードしてください。",
           "skipped": "{count} 件スキップ"
         },
         "continue": "続行",

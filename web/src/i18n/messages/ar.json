@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "عنوان URL الأساسي",
             "placeholder": "https://api.example.com",
-            "required": "أضف عنوان URL أساسيًا."
+            "required": "أضف عنوان URL أساسيًا.",
+            "guessed": "خمّن Onyx هذا العنوان. تحقّق منه.",
+            "variable": "استبدل {variable} بقيمة حقيقية."
           },
           "endpoints": {
             "title": "نقاط النهاية",
@@ -10133,7 +10135,10 @@
           "rest": "واجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restUnreachable": "لا يمكن لـ Onyx الوصول إلى عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restTooLarge": "لا يمكن لـ Onyx التحقق من وجود مواصفة في عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة، أو رفع ملف مواصفة أصغر. أضف نقاط النهاية أدناه.",
+          "notFound": "لم يجد Onyx أي واجهة API على هذا العنوان. أجاب العنوان بالرمز 404 (غير موجود). تحقّق من العنوان.",
+          "addByHand": "أضف نقاط النهاية يدويًا",
           "graphql": "واجهة GraphQL، {queries, plural, one {# استعلام} other {# استعلامات}} و{mutations, plural, one {# تعديل} other {# تعديلات}}",
+          "graphqlNeedsKey": "يبدو أن هذه واجهة GraphQL API تحتاج إلى مفتاح. أضف المفتاح، أو ارفع المخطط.",
           "skipped": "تم تخطي {count}"
         },
         "continue": "متابعة",

@@ -9,6 +9,7 @@ import {
   Collapsible,
   FilePickerButton,
   InputSingleSelect,
+  InputSingleUpload,
   InputTextArea,
   InputTypeIn,
   MessageCard,
@@ -39,6 +40,7 @@ import { connectWithOAuth } from "@/lib/integrations/connect";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import {
   createIntegration,
+  introspectGraphQL,
   startOrganizationOAuth,
 } from "@/lib/integrations/svc";
 import type {
@@ -65,8 +67,10 @@ import { streamMCPServerProbe } from "@/lib/mcp/svc";
 import type { MCPSetupProbeResult } from "@/lib/mcp/types";
 import {
   detectApi,
+  graphqlResult,
   isNotThisKind,
   restBaseUrl,
+  serverVariable,
   SPEC_MAX_SIZE_KB,
   type DetectedApi,
   type SpecFile,
@@ -273,6 +277,10 @@ export default function AddIntegrationForm({
   const [readingFile, setReadingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [detectError, setDetectError] = useState<string | null>(null);
+  // A URL that answered 404: the user fixes it, or adds endpoints by hand.
+  const [notFound, setNotFound] = useState<DetectedApi | null>(null);
+  // A schema upload over the size limit, for a GraphQL API that needs a key.
+  const [schemaTooLarge, setSchemaTooLarge] = useState(false);
   // The operations of a spec that gave no actions, shown with the error.
   const [skippedAll, setSkippedAll] = useState<string[]>([]);
   const [detection, setDetection] = useState<Detection | null>(null);
@@ -463,6 +471,18 @@ export default function AddIntegrationForm({
       setStep("connect");
       return;
     }
+    if (detected.shape === "rest" && detected.warning?.reason === "notFound") {
+      setDetectError(t("detected.notFound"));
+      setNotFound(detected);
+      setStep("connect");
+      return;
+    }
+    applyDetected(detected, apiUrl);
+  }
+
+  function applyDetected(detected: DetectedApi, apiUrl: string | null) {
+    setNotFound(null);
+    setSchemaTooLarge(false);
     if (detected.shape === "openapi") {
       setBaseUrl(detected.view.base_url);
       const keys = detected.view.operation_keys ?? [];
@@ -473,6 +493,7 @@ export default function AddIntegrationForm({
     const sameRestApi =
       detected.shape === "rest" &&
       detection?.shape === "rest" &&
+      detected.baseUrl !== "" &&
       detected.baseUrl === detection.baseUrl;
     if (detected.shape === "rest" && !sameRestApi) {
       setEndpoints("");
@@ -494,6 +515,13 @@ export default function AddIntegrationForm({
         : { url: apiUrl, file },
       apiUrl
     );
+  }
+
+  /** Goes on with a URL that answered 404, as a REST API with no spec. */
+  function addEndpointsByHand() {
+    if (!notFound) return;
+    setDetectError(null);
+    applyDetected(notFound, normalizedUrl(url));
   }
 
   function next() {
@@ -525,8 +553,8 @@ export default function AddIntegrationForm({
     setStep("connect");
   }
 
-  function config(): IntegrationConfig | null {
-    switch (detection?.shape) {
+  function config(found: Detection | null): IntegrationConfig | null {
+    switch (found?.shape) {
       case undefined:
         return null;
       case "mcp_server": {
@@ -538,13 +566,13 @@ export default function AddIntegrationForm({
       case "openapi": {
         const base = restBaseUrl(baseUrl);
         if (!base) return null;
-        if (detection.needsPicker && operations.size === 0) return null;
+        if (found.needsPicker && operations.size === 0) return null;
         return {
           shape: "openapi",
-          openapi_document: detection.view.openapi_document,
+          openapi_document: found.view.openapi_document,
           base_url: base,
-          endpoints: detection.view.endpoints,
-          operations: detection.needsPicker ? [...operations] : null,
+          endpoints: found.view.endpoints,
+          operations: found.needsPicker ? [...operations] : null,
         };
       }
       case "rest": {
@@ -560,8 +588,8 @@ export default function AddIntegrationForm({
       }
       case "graphql": {
         const endpoint = normalizedUrl(baseUrl);
-        return endpoint
-          ? { ...detection.config, endpoint_url: endpoint }
+        return endpoint && found.config.graphql_schema.trim()
+          ? { ...found.config, endpoint_url: endpoint }
           : null;
       }
     }
@@ -570,14 +598,16 @@ export default function AddIntegrationForm({
   async function add() {
     setError(null);
     setKeyRefused(false);
-    const body = config();
     const missingKey = needsKeys && keys.some((key) => !keyValues[key]?.trim());
-    if (
-      !name.trim() ||
-      !body ||
-      signInErrors(signIn).length > 0 ||
-      missingKey
-    ) {
+    const invalid =
+      !name.trim() || signInErrors(signIn).length > 0 || missingKey;
+    const found =
+      detection?.shape === "graphql" && detection.needsKey && !invalid
+        ? await schemaWithKey(detection)
+        : detection;
+    if (detection && !found) return;
+    const body = config(found);
+    if (invalid || !body) {
       setShowErrors(true);
       return;
     }
@@ -654,6 +684,40 @@ export default function AddIntegrationForm({
     }
   }
 
+  /** The schema of a GraphQL API that refused introspection with no
+   * sign-in, loaded with the entered key. Null when there is no key to send
+   * or the load fails. */
+  async function schemaWithKey(
+    found: Extract<DetectedApi, { shape: "graphql" }>
+  ): Promise<Detection | null> {
+    const endpoint = normalizedUrl(baseUrl);
+    const headerTemplate = signInPayload(signIn).header_template;
+    if (!endpoint || !headerTemplate || !needsKeys) {
+      setShowErrors(true);
+      return null;
+    }
+    setBusy(true);
+    try {
+      const loaded = graphqlResult(
+        await introspectGraphQL(endpoint, {
+          header_template: headerTemplate,
+          fields: keyValues,
+        })
+      );
+      setDetection(loaded);
+      return loaded;
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : t("graphql.introspect.failed")
+      );
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // The review step names what it adds, as a confirm step does.
   const title =
     prefill || (step === "setup" && name.trim())
@@ -690,9 +754,21 @@ export default function AddIntegrationForm({
               onChange={(event) => {
                 setUrl(event.target.value);
                 editInput();
+                setNotFound(null);
               }}
             />
           </InputVertical>
+          {flow === "api" && notFound && (
+            <Section flexDirection="row" justifyContent="start" height="auto">
+              <Button
+                size="sm"
+                prominence="secondary"
+                onClick={addEndpointsByHand}
+              >
+                {t("detected.addByHand")}
+              </Button>
+            </Section>
+          )}
           {flow === "api" && (
             <Section
               flexDirection="row"
@@ -807,10 +883,12 @@ export default function AddIntegrationForm({
           ? t("detected.restTooLarge", { detail: found.warning.detail })
           : t("detected.restUnreachable", { detail: found.warning.detail });
       case "graphql":
-        return t("detected.graphql", {
-          queries: found.queries,
-          mutations: found.mutations,
-        });
+        return found.needsKey
+          ? t("detected.graphqlNeedsKey")
+          : t("detected.graphql", {
+              queries: found.queries,
+              mutations: found.mutations,
+            });
     }
   }
 
@@ -820,7 +898,8 @@ export default function AddIntegrationForm({
         (found.probe.kind === "forbidden" ||
           (found.probe.kind === "oauth" &&
             found.probe.discovery.status !== "metadata_found"))) ||
-      (found.shape === "rest" && found.warning !== null);
+      (found.shape === "rest" && found.warning !== null) ||
+      (found.shape === "graphql" && found.needsKey);
     if (found.shape === "mcp_server")
       return (
         <Card padding={4}>
@@ -848,6 +927,17 @@ export default function AddIntegrationForm({
             t("rest.baseUrl.required"),
             restBaseUrl(baseUrl),
           ];
+    const variable =
+      found.shape === "openapi" || found.shape === "rest"
+        ? serverVariable(baseUrl)
+        : null;
+    const variableHint =
+      variable !== null ? t("rest.baseUrl.variable", { variable }) : undefined;
+    // Shown until the user edits the URL that Onyx guessed.
+    const guessed =
+      found.shape === "openapi" &&
+      found.baseUrlGuessed &&
+      baseUrl === found.view.base_url;
     return (
       <Card padding={4}>
         <Section gap={4} alignItems="stretch" height="auto">
@@ -861,7 +951,12 @@ export default function AddIntegrationForm({
           {problem && <MessageCard variant="warning" title={summary(found)} />}
           <InputVertical
             title={urlTitle}
-            error={showErrors && !valid ? urlError : undefined}
+            error={
+              showErrors && !valid ? (variableHint ?? urlError) : undefined
+            }
+            warning={
+              variableHint ?? (guessed ? t("rest.baseUrl.guessed") : undefined)
+            }
           >
             <InputTypeIn
               aria-label={urlTitle}
@@ -877,6 +972,33 @@ export default function AddIntegrationForm({
               }}
             />
           </InputVertical>
+          {found.shape === "graphql" && found.needsKey && (
+            <InputVertical
+              title={t("graphql.schema.title")}
+              error={
+                schemaTooLarge
+                  ? t("api.tooLarge")
+                  : showErrors && !needsKeys
+                    ? t("graphql.schema.required")
+                    : undefined
+              }
+            >
+              <InputSingleUpload
+                accept=".graphql,.graphqls,.gql,text/plain"
+                placeholder={t("graphql.schema.upload")}
+                variant={busy ? "disabled" : "primary"}
+                maxSizeKb={SPEC_MAX_SIZE_KB}
+                onFileSizeExceeded={() => setSchemaTooLarge(true)}
+                setValue={(text) => {
+                  setSchemaTooLarge(false);
+                  if (!text.trim()) return;
+                  setDetection(
+                    graphqlResult({ ...found.config, graphql_schema: text })
+                  );
+                }}
+              />
+            </InputVertical>
+          )}
           {found.shape === "openapi" && found.needsPicker && (
             <Section gap={1} alignItems="stretch" height="auto">
               <OperationPicker

@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "기본 URL",
             "placeholder": "https://api.example.com",
-            "required": "기본 URL을 추가하세요."
+            "required": "기본 URL을 추가하세요.",
+            "guessed": "Onyx가 이 URL을 추측했습니다. 확인하세요.",
+            "variable": "{variable}을(를) 실제 값으로 바꾸세요."
           },
           "endpoints": {
             "title": "엔드포인트",
@@ -10133,7 +10135,10 @@
           "rest": "사양이 없는 REST API입니다. 아래에 엔드포인트를 추가하세요.",
           "restUnreachable": "Onyx가 URL에 연결할 수 없습니다: {detail} 사양이 없는 REST API로 추가할 수는 있습니다. 아래에 엔드포인트를 추가하세요.",
           "restTooLarge": "Onyx가 URL의 사양을 확인할 수 없습니다: {detail} 사양이 없는 REST API로 추가하거나 더 작은 사양 파일을 업로드할 수 있습니다. 아래에 엔드포인트를 추가하세요.",
+          "notFound": "Onyx가 이 URL에서 API를 찾지 못했습니다. URL이 404(찾을 수 없음)로 응답했습니다. URL을 확인하세요.",
+          "addByHand": "엔드포인트 직접 추가",
           "graphql": "GraphQL API, {queries, plural, other {쿼리 #개}} 및 {mutations, plural, other {뮤테이션 #개}}",
+          "graphqlNeedsKey": "키가 필요한 GraphQL API로 보입니다. 키를 추가하거나 스키마를 업로드하세요.",
           "skipped": "{count}개 건너뜀"
         },
         "continue": "계속",

@@ -328,6 +328,10 @@ class GraphQLConfigInput(BaseModel):
 
 class GraphQLIntrospectRequest(BaseModel):
     endpoint_url: str
+    # The sign-in of an endpoint that refuses introspection with none: the
+    # header template and the values of its placeholders.
+    header_template: dict[str, str] | None = None
+    fields: dict[str, str] = Field(default_factory=dict)
 
 
 IntegrationConfigInput = Annotated[

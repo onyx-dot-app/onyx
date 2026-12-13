@@ -19,15 +19,22 @@ export type DetectedApi =
   | {
       shape: "rest";
       baseUrl: string;
-      /** Why Onyx could not check the URL, with the server's detail. Null
-       * when the URL answered and is not a spec or a GraphQL endpoint. */
-      warning: { reason: "unreachable" | "tooLarge"; detail: string } | null;
+      /** Why Onyx could not check the URL, with the server's detail, or
+       * that the URL answered 404. Null when the URL answered and is not a
+       * spec or a GraphQL endpoint. */
+      warning: {
+        reason: "unreachable" | "tooLarge" | "notFound";
+        detail: string;
+      } | null;
     }
   | {
       shape: "graphql";
       config: GraphQLConfig;
       queries: number;
       mutations: number;
+      /** The endpoint refused introspection with no sign-in, so the schema
+       * is empty until the user adds the key or uploads the schema. */
+      needsKey: boolean;
     };
 
 const OPERATION_PICKER_THRESHOLD = 30;
@@ -52,11 +59,13 @@ function isGraphQLFile(name: string): boolean {
 /**
  * Finds the kind of API. An uploaded `.graphql` file is a GraphQL schema for
  * the URL; another file is an OpenAPI spec. With only a URL: an OpenAPI spec
- * at the URL or under it, else a GraphQL endpoint that answers introspection, else a REST
- * base URL with no spec. A URL that Onyx cannot GET, or whose answer is
- * over the spec size limit, is a REST base URL with the reason. Null when the API needs a URL that is missing. Throws when
- * the file is not a spec that Onyx can add, the URL is a spec that Onyx
- * cannot add, or a check fails with no answer.
+ * at the URL or under it, else a GraphQL endpoint that answers introspection
+ * (or that refuses it with no sign-in, with `needsKey`), else a REST base URL
+ * with no spec. A URL that Onyx cannot GET, whose answer is over the spec
+ * size limit, or that answers 404 is a REST base URL with the reason. Null
+ * when the API needs a URL that is missing. Throws when the file is not a
+ * spec that Onyx can add, the URL is a spec that Onyx cannot add, or a check
+ * fails with no answer.
  */
 export async function detectApi(
   url: string | null,
@@ -77,6 +86,8 @@ export async function detectApi(
     return openApiResult(view, url, url ? apiBaseUrl(url) : null);
   }
   if (!url) return null;
+  // A URL that answers 404 is likely mistyped, unless it is GraphQL.
+  let notFound: Extract<DetectedApi, { shape: "rest" }>["warning"] = null;
   try {
     const view = await importOpenApiSpec({ spec_url: url });
     const result = openApiResult(view, view.spec_url ?? url, null);
@@ -93,13 +104,26 @@ export async function detectApi(
     // A spec that Onyx cannot add, or a failed check, stops here. Else it is
     // not a spec; try GraphQL next.
     if (!isNotThisKind(error) || isSpecError(error)) throw error;
+    if (error.info?.answer_status === 404) {
+      notFound = { reason: "notFound", detail: error.message };
+    }
   }
   try {
     return graphqlResult(await introspectGraphQL(url));
   } catch (error) {
+    if (isNotThisKind(error) && error.info?.needs_key) {
+      return {
+        ...graphqlResult({
+          shape: "graphql",
+          endpoint_url: url,
+          graphql_schema: "",
+        }),
+        needsKey: true,
+      };
+    }
     // The spec GET reached the URL: this is no GraphQL endpoint.
     if (!isNotThisKind(error) && !isUnreachable(error)) throw error;
-    return restResult(url, null);
+    return restResult(url, notFound);
   }
 }
 
@@ -107,7 +131,16 @@ function restResult(
   url: string,
   warning: Extract<DetectedApi, { shape: "rest" }>["warning"]
 ): DetectedApi {
-  return { shape: "rest", baseUrl: apiBaseUrl(url), warning };
+  // A spec file URL is not the API's base URL; the user enters that.
+  return {
+    shape: "rest",
+    baseUrl: isSpecFileUrl(url) ? "" : apiBaseUrl(url),
+    warning,
+  };
+}
+
+function isSpecFileUrl(url: string): boolean {
+  return /\.(json|ya?ml)$/i.test(new URL(url).pathname);
 }
 
 /** The URL is blocked, timed out, failed to connect or gave a non-2xx
@@ -150,10 +183,12 @@ function apiBaseUrl(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
-/** A REST base URL to save: a valid http(s) URL with no trailing slash, or
- * null when the value is not one. */
+/** A REST base URL to save: a valid http(s) URL with no trailing slash and
+ * no server variable left, or null when the value is not one. */
 export function restBaseUrl(value: string): string | null {
-  return normalizedUrl(value) ? apiBaseUrl(value.trim()) : null;
+  return normalizedUrl(value) && serverVariable(value) === null
+    ? apiBaseUrl(value.trim())
+    : null;
 }
 
 /** `fallback` (the URL entered with an upload) when given, else the spec's
@@ -181,14 +216,23 @@ function openApiResult(
     : null;
 }
 
-function graphqlResult(config: GraphQLConfig): DetectedApi {
+export function graphqlResult(
+  config: GraphQLConfig
+): Extract<DetectedApi, { shape: "graphql" }> {
   const sdl = withoutStringsAndComments(config.graphql_schema);
   return {
     shape: "graphql",
     config,
     queries: rootFieldCount(sdl, rootTypeName(sdl, "query", "Query")),
     mutations: rootFieldCount(sdl, rootTypeName(sdl, "mutation", "Mutation")),
+    needsKey: false,
   };
+}
+
+/** Whether `value` has a server variable such as `{port}`, and its first
+ * one. */
+export function serverVariable(value: string): string | null {
+  return /\{[^{}]+\}/.exec(value)?.[0] ?? null;
 }
 
 /** The SDL without strings and comments, which can hold braces and colons.

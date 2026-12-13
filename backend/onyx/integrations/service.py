@@ -107,6 +107,7 @@ from onyx.integrations.connection_models import (
     SIGN_IN_REJECTED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionProblem,
+    ConnectionSecret,
     ConnectionState,
     SignInSettings,
     read_connection_secret,
@@ -240,7 +241,10 @@ from onyx.tools.argument_overrides import (
     flatten_root_schema,
     top_level_argument_schemas,
 )
-from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
+from onyx.tools.tool_implementations.api_app.graphql_tool import (
+    introspection_to_sdl,
+    looks_like_graphql,
+)
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
     openapi_server_url,
@@ -644,9 +648,12 @@ def _import_spec_url(spec_url: str) -> OpenApiConfigView:
             stream=True,
         ) as response:
             if not 200 <= response.status_code < 300:
+                # The client tells a mistyped URL (404) from an API base URL
+                # that only has no spec.
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     f"The spec URL answered with HTTP {response.status_code}.",
+                    extra={"answer_status": response.status_code},
                 )
             body = read_bounded_body(
                 response,
@@ -720,14 +727,22 @@ def _graphql_endpoint_url(config: GraphQLConfigInput) -> str:
 def introspect_graphql_endpoint(
     request: GraphQLIntrospectRequest,
 ) -> GraphQLConfigInput:
-    """The schema of an endpoint that answers an introspection query with no
-    sign-in. An endpoint that Onyx cannot reach is ``BAD_GATEWAY``."""
+    """The schema of an endpoint that answers an introspection query, sent
+    with the headers of ``request.header_template`` filled from
+    ``request.fields``, or with no sign-in. An endpoint that Onyx cannot
+    reach is ``BAD_GATEWAY``. An endpoint that looks like GraphQL and refuses
+    the query with no sign-in is ``INVALID_INPUT`` with ``needs_key``."""
     endpoint_url = request.endpoint_url.strip()
+    headers = (
+        render_headers(request.header_template, ConnectionSecret(fields=request.fields))
+        if request.header_template
+        else {}
+    )
     try:
         response = send_tool_request(
             "POST",
             endpoint_url,
-            headers={},
+            headers=headers,
             # An admin setup fetch: the admin SSRF level, as for the spec URL
             # import and MCP servers, not the chat tool policy.
             ssrf=outbound_ssrf_params(get_security_settings().ssrf_protection_level),
@@ -747,10 +762,8 @@ def introspect_graphql_endpoint(
             OnyxErrorCode.BAD_GATEWAY, f"Onyx could not reach the endpoint: {reason}"
         ) from e
     if not response.ok:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"This is not a GraphQL endpoint: the introspection query "
-            f"answered with HTTP {response.status_code}.",
+        raise _introspection_refused(
+            endpoint_url, response.status_code, response.body, signed_in=bool(headers)
         )
     if response.truncated:
         raise OnyxError(
@@ -762,6 +775,34 @@ def introspect_graphql_endpoint(
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     return GraphQLConfigInput(endpoint_url=endpoint_url, graphql_schema=sdl)
+
+
+def _introspection_refused(
+    endpoint_url: str, status_code: int, body: bytes, *, signed_in: bool
+) -> OnyxError:
+    if status_code in (401, 403):
+        if signed_in:
+            return OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "The endpoint refused the key. Check the key.",
+            )
+        if looks_like_graphql(endpoint_url, body.decode("utf-8", errors="replace")):
+            return OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "This looks like a GraphQL API that needs a key. "
+                "Add the key, or upload the schema.",
+                extra={"needs_key": True},
+            )
+    if status_code >= 500:
+        return OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Could not load the schema. The endpoint answered with HTTP "
+            f"{status_code}.",
+        )
+    return OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "Could not load the schema. This URL is not a GraphQL endpoint.",
+    )
 
 
 _TOKEN_PLACEHOLDERS = frozenset({"access_token", "refresh_token", "token_type"})

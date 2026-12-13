@@ -14,6 +14,10 @@ export interface ErrorResponseBody {
   limit_type?: string;
   /** The limit policy that refused the request, such as "playground". */
   policy?: string;
+  /** The HTTP status of the URL that an OpenAPI import found no spec at. */
+  answer_status?: number;
+  /** A GraphQL endpoint that refuses introspection with no sign-in. */
+  needs_key?: boolean;
 }
 
 export class FetchError extends Error {

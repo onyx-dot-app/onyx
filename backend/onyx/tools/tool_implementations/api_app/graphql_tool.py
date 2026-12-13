@@ -1,8 +1,10 @@
 """The chat tool of one root field of a GraphQL app. The server writes the
 document for that one field, so a call cannot reach a second root field."""
 
+import json
 from collections.abc import Mapping
 from typing import cast
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from graphql import (
@@ -222,6 +224,38 @@ def graphql_failed(tool_result: CustomToolUserFileSnapshot | JsonValue) -> bool:
     return any(
         isinstance(result, dict) and bool(result.get("errors")) for result in results
     )
+
+
+def graphql_error_message(
+    tool_result: CustomToolUserFileSnapshot | JsonValue,
+) -> str | None:
+    """The message of the first error in a GraphQL ``errors`` list, or None
+    when the result has none."""
+    results = tool_result if isinstance(tool_result, list) else [tool_result]
+    for result in results:
+        errors = result.get("errors") if isinstance(result, dict) else None
+        first = errors[0] if isinstance(errors, list) and errors else None
+        message = first.get("message") if isinstance(first, dict) else None
+        if isinstance(message, str) and message.strip():
+            return " ".join(message.split())
+    return None
+
+
+def looks_like_graphql(endpoint_url: str, body: str) -> bool:
+    """True when the URL path has a ``graphql`` segment or the answer is a
+    GraphQL ``errors`` list. A server that refuses a call with no sign-in
+    gives no schema, so these are the only signs of GraphQL it gives."""
+    try:
+        path = urlsplit(endpoint_url).path
+    except ValueError:
+        path = ""
+    if any(segment.lower() == "graphql" for segment in path.split("/")):
+        return True
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        return False
+    return graphql_error_message(answer) is not None
 
 
 def graphql_action_description(key: str, field: GraphQLField) -> str:

@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "Base URL",
             "placeholder": "https://api.example.com",
-            "required": "Add a base URL."
+            "required": "Add a base URL.",
+            "guessed": "Onyx guessed this URL. Check it.",
+            "variable": "Replace {variable} with a real value."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10133,7 +10135,10 @@
           "rest": "REST API with no spec. Add the endpoints below.",
           "restUnreachable": "Onyx cannot reach the URL: {detail} You can still add it as a REST API with no spec. Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
+          "notFound": "Onyx found no API at this URL. The URL answered 404 Not Found. Check the URL.",
+          "addByHand": "Add the endpoints by hand",
           "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}",
+          "graphqlNeedsKey": "This looks like a GraphQL API that needs a key. Add the key, or upload the schema.",
           "skipped": "{count} skipped"
         },
         "continue": "Continue",

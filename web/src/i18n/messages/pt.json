@@ -10050,7 +10050,9 @@
           "baseUrl": {
             "title": "URL Base",
             "placeholder": "https://api.example.com",
-            "required": "Adicione uma URL base."
+            "required": "Adicione uma URL base.",
+            "guessed": "O Onyx deduziu esta URL. Verifique-a.",
+            "variable": "Substitua {variable} por um valor real."
           },
           "endpoints": {
             "title": "Endpoints",
@@ -10133,7 +10135,10 @@
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
           "restUnreachable": "O Onyx não consegue acessar a URL: {detail} Você ainda pode adicioná-la como uma API REST sem especificação. Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
+          "notFound": "O Onyx não encontrou nenhuma API nesta URL. A URL respondeu 404 (não encontrado). Verifique a URL.",
+          "addByHand": "Adicionar os endpoints manualmente",
           "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} e {mutations, plural, one {# mutação} other {# mutações}}",
+          "graphqlNeedsKey": "Parece uma API GraphQL que precisa de uma chave. Adicione a chave ou envie o esquema.",
           "skipped": "{count} ignorados"
         },
         "continue": "Continuar",

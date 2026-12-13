@@ -129,6 +129,19 @@ def test_a_guess_that_onyx_cannot_fetch_leaves_the_url_not_a_spec(
     assert error.value.detail == "The spec URL answered with HTTP 405."
 
 
+@pytest.mark.parametrize("status", [404, 405])
+def test_a_url_that_is_not_a_spec_gives_its_answer_status(status: int) -> None:
+    """The client tells a mistyped URL (404) from an API base URL that only
+    has no spec, so the error names the status of the URL itself."""
+    fetch = MagicMock(
+        side_effect=lambda url, **_: _context(status if url == URL else 404, b"", url)
+    )
+    with pytest.raises(OnyxError) as error:
+        _import_url(fetch)
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert error.value.extra == {"answer_status": status}
+
+
 def test_a_blocked_url_gets_no_discovery() -> None:
     settings = MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED)
     with (

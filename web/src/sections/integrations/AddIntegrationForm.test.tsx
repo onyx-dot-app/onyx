@@ -1775,6 +1775,178 @@ type Ticket { id: ID! }`,
     ).toBeInTheDocument();
   });
 
+  test("a base URL that Onyx guessed is flagged until it is edited", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "",
+        endpoints: ["GET /pets List pets"],
+        skipped: [],
+        spec_url: "https://api.example.com/docs/openapi.json",
+      },
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Pets",
+      add.api.url.title,
+      "https://api.example.com/docs/openapi.json"
+    );
+    const field = await screen.findByRole("textbox", {
+      name: add.rest.baseUrl.title,
+    });
+    expect(field).toHaveValue("https://api.example.com");
+    expect(screen.getByText(add.rest.baseUrl.guessed)).toBeInTheDocument();
+    await user.type(field, "/v1");
+    expect(
+      screen.queryByText(add.rest.baseUrl.guessed)
+    ).not.toBeInTheDocument();
+  });
+
+  test("a server variable left in the base URL asks for a real value", async () => {
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": {
+        shape: "openapi",
+        openapi_document: "{}",
+        base_url: "http://127.0.0.1:{port}/var2",
+        endpoints: ["GET /pets List pets"],
+        skipped: [],
+      },
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Pets",
+      add.api.url.title,
+      "https://api.example.com/openapi.json"
+    );
+    const hint = add.rest.baseUrl.variable.replace("{variable}", "{port}");
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    await submitWithoutSignIn(user);
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    expect(
+      screen.queryByText(add.rest.baseUrl.required)
+    ).not.toBeInTheDocument();
+    expect(() =>
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toThrow();
+  });
+
+  test("a spec file URL over the size limit does not become the base URL", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "PAYLOAD_TOO_LARGE",
+            detail: "The spec is larger than 5 MB.",
+          }),
+          { status: 413 }
+        ),
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "Billing",
+      add.api.url.title,
+      "https://billing.example.com/huge/openapi.json"
+    );
+    expect(
+      await screen.findByRole("textbox", { name: add.rest.baseUrl.title })
+    ).toHaveValue("");
+  });
+
+  test("a URL that answers 404 asks to fix it, with endpoints by hand second", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "INVALID_INPUT",
+            detail: "The spec URL answered with HTTP 404.",
+            answer_status: 404,
+          }),
+          { status: 400 }
+        ),
+      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://billing.example.com/v2");
+
+    expect(await screen.findByText(add.detected.notFound)).toBeInTheDocument();
+    expect(screen.queryByText(add.detected.rest)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Path for endpoint 1" })
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: add.detected.addByHand })
+    );
+    expect(
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: add.rest.baseUrl.title })
+    ).toHaveValue("https://billing.example.com/v2");
+  });
+
+  test("a GraphQL API that needs a key loads its schema with the key on Add", async () => {
+    const endpoint = "https://api.example.com/graphql";
+    const schema = "type Query { viewer: String }";
+    let introspections = 0;
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        ++introspections === 1
+          ? new Response(
+              JSON.stringify({
+                error_code: "INVALID_INPUT",
+                detail: add.detected.graphqlNeedsKey,
+                needs_key: true,
+              }),
+              { status: 400 }
+            )
+          : {
+              shape: "graphql",
+              endpoint_url: endpoint,
+              graphql_schema: schema,
+            },
+      "POST /api/admin/integrations": makeDetail({ id: 16 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(user, "GitHub", add.api.url.title, endpoint);
+
+    expect(
+      await screen.findByText(add.detected.graphqlNeedsKey)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(add.detected.rest)).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("ghp-1");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        config: {
+          shape: "graphql",
+          endpoint_url: endpoint,
+          graphql_schema: schema,
+        },
+        organization_fields: { api_key: "ghp-1" },
+      })
+    );
+    const withKey = fetchMock.mock.calls.filter(
+      ([input]) =>
+        String(input) === "/api/admin/integrations/graphql-introspect"
+    )[1];
+    expect(JSON.parse(String(withKey?.[1]?.body))).toEqual({
+      endpoint_url: endpoint,
+      header_template: { Authorization: "Bearer {api_key}" },
+      fields: { api_key: "ghp-1" },
+    });
+  });
+
   test("asks for a URL or a spec", async () => {
     const fetchMock = mockFetch({});
     const { user } = open({ kind: "api" });
