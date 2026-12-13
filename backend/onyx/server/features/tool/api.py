@@ -32,6 +32,7 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_access import (
     load_user_integration_states,
+    set_integration_preferences__no_commit,
 )
 from onyx.db.integration_connection import (
     get_connection,
@@ -42,7 +43,7 @@ from onyx.db.models import ApiApp, Integration, IntegrationConnection, Tool, Use
 from onyx.db.tools import get_tools, get_tools_by_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.access import set_member_switch__no_commit
+from onyx.integrations.access import refuse_off_while_required
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     literal_header_value,
@@ -533,7 +534,8 @@ def update_tool_user_preferences(
     db_session: Session = Depends(get_session),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> ToolUserPreferences:
-    """Turn the integration of the custom tool on or off for the user."""
+    """Save the user's on or off choice of the integration of the custom tool.
+    Off keeps the user's sign-in; Disconnect deletes it."""
     tools = get_tools_by_ids([tool_id], db_session)
     if tools and (
         tools[0].in_code_tool_id is not None or tools[0].mcp_server_id is not None
@@ -548,7 +550,11 @@ def update_tool_user_preferences(
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "Plugin is not available"
         )
-    set_member_switch__no_commit(user, integration, request.enabled_in_chat, db_session)
+    if not request.enabled_in_chat:
+        refuse_off_while_required(states[0], integration)
+    set_integration_preferences__no_commit(
+        user.id, [integration.id], request.enabled_in_chat, db_session
+    )
     db_session.commit()
     return ToolUserPreferences(enabled_in_chat=request.enabled_in_chat)
 

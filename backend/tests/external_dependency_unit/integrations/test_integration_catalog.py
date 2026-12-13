@@ -61,6 +61,7 @@ from onyx.integrations.models import (
     EffectivePolicy,
     IntegrationActionSpec,
     LinkValue,
+    McpServerActions,
 )
 from onyx.integrations.oauth import complete_integration_oauth, start_integration_oauth
 from onyx.integrations.policy import resolve_action_policies
@@ -1186,14 +1187,16 @@ def test_onyx_client_serves_only_the_products_that_it_can(
 
 
 def test_onyx_client_is_refused_where_onyx_has_none(
-    db_session: Session, admin: User, vendor: str
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Self-hosted: no Onyx client for the catalog entry.
-    with pytest.raises(OnyxError):
+    monkeypatch.setattr(integration_catalog, "MULTI_TENANT", False)
+    no_client = "Onyx has no OAuth client for this integration"
+    with pytest.raises(OnyxError, match=no_client):
         _create(db_session, admin, _products(), oauth_client=ONYX_CLIENT)
     db_session.rollback()
     # A custom server is no catalog product.
-    with pytest.raises(OnyxError):
+    with pytest.raises(OnyxError, match=no_client):
         create_integration__no_commit(
             admin,
             IntegrationCreate(
@@ -1967,3 +1970,56 @@ def test_a_new_sign_in_method_at_a_catalog_url_needs_the_catalog_sign_in(
     db_session.rollback()
     db_session.refresh(integration)
     assert integration.auth_method is IntegrationAuthMethod.OAUTH2
+
+
+def test_a_url_edit_of_a_no_sign_in_server_onto_a_catalog_product_saves_a_discovery_client(
+    db_session: Session, admin: User, vendor: str
+) -> None:
+    """A server with no sign-in that moves onto a catalog product with an
+    OAuth sign-in and no client signs in with DCR or CIMD."""
+    integration = create_integration__no_commit(
+        admin,
+        IntegrationCreate(
+            name=f"custom-{uuid4().hex[:6]}",
+            auth_mode=IntegrationAuthMode.NONE,
+            config=McpServerConfigInput(server_url=f"{vendor}/no-such-server/mcp"),
+        ),
+        db_session,
+        save_unreachable_server=True,
+    )
+    db_session.commit()
+
+    update_integration__no_commit(
+        admin,
+        integration.id,
+        IntegrationUpdate(
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.OAUTH2,
+            config=McpServerConfigInput(server_url=f"{vendor}/mail/mcp"),
+        ),
+        db_session,
+    )
+    db_session.commit()
+
+    client = get_oauth_client(db_session, integration.id)
+    assert client is not None
+    assert client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+    assert admin_detail(admin, integration, db_session).catalog_key == GOOGLE
+
+
+def test_a_product_whose_listing_has_no_tools_shows_its_tools_loaded(
+    db_session: Session,
+    admin: User,
+    vendor: str,  # noqa: ARG001
+) -> None:
+    integration = _create(db_session, admin, _products())
+    servers = [s.id for s in list_mcp_servers(integration.id, db_session)]
+    listing = McpServerActions(actions=[], instructions=None, listed_server_ids=servers)
+    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=listing):
+        refresh_actions__no_commit(admin, integration, db_session)
+    db_session.commit()
+
+    config = admin_detail(admin, integration, db_session).config
+    assert isinstance(config, McpServerConfigView)
+    reasons = {product.key: product.reason for product in config.products}
+    assert (reasons["gmail"], reasons["drive"]) == (None, None)

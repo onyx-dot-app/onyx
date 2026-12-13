@@ -421,9 +421,11 @@ of its persona 0 link. A custom agent uses each integration of its links that
 the user has access to, whatever the user's on/off choice. The plugin of a
 link gives no access; its id only names the integration
 ([[mcp-and-custom-tools#access-grants-default-chat-only]]).
-`PATCH /tool/{id}/preferences` sets the user's on/off choice on the
-integration of the custom tool through the path that
-`PUT /integrations/{id}/enabled` uses (`integrations/access.py:set_member_switch__no_commit`), so it refuses Off for a Required one. The member routes send that choice as
+`PATCH /tool/{id}/preferences` saves only the user's on/off choice on the
+integration of the custom tool (`server/features/tool/api.py:update_tool_user_preferences`):
+Off keeps the user's sign-in, and `PUT /integrations/{id}/enabled` (Disconnect)
+is the route that deletes it. Both refuse Off for a Required one
+(`integrations/access.py:refuse_off_while_required`). The member routes send that choice as
 `access.user_enabled`, and `GET /integrations/agents/0` lists only the
 integrations that are on. On the web,
 `lib/tools/chat.ts:effectiveChatPreference` names a built-in tool of the agent,

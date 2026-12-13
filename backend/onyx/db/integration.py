@@ -575,6 +575,17 @@ def replace_integration_actions__no_commit(
             .where(IntegrationAction.id.in_(stale))
             .execution_options(synchronize_session=False)
         )
+    if listed_mcp_server_ids:
+        # A listing that answered, also with no tools, loaded its servers.
+        db_session.execute(
+            update(MCPServer)
+            .where(
+                MCPServer.integration_id == integration_id,
+                MCPServer.id.in_(listed_mcp_server_ids),
+            )
+            .values(last_refreshed_at=func.now())
+            .execution_options(synchronize_session="fetch")
+        )
     db_session.flush()
     for action in existing_by_key.values():
         if action.id in stale:
@@ -591,7 +602,7 @@ def mark_actions_unavailable__no_commit(
 ) -> None:
     """Chat stops offering the actions of the integration (only the tools of
     ``mcp_server_id``, when given) until a listing confirms them again. Their
-    rows and references stay."""
+    rows and references stay, and the servers count as not listed."""
     db_session.execute(
         update(IntegrationAction)
         .where(
@@ -603,6 +614,15 @@ def mark_actions_unavailable__no_commit(
             ),
         )
         .values(available=False)
+        .execution_options(synchronize_session="fetch")
+    )
+    db_session.execute(
+        update(MCPServer)
+        .where(
+            MCPServer.integration_id == integration_id,
+            *([] if mcp_server_id is None else [MCPServer.id == mcp_server_id]),
+        )
+        .values(last_refreshed_at=None)
         .execution_options(synchronize_session="fetch")
     )
 

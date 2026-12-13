@@ -39,16 +39,25 @@ from onyx.integrations.models import (
 from onyx.utils.url import mcp_server_match_key
 from shared_configs.configs import MULTI_TENANT
 
+
+def _load_catalog() -> IntegrationCatalog:
+    path = Path(
+        TEST_INTEGRATION_CATALOG_PATH
+        or Path(__file__).parent / "integration_catalog.json"
+    )
+    try:
+        return IntegrationCatalog.model_validate(json.loads(path.read_text()))
+    except (OSError, ValueError) as error:
+        if not TEST_INTEGRATION_CATALOG_PATH:
+            raise
+        raise RuntimeError(
+            f"TEST_INTEGRATION_CATALOG_PATH={TEST_INTEGRATION_CATALOG_PATH!r} does "
+            f"not name a valid integration catalog: {error}"
+        ) from error
+
+
 CATALOG: dict[str, CatalogIntegration] = {
-    entry.key: entry
-    for entry in IntegrationCatalog.model_validate(
-        json.loads(
-            Path(
-                TEST_INTEGRATION_CATALOG_PATH
-                or Path(__file__).parent / "integration_catalog.json"
-            ).read_text()
-        )
-    ).integrations
+    entry.key: entry for entry in _load_catalog().integrations
 }
 
 

@@ -5351,7 +5351,8 @@ export interface paths {
         head?: never;
         /**
          * Update Tool User Preferences
-         * @description Turn the integration of the custom tool on or off for the user.
+         * @description Save the user's on or off choice of the integration of the custom tool.
+         *     Off keeps the user's sign-in; Disconnect deletes it.
          */
         patch: operations["update_tool_user_preferences"];
         trace?: never;

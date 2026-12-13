@@ -1268,6 +1268,31 @@ def test_a_member_cannot_disconnect_a_required_integration(
     assert row.access.state is MemberIntegrationState.CONNECTED
 
 
+def test_the_old_tool_route_turns_off_and_keeps_the_sign_in(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    """The old tool preference is the on/off choice only; Disconnect is the
+    route that deletes the user's sign-in."""
+    integration_id = _create(admin, db_session, created, own_key=True)
+    api.save_member_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        member,
+        db_session,
+    )
+    tool = get_openapi_tool_for_integration(integration_id, db_session)
+    assert tool is not None
+
+    update_tool_user_preferences(
+        tool.id, ToolUserPreferences(enabled_in_chat=False), db_session, member
+    )
+
+    access = _member_access(member, integration_id, db_session)
+    assert access is not None
+    assert (access.user_enabled, access.user_choice) == (False, False)
+    assert get_connection(db_session, integration_id, member.id) is not None
+
+
 def test_the_old_tool_route_cannot_turn_off_a_required_integration(
     db_session: Session, admin: User, member: User, created: list[int]
 ) -> None:
@@ -1399,9 +1424,9 @@ def test_a_sign_in_of_a_user_with_no_access_saves_no_key(
         save_connection_fields__no_commit(
             integration, member, {"api_key": "member-key"}, db_session
         )
-    db_session.rollback()
-
+    # Nothing is written, also in the transaction that refused it.
     assert get_connection(db_session, integration_id, member.id) is None
+    db_session.rollback()
 
 
 def test_a_required_integration_that_lost_its_setup_takes_a_lower_setting(

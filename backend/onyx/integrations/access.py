@@ -15,6 +15,7 @@ from onyx.db.integration import (
     list_mcp_servers_by_integration,
 )
 from onyx.db.integration_access import (
+    UserIntegrationState,
     load_user_integration_states,
     set_integration_preferences__no_commit,
 )
@@ -101,19 +102,34 @@ def set_member_on__no_commit(
     Disconnect turns it off and deletes the user's connection of an
     individual sign-in. A member cannot disconnect a Required integration.
     NOT_FOUND when the user has no access, before a sign-in saves anything."""
-    states = load_user_integration_states([user_id], db_session, [integration.id])
-    if not states:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
+    state = member_access_state(user_id, integration, db_session)
     if not on:
-        if states[0].installation_policy == PluginInstallationPolicy.REQUIRED:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                f"Your admin made {integration.name} Required. You cannot disconnect "
-                "it.",
-            )
+        refuse_off_while_required(state, integration)
         if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
             delete_connection__no_commit(db_session, integration.id, user_id)
     set_integration_preferences__no_commit(user_id, [integration.id], on, db_session)
+
+
+def member_access_state(
+    user_id: UUID, integration: Integration, db_session: Session
+) -> UserIntegrationState:
+    """The state of a user who has access to the integration; NOT_FOUND for
+    a user with no access."""
+    states = load_user_integration_states([user_id], db_session, [integration.id])
+    if not states:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
+    return states[0]
+
+
+def refuse_off_while_required(
+    state: UserIntegrationState, integration: Integration
+) -> None:
+    """A member cannot turn off an integration that an admin made Required."""
+    if state.installation_policy == PluginInstallationPolicy.REQUIRED:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Your admin made {integration.name} Required. You cannot disconnect it.",
+        )
 
 
 def set_member_switch__no_commit(

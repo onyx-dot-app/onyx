@@ -101,7 +101,11 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.providers.base import OAuthExternalAppProvider
 from onyx.external_apps.providers.registry import get_onyx_managed_provider
-from onyx.integrations.access import availability_scope, set_member_on__no_commit
+from onyx.integrations.access import (
+    availability_scope,
+    member_access_state,
+    set_member_on__no_commit,
+)
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
     SCOPE_INSUFFICIENT_REASON,
@@ -1867,6 +1871,8 @@ def update_integration__no_commit(
         if isinstance(planned, McpServerConfigInput)
         else stored_entry
     )
+    # A catalog sign-in that has no client to keep gets the discovery client.
+    new_client: OAuthClientInput | None = None
     becomes_catalog = entry is not None and (
         stored_entry is None or stored_entry.key != entry.key
     )
@@ -1878,8 +1884,9 @@ def update_integration__no_commit(
         or auth_method is not integration.auth_method
         or "oauth_client" in fields
     ):
-        # The client after the save: the one sent, else the stored one.
-        _catalog_oauth_client(
+        # The client after the save: the one sent, else the stored one, else
+        # the discovery client of the catalog, which the save then stores.
+        checked = _catalog_oauth_client(
             entry,
             auth_method,
             request.oauth_client
@@ -1888,6 +1895,10 @@ def update_integration__no_commit(
             if stored_client is not None
             else None,
         )
+        if stored_client is None and not (
+            "oauth_client" in fields and request.oauth_client is not None
+        ):
+            new_client = checked
     _check_onyx_client_choice(
         entry, request.oauth_client if "oauth_client" in fields else None
     )
@@ -1906,7 +1917,8 @@ def update_integration__no_commit(
             auth_mode=auth_mode,
             auth_method=auth_method,
             header_template=header_template,
-            oauth_client=request.oauth_client if "oauth_client" in fields else None,
+            oauth_client=new_client
+            or (request.oauth_client if "oauth_client" in fields else None),
             stored_client=stored_client,
         )
     integration.auth_mode = auth_mode
@@ -1924,14 +1936,11 @@ def update_integration__no_commit(
     if auth_method not in _OAUTH_CLIENT_METHODS:
         if stored_client is not None:
             delete_oauth_client__no_commit(integration.id, db_session)
-    elif "oauth_client" in fields and request.oauth_client is not None:
-        _write_oauth_client(
-            integration,
-            request.oauth_client,
-            shape,
-            {},
-            db_session=db_session,
-        )
+    elif (
+        written := new_client
+        or (request.oauth_client if "oauth_client" in fields else None)
+    ) is not None:
+        _write_oauth_client(integration, written, shape, {}, db_session=db_session)
 
     config = request.config if "config" in fields else None
     if config is None and entry is not None and "oauth_client" in fields:
@@ -2596,6 +2605,7 @@ def _config_view(
                         if server is not None
                         and server.enabled
                         and server.id not in loaded
+                        and server.last_refreshed_at is None
                         else None
                     ),
                 )
@@ -2769,6 +2779,9 @@ def save_connection_fields__no_commit(
             )
         connect_client_credentials__no_commit(integration, db_session)
         return
+    if user is not None:
+        # A user with no access saves nothing, and its key reaches no server.
+        member_access_state(user.id, integration, db_session)
     fields = checked_credential_fields(integration, fields)
     check_mcp_credential_fields(
         integration, fields, user.email if user is not None else None, db_session
