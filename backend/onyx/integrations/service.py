@@ -735,7 +735,7 @@ def introspect_graphql_endpoint(
     ``request.fields``, or with no sign-in. An endpoint that Onyx cannot
     reach is ``BAD_GATEWAY``. An endpoint that looks like GraphQL and refuses
     the query with no sign-in is ``INVALID_INPUT`` with ``needs_key``. An
-    answer with a GraphQL ``errors`` list and no data is ``INVALID_INPUT``
+    answer with a GraphQL ``errors`` list and no schema is ``INVALID_INPUT``
     with ``graphql_error`` and the first message."""
     endpoint_url = request.endpoint_url.strip()
     headers = (
@@ -780,21 +780,25 @@ def introspect_graphql_endpoint(
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL) from e
     data = answer.get("data") if isinstance(answer, dict) else None
+    # A GraphQL server reports a failed query with a 2xx status and an
+    # `errors` list, also next to a `data` object with a null `__schema`, so
+    # the answer still marks the URL as GraphQL.
+    api_error = graphql_error_message(answer)
+    graphql_failure = (
+        OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"The API answered with an error: {api_error.rstrip('.')}.",
+            extra={"graphql_error": True},
+        )
+        if api_error is not None
+        else None
+    )
     if not isinstance(data, dict):
-        # A GraphQL server reports a failed query with a 2xx status and an
-        # `errors` list, so the answer still marks the URL as GraphQL.
-        api_error = graphql_error_message(answer)
-        if api_error is not None:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                f"The API answered with an error: {api_error.rstrip('.')}.",
-                extra={"graphql_error": True},
-            )
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL)
+        raise graphql_failure or OnyxError(OnyxErrorCode.INVALID_INPUT, _NOT_GRAPHQL)
     try:
         sdl = introspection_to_sdl(answer)
     except ValueError as e:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        raise graphql_failure or OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     return GraphQLConfigInput(endpoint_url=endpoint_url, graphql_schema=sdl)
 
 

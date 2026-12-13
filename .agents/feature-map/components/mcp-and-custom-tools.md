@@ -768,8 +768,9 @@ because they are the user's only way to make an agent's Allow stricter again.
   403 with no credential from an endpoint that looks like GraphQL is
   `INVALID_INPUT` with `needs_key`, and the add form then starts at one API
   key for everyone. Each other non-2xx answer is `INVALID_INPUT`; a 5xx names
-  the status. An unreachable endpoint is `BAD_GATEWAY`. A 2xx answer with no `data` object is
-  `INVALID_INPUT`: with a GraphQL `errors` list, "The API answered with an
+  the status. An unreachable endpoint is `BAD_GATEWAY`. A 2xx answer with no `data` object,
+  or with a `data` object that holds no schema, is `INVALID_INPUT`: with a
+  GraphQL `errors` list, "The API answered with an
   error: <message>." and `graphql_error`; else "This URL is not a GraphQL
   endpoint." An import also tries `SPEC_DISCOVERY_PATHS`.
   The creator is recorded as the owner. An organization-wide action manager

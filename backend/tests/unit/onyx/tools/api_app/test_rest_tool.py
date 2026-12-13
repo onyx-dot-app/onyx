@@ -1382,6 +1382,14 @@ def test_a_bad_introspection_result_is_an_invalid_input(data: object) -> None:
             True,
         ),
         (
+            {
+                "data": {"__schema": None},
+                "errors": [{"message": "Introspection disabled"}],
+            },
+            "The API answered with an error: Introspection disabled.",
+            True,
+        ),
+        (
             {"status": "ok"},
             "Could not load the schema. This URL is not a GraphQL endpoint.",
             False,
