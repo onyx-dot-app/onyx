@@ -1125,6 +1125,21 @@ function openOwnConfiguration(
   return fetchMock;
 }
 
+test("an unsaved Configuration draft stays across a tab change", async () => {
+  openOwnConfiguration({ auth_mode: "individual", auth_method: "api_key" }, {});
+  const u = user();
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  await u.clear(name);
+  await u.type(name, "Draft name");
+
+  await u.click(screen.getByRole("tab", { name: copy.tabs.overview }));
+  await u.click(screen.getByRole("tab", { name: copy.tabs.configuration }));
+
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
+    "Draft name"
+  );
+});
+
 test("a change to No sign-in says that Onyx deletes the saved key, not to connect again", async () => {
   openOwnConfiguration(
     { auth_mode: "individual", auth_method: "api_key" },

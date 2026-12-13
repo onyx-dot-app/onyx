@@ -126,6 +126,8 @@ export default function CustomizeIntegrationPage({
                     {
                       value: "configuration" as const,
                       label: tabCopy("configuration"),
+                      // Unsaved Configuration drafts stay across a tab change.
+                      keepMounted: true,
                       content: (
                         <OwnIntegrationConfiguration
                           integrationId={integration.id}
