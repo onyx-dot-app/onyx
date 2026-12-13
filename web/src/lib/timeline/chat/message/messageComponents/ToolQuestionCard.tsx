@@ -22,6 +22,7 @@ import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import { connectTarget } from "@/lib/chat/toolQuestions";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
+import RequestCard from "@/sections/approvals/RequestCard";
 
 interface ToolQuestionCardProps {
   request: ToolQuestionRequest;
@@ -133,165 +134,124 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
       className={cn(shaking && "motion-safe:animate-shake")}
       onAnimationEnd={onAnimationEnd}
     >
-      <CometEdge>
-        {/* The comet draws on this box, around the scrolling one. */}
-        <div className="rounded-08">
-          <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00 p-4">
-            <Section gap={4} alignItems="stretch" height="auto">
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                gap={4}
-                height="auto"
+      <RequestCard
+        title={item?.question ?? ""}
+        titleMaxLines={null}
+        announcement={item?.question ?? ""}
+        headerAside={
+          total > 1 && (
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              wordWrap="whitespace-nowrap"
+              aria-live="polite"
+            >
+              {t("page.progress", { current: page + 1, total })}
+            </Text>
+          )
+        }
+        details={
+          <Section gap={3} alignItems="stretch" height="auto">
+            {item && (
+              <div
+                ref={pageRef}
+                role="group"
+                aria-label={item.question}
+                tabIndex={-1}
+                className="outline-none"
               >
-                <Section
-                  flexDirection="row"
-                  justifyContent="start"
-                  gap={2}
-                  width="fit"
-                  height="auto"
-                >
-                  <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                  <div
-                    data-request-title=""
-                    tabIndex={-1}
-                    className="min-w-0 outline-none"
-                  >
-                    <Text
-                      as="p"
-                      font="main-ui-action"
-                      color="text-05"
-                      wordWrap="wrap-anywhere"
-                    >
-                      {item?.question}
-                    </Text>
-                  </div>
+                <Section gap={3} alignItems="stretch" height="auto">
+                  <QuestionOptions
+                    key={item.id}
+                    question={item}
+                    selected={choice.optionLabels}
+                    onSelect={(optionLabel) =>
+                      setChoice(
+                        item,
+                        !item.multi_select
+                          ? { optionLabels: [optionLabel], note: "" }
+                          : {
+                              ...choice,
+                              optionLabels: choice.optionLabels.includes(
+                                optionLabel
+                              )
+                                ? choice.optionLabels.filter(
+                                    (label) => label !== optionLabel
+                                  )
+                                : [...choice.optionLabels, optionLabel],
+                            }
+                      )
+                    }
+                  />
+                  <InputTypeIn
+                    key={`${item.id}-note`}
+                    value={choice.note}
+                    placeholder={t("other.placeholder")}
+                    aria-label={t("other.ariaLabel", {
+                      header: item.header,
+                    })}
+                    onChange={(event) =>
+                      setChoice(item, {
+                        optionLabels: item.multi_select
+                          ? choice.optionLabels
+                          : [],
+                        note: event.target.value,
+                      })
+                    }
+                  />
                 </Section>
-                {total > 1 && (
-                  <Text
-                    as="p"
-                    font="secondary-body"
-                    color="text-03"
-                    aria-live="polite"
-                  >
-                    {t("page.progress", { current: page + 1, total })}
-                  </Text>
-                )}
-              </Section>
-              {item && (
-                <div
-                  ref={pageRef}
-                  role="group"
-                  aria-label={item.header}
-                  tabIndex={-1}
-                  className="outline-none"
+              </div>
+            )}
+          </Section>
+        }
+        footer={
+          <>
+            <Text id={hintId} font="secondary-body" color="text-03">
+              {footerHint ?? ""}
+            </Text>
+            <Section
+              flexDirection="row"
+              justifyContent="end"
+              gap={2}
+              width="fit"
+              height="auto"
+            >
+              {total > 1 && (
+                <Button
+                  prominence="secondary"
+                  size="sm"
+                  disabled={page === 0}
+                  onClick={() => turnTo(page - 1)}
                 >
-                  <Section gap={3} alignItems="stretch" height="auto">
-                    <QuestionOptions
-                      key={item.id}
-                      question={item}
-                      selected={choice.optionLabels}
-                      onSelect={(optionLabel) =>
-                        setChoice(
-                          item,
-                          !item.multi_select
-                            ? { optionLabels: [optionLabel], note: "" }
-                            : {
-                                ...choice,
-                                optionLabels: choice.optionLabels.includes(
-                                  optionLabel
-                                )
-                                  ? choice.optionLabels.filter(
-                                      (label) => label !== optionLabel
-                                    )
-                                  : [...choice.optionLabels, optionLabel],
-                              }
-                        )
-                      }
-                    />
-                    <InputTypeIn
-                      key={`${item.id}-note`}
-                      value={choice.note}
-                      placeholder={t("other.placeholder")}
-                      aria-label={t("other.ariaLabel", {
-                        header: item.header,
-                      })}
-                      onChange={(event) =>
-                        setChoice(item, {
-                          optionLabels: item.multi_select
-                            ? choice.optionLabels
-                            : [],
-                          note: event.target.value,
-                        })
-                      }
-                    />
-                  </Section>
-                </div>
+                  {tCommon("backButton.label")}
+                </Button>
               )}
-              {error && (
-                <Text
-                  as="p"
-                  role="alert"
-                  font="secondary-body"
-                  color="status-error-05"
+              {isLastPage ? (
+                <Button
+                  key="submit"
+                  prominence="primary"
+                  size="sm"
+                  disabled={!complete || submitting}
+                  aria-describedby={footerHint ? hintId : undefined}
+                  onClick={() => void submit()}
                 >
-                  {error}
-                </Text>
+                  {t("submit")}
+                </Button>
+              ) : (
+                <Button
+                  key="next"
+                  prominence="primary"
+                  size="sm"
+                  onClick={() => turnTo(page + 1)}
+                >
+                  {t("page.next")}
+                </Button>
               )}
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                gap={4}
-                wrap
-                height="auto"
-              >
-                <Text id={hintId} font="secondary-body" color="text-03">
-                  {footerHint ?? ""}
-                </Text>
-                <Section
-                  flexDirection="row"
-                  justifyContent="end"
-                  gap={2}
-                  width="fit"
-                  height="auto"
-                >
-                  {total > 1 && (
-                    <Button
-                      prominence="secondary"
-                      size="sm"
-                      disabled={page === 0}
-                      onClick={() => turnTo(page - 1)}
-                    >
-                      {tCommon("backButton.label")}
-                    </Button>
-                  )}
-                  {isLastPage ? (
-                    <Button
-                      key="submit"
-                      prominence="primary"
-                      size="sm"
-                      disabled={!complete || submitting}
-                      aria-describedby={footerHint ? hintId : undefined}
-                      onClick={() => void submit()}
-                    >
-                      {t("submit")}
-                    </Button>
-                  ) : (
-                    <Button
-                      key="next"
-                      prominence="primary"
-                      size="sm"
-                      onClick={() => turnTo(page + 1)}
-                    >
-                      {t("page.next")}
-                    </Button>
-                  )}
-                </Section>
-              </Section>
             </Section>
-          </div>
-        </div>
-      </CometEdge>
+          </>
+        }
+      />
     </div>
   );
 }

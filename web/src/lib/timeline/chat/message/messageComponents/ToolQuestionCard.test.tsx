@@ -475,7 +475,9 @@ test("each question has its own page, and the choices stay across pages", async 
   );
   await user.click(back);
   expect(back).toBeDisabled();
-  expect(screen.getByRole("group", { name: "Scope" })).toHaveFocus();
+  expect(
+    screen.getByRole("group", { name: "Which files should I change?" })
+  ).toHaveFocus();
   expect(screen.getByRole("radio", { name: /^Docs/ })).toHaveAttribute(
     "aria-checked",
     "true"

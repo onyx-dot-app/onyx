@@ -36,6 +36,10 @@
   margin: var(--padding-text-2) var(--padding-text-4);
   --content-foreground-icon: currentColor;
 }
+/* A title on several lines keeps its icon on the first line. */
+.opal-line-card-title[data-wrap] {
+  @apply items-start;
+}
 .opal-line-card-title-text {
   @apply block min-w-0;
   padding-inline: 2px;

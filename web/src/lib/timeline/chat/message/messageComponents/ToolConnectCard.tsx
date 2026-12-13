@@ -170,7 +170,6 @@ export default function ToolConnectCard({
         subtitle={t(
           target.needs_admin ? "card.adminDescription" : "card.description"
         )}
-        collapsible={false}
         body={
           failure && (
             <Text

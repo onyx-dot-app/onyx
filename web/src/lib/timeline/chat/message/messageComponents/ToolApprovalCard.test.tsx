@@ -122,11 +122,6 @@ function decided(
   };
 }
 
-/** Opens a folded card's details with the fold button in its header. */
-async function openCard() {
-  await setupUser().click(screen.getByRole("button", { name: /^Expand / }));
-}
-
 async function clickApprove() {
   await setupUser().click(
     screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
@@ -162,7 +157,6 @@ describe("Pending request", () => {
       "Approval requested: Create issue"
     );
     expect(screen.getByText("Onyx wants to run Create issue")).toBeVisible();
-    await openCard();
     expect(screen.getByText("Fix login")).toBeVisible();
     expect(screen.getByText("bug, p1")).toBeVisible();
   });
@@ -382,7 +376,6 @@ test("a plugin hook's reason for asking shows on the card", async () => {
       }}
     />
   );
-  await openCard();
   expect(screen.getByText("Confirm the issue's labels.")).toBeInTheDocument();
 });
 
@@ -392,7 +385,6 @@ test("a plugin hook's reason shows without bidi controls", async () => {
       request={{ ...request, reason: "Confirm\u202E the labels." }}
     />
   );
-  await openCard();
   expect(screen.getByText("Confirm the labels.")).toBeInTheDocument();
 });
 
@@ -549,7 +541,6 @@ describe("A command's app request", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Approval requested: Create issue in GitHub"
     );
-    await openCard();
     expect(screen.getByText("/repos/acme/app/issues")).toBeVisible();
     expect(screen.getByText("https://api.github.com")).toBeVisible();
     expect(
@@ -675,10 +666,8 @@ describe("A scheduled task's creation request", () => {
     expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
       "font-secondary-body"
     );
-    // The card does not fold.
-    expect(
-      screen.queryByRole("button", { name: /^(Expand|Fold) / })
-    ).toBeNull();
+    // The card folds, as every request card does, and starts open.
+    expect(screen.getByRole("button", { name: /^Fold / })).toBeInTheDocument();
     expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
   });
 
@@ -936,7 +925,6 @@ describe("A scheduled task's creation request", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Approval requested: Create automation: Escalations digest"
     );
-    await openCard();
     expect(screen.getByText("kind")).toBeVisible();
     expect(
       screen.getByRole("button", { name: copy.approveOnce.ariaLabel })

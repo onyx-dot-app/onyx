@@ -127,8 +127,9 @@
   integrations and skills, which open popovers with the items, across from
   "Create" or "Resume" and "Reject"; a resume card also links to the task
   page. An empty list has no count, and a list that the server could not
-  read (`null`) shows a load error. The card does not fold and offers no approval for the chat. Any other request shows as the generic payload. Every request that waits
-  for the user, approval or question, shows in the requests dock above the
+  read (`null`) shows a load error. The card offers no approval for the chat. Any other request shows as the generic payload. Every request that waits
+  for the user, approval or question, shows in the requests dock, on one shell
+  (`sections/approvals/RequestCard.tsx`: a header that folds the details, open at first, and footer buttons), above the
   input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
   rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
   view, and by the extension page `app/nrf/NRFPage.tsx`): the requests of every reply of the chat, of their background
