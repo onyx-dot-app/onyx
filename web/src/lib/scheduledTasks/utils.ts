@@ -2,7 +2,7 @@
  * Small utilities for the Scheduled Tasks UI.
  */
 
-import type { LinkValue, PolicyValue } from "@/lib/integrations/types";
+import type { LinkValue, EffectivePolicy } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 import type {
   TaskActionSettings,
@@ -26,7 +26,7 @@ export function taskActionValue(
 export function taskActionPolicy(
   settings: TaskActionSettings,
   action: TaskActionView
-): PolicyValue {
+): EffectivePolicy {
   const value = taskActionValue(settings, action);
   if (value === "blocked" || action.integration_policy === "blocked")
     return "blocked";

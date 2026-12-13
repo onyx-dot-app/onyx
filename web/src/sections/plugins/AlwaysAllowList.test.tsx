@@ -14,7 +14,7 @@ import {
 } from "@tests/setup/integrationTestUtils";
 import type {
   MemberActionPolicies,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 
 const URL_POLICIES = "/api/action-policies/integration/1";
@@ -23,7 +23,7 @@ const choiceName = copy.choice.replace("{name}", "List issues");
 
 function policies(
   usersCanSave: boolean,
-  userPolicy: PolicyValue | null
+  userPolicy: EffectivePolicy | null
 ): MemberActionPolicies {
   return {
     users_can_save_always_allow: usersCanSave,
@@ -342,7 +342,7 @@ test("a second choice on the same action saves after the first one", async () =>
       new Promise<MemberActionPolicies>((resolve) =>
         finishes.push(() => {
           const body = JSON.parse(String(init?.body)) as {
-            actions: Record<number, PolicyValue>;
+            actions: Record<number, EffectivePolicy>;
           };
           resolve(policies(true, body.actions[1] ?? null));
         })
@@ -400,7 +400,7 @@ test("a choice on another row keeps the one still saving, and a failed save show
         replies.push((ok) => {
           if (!ok) return resolve(new Response("{}", { status: 500 }));
           const body = JSON.parse(String(init?.body)) as {
-            actions: Record<number, PolicyValue>;
+            actions: Record<number, EffectivePolicy>;
           };
           saved = {
             ...saved,
@@ -452,7 +452,7 @@ test("a choice after the list opens again still saves after the earlier one", as
       new Promise<MemberActionPolicies>((resolve) =>
         finishes.push(() => {
           const body = JSON.parse(String(init?.body)) as {
-            actions: Record<number, PolicyValue>;
+            actions: Record<number, EffectivePolicy>;
           };
           resolve(policies(true, body.actions[1] ?? null));
         })

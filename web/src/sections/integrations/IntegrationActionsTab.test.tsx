@@ -93,6 +93,70 @@ test("groups actions with an unknown read-only state apart from write actions", 
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
 });
 
+test("an app lists the tools of each product under the product's name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "search",
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "send",
+          display_name: "send",
+          read_only: false,
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 3,
+          key: "list",
+          display_name: "list",
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  const product = (key: string, name: string, mcpServerId: number | null) => ({
+    key,
+    name,
+    url: `https://${key}.example.com/mcp`,
+    enabled: mcpServerId !== null,
+    mcp_server_id: mcpServerId,
+    allowed: true,
+    reason: null,
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            product("gmail", "Gmail", 11),
+            product("drive", "Drive", 12),
+            product("calendar", "Calendar", null),
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("Gmail")).toBeInTheDocument();
+  expect(screen.getByText("Drive")).toBeInTheDocument();
+  expect(screen.getByText("2 actions")).toBeInTheDocument();
+  expect(screen.getByText("1 action")).toBeInTheDocument();
+  expect(screen.queryByText("Read-Only Actions")).not.toBeInTheDocument();
+  expect(screen.queryByText("Calendar")).not.toBeInTheDocument();
+});
+
 test("shows the default row, then read-only and write actions with their counts", async () => {
   mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
   render(
@@ -380,6 +444,7 @@ test("asks to connect an MCP server before its actions load", async () => {
         organization_status: {
           state: "not_set_up",
           reason: null,
+          uses_organization_connection: false,
         },
       })}
       onOpenConfiguration={onOpenConfiguration}

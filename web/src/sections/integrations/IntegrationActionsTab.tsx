@@ -21,16 +21,16 @@ import {
 } from "@/lib/integrations/svc";
 import type {
   AdminIntegrationDetail,
-  IntegrationAction,
+  IntegrationActionView,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 
 interface Draft {
-  defaultPolicy: PolicyValue | null;
+  defaultPolicy: EffectivePolicy | null;
   /** By action id. */
-  actions: Record<number, PolicyValue | null>;
+  actions: Record<number, EffectivePolicy | null>;
 }
 
 function savedDraft(data: IntegrationActionsResponse): Draft {
@@ -137,13 +137,16 @@ export default function IntegrationActionsTab({
     );
   }
 
-  function applied(action: IntegrationAction, value: PolicyValue): PolicyValue {
+  function applied(
+    action: IntegrationActionView,
+    value: EffectivePolicy
+  ): EffectivePolicy {
     return action.always_asks && (value === "allow" || value === "auto")
       ? "ask"
       : value;
   }
 
-  function fallback(action: IntegrationAction): PolicyValue {
+  function fallback(action: IntegrationActionView): EffectivePolicy {
     return applied(action, current.defaultPolicy ?? action.default_policy);
   }
 
@@ -155,11 +158,15 @@ export default function IntegrationActionsTab({
       .toLocaleLowerCase()
       .includes(search)
   );
+  const products =
+    integration.config.shape === "mcp_server"
+      ? integration.config.products
+      : [];
   const readActions = shown.filter((action) => action.read_only === true);
   const writeActions = shown.filter((action) => action.read_only === false);
   const otherActions = shown.filter((action) => action.read_only === null);
 
-  function items(actions: IntegrationAction[]): PolicyEditorItem[] {
+  function items(actions: IntegrationActionView[]): PolicyEditorItem[] {
     return actions.map((action) => ({
       id: String(action.id),
       name: action.display_name,
@@ -177,7 +184,9 @@ export default function IntegrationActionsTab({
     }));
   }
 
-  function policies(actions: IntegrationAction[]): Record<string, PolicyValue> {
+  function policies(
+    actions: IntegrationActionView[]
+  ): Record<string, EffectivePolicy> {
     return Object.fromEntries(
       actions.flatMap((action) => {
         const value = current.actions[action.id];
@@ -187,8 +196,8 @@ export default function IntegrationActionsTab({
   }
 
   function changeGroup(
-    actions: IntegrationAction[],
-    next: Record<string, PolicyValue>
+    actions: IntegrationActionView[],
+    next: Record<string, EffectivePolicy>
   ) {
     setDraft({
       ...current,
@@ -201,7 +210,7 @@ export default function IntegrationActionsTab({
     });
   }
 
-  function resetGroup(actions: IntegrationAction[]) {
+  function resetGroup(actions: IntegrationActionView[]) {
     setDraft({
       ...current,
       actions: {
@@ -357,23 +366,35 @@ export default function IntegrationActionsTab({
         </Text>
       ) : (
         <>
-          {[
-            {
-              id: "read",
-              title: t("readOnly"),
-              actions: readActions,
-            },
-            {
-              id: "write",
-              title: t("write"),
-              actions: writeActions,
-            },
-            {
-              id: "other",
-              title: t("other"),
-              actions: otherActions,
-            },
-          ].map((group) =>
+          {(products.length > 1
+            ? // An app lists the tools of each product under the product.
+              products.map((product) => ({
+                id: product.key,
+                title: product.name,
+                actions: shown.filter(
+                  (action) =>
+                    product.mcp_server_id !== null &&
+                    action.mcp_server_id === product.mcp_server_id
+                ),
+              }))
+            : [
+                {
+                  id: "read",
+                  title: t("readOnly"),
+                  actions: readActions,
+                },
+                {
+                  id: "write",
+                  title: t("write"),
+                  actions: writeActions,
+                },
+                {
+                  id: "other",
+                  title: t("other"),
+                  actions: otherActions,
+                },
+              ]
+          ).map((group) =>
             group.actions.length === 0 ? null : (
               <Card key={group.id} padding={4}>
                 <PolicyEditor

@@ -9,7 +9,7 @@ import {
 } from "@/lib/agents/integrations";
 import type {
   AgentCatalogIntegration,
-  IntegrationAction,
+  IntegrationActionView,
 } from "@/lib/integrations/types";
 
 function draft(
@@ -25,7 +25,7 @@ function draft(
   };
 }
 
-const action: IntegrationAction = {
+const action: IntegrationActionView = {
   id: 5,
   key: "create_issue",
   available: true,
@@ -37,6 +37,7 @@ const action: IntegrationAction = {
   effective_admin_policy: "ask",
   always_asks: false,
   argument_names: [],
+  mcp_server_id: null,
 };
 
 const integration: AgentCatalogIntegration = {

@@ -4,9 +4,9 @@ import type {
 } from "@/lib/agents/types";
 import type {
   AgentCatalogIntegration,
-  IntegrationAction,
+  IntegrationActionView,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 
@@ -146,7 +146,7 @@ type LockReason = "adminBlocked" | "alwaysAsks" | "adminFinal";
  * admin value (`canSetAuto`). */
 export function lockReason(
   integration: AgentCatalogIntegration,
-  action: IntegrationAction
+  action: IntegrationActionView
 ): LockReason | null {
   if (action.effective_admin_policy === "blocked") return "adminBlocked";
   if (action.always_asks) return "alwaysAsks";
@@ -157,7 +157,7 @@ export function lockReason(
 /** Whether an agent's Auto applies to the action. */
 export function canSetAuto(
   integration: AgentCatalogIntegration,
-  action: IntegrationAction
+  action: IntegrationActionView
 ): boolean {
   const lock = lockReason(integration, action);
   return (
@@ -170,7 +170,7 @@ export function canSetAuto(
 type SettingSource = "integration" | "agentDefault" | "agent";
 
 export interface EffectiveSetting {
-  policy: PolicyValue;
+  policy: EffectivePolicy;
   source: SettingSource;
 }
 
@@ -178,7 +178,7 @@ export interface EffectiveSetting {
  * choice of a user. Follows the backend policy order. */
 export function effectiveSetting(
   integration: AgentCatalogIntegration,
-  action: IntegrationAction,
+  action: IntegrationActionView,
   draft: AgentIntegrationDraft
 ): EffectiveSetting {
   const own = draft.actions[action.id];

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import PolicyEditor from "@/sections/actions/PolicyEditor";
-import type { PolicyValue } from "@/lib/integrations/types";
+import type { EffectivePolicy } from "@/lib/integrations/types";
 
 function Editor() {
-  const [policies, setPolicies] = useState<Record<string, PolicyValue>>({});
+  const [policies, setPolicies] = useState<Record<string, EffectivePolicy>>({});
   return (
     <PolicyEditor
       title="Actions"

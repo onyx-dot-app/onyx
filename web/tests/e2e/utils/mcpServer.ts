@@ -12,10 +12,9 @@ interface StartServerOptions {
   readyTimeoutMs?: number;
 }
 
-const DEFAULT_BIND_HOST =
-  process.env.MCP_TEST_SERVER_BIND_HOST ||
-  process.env.MCP_TEST_SERVER_HOST ||
-  "127.0.0.1";
+const BIND_HOST_OVERRIDE =
+  process.env.MCP_TEST_SERVER_BIND_HOST || process.env.MCP_TEST_SERVER_HOST;
+const DEFAULT_BIND_HOST = BIND_HOST_OVERRIDE || "127.0.0.1";
 const DEFAULT_PUBLIC_HOST =
   process.env.MCP_TEST_SERVER_PUBLIC_HOST || DEFAULT_BIND_HOST;
 const DEFAULT_PORT = Number(process.env.MCP_TEST_SERVER_PORT || "8004");
@@ -51,9 +50,15 @@ export class McpServerProcess {
   async stop(signal: NodeJS.Signals = "SIGTERM"): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    if (this.process.exitCode !== null || this.process.signalCode !== null)
+      return;
     return new Promise((resolve) => {
+      // `killed` turns true once any signal is sent, so check for an exit.
       const timeout = setTimeout(() => {
-        if (!this.process.killed) {
+        if (
+          this.process.exitCode === null &&
+          this.process.signalCode === null
+        ) {
           this.process.kill("SIGKILL");
         }
         resolve();
@@ -97,17 +102,21 @@ function serverPort(host: string, port: number | undefined): Promise<number> {
   });
 }
 
-function waitForPort(
-  host: string,
-  port: number,
+/** The server once it listens on `port`. A server that does not get ready
+ * is stopped, so a failed start leaves no process behind. */
+async function readyServer(
   proc: ChildProcessWithoutNullStreams,
+  bindHost: string,
+  publicHost: string,
+  port: number,
   timeoutMs: number
-): Promise<void> {
-  return new Promise((resolve, reject) => {
+): Promise<McpServerProcess> {
+  const server = new McpServerProcess(proc, bindHost, publicHost, port);
+  const ready = new Promise<void>((resolve, reject) => {
     const start = Date.now();
 
     const connectHost =
-      host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+      bindHost === "0.0.0.0" || bindHost === "::" ? "127.0.0.1" : bindHost;
 
     const check = () => {
       if (proc.exitCode !== null) {
@@ -129,21 +138,11 @@ function waitForPort(
       socket.once("error", () => {
         socket.destroy();
         if (Date.now() - start >= timeoutMs) {
-          const error = new Error(
-            `Timed out waiting for the MCP test server to listen on ${host}:${port}`
+          reject(
+            new Error(
+              `Timed out waiting for the MCP test server to listen on ${bindHost}:${port}`
+            )
           );
-          // The caller gets no handle to stop the server, so it stops here.
-          // A process that never started (no pid) emits no "exit".
-          if (
-            proc.pid === undefined ||
-            proc.exitCode !== null ||
-            proc.signalCode !== null
-          ) {
-            reject(error);
-            return;
-          }
-          proc.once("exit", () => reject(error));
-          proc.kill("SIGKILL");
         } else {
           setTimeout(check, 250);
         }
@@ -152,6 +151,13 @@ function waitForPort(
 
     check();
   });
+  try {
+    await ready;
+  } catch (error) {
+    await server.stop("SIGKILL");
+    throw error;
+  }
+  return server;
 }
 
 export async function startMcpOauthServer(
@@ -196,9 +202,7 @@ export async function startMcpOauthServer(
     console.error("[mcp-oauth-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 export async function startMcpApiKeyServer(
@@ -244,9 +248,7 @@ export async function startMcpApiKeyServer(
     console.error("[mcp-api-key-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 /**
@@ -312,9 +314,7 @@ export async function startMcpPerUserKeyServer(
     console.error("[mcp-per-user-key-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 /** The name that the confirm server gives itself in `initialize`. A server
@@ -359,9 +359,7 @@ export async function startMcpConfirmServer(
     console.error("[mcp-confirm-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
-
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
 }
 
 /**
@@ -417,7 +415,81 @@ export async function startMcpGoogleOAuthServer(
     console.error("[mcp-google-oauth-server] failed to start", err);
   });
 
-  await waitForPort(bindHost, port, proc, readyTimeout);
+  return readyServer(proc, bindHost, publicHost, port, readyTimeout);
+}
 
-  return new McpServerProcess(proc, bindHost, publicHost, port);
+/** The mock vendor of catalog integrations: an OAuth server with one
+ * pre-registered client and two MCP servers, mail (`/mail/mcp`) and files
+ * (`/files/mcp`). Its `/authorize` redirects back at once with a code. */
+export class MockMcpVendor {
+  readonly baseUrl: string;
+  /** The local process, when this run started one. */
+  readonly server: McpServerProcess | null;
+  readonly clientId = "mock-vendor-client";
+  readonly clientSecret = "mock-vendor-secret";
+
+  constructor(baseUrl: string, server: McpServerProcess | null) {
+    this.baseUrl = baseUrl;
+    this.server = server;
+  }
+
+  url(product: "mail" | "files"): string {
+    return `${this.baseUrl}/${product}/mcp`;
+  }
+
+  async stop(): Promise<void> {
+    await this.server?.stop();
+  }
+}
+
+/** The mock vendor at `MOCK_MCP_VENDOR_URL`, which CI runs as a compose
+ * service, else a local process of the backend's script. */
+export async function startMockMcpVendor(
+  options: StartServerOptions = {}
+): Promise<MockMcpVendor> {
+  const running = process.env.MOCK_MCP_VENDOR_URL;
+  if (running) return new MockMcpVendor(running.replace(/\/$/, ""), null);
+
+  // The test catalog (docker-compose.mock-vendor-catalog-test.yml) names the
+  // vendor at host.docker.internal:8096, so the backend containers reach it
+  // only on all interfaces.
+  const bindHost = options.bindHost || BIND_HOST_OVERRIDE || "0.0.0.0";
+  const publicHost = options.publicHost || "host.docker.internal";
+  const port = await serverPort(bindHost, options.port ?? 8096);
+  const pythonBinary = options.pythonBinary || "python3";
+  const readyTimeout = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
+  const baseUrl = `http://${publicHost}:${port}`;
+
+  const scriptPath =
+    options.scriptPath ||
+    path.resolve(
+      __dirname,
+      "../../../..",
+      "backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py"
+    );
+
+  const proc = spawn(pythonBinary, [scriptPath], {
+    cwd: path.dirname(scriptPath),
+    stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      MOCK_MCP_VENDOR_PORT: port.toString(),
+      MOCK_MCP_VENDOR_BIND_HOST: bindHost,
+      MOCK_MCP_VENDOR_PUBLIC_URL: baseUrl,
+    },
+  });
+  proc.stdout.on("data", (chunk) => {
+    console.log(`[mock-mcp-vendor] ${chunk.toString().trimEnd()}`);
+  });
+  proc.stderr.on("data", (chunk) => {
+    console.error(`[mock-mcp-vendor:stderr] ${chunk.toString().trimEnd()}`);
+  });
+  proc.on("error", (err) => {
+    console.error("[mock-mcp-vendor] failed to start", err);
+  });
+
+  return new MockMcpVendor(
+    baseUrl,
+    await readyServer(proc, bindHost, publicHost, port, readyTimeout)
+  );
 }

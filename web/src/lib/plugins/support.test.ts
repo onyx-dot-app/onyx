@@ -1,5 +1,6 @@
 import { isPartlySupported, pluginUnsupported } from "@/lib/plugins/support";
-import type { PluginDetail, PluginHook, PluginNeed } from "@/lib/plugins/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
+import type { PluginDetail, PluginHook } from "@/lib/plugins/types";
 
 function hook(supported: boolean): PluginHook {
   return {
@@ -15,7 +16,7 @@ function hook(supported: boolean): PluginHook {
   };
 }
 
-function need(transport: string): PluginNeed {
+function need(transport: string): PluginNeedView {
   return {
     kind: "mcp",
     name: "server",
@@ -23,8 +24,11 @@ function need(transport: string): PluginNeed {
     transport,
     url_problem: null,
     supported: transport !== "stdio",
-    state: transport === "stdio" ? "not_supported" : "on",
+    state: transport === "stdio" ? "not_available" : "connected",
+    reason: transport === "stdio" ? "not_supported" : null,
     integration_id: null,
+    catalog_key: null,
+    can_set_up: false,
   };
 }
 
@@ -69,12 +73,13 @@ test("a local server, a skipped hook or an unused part makes it partly supported
 });
 
 test("a remote server without a usable URL makes it partly supported", () => {
-  const remote: PluginNeed = {
+  const remote: PluginNeedView = {
     ...need("http"),
     url: null,
     url_problem: "variable",
     supported: false,
-    state: "not_supported",
+    state: "not_available",
+    reason: "not_supported",
   };
   expect(isPartlySupported(plugin({ needs: [remote] }))).toBe(true);
   expect(pluginUnsupported(plugin({ needs: [remote, need("stdio")] }))).toEqual(

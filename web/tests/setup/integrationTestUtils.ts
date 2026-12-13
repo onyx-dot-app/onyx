@@ -2,7 +2,7 @@ import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
 import type {
   AdminIntegration,
   AdminIntegrationDetail,
-  IntegrationAction,
+  IntegrationActionView,
 } from "@/lib/integrations/types";
 
 export function makeIntegration(
@@ -17,14 +17,15 @@ export function makeIntegration(
     preset_id: null,
     auth_mode: "individual",
     auth_method: "oauth2",
-    installation_policy: "AVAILABLE",
     access: makeAccess({ can_manage: true }),
     created_by_email: "admin@example.com",
     action_count: 3,
-    needs_setup: false,
+    state: "available",
     setup_reason: null,
+    message: null,
     organization_status: null,
     can_manage: true,
+    catalog_key: null,
     can_delete: true,
     ...overrides,
   };
@@ -39,6 +40,10 @@ export function makeDetail(
       shape: "mcp_server",
       server_url: "https://mcp.linear.app/mcp",
       transport: "STREAMABLE_HTTP",
+      sends_chat_file_ids: false,
+      catalog_key: null,
+      products: [],
+      uses_onyx_client: false,
     },
     credential_fields: [],
     header_template: null,
@@ -54,15 +59,16 @@ export function makeDetail(
       has_client_secret: true,
     },
     group_settings: [],
-    group_shares: [],
+    user_grants: [],
+    access_scope: { can_set_company_access: true, group_ids: null },
     extra_server_urls: [],
     ...overrides,
   };
 }
 
 export function makeAction(
-  overrides: Partial<IntegrationAction> = {}
-): IntegrationAction {
+  overrides: Partial<IntegrationActionView> = {}
+): IntegrationActionView {
   return {
     id: 1,
     key: "list_issues",
@@ -75,6 +81,7 @@ export function makeAction(
     effective_admin_policy: "allow",
     always_asks: false,
     argument_names: [],
+    mcp_server_id: 1,
     ...overrides,
   };
 }

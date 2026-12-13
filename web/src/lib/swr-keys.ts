@@ -267,8 +267,10 @@ export const SWR_KEYS = {
   shareableGroups: "/api/manage/user-groups/minimal",
   shareableGroupsManageableFor: (permission: string) =>
     `/api/manage/user-groups/minimal?manageable_for=${encodeURIComponent(permission)}`,
-  shareableUsers: (includeApiKeys: boolean) =>
-    `/api/users?include_api_keys=${includeApiKeys}`,
+  shareableUsers: (includeApiKeys: boolean, manageableFor?: string) =>
+    manageableFor
+      ? `/api/users?include_api_keys=${includeApiKeys}&manageable_for=${encodeURIComponent(manageableFor)}`
+      : `/api/users?include_api_keys=${includeApiKeys}`,
   userGroupPermissions: (groupId: number) =>
     `/api/manage/admin/user-group/${groupId}/permissions`,
   permissionRegistry: "/api/manage/admin/permissions/registry",
@@ -278,22 +280,19 @@ export const SWR_KEYS = {
   adminIntegrations: "/api/admin/integrations",
   adminIntegrationPresets: "/api/admin/integrations/presets",
   adminRequestedIntegrations: "/api/admin/integrations/requested",
+  integrationCatalog: "/api/integrations/catalog",
   adminIntegration: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/actions`,
-  adminIntegrationInstallationPolicy: (integrationId: number) =>
-    `/api/admin/integrations/${integrationId}/installation-policy`,
+  adminIntegrationAvailability: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/availability`,
   adminIntegrationServerUrls: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/server-urls`,
-  adminIntegrationGroupSettings: (integrationId: number) =>
-    `/api/admin/integrations/${integrationId}/group-settings`,
   integrations: "/api/integrations",
   integration: (integrationId: number) => `/api/integrations/${integrationId}`,
   agentIntegrationIds: (agentId: number) =>
     `/api/integrations/agents/${agentId}`,
-  integrationAccess: (integrationId: number) =>
-    `/api/integrations/${integrationId}/access`,
   integrationActionPolicies: (integrationId: number) =>
     `/api/action-policies/integration/${integrationId}`,
 

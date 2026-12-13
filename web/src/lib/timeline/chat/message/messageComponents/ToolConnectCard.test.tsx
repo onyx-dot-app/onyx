@@ -160,7 +160,9 @@ test("a multi-model answer's request names its model", async () => {
 
 test("a request that only an admin can fix offers no sign-in", async () => {
   mockIntegrations.current = [
-    makeMemberIntegration({ access: makeAccess({ state: "no_access" }) }),
+    makeMemberIntegration({
+      access: makeAccess({ state: "not_available", reason: "no_access" }),
+    }),
   ];
   render(
     <Harness
@@ -191,11 +193,15 @@ test("an admin card offers the sign-in once the integration needs only the user'
   ).toBeInTheDocument();
 });
 
-test("an integration without access offers no Continue, though its sign-in works", async () => {
+test("an unavailable integration offers no Continue, though its sign-in works", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
-      access: makeAccess({ state: "no_access" }),
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "not_available", reason: "no_access" }),
     }),
   ];
   render(
@@ -247,7 +253,14 @@ test("the response continues once the integration becomes connected", async () =
   // The status read after the card showed must land before the sign-in.
   await act(async () => {});
   mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+    makeMemberIntegration({
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
   ];
   act(() => mockReread.current());
   await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
@@ -261,7 +274,14 @@ test("the response continues once the integration becomes connected", async () =
 test("a sign-in that already works waits for the user's Continue", async () => {
   const fetchSpy = answered();
   mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+    makeMemberIntegration({
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
   ];
   const user = setupUser();
   render(<Harness />);
@@ -276,6 +296,32 @@ test("a sign-in that already works waits for the user's Continue", async () => {
   });
 });
 
+test("a working sign-in offers Continue whatever the user's on/off choice", async () => {
+  // Another agent than the default one uses the integration though the user
+  // turned it off.
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({
+        reason: "turned_off",
+        user_choice: false,
+        user_enabled: false,
+      }),
+    }),
+  ];
+  render(<Harness />);
+  expect(
+    await screen.findByRole("button", { name: "Continue" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
+});
+
 test("a Continue that the server refuses reads the status again", async () => {
   jest.spyOn(console, "error").mockImplementation(() => {});
   jest.spyOn(global, "fetch").mockImplementation(
@@ -285,7 +331,14 @@ test("a Continue that the server refuses reads the status again", async () => {
       })
   );
   mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+    makeMemberIntegration({
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
   ];
   const user = setupUser();
   render(<Harness />);
@@ -294,14 +347,22 @@ test("a Continue that the server refuses reads the status again", async () => {
   mockRead.current = async () => {
     mockIntegrations.current = [
       makeMemberIntegration({
-        status: { state: "needs_reconnect", reason: "The sign-in expired." },
+        status: {
+          state: "needs_reconnect",
+          reason: "The sign-in expired.",
+          uses_organization_connection: false,
+        },
+        access: makeAccess({
+          state: "not_connected",
+          reason: "sign_in_expired",
+        }),
       }),
     ];
     return mockIntegrations.current;
   };
   await user.click(proceed);
   expect(
-    await screen.findByRole("button", { name: "Reconnect Linear" })
+    await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   expect(screen.getByRole("alert")).toHaveTextContent(
@@ -319,7 +380,14 @@ test("Not now does not wait for the status read after a refused Continue", async
       })
   );
   mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+    makeMemberIntegration({
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
   ];
   const user = setupUser();
   render(<Harness />);
@@ -336,9 +404,19 @@ test("Not now does not wait for the status read after a refused Continue", async
 });
 
 test("a sign-in that only an admin makes says so and has no link", async () => {
-  mockIntegrations.current = [makeMemberIntegration({ auth_mode: "shared" })];
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      auth_mode: "shared",
+      access: makeAccess({
+        state: "not_available",
+        reason: "organization_not_connected",
+      }),
+    }),
+  ];
   render(<Harness />);
-  expect(await screen.findByText("Ask your admin")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Ask your admin to fix this.")
+  ).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
   expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
 });
@@ -354,7 +432,14 @@ test("an integration that left the user's list links to its page", async () => {
 
 test("a failed status read offers a retry, not a stale Continue", async () => {
   mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+    makeMemberIntegration({
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
   ];
   mockRead.current = async () => {
     throw new Error("offline");
@@ -385,7 +470,14 @@ test("a sign-in that lands while Not now is sent does not send Connect", async (
   await act(async () => {});
   await user.click(screen.getByRole("button", { name: "Not now" }));
   mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+    makeMemberIntegration({
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
   ];
   act(() => mockReread.current());
   await act(async () => {});

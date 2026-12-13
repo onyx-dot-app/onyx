@@ -52,7 +52,6 @@ test.describe("MCP server forms in chat @code-mode", () => {
     });
     const adminClient = new OnyxApiClient(adminContext.request);
     const created = await adminClient.createIntegration({
-      for_organization: true,
       name: integrationName,
       description: "An MCP server that confirms with a form (e2e)",
       auth_mode: "none",

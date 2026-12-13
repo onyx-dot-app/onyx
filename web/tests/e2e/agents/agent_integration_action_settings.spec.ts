@@ -66,7 +66,6 @@ test.describe("Agent integration action settings", () => {
     const client = new OnyxApiClient(context.request);
     const name = `PW Reports ${Date.now()}`;
     const integration = await client.createIntegration({
-      for_organization: true,
       name,
       description: null,
       auth_mode: "none",
