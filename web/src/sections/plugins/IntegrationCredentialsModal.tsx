@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { BasicModalFooter, Button, Modal } from "@opal/components";
 import { SvgKey } from "@opal/icons";
+import { InputErrorText } from "@opal/layouts";
 import { saveUserConnection } from "@/lib/integrations/svc";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
@@ -24,8 +25,8 @@ export default function IntegrationCredentialsModal({
   const [values, setValues] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The service refused the values, shown under the last field so the
-  // dialog stays open over the page.
+  // The service refused the values, shown under the last field, or alone
+  // with no field, so the dialog stays open over the page.
   const [refused, setRefused] = useState<string | null>(null);
   const fields = integration.credential_fields;
   const contentRef = useRef<HTMLDivElement>(null);
@@ -108,6 +109,9 @@ export default function IntegrationCredentialsModal({
                   : undefined
             }
           />
+          {fields.length === 0 && refused !== null && (
+            <InputErrorText type="error">{refused}</InputErrorText>
+          )}
         </Modal.Body>
         <Modal.Footer>
           <BasicModalFooter

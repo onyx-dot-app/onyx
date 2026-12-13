@@ -958,6 +958,30 @@ test("a key that the service refuses shows under the key field, and the form sta
   expect(failed).not.toHaveBeenCalled();
 });
 
+test("a failed connect with no key field shows the error in the dialog", async () => {
+  open(
+    makeMemberIntegration({ auth_method: "api_key", credential_fields: [] }),
+    {
+      "PUT /api/integrations/1/connection": () =>
+        new Response(JSON.stringify({ detail: "Linear did not answer." }), {
+          status: 502,
+        }),
+    }
+  );
+  const u = user();
+  await u.click(await screen.findByRole("button", { name: "Connect Linear" }));
+  const dialog = await screen.findByRole("dialog");
+  await u.click(
+    within(dialog).getByRole("button", {
+      name: messages.plugins.member.credentials.submit.label,
+    })
+  );
+
+  expect(
+    await within(dialog).findByText("Linear did not answer.")
+  ).toBeVisible();
+});
+
 test.each([
   ["api_key", messages.integrations.accessMode.yourKey.label],
   ["oauth2", messages.integrations.accessMode.yourAccount.label],
