@@ -17,7 +17,7 @@ owns the rules.
 | Onyx | Danswer | Some identifiers and comments say Danswer. It is the same product. |
 | Craft (retired) | `craft` | The retired coding-agent product. Its sandbox code is in `backend/onyx/server/features/sandbox/`, and its scheduled tasks run as chats. No `/build` API route remains. |
 | Action | `Tool` | Some UI text calls tools "Actions". The code calls them Tools. |
-| Plugin | MCP server, OpenAPI `Tool`, or external app | The UI word for all three. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
+| Plugin | MCP server or API app (OpenAPI or GraphQL) | The UI word for both. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
 | Free plan | `Tier.COMMUNITY` | The web UI shows the Community tier as the Free plan. |
 | Enabled model (selected model) | `ModelConfiguration.is_enabled` | The admin enabled the model on its provider, so model pickers show it; each picker also filters by capability. The API still accepts and echoes the old name `is_visible`. See [[llm-providers]]. |
 | Workspace | the tenant | The tenant-wide scope, as in workspace setting, workspace default and workspace policy. An admin sets it. Not the per-chat session workspace in a sandbox. See [[multi-tenancy]] and [[craft-sandboxes]]. |
@@ -91,8 +91,10 @@ assistant in general.
   See [[billing]].
 - `gated_tenants`: the cloud set of tenants whose subscription lapsed. See
   [[billing]].
-- `GatedApp`: the action-policy identity of one external app or one MCP
-  server. It has nothing to do with billing. See [[craft-external-apps]].
+- `GatedApp`: an old table that holds rows for MCP servers of earlier
+  releases; a new server gets none. No runtime code reads it; the `gated_app_id` columns of the approval rows still reference
+  it. Action policies are `IntegrationActionPolicy` rows, by integration, MCP
+  server, action and user scope. It has nothing to do with billing.
 
 **"Public" (API)** means two unrelated things. `PUBLIC_API_TAGS` marks a route that
 is documented for integrators; it still needs authentication. `PUBLIC_ENDPOINT_SPECS`
@@ -108,7 +110,7 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
 
 **"Approval"** exists twice, and both read the same action policy.
 - Sandbox proxy: `ActionApproval` rows (`action_approval`) that the sandbox proxy writes and waits on
-  (`SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`). Rows of retired Craft sessions stay stored. See [[craft-external-apps]].
+  (`SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`). Rows of retired Craft sessions stay stored. See [[sandbox-egress-proxy]].
 - Chat: `ApprovalRequest` rows (`approval_request`) for paused MCP, OpenAPI and
   built-in tool calls (a built-in action has no integration and an `onyx:` key), with no
   deadline; the response is saved while they wait. "Approve for this chat" is
@@ -118,7 +120,7 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
 
 **"Auto"** means four things.
 - Auto mode: a router model picks the chat model ([[llm-providers]]).
-- `IntegrationActionPolicyValue.AUTO` (`EffectivePolicy.AUTO`, `LinkValue.AUTO`): an action policy between Allow and Ask. The Auto Approve Model decides each chat call: safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy asks the same model for a request of a chat VM command ([[craft-external-apps]]).
+- `IntegrationActionPolicyValue.AUTO` (`EffectivePolicy.AUTO`, `LinkValue.AUTO`): an action policy between Allow and Ask. The Auto Approve Model decides each chat call: safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy asks the same model for a request of a chat VM command ([[sandbox-egress-proxy]]).
 - `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that decides Auto actions ([[llm-providers]]).
 - `DefaultAppMode.AUTO`: the user's default app mode, chat or search.
 
@@ -244,8 +246,8 @@ mobile code checks for it. See [[streaming-protocol]].
 
 | Term | Meaning |
 |---|---|
-| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each catalog action or MCP tool. Chat applies it to MCP tools too. See [[craft-external-apps]]. |
-| Workspace policy, personal choice, task choice | The three policy layers. See [[craft-external-apps]]. |
-| `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. A preset sends it with the chat tool `mcp__<app name>__request`; a REST or GraphQL app has no chat tool for it. See [[craft-external-apps]]. |
+| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each API action or MCP tool. Chat applies it to MCP tools too. See [[sandbox-egress-proxy]]. |
+| Workspace policy, personal choice, task choice | The three policy layers. See [[sandbox-egress-proxy]]. |
+| `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. No chat tool sends it. See [[sandbox-egress-proxy]]. |
 | Sandbox sleep | Snapshot, then remove the pod. See [[craft-sandboxes]]. |
 | Built-in skill and custom skill | A built-in skill's files are on disk. A custom skill is a plugin whose version holds one uploaded skill. See [[skills]]. |

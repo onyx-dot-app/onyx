@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationConnectionStatus,
@@ -32,7 +31,6 @@ from onyx.integrations.connection_models import (
     access_token_fingerprint,
 )
 from onyx.integrations.connections import ConnectionProblem
-from onyx.integrations.github_auth import github_authorization_for
 from onyx.integrations.models import CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
@@ -47,7 +45,6 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
-    make_app_integration,
     make_mcp_integration,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
@@ -269,34 +266,6 @@ def test_a_call_with_no_user_after_the_company_setting_turns_off_does_not_resolv
         assert not isinstance(on, ConnectionProblem)
         assert isinstance(off, ConnectionProblem)
         assert off.code is ConnectionState.NOT_SET_UP
-    finally:
-        delete_integrations(db_session, [integration.id])
-
-
-def test_the_github_credential_goes_only_to_users_with_access(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    make_test_user: MakeTestUser,
-) -> None:
-    integration, _ = make_app_integration(
-        db_session,
-        app_type=ExternalAppType.GITHUB,
-        auth_mode=IntegrationAuthMode.SHARED,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template={"Authorization": "token {api_key}"},
-    )
-    try:
-        user = make_test_user("github_access")
-        add_connection(
-            db_session, integration, None, ConnectionSecret(fields={"api_key": "org"})
-        )
-
-        off = github_authorization_for(user.id, db_session)
-        give_access(db_session, [integration])
-        on = github_authorization_for(user.id, db_session)
-
-        assert off is None
-        assert on == "token org"
     finally:
         delete_integrations(db_session, [integration.id])
 

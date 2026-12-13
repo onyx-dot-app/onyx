@@ -38,6 +38,7 @@ from onyx.db.enums import (
     ApprovalDecision,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
+    IntegrationAuthMode,
     IntegrationKind,
 )
 from onyx.db.integration import (
@@ -48,19 +49,11 @@ from onyx.db.models import (
     ActionApproval,
     CacheStore,
     ChatSession,
-    Integration,
     User,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-    actions_requiring_approval,
-)
 from onyx.integrations.models import (
-    ApiShape,
     EffectivePolicy,
     IntegrationActionSpec,
 )
@@ -68,6 +61,12 @@ from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import parse_destination_policy
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+    GatedTarget,
+    MatchedAction,
+    actions_requiring_approval,
+)
 from onyx.sandbox_proxy.sandbox_identity.models import SessionContext
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.query_and_chat import command_approvals
@@ -85,13 +84,10 @@ from onyx.tools.tool_implementations.sandbox.models import (
 )
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
-from tests.external_dependency_unit.craft.db_helpers import (
-    app_integration_id,
-    make_external_app,
-)
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
+    make_app_integration,
     set_policy,
 )
 
@@ -116,10 +112,10 @@ def chat(
     make_test_user: MakeTestUser,
 ) -> Generator[_Chat, None, None]:
     user = make_test_user("chat_command_approvals")
-    app = make_external_app(db_session, auth_template={})
-    integration_id = app_integration_id(db_session, app)
-    integration = db_session.get(Integration, integration_id)
-    assert integration is not None
+    integration, _ = make_app_integration(
+        db_session, auth_mode=IntegrationAuthMode.INDIVIDUAL
+    )
+    integration_id = integration.id
     give_access(db_session, [integration], turned_on_for=[user.id])
     # The actions that the tests' requests call.
     replace_integration_actions__no_commit(
@@ -216,7 +212,6 @@ def _matched(chat: _Chat, action_type: str = "issues.create") -> AllMatchedActio
             integration_id=chat.integration_id,
             kind=IntegrationKind.API,
             app_name="Tracker",
-            api_shape=ApiShape.PRESET,
         ),
         payload={},
     )

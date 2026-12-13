@@ -11,8 +11,8 @@ from onyx.db.enums import (
     IntegrationKind,
 )
 from onyx.db.models import IntegrationAction
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,

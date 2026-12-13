@@ -13,10 +13,13 @@ from sqlalchemy.orm import Session
 from onyx.db.enums import IntegrationAuthMode
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import ApiApp, Integration, Tool, User
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import sync_integration_actions__no_commit
-from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
+    ActionSettings,
+    ApprovalMode,
+)
 from onyx.sandbox_proxy.usable_integrations import load_match_targets
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (

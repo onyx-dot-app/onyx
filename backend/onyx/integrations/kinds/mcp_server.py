@@ -16,7 +16,6 @@ from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.call_credentials import (
     mark_credential_rejected,
     mcp_oauth_provider,
@@ -47,6 +46,7 @@ from onyx.integrations.models import (
     default_action_policy,
 )
 from onyx.integrations.policy import stored_default_policy
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.mcp_jsonrpc import (
     MCP_UNCLASSIFIABLE_ACTION_TYPE,
     classify_mcp_request,

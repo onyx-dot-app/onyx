@@ -79,6 +79,7 @@ target_metadata = [Base.metadata, ResultModelBase.metadata]
 # Without this filter, autogenerate proposes to drop them.
 _TABLES_KEPT_WITHOUT_MODEL = frozenset(
     {
+        "external_app",
         "external_app__skill",
         "external_app_user_credential",
         "mcp_server__user",
@@ -118,6 +119,8 @@ _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
         ("integration", "mcp_server_id"),
         # An integration has no group shares.
         ("integration__user_group", "permission"),
+        ("integration", "external_app_id"),
+        ("gated_app", "external_app_id"),
     }
 )
 # Kept indexes that the column rule above does not catch, for example one

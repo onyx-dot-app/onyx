@@ -64,11 +64,10 @@ def _integration(
         shape=(
             IntegrationShape.MCP_SERVER
             if kind is IntegrationKind.MCP
-            else IntegrationShape.PRESET
+            else IntegrationShape.OPENAPI
         ),
         name=f"integration-{integration_id}",
         description=None,
-        preset_id=None,
         auth_mode=IntegrationAuthMode.NONE,
         auth_method=None,
         credential_fields=[],
@@ -82,8 +81,6 @@ def _integration(
         ),
         users_can_save_always_allow=True,
         credential_values={},
-        external_app_id=None,
-        service_urls=[],
         server_url=server_url,
         catalog_key=None,
         extra_server_urls=extra_server_urls or [],
@@ -661,7 +658,6 @@ def test_a_no_access_row_that_the_user_manages_is_listed(
         )
         for integration_id in (1, 2, 3)
     ]
-    monkeypatch.setattr(service, "_external_apps", lambda *_args: {})
     monkeypatch.setattr(service, "list_mcp_servers_by_integration", lambda *_args: {})
     monkeypatch.setattr(service, "managed_integration_ids", lambda *_args: {2})
 

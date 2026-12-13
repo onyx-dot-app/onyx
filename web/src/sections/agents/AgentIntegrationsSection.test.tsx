@@ -276,7 +276,7 @@ test("does not offer Allow on an action that always asks", async () => {
     [
       linear({
         kind: "api",
-        shape: "custom",
+        shape: "openapi",
         actions: [
           makeAction({
             key: "unspecified",

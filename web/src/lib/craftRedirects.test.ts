@@ -2,10 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 
-// The redirect URI of preset sign-ins (backend presets.py). OAuth apps are
-// registered with it, so it stays; a rewrite serves it from another page.
-const PRESET_CALLBACK = "/craft/v1/apps/oauth/callback";
-const APP_DIR = path.join(__dirname, "../../app");
+const APP_DIR = path.join(__dirname, "../app");
 
 interface Route {
   source: string;
@@ -30,10 +27,9 @@ function hasPage(route: string, dir: string = APP_DIR): boolean {
 }
 
 async function loadConfig(): Promise<{
-  rewrites: () => Promise<Route[]>;
   redirects: () => Promise<Route[]>;
 }> {
-  const load = require("../../../next.config.js");
+  const load = require("../../next.config.js");
   return load("phase-production-build", { defaultConfig: {} });
 }
 
@@ -45,22 +41,10 @@ function firstRedirect(redirects: Route[], pathname: string): Route | null {
   );
 }
 
-test("the preset OAuth callback renders outside /craft", async () => {
-  const config = await loadConfig();
-  const rewrites = await config.rewrites();
-  const target =
-    rewrites.find((rewrite) => rewrite.source === PRESET_CALLBACK)
-      ?.destination ?? PRESET_CALLBACK;
-
-  expect(hasPage(PRESET_CALLBACK)).toBe(false);
-  expect(target.startsWith("/craft")).toBe(false);
-  expect(hasPage(target)).toBe(true);
-  expect(firstRedirect(await config.redirects(), PRESET_CALLBACK)).toBeNull();
-});
-
 test.each([
   ["/craft", "/app"],
   ["/craft/v1", "/app"],
+  ["/craft/v1/apps/oauth/callback", "/app"],
   ["/craft/v1/apps", "/app/customize/integrations"],
   ["/craft/v1/apps/admin", "/admin/integrations"],
   ["/craft/v1/apps/manage", "/admin/integrations"],

@@ -11,7 +11,7 @@ import httpx2
 import pytest
 from fastapi.routing import APIRoute
 
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY
 from onyx.server.features.integrations.admin_api import router as admin_router
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -81,23 +81,6 @@ def test_admin_create_read_update_delete(
 
 
 def test_create_each_shape(admin_user: DATestUser) -> None:
-    custom_body: dict[str, Any] = {
-        "name": f"custom-{uuid4().hex[:8]}",
-        "auth_mode": "none",
-        "config": {
-            "shape": "custom",
-            "upstream_url_patterns": ["https://api.custom.example.com/*"],
-        },
-    }
-    assert IntegrationManager.create_raw(custom_body, admin_user).status_code == 422
-    presets = {preset.id: preset for preset in IntegrationManager.presets(admin_user)}
-    # An external app does not need Craft: chat runs it.
-    github = presets["GITHUB"]
-    assert github.callback_url is not None
-    assert github.callback_url.endswith("/craft/v1/apps/oauth/callback")
-    assert github.scopes == ["repo", "read:org", "read:user"]
-    assert github.setup_steps
-
     # Onyx loads the actions of a server with no sign-in before it saves
     # anything, so an unreachable server is refused.
     mcp_name = f"mcp-{uuid4().hex[:8]}"
@@ -121,7 +104,6 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
 
 _ADMIN_ROUTES = [
     ("GET", ""),
-    ("GET", "/presets"),
     ("GET", "/requested"),
     ("POST", "/openapi-import"),
     ("POST", "/graphql-introspect"),

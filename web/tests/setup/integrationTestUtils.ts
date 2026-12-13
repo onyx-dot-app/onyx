@@ -14,7 +14,6 @@ export function makeIntegration(
     shape: "mcp_server",
     name: "Linear",
     description: "Manage issues",
-    preset_id: null,
     auth_mode: "individual",
     auth_method: "oauth2",
     access: makeAccess({ can_manage: true }),

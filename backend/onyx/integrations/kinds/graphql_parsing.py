@@ -1,9 +1,6 @@
-"""Turns a GraphQL HTTP body into the ``(operation_type, root_field)`` pairs the
-matcher reasons about.
-
-Isolated behind one function so the GraphQL library is the only thing this
-module knows about — swapping parsers (or hardening the traversal) never touches
-the rule-matching layer.
+"""Turns a GraphQL HTTP body into the ``(operation_type, root_field)`` pairs
+that the GraphQL kind matches (``integrations/kinds/api.py``) and that the
+GraphQL chat tool checks (``tools/tool_implementations/api_app/graphql_tool.py``).
 """
 
 import json
@@ -26,7 +23,7 @@ def document_invocations(
 ) -> list[list[tuple[str, str]]]:
     """The ``(operation_type, root_field)`` pairs of each GraphQL document. A
     missing or unparsable ``query`` gives an empty list, so such a request
-    matches no GraphQL rule."""
+    matches no root field."""
     return [
         operation_invocations(query) if query is not None else [] for query in queries
     ]

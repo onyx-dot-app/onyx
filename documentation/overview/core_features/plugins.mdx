@@ -1,6 +1,6 @@
 ---
 title: "Plugins"
-description: "Use MCP servers, OpenAPI plugins, and Apps to work with live data and take actions"
+description: "Use MCP servers, OpenAPI plugins, and apps to work with live data and take actions"
 icon: "plug"
 ---
 
@@ -14,8 +14,8 @@ Each integration has its own access: your admin makes it available to everyone, 
 You turn each integration on, and you connect your account to each integration that needs it.
 
 <Note>
-  MCP servers, OpenAPI apps and Apps are integrations. Find them in **Customize → Integrations** in the sidebar,
-  and in Chat under **Actions → Integrations**.
+  MCP servers, OpenAPI apps and apps from the Onyx catalog are integrations.
+  Find them in **Customize → Integrations** in the sidebar, and in Chat under **Actions → Integrations**.
 </Note>
 
 ## Integration types
@@ -24,7 +24,7 @@ You turn each integration on, and you connect your account to each integration t
 | --- | --- | --- |
 | **MCP** | Connects to a [Model Context Protocol](https://modelcontextprotocol.io/) server, such as Linear, Notion, or Atlassian | Chat, custom agents and Automations |
 | **OpenAPI** | Calls a REST API that your admin describes with an OpenAPI schema | Chat, custom agents and Automations |
-| **App** | Lets the agent act as you in Slack, Gmail, Google Calendar, Google Drive, Notion, Linear, GitHub, HubSpot, or Zendesk | Chat, custom agents and Automations |
+| **App** | Lets the agent act as you in Google Workspace, Slack, GitHub, HubSpot, Linear, or Notion. You sign in one time for each account. | Chat, custom agents and Automations |
 
 ### Integrations and Onyx knowledge
 
@@ -408,8 +408,9 @@ If a sync fails, the marketplace shows the error, and the next sync starts when 
 Without a GitHub connection, GitHub also limits how often Onyx can read it. When GitHub refuses a read,
 Onyx shows when the limit resets. Connect GitHub to raise the limit.
 
-A public repository needs no sign-in. Onyx reads a private repository with your connection of the GitHub integration.
-Connect GitHub in **Customize → Integrations** before you add a private repository.
+A public repository needs no sign-in.
+Onyx reads a private repository with your connection to a GitHub app from the catalog.
+Connect a GitHub app in **Customize → Integrations** before you add a private repository.
 
 ### Personal and company marketplaces
 
@@ -631,11 +632,10 @@ if your admin sets them to keep no content. There, a tool that needs approval do
 
 #### Approve requests of a command
 
-The agent can run a command or script in the chat's sandbox that calls an app.
+The agent can run a command or script in the chat's sandbox that calls a custom API.
 When the command sends a request with the **Ask** policy, the request waits,
-and an approval card for the command shows above the message box. The card shows the app, the action, and the method,
-origin (for example `https://api.github.com`), path, and body of the request. For a Gmail message,
-the body shows the recipients, subject, and text, and also the HTML version when it differs.
+and an approval card for the command shows above the message box. The card shows the custom API, the action,
+and the method, origin (for example `https://api.example.com`), path, and body of the request.
 For a large body or a body that is not JSON, for example a file upload, the card shows only the size of the body.
 The command waits while the card waits.
 
@@ -679,6 +679,6 @@ Onyx also includes built-in actions that do not need a plugin:
   </Card>
 
   <Card title="Manage Apps" icon="hammer" href="/admins/plugins/apps">
-    Let agents act as each user in Slack, Gmail, Notion, and more.
+    Set up Google Workspace, Slack, GitHub, and other apps from the catalog.
   </Card>
 </CardGroup>

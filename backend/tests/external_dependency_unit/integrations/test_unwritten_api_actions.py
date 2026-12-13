@@ -24,9 +24,9 @@ from onyx.db.models import (
     IntegrationActionPolicy,
     User,
 )
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.craft import list_task_integration_views
 from onyx.integrations.kinds import api as api_kind
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY
 from onyx.server.features.integrations import admin_api, api
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import MakeTestUser

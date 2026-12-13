@@ -31,7 +31,7 @@ from graphql import (
 )
 from pydantic import JsonValue
 
-from onyx.external_apps.matching.graphql_parsing import operation_invocations
+from onyx.integrations.kinds.graphql_parsing import operation_invocations
 from onyx.integrations.models import CallCredentials
 from onyx.tools.models import (
     CustomToolUserFileSnapshot,

@@ -13,7 +13,6 @@ from onyx.server.features.integrations.models import (
     IntegrationActionsResponse,
     MemberIntegration,
     MemberIntegrationDetail,
-    PresetView,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -39,12 +38,6 @@ class IntegrationManager:
         response = client.get(ADMIN_URL, headers=user.headers)
         response.raise_for_status()
         return [AdminIntegration.model_validate(item) for item in response.json()]
-
-    @staticmethod
-    def presets(user: DATestUser) -> list[PresetView]:
-        response = client.get(f"{ADMIN_URL}/presets", headers=user.headers)
-        response.raise_for_status()
-        return [PresetView.model_validate(item) for item in response.json()]
 
     @staticmethod
     def get_admin(integration_id: int, user: DATestUser) -> AdminIntegrationDetail:

@@ -37,7 +37,6 @@ const LINEAR_MCP: TaskIntegrationView = {
   id: 7,
   name: "Linear",
   kind: "mcp",
-  app_type: null,
   status: { state: "connected", reason: null },
   actions: [
     {
