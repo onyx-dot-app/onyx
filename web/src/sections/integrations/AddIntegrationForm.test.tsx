@@ -2151,10 +2151,8 @@ type Ticket { id: ID! }`,
   function mockGraphqlError(schema = "type Query { tickets: Int }") {
     let answers = 0;
     return mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": (
-        init?: RequestInit
-      ) =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": (init?: RequestInit) =>
         ++answers === 1
           ? new Response(
               JSON.stringify({
@@ -2176,10 +2174,7 @@ type Ticket { id: ID! }`,
 
   function introspections(fetchMock: jest.SpyInstance): unknown[] {
     return fetchMock.mock.calls
-      .filter(
-        ([input]) =>
-          String(input) === "/api/admin/integrations/graphql-introspect"
-      )
+      .filter(([input]) => String(input) === "/api/integrations/graphql")
       .map(([, init]) => JSON.parse(String(init?.body)));
   }
 
