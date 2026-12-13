@@ -296,8 +296,8 @@ Group or user restriction needs EE.
   Disconnect when Connected and not Required, else the reason line. A
   connected card shows a green Connected badge after the name and keeps
   Disconnect in its "…" menu, as a plugin card keeps Uninstall; the menu also
-  holds Delete for the user's own private integration (`useCanDeleteIntegration`,
-  the detail page's rule). In the page header Disconnect is a neutral button
+  holds Delete for the user's own private integration (`useOwnsPrivateIntegration`,
+  the detail page's rule; always the member route, for a manager too). In the page header Disconnect is a neutral button
   of the header size beside the red Delete (`header`). While an installed
   plugin of the user needs a connected integration that is not Required,
   "Used by {plugins}" (tooltip: uninstall the plugin to disconnect it) takes
@@ -374,11 +374,17 @@ Group or user restriction needs EE.
   description beside the facts (type, sign-in: "Your key" or "Your account"
   for the user's own sign-in, `sections/customize/IntegrationAccessControls.tsx:AccessMode`, URL) and the plugins
   that use it. The user's own private integration (`useOwnsPrivateIntegration`:
-  `private_to_you` and create:integrations) also has a Configuration tab
+  `private_to_you`, which the member list sets with the member routes' rule
+  `own_private_integration_ids`, and create:integrations) also has a Configuration tab
   (`?tab=configuration`), the admin `IntegrationConfigurationTab` with `own`: it reads
   `GET /integrations/{id}/configuration` and saves through `PATCH /integrations/{id}`
   (both gated by `owns_private_integration`), with no Always allow switch, no
-  organization connection card and only the personal sign-in options. The admin sets the
+  organization connection card and only the personal sign-in options. Its description and
+  Delete also use the member routes, for a manager too. A sign-in change confirms the
+  disconnect of the user's own connection. The user's own integration that is not private
+  (shared, or create:integrations removed) shows a note why (`LockedNote`). The add page
+  (`/app/customize/integrations/new`) sends a user without create:integrations to the
+  list. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A user with manage:actions adds an

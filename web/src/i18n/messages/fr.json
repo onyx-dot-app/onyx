@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "Le serveur utilise la connexion OAuth, mais son serveur de connexion ne répond pas. Saisissez les informations du client ou réessayez plus tard.",
             "authUnknown": "Le serveur nécessite une connexion. Ajoutez un en-tête de clé API ou OAuth.",
             "unreachable": "Onyx ne parvient pas à joindre ce serveur. Vérifiez l’URL.",
-            "forbidden": "Seul un administrateur peut vérifier ce serveur avant son ajout. Vous pouvez quand même l’ajouter."
+            "forbidden": "Seul un administrateur peut vérifier ce serveur avant son ajout. Vous pouvez quand même l’ajouter.",
+            "forbiddenCannotAdd": "Seul un administrateur peut vérifier ce serveur. Vous ne pouvez pas ajouter d'intégrations. Demandez à votre administrateur."
           },
           "transport": {
             "title": "Transport",
@@ -10245,6 +10246,7 @@
         "keyRefused": "Le service a refusé cette clé. Vérifiez-la et réessayez.",
         "personalOptionTitle": "{option, select, none {Aucune connexion} api_individual {Votre clé API} oauth_individual {Se connecter avec OAuth} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_individual {Vous collez votre propre clé maintenant. Onyx l'utilise seulement pour vous.} oauth_individual {Vous vous connectez avec votre propre compte après l'ajout.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_individual {Enregistrez, puis connectez-vous avec votre clé.} oauth_individual {Enregistrez, puis connectez-vous avec votre compte.} other {}}",
         "personalKeyTitle": "Votre Clé API",
         "advanced": "Avancé"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "Modifier la connexion ?",
               "description": "Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l’utiliser.",
-              "submit": "Modifier la connexion"
+              "submit": "Modifier la connexion",
+              "ownDescription": "Onyx déconnecte votre compte {name}. Connectez-vous à nouveau après l'enregistrement."
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "Actions",
         "configuration": "Configuration"
       },
-      "configurationLoadFailed": "Impossible de charger la configuration."
+      "configurationLoadFailed": "Impossible de charger la configuration.",
+      "lockedNote": "{reason, select, permission {Vous ne pouvez plus ajouter d'intégrations. Seul un administrateur peut donc modifier cette intégration.} manager {Cette intégration est donnée à d'autres utilisateurs. Modifiez-la dans le panneau d'administration.} other {Un administrateur a partagé cette intégration. Seul un administrateur peut donc la modifier.}}"
     },
     "pluginPage": {
       "tabs": {

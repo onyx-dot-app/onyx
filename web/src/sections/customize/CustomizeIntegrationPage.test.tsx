@@ -138,19 +138,18 @@ test.each([
   [true, true, false, true],
   [false, true, false, false],
   [true, false, false, false],
-  [true, false, true, true],
+  [true, false, true, false],
+  [true, true, true, true],
 ])(
-  "Delete shows on the user's own private integration while a route accepts it (private %s, can add %s, manages %s)",
+  "Delete shows on the user's own private integration while the member route accepts it (private %s, can add %s, manages %s)",
   async (privateToYou, canAdd, manages, shown) => {
     mockCreator = canAdd;
     const integration = makeMemberIntegration({
       created_by_you: true,
       private_to_you: privateToYou,
     });
-    // A manager uses the admin route; a creator only ever the member route.
-    const route = manages
-      ? `/api/admin/integrations/${integration.id}`
-      : `/api/integrations/${integration.id}`;
+    // Customize is personal setup: a manager deletes on the member route too.
+    const route = `/api/integrations/${integration.id}`;
     const fetchMock = open(
       {
         ...integration,
@@ -737,6 +736,93 @@ test("lets a manager edit the integration description on Customize Overview", as
   expect(await screen.findByText("Team ticket tracker")).toBeInTheDocument();
 });
 
+test("a manager saves the description of their own private integration on the member route", async () => {
+  const detailCopyCommon = messages.customize.detail;
+  mockGlobalHolder = true;
+  let stored = makeMemberIntegration({
+    description: null,
+    created_by_you: true,
+    private_to_you: true,
+    access: makeAccess({ can_manage: true }),
+  });
+  const fetchMock = open(stored, {
+    "/api/integrations": () => [stored],
+    "/api/admin/integrations": () => [],
+    "PATCH /api/integrations/1": (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        description: string | null;
+      };
+      stored = { ...stored, description: body.description };
+      return stored;
+    },
+  });
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: detailCopyCommon.addDescription })
+  );
+  await u.type(
+    screen.getByRole("textbox", { name: detailCopyCommon.description }),
+    "Mine"
+  );
+  await u.click(screen.getByRole("button", { name: detailCopyCommon.save }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual({
+      description: "Mine",
+    })
+  );
+  expect(
+    fetchMock.mock.calls.some(
+      ([url, init]) =>
+        String(url).includes("/api/admin/") && init?.method === "PATCH"
+    )
+  ).toBe(false);
+});
+
+test.each([
+  [
+    "an admin shared it",
+    true,
+    false,
+    "An admin shared this integration, so only an admin can change it.",
+  ],
+  [
+    "the user cannot add integrations now",
+    false,
+    false,
+    "You cannot add integrations now, so only an admin can change this integration.",
+  ],
+  [
+    "a manager gave it to others",
+    true,
+    true,
+    "This integration is given to other users. Change it in the Admin panel.",
+  ],
+])(
+  "the user's own integration that they cannot change here says why: %s",
+  async (_, canAdd, manages, note) => {
+    mockCreator = canAdd;
+    open(
+      makeMemberIntegration({
+        created_by_you: true,
+        private_to_you: false,
+        access: makeAccess({ can_manage: manages }),
+      })
+    );
+    expect(await screen.findByText(note)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Delete" })
+    ).not.toBeInTheDocument();
+  }
+);
+
+test("the user's own private integration shows no note", async () => {
+  open(makeMemberIntegration({ created_by_you: true, private_to_you: true }));
+  await screen.findAllByText("Linear");
+  expect(
+    screen.queryByText(/only an admin can change/)
+  ).not.toBeInTheDocument();
+});
+
 test("keeps a description draft across a tab switch", async () => {
   const detailCopy = messages.customize.detail;
   open(
@@ -929,6 +1015,60 @@ test("the user's own private integration has a Configuration tab that saves on t
   expect(
     fetchMock.mock.calls.some(([url]) => String(url).includes("/admin/"))
   ).toBe(false);
+});
+
+test("a sign-in change on the user's own integration says to connect after the save, and confirms the disconnect", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/1?tab=configuration"
+  );
+  const fetchMock = mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ created_by_you: true, private_to_you: true }),
+    ],
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: false,
+      actions: [],
+    },
+    "/api/integrations/1/configuration": makeDetail({
+      can_manage: false,
+      oauth_client: null,
+      auth_mode: "individual",
+      auth_method: "oauth2",
+    }),
+    "PATCH /api/integrations/1": makeDetail({
+      auth_mode: "individual",
+      auth_method: "api_key",
+    }),
+  });
+  render(<CustomizeIntegrationPage integrationId={1} />);
+  const configuration = messages.admin.integrations.detail.configuration;
+
+  const u = user();
+  await u.click(await screen.findByRole("radio", { name: "Your API key" }));
+  expect(screen.getByText("Save, then connect with your key.")).toBeVisible();
+  expect(
+    screen.queryByText("You paste your own key now. Onyx uses it only for you.")
+  ).not.toBeInTheDocument();
+  await u.click(screen.getByRole("button", { name: "Save the sign-in" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(
+    dialog.getByText(
+      "Onyx disconnects your Linear account. Connect again after you save."
+    )
+  ).toBeVisible();
+  expect(
+    fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+  ).toBe(false);
+  await u.click(
+    dialog.getByRole("button", { name: configuration.signIn.confirm.submit })
+  );
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual(
+      expect.objectContaining({ auth_method: "api_key" })
+    )
+  );
 });
 
 test("an integration that is not the user's own private one has no Configuration tab", async () => {

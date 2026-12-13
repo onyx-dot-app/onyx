@@ -29,6 +29,7 @@ import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
+import { FetchError } from "@/lib/fetcher";
 
 const copy = messages.admin.integrations;
 const add = copy.add;
@@ -2995,6 +2996,21 @@ describe("MCP sign-in from the probe", () => {
     });
   });
 });
+
+test.each([
+  ["a user who can add", true, add.mcp.probe.forbidden],
+  ["a user who cannot add", false, add.mcp.probe.forbiddenCannotAdd],
+])(
+  "a server that only an admin can check tells %s whether they can still add it",
+  async (_, canAdd, message) => {
+    mockGlobalHolder = canAdd;
+    mockManager = canAdd;
+    mockProbe.mockRejectedValue(new FetchError("Forbidden", 403, null));
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://vendor.example.com/mcp");
+    expect(await screen.findByText(message)).toBeVisible();
+  }
+);
 
 describe("OAuth client of an MCP server", () => {
   const NO_REGISTRATION = {

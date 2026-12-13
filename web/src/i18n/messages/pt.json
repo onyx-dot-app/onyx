@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "O servidor usa login OAuth, mas o servidor de login não responde. Insira os dados do cliente ou tente novamente mais tarde.",
             "authUnknown": "O servidor exige login. Adicione um cabeçalho de chave de API ou OAuth.",
             "unreachable": "O Onyx não consegue acessar este servidor. Verifique a URL.",
-            "forbidden": "Somente um administrador pode verificar este servidor antes de adicioná-lo. Você ainda pode adicioná-lo."
+            "forbidden": "Somente um administrador pode verificar este servidor antes de adicioná-lo. Você ainda pode adicioná-lo.",
+            "forbiddenCannotAdd": "Apenas um administrador pode verificar este servidor. Você não pode adicionar integrações. Peça ao seu administrador."
           },
           "transport": {
             "title": "Transporte",
@@ -10245,6 +10246,7 @@
         "keyRefused": "O serviço recusou esta chave. Verifique-a e tente novamente.",
         "personalOptionTitle": "{option, select, none {Sem login} api_individual {Sua chave de API} oauth_individual {Entrar com OAuth} other {}}",
         "personalOptionDescription": "{option, select, none {O Onyx chama o serviço sem credencial.} api_individual {Você cola sua própria chave agora. O Onyx a usa só para você.} oauth_individual {Você entra com sua própria conta depois de adicionar.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {O Onyx chama o serviço sem credencial.} api_individual {Salve e depois conecte com sua chave.} oauth_individual {Salve e depois entre com sua conta.} other {}}",
         "personalKeyTitle": "Sua Chave de API",
         "advanced": "Avançado"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "Alterar o login?",
               "description": "Cada usuário deve conectar {name} de novo antes de usá-la.",
-              "submit": "Alterar login"
+              "submit": "Alterar login",
+              "ownDescription": "O Onyx desconecta sua conta do {name}. Conecte novamente depois de salvar."
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "Ações",
         "configuration": "Configuração"
       },
-      "configurationLoadFailed": "Não foi possível carregar a configuração."
+      "configurationLoadFailed": "Não foi possível carregar a configuração.",
+      "lockedNote": "{reason, select, permission {Agora você não pode adicionar integrações, então apenas um administrador pode alterar esta integração.} manager {Esta integração é dada a outros usuários. Altere-a no painel de administração.} other {Um administrador compartilhou esta integração, então apenas um administrador pode alterá-la.}}"
     },
     "pluginPage": {
       "tabs": {

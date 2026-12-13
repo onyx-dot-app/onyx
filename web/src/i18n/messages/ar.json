@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "يستخدم الخادم تسجيل الدخول عبر OAuth، لكن خادم تسجيل الدخول لا يستجيب. أدخل بيانات العميل، أو حاول مرة أخرى لاحقًا.",
             "authUnknown": "يتطلب الخادم تسجيل الدخول. أضف ترويسة مفتاح API أو OAuth.",
             "unreachable": "لا يستطيع Onyx الوصول إلى هذا الخادم. تحقق من عنوان URL.",
-            "forbidden": "لا يمكن إلا للمسؤول فحص هذا الخادم قبل إضافته. لا يزال بإمكانك إضافته."
+            "forbidden": "لا يمكن إلا للمسؤول فحص هذا الخادم قبل إضافته. لا يزال بإمكانك إضافته.",
+            "forbiddenCannotAdd": "يمكن للمسؤول فقط فحص هذا الخادم. لا يمكنك إضافة عمليات تكامل. اطلب ذلك من المسؤول."
           },
           "transport": {
             "title": "النقل",
@@ -10245,6 +10246,7 @@
         "keyRefused": "رفضت الخدمة هذا المفتاح. تحقق منه وحاول مرة أخرى.",
         "personalOptionTitle": "{option, select, none {بدون تسجيل دخول} api_individual {مفتاح API الخاص بك} oauth_individual {تسجيل الدخول عبر OAuth} other {}}",
         "personalOptionDescription": "{option, select, none {يستدعي Onyx الخدمة دون أي بيانات اعتماد.} api_individual {تلصق مفتاحك الخاص الآن. يستخدمه Onyx لك فقط.} oauth_individual {تسجّل الدخول بحسابك الخاص بعد الإضافة.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_individual {احفظ، ثم اتصل باستخدام مفتاحك.} oauth_individual {احفظ، ثم سجّل الدخول بحسابك.} other {}}",
         "personalKeyTitle": "مفتاح API الخاص بك",
         "advanced": "متقدم"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "تغيير تسجيل الدخول؟",
               "description": "يجب على كل مستخدم ربط {name} مرة أخرى قبل استخدامه.",
-              "submit": "تغيير تسجيل الدخول"
+              "submit": "تغيير تسجيل الدخول",
+              "ownDescription": "يفصل Onyx حسابك في {name}. اتصل مرة أخرى بعد الحفظ."
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "الإجراءات",
         "configuration": "الإعداد"
       },
-      "configurationLoadFailed": "تعذّر تحميل الإعداد."
+      "configurationLoadFailed": "تعذّر تحميل الإعداد.",
+      "lockedNote": "{reason, select, permission {لا يمكنك إضافة عمليات تكامل الآن، لذا يمكن للمسؤول فقط تغيير عملية التكامل هذه.} manager {عملية التكامل هذه متاحة لمستخدمين آخرين. غيّرها في لوحة الإدارة.} other {شارك مسؤول عملية التكامل هذه، لذا يمكن للمسؤول فقط تغييرها.}}"
     },
     "pluginPage": {
       "tabs": {

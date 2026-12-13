@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "Der Server nutzt die OAuth-Anmeldung, aber sein Anmeldeserver antwortet nicht. Geben Sie die Client-Daten ein oder versuchen Sie es später erneut.",
             "authUnknown": "Der Server benötigt eine Anmeldung. Fügen Sie einen API-Schlüssel-Header oder OAuth hinzu.",
             "unreachable": "Onyx kann diesen Server nicht erreichen. Prüfen Sie die URL.",
-            "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen."
+            "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen.",
+            "forbiddenCannotAdd": "Nur ein Admin kann diesen Server prüfen. Sie können keine Integrationen hinzufügen. Fragen Sie Ihren Admin."
           },
           "transport": {
             "title": "Transport",
@@ -10245,6 +10246,7 @@
         "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut.",
         "personalOptionTitle": "{option, select, none {Keine Anmeldung} api_individual {Dein API-Schlüssel} oauth_individual {Mit OAuth anmelden} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx ruft den Dienst ohne Zugangsdaten auf.} api_individual {Du fügst jetzt deinen eigenen Schlüssel ein. Onyx verwendet ihn nur für dich.} oauth_individual {Du meldest dich nach dem Hinzufügen mit deinem eigenen Konto an.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_individual {Speichern Sie, dann verbinden Sie sich mit Ihrem Schlüssel.} oauth_individual {Speichern Sie, dann melden Sie sich mit Ihrem Konto an.} other {}}",
         "personalKeyTitle": "Dein API-Schlüssel",
         "advanced": "Erweitert"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "Anmeldung ändern?",
               "description": "Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.",
-              "submit": "Anmeldung ändern"
+              "submit": "Anmeldung ändern",
+              "ownDescription": "Onyx trennt Ihr {name}-Konto. Verbinden Sie es nach dem Speichern erneut."
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "Aktionen",
         "configuration": "Konfiguration"
       },
-      "configurationLoadFailed": "Die Konfiguration konnte nicht geladen werden."
+      "configurationLoadFailed": "Die Konfiguration konnte nicht geladen werden.",
+      "lockedNote": "{reason, select, permission {Sie können jetzt keine Integrationen hinzufügen. Daher kann nur ein Admin diese Integration ändern.} manager {Diese Integration ist für andere Benutzer freigegeben. Ändern Sie sie im Admin-Bereich.} other {Ein Admin hat diese Integration freigegeben. Daher kann nur ein Admin sie ändern.}}"
     },
     "pluginPage": {
       "tabs": {

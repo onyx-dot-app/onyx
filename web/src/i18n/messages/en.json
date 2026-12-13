@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "The server uses OAuth sign-in, but its sign-in server does not answer. Enter the client details, or try again later.",
             "authUnknown": "The server needs sign-in. Add an API key header or OAuth.",
             "unreachable": "Onyx cannot reach this server. Check the URL.",
-            "forbidden": "Only an admin can check this server before it is added. You can still add it."
+            "forbidden": "Only an admin can check this server before it is added. You can still add it.",
+            "forbiddenCannotAdd": "Only an admin can check this server. You cannot add integrations. Ask your admin."
           },
           "transport": {
             "title": "Transport",
@@ -10245,6 +10246,7 @@
         "keyRefused": "The service refused this key. Check it and try again.",
         "personalOptionTitle": "{option, select, none {No sign-in} api_individual {Your API key} oauth_individual {Sign in with OAuth} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx calls the service with no credential.} api_individual {You paste your own key now. Onyx uses it only for you.} oauth_individual {You sign in with your own account after you add it.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx calls the service with no credential.} api_individual {Save, then connect with your key.} oauth_individual {Save, then sign in with your account.} other {}}",
         "personalKeyTitle": "Your API Key",
         "advanced": "Advanced"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "Change the sign-in?",
               "description": "Each user must connect {name} again before they can use it.",
-              "submit": "Change sign-in"
+              "submit": "Change sign-in",
+              "ownDescription": "Onyx disconnects your {name} account. Connect again after you save."
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "Actions",
         "configuration": "Configuration"
       },
-      "configurationLoadFailed": "Could not load the configuration."
+      "configurationLoadFailed": "Could not load the configuration.",
+      "lockedNote": "{reason, select, permission {You cannot add integrations now, so only an admin can change this integration.} manager {This integration is given to other users. Change it in the Admin panel.} other {An admin shared this integration, so only an admin can change it.}}"
     },
     "pluginPage": {
       "tabs": {

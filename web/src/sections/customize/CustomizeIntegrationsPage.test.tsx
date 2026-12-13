@@ -50,6 +50,12 @@ jest.mock("@/lib/permissions/hooks", () => ({
   }),
 }));
 
+let mockUserLoading = false;
+jest.mock("@/providers/UserProvider", () => ({
+  ...jest.requireActual("@/providers/UserProvider"),
+  useUser: () => ({ isUserLoading: mockUserLoading }),
+}));
+
 const connected = {
   state: "connected",
   reason: null,
@@ -125,6 +131,7 @@ async function findCard(name: string): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
+  mockUserLoading = false;
   mockGlobalHolder = false;
   mockCreateOnly = false;
   mockScopedCreate = false;
@@ -1060,3 +1067,13 @@ test.each([
     );
   }
 );
+
+test("the add page sends a user who cannot add integrations to the list", async () => {
+  mockFetch({ "/api/integrations": integrations });
+  window.history.replaceState(null, "", "/app/customize/integrations/new");
+  render(<CustomizeIntegrationsPage />);
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations")
+  );
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+});

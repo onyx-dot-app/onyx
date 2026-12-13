@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "该服务器使用 OAuth 登录，但其登录服务器没有响应。请输入客户端详细信息，或稍后重试。",
             "authUnknown": "该服务器需要登录。请添加 API 密钥请求头或 OAuth。",
             "unreachable": "Onyx 无法访问此服务器。请检查 URL。",
-            "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。"
+            "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。",
+            "forbiddenCannotAdd": "只有管理员可以检查此服务器。您无法添加集成。请联系您的管理员。"
           },
           "transport": {
             "title": "传输方式",
@@ -10245,6 +10246,7 @@
         "keyRefused": "服务拒绝了此密钥。请检查后重试。",
         "personalOptionTitle": "{option, select, none {无需登录} api_individual {你的 API 密钥} oauth_individual {使用 OAuth 登录} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {现在粘贴你自己的密钥。Onyx 只为你使用它。} oauth_individual {添加后，你用自己的账户登录。} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {先保存，然后用您的密钥连接。} oauth_individual {先保存，然后用您的账户登录。} other {}}",
         "personalKeyTitle": "你的 API 密钥",
         "advanced": "高级"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "更改登录方式？",
               "description": "每位用户都必须重新连接 {name} 后才能使用它。",
-              "submit": "更改登录方式"
+              "submit": "更改登录方式",
+              "ownDescription": "Onyx 会断开您的 {name} 账户。保存后请重新连接。"
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "操作",
         "configuration": "配置"
       },
-      "configurationLoadFailed": "无法加载配置。"
+      "configurationLoadFailed": "无法加载配置。",
+      "lockedNote": "{reason, select, permission {您现在无法添加集成，因此只有管理员可以更改此集成。} manager {此集成已提供给其他用户。请在管理面板中更改它。} other {管理员共享了此集成，因此只有管理员可以更改它。}}"
     },
     "pluginPage": {
       "tabs": {

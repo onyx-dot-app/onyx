@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "El servidor usa inicio de sesión OAuth, pero su servidor de inicio de sesión no responde. Introduce los datos del cliente o inténtalo de nuevo más tarde.",
             "authUnknown": "El servidor requiere inicio de sesión. Agrega un encabezado de clave de API u OAuth.",
             "unreachable": "Onyx no puede acceder a este servidor. Comprueba la URL.",
-            "forbidden": "Solo un administrador puede comprobar este servidor antes de añadirlo. Aun así, puedes añadirlo."
+            "forbidden": "Solo un administrador puede comprobar este servidor antes de añadirlo. Aun así, puedes añadirlo.",
+            "forbiddenCannotAdd": "Solo un administrador puede comprobar este servidor. No puedes añadir integraciones. Pide ayuda a tu administrador."
           },
           "transport": {
             "title": "Transporte",
@@ -10245,6 +10246,7 @@
         "keyRefused": "El servicio rechazó esta clave. Revísela e inténtelo de nuevo.",
         "personalOptionTitle": "{option, select, none {Sin inicio de sesión} api_individual {Tu clave de API} oauth_individual {Iniciar sesión con OAuth} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_individual {Pegas tu propia clave ahora. Onyx la usa solo para ti.} oauth_individual {Inicias sesión con tu propia cuenta después de añadirla.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_individual {Guarda y luego conecta con tu clave.} oauth_individual {Guarda y luego inicia sesión con tu cuenta.} other {}}",
         "personalKeyTitle": "Tu Clave de API",
         "advanced": "Avanzado"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "¿Cambiar el inicio de sesión?",
               "description": "Cada usuario debe conectar {name} de nuevo antes de poder usarla.",
-              "submit": "Cambiar inicio de sesión"
+              "submit": "Cambiar inicio de sesión",
+              "ownDescription": "Onyx desconecta tu cuenta de {name}. Vuelve a conectarla después de guardar."
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "Acciones",
         "configuration": "Configuración"
       },
-      "configurationLoadFailed": "No se pudo cargar la configuración."
+      "configurationLoadFailed": "No se pudo cargar la configuración.",
+      "lockedNote": "{reason, select, permission {Ahora no puedes añadir integraciones, así que solo un administrador puede cambiar esta integración.} manager {Esta integración se da a otros usuarios. Cámbiala en el panel de administración.} other {Un administrador compartió esta integración, así que solo un administrador puede cambiarla.}}"
     },
     "pluginPage": {
       "tabs": {

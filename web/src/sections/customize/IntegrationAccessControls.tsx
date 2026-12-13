@@ -7,8 +7,8 @@ import { Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { integrationHref, setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
-  useCanDeleteIntegration,
   useIntegrationDisconnect,
+  useOwnsPrivateIntegration,
 } from "@/lib/integrations/hooks";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
@@ -105,7 +105,7 @@ function IntegrationCardMenu({
 }) {
   const t = useTranslations("plugins.member.connection");
   const navigation = useNavigation();
-  const canDelete = useCanDeleteIntegration(integration);
+  const canDelete = useOwnsPrivateIntegration(integration);
   const { disconnecting, disconnect, usedBy } =
     useIntegrationDisconnect(integration);
   const { access } = integration;
@@ -114,7 +114,7 @@ function IntegrationCardMenu({
   return (
     <IntegrationAdminMenu
       integration={{ ...integration, can_delete: canDelete }}
-      own={!access.can_manage}
+      own
       onOpen={() => navigation.go(integrationHref(integration.id))}
       extraItems={
         canDisconnect

@@ -140,6 +140,9 @@ interface IntegrationSignInFieldsProps {
   registrationUnavailable?: "unsupported" | "noAnswer";
   /** The user's own integration: only the creator's own sign-in. */
   personal?: boolean;
+  /** A saved integration: the creator connects after the save, not with
+   * it. */
+  saved?: boolean;
 }
 
 /** The server lets only an organization-wide action manager pick Onyx
@@ -189,7 +192,9 @@ export default function IntegrationSignInCard(
     props.personal && PERSONAL_OPTIONS.includes(option)
       ? {
           title: t("personalOptionTitle", { option }),
-          description: t("personalOptionDescription", { option }),
+          description: props.saved
+            ? t("personalSavedOptionDescription", { option })
+            : t("personalOptionDescription", { option }),
         }
       : {
           title: t("optionTitle", { option }),

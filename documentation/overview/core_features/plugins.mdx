@@ -508,13 +508,18 @@ When you add an integration with **Add**, the **Sign-in Method** has only your o
 | Sign-in | What happens |
 | --- | --- |
 | **No sign-in** | Onyx calls the service with no credential. |
-| **Your API key** | Paste your key in the form. Onyx saves it as your connection when you click **Add**. |
+| **Your API key** | Paste your key in the form. When you click **Add**, Onyx checks the key and saves it as your connection. If the service refuses the key, Onyx does not add the integration. |
 | **Sign in with OAuth** | When you click **Add**, Onyx opens the service in a new tab. Sign in with your own account. The OAuth client details are under **Advanced**. Most services do not need them. |
 
 One key or one account for the whole organization is set up only in **Admin Panel → Integrations**.
 
 The page of your own private integration has a **Configuration** tab. On it, you can change the name, the server URL,
-the endpoints or the schema, and your sign-in method. If you change the sign-in method, connect again.
+the endpoints or the schema, and your sign-in method. If you change the sign-in method, Onyx asks you to confirm,
+because it disconnects your account. Save, then connect again.
+
+If an admin shares your integration with other users, or you can no longer add integrations,
+the **Configuration** tab and **Delete** do not show. The **Overview** tab tells you why.
+Only an admin can then change the integration, in **Admin Panel → Integrations**.
 
 The sidebar lists your connected integrations under **Connected**. To search them, point to **Connected**,
 then click the search icon.

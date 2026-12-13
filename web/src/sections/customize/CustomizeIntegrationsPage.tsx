@@ -1,10 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
-import { useParams, usePathname, useSearchParams } from "@opal/navigation";
+import {
+  useNavigation,
+  useParams,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
 import {
   groupBySection,
@@ -25,6 +30,7 @@ import type {
   MemberIntegration,
 } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { useUser } from "@/providers/UserProvider";
 import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
@@ -74,6 +80,14 @@ export default function CustomizeIntegrationsPage() {
   // The member add route needs create:integrations outright. A group manager
   // sets up integrations for their groups on the admin page.
   const canAdd = createAuthority.isGlobalHolder;
+  const { isUserLoading } = useUser();
+  const navigation = useNavigation();
+  // The add page opened by its URL: a user who cannot add goes to the list.
+  const refuseAdd = openAdd && !canAdd && !isUserLoading;
+  useEffect(() => {
+    if (refuseAdd)
+      navigation.go(customizeTabHref("integrations"), { replace: true });
+  }, [refuseAdd, navigation]);
   const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const canManage =
     manageAuthority.isGlobalHolder || manageAuthority.isScopedManager;
@@ -117,7 +131,7 @@ export default function CustomizeIntegrationsPage() {
   // An integration and the add form are subpages in place of the catalog.
   if (Number.isInteger(selected) && selected > 0)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
-  if (openAdd) return <AddIntegrationPage />;
+  if (openAdd) return canAdd ? <AddIntegrationPage /> : null;
 
   // A user who gets Set up reads what the item is, not "Ask your admin".
   function description(item: IntegrationCatalogItem): string | undefined {

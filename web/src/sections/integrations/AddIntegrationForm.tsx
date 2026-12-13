@@ -259,6 +259,10 @@ export default function AddIntegrationForm({
   const own = from === "customize";
   // A manager shares an integration in Admin after the add.
   const canShare = isGlobalHolder || isScopedManager;
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  const canAdd = own ? canCreate : canShare;
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
@@ -918,9 +922,11 @@ export default function AddIntegrationForm({
   function summary(found: Detection): string {
     switch (found.shape) {
       case "mcp_server":
-        return found.probe.kind === "public"
-          ? t("mcp.probe.public", { count: found.probe.tool_count })
-          : t(`mcp.probe.${probeKey(found.probe)}`);
+        if (found.probe.kind === "public")
+          return t("mcp.probe.public", { count: found.probe.tool_count });
+        if (found.probe.kind === "forbidden" && !canAdd)
+          return t("mcp.probe.forbiddenCannotAdd");
+        return t(`mcp.probe.${probeKey(found.probe)}`);
       case "openapi":
         return t("detected.openapi", { count: found.view.endpoints.length });
       case "rest":

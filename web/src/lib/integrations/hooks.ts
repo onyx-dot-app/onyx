@@ -370,23 +370,9 @@ export function useConnectionTest(
   return { running, run };
 }
 
-/** Whether the user can delete an integration that is private to them. A
- * manager deletes through the admin route; a creator uses the member route,
- * which needs create:integrations outright. */
-export function useCanDeleteIntegration(
-  integration: Pick<MemberIntegration, "private_to_you" | "access"> | undefined
-): boolean {
-  const { isGlobalHolder: canCreate } = usePermissionAuthority(
-    Permission.CREATE_INTEGRATIONS
-  );
-  return (
-    !!integration?.private_to_you &&
-    (integration.access.can_manage || canCreate)
-  );
-}
-
-/** Whether the user can change an integration on the member routes: their
- * own private integration, with create:integrations outright. */
+/** Whether the user can change or delete an integration on the member
+ * routes: their own private integration, with create:integrations outright.
+ * Customize changes only these, for a manager too. */
 export function useOwnsPrivateIntegration(
   integration: Pick<MemberIntegration, "private_to_you"> | undefined
 ): boolean {

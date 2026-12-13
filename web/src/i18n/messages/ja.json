@@ -10025,7 +10025,8 @@
             "oauthNoAnswer": "このサーバーは OAuth サインインを使用しますが、サインインサーバーが応答しません。クライアントの詳細を入力するか、後でもう一度お試しください。",
             "authUnknown": "このサーバーにはログインが必要です。API キーのヘッダーまたは OAuth を追加してください。",
             "unreachable": "Onyx はこのサーバーに接続できません。URL を確認してください。",
-            "forbidden": "追加する前にこのサーバーを確認できるのは管理者だけです。このまま追加することもできます。"
+            "forbidden": "追加する前にこのサーバーを確認できるのは管理者だけです。このまま追加することもできます。",
+            "forbiddenCannotAdd": "このサーバーを確認できるのは管理者だけです。あなたはインテグレーションを追加できません。管理者に依頼してください。"
           },
           "transport": {
             "title": "トランスポート",
@@ -10245,6 +10246,7 @@
         "keyRefused": "サービスがこのキーを拒否しました。キーを確認して、もう一度お試しください。",
         "personalOptionTitle": "{option, select, none {サインインなし} api_individual {自分の API キー} oauth_individual {OAuth でサインイン} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth_individual {追加した後、自分のアカウントでサインインします。} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {保存してから、あなたのキーで接続します。} oauth_individual {保存してから、あなたのアカウントでサインインします。} other {}}",
         "personalKeyTitle": "自分の API キー",
         "advanced": "詳細設定"
       },
@@ -10299,7 +10301,8 @@
             "confirm": {
               "title": "サインインを変更しますか？",
               "description": "各ユーザーは {name} を使う前にもう一度接続する必要があります。",
-              "submit": "サインインを変更"
+              "submit": "サインインを変更",
+              "ownDescription": "Onyx はあなたの {name} アカウントの接続を解除します。保存した後にもう一度接続してください。"
             }
           },
           "alwaysAllow": {
@@ -17572,7 +17575,8 @@
         "actions": "アクション",
         "configuration": "設定"
       },
-      "configurationLoadFailed": "設定を読み込めませんでした。"
+      "configurationLoadFailed": "設定を読み込めませんでした。",
+      "lockedNote": "{reason, select, permission {現在あなたはインテグレーションを追加できないため、このインテグレーションを変更できるのは管理者だけです。} manager {このインテグレーションは他のユーザーに提供されています。管理パネルで変更してください。} other {管理者がこのインテグレーションを共有したため、変更できるのは管理者だけです。}}"
     },
     "pluginPage": {
       "tabs": {

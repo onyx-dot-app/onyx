@@ -8,7 +8,6 @@ import { useNavigation, useSearchParams } from "@opal/navigation";
 import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import {
-  useCanDeleteIntegration,
   useMemberActionPolicies,
   useMemberIntegrations,
   useOwnIntegrationConfiguration,
@@ -30,6 +29,8 @@ import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButto
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 
 interface CustomizeIntegrationPageProps {
   integrationId: number;
@@ -59,8 +60,8 @@ export default function CustomizeIntegrationPage({
     (actions.error !== undefined && !actions.data);
 
   const requiredBadge = useRequiredBadge(integration?.access.required ?? false);
-  const manages = integration?.access.can_manage ?? false;
-  const canDelete = useCanDeleteIntegration(integration);
+  // Customize is personal setup: it changes and deletes only the user's own
+  // private integration, on the member routes, for a manager too.
   const ownsPrivate = useOwnsPrivateIntegration(integration);
 
   const requestedTab = searchParams.get("tab");
@@ -85,10 +86,10 @@ export default function CustomizeIntegrationPage({
       actions={
         integration && (
           <>
-            {canDelete && (
+            {ownsPrivate && (
               <IntegrationAdminMenu
                 integration={{ ...integration, can_delete: true }}
-                own={!manages}
+                own
                 placement="header"
                 onDeleted={() =>
                   navigation.go(customizeTabHref("integrations"))
@@ -196,11 +197,11 @@ function IntegrationOverview({
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
-  // A manager changes it on the admin routes, as before.
+  // A manager changes another integration on the admin routes.
   const manages = integration.access.can_manage;
   const saveDescription = useSaveIntegrationDescription(
     integration.id,
-    !manages
+    ownsPrivate
   );
 
   return (
@@ -231,7 +232,29 @@ function IntegrationOverview({
           },
         ]}
       />
+      {integration.created_by_you && !ownsPrivate && (
+        <LockedNote manages={manages} />
+      )}
       <UsedByPlugins integrationId={integration.id} panel="customize" />
     </>
+  );
+}
+
+interface LockedNoteProps {
+  manages: boolean;
+}
+
+/** Why the user's own integration has no Configuration tab and no Delete
+ * here: it is given to others, or the user cannot add integrations now. */
+function LockedNote({ manages }: LockedNoteProps) {
+  const t = useTranslations("customize.integrationPage");
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  const reason = !canCreate ? "permission" : manages ? "manager" : "shared";
+  return (
+    <Text as="p" font="secondary-body" color="text-03">
+      {t("lockedNote", { reason })}
+    </Text>
   );
 }

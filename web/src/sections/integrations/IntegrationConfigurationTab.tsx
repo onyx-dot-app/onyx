@@ -475,9 +475,8 @@ export default function IntegrationConfigurationTab({
     integration.auth_mode === "shared" &&
     integration.auth_method !== null;
   // A sign-in change of a saved individual sign-in makes each user connect
-  // again. The user's own integration has only its creator to connect.
+  // again. On the user's own integration, it disconnects the user.
   const usersReconnect =
-    !own &&
     integration.auth_mode === "individual" &&
     (integration.auth_method === "oauth2" ||
       integration.auth_method === "api_key");
@@ -580,6 +579,7 @@ export default function IntegrationConfigurationTab({
         <IntegrationSignInCard
           key={signInKey}
           personal={own}
+          saved
           draft={signIn}
           onChange={setSignIn}
           methods={methods}
@@ -803,7 +803,9 @@ export default function IntegrationConfigurationTab({
             </Button>
           }
         >
-          {t("signIn.confirm.description", { name: integration.name })}
+          {own
+            ? t("signIn.confirm.ownDescription", { name: integration.name })
+            : t("signIn.confirm.description", { name: integration.name })}
         </ConfirmationModalLayout>
       )}
       {confirming === "connection" && (
