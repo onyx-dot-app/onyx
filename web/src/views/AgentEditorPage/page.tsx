@@ -426,7 +426,8 @@ export default function AgentEditorPage({
   const { permissions } = useUser();
   // The current actions of each integration, so a save drops the settings
   // of actions that an admin refresh deleted.
-  const { data: integrationCatalog } = useAgentIntegrationCatalog();
+  const { data: integrationCatalog, mutate: reloadIntegrationCatalog } =
+    useAgentIntegrationCatalog();
   // Prefer the server's per-agent answer; a new agent has none yet, so fall back to the
   // global token — which is exactly what the projection stamps for `feature`.
   const canShare = !existingAgent || can(existingAgent, "share");
@@ -647,6 +648,8 @@ export default function AgentEditorPage({
 
   async function handleSubmit(values: typeof initialValues) {
     try {
+      // A save that starts before the catalog loads waits for it.
+      const catalog = integrationCatalog ?? (await reloadIntegrationCatalog());
       const starterMessages = values.starter_messages
         .filter((message: string) => message.trim() !== "")
         .map((message: string) => ({
@@ -694,7 +697,7 @@ export default function AgentEditorPage({
         integrations: values.integrations.map((draft) =>
           toIntegrationInput(
             draft,
-            integrationCatalog?.find(
+            catalog?.find(
               (integration) => integration.id === draft.integration_id
             )
           )

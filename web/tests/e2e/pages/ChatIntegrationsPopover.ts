@@ -39,9 +39,12 @@ export class ChatIntegrationsPopover {
     await this.actions.close();
   }
 
-  /** A row is a button that mentions the integration in the message. */
+  /** A row is a button that mentions the integration in the message. Its
+   * description follows the name, so the row matches by its title text. */
   integrationRow(name: string): Locator {
-    return this.popover.getByRole("button", { name, exact: true });
+    return this.popover
+      .getByRole("button")
+      .filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
   async expectIntegrationVisible(name: string): Promise<void> {

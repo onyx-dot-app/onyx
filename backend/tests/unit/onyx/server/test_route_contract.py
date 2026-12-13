@@ -68,7 +68,7 @@ GATE2_HELPERS: frozenset[str] = frozenset(
         "onyx.db.persona:can_edit_persona",
         "onyx.db.persona:persona_edit_within_scope",
         "onyx.integrations.service:manages_integration",
-        "onyx.integrations.service:managed_integration_ids",
+        "onyx.integrations.access:managed_integration_ids",
     }
 )
 
