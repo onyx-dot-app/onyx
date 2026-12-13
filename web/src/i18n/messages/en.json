@@ -10384,6 +10384,7 @@
         "setUpLabel": "Set up {name}",
         "title": "Set up {name}",
         "loadFailed": "Could not load the Onyx catalog.",
+        "retry": "Retry",
         "notFound": "The Onyx catalog has no such entry.",
         "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
         "products": {

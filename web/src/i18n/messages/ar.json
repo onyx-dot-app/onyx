@@ -10384,6 +10384,7 @@
         "setUpLabel": "إعداد {name}",
         "title": "إعداد {name}",
         "loadFailed": "تعذّر تحميل كتالوج Onyx.",
+        "retry": "إعادة المحاولة",
         "notFound": "لا يحتوي كتالوج Onyx على هذا الإدخال.",
         "cannotSetUp": "لا يمكنك إعداد تكاملات من كتالوج Onyx.",
         "products": {

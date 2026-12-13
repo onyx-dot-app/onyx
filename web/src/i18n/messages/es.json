@@ -10384,6 +10384,7 @@
         "setUpLabel": "Configurar {name}",
         "title": "Configurar {name}",
         "loadFailed": "No se pudo cargar el catálogo de Onyx.",
+        "retry": "Reintentar",
         "notFound": "El catálogo de Onyx no tiene esta entrada.",
         "cannotSetUp": "No puedes configurar integraciones del catálogo de Onyx.",
         "products": {

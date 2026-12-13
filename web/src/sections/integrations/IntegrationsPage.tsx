@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge, Button, type TableColumn } from "@opal/components";
+import { Badge, Button, MessageCard, type TableColumn } from "@opal/components";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import {
@@ -294,6 +294,20 @@ export default function IntegrationsPage() {
         <RequestedIntegrations requested={requested} search={searchBar} />
       ) : (
         <>
+          {catalog.error && (
+            <MessageCard
+              variant="error"
+              title={t("catalog.loadFailed")}
+              rightChildren={
+                <Button
+                  prominence="secondary"
+                  onClick={() => void catalog.mutate()}
+                >
+                  {t("catalog.retry")}
+                </Button>
+              }
+            />
+          )}
           <AdminTable
             label={t("title")}
             items={rows}

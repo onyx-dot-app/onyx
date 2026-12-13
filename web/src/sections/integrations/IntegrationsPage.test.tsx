@@ -1010,6 +1010,35 @@ test("a failed list of requested servers says so", async () => {
   ).toBeInTheDocument();
 });
 
+test("a failed catalog keeps the integrations and offers Retry", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  let catalogFails = true;
+  const fetchMock = mockList({
+    "/api/integrations/catalog": () =>
+      catalogFails
+        ? new Response(JSON.stringify({ detail: "boom" }), { status: 500 })
+        : [NOTION_ENTRY],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(catalogCopy.loadFailed)).toBeInTheDocument();
+  const table = screen.getByRole("table", { name: copy.title });
+  expect(within(table).getByText("Linear")).toBeInTheDocument();
+  expect(within(table).getByText("Reports API")).toBeInTheDocument();
+
+  catalogFails = false;
+  const catalogCalls = () =>
+    fetchMock.mock.calls.filter(
+      ([input]) => String(input) === "/api/integrations/catalog"
+    ).length;
+  const before = catalogCalls();
+  await user.click(screen.getByRole("button", { name: catalogCopy.retry }));
+
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(catalogCalls()).toBeGreaterThan(before);
+  expect(screen.queryByText(catalogCopy.loadFailed)).not.toBeInTheDocument();
+});
+
 test("a search clears the selection", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();

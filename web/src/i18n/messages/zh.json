@@ -10384,6 +10384,7 @@
         "setUpLabel": "设置 {name}",
         "title": "设置 {name}",
         "loadFailed": "无法加载 Onyx 目录。",
+        "retry": "重试",
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
         "products": {
