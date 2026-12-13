@@ -10248,7 +10248,7 @@
         "personalOptionTitle": "{option, select, none {로그인 없음} api_individual {내 API 키} oauth_individual {OAuth로 로그인} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_individual {지금 내 키를 붙여 넣습니다. Onyx는 나를 위해서만 사용합니다.} oauth_individual {추가한 후 내 계정으로 로그인합니다.} other {}}",
         "personalSavedOptionDescription": "{option, select, none {Onyx는 자격 증명 없이 서비스를 호출합니다.} api_individual {저장한 다음 내 키로 연결하세요.} oauth_individual {저장한 다음 내 계정으로 로그인하세요.} other {}}",
-        "personalKeyTitle": "내 API 키",
+        "personalKeyTitle": "API 키",
         "advanced": "고급"
       },
       "detail": {

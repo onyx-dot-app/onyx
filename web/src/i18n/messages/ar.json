@@ -10248,7 +10248,7 @@
         "personalOptionTitle": "{option, select, none {بدون تسجيل دخول} api_individual {مفتاح API الخاص بك} oauth_individual {تسجيل الدخول عبر OAuth} other {}}",
         "personalOptionDescription": "{option, select, none {يستدعي Onyx الخدمة دون أي بيانات اعتماد.} api_individual {تلصق مفتاحك الخاص الآن. يستخدمه Onyx لك فقط.} oauth_individual {تسجّل الدخول بحسابك الخاص بعد الإضافة.} other {}}",
         "personalSavedOptionDescription": "{option, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_individual {احفظ، ثم اتصل باستخدام مفتاحك.} oauth_individual {احفظ، ثم سجّل الدخول بحسابك.} other {}}",
-        "personalKeyTitle": "مفتاح API الخاص بك",
+        "personalKeyTitle": "مفتاح API",
         "advanced": "متقدم"
       },
       "detail": {

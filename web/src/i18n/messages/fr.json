@@ -10248,7 +10248,7 @@
         "personalOptionTitle": "{option, select, none {Aucune connexion} api_individual {Votre clé API} oauth_individual {Se connecter avec OAuth} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_individual {Vous collez votre propre clé maintenant. Onyx l'utilise seulement pour vous.} oauth_individual {Vous vous connectez avec votre propre compte après l'ajout.} other {}}",
         "personalSavedOptionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_individual {Enregistrez, puis connectez-vous avec votre clé.} oauth_individual {Enregistrez, puis connectez-vous avec votre compte.} other {}}",
-        "personalKeyTitle": "Votre Clé API",
+        "personalKeyTitle": "Clé API",
         "advanced": "Avancé"
       },
       "detail": {

@@ -10248,7 +10248,7 @@
         "personalOptionTitle": "{option, select, none {サインインなし} api_individual {自分の API キー} oauth_individual {OAuth でサインイン} other {}}",
         "personalOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth_individual {追加した後、自分のアカウントでサインインします。} other {}}",
         "personalSavedOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {保存してから、あなたのキーで接続します。} oauth_individual {保存してから、あなたのアカウントでサインインします。} other {}}",
-        "personalKeyTitle": "自分の API キー",
+        "personalKeyTitle": "API キー",
         "advanced": "詳細設定"
       },
       "detail": {
