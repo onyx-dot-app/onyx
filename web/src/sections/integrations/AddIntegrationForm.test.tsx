@@ -1987,6 +1987,18 @@ describe("Review screen", () => {
     expect(screen.queryByText("The key is wrong.")).toBeNull();
   });
 
+  test("a refused Add with no detail shows the plain create error", async () => {
+    const { user, fetchMock } = await review(
+      "api",
+      "https://pets.example.com/o.json"
+    );
+    fetchMock.mockImplementation(
+      async () => new Response("{}", { status: 500 })
+    );
+    await submit(user);
+    expect(await screen.findByText(copy.add.createFailed)).toBeVisible();
+  });
+
   test("OAuth on a custom API shows the redirect URI and every field of its app", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
     await user.click(

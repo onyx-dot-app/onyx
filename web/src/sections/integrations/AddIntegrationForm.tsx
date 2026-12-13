@@ -30,7 +30,7 @@ import {
   parseNewIntegrationPrefill,
   type NewIntegrationPrefill,
 } from "@/lib/customize/paths";
-import { FetchError } from "@/lib/fetcher";
+import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
 import { connectWithOAuth } from "@/lib/integrations/connect";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import {
@@ -612,7 +612,7 @@ export default function AddIntegrationForm({
       if (error instanceof FetchError)
         setLineErrors(error.info?.line_errors ?? []);
       if (!showRefusal(error))
-        setError(error instanceof Error ? error.message : t("createFailed"));
+        setError(fetchErrorDetail(error) ?? t("createFailed"));
       setBusy(false);
     }
   }
