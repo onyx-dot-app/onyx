@@ -765,6 +765,25 @@ test("shows Ask for a stored Allow on an action that always asks", async () => {
   );
 });
 
+test("a connected account with no actions keeps Refresh", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions: [] } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        auth_mode: "individual",
+        organization_status: null,
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(
+    await screen.findByRole("button", { name: copy.refresh })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText(copy.connectFirst.individualTitle)
+  ).not.toBeInTheDocument();
+});
+
 test("after the admin disconnects, the stored actions give way to Connect", async () => {
   mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
   render(
