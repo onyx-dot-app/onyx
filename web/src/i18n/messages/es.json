@@ -10299,11 +10299,13 @@
             "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse.",
             "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse.",
             "ownDescription": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, debes conectarte de nuevo.",
+            "ownSavedConnect": "{method, select, api_key {Guardado. Conéctate ahora con tu clave.} other {Guardado. Inicia sesión ahora con tu cuenta.}}",
             "confirm": {
               "title": "¿Cambiar el inicio de sesión?",
               "description": "Cada usuario debe conectar {name} de nuevo antes de poder usarla.",
               "submit": "Cambiar inicio de sesión",
-              "ownDescription": "Onyx desconecta tu cuenta de {name}. Vuelve a conectarla después de guardar."
+              "ownDescription": "Onyx desconecta tu cuenta de {name}. Vuelve a conectarla después de guardar.",
+              "ownNoSignIn": "Onyx elimina tu clave o inicio de sesión guardados. Después llama a {name} sin inicio de sesión."
             }
           },
           "alwaysAllow": {
@@ -17455,6 +17457,7 @@
     "integrations": {
       "title": "Integraciones",
       "loadFailed": "No se pudieron cargar tus integraciones.",
+      "cannotAdd": "No puedes añadir integraciones. Pídeselo a tu administrador.",
       "empty": {
         "title": "Aún no hay integraciones",
         "description": "Pide a tu administrador que añada una integración.",

@@ -371,20 +371,23 @@ Group or user restriction needs EE.
   failed to load (with Retry); Connect and Disconnect revalidate
   `integrationActionPolicies(id)` with the list, so the tab shows after the
   first sign-in. The Overview tab has the
-  description beside the facts (type, sign-in: "Your key" or "Your account"
-  for the user's own sign-in, `sections/customize/IntegrationAccessControls.tsx:AccessMode`, URL) and the plugins
+  description ("No description." when empty) beside the facts (type, sign-in: "Your key" or "Your account"
+  for the user's own sign-in, `sections/customize/IntegrationAccessControls.tsx:AccessMode`, and the URL
+  only for the user who added it) and the plugins
   that use it. The user's own private integration (`useOwnsPrivateIntegration`:
   `private_to_you`, which the member list sets with the member routes' rule
   `own_private_integration_ids`, and create:integrations) also has a Configuration tab
   (`?tab=configuration`), the admin `IntegrationConfigurationTab` with `own`: it reads
   `GET /integrations/{id}/configuration` and saves through `PATCH /integrations/{id}`
   (both gated by `owns_private_integration`), with no Always allow switch, no
-  organization connection card and only the personal sign-in options. Its description and
-  Delete also use the member routes, for a manager too. A sign-in change confirms the
-  disconnect of the user's own connection. The user's own integration that is not private
+  organization connection card and only the personal sign-in options. Only this
+  integration has a description edit and Delete on Customize, on the member routes, for a
+  manager too. A sign-in change confirms the
+  disconnect of the user's own connection (a change to No sign-in says Onyx deletes the
+  saved key or sign-in), and a save to a personal key or OAuth says to connect now. The user's own integration that is not private
   (shared, or create:integrations removed) shows a note why (`LockedNote`). The add page
   (`/app/customize/integrations/new`) sends a user without create:integrations to the
-  list. The admin sets the
+  list with an error toast. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A user with manage:actions adds an

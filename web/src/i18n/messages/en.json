@@ -10299,11 +10299,13 @@
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
             "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect.",
             "ownDescription": "If you change the sign-in method, the client, the URLs or the scopes, you must connect again.",
+            "ownSavedConnect": "{method, select, api_key {Saved. Connect with your key now.} other {Saved. Sign in with your account now.}}",
             "confirm": {
               "title": "Change the sign-in?",
               "description": "Each user must connect {name} again before they can use it.",
               "submit": "Change sign-in",
-              "ownDescription": "Onyx disconnects your {name} account. Connect again after you save."
+              "ownDescription": "Onyx disconnects your {name} account. Connect again after you save.",
+              "ownNoSignIn": "Onyx deletes your saved key or sign-in. It then calls {name} with no sign-in."
             }
           },
           "alwaysAllow": {
@@ -17455,6 +17457,7 @@
     "integrations": {
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
+      "cannotAdd": "You cannot add integrations. Ask your admin.",
       "empty": {
         "title": "No integrations yet",
         "description": "Ask your admin to add an integration.",

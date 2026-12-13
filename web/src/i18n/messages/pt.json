@@ -10299,11 +10299,13 @@
             "description": "Se você alterar o método de login, o cliente, as URLs ou os escopos, cada usuário precisará se conectar novamente.",
             "clientCredentialsDescription": "Quando você salva uma alteração nas configurações de login, o Onyx obtém um novo token. Os usuários não precisam se conectar.",
             "ownDescription": "Se você mudar o método de login, o cliente, as URLs ou os escopos, precisará se conectar de novo.",
+            "ownSavedConnect": "{method, select, api_key {Salvo. Conecte-se agora com sua chave.} other {Salvo. Entre agora com sua conta.}}",
             "confirm": {
               "title": "Alterar o login?",
               "description": "Cada usuário deve conectar {name} de novo antes de usá-la.",
               "submit": "Alterar login",
-              "ownDescription": "O Onyx desconecta sua conta do {name}. Conecte novamente depois de salvar."
+              "ownDescription": "O Onyx desconecta sua conta do {name}. Conecte novamente depois de salvar.",
+              "ownNoSignIn": "O Onyx exclui sua chave ou login salvos. Depois, ele chama o {name} sem login."
             }
           },
           "alwaysAllow": {
@@ -17455,6 +17457,7 @@
     "integrations": {
       "title": "Integrações",
       "loadFailed": "Não foi possível carregar suas integrações.",
+      "cannotAdd": "Você não pode adicionar integrações. Peça ao seu administrador.",
       "empty": {
         "title": "Nenhuma integração ainda",
         "description": "Peça ao seu administrador para adicionar uma integração.",

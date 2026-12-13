@@ -10299,11 +10299,13 @@
             "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
             "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter.",
             "ownDescription": "Si vous changez la méthode de connexion, le client, les URL ou les portées, vous devez vous reconnecter.",
+            "ownSavedConnect": "{method, select, api_key {Enregistré. Connectez-vous maintenant avec votre clé.} other {Enregistré. Connectez-vous maintenant avec votre compte.}}",
             "confirm": {
               "title": "Modifier la connexion ?",
               "description": "Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l’utiliser.",
               "submit": "Modifier la connexion",
-              "ownDescription": "Onyx déconnecte votre compte {name}. Connectez-vous à nouveau après l'enregistrement."
+              "ownDescription": "Onyx déconnecte votre compte {name}. Connectez-vous à nouveau après l'enregistrement.",
+              "ownNoSignIn": "Onyx supprime votre clé ou votre connexion enregistrée. Il appelle ensuite {name} sans connexion."
             }
           },
           "alwaysAllow": {
@@ -17455,6 +17457,7 @@
     "integrations": {
       "title": "Intégrations",
       "loadFailed": "Impossible de charger vos intégrations.",
+      "cannotAdd": "Vous ne pouvez pas ajouter d'intégrations. Demandez à votre administrateur.",
       "empty": {
         "title": "Aucune intégration pour le moment",
         "description": "Demandez à votre administrateur d’ajouter une intégration.",

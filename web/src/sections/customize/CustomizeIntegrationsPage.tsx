@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
+import { toast } from "@opal/layouts";
 import {
   useNavigation,
   useParams,
@@ -85,9 +86,10 @@ export default function CustomizeIntegrationsPage() {
   // The add page opened by its URL: a user who cannot add goes to the list.
   const refuseAdd = openAdd && !canAdd && !isUserLoading;
   useEffect(() => {
-    if (refuseAdd)
-      navigation.go(customizeTabHref("integrations"), { replace: true });
-  }, [refuseAdd, navigation]);
+    if (!refuseAdd) return;
+    toast.error(t("cannotAdd"));
+    navigation.go(customizeTabHref("integrations"), { replace: true });
+  }, [refuseAdd, navigation, t]);
   const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const canManage =
     manageAuthority.isGlobalHolder || manageAuthority.isScopedManager;

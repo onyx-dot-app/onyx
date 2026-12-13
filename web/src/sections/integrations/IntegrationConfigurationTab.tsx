@@ -395,7 +395,18 @@ export default function IntegrationConfigurationTab({
           )
         );
       }
-      toast.success(t("saved", { part: part === "name" ? "name" : "other" }));
+      // A new personal sign-in starts with no key or account, so the user
+      // learns why the integration is not connected now.
+      const method = saved.auth_method;
+      toast.success(
+        own &&
+          signInPart &&
+          signInChanged &&
+          saved.auth_mode === "individual" &&
+          (method === "api_key" || method === "oauth2")
+          ? t("signIn.ownSavedConnect", { method })
+          : t("saved", { part: part === "name" ? "name" : "other" })
+      );
       if (config)
         await mutate(
           own
@@ -803,9 +814,11 @@ export default function IntegrationConfigurationTab({
             </Button>
           }
         >
-          {own
-            ? t("signIn.confirm.ownDescription", { name: integration.name })
-            : t("signIn.confirm.description", { name: integration.name })}
+          {!own
+            ? t("signIn.confirm.description", { name: integration.name })
+            : signInToSave.authMode === "none"
+              ? t("signIn.confirm.ownNoSignIn", { name: integration.name })
+              : t("signIn.confirm.ownDescription", { name: integration.name })}
         </ConfirmationModalLayout>
       )}
       {confirming === "connection" && (

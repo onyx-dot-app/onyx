@@ -28,7 +28,6 @@ import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
-import { useIntegrationDescription } from "@/lib/customize/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 
@@ -196,27 +195,20 @@ function IntegrationOverview({
   const t = useTranslations("customize.integrationPage");
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
-  const describe = useIntegrationDescription();
-  // A manager changes another integration on the admin routes.
-  const manages = integration.access.can_manage;
-  const saveDescription = useSaveIntegrationDescription(
-    integration.id,
-    ownsPrivate
-  );
+  const saveDescription = useSaveIntegrationDescription(integration.id, true);
 
   return (
     <>
       <DetailOverview
         description={{
-          text: describe(integration) ?? null,
-          edit:
-            manages || ownsPrivate
-              ? {
-                  value: integration.description,
-                  placeholder: overviewCopy("descriptionPlaceholder"),
-                  onSave: saveDescription,
-                }
-              : undefined,
+          text: integration.description,
+          edit: ownsPrivate
+            ? {
+                value: integration.description,
+                placeholder: overviewCopy("descriptionPlaceholder"),
+                onSave: saveDescription,
+              }
+            : undefined,
         }}
         facts={[
           { label: t("overview.type"), value: labels.shape(integration) },
@@ -224,16 +216,18 @@ function IntegrationOverview({
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
           },
-          !!integration.server_url && {
-            label: t("overview.url"),
-            value: integration.server_url,
-            mono: true,
-            oneLine: true,
-          },
+          // The server address is a setup detail of the person who added it.
+          integration.created_by_you &&
+            !!integration.server_url && {
+              label: t("overview.url"),
+              value: integration.server_url,
+              mono: true,
+              oneLine: true,
+            },
         ]}
       />
       {integration.created_by_you && !ownsPrivate && (
-        <LockedNote manages={manages} />
+        <LockedNote manages={integration.access.can_manage} />
       )}
       <UsedByPlugins integrationId={integration.id} panel="customize" />
     </>

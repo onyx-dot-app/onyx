@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import {
   makeDetail,
   mockFetch,
@@ -351,6 +352,23 @@ test.each([
       name: messages.admin.integrations.add.label,
     }) !== null
   ).toBe(shown);
+});
+
+test("a user who cannot add integrations and opens the add page goes to the list and reads why", async () => {
+  mockScopedCreate = true;
+  window.history.replaceState(null, "", "/app/customize/integrations/new");
+  const refused = jest.spyOn(toast, "error");
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations")
+  );
+  expect(refused).toHaveBeenCalledWith(
+    messages.customize.integrations.cannotAdd
+  );
 });
 
 test("From Onyx holds the integrations from the catalog, each one, and no setup card for an app it already shows", async () => {

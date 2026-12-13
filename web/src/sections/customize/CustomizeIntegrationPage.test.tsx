@@ -348,9 +348,24 @@ test("Overview shows the description beside the facts, as a skill page does", as
   ).not.toBeInTheDocument();
 });
 
-test("Overview of a custom integration with no description shows its kind and host", async () => {
-  open(makeMemberIntegration({ description: null }));
-  expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
+test("Overview of an integration with no description says so, and hides the server from a user who did not add it", async () => {
+  open(makeMemberIntegration({ description: null, created_by_you: false }));
+  expect(
+    await screen.findByText(messages.customize.detail.noDescription)
+  ).toBeVisible();
+  expect(screen.queryByText(/mcp\.linear\.app/)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.overview.url)).not.toBeInTheDocument();
+});
+
+test("Overview shows the server to the user who added the integration", async () => {
+  const integration = makeMemberIntegration({
+    description: null,
+    created_by_you: true,
+    private_to_you: true,
+  });
+  open(integration);
+  expect(await screen.findByText(copy.overview.url)).toBeVisible();
+  expect(screen.getByText("https://mcp.linear.app/mcp")).toBeVisible();
 });
 
 test("Overview of a catalog integration names no product and no server", async () => {
@@ -699,42 +714,36 @@ test("Disconnect sends one request that turns the integration off and removes th
   );
 });
 
-test("lets a manager edit the integration description on Customize Overview", async () => {
-  const detailCopyCommon = messages.customize.detail;
-  let stored = makeMemberIntegration({
-    description: null,
-    access: makeAccess({ can_manage: true }),
-  });
-  const fetchMock = open(stored, {
-    "/api/integrations": () => [stored],
-    "/api/admin/integrations": () => [],
-    "PATCH /api/admin/integrations/1": (init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body ?? "{}")) as {
-        description: string | null;
-      };
-      stored = { ...stored, description: body.description };
-      return stored;
-    },
-  });
-  const u = user();
-  await u.click(
-    await screen.findByRole("button", { name: detailCopyCommon.addDescription })
-  );
-  const input = screen.getByRole("textbox", {
-    name: detailCopyCommon.description,
-  });
-  expect(input).toHaveValue("");
-  await u.type(input, "Team ticket tracker");
-  await u.click(screen.getByRole("button", { name: detailCopyCommon.save }));
-  await waitFor(() =>
+test.each([
+  ["a manager's integration given to others", true, true],
+  ["an organization integration the user manages", false, true],
+  ["an integration an admin shared", false, false],
+])(
+  "Customize offers no description edit on %s",
+  async (_, createdByYou, manages) => {
+    open(
+      makeMemberIntegration({
+        description: null,
+        created_by_you: createdByYou,
+        private_to_you: false,
+        access: makeAccess({ can_manage: manages }),
+      })
+    );
     expect(
-      requestBody(fetchMock, "PATCH", "/api/admin/integrations/1")
-    ).toEqual({
-      description: "Team ticket tracker",
-    })
-  );
-  expect(await screen.findByText("Team ticket tracker")).toBeInTheDocument();
-});
+      await screen.findByText(messages.customize.detail.noDescription)
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", {
+        name: messages.customize.detail.addDescription,
+      })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: messages.customize.detail.editDescription,
+      })
+    ).not.toBeInTheDocument();
+  }
+);
 
 test("a manager saves the description of their own private integration on the member route", async () => {
   const detailCopyCommon = messages.customize.detail;
@@ -828,7 +837,8 @@ test("keeps a description draft across a tab switch", async () => {
   open(
     makeMemberIntegration({
       description: null,
-      access: makeAccess({ can_manage: true }),
+      created_by_you: true,
+      private_to_you: true,
     }),
     {
       "/api/action-policies/integration/1": {
@@ -856,13 +866,14 @@ test("the next edit starts from the saved description when the refresh fails", a
   const detailCopy = messages.customize.detail;
   const stored = makeMemberIntegration({
     description: null,
-    access: makeAccess({ can_manage: true }),
+    created_by_you: true,
+    private_to_you: true,
   });
   let saved = false;
   open(stored, {
     "/api/integrations": () =>
       saved ? new Response(null, { status: 500 }) : [stored],
-    "PATCH /api/admin/integrations/1": () => {
+    "PATCH /api/integrations/1": () => {
       saved = true;
       return { ...stored, description: "Team ticket tracker" };
     },
@@ -1084,4 +1095,68 @@ test("an integration that is not the user's own private one has no Configuration
   expect(
     screen.queryByRole("tab", { name: copy.tabs.configuration })
   ).not.toBeInTheDocument();
+});
+
+function openOwnConfiguration(
+  savedSignIn: Record<string, unknown>,
+  patched: Record<string, unknown>
+) {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/1?tab=configuration"
+  );
+  const fetchMock = mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({ created_by_you: true, private_to_you: true }),
+    ],
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: false,
+      actions: [],
+    },
+    "/api/integrations/1/configuration": makeDetail({
+      can_manage: false,
+      oauth_client: null,
+      ...savedSignIn,
+    }),
+    "PATCH /api/integrations/1": makeDetail({ oauth_client: null, ...patched }),
+  });
+  render(<CustomizeIntegrationPage integrationId={1} />);
+  return fetchMock;
+}
+
+test("a change to No sign-in says that Onyx deletes the saved key, not to connect again", async () => {
+  openOwnConfiguration(
+    { auth_mode: "individual", auth_method: "api_key" },
+    { auth_mode: "none", auth_method: null }
+  );
+  const u = user();
+  await u.click(await screen.findByRole("radio", { name: "No sign-in" }));
+  await u.click(screen.getByRole("button", { name: "Save the sign-in" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(
+    dialog.getByText(
+      "Onyx deletes your saved key or sign-in. It then calls Linear with no sign-in."
+    )
+  ).toBeVisible();
+  expect(dialog.queryByText(/Connect again/)).not.toBeInTheDocument();
+});
+
+test("a change from No sign-in to Your API key says to connect with the key now", async () => {
+  const saved = jest.spyOn(toast, "success");
+  const fetchMock = openOwnConfiguration(
+    { auth_mode: "none", auth_method: null },
+    { auth_mode: "individual", auth_method: "api_key" }
+  );
+  const u = user();
+  await u.click(await screen.findByRole("radio", { name: "Your API key" }));
+  await u.click(screen.getByRole("button", { name: "Save the sign-in" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual(
+      expect.objectContaining({ auth_method: "api_key" })
+    )
+  );
+  await waitFor(() =>
+    expect(saved).toHaveBeenCalledWith("Saved. Connect with your key now.")
+  );
 });

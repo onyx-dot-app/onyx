@@ -10299,11 +10299,13 @@
             "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",
             "clientCredentialsDescription": "Wenn Sie eine Änderung an den Anmeldeeinstellungen speichern, holt Onyx ein neues Token. Nutzer müssen sich nicht verbinden.",
             "ownDescription": "Wenn du die Anmeldemethode, den Client, die URLs oder die Scopes änderst, musst du dich erneut verbinden.",
+            "ownSavedConnect": "{method, select, api_key {Gespeichert. Verbinden Sie sich jetzt mit Ihrem Schlüssel.} other {Gespeichert. Melden Sie sich jetzt mit Ihrem Konto an.}}",
             "confirm": {
               "title": "Anmeldung ändern?",
               "description": "Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.",
               "submit": "Anmeldung ändern",
-              "ownDescription": "Onyx trennt Ihr {name}-Konto. Verbinden Sie es nach dem Speichern erneut."
+              "ownDescription": "Onyx trennt Ihr {name}-Konto. Verbinden Sie es nach dem Speichern erneut.",
+              "ownNoSignIn": "Onyx löscht Ihren gespeicherten Schlüssel oder Ihre Anmeldung. Danach ruft Onyx {name} ohne Anmeldung auf."
             }
           },
           "alwaysAllow": {
@@ -17455,6 +17457,7 @@
     "integrations": {
       "title": "Integrationen",
       "loadFailed": "Ihre Integrationen konnten nicht geladen werden.",
+      "cannotAdd": "Sie können keine Integrationen hinzufügen. Fragen Sie Ihren Administrator.",
       "empty": {
         "title": "Noch keine Integrationen",
         "description": "Bitten Sie Ihren Administrator, eine Integration hinzuzufügen.",
