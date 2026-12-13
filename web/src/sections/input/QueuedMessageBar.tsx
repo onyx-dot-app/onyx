@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import KeyHints from "@/sections/input/KeyHints";
 import { useEffect, useRef } from "react";
 import { Text, Button } from "@opal/components";
 import { SvgTrash, SvgEdit, SvgArrowUp } from "@opal/icons";
@@ -80,24 +81,22 @@ function QueuedMessageBar({
                   </Text>
                 </div>
                 {isHighlighted && (
-                  <div className="shrink-0 whitespace-nowrap flex items-center gap-0.5">
-                    <span className="translate-y-[1.5px] text-text-02 text-[0.7rem]">
-                      ↵
-                    </span>
-                    <Text font="secondary-body" color="text-02">
-                      {t(
-                        onSendNow
-                          ? "queuedMessageBar.sendHint.label"
-                          : "queuedMessageBar.editHint.label"
-                      )}
-                    </Text>
-                    <span className="translate-y-[1.5px] text-text-02 text-[0.7rem]">
-                      ⌫
-                    </span>
-                    <Text font="secondary-body" color="text-02">
-                      {t("queuedMessageBar.removeHint.label")}
-                    </Text>
-                  </div>
+                  <KeyHints
+                    hints={[
+                      {
+                        glyph: "↵",
+                        label: t(
+                          onSendNow
+                            ? "queuedMessageBar.sendHint.label"
+                            : "queuedMessageBar.editHint.label"
+                        ),
+                      },
+                      {
+                        glyph: "⌫",
+                        label: t("queuedMessageBar.removeHint.label"),
+                      },
+                    ]}
+                  />
                 )}
                 {onSendNow && (
                   <Button

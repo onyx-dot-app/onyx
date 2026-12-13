@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
         "noModels": {
           "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Previous"
+          },
+          "next": {
+            "label": "Next"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,10 +11993,10 @@
           "ariaLabel": "Remove queued message: {message}"
         },
         "editHint": {
-          "label": "edit ·"
+          "label": "Edit"
         },
         "removeHint": {
-          "label": "remove"
+          "label": "Remove"
         },
         "editButton": {
           "tooltip": "Edit queued message",
@@ -12000,7 +12008,7 @@
           "ariaLabel": "Send now: {message}"
         },
         "sendHint": {
-          "label": "send now ·"
+          "label": "Send Now"
         }
       },
       "sharedAppInputBar": {

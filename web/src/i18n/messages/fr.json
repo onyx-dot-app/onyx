@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
         "noModels": {
           "askAdminTooltip": "Le chat n'est pas encore prêt. Demandez à votre administrateur de connecter un modèle d'IA, et vous pourrez commencer."
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Précédent"
+          },
+          "next": {
+            "label": "Suivant"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,10 +11993,10 @@
           "ariaLabel": "Retirer le message en attente : {message}"
         },
         "editHint": {
-          "label": "modifier ·"
+          "label": "Modifier"
         },
         "removeHint": {
-          "label": "retirer"
+          "label": "Retirer"
         },
         "editButton": {
           "tooltip": "Modifier le message en file",
@@ -12000,7 +12008,7 @@
           "ariaLabel": "Envoyer maintenant : {message}"
         },
         "sendHint": {
-          "label": "envoyer maintenant ·"
+          "label": "Envoyer maintenant"
         }
       },
       "sharedAppInputBar": {

@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
         "noModels": {
           "askAdminTooltip": "O chat ainda não está pronto. Peça ao seu administrador para conectar um modelo de IA e você poderá começar."
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Anterior"
+          },
+          "next": {
+            "label": "Próxima"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,10 +11993,10 @@
           "ariaLabel": "Remover mensagem da fila: {message}"
         },
         "editHint": {
-          "label": "editar ·"
+          "label": "Editar"
         },
         "removeHint": {
-          "label": "remover"
+          "label": "Remover"
         },
         "editButton": {
           "tooltip": "Editar mensagem na fila",
@@ -12000,7 +12008,7 @@
           "ariaLabel": "Enviar agora: {message}"
         },
         "sendHint": {
-          "label": "enviar agora ·"
+          "label": "Enviar agora"
         }
       },
       "sharedAppInputBar": {

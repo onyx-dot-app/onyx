@@ -1727,10 +1727,12 @@ interface UseComposerHistoryOptions {
 /**
  * Up and Down recall the chat's sent messages in the composer, as a shell
  * recalls its history. Inside a message of several lines they move the caret
- * as usual; on its first line Up shows the message before, and on its last
- * line Down the message after. The first Up keeps what the user was typing,
- * which the server has not seen, and Down past the newest message puts it
- * back unchanged. A send starts over from the newest message.
+ * as usual; on its first line Up copies the message before into the
+ * composer, and on its last line Down the message after. The first Up keeps
+ * what the user was typing, which the server has not seen, and Down past the
+ * newest message puts it back unchanged. An edit to a recalled message makes
+ * it the new draft: Up then recalls the newest message again, and Down
+ * returns to the edited text. A send starts over from the newest message.
  */
 export function useComposerHistory({
   history,
@@ -1748,38 +1750,19 @@ export function useComposerHistory({
     setDraft(null);
   }
 
-  /** Handles Up or Down; returns whether it took the key. */
-  return function handleKeyDown(
-    event: React.KeyboardEvent<HTMLDivElement>
-  ): boolean {
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
-    if (
-      event.shiftKey ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.nativeEvent.isComposing
-    ) {
-      return false;
-    }
-    const element = inputRef.current;
-    if (!element || history.length === 0) return false;
+  function showPrevious(element: HTMLElement): boolean {
+    const next = index === null ? history.length - 1 : index - 1;
+    if (next < 0) return false;
+    if (index === null) setDraft(composed);
+    const shown = history[next]!;
+    setIndex(next);
+    setMessage(shown.message, shown.mentions);
+    requestAnimationFrame(() => setCursorToEnd(element));
+    return true;
+  }
 
-    if (event.key === "ArrowUp") {
-      if (!caretOnEdgeLine(element, "top")) return false;
-      const next = index === null ? history.length - 1 : index - 1;
-      if (next < 0) return false;
-      event.preventDefault();
-      if (index === null) setDraft(composed);
-      const shown = history[next]!;
-      setIndex(next);
-      setMessage(shown.message, shown.mentions);
-      requestAnimationFrame(() => setCursorToEnd(element));
-      return true;
-    }
-
-    if (index === null || !caretOnEdgeLine(element, "bottom")) return false;
-    event.preventDefault();
+  function showNext(element: HTMLElement): boolean {
+    if (index === null) return false;
     const next = index + 1;
     if (next >= history.length) {
       const restored = draft ?? { message: "", mentions: [] };
@@ -1794,5 +1777,48 @@ export function useComposerHistory({
     setMessage(shown.message, shown.mentions);
     requestAnimationFrame(() => setCursorToStart(element));
     return true;
+  }
+
+  return {
+    /** Whether Up has an older message to recall. */
+    hasPrevious: history.length > 0 && (index === null || index > 0),
+    /** Whether a recalled message shows, so Down goes on toward the draft. */
+    hasNext: index !== null,
+    /** The user changed the composer's text: what it holds is the draft now,
+     *  and the next Up starts from the newest message again. */
+    markEdited(): void {
+      if (index === null) return;
+      setIndex(null);
+      setDraft(null);
+    },
+    /** Handles Up or Down in the composer; returns whether it took the key. */
+    handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): boolean {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+      if (
+        event.shiftKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.nativeEvent.isComposing
+      ) {
+        return false;
+      }
+      const element = inputRef.current;
+      if (!element || history.length === 0) return false;
+      const edge = event.key === "ArrowUp" ? "top" : "bottom";
+      if (!caretOnEdgeLine(element, edge)) return false;
+      const moved =
+        event.key === "ArrowUp" ? showPrevious(element) : showNext(element);
+      if (moved) event.preventDefault();
+      return moved;
+    },
+    /** Up or Down pressed outside the composer: the composer has just taken
+     *  focus, so it steps through the history as if the caret were there. */
+    recall(direction: "previous" | "next"): void {
+      const element = inputRef.current;
+      if (!element || history.length === 0) return;
+      if (direction === "previous") showPrevious(element);
+      else showNext(element);
+    },
   };
 }

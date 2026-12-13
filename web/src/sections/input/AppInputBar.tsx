@@ -113,6 +113,8 @@ import {
 } from "@/lib/chat/hooks";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
+import KeyHints from "@/sections/input/KeyHints";
+import { shouldStopOnEscape } from "@/lib/chat/typeToFocus";
 import { customizeTabHref } from "@/lib/customize/paths";
 
 export interface AppInputBarHandle {
@@ -124,6 +126,9 @@ export interface AppInputBarHandle {
   paste: (data: DataTransfer) => void;
   /** Loads a sent question into the composer and sets the draft aside. */
   editMessage: (edit: MessageEdit) => void;
+  /** Up or Down pressed on the page: focuses the composer and recalls the
+   *  sent question before or after the one it shows. */
+  recall: (direction: "previous" | "next") => void;
 }
 
 /** What the composer sends. An edit names the sent question it replaces. */
@@ -258,6 +263,23 @@ const AppInputBar = React.memo(function AppInputBar({
   const tReadiness = useTranslations("chat.readiness");
   const tAdminModels = useTranslations("admin.languageModels");
   const queuedMessages = queue.messages;
+
+  // Escape stops the running response, as Stop does, unless something took
+  // the key first: an edit, the mention picker, a queue highlight or an open
+  // dialog or menu.
+  const stopOnEscape = useRef<() => void>(() => {});
+  stopOnEscape.current = () => {
+    stopTTS({ manual: true });
+    stopGenerating();
+  };
+  useEffect(() => {
+    if (!canStopGeneration) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldStopOnEscape(event, inputRef.current)) stopOnEscape.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canStopGeneration]);
   // Typing during an edit's withdrawal would collide with the returned text.
   const [editWithdrawalSession, setEditWithdrawalSession] = useState<
     string | null
@@ -666,7 +688,7 @@ const AppInputBar = React.memo(function AppInputBar({
         })),
     [messageHistory]
   );
-  const handleHistoryKeys = useComposerHistory({
+  const composerHistory = useComposerHistory({
     history: sentQuestions,
     composed,
     setMessage,
@@ -756,6 +778,12 @@ const AppInputBar = React.memo(function AppInputBar({
       inputRef.current?.focus();
       setCursorToEnd();
       pasteClipboard(data);
+    },
+    recall: (direction: "previous" | "next") => {
+      if (disabled || editing || mentionPicker.open) return;
+      inputRef.current?.focus();
+      setCursorToEnd();
+      composerHistory.recall(direction);
     },
     editMessage: (edit: MessageEdit) => {
       if (disabled || chatState !== "input" || withdrawingForEdit) return;
@@ -1053,8 +1081,9 @@ const AppInputBar = React.memo(function AppInputBar({
     (event: React.SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       mentionPicker.onInput(event);
+      composerHistory.markEdited();
     },
-    [handleInput, mentionPicker.onInput]
+    [handleInput, mentionPicker.onInput, composerHistory]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1251,6 +1280,35 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1">
+        {/* Up and Down recall sent questions; shown while the composer is
+            empty or shows one, and while no queued message takes Up. */}
+        {!editing &&
+          queuedMessages.length === 0 &&
+          (!message || composerHistory.hasNext) &&
+          (composerHistory.hasPrevious || composerHistory.hasNext) && (
+            <div className="pe-2">
+              <KeyHints
+                hints={[
+                  ...(composerHistory.hasPrevious
+                    ? [
+                        {
+                          glyph: "↑",
+                          label: t("appInputBar.historyHint.previous.label"),
+                        },
+                      ]
+                    : []),
+                  ...(composerHistory.hasNext
+                    ? [
+                        {
+                          glyph: "↓",
+                          label: t("appInputBar.historyHint.next.label"),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </div>
+          )}
         {/* No gap: the approvals menu sits against the voice button. */}
         <div className="flex flex-row items-center">
           {activeAgent && !controlsLoading && (
@@ -1551,7 +1609,7 @@ const AppInputBar = React.memo(function AppInputBar({
                   if (
                     !mentionPicker.open &&
                     !editing &&
-                    handleHistoryKeys(event)
+                    composerHistory.handleKeyDown(event)
                   )
                     return;
 

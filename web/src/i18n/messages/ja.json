@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
         "noModels": {
           "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "前へ"
+          },
+          "next": {
+            "label": "次へ"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,7 +11993,7 @@
           "ariaLabel": "キュー内のメッセージを削除: {message}"
         },
         "editHint": {
-          "label": "編集 ·"
+          "label": "編集"
         },
         "removeHint": {
           "label": "削除"
@@ -12000,7 +12008,7 @@
           "ariaLabel": "今すぐ送信: {message}"
         },
         "sendHint": {
-          "label": "今すぐ送信 ·"
+          "label": "今すぐ送信"
         }
       },
       "sharedAppInputBar": {

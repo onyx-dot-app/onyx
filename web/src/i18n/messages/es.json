@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "Las respuestas a las preguntas del agente no pueden incluir archivos. Quita los archivos para responder.",
         "noModels": {
           "askAdminTooltip": "El chat aún no está listo. Pide a tu administrador que conecte un modelo de IA y podrás empezar."
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Anterior"
+          },
+          "next": {
+            "label": "Siguiente"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,10 +11993,10 @@
           "ariaLabel": "Quitar mensaje en cola: {message}"
         },
         "editHint": {
-          "label": "editar ·"
+          "label": "Editar"
         },
         "removeHint": {
-          "label": "quitar"
+          "label": "Quitar"
         },
         "editButton": {
           "tooltip": "Editar mensaje en cola",
@@ -12000,7 +12008,7 @@
           "ariaLabel": "Enviar ahora: {message}"
         },
         "sendHint": {
-          "label": "enviar ahora ·"
+          "label": "Enviar ahora"
         }
       },
       "sharedAppInputBar": {

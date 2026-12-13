@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
         "noModels": {
           "askAdminTooltip": "채팅이 아직 준비되지 않았습니다. 관리자에게 AI 모델 연결을 요청하면 바로 시작할 수 있습니다."
+        },
+        "historyHint": {
+          "previous": {
+            "label": "이전"
+          },
+          "next": {
+            "label": "다음"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,7 +11993,7 @@
           "ariaLabel": "대기 중인 메시지 삭제: {message}"
         },
         "editHint": {
-          "label": "편집 ·"
+          "label": "편집"
         },
         "removeHint": {
           "label": "제거"
@@ -12000,7 +12008,7 @@
           "ariaLabel": "지금 보내기: {message}"
         },
         "sendHint": {
-          "label": "지금 전송 ·"
+          "label": "지금 전송"
         }
       },
       "sharedAppInputBar": {

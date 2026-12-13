@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
         "noModels": {
           "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
+        },
+        "historyHint": {
+          "previous": {
+            "label": "上一条"
+          },
+          "next": {
+            "label": "下一条"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,7 +11993,7 @@
           "ariaLabel": "移除排队的消息：{message}"
         },
         "editHint": {
-          "label": "编辑 ·"
+          "label": "编辑"
         },
         "removeHint": {
           "label": "移除"
@@ -12000,7 +12008,7 @@
           "ariaLabel": "立即发送：{message}"
         },
         "sendHint": {
-          "label": "立即发送 ·"
+          "label": "立即发送"
         }
       },
       "sharedAppInputBar": {

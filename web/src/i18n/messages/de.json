@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
         "noModels": {
           "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
+        },
+        "historyHint": {
+          "previous": {
+            "label": "Vorherige"
+          },
+          "next": {
+            "label": "Nächste"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,10 +11993,10 @@
           "ariaLabel": "Nachricht aus der Warteschlange entfernen: {message}"
         },
         "editHint": {
-          "label": "bearbeiten ·"
+          "label": "Bearbeiten"
         },
         "removeHint": {
-          "label": "entfernen"
+          "label": "Entfernen"
         },
         "editButton": {
           "tooltip": "Eingereihte Nachricht bearbeiten",
@@ -12000,7 +12008,7 @@
           "ariaLabel": "Jetzt senden: {message}"
         },
         "sendHint": {
-          "label": "jetzt senden ·"
+          "label": "Jetzt senden"
         }
       },
       "sharedAppInputBar": {

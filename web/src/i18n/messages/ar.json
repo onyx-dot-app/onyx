@@ -11903,6 +11903,14 @@
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
         "noModels": {
           "askAdminTooltip": "الدردشة ليست جاهزة بعد. اطلب من المسؤول ربط نموذج ذكاء اصطناعي، وستكون جاهزًا للبدء."
+        },
+        "historyHint": {
+          "previous": {
+            "label": "السابق"
+          },
+          "next": {
+            "label": "التالي"
+          }
         }
       },
       "baseInputBar": {
@@ -11985,7 +11993,7 @@
           "ariaLabel": "إزالة الرسالة من قائمة الانتظار: {message}"
         },
         "editHint": {
-          "label": "تعديل ·"
+          "label": "تعديل"
         },
         "removeHint": {
           "label": "إزالة"
@@ -12000,7 +12008,7 @@
           "ariaLabel": "إرسال الآن: {message}"
         },
         "sendHint": {
-          "label": "إرسال الآن ·"
+          "label": "إرسال الآن"
         }
       },
       "sharedAppInputBar": {
