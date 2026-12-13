@@ -145,12 +145,45 @@ def test_only_the_callers_own_private_integration_is_theirs_to_change(
         patch.object(
             service, "has_permission", return_value=PermissionAuthority.GLOBAL
         ),
-        patch.object(service, "integrations_outside_manager_scope", return_value=[]),
         patch.object(
-            service, "is_given_to_others", return_value=given_to_others, create=True
+            service,
+            "integrations_given_to_others",
+            return_value={7} if given_to_others else set(),
         ),
     ):
         assert service.owns_private_integration(user, integration, MagicMock()) is owns
+
+
+@pytest.mark.parametrize("given_to_others", [False, True])
+def test_the_member_list_marks_private_with_the_member_route_rule(
+    given_to_others: bool,
+) -> None:
+    """A manager's own integration given to a group that it manages is in its
+    scope, but the member routes refuse it: the list must not offer the
+    Configuration tab and Delete, which call those routes."""
+    user = MagicMock()
+    integration = _own_off_integration(user.id)
+    with (
+        patch.object(service, "_shapes", return_value={7: MagicMock()}),
+        patch.object(service, "integration_statuses", return_value={7: MagicMock()}),
+        patch.object(service, "_access_views", return_value={7: MagicMock()}),
+        patch.object(service, "managed_integration_ids", return_value={7}),
+        patch.object(service, "list_mcp_servers_by_integration", return_value={}),
+        patch.object(service, "_saved_credential_values", return_value={}),
+        patch.object(service, "_credential_fields", return_value=[]),
+        patch.object(
+            service, "has_permission", return_value=PermissionAuthority.GLOBAL
+        ),
+        patch.object(service, "integrations_outside_manager_scope", return_value=set()),
+        patch.object(
+            service,
+            "integrations_given_to_others",
+            return_value={7} if given_to_others else set(),
+        ),
+        patch.object(service, "MemberIntegration") as view,
+    ):
+        service._member_views(user, [integration], {}, MagicMock())
+    assert view.call_args.kwargs["private_to_you"] is not given_to_others
 
 
 def _own_create(**sign_in: object) -> IntegrationCreate:
@@ -231,6 +264,31 @@ def test_the_creators_key_is_saved_as_their_own_connection() -> None:
     ):
         admin_api.create_and_commit(request, user, db_session, personal=True)
     save.assert_called_once_with(integration, user, {"api_key": "k"}, db_session)
+
+
+def test_a_personal_key_that_the_service_refuses_is_not_saved_at_add() -> None:
+    user, db_session = MagicMock(), MagicMock()
+    integration = MagicMock(installation_policy=PluginInstallationPolicy.NOT_AVAILABLE)
+    request = _own_create(
+        auth_mode="individual", auth_method="api_key", user_fields={"api_key": "bad"}
+    )
+    with (
+        patch.object(
+            admin_api, "create_integration__no_commit", return_value=integration
+        ),
+        patch.object(
+            admin_api,
+            "check_api_key_fields",
+            side_effect=OnyxError(OnyxErrorCode.CREDENTIAL_INVALID, "refused"),
+        ) as check,
+        patch.object(admin_api, "save_connection_fields__no_commit") as save,
+        pytest.raises(OnyxError) as error,
+    ):
+        admin_api.create_and_commit(request, user, db_session, personal=True)
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    check.assert_called_once_with(integration, user, {"api_key": "bad"}, db_session)
+    save.assert_not_called()
+    db_session.commit.assert_not_called()
 
 
 @pytest.mark.parametrize(

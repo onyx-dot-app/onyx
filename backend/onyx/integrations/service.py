@@ -63,8 +63,8 @@ from onyx.db.integration_access import (
     change_integration_user_grants__no_commit,
     group_limited_integration_ids,
     inaccessible_integration_ids,
+    integrations_given_to_others,
     integrations_outside_manager_scope,
-    is_given_to_others,
     is_member_private,
     load_integration_group_settings,
     load_integration_user_grants,
@@ -335,18 +335,23 @@ def manages_integration(
     return integration.id in managed_integration_ids(user, [integration], db_session)
 
 
+def own_private_integration_ids(
+    user: User, integrations: Collection[Integration], db_session: Session
+) -> set[int]:
+    """The caller's own private integrations, which the member routes change:
+    the ones given to nobody else. Changing one given to others needs manager
+    authority, which only the admin routes check."""
+    if has_permission(user, Permission.CREATE_INTEGRATIONS) is PermissionAuthority.NONE:
+        return set()
+    own_off = [i.id for i in integrations if i.owner_user_id == user.id and is_off(i)]
+    return set(own_off) - integrations_given_to_others(own_off, user.id, db_session)
+
+
 def owns_private_integration(
     user: User, integration: Integration, db_session: Session
 ) -> bool:
-    """The caller's own private integration, which the member routes change:
-    one given to nobody else. Changing one given to others needs manager
-    authority, which only the admin routes check."""
-    return (
-        has_permission(user, Permission.CREATE_INTEGRATIONS)
-        is not PermissionAuthority.NONE
-        and integration.owner_user_id == user.id
-        and is_off(integration)
-        and not is_given_to_others(integration.id, user.id, db_session)
+    return integration.id in own_private_integration_ids(
+        user, [integration], db_session
     )
 
 
@@ -3052,10 +3057,7 @@ def _member_views(
         db_session,
     )
     saved_values = _saved_credential_values(user, integrations, db_session)
-    own_off = [i.id for i in integrations if i.owner_user_id == user.id and is_off(i)]
-    private = set(own_off) - integrations_outside_manager_scope(
-        user, own_off, db_session
-    )
+    private = own_private_integration_ids(user, integrations, db_session)
     views: list[MemberIntegration] = []
     for integration in integrations:
         servers = mcp_servers.get(integration.id, [])

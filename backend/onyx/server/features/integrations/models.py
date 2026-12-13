@@ -151,7 +151,8 @@ class MemberIntegration(BaseModel):
     products: list[MemberProductView] = []
     # The user added this integration.
     created_by_you: bool = False
-    # The user added it and it is Off, given to nobody else.
+    # The user changes it on the member routes: the user added it, it is Off
+    # and given to nobody else, and the user has create:integrations.
     private_to_you: bool = False
     # The names of the user's installed plugins that need this integration.
     # Only the member list and page fill it (plugin_needs.with_plugin_users).

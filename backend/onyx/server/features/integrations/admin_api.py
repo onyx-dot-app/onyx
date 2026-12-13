@@ -124,6 +124,7 @@ def create_and_commit(
         )
     if request.user_fields:
         db_session.flush()
+        check_api_key_fields(integration, user, request.user_fields, db_session)
         save_connection_fields__no_commit(
             integration, user, request.user_fields, db_session
         )

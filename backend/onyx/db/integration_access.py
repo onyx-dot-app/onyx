@@ -451,25 +451,34 @@ def integrations_outside_manager_scope(
     )
 
 
+def integrations_given_to_others(
+    integration_ids: Iterable[int], user_id: UUID, db_session: Session
+) -> set[int]:
+    """The integrations of ``integration_ids`` that have a grant to a user
+    other than ``user_id``, or a setting for a group."""
+    ids = sorted(set(integration_ids))
+    if not ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(Integration__User.integration_id)
+            .where(
+                Integration__User.integration_id.in_(ids),
+                Integration__User.user_id != user_id,
+            )
+            .union(
+                select(Integration__UserGroup.integration_id).where(
+                    Integration__UserGroup.integration_id.in_(ids)
+                )
+            )
+        )
+    )
+
+
 def is_given_to_others(integration_id: int, user_id: UUID, db_session: Session) -> bool:
     """The integration has a grant to a user other than ``user_id``, or a
     setting for a group."""
-    return (
-        db_session.scalar(
-            select(Integration__User.integration_id)
-            .where(
-                Integration__User.integration_id == integration_id,
-                Integration__User.user_id != user_id,
-            )
-            .union_all(
-                select(Integration__UserGroup.integration_id).where(
-                    Integration__UserGroup.integration_id == integration_id
-                )
-            )
-            .limit(1)
-        )
-        is not None
-    )
+    return bool(integrations_given_to_others([integration_id], user_id, db_session))
 
 
 def is_member_private(integration: Integration, db_session: Session) -> bool:
