@@ -2,19 +2,28 @@
 caller's sign-in: the tool list of an MCP server, or the first read-only
 action that needs no argument, run as chat runs it."""
 
+from collections.abc import Mapping
+
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import CancellationSignal, ToolInvocation
-from onyx.db.enums import IntegrationKind
+from onyx.db.enums import IntegrationAuthMethod, IntegrationKind
 from onyx.db.integration import list_integration_actions
-from onyx.db.models import Integration, User
+from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.call_credentials import resolve_call_credentials
-from onyx.integrations.connections import ConnectionProblem
+from onyx.integrations.connection_models import ConnectionSecret
+from onyx.integrations.connections import (
+    ConnectionProblem,
+    MissingHeaderValueError,
+    checked_credential_fields,
+    render_headers,
+)
 from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.integrations.kinds.models import ChatToolContext
+from onyx.integrations.models import CallCredentials
 from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import (
     load_mcp_actions_for_test__no_commit,
@@ -27,6 +36,12 @@ from onyx.tools.models import (
     CustomToolUserFileSnapshot,
     ToolContext,
 )
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
+
+# The statuses of a service that refuses the credential of a call.
+_REFUSED_STATUSES = frozenset({401, 403})
 
 
 def run_connection_test__no_commit(
@@ -68,11 +83,24 @@ def run_connection_test__no_commit(
         if action_id is not None:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, "This action is not safe.")
         return ConnectionTestResult(outcome="no_safe_call", action_count=count)
+    return _run_action(user, integration, action, credentials, count, db_session)
+
+
+def _run_action(
+    user: User | None,
+    integration: Integration,
+    action: IntegrationAction,
+    credentials: CallCredentials,
+    count: int,
+    db_session: Session,
+) -> ConnectionTestResult:
     tools = get_kind_handler(integration.kind).build_chat_tools(
         integration,
         [action],
         ChatToolContext(
-            user_id=user.id, user_email=user.email, credentials=credentials
+            user_id=user.id if user is not None else None,
+            user_email=user.email if user is not None else None,
+            credentials=credentials,
         ),
         db_session,
     )
@@ -117,3 +145,57 @@ def run_connection_test__no_commit(
         else None,
         action_count=count,
     )
+
+
+def check_api_key_fields(
+    integration: Integration,
+    user: User | None,
+    fields: Mapping[str, str],
+    db_session: Session,
+) -> None:
+    """Call the first safe action of an API key REST or GraphQL integration
+    with the key in ``fields``, before the save. Raises CREDENTIAL_INVALID
+    when the service refuses the key, as the check of an MCP key does. With
+    no safe action, or on another failure, the save goes on: a service that
+    is down does not block it. ``user`` is None for the organization
+    connection."""
+    if (
+        integration.kind is not IntegrationKind.API
+        or integration.auth_method is not IntegrationAuthMethod.API_KEY
+    ):
+        return
+    fields = checked_credential_fields(integration, fields)
+    actions = list_integration_actions(integration.id, db_session)
+    safe = safe_test_actions(integration, actions, db_session)
+    if not safe:
+        return
+    try:
+        headers = render_headers(
+            integration.header_template,
+            ConnectionSecret(fields=dict(fields)),
+            extra_values={"user_email": user.email} if user is not None else None,
+        )
+    except MissingHeaderValueError:
+        return
+    # No stored connection: a refusal must not mark a saved key.
+    credentials = CallCredentials(
+        integration_id=integration.id,
+        auth_method=integration.auth_method,
+        connection_id=None,
+        connection_user_id=None,
+        headers=headers,
+    )
+    try:
+        result = _run_action(
+            user, integration, safe[0], credentials, len(actions), db_session
+        )
+    except Exception as error:
+        logger.warning(
+            "Could not check the key of integration %s: %s", integration.id, error
+        )
+        return
+    if result.outcome == "failed" and result.status_code in _REFUSED_STATUSES:
+        raise OnyxError(
+            OnyxErrorCode.CREDENTIAL_INVALID,
+            f"{integration.name} refused the key. Check it and try again.",
+        )

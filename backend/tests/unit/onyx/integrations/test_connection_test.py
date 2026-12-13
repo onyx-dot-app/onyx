@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from onyx.db.enums import IntegrationKind
+from onyx.db.enums import IntegrationAuthMethod, IntegrationKind
 from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -216,7 +216,7 @@ def test_the_actions_view_offers_test_only_for_actions_the_test_calls(
     }
 
 
-def test_the_test_listing_does_not_reject_the_sign_in(
+def test_the_test_listing_marks_a_refused_sign_in(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fetch = MagicMock()
@@ -230,4 +230,82 @@ def test_the_test_listing_does_not_reject_the_sign_in(
         MagicMock(),
     )
 
-    assert fetch.call_args.kwargs["reject_credentials"] is False
+    assert fetch.call_args.kwargs.get("reject_credentials", True) is True
+
+
+@pytest.mark.parametrize(
+    "status, refused", [(401, True), (403, True), (500, False), (200, False)]
+)
+def test_an_api_key_that_the_service_refuses_is_not_saved(
+    monkeypatch: pytest.MonkeyPatch, status: int, refused: bool
+) -> None:
+    action = IntegrationAction(id=1, key="list", read_only=True, path_template="/pets")
+    tool = MagicMock()
+    tool.run.return_value = ToolResult(
+        content="{}",
+        is_error=status != 200,
+        details=CustomToolCallSummary(
+            tool_name="t", response_type="json", tool_result=None, status_code=status
+        ),
+    )
+    handler = MagicMock()
+    handler.build_chat_tools.return_value = [tool]
+    handler.discover_actions.return_value = [action]
+    for name, value in {
+        "list_integration_actions": lambda *_: [action],
+        "get_kind_handler": lambda _: handler,
+        "checked_credential_fields": lambda _, fields: fields,
+    }.items():
+        monkeypatch.setattr(ct, name, value)
+    monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
+    integration = Integration(
+        id=7,
+        kind=IntegrationKind.API,
+        name="Pets",
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"Authorization": "Bearer {api_key}"},
+    )
+
+    def check() -> None:
+        ct.check_api_key_fields(integration, None, {"api_key": "k"}, MagicMock())
+
+    if refused:
+        with pytest.raises(OnyxError) as error:
+            check()
+        assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+        assert error.value.detail == "Pets refused the key. Check it and try again."
+    else:
+        check()
+    # The check sends the new key, with no stored connection to mark.
+    credentials = handler.build_chat_tools.call_args.args[2].credentials
+    assert credentials.headers == {"Authorization": "Bearer k"}
+    assert credentials.connection_id is None
+
+
+def test_the_key_check_skips_an_integration_with_no_safe_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write = IntegrationAction(id=1, key="add", read_only=False, path_template="/p")
+    handler = MagicMock()
+    handler.discover_actions.return_value = [write]
+    for name, value in {
+        "list_integration_actions": lambda *_: [write],
+        "get_kind_handler": lambda _: handler,
+        "checked_credential_fields": lambda _, fields: fields,
+    }.items():
+        monkeypatch.setattr(ct, name, value)
+    monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
+
+    ct.check_api_key_fields(
+        Integration(
+            id=7,
+            kind=IntegrationKind.API,
+            name="Pets",
+            auth_method=IntegrationAuthMethod.API_KEY,
+        ),
+        None,
+        {"api_key": "k"},
+        MagicMock(),
+    )
+
+    handler.build_chat_tools.assert_not_called()

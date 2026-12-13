@@ -9,7 +9,10 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
-from onyx.integrations.connection_test import run_connection_test__no_commit
+from onyx.integrations.connection_test import (
+    check_api_key_fields,
+    run_connection_test__no_commit,
+)
 from onyx.integrations.connections import (
     IntegrationStatus,
     integration_catalog_entry,
@@ -103,6 +106,7 @@ def create_integration(
     integration = create_integration__no_commit(user, request, db_session)
     if request.organization_fields:
         db_session.flush()
+        check_api_key_fields(integration, None, request.organization_fields, db_session)
         save_connection_fields__no_commit(
             integration, None, request.organization_fields, db_session
         )
@@ -260,6 +264,7 @@ def save_organization_connection(
     db_session: Session = Depends(get_session),
 ) -> IntegrationStatus:
     integration = get_manageable_integration(user, integration_id, db_session)
+    check_api_key_fields(integration, None, request.fields, db_session)
     save_connection_fields__no_commit(integration, None, request.fields, db_session)
     db_session.commit()
     load_unloaded_mcp_actions(integration_id, user, db_session)

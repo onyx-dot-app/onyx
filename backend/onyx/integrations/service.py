@@ -2579,13 +2579,12 @@ def load_mcp_actions_for_test__no_commit(
     """The live tool list of each MCP server of the integration, with the
     sign-in of ``user``. The listing adds and updates actions and removes
     none: another account can list more tools, and a removal deletes the
-    policies of the action. A refusal does not mark the sign-in rejected:
-    the listing lacks the headers that a chat request can add."""
+    policies of the action. When every server refuses the credential, the
+    connection needs a reconnect, so the pages stop showing it as
+    connected."""
     target = _mcp_target(integration.id, db_session)
     with _reaching(integration.name):
-        listing = fetch_mcp_actions(
-            integration, user, db_session, reject_credentials=False
-        )
+        listing = fetch_mcp_actions(integration, user, db_session)
     _save_mcp_listing__no_commit(
         integration, target, listing, db_session, by_admin=False
     )

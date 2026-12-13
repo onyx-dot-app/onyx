@@ -14,6 +14,7 @@ from onyx.integrations.access import (
     agent_integration_ids_for_user,
     set_member_switch__no_commit,
 )
+from onyx.integrations.connection_test import check_api_key_fields
 from onyx.integrations.connections import (
     IntegrationStatus,
     integration_status,
@@ -142,6 +143,7 @@ def save_member_connection(
     db_session: Session = Depends(get_session),
 ) -> IntegrationStatus:
     integration = get_member_integration(user, integration_id, db_session)
+    check_api_key_fields(integration, user, request.fields, db_session)
     save_connection_fields__no_commit(integration, user, request.fields, db_session)
     db_session.commit()
     load_unloaded_mcp_actions(integration_id, user, db_session)
