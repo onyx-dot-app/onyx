@@ -122,6 +122,11 @@ def create_and_commit(
         save_connection_fields__no_commit(
             integration, None, request.organization_fields, db_session
         )
+    if request.user_fields:
+        db_session.flush()
+        save_connection_fields__no_commit(
+            integration, user, request.user_fields, db_session
+        )
     if integration.installation_policy == PluginInstallationPolicy.REQUIRED:
         # The gate would block each user on an integration nobody can use.
         db_session.flush()

@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {无需登录} api_shared {API 密钥，所有人共用一个密钥} api_individual {API 密钥，每位用户添加自己的密钥} oauth_individual {OAuth，每位用户登录} oauth_shared {OAuth，组织共用一个帐户} machine {OAuth，机器对机器} onyx_login {Onyx 登录} other {}}",
         "optionDescription": "{option, select, none {Onyx 不带凭据调用该服务。} api_shared {你现在粘贴一个密钥。所有人都使用它。} api_individual {每位用户在连接时输入密钥。} oauth_individual {每位用户连接自己的帐户。} oauth_shared {你登录一次。所有人都使用该帐户。} machine {Onyx 使用客户端 ID 和密钥获取自己的令牌。} onyx_login {Onyx 发送每位用户的 Onyx 登录。} other {}}",
         "detected": "已检测",
-        "keyRefused": "服务拒绝了此密钥。请检查后重试。"
+        "keyRefused": "服务拒绝了此密钥。请检查后重试。",
+        "personalOptionTitle": "{option, select, none {无需登录} api_individual {你的 API 密钥} oauth_individual {使用 OAuth 登录} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {现在粘贴你自己的密钥。Onyx 只为你使用它。} oauth_individual {添加后，你用自己的账户登录。} other {}}",
+        "personalKeyTitle": "你的 API 密钥",
+        "advanced": "高级"
       },
       "detail": {
         "title": "集成",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",
             "clientCredentialsDescription": "保存登录设置的更改后，Onyx 会获取新的令牌。用户无需连接。",
+            "ownDescription": "如果你更改登录方式、客户端、URL 或范围，你必须重新连接。",
             "confirm": {
               "title": "更改登录方式？",
               "description": "每位用户都必须重新连接 {name} 后才能使用它。",
@@ -10452,7 +10457,14 @@
         "created": "{name} 已设置。",
         "createFailed": "无法设置 {name}。",
         "category": "{category, select, all {全部} productivity {效率} development {开发} communication {沟通} sales {销售} other {其他}}",
-        "added": "已添加"
+        "added": "已添加",
+        "refused": {
+          "title": "{name} 需要管理员",
+          "inAdminTitle": "在管理面板中设置 {name}",
+          "inAdmin": "你可以在管理面板中为组织设置 {name}。然后在这里连接它。",
+          "back": "返回",
+          "openAdmin": "打开管理面板"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "共享账号",
         "tooltip": "使用共享账号，可以执行该账号有权执行的操作"
       },
-      "individual": {
-        "label": "你自己的账号",
-        "tooltip": "每位成员使用自己的账号登录，只能执行该成员有权执行的操作"
+      "none": "无需登录",
+      "yourKey": {
+        "label": "你的密钥",
+        "tooltip": "Onyx 使用你自己的密钥调用该服务，因此只能执行你的密钥允许的操作"
       },
-      "none": "无需登录"
+      "yourAccount": {
+        "label": "你的账户",
+        "tooltip": "Onyx 使用你自己的账户调用该服务，因此只能执行你能执行的操作"
+      }
     },
     "state": {
       "member": "{state, select, not_available {不可用} not_connected {未连接} connected {已连接} other {未知}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "概览",
-        "actions": "操作"
-      }
+        "actions": "操作",
+        "configuration": "配置"
+      },
+      "configurationLoadFailed": "无法加载配置。"
     },
     "pluginPage": {
       "tabs": {

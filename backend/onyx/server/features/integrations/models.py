@@ -498,6 +498,9 @@ class IntegrationCreate(BaseModel):
     config: IntegrationConfigInput
     # The shared credential, saved with the integration in one request.
     organization_fields: dict[str, str] | None = None
+    # The creator's own credential, saved as the creator's connection in the
+    # same request, so a personal integration needs no second Connect.
+    user_fields: dict[str, str] | None = None
 
 
 class IntegrationUpdate(BaseModel):

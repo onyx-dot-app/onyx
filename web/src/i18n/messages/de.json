@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {Keine Anmeldung} api_shared {API-Schlüssel, ein Schlüssel für alle} api_individual {API-Schlüssel, jeder Nutzer gibt seinen eigenen an} oauth_individual {OAuth, jeder Nutzer meldet sich an} oauth_shared {OAuth, ein Konto für die Organisation} machine {OAuth, Maschine zu Maschine} onyx_login {Onyx-Anmeldung} other {}}",
         "optionDescription": "{option, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_shared {Sie fügen jetzt einen Schlüssel ein. Alle nutzen ihn.} api_individual {Jeder Nutzer gibt beim Verbinden einen Schlüssel ein.} oauth_individual {Jeder Nutzer verbindet sein eigenes Konto.} oauth_shared {Sie melden sich einmal an. Alle nutzen dieses Konto.} machine {Onyx holt sich mit Client-ID und Secret ein eigenes Token.} onyx_login {Onyx sendet die Onyx-Anmeldung jedes Nutzers.} other {}}",
         "detected": "Erkannt",
-        "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut."
+        "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut.",
+        "personalOptionTitle": "{option, select, none {Keine Anmeldung} api_individual {Dein API-Schlüssel} oauth_individual {Mit OAuth anmelden} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx ruft den Dienst ohne Zugangsdaten auf.} api_individual {Du fügst jetzt deinen eigenen Schlüssel ein. Onyx verwendet ihn nur für dich.} oauth_individual {Du meldest dich nach dem Hinzufügen mit deinem eigenen Konto an.} other {}}",
+        "personalKeyTitle": "Dein API-Schlüssel",
+        "advanced": "Erweitert"
       },
       "detail": {
         "title": "Integration",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",
             "clientCredentialsDescription": "Wenn Sie eine Änderung an den Anmeldeeinstellungen speichern, holt Onyx ein neues Token. Nutzer müssen sich nicht verbinden.",
+            "ownDescription": "Wenn du die Anmeldemethode, den Client, die URLs oder die Scopes änderst, musst du dich erneut verbinden.",
             "confirm": {
               "title": "Anmeldung ändern?",
               "description": "Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.",
@@ -10452,7 +10457,14 @@
         "created": "{name} ist eingerichtet.",
         "createFailed": "{name} konnte nicht eingerichtet werden.",
         "category": "{category, select, all {Alle} productivity {Produktivität} development {Entwicklung} communication {Kommunikation} sales {Vertrieb} other {Sonstige}}",
-        "added": "Hinzugefügt"
+        "added": "Hinzugefügt",
+        "refused": {
+          "title": "{name} braucht einen Admin",
+          "inAdminTitle": "{name} im Admin-Bereich einrichten",
+          "inAdmin": "Du kannst {name} im Admin-Bereich für die Organisation einrichten. Verbinde es dann hier.",
+          "back": "Zurück",
+          "openAdmin": "Admin-Bereich öffnen"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "Gemeinsames Konto",
         "tooltip": "Nutzt ein gemeinsames Konto und hat dessen Berechtigungen"
       },
-      "individual": {
-        "label": "Dein eigenes Konto",
-        "tooltip": "Jedes Mitglied meldet sich mit seinem eigenen Konto an und behält seine eigenen Berechtigungen"
+      "none": "Keine Anmeldung nötig",
+      "yourKey": {
+        "label": "Dein Schlüssel",
+        "tooltip": "Onyx ruft den Dienst mit deinem eigenen Schlüssel auf und kann nur tun, was dein Schlüssel erlaubt"
       },
-      "none": "Keine Anmeldung nötig"
+      "yourAccount": {
+        "label": "Dein Konto",
+        "tooltip": "Onyx ruft den Dienst mit deinem eigenen Konto auf und kann nur tun, was du tun kannst"
+      }
     },
     "state": {
       "member": "{state, select, not_available {Nicht verfügbar} not_connected {Nicht verbunden} connected {Verbunden} other {Unbekannt}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "Übersicht",
-        "actions": "Aktionen"
-      }
+        "actions": "Aktionen",
+        "configuration": "Konfiguration"
+      },
+      "configurationLoadFailed": "Die Konfiguration konnte nicht geladen werden."
     },
     "pluginPage": {
       "tabs": {

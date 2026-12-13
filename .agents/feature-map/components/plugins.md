@@ -70,6 +70,15 @@ Group or user restriction needs EE.
   Customize (`/app/customize/integrations/new?catalog=<key>` and the Add
   form, `AddIntegrationForm` with `from="customize"`) always adds the user's
   own private integration, for a manager too, through `POST /integrations`.
+  The member create and update routes refuse `auth_mode` shared and
+  `organization_fields` (`server/features/integrations/api.py:_refuse_organization_sign_in`);
+  an older integration keeps a saved shared sign-in until its sign-in changes.
+  The Customize Add form offers only No sign-in, Your API key (sent as
+  `user_fields`, saved as the creator's connection in the same transaction) and
+  Sign in with OAuth (Add starts the user's OAuth in the tab that the click
+  opened, `lib/integrations/hooks.ts:useSignInToOwnIntegration`; the client
+  fields are under Advanced). An entry that the user cannot set up shows
+  `CatalogSetupRefused`: the reason, Back, and Open Admin Panel for a manager.
   The personal setup page ("Connect <app>") has one sign-in card with the
   logo ("Sign in with <app>"), the product checklist when there is more than
   one product, and no name field, organization OAuth, client fields, access
@@ -359,9 +368,17 @@ Group or user restriction needs EE.
   admin-blocked actions are only a count; a choice shows at once, saves in
   the order made, and goes back if its save fails) are on an Actions tab
   (`?tab=actions`) that shows when the integration has actions or the actions
-  failed to load (with Retry); the Overview tab has the
-  description beside the facts (type, sign-in, URL) and the plugins
-  that use it. The admin sets the
+  failed to load (with Retry); Connect and Disconnect revalidate
+  `integrationActionPolicies(id)` with the list, so the tab shows after the
+  first sign-in. The Overview tab has the
+  description beside the facts (type, sign-in: "Your key" or "Your account"
+  for the user's own sign-in, `sections/customize/IntegrationAccessControls.tsx:AccessMode`, URL) and the plugins
+  that use it. The user's own private integration (`useOwnsPrivateIntegration`:
+  `private_to_you` and create:integrations) also has a Configuration tab
+  (`?tab=configuration`), the admin `IntegrationConfigurationTab` with `own`: it reads
+  `GET /integrations/{id}/configuration` and saves through `PATCH /integrations/{id}`
+  (both gated by `owns_private_integration`), with no Always allow switch, no
+  organization connection card and only the personal sign-in options. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A user with manage:actions adds an

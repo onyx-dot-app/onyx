@@ -36,16 +36,17 @@ def test_a_member_mcp_integration_with_a_key_has_its_actions_after_add(
     admin_user: DATestUser,  # noqa: ARG001
 ) -> None:
     """A member's own integration gets no connection test after Add, so the
-    add loads its tools with the key saved in the same request."""
+    add loads its tools with the member's own key, saved in the same
+    request as the member's connection."""
     member = UserManager.create(name=f"own-mcp-{uuid4().hex[:6]}")
     created = client.post(
         f"{API_SERVER_URL}/integrations",
         json={
             "name": f"own-mcp-{uuid4().hex[:8]}",
-            "auth_mode": "shared",
+            "auth_mode": "individual",
             "auth_method": "api_key",
             "header_template": {"Authorization": "Bearer {api_key}"},
-            "organization_fields": {"api_key": API_KEY},
+            "user_fields": {"api_key": API_KEY},
             "config": {
                 "shape": "mcp_server",
                 "server_url": API_KEY_MCP_SERVER_URL,

@@ -13,7 +13,6 @@ import {
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import type {
-  IntegrationAuthMode,
   CatalogIntegrationView,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -136,19 +135,26 @@ function IntegrationCardMenu({
   );
 }
 
+type AccessModeIntegration = Pick<
+  MemberIntegration,
+  "auth_mode" | "auth_method" | "status"
+>;
+
 interface AccessModeProps {
-  integration: Pick<MemberIntegration, "auth_mode" | "status">;
+  integration: AccessModeIntegration;
 }
 
 /** The account the user's calls use. A migrated custom app in individual
  * mode can call with the organization account. */
 function accessMode(
-  integration: Pick<MemberIntegration, "auth_mode" | "status">
-): IntegrationAuthMode {
-  return integration.auth_mode === "individual" &&
-    integration.status.uses_organization_connection
-    ? "shared"
-    : integration.auth_mode;
+  integration: AccessModeIntegration
+): "none" | "shared" | "yourKey" | "yourAccount" {
+  if (
+    integration.auth_mode === "individual" &&
+    !integration.status.uses_organization_connection
+  )
+    return integration.auth_method === "api_key" ? "yourKey" : "yourAccount";
+  return integration.auth_mode === "none" ? "none" : "shared";
 }
 
 export function AccessMode({ integration }: AccessModeProps) {

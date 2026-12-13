@@ -8,7 +8,11 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
-import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import {
+  makeDetail,
+  mockFetch,
+  requestBody,
+} from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
   makeMemberAction,
@@ -578,12 +582,12 @@ test("the access mode shows once, in the Sign-in fact, with its tip", async () =
   if (!line) throw new Error("No status line");
   expect(line).toHaveTextContent(/^Connected$/);
   const triggers = screen.getAllByRole("button", {
-    name: messages.integrations.accessMode.individual.label,
+    name: messages.integrations.accessMode.yourAccount.label,
   });
   expect(triggers).toHaveLength(1);
   act(() => triggers[0]?.focus());
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    messages.integrations.accessMode.individual.tooltip
+    messages.integrations.accessMode.yourAccount.tooltip
   );
 });
 test("OAuth continues in this tab when the browser blocks the new tab", async () => {
@@ -792,4 +796,152 @@ test("the next edit starts from the saved description when the refresh fails", a
   expect(
     screen.getByRole("textbox", { name: detailCopy.description })
   ).toHaveValue("Team ticket tracker");
+});
+
+test("the Actions tab shows after the first Connect, with no reload", async () => {
+  let on = false;
+  const integration = makeMemberIntegration({
+    auth_mode: "none",
+    auth_method: null,
+    access: makeAccess({ user_choice: null, user_enabled: false }),
+  });
+  const now = () =>
+    on
+      ? {
+          ...integration,
+          status: connected,
+          access: makeAccess({ state: "connected", reason: null }),
+        }
+      : integration;
+  open(integration, {
+    "/api/integrations": () => [now()],
+    "PUT /api/integrations/1/enabled": () => {
+      on = true;
+      return now();
+    },
+    // The server lists the actions once the integration is on.
+    "/api/action-policies/integration/1": () => ({
+      users_can_save_always_allow: false,
+      actions: on ? [makeMemberAction({ display_name: "List issues" })] : [],
+    }),
+  });
+  await user().click(
+    await screen.findByRole("button", { name: "Connect Linear" })
+  );
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
+  ).toBeVisible();
+});
+
+test("a key that the service refuses shows under the key field, and the form stays open", async () => {
+  const integration = makeMemberIntegration({
+    auth_method: "api_key",
+    credential_fields: [{ key: "token", label: "API Token", secret: true }],
+  });
+  open(integration, {
+    "PUT /api/integrations/1/connection": () =>
+      new Response(JSON.stringify({ detail: "The service refused the key." }), {
+        status: 400,
+      }),
+  });
+  const failed = jest.spyOn(toast, "error");
+  const u = user();
+  await u.click(await screen.findByRole("button", { name: "Connect Linear" }));
+  const dialog = await screen.findByRole("dialog");
+  await u.type(within(dialog).getByLabelText("API Token"), "wrong");
+  await u.click(
+    within(dialog).getByRole("button", {
+      name: messages.plugins.member.credentials.submit.label,
+    })
+  );
+  expect(
+    await within(dialog).findByText("The service refused the key.")
+  ).toBeVisible();
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(failed).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["api_key", messages.integrations.accessMode.yourKey.label],
+  ["oauth2", messages.integrations.accessMode.yourAccount.label],
+] as const)(
+  "a personal sign-in with %s says whose credential it uses",
+  async (method, label) => {
+    open(
+      makeMemberIntegration({
+        auth_method: method,
+        created_by_you: true,
+        private_to_you: true,
+      })
+    );
+    expect(await screen.findByRole("button", { name: label })).toBeVisible();
+  }
+);
+
+test("the user's own private integration has a Configuration tab that saves on the member route", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/1?tab=configuration"
+  );
+  const integration = makeMemberIntegration({
+    created_by_you: true,
+    private_to_you: true,
+  });
+  const fetchMock = mockFetch({
+    "/api/integrations": [integration],
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: false,
+      actions: [],
+    },
+    "/api/integrations/1/configuration": makeDetail({
+      can_manage: false,
+      oauth_client: null,
+      auth_mode: "individual",
+      auth_method: "oauth2",
+    }),
+    "PATCH /api/integrations/1": makeDetail({ name: "My Linear" }),
+  });
+  render(<CustomizeIntegrationPage integrationId={1} />);
+  const configuration = messages.admin.integrations.detail.configuration;
+
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  // Organization settings stay in the Admin panel.
+  expect(
+    screen.queryByRole("switch", { name: configuration.alwaysAllow.title })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("radio", { name: /everyone|organization|machine/i })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("radio", { name: "Sign in with OAuth" })
+  ).toHaveAttribute("aria-checked", "true");
+
+  const u = user();
+  await u.clear(name);
+  await u.type(name, "My Linear");
+  await u.click(screen.getByRole("button", { name: "Save the name" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual({
+      name: "My Linear",
+    })
+  );
+  expect(
+    fetchMock.mock.calls.some(([url]) => String(url).includes("/admin/"))
+  ).toBe(false);
+});
+
+test("an integration that is not the user's own private one has no Configuration tab", async () => {
+  open(makeMemberIntegration({ created_by_you: true, private_to_you: false }), {
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: false,
+      actions: [],
+    },
+  });
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.overview })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("tab", { name: copy.tabs.configuration })
+  ).not.toBeInTheDocument();
 });

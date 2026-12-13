@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {サインインなし} api_shared {API キー、全員で 1 つのキー} api_individual {API キー、各ユーザーが自分のキーを追加} oauth_individual {OAuth、各ユーザーがサインイン} oauth_shared {OAuth、組織で 1 つのアカウント} machine {OAuth、マシン間} onyx_login {Onyx ログイン} other {}}",
         "optionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_shared {今 1 つのキーを貼り付けます。全員がそれを使用します。} api_individual {各ユーザーは接続時にキーを入力します。} oauth_individual {各ユーザーが自分のアカウントを接続します。} oauth_shared {一度サインインします。全員がそのアカウントを使用します。} machine {Onyx はクライアント ID とシークレットで独自のトークンを取得します。} onyx_login {Onyx は各ユーザーの Onyx ログインを送信します。} other {}}",
         "detected": "検出済み",
-        "keyRefused": "サービスがこのキーを拒否しました。キーを確認して、もう一度お試しください。"
+        "keyRefused": "サービスがこのキーを拒否しました。キーを確認して、もう一度お試しください。",
+        "personalOptionTitle": "{option, select, none {サインインなし} api_individual {自分の API キー} oauth_individual {OAuth でサインイン} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth_individual {追加した後、自分のアカウントでサインインします。} other {}}",
+        "personalKeyTitle": "自分の API キー",
+        "advanced": "詳細設定"
       },
       "detail": {
         "title": "連携",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",
             "clientCredentialsDescription": "ログイン設定の変更を保存すると、Onyx は新しいトークンを取得します。ユーザーが接続する必要はありません。",
+            "ownDescription": "サインイン方法、クライアント、URL、スコープを変更すると、もう一度接続する必要があります。",
             "confirm": {
               "title": "サインインを変更しますか？",
               "description": "各ユーザーは {name} を使う前にもう一度接続する必要があります。",
@@ -10452,7 +10457,14 @@
         "created": "{name} のセットアップが完了しました。",
         "createFailed": "{name} をセットアップできませんでした。",
         "category": "{category, select, all {すべて} productivity {生産性} development {開発} communication {コミュニケーション} sales {営業} other {その他}}",
-        "added": "追加済み"
+        "added": "追加済み",
+        "refused": {
+          "title": "{name} には管理者が必要です",
+          "inAdminTitle": "管理パネルで {name} を設定",
+          "inAdmin": "管理パネルで組織向けに {name} を設定できます。その後、ここで接続してください。",
+          "back": "戻る",
+          "openAdmin": "管理パネルを開く"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "共有アカウント",
         "tooltip": "共有アカウントを使用し、そのアカウントの権限の範囲内で動作します"
       },
-      "individual": {
-        "label": "自分のアカウント",
-        "tooltip": "各メンバーが自分のアカウントでサインインし、そのメンバーの権限の範囲内でのみ動作します"
+      "none": "サインイン不要",
+      "yourKey": {
+        "label": "自分のキー",
+        "tooltip": "Onyx は自分のキーでサービスを呼び出すため、そのキーで許可された操作だけができます"
       },
-      "none": "サインイン不要"
+      "yourAccount": {
+        "label": "自分のアカウント",
+        "tooltip": "Onyx は自分のアカウントでサービスを呼び出すため、あなたができる操作だけができます"
+      }
     },
     "state": {
       "member": "{state, select, not_available {利用不可} not_connected {未接続} connected {接続済み} other {不明}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "概要",
-        "actions": "アクション"
-      }
+        "actions": "アクション",
+        "configuration": "設定"
+      },
+      "configurationLoadFailed": "設定を読み込めませんでした。"
     },
     "pluginPage": {
       "tabs": {

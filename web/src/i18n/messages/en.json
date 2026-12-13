@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {No sign-in} api_shared {API key, one key for everyone} api_individual {API key, each user adds their own key} oauth_individual {OAuth, each user signs in} oauth_shared {OAuth, one account for the organization} machine {OAuth, machine to machine} onyx_login {Onyx login} other {}}",
         "optionDescription": "{option, select, none {Onyx calls the service with no credential.} api_shared {You paste one key now. Everyone uses it.} api_individual {Each user enters a key when they connect.} oauth_individual {Each user connects their own account.} oauth_shared {You sign in once. Everyone uses that account.} machine {Onyx gets its own token with a client ID and secret.} onyx_login {Onyx sends each user's Onyx login.} other {}}",
         "detected": "Detected",
-        "keyRefused": "The service refused this key. Check it and try again."
+        "keyRefused": "The service refused this key. Check it and try again.",
+        "personalOptionTitle": "{option, select, none {No sign-in} api_individual {Your API key} oauth_individual {Sign in with OAuth} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx calls the service with no credential.} api_individual {You paste your own key now. Onyx uses it only for you.} oauth_individual {You sign in with your own account after you add it.} other {}}",
+        "personalKeyTitle": "Your API Key",
+        "advanced": "Advanced"
       },
       "detail": {
         "title": "Integration",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
             "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect.",
+            "ownDescription": "If you change the sign-in method, the client, the URLs or the scopes, you must connect again.",
             "confirm": {
               "title": "Change the sign-in?",
               "description": "Each user must connect {name} again before they can use it.",
@@ -10452,7 +10457,14 @@
         "created": "{name} is set up.",
         "createFailed": "Could not set up {name}.",
         "category": "{category, select, all {All} productivity {Productivity} development {Development} communication {Communication} sales {Sales} other {Other}}",
-        "added": "Added"
+        "added": "Added",
+        "refused": {
+          "title": "{name} needs an admin",
+          "inAdminTitle": "Set up {name} in the Admin panel",
+          "inAdmin": "You can set up {name} for the organization in the Admin panel. Then connect it here.",
+          "back": "Back",
+          "openAdmin": "Open Admin Panel"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "Shared account",
         "tooltip": "It uses a shared account, so it can do what that account can do"
       },
-      "individual": {
-        "label": "Your own account",
-        "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
+      "none": "No sign-in needed",
+      "yourKey": {
+        "label": "Your key",
+        "tooltip": "Onyx calls the service with your own key, so it can do only what your key can do"
       },
-      "none": "No sign-in needed"
+      "yourAccount": {
+        "label": "Your account",
+        "tooltip": "Onyx calls the service with your own account, so it can do only what you can do"
+      }
     },
     "state": {
       "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "Overview",
-        "actions": "Actions"
-      }
+        "actions": "Actions",
+        "configuration": "Configuration"
+      },
+      "configurationLoadFailed": "Could not load the configuration."
     },
     "pluginPage": {
       "tabs": {

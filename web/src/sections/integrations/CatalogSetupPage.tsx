@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { BasicModalFooter, Button, Card, Text } from "@opal/components";
+import { SvgArrowLeft } from "@opal/icons";
 import { Content, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useNavigation } from "@opal/navigation";
@@ -11,16 +11,17 @@ import {
   browseIntegrationCatalogHref,
   customizeTabHref,
   integrationHref,
+  setUpCatalogEntryHref,
 } from "@/lib/customize/paths";
 import { connectWithOAuth } from "@/lib/integrations/connect";
 import {
   useIntegrationCatalog,
   useRefreshIntegrationLists,
+  useSignInToOwnIntegration,
 } from "@/lib/integrations/hooks";
 import {
   createIntegration,
   startOrganizationOAuth,
-  startUserOAuth,
 } from "@/lib/integrations/svc";
 import type {
   CatalogIntegrationView,
@@ -29,11 +30,9 @@ import type {
 } from "@/lib/integrations/types";
 import {
   isSilentOAuthOutcome,
-  oauthErrorMessage,
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import {
   integrationDetailHref,
@@ -82,22 +81,81 @@ export default function CatalogSetupPage({
   const entry = data?.find((candidate) => candidate.key === catalogKey);
   if (entry && (own ? entry.can_set_up_personally : entry.can_set_up))
     return <CatalogSetupForm entry={entry} own={own} />;
+  if (entry) return <CatalogSetupRefused entry={entry} own={own} />;
   return (
     <CustomizePanel
       trail={[listCrumb]}
-      title={t("title", { name: entry?.name ?? catalogKey })}
+      title={t("title", { name: catalogKey })}
       loading={isLoading}
       error={error ? t("loadFailed") : false}
-      notFound={data && !entry && t("notFound")}
-    >
-      {entry && (
-        <Text as="p" font="main-ui-body" color="text-03">
-          {own && ownClientRequired(entry)
-            ? t("askAdmin", { name: entry.name })
-            : t("cannotSetUp")}
-        </Text>
-      )}
-    </CustomizePanel>
+      notFound={data && t("notFound")}
+    />
+  );
+}
+
+/** An entry that the user cannot set up here, in the layout of the setup
+ * page: why, Back, and the Admin panel for a user who can set it up there. */
+function CatalogSetupRefused({ entry, own }: CatalogSetupFormProps) {
+  const t = useTranslations("admin.integrations.catalog");
+  const navigation = useNavigation();
+  const listCrumb = useListCrumb("integrations");
+  // A manager sets the entry up for the organization in the Admin panel.
+  const inAdmin = own && entry.can_set_up;
+  const reason = inAdmin
+    ? t("refused.inAdmin", { name: entry.name })
+    : own && ownClientRequired(entry)
+      ? t("askAdmin", { name: entry.name })
+      : t("cannotSetUp");
+  return (
+    <CreatePage
+      trail={[listCrumb]}
+      parts={{
+        title: inAdmin
+          ? t("refused.inAdminTitle", { name: entry.name })
+          : t("refused.title", { name: entry.name }),
+        body: (
+          <Card padding={4}>
+            <Content
+              font="main-ui-action"
+              icon={catalogLogo(entry)}
+              enlargedIcon
+              title={entry.name}
+              description={reason}
+            />
+          </Card>
+        ),
+        footer: (
+          <BasicModalFooter
+            cancel={
+              <Button
+                prominence="secondary"
+                icon={SvgArrowLeft}
+                onClick={() =>
+                  navigation.go(
+                    own
+                      ? customizeTabHref("integrations")
+                      : browseIntegrationCatalogHref()
+                  )
+                }
+              >
+                {t("refused.back")}
+              </Button>
+            }
+            submit={
+              inAdmin ? (
+                <Button
+                  onClick={() =>
+                    navigation.go(setUpCatalogEntryHref(entry.key, "admin"))
+                  }
+                >
+                  {t("refused.openAdmin")}
+                </Button>
+              ) : undefined
+            }
+          />
+        ),
+      }}
+    />
   );
 }
 
@@ -122,7 +180,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const { mutate } = useSWRConfig();
+  const signInToOwn = useSignInToOwnIntegration();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
@@ -203,37 +261,21 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
               created.setup_reason !== null ? "configuration" : "actions"
             )
           );
-      if (signsIn) {
-        const startOAuth = own ? startUserOAuth : startOrganizationOAuth;
-        const signedIn = connectWithOAuth(
-          (path) => startOAuth(created.id, path),
+      if (own) {
+        if ((await signInToOwn(created, detail, popup)) === "redirected")
+          return;
+      } else if (signsIn) {
+        const signedIn = await connectWithOAuth(
+          (path) => startOrganizationOAuth(created.id, path),
           detail,
           undefined,
           popup
         ).catch((error: unknown) => {
           if (!isSilentOAuthOutcome(error))
-            toast.error(
-              own
-                ? oauthErrorMessage(error, connectionCopy("failed"))
-                : organizationCopy("failed")
-            );
+            toast.error(organizationCopy("failed"));
           return null;
         });
-        if (own)
-          void signedIn.then(async (result) => {
-            if (result !== "connected") return refreshIntegrationLists();
-            toast.success(connectionCopy("connected", { name: created.name }));
-            // The integration's page opened before the sign-in ended, so
-            // its actions are from before the connection.
-            await Promise.all([
-              refreshIntegrationLists(),
-              mutate(SWR_KEYS.integrationActionPolicies(created.id)),
-            ]);
-          });
-        // The user's own sign-in goes on in its tab while this page goes to
-        // the integration. Without a tab, it continues in this tab.
-        const waits = !own || (!popup && !inSystemBrowser);
-        if (waits && (await signedIn) === "redirected") return;
+        if (signedIn === "redirected") return;
       }
       navigation.go(detail, { replace: true });
     } catch (error) {

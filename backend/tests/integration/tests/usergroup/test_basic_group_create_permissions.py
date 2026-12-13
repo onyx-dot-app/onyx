@@ -61,7 +61,8 @@ def test_create_tokens(new_admin_user: DATestUser, token_on: bool) -> None:
     spec = {"openapi_document": _openapi_body()["config"]["openapi_document"]}
     imported = client.post(f"{URL}/openapi", json=spec, headers=h)
     assert imported.status_code == expected
-    created = client.post(URL, json=_openapi_body(), headers=h)
+    own_body = _openapi_body(auth_mode="individual")
+    created = client.post(URL, json=own_body, headers=h)
     assert created.status_code == expected, created.text
     admin_create = client.post(f"{API_SERVER_URL}/admin/integrations", headers=h)
     assert admin_create.status_code == 403
@@ -76,7 +77,7 @@ def test_create_tokens(new_admin_user: DATestUser, token_on: bool) -> None:
 
 
 def _spec_body(server_url: str) -> dict[str, Any]:
-    body = _openapi_body()
+    body = _openapi_body(auth_mode="individual")
     spec = {**OPENAPI_SPEC, "servers": [{"url": server_url}]}
     body["config"] = {"shape": "openapi", "openapi_document": json.dumps(spec)}
     return body
@@ -124,38 +125,74 @@ def test_a_member_integration_cannot_reach_the_private_network(
 
 
 @pytest.mark.usefixtures("new_admin_user")
-def test_a_member_integration_cannot_use_organization_oauth() -> None:
-    """Only a manager connects the organization account. One shared API key
-    is saved with the add, so it works."""
-    creator = UserManager.create(name=f"oauth-{uuid4().hex[:6]}")
-    organization_oauth = {"auth_mode": "shared", "auth_method": "oauth2"}
+@pytest.mark.parametrize(
+    "organization",
+    [
+        {"auth_mode": "shared", "auth_method": "oauth2"},
+        {"auth_mode": "shared", "auth_method": "api_key"},
+        {"organization_fields": {"api_key": "k-1"}},
+    ],
+)
+def test_a_member_integration_cannot_use_organization_credentials(
+    organization: dict[str, Any],
+) -> None:
+    """Organization credentials are set up only in the Admin panel. The
+    creator's own key is saved with the add as the creator's connection."""
+    creator = UserManager.create(name=f"org-{uuid4().hex[:6]}")
+    own_body = _openapi_body(auth_mode="individual")
     refused = client.post(
-        URL, json={**_openapi_body(), **organization_oauth}, headers=creator.headers
+        URL, json={**own_body, **organization}, headers=creator.headers
     )
     assert refused.status_code == 400, refused.text
-    assert "one account for the organization" in refused.text
+    assert "Admin panel" in refused.text
 
     keyed = client.post(
         URL,
-        json={**_openapi_body(), "organization_fields": {"api_key": "k-1"}},
+        json={**own_body, "user_fields": {"api_key": "k-1"}},
         headers=creator.headers,
     )
     assert keyed.status_code == 200, keyed.text
     own = keyed.json()["id"]
     (view,) = [i for i in IntegrationManager.list_member(creator) if i.id == own]
     assert view.access.state.value == "connected"
+    assert view.auth_mode.value == "individual"
+    configuration = client.get(f"{URL}/{own}/configuration", headers=creator.headers)
+    assert configuration.status_code == 200, configuration.text
+    assert configuration.json()["header_template"] == {"X-Api-Key": "{api_key}"}
 
     changed = client.patch(
-        f"{URL}/{own}", json=organization_oauth, headers=creator.headers
+        f"{URL}/{own}",
+        json={"auth_mode": "shared", "auth_method": "api_key"},
+        headers=creator.headers,
     )
     assert changed.status_code == 400, changed.text
+    renamed = client.patch(
+        f"{URL}/{own}", json={"name": "Mine"}, headers=creator.headers
+    )
+    assert renamed.json()["name"] == "Mine"
     assert client.delete(f"{URL}/{own}", headers=creator.headers).status_code == 204
+
+
+def test_another_users_integration_has_no_member_configuration(
+    new_admin_user: DATestUser,
+) -> None:
+    member = UserManager.create(name=f"cfg-{uuid4().hex[:6]}")
+    other = IntegrationManager.create(_openapi_body(), new_admin_user)
+    try:
+        read = client.get(f"{URL}/{other.id}/configuration", headers=member.headers)
+        assert read.status_code == 404, read.text
+    finally:
+        IntegrationManager.delete(other.id, new_admin_user)
 
 
 def test_the_member_route_gives_a_manager_its_own_integration(
     new_admin_user: DATestUser,
 ) -> None:
-    created = client.post(URL, json=_openapi_body(), headers=new_admin_user.headers)
+    created = client.post(
+        URL,
+        json=_openapi_body(auth_mode="individual"),
+        headers=new_admin_user.headers,
+    )
     assert created.status_code == 200, created.text
     own = created.json()["id"]
     try:

@@ -1,6 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { PageLoader } from "@opal/loaders";
+import { Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
@@ -9,8 +11,11 @@ import {
   useCanDeleteIntegration,
   useMemberActionPolicies,
   useMemberIntegrations,
+  useOwnIntegrationConfiguration,
+  useOwnsPrivateIntegration,
   useSaveIntegrationDescription,
 } from "@/lib/integrations/hooks";
+import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -56,8 +61,13 @@ export default function CustomizeIntegrationPage({
   const requiredBadge = useRequiredBadge(integration?.access.required ?? false);
   const manages = integration?.access.can_manage ?? false;
   const canDelete = useCanDeleteIntegration(integration);
+  const ownsPrivate = useOwnsPrivateIntegration(integration);
 
-  const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
+  const requestedTab = searchParams.get("tab");
+  const tab =
+    requestedTab === "actions" || requestedTab === "configuration"
+      ? requestedTab
+      : "overview";
   const pageHref = integrationHref(integrationId);
   return (
     <CustomizePanel
@@ -104,8 +114,26 @@ export default function CustomizeIntegrationPage({
                 label: tabCopy("overview"),
                 // An open description draft stays across a tab change.
                 keepMounted: true,
-                content: <IntegrationOverview integration={integration} />,
+                content: (
+                  <IntegrationOverview
+                    integration={integration}
+                    ownsPrivate={ownsPrivate}
+                  />
+                ),
               },
+              ...(ownsPrivate
+                ? [
+                    {
+                      value: "configuration" as const,
+                      label: tabCopy("configuration"),
+                      content: (
+                        <OwnIntegrationConfiguration
+                          integrationId={integration.id}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               ...(showActions
                 ? [
                     {
@@ -131,31 +159,63 @@ export default function CustomizeIntegrationPage({
   );
 }
 
+interface OwnIntegrationConfigurationProps {
+  integrationId: number;
+}
+
+/** The Configuration tab of the user's own private integration, from the
+ * member route. */
+function OwnIntegrationConfiguration({
+  integrationId,
+}: OwnIntegrationConfigurationProps) {
+  const t = useTranslations("customize.integrationPage");
+  const { data, error } = useOwnIntegrationConfiguration(integrationId);
+  if (data) return <IntegrationConfigurationTab integration={data} own />;
+  if (error)
+    return (
+      <Text as="p" font="main-ui-body" color="text-03">
+        {t("configurationLoadFailed")}
+      </Text>
+    );
+  return <PageLoader />;
+}
+
 interface IntegrationPanelProps {
   integration: MemberIntegration;
+  /** The user changes it on the member routes. */
+  ownsPrivate: boolean;
 }
 
 /** The description beside the facts, as on a skill or plugin page, then
  * the plugins that use it. */
-function IntegrationOverview({ integration }: IntegrationPanelProps) {
+function IntegrationOverview({
+  integration,
+  ownsPrivate,
+}: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
-  const saveDescription = useSaveIntegrationDescription(integration.id);
+  // A manager changes it on the admin routes, as before.
+  const manages = integration.access.can_manage;
+  const saveDescription = useSaveIntegrationDescription(
+    integration.id,
+    !manages
+  );
 
   return (
     <>
       <DetailOverview
         description={{
           text: describe(integration) ?? null,
-          edit: integration.access.can_manage
-            ? {
-                value: integration.description,
-                placeholder: overviewCopy("descriptionPlaceholder"),
-                onSave: saveDescription,
-              }
-            : undefined,
+          edit:
+            manages || ownsPrivate
+              ? {
+                  value: integration.description,
+                  placeholder: overviewCopy("descriptionPlaceholder"),
+                  onSave: saveDescription,
+                }
+              : undefined,
         }}
         facts={[
           { label: t("overview.type"), value: labels.shape(integration) },

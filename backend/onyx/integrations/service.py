@@ -2650,8 +2650,14 @@ def masked_header_template(
 
 
 def admin_detail(
-    user: User, integration: Integration, db_session: Session
+    user: User,
+    integration: Integration,
+    db_session: Session,
+    *,
+    own_private: bool = False,
 ) -> AdminIntegrationDetail:
+    """With ``own_private`` (the member routes), the caller owns the private
+    integration, so it sees its header template as a manager does."""
     view = _admin_views(user, [integration], db_session)[0]
     return AdminIntegrationDetail(
         **view.model_dump(),
@@ -2659,7 +2665,7 @@ def admin_detail(
         credential_fields=_credential_fields(integration),
         header_template=(
             masked_header_template(integration.header_template)
-            if view.can_manage
+            if view.can_manage or own_private
             else None
         ),
         users_can_save_always_allow=integration.users_can_save_always_allow,

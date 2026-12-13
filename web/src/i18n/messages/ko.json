@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {로그인 없음} api_shared {API 키, 모두에게 하나의 키} api_individual {API 키, 각 사용자가 자신의 키 추가} oauth_individual {OAuth, 각 사용자가 로그인} oauth_shared {OAuth, 조직에 하나의 계정} machine {OAuth, 머신 간} onyx_login {Onyx 로그인} other {}}",
         "optionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_shared {지금 키 하나를 붙여넣습니다. 모두가 사용합니다.} api_individual {각 사용자가 연결할 때 키를 입력합니다.} oauth_individual {각 사용자가 자신의 계정을 연결합니다.} oauth_shared {한 번 로그인합니다. 모두가 그 계정을 사용합니다.} machine {Onyx가 클라이언트 ID와 시크릿으로 자체 토큰을 받습니다.} onyx_login {Onyx가 각 사용자의 Onyx 로그인을 보냅니다.} other {}}",
         "detected": "감지됨",
-        "keyRefused": "서비스가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요."
+        "keyRefused": "서비스가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요.",
+        "personalOptionTitle": "{option, select, none {로그인 없음} api_individual {내 API 키} oauth_individual {OAuth로 로그인} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_individual {지금 내 키를 붙여 넣습니다. Onyx는 나를 위해서만 사용합니다.} oauth_individual {추가한 후 내 계정으로 로그인합니다.} other {}}",
+        "personalKeyTitle": "내 API 키",
+        "advanced": "고급"
       },
       "detail": {
         "title": "연동",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "로그인 방법, 클라이언트, URL 또는 범위를 변경하면 각 사용자가 다시 연결해야 합니다.",
             "clientCredentialsDescription": "로그인 설정 변경 사항을 저장하면 Onyx가 새 토큰을 받습니다. 사용자는 연결할 필요가 없습니다.",
+            "ownDescription": "로그인 방식, 클라이언트, URL 또는 범위를 바꾸면 다시 연결해야 합니다.",
             "confirm": {
               "title": "로그인을 변경할까요?",
               "description": "각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.",
@@ -10452,7 +10457,14 @@
         "created": "{name} 설정이 완료되었습니다.",
         "createFailed": "{name}을(를) 설정할 수 없습니다.",
         "category": "{category, select, all {전체} productivity {생산성} development {개발} communication {커뮤니케이션} sales {영업} other {기타}}",
-        "added": "추가됨"
+        "added": "추가됨",
+        "refused": {
+          "title": "{name}에는 관리자가 필요합니다",
+          "inAdminTitle": "관리자 패널에서 {name} 설정",
+          "inAdmin": "관리자 패널에서 조직용으로 {name}을(를) 설정할 수 있습니다. 그런 다음 여기에서 연결하세요.",
+          "back": "뒤로",
+          "openAdmin": "관리자 패널 열기"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "공유 계정",
         "tooltip": "공유 계정을 사용하며, 해당 계정의 권한 범위 안에서 작동합니다"
       },
-      "individual": {
-        "label": "본인 계정",
-        "tooltip": "각 구성원이 자신의 계정으로 로그인하며, 해당 구성원의 권한 범위 안에서만 작동합니다"
+      "none": "로그인 필요 없음",
+      "yourKey": {
+        "label": "내 키",
+        "tooltip": "Onyx가 내 키로 서비스를 호출하므로 내 키가 허용하는 작업만 할 수 있습니다"
       },
-      "none": "로그인 필요 없음"
+      "yourAccount": {
+        "label": "내 계정",
+        "tooltip": "Onyx가 내 계정으로 서비스를 호출하므로 내가 할 수 있는 작업만 할 수 있습니다"
+      }
     },
     "state": {
       "member": "{state, select, not_available {사용할 수 없음} not_connected {연결 안 됨} connected {연결됨} other {알 수 없음}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "개요",
-        "actions": "작업"
-      }
+        "actions": "작업",
+        "configuration": "구성"
+      },
+      "configurationLoadFailed": "구성을 불러올 수 없습니다."
     },
     "pluginPage": {
       "tabs": {

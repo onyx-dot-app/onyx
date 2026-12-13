@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {Aucune connexion} api_shared {Clé d’API, une clé pour tous} api_individual {Clé d’API, chaque utilisateur ajoute la sienne} oauth_individual {OAuth, chaque utilisateur se connecte} oauth_shared {OAuth, un compte pour l’organisation} machine {OAuth, machine à machine} onyx_login {Connexion Onyx} other {}}",
         "optionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_shared {Vous collez une clé maintenant. Tout le monde l’utilise.} api_individual {Chaque utilisateur saisit une clé lors de la connexion.} oauth_individual {Chaque utilisateur connecte son propre compte.} oauth_shared {Vous vous connectez une fois. Tout le monde utilise ce compte.} machine {Onyx obtient son propre jeton avec l’ID et le secret client.} onyx_login {Onyx envoie la connexion Onyx de chaque utilisateur.} other {}}",
         "detected": "Détecté",
-        "keyRefused": "Le service a refusé cette clé. Vérifiez-la et réessayez."
+        "keyRefused": "Le service a refusé cette clé. Vérifiez-la et réessayez.",
+        "personalOptionTitle": "{option, select, none {Aucune connexion} api_individual {Votre clé API} oauth_individual {Se connecter avec OAuth} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx appelle le service sans identifiant.} api_individual {Vous collez votre propre clé maintenant. Onyx l'utilise seulement pour vous.} oauth_individual {Vous vous connectez avec votre propre compte après l'ajout.} other {}}",
+        "personalKeyTitle": "Votre Clé API",
+        "advanced": "Avancé"
       },
       "detail": {
         "title": "Intégration",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
             "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter.",
+            "ownDescription": "Si vous changez la méthode de connexion, le client, les URL ou les portées, vous devez vous reconnecter.",
             "confirm": {
               "title": "Modifier la connexion ?",
               "description": "Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l’utiliser.",
@@ -10452,7 +10457,14 @@
         "created": "{name} est configuré.",
         "createFailed": "Impossible de configurer {name}.",
         "category": "{category, select, all {Toutes} productivity {Productivité} development {Développement} communication {Communication} sales {Ventes} other {Autres}}",
-        "added": "Ajoutée"
+        "added": "Ajoutée",
+        "refused": {
+          "title": "{name} nécessite un administrateur",
+          "inAdminTitle": "Configurer {name} dans le panneau d'administration",
+          "inAdmin": "Vous pouvez configurer {name} pour l'organisation dans le panneau d'administration. Connectez-le ensuite ici.",
+          "back": "Retour",
+          "openAdmin": "Ouvrir le Panneau d'Administration"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "Compte partagé",
         "tooltip": "Utilise un compte partagé et a les autorisations de ce compte"
       },
-      "individual": {
-        "label": "Votre propre compte",
-        "tooltip": "Chaque membre se connecte avec son propre compte et n’a que ses propres autorisations"
+      "none": "Aucune connexion requise",
+      "yourKey": {
+        "label": "Votre clé",
+        "tooltip": "Onyx appelle le service avec votre propre clé : il ne peut faire que ce que votre clé permet"
       },
-      "none": "Aucune connexion requise"
+      "yourAccount": {
+        "label": "Votre compte",
+        "tooltip": "Onyx appelle le service avec votre propre compte : il ne peut faire que ce que vous pouvez faire"
+      }
     },
     "state": {
       "member": "{state, select, not_available {Non disponible} not_connected {Non connecté} connected {Connecté} other {Inconnu}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "Aperçu",
-        "actions": "Actions"
-      }
+        "actions": "Actions",
+        "configuration": "Configuration"
+      },
+      "configurationLoadFailed": "Impossible de charger la configuration."
     },
     "pluginPage": {
       "tabs": {

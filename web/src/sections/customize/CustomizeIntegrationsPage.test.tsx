@@ -857,6 +857,50 @@ test.each([
 
   expect(await screen.findByText(message)).toBeVisible();
   expect(screen.queryByText(/failed to load/)).not.toBeInTheDocument();
+  // The title says what the user can do, not "Set up".
+  expect(
+    screen.getByRole("heading", {
+      name: setupCopy.refused.title.replace("{name}", "Salesforce"),
+    })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: setupCopy.refused.openAdmin })
+  ).not.toBeInTheDocument();
+  await user().click(
+    screen.getByRole("button", { name: setupCopy.refused.back })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations")
+  );
+});
+
+test("a manager who cannot add it as their own opens its setup in the Admin panel", async () => {
+  mockGlobalHolder = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=salesforce"
+  );
+  mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [
+      { ...SALESFORCE_ENTRY, can_set_up: true, can_set_up_personally: false },
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByRole("heading", {
+      name: setupCopy.refused.inAdminTitle.replace("{name}", "Salesforce"),
+    })
+  ).toBeVisible();
+  await user().click(
+    screen.getByRole("button", { name: setupCopy.refused.openAdmin })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/new")
+  );
+  expect(window.location.search).toBe("?catalog=salesforce");
 });
 
 test.each([

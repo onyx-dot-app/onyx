@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {بدون تسجيل دخول} api_shared {مفتاح API، مفتاح واحد للجميع} api_individual {مفتاح API، يضيف كل مستخدم مفتاحه} oauth_individual {OAuth، يسجّل كل مستخدم الدخول} oauth_shared {OAuth، حساب واحد للمؤسسة} machine {OAuth، من آلة إلى آلة} onyx_login {تسجيل دخول Onyx} other {}}",
         "optionDescription": "{option, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_shared {تلصق مفتاحًا واحدًا الآن. الجميع يستخدمه.} api_individual {يُدخل كل مستخدم مفتاحًا عند الربط.} oauth_individual {يربط كل مستخدم حسابه الخاص.} oauth_shared {تسجّل الدخول مرة واحدة. الجميع يستخدم ذلك الحساب.} machine {يحصل Onyx على رمزه الخاص بمعرّف العميل وسرّه.} onyx_login {يرسل Onyx تسجيل دخول Onyx لكل مستخدم.} other {}}",
         "detected": "مكتشف",
-        "keyRefused": "رفضت الخدمة هذا المفتاح. تحقق منه وحاول مرة أخرى."
+        "keyRefused": "رفضت الخدمة هذا المفتاح. تحقق منه وحاول مرة أخرى.",
+        "personalOptionTitle": "{option, select, none {بدون تسجيل دخول} api_individual {مفتاح API الخاص بك} oauth_individual {تسجيل الدخول عبر OAuth} other {}}",
+        "personalOptionDescription": "{option, select, none {يستدعي Onyx الخدمة دون أي بيانات اعتماد.} api_individual {تلصق مفتاحك الخاص الآن. يستخدمه Onyx لك فقط.} oauth_individual {تسجّل الدخول بحسابك الخاص بعد الإضافة.} other {}}",
+        "personalKeyTitle": "مفتاح API الخاص بك",
+        "advanced": "متقدم"
       },
       "detail": {
         "title": "التكامل",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "إذا غيّرت طريقة تسجيل الدخول أو العميل أو عناوين URL أو النطاقات، فيجب على كل مستخدم الاتصال مرة أخرى.",
             "clientCredentialsDescription": "عند حفظ تغيير في إعدادات تسجيل الدخول، يحصل Onyx على رمز مميز جديد. لا يحتاج المستخدمون إلى الاتصال.",
+            "ownDescription": "إذا غيّرت طريقة تسجيل الدخول أو العميل أو عناوين URL أو النطاقات، فيجب أن تتصل مرة أخرى.",
             "confirm": {
               "title": "تغيير تسجيل الدخول؟",
               "description": "يجب على كل مستخدم ربط {name} مرة أخرى قبل استخدامه.",
@@ -10452,7 +10457,14 @@
         "created": "أصبح {name} جاهزًا.",
         "createFailed": "تعذّر إعداد {name}.",
         "category": "{category, select, all {الكل} productivity {الإنتاجية} development {التطوير} communication {التواصل} sales {المبيعات} other {أخرى}}",
-        "added": "مضاف"
+        "added": "مضاف",
+        "refused": {
+          "title": "يحتاج {name} إلى مسؤول",
+          "inAdminTitle": "إعداد {name} في لوحة الإدارة",
+          "inAdmin": "يمكنك إعداد {name} للمؤسسة في لوحة الإدارة. ثم اتصل به هنا.",
+          "back": "رجوع",
+          "openAdmin": "فتح لوحة الإدارة"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "حساب مشترك",
         "tooltip": "يستخدم حسابًا مشتركًا، فيعمل ضمن صلاحيات ذلك الحساب"
       },
-      "individual": {
-        "label": "حسابك الخاص",
-        "tooltip": "يسجّل كل عضو الدخول بحسابه الخاص، فلا تعمل إلا ضمن صلاحياته"
+      "none": "لا يلزم تسجيل الدخول",
+      "yourKey": {
+        "label": "مفتاحك",
+        "tooltip": "يستدعي Onyx الخدمة بمفتاحك الخاص، لذا لا يمكنه إلا ما يسمح به مفتاحك"
       },
-      "none": "لا يلزم تسجيل الدخول"
+      "yourAccount": {
+        "label": "حسابك",
+        "tooltip": "يستدعي Onyx الخدمة بحسابك الخاص، لذا لا يمكنه إلا ما يمكنك فعله"
+      }
     },
     "state": {
       "member": "{state, select, not_available {غير متاح} not_connected {غير متصل} connected {متصل} other {غير معروف}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "نظرة عامة",
-        "actions": "الإجراءات"
-      }
+        "actions": "الإجراءات",
+        "configuration": "الإعداد"
+      },
+      "configurationLoadFailed": "تعذّر تحميل الإعداد."
     },
     "pluginPage": {
       "tabs": {

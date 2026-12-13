@@ -7920,6 +7920,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/{integration_id}/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Own Integration Configuration
+         * @description The settings of the caller's own private integration, for its
+         *     Configuration tab in Customize.
+         */
+        get: operations["get_own_integration_configuration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/{integration_id}": {
         parameters: {
             query?: never;
@@ -18837,6 +18858,10 @@ export interface components {
             config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"];
             /** Organization Fields */
             organization_fields?: {
+                [key: string]: string;
+            } | null;
+            /** User Fields */
+            user_fields?: {
                 [key: string]: string;
             } | null;
         };
@@ -44831,6 +44856,39 @@ export interface operations {
                 "application/json": components["schemas"]["IntegrationCreate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminIntegrationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_own_integration_configuration: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                integration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

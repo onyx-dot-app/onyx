@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, Permission
+from onyx.db.enums import IntegrationAuthMode, Permission
 from onyx.db.integration import lock_integration__no_commit
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -91,20 +91,18 @@ def introspect_graphql(
     return admin_api.introspect_graphql(request, user)
 
 
-def _refuse_organization_oauth(
-    auth_mode: IntegrationAuthMode | None, auth_method: IntegrationAuthMethod | None
-) -> None:
-    """Only a manager can connect the organization account, so a private
-    integration with one could never connect."""
-    if (
-        auth_mode is IntegrationAuthMode.SHARED
-        and auth_method is IntegrationAuthMethod.OAUTH2
-    ):
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Your own integration cannot use OAuth with one account for the "
-            "organization. Let each user sign in with OAuth, or use an API key.",
-        )
+_ORGANIZATION_SIGN_IN_REFUSED = (
+    "Your own integration signs in with your own key or account. One key "
+    "or account for the organization is set up in the Admin panel."
+)
+
+
+def _refuse_organization_sign_in(auth_mode: IntegrationAuthMode | None) -> None:
+    """A private integration signs in as its creator. Organization
+    credentials (one key, one OAuth account, machine to machine) are set up
+    only on the admin routes."""
+    if auth_mode is IntegrationAuthMode.SHARED:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, _ORGANIZATION_SIGN_IN_REFUSED)
 
 
 @router.post("")
@@ -113,13 +111,29 @@ def create_own_integration(
     user: User = Depends(_creator),
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
-    _refuse_organization_oauth(request.auth_mode, request.auth_method)
+    _refuse_organization_sign_in(request.auth_mode)
+    if request.organization_fields:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, _ORGANIZATION_SIGN_IN_REFUSED)
     config = request.config
     if isinstance(config, McpServerConfigInput) and config.catalog_key is not None:
         check_can_set_up_catalog_entry_personally(user, config.catalog_key)
     # Off: only its creator, as its owner, gets it, and it is on for them.
     private = request.model_copy(update={"state": IntegrationAvailability.OFF})
     return admin_api.create_and_commit(private, user, db_session, personal=True)
+
+
+@router.get("/{integration_id}/configuration")
+def get_own_integration_configuration(
+    integration_id: int,
+    user: User = Depends(_creator),
+    db_session: Session = Depends(get_session),
+) -> AdminIntegrationDetail:
+    """The settings of the caller's own private integration, for its
+    Configuration tab in Customize."""
+    integration = get_manageable_integration(
+        user, integration_id, db_session, own_private=True
+    )
+    return admin_detail(user, integration, db_session, own_private=True)
 
 
 @router.patch("/{integration_id}")
@@ -138,17 +152,23 @@ def update_own_integration(
         user, integration_id, db_session, own_private=True
     )
     fields = request.model_fields_set
-    _refuse_organization_oauth(
+    auth_mode = (
         request.auth_mode
         if "auth_mode" in fields and request.auth_mode is not None
-        else integration.auth_mode,
-        request.auth_method if "auth_method" in fields else integration.auth_method,
+        else integration.auth_mode
     )
+    auth_method = (
+        request.auth_method if "auth_method" in fields else integration.auth_method
+    )
+    # An integration saved with organization credentials before this rule
+    # keeps them; only a change to them is refused.
+    if (auth_mode, auth_method) != (integration.auth_mode, integration.auth_method):
+        _refuse_organization_sign_in(auth_mode)
     updated = update_integration__no_commit(
         user, integration_id, request, db_session, own_private=True
     )
     db_session.commit()
-    return admin_detail(user, updated, db_session)
+    return admin_detail(user, updated, db_session, own_private=True)
 
 
 @router.delete("/{integration_id}", status_code=204)

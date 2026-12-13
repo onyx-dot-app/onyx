@@ -13,8 +13,13 @@ from onyx.db.enums import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import oauth, service
+from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations import api as member_api
-from onyx.server.features.integrations.models import IntegrationUpdate
+from onyx.server.features.integrations.models import (
+    IntegrationAvailability,
+    IntegrationCreate,
+    IntegrationUpdate,
+)
 
 
 def _own_off_integration(owner_id: object) -> MagicMock:
@@ -146,3 +151,156 @@ def test_only_the_callers_own_private_integration_is_theirs_to_change(
         ),
     ):
         assert service.owns_private_integration(user, integration, MagicMock()) is owns
+
+
+def _own_create(**sign_in: object) -> IntegrationCreate:
+    return IntegrationCreate.model_validate(
+        {
+            "name": "Mine",
+            "config": {"shape": "mcp_server", "server_url": "https://mcp.example.com"},
+            **sign_in,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "sign_in",
+    [
+        {"auth_mode": "shared", "auth_method": "api_key"},
+        {"auth_mode": "shared", "auth_method": "oauth2"},
+        {"auth_mode": "shared", "auth_method": "client_credentials"},
+        # One key for the organization, sent with a personal sign-in.
+        {
+            "auth_mode": "individual",
+            "auth_method": "api_key",
+            "organization_fields": {"api_key": "k"},
+        },
+    ],
+)
+def test_a_personal_integration_refuses_organization_credentials(
+    sign_in: dict[str, object],
+) -> None:
+    with (
+        patch.object(member_api.admin_api, "create_and_commit") as create,
+        pytest.raises(OnyxError) as error,
+    ):
+        member_api.create_own_integration(
+            _own_create(**sign_in), MagicMock(), MagicMock()
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert "Admin panel" in error.value.detail
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "sign_in",
+    [
+        {"auth_mode": "none"},
+        {
+            "auth_mode": "individual",
+            "auth_method": "api_key",
+            "user_fields": {"api_key": "k"},
+        },
+        {"auth_mode": "individual", "auth_method": "oauth2"},
+    ],
+)
+def test_a_personal_integration_takes_a_personal_sign_in(
+    sign_in: dict[str, object],
+) -> None:
+    user, db_session = MagicMock(), MagicMock()
+    with patch.object(member_api.admin_api, "create_and_commit") as create:
+        member_api.create_own_integration(_own_create(**sign_in), user, db_session)
+    (request, *_), kwargs = create.call_args
+    assert request.state is IntegrationAvailability.OFF
+    assert kwargs == {"personal": True}
+
+
+def test_the_creators_key_is_saved_as_their_own_connection() -> None:
+    user, db_session = MagicMock(), MagicMock()
+    integration = MagicMock(installation_policy=PluginInstallationPolicy.NOT_AVAILABLE)
+    request = _own_create(
+        auth_mode="individual", auth_method="api_key", user_fields={"api_key": "k"}
+    )
+    with (
+        patch.object(
+            admin_api, "create_integration__no_commit", return_value=integration
+        ),
+        patch.object(admin_api, "save_connection_fields__no_commit") as save,
+        patch.object(admin_api, "load_unloaded_mcp_actions"),
+        patch.object(admin_api, "admin_detail"),
+    ):
+        admin_api.create_and_commit(request, user, db_session, personal=True)
+    save.assert_called_once_with(integration, user, {"api_key": "k"}, db_session)
+
+
+@pytest.mark.parametrize(
+    ("stored", "update", "refused"),
+    [
+        # A change to organization credentials.
+        (
+            (IntegrationAuthMode.INDIVIDUAL, IntegrationAuthMethod.API_KEY),
+            {"auth_mode": "shared", "auth_method": "api_key"},
+            True,
+        ),
+        (
+            (IntegrationAuthMode.NONE, None),
+            {"auth_mode": "shared", "auth_method": "client_credentials"},
+            True,
+        ),
+        # An integration saved with one key before the rule keeps working.
+        (
+            (IntegrationAuthMode.SHARED, IntegrationAuthMethod.API_KEY),
+            {"name": "Renamed"},
+            False,
+        ),
+        (
+            (IntegrationAuthMode.SHARED, IntegrationAuthMethod.API_KEY),
+            {"auth_mode": "shared", "auth_method": "api_key"},
+            False,
+        ),
+        (
+            (IntegrationAuthMode.SHARED, IntegrationAuthMethod.API_KEY),
+            {"auth_mode": "individual", "auth_method": "oauth2"},
+            False,
+        ),
+    ],
+)
+def test_a_personal_integration_cannot_change_to_organization_credentials(
+    stored: tuple[IntegrationAuthMode, IntegrationAuthMethod | None],
+    update: dict[str, object],
+    refused: bool,
+) -> None:
+    user = MagicMock()
+    integration = _own_off_integration(user.id)
+    integration.auth_mode, integration.auth_method = stored
+    with (
+        patch.object(member_api, "lock_integration__no_commit", create=True),
+        patch.object(
+            member_api, "get_manageable_integration", return_value=integration
+        ),
+        patch.object(member_api, "update_integration__no_commit") as save,
+        patch.object(member_api, "admin_detail"),
+    ):
+        request = IntegrationUpdate.model_validate(update)
+        if refused:
+            with pytest.raises(OnyxError) as error:
+                member_api.update_own_integration(7, request, user, MagicMock())
+            assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+            save.assert_not_called()
+        else:
+            member_api.update_own_integration(7, request, user, MagicMock())
+            save.assert_called_once()
+
+
+def test_the_configuration_of_an_own_integration_shows_its_header() -> None:
+    user, db_session = MagicMock(), MagicMock()
+    integration = _own_off_integration(user.id)
+    with (
+        patch.object(
+            member_api, "get_manageable_integration", return_value=integration
+        ) as get,
+        patch.object(member_api, "admin_detail") as detail,
+    ):
+        member_api.get_own_integration_configuration(7, user, db_session)
+    get.assert_called_once_with(user, 7, db_session, own_private=True)
+    detail.assert_called_once_with(user, integration, db_session, own_private=True)

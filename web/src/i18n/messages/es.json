@@ -10242,7 +10242,11 @@
         "optionTitle": "{option, select, none {Sin inicio de sesión} api_shared {Clave de API, una clave para todos} api_individual {Clave de API, cada usuario agrega la suya} oauth_individual {OAuth, cada usuario inicia sesión} oauth_shared {OAuth, una cuenta para la organización} machine {OAuth, máquina a máquina} onyx_login {Inicio de sesión de Onyx} other {}}",
         "optionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_shared {Pegas una clave ahora. Todos la usan.} api_individual {Cada usuario introduce una clave al conectar.} oauth_individual {Cada usuario conecta su propia cuenta.} oauth_shared {Inicias sesión una vez. Todos usan esa cuenta.} machine {Onyx obtiene su propio token con el ID y el secreto del cliente.} onyx_login {Onyx envía el inicio de sesión de Onyx de cada usuario.} other {}}",
         "detected": "Detectado",
-        "keyRefused": "El servicio rechazó esta clave. Revísela e inténtelo de nuevo."
+        "keyRefused": "El servicio rechazó esta clave. Revísela e inténtelo de nuevo.",
+        "personalOptionTitle": "{option, select, none {Sin inicio de sesión} api_individual {Tu clave de API} oauth_individual {Iniciar sesión con OAuth} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx llama al servicio sin credenciales.} api_individual {Pegas tu propia clave ahora. Onyx la usa solo para ti.} oauth_individual {Inicias sesión con tu propia cuenta después de añadirla.} other {}}",
+        "personalKeyTitle": "Tu Clave de API",
+        "advanced": "Avanzado"
       },
       "detail": {
         "title": "Integración",
@@ -10291,6 +10295,7 @@
           "signIn": {
             "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse.",
             "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse.",
+            "ownDescription": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, debes conectarte de nuevo.",
             "confirm": {
               "title": "¿Cambiar el inicio de sesión?",
               "description": "Cada usuario debe conectar {name} de nuevo antes de poder usarla.",
@@ -10452,7 +10457,14 @@
         "created": "{name} está configurado.",
         "createFailed": "No se pudo configurar {name}.",
         "category": "{category, select, all {Todas} productivity {Productividad} development {Desarrollo} communication {Comunicación} sales {Ventas} other {Otras}}",
-        "added": "Agregada"
+        "added": "Agregada",
+        "refused": {
+          "title": "{name} necesita un administrador",
+          "inAdminTitle": "Configura {name} en el panel de administración",
+          "inAdmin": "Puedes configurar {name} para la organización en el panel de administración. Luego conéctalo aquí.",
+          "back": "Atrás",
+          "openAdmin": "Abrir Panel de Administración"
+        }
       }
     },
     "plugins": {
@@ -17372,11 +17384,15 @@
         "label": "Cuenta compartida",
         "tooltip": "Usa una cuenta compartida y tiene los permisos de esa cuenta"
       },
-      "individual": {
-        "label": "Tu propia cuenta",
-        "tooltip": "Cada miembro inicia sesión con su propia cuenta y solo tiene sus propios permisos"
+      "none": "No requiere inicio de sesión",
+      "yourKey": {
+        "label": "Tu clave",
+        "tooltip": "Onyx llama al servicio con tu propia clave, así que solo puede hacer lo que permite tu clave"
       },
-      "none": "No requiere inicio de sesión"
+      "yourAccount": {
+        "label": "Tu cuenta",
+        "tooltip": "Onyx llama al servicio con tu propia cuenta, así que solo puede hacer lo que tú puedes hacer"
+      }
     },
     "state": {
       "member": "{state, select, not_available {No disponible} not_connected {No conectado} connected {Conectado} other {Desconocido}}",
@@ -17554,8 +17570,10 @@
       },
       "tabs": {
         "overview": "Resumen",
-        "actions": "Acciones"
-      }
+        "actions": "Acciones",
+        "configuration": "Configuración"
+      },
+      "configurationLoadFailed": "No se pudo cargar la configuración."
     },
     "pluginPage": {
       "tabs": {

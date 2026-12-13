@@ -83,11 +83,14 @@ export async function createIntegration(
   return res.json();
 }
 
+/** `own`: the member route, for the user's own private integration. */
 export async function updateIntegration(
   id: number,
-  body: IntegrationUpdate
+  body: IntegrationUpdate,
+  own = false
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegration(id), "PATCH", body);
+  const url = own ? SWR_KEYS.integration(id) : SWR_KEYS.adminIntegration(id);
+  const res = await request(url, "PATCH", body);
   return res.json();
 }
 

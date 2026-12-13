@@ -245,13 +245,29 @@ describe("MCP server", () => {
     ["a member who is no manager", false, "Only you can use it."],
     ["an admin", true, "Only you can use it. You can share it later."],
   ])(
-    "%s on Customize adds their own integration through the member route",
+    "%s on Customize adds their own integration and signs in, through the member routes",
     async (_, admin, personal) => {
       mockGlobalHolder = mockManager = admin;
       mockProbe.mockResolvedValue(OAUTH_PROBE);
+      const tab = {
+        closed: false,
+        close: jest.fn(),
+        location: { href: "" },
+        sessionStorage: { setItem: jest.fn() },
+      };
+      const opened = jest
+        .spyOn(window, "open")
+        .mockImplementation(() => tab as never);
       const fetchMock = mockFetch({
         "POST /api/integrations": makeDetail({ id: 14 }),
         "/api/integrations": [],
+        "/api/action-policies/integration/14": {
+          users_can_save_always_allow: false,
+          actions: [],
+        },
+        "POST /api/integrations/14/oauth/start": {
+          authorization_url: "https://mcp.example.com/authorize",
+        },
       });
       const { user } = open({ kind: "mcp_server" }, "customize");
       await fillConnect(
@@ -262,26 +278,32 @@ describe("MCP server", () => {
       );
       await screen.findByText(add.mcp.probe.oauth);
       expect(screen.getByText(personal)).toBeVisible();
-      // The user's own integration has no organization account and no
-      // access choice, also for an admin.
+      // Only the user's own sign-in: organization credentials are set up in
+      // the Admin panel, also by an admin.
       expect(
-        screen.queryByRole("radio", {
-          name: "OAuth, one account for the organization",
-        })
-      ).not.toBeInTheDocument();
+        screen.getAllByRole("radio").map((radio) => radio.ariaLabel)
+      ).toEqual(["No sign-in", "Your API key", "Sign in with OAuth"]);
       expect(screen.queryByText(copy.access.title)).not.toBeInTheDocument();
       expect(
-        screen.getByRole("radio", { name: "API key, one key for everyone" })
-      ).toBeInTheDocument();
+        screen.getByRole("radio", { name: "Sign in with OAuth" })
+      ).toHaveAttribute("aria-checked", "true");
       await submit(user);
       await waitFor(() =>
         expect(
-          requestBody(fetchMock, "POST", "/api/integrations")
-        ).toMatchObject({ name: "Docs" })
+          requestBody(fetchMock, "POST", "/api/integrations/14/oauth/start")
+        ).toEqual({
+          organization: false,
+          return_path: "/app/customize/integrations/14",
+        })
       );
-      expect(
-        requestBody(fetchMock, "POST", "/api/integrations")
-      ).not.toHaveProperty("state");
+      expect(opened).toHaveBeenCalledWith("about:blank", "_blank");
+      const body = requestBody(fetchMock, "POST", "/api/integrations");
+      expect(body).toMatchObject({
+        name: "Docs",
+        auth_mode: "individual",
+        auth_method: "oauth2",
+      });
+      expect(body).not.toHaveProperty("state");
       expect(
         fetchMock.mock.calls.some(([input]) =>
           String(input).includes("/api/admin")
@@ -289,6 +311,66 @@ describe("MCP server", () => {
       ).toBe(false);
     }
   );
+
+  test("on Customize, the user's own key is saved with the add as their connection", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockProbe.mockResolvedValue({
+      kind: "auth_unknown",
+      transport: "STREAMABLE_HTTP",
+    });
+    const fetchMock = mockFetch({
+      "POST /api/integrations": makeDetail({ id: 14 }),
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    // A server that asks for a key: the user's own key.
+    const key = await screen.findByRole("radio", { name: "Your API key" });
+    expect(key).toHaveAttribute("aria-checked", "true");
+    await user.type(
+      screen.getByLabelText(copy.signIn.personalKeyTitle),
+      "my-key"
+    );
+    await submit(user);
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "POST", "/api/integrations")).toMatchObject(
+        {
+          auth_mode: "individual",
+          auth_method: "api_key",
+          user_fields: { api_key: "my-key" },
+          organization_fields: null,
+        }
+      )
+    );
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/14")
+    );
+  });
+
+  test("on Customize, the OAuth client details wait under Advanced", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({ "/api/integrations": [] });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await screen.findByRole("radio", { name: "Sign in with OAuth" });
+    expect(screen.getByText(copy.signIn.advanced)).toBeVisible();
+    expect(
+      screen.queryByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
+    ).toBeNull();
+  });
 
   test("checks the server on Continue and preselects the detected sign-in", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
@@ -1192,6 +1274,7 @@ describe("Custom API", () => {
           oauth_client: null,
           state: "available",
           organization_fields: null,
+          user_fields: null,
           config: {
             shape: "openapi",
             openapi_document: null,

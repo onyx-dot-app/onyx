@@ -37,7 +37,10 @@ import {
   isCredentialRefusal,
 } from "@/lib/fetcher";
 import { connectWithOAuth } from "@/lib/integrations/connect";
-import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
+import {
+  useRefreshIntegrationLists,
+  useSignInToOwnIntegration,
+} from "@/lib/integrations/hooks";
 import {
   createIntegration,
   introspectGraphQL,
@@ -79,6 +82,7 @@ import {
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import IntegrationSignInCard, {
   keyFieldNames,
+  personalSignIn,
   signInOptionOf,
   type SignInOption,
 } from "@/sections/integrations/IntegrationSignInFields";
@@ -247,6 +251,7 @@ export default function AddIntegrationForm({
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
+  const signInToOwn = useSignInToOwnIntegration();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
@@ -358,8 +363,11 @@ export default function AddIntegrationForm({
         : detection.shape;
   const methods: readonly IntegrationAuthMethod[] = SIGN_IN_METHODS[shape];
   const keys = keyFieldNames(signIn);
+  // The key is typed with the add: one key for everyone in Admin, the
+  // user's own key in Customize.
   const needsKeys =
-    signIn.authMode === "shared" && signIn.authMethod === "api_key";
+    signIn.authMethod === "api_key" &&
+    signIn.authMode === (own ? "individual" : "shared");
 
   function newRun(): AbortController {
     run.current?.abort();
@@ -376,11 +384,12 @@ export default function AddIntegrationForm({
     detectedFrom.current = inputs;
     setError(null);
     setDetection(next);
-    setSignIn(signInDraft);
+    const draft = own ? personalSignIn(signInDraft) : signInDraft;
+    setSignIn(draft);
     setDetected(
       next.shape === "mcp_server"
         ? mcpDetected(next.probe)
-        : signInOptionOf(signInDraft)
+        : signInOptionOf(draft)
     );
     setRegistrationUnavailable(
       next.shape === "mcp_server"
@@ -642,13 +651,13 @@ export default function AddIntegrationForm({
       setShowErrors(true);
       return;
     }
-    // One account for everyone: Add goes on to the vendor's consent, in a
-    // tab that opens in the click, before the awaits.
+    // One account for everyone, or the user's own account: Add goes on to
+    // the vendor's consent, in a tab that opens in the click, before the
+    // awaits.
     const consent =
-      from === "admin" &&
       !prefill?.returnTo &&
-      signIn.authMode === "shared" &&
-      signIn.authMethod === "oauth2";
+      signIn.authMethod === "oauth2" &&
+      signIn.authMode === (own ? "individual" : "shared");
     const popup =
       consent && !opensOAuthInSystemBrowser()
         ? window.open("about:blank", "_blank")
@@ -657,19 +666,27 @@ export default function AddIntegrationForm({
     setLineErrors([]);
     try {
       const trimmedDescription = integrationDescription.trim();
+      const typedKeys = needsKeys
+        ? Object.fromEntries(keys.map((key) => [key, keyValues[key] ?? ""]))
+        : null;
       const request: IntegrationCreate = {
         name: name.trim(),
         description: trimmedDescription || null,
         ...signInPayload(signIn),
         config: body,
         state: showAudience ? audience : undefined,
-        organization_fields: needsKeys
-          ? Object.fromEntries(keys.map((key) => [key, keyValues[key] ?? ""]))
-          : null,
+        organization_fields: own ? null : typedKeys,
+        user_fields: own ? typedKeys : null,
       };
       const created = await createIntegration(request, own);
       toast.success(t("created", { name: created.name }));
       await refreshIntegrationLists();
+      if (own && consent) {
+        const page = integrationHref(created.id);
+        if ((await signInToOwn(created, page, popup)) === "redirected") return;
+        navigation.go(page, { replace: true });
+        return;
+      }
       // Replace the add page, so Back does not open it again.
       if (prefill?.returnTo || from !== "admin") {
         navigation.go(prefill?.returnTo ?? integrationHref(created.id), {
@@ -1195,7 +1212,7 @@ export default function AddIntegrationForm({
             setKeyRefused(false);
           }}
           keyError={keyRefused ? signInCopy("keyRefused") : undefined}
-          noOrganizationOAuth={own}
+          personal={own}
         />
         {showAudience && (
           <AudienceCard

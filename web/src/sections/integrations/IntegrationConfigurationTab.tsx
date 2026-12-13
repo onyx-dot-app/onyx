@@ -72,18 +72,22 @@ interface IntegrationConfigurationTabProps {
   integration: AdminIntegrationDetail;
   /** The card of the organization account, which a Test toast opens. */
   organizationCardRef?: React.Ref<HTMLDivElement>;
+  /** The user's own private integration in Customize, through the member
+   * routes: only its name, connection and the user's own sign-in. */
+  own?: boolean;
 }
 
 export default function IntegrationConfigurationTab({
   integration,
   organizationCardRef,
+  own = false,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
   const signInCopy = useTranslations("admin.integrations.signIn");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const refresh = useRefreshIntegration(integration.id);
-  const readOnly = !integration.can_manage;
+  const readOnly = !own && !integration.can_manage;
   const [name, setName] = useState(integration.name);
   const [signIn, setSignIn] = useState<SignInDraft>(() =>
     signInDraftFromDetail(integration)
@@ -300,7 +304,7 @@ export default function IntegrationConfigurationTab({
       ? nextConfig() !== undefined
       : ownClient !== savedOwnClient) ||
     signInChanged ||
-    alwaysAllow !== integration.users_can_save_always_allow;
+    (!own && alwaysAllow !== integration.users_can_save_always_allow);
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
 
   /** The server sets each connection to Needs reconnect when the address
@@ -363,13 +367,14 @@ export default function IntegrationConfigurationTab({
       const update: IntegrationUpdate = {};
       // The sign-in fields replace the stored ones, so send them only on a
       // change.
-      if (part === "signIn") update.users_can_save_always_allow = alwaysAllow;
+      if (part === "signIn" && !own)
+        update.users_can_save_always_allow = alwaysAllow;
       if (signInPart && signInChanged)
         Object.assign(update, signInPayload(signInToSave));
       if (config) update.config = config;
       if (part === "name") update.name = name.trim();
       if (Object.keys(update).length === 0) return setBusy(false);
-      const saved = await updateIntegration(integration.id, update);
+      const saved = await updateIntegration(integration.id, update, own);
       // Only the saved card takes the saved values; the drafts of the other
       // cards stay.
       if (part === "name") setName(saved.name);
@@ -392,7 +397,11 @@ export default function IntegrationConfigurationTab({
       }
       toast.success(t("saved", { part: part === "name" ? "name" : "other" }));
       if (config)
-        await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
+        await mutate(
+          own
+            ? SWR_KEYS.integrationActionPolicies(integration.id)
+            : SWR_KEYS.adminIntegrationActions(integration.id)
+        );
       await refresh();
     } catch (error) {
       if (error instanceof FetchError)
@@ -460,11 +469,15 @@ export default function IntegrationConfigurationTab({
   const required =
     integration.state === "required" ||
     integration.group_settings.some((setting) => setting.state === "required");
+  // The organization connection is set up only in the Admin panel.
   const shared =
-    integration.auth_mode === "shared" && integration.auth_method !== null;
+    !own &&
+    integration.auth_mode === "shared" &&
+    integration.auth_method !== null;
   // A sign-in change of a saved individual sign-in makes each user connect
-  // again.
+  // again. The user's own integration has only its creator to connect.
   const usersReconnect =
+    !own &&
     integration.auth_mode === "individual" &&
     (integration.auth_method === "oauth2" ||
       integration.auth_method === "api_key");
@@ -561,78 +574,87 @@ export default function IntegrationConfigurationTab({
           </Section>
         </Card>
       )}
-      <IntegrationSignInCard
-        key={signInKey}
-        draft={signIn}
-        onChange={setSignIn}
-        methods={methods}
-        shape={integration.shape}
-        showErrors={showErrors}
-        disabled={disabled}
-        requiresSignIn={catalogSignIn}
-        oauthClient={
-          !catalogSignIn ? undefined : entry?.needs_oauth_client ? (
-            <CatalogClientFields
-              entry={entry}
-              ownClient={ownClient}
-              onOwnClientChange={(checked) =>
-                setSignIn({
-                  ...signIn,
-                  providerMode: checked ? "discovery" : "onyx",
-                  clientId: checked
-                    ? (integration.oauth_client?.client_id ?? "")
-                    : "",
-                  clientSecret: "",
-                })
-              }
-              values={{
-                client_id: signIn.clientId,
-                client_secret: signIn.clientSecret,
-              }}
-              onChange={(values) =>
-                setSignIn({
-                  ...signIn,
-                  clientId: values.client_id ?? "",
-                  clientSecret: values.client_secret ?? "",
-                })
-              }
-              disabled={disabled}
-              missingClientId={showErrors && missingClientId}
-              hasClientSecret={signIn.hasClientSecret}
-            />
-          ) : null
-        }
-        footer={
-          <>
-            {catalogKey !== null && showErrors && nextConfig() === null && (
-              <Text as="p" font="secondary-body" color="status-error-05">
-                {stateCopy.productReason("needs_own_client") ?? ""}
-              </Text>
-            )}
-            {integration.auth_mode !== "none" && (
-              <Text as="p" font="secondary-body" color="text-03">
-                {signIn.authMethod === "client_credentials"
-                  ? t("signIn.clientCredentialsDescription")
-                  : t("signIn.description")}
-              </Text>
-            )}
-            <InputHorizontal
-              withLabel
-              title={t("alwaysAllow.title")}
-              description={t("alwaysAllow.description")}
-              disabled={disabled}
-            >
-              <InputSwitch
-                aria-label={t("alwaysAllow.title")}
-                checked={alwaysAllow}
+      {/* The user's own catalog app signs in with Connect; its client is
+          the organization's. */}
+      {!(own && catalogSignIn) && (
+        <IntegrationSignInCard
+          key={signInKey}
+          personal={own}
+          draft={signIn}
+          onChange={setSignIn}
+          methods={methods}
+          shape={integration.shape}
+          showErrors={showErrors}
+          disabled={disabled}
+          requiresSignIn={catalogSignIn}
+          oauthClient={
+            !catalogSignIn ? undefined : entry?.needs_oauth_client ? (
+              <CatalogClientFields
+                entry={entry}
+                ownClient={ownClient}
+                onOwnClientChange={(checked) =>
+                  setSignIn({
+                    ...signIn,
+                    providerMode: checked ? "discovery" : "onyx",
+                    clientId: checked
+                      ? (integration.oauth_client?.client_id ?? "")
+                      : "",
+                    clientSecret: "",
+                  })
+                }
+                values={{
+                  client_id: signIn.clientId,
+                  client_secret: signIn.clientSecret,
+                }}
+                onChange={(values) =>
+                  setSignIn({
+                    ...signIn,
+                    clientId: values.client_id ?? "",
+                    clientSecret: values.client_secret ?? "",
+                  })
+                }
                 disabled={disabled}
-                onCheckedChange={setAlwaysAllow}
+                missingClientId={showErrors && missingClientId}
+                hasClientSecret={signIn.hasClientSecret}
               />
-            </InputHorizontal>
-            {saveButton("signIn")}
-          </>
-        }
-      />
+            ) : null
+          }
+          footer={
+            <>
+              {catalogKey !== null && showErrors && nextConfig() === null && (
+                <Text as="p" font="secondary-body" color="status-error-05">
+                  {stateCopy.productReason("needs_own_client") ?? ""}
+                </Text>
+              )}
+              {integration.auth_mode !== "none" && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {signIn.authMethod === "client_credentials"
+                    ? t("signIn.clientCredentialsDescription")
+                    : own
+                      ? t("signIn.ownDescription")
+                      : t("signIn.description")}
+                </Text>
+              )}
+              {!own && (
+                <InputHorizontal
+                  withLabel
+                  title={t("alwaysAllow.title")}
+                  description={t("alwaysAllow.description")}
+                  disabled={disabled}
+                >
+                  <InputSwitch
+                    aria-label={t("alwaysAllow.title")}
+                    checked={alwaysAllow}
+                    disabled={disabled}
+                    onCheckedChange={setAlwaysAllow}
+                  />
+                </InputHorizontal>
+              )}
+              {saveButton("signIn")}
+            </>
+          }
+        />
+      )}
       {shared && (
         <Card
           ref={organizationCardRef}
