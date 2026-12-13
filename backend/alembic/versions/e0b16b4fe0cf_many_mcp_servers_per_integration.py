@@ -7,7 +7,7 @@ Create Date: 2026-12-09 12:00:00.000000
 An MCP integration holds one or more mcp_server rows, one for each MCP
 endpoint. The rows share the sign-in of the integration. The link moves from
 integration.mcp_server_id to mcp_server.integration_id, and mcp_server.enabled
-turns a server on or off. The URL of a server tells its product of the Onyx
+turns a server on or off; integration.mcp_server_id stays, unused. The URL of a server tells its product of the Onyx
 catalog, so the catalog needs no column. Each action of an MCP integration
 records the server of its tool in integration_action.mcp_server_id, and two
 servers can have a tool of one name. Policies, settings, tool options and
@@ -37,7 +37,10 @@ access to it. So that nobody loses access, the user shares stay as grants,
 and a group
 share of an Off integration becomes an Available group setting. A group share
 of another integration goes, so that its members keep the company setting, as
-before. The share column of the group rows goes.
+before. The share column of the group rows stays, unused, as does
+integration.mcp_server_id: a later migration drops them. The checks that
+need an MCP integration to set integration.mcp_server_id go, and its foreign
+key sets NULL, so a deleted server no longer deletes its integration.
 
 The choices and the settings change first, before the DDL takes its exclusive
 locks, so the insert holds only row locks while it runs. They stay in the
@@ -74,6 +77,7 @@ _ACTION_KEY_UNIQUE = "uq_integration_action_integration_key"
 _PROVIDER_MODE_CHECK = "ck_integration_oauth_client_provider_mode"
 _KIND_ROW_CHECK = "ck_integration_kind_row"
 _SINGLE_KIND_ROW_CHECK = "ck_integration_single_kind_row"
+_OLD_SERVER_FK = "integration_mcp_server_id_fkey"
 # An MCP integration has no API kind row, and an API integration has exactly
 # one. Old code writes the kind rows during a deploy.
 _KIND_ROW_RULE = (
@@ -227,10 +231,21 @@ def upgrade() -> None:
 
         _replace_provider_mode_check("'preset', 'manual', 'discovery', 'onyx'")
 
+        # integration.mcp_server_id and integration__user_group.permission
+        # stay, unused, until a later migration drops them. The checks that
+        # need an MCP integration to set mcp_server_id go, and a deleted
+        # server no longer deletes the integration that it named.
         op.drop_constraint(_SINGLE_KIND_ROW_CHECK, "integration", type_="check")
         op.drop_constraint(_KIND_ROW_CHECK, "integration", type_="check")
-        op.drop_column("integration", "mcp_server_id")
-        op.drop_column("integration__user_group", "permission")
+        op.drop_constraint(_OLD_SERVER_FK, "integration", type_="foreignkey")
+        op.create_foreign_key(  # migration-design: allow not-valid - integration holds a few admin-written rows per tenant; the check reads its rows in this transaction
+            _OLD_SERVER_FK,
+            "integration",
+            "mcp_server",
+            ["mcp_server_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
         op.alter_column(
             "integration__user_group", "installation_policy", nullable=False
         )
@@ -246,9 +261,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     def restore_link() -> None:
         op.alter_column("integration__user_group", "installation_policy", nullable=True)
-        op.add_column("integration__user_group", sa.Column("permission", sa.String()))
         op.drop_constraint(_KIND_ROW_CHECK, "integration", type_="check")
-        op.add_column("integration", sa.Column("mcp_server_id", sa.Integer()))
+        op.drop_constraint(_OLD_SERVER_FK, "integration", type_="foreignkey")
         # The previous release holds one server for each integration: the
         # oldest server that is on stays, else the oldest one, and the others
         # go with their actions. An integration whose kept server is off
@@ -284,15 +298,12 @@ def downgrade() -> None:
             "DELETE FROM integration WHERE kind = 'mcp' AND mcp_server_id IS NULL"
         )
         op.create_foreign_key(
-            "integration_mcp_server_id_fkey",
+            _OLD_SERVER_FK,
             "integration",
             "mcp_server",
             ["mcp_server_id"],
             ["id"],
             ondelete="CASCADE",
-        )
-        op.create_unique_constraint(
-            "integration_mcp_server_id_key", "integration", ["mcp_server_id"]
         )
         op.create_check_constraint(
             _SINGLE_KIND_ROW_CHECK,
