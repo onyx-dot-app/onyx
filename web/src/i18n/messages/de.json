@@ -10085,7 +10085,8 @@
             "title": "Schema",
             "description": "Fügen Sie das Schema als GraphQL-SDL ein, laden Sie eine .graphql-Datei hoch oder laden Sie es vom Endpunkt. Jede Query und Mutation wird zu einer Aktion.",
             "upload": "Eine .graphql-Datei hochladen",
-            "required": "Fügen Sie ein Schema hinzu."
+            "required": "Fügen Sie ein Schema hinzu.",
+            "needsKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie jetzt einen Schlüssel hinzu, um es zu lesen."
           },
           "introspect": {
             "submit": "Vom Endpunkt laden",
@@ -10137,6 +10138,9 @@
           "restTooLarge": "Onyx kann die URL nicht auf eine Spezifikation prüfen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen oder eine kleinere Spezifikationsdatei hochladen. Fügen Sie unten die Endpunkte hinzu.",
           "notFound": "Onyx hat unter dieser URL keine API gefunden. Die URL hat mit 404 (Nicht gefunden) geantwortet. Prüfen Sie die URL.",
           "addByHand": "Endpunkte manuell hinzufügen",
+          "unreachable": "Onyx kann diese URL nicht erreichen. Prüfen Sie sie.",
+          "restNotFound": "Onyx hat unter dieser URL keine API-Spezifikation gefunden. Fügen Sie unten die Endpunkte hinzu.",
+          "tryAgain": "Erneut versuchen",
           "graphql": "GraphQL-API, {queries, plural, one {# Query} other {# Queries}} und {mutations, plural, one {# Mutation} other {# Mutationen}}",
           "graphqlNeedsKey": "Dies scheint eine GraphQL-API zu sein, die einen Schlüssel braucht. Fügen Sie den Schlüssel hinzu oder laden Sie das Schema hoch.",
           "skipped": "{count} übersprungen"

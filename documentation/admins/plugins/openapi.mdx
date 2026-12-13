@@ -64,8 +64,9 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
     If the URL answers 404 Not Found,
     Onyx stays on this step and shows "Onyx found no API at this URL." Correct the URL,
     or click **Add the endpoints by hand** to add it as a REST API with no schema. If Onyx cannot reach the URL,
-    it shows a warning with the reason. For example, the server does not answer, times out or fails to connect,
-    or SSRF Protection blocks the URL. Check the URL, or continue and add the API as a REST API with no schema.
+    Onyx stays on this step and shows "Onyx cannot reach this URL. Check it." For example, the server does not answer,
+    times out or fails to connect, or SSRF Protection blocks the URL. Correct the URL,
+    or click **Add the endpoints by hand**. Onyx then shows the reason above the endpoints.
     If the URL answers the OpenAPI check with more than 5 MB, Onyx cannot check it for a schema and shows a warning.
     Continue and add the API as a REST API with no schema, or upload a smaller schema file. If the URL is a schema file,
     enter the base URL of the API in **Base URL**. If a GraphQL endpoint answers with a schema larger than 5 MB,
@@ -115,6 +116,15 @@ or upload the schema." Do one of these:
 
 - For **One key for everyone**, paste the key and click **Add**. Onyx loads the schema with the key.
 - Under **Schema**, upload the schema as a `.graphql` file in GraphQL SDL.
+
+If you select **API key, each user adds their own key**, Onyx cannot read the schema when you add the API.
+Upload the schema, or select **API key, one key for everyone** and paste one key.
+
+If the endpoint answers the introspection query with a GraphQL error, Onyx shows the error,
+for example "The API answered with an error: Ticket service unavailable." Click **Try again**,
+or upload the schema under **Schema**. **Load from Endpoint** on the **Configuration** tab shows the same error.
+If the URL answers but is not a GraphQL endpoint, it shows "Could not load the schema.
+This URL is not a GraphQL endpoint."
 
 You can also click **Upload a spec file** on the first step and select the `.graphql` file.
 

@@ -10085,7 +10085,8 @@
             "title": "スキーマ",
             "description": "GraphQL SDL のスキーマを貼り付けるか、.graphql ファイルをアップロードするか、エンドポイントから読み込みます。各クエリとミューテーションがアクションになります。",
             "upload": ".graphql ファイルをアップロード",
-            "required": "スキーマを追加してください。"
+            "required": "スキーマを追加してください。",
+            "needsKey": "スキーマを読み取るにはキーが必要です。スキーマをアップロードするか、読み取り用のキーを今すぐ 1 つ追加してください。"
           },
           "introspect": {
             "submit": "エンドポイントから読み込む",
@@ -10137,6 +10138,9 @@
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
           "notFound": "この URL に API が見つかりませんでした。URL は 404 (Not Found) を返しました。URL を確認してください。",
           "addByHand": "エンドポイントを手動で追加",
+          "unreachable": "Onyx はこの URL にアクセスできません。URL を確認してください。",
+          "restNotFound": "この URL に API 仕様が見つかりませんでした。以下にエンドポイントを追加してください。",
+          "tryAgain": "再試行",
           "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}",
           "graphqlNeedsKey": "キーが必要な GraphQL API のようです。キーを追加するか、スキーマをアップロードしてください。",
           "skipped": "{count} 件スキップ"

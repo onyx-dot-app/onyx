@@ -35,6 +35,10 @@ export type DetectedApi =
       /** The endpoint refused introspection with no sign-in, so the schema
        * is empty until the user adds the key or uploads the schema. */
       needsKey: boolean;
+      /** The endpoint answered introspection with a GraphQL error, with the
+       * message, so the schema is empty until the user tries again or
+       * uploads the schema. */
+      apiError: string | null;
     };
 
 const OPERATION_PICKER_THRESHOLD = 30;
@@ -60,7 +64,8 @@ function isGraphQLFile(name: string): boolean {
  * Finds the kind of API. An uploaded `.graphql` file is a GraphQL schema for
  * the URL; another file is an OpenAPI spec. With only a URL: an OpenAPI spec
  * at the URL or under it, else a GraphQL endpoint that answers introspection
- * (or that refuses it with no sign-in, with `needsKey`), else a REST base URL
+ * (or that refuses it with no sign-in, with `needsKey`, or answers it with a
+ * GraphQL error, with `apiError`), else a REST base URL
  * with no spec. A URL that Onyx cannot GET, whose answer is over the spec
  * size limit, or that answers 404 is a REST base URL with the reason. Null
  * when the API needs a URL that is missing. Throws when the file is not a
@@ -112,19 +117,23 @@ export async function detectApi(
     return graphqlResult(await introspectGraphQL(url));
   } catch (error) {
     if (isNotThisKind(error) && error.info?.needs_key) {
-      return {
-        ...graphqlResult({
-          shape: "graphql",
-          endpoint_url: url,
-          graphql_schema: "",
-        }),
-        needsKey: true,
-      };
+      return { ...emptyGraphql(url), needsKey: true };
+    }
+    if (isNotThisKind(error) && error.info?.graphql_error) {
+      return { ...emptyGraphql(url), apiError: error.message };
     }
     // The spec GET reached the URL: this is no GraphQL endpoint.
     if (!isNotThisKind(error) && !isUnreachable(error)) throw error;
     return restResult(url, notFound);
   }
+}
+
+function emptyGraphql(url: string): Extract<DetectedApi, { shape: "graphql" }> {
+  return graphqlResult({
+    shape: "graphql",
+    endpoint_url: url,
+    graphql_schema: "",
+  });
 }
 
 function restResult(
@@ -226,6 +235,7 @@ export function graphqlResult(
     queries: rootFieldCount(sdl, rootTypeName(sdl, "query", "Query")),
     mutations: rootFieldCount(sdl, rootTypeName(sdl, "mutation", "Mutation")),
     needsKey: false,
+    apiError: null,
   };
 }
 

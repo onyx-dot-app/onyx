@@ -61,7 +61,33 @@ test("a GraphQL endpoint that needs a key is GraphQL with no schema", async () =
     queries: 0,
     mutations: 0,
     needsKey: true,
+    apiError: null,
   });
+});
+
+test("a GraphQL endpoint that answers an error is GraphQL with the error", async () => {
+  mockImport.mockRejectedValue(notThisKind({ answer_status: 404 }));
+  mockIntrospect.mockRejectedValue(
+    new FetchError("The API answered with an error: Down.", 400, {
+      graphql_error: true,
+    })
+  );
+  expect(await detectApi("https://api.example.com/err", null)).toMatchObject({
+    shape: "graphql",
+    config: { endpoint_url: "https://api.example.com/err", graphql_schema: "" },
+    needsKey: false,
+    apiError: "The API answered with an error: Down.",
+  });
+});
+
+test("a URL that Onyx cannot reach is a REST base URL marked unreachable", async () => {
+  mockImport.mockRejectedValue(new FetchError("Refused", 502, null));
+  expect(await detectApi("https://api.example.com/v1", null)).toEqual({
+    shape: "rest",
+    baseUrl: "https://api.example.com/v1",
+    warning: { reason: "unreachable", detail: "Refused" },
+  });
+  expect(mockIntrospect).not.toHaveBeenCalled();
 });
 
 test("a spec file URL that Onyx cannot check gives no base URL", async () => {

@@ -18,6 +18,8 @@ export interface ErrorResponseBody {
   answer_status?: number;
   /** A GraphQL endpoint that refuses introspection with no sign-in. */
   needs_key?: boolean;
+  /** A GraphQL endpoint that answers introspection with a GraphQL error. */
+  graphql_error?: boolean;
 }
 
 export class FetchError extends Error {

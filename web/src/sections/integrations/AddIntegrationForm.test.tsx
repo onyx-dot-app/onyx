@@ -1148,7 +1148,7 @@ describe("Custom API", () => {
     );
   });
 
-  test("a URL that Onyx cannot reach is a REST base URL with a warning", async () => {
+  test("a URL that Onyx cannot reach stays on the URL, with endpoints by hand second", async () => {
     const detail =
       "The URL is blocked. An admin can allow it in SSRF Protection.";
     const fetchMock = mockFetch({
@@ -1160,20 +1160,26 @@ describe("Custom API", () => {
       "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Billing",
-      add.api.url.title,
-      "https://billing.internal/"
-    );
+    await connect(user, add.api.url.title, "https://billing.internal/");
 
+    expect(
+      await screen.findByText(add.detected.unreachable)
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expectLocked(true);
+    expect(
+      screen.queryByRole("textbox", { name: "Path for endpoint 1" })
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: add.detected.addByHand })
+    );
     expect(
       await screen.findByText(
         add.detected.restUnreachable.replace("{detail}", detail)
       )
     ).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
+    await rename(user, "Billing");
     await user.type(
       screen.getByRole("textbox", { name: "Path for endpoint 1" }),
       "/invoices"
@@ -1215,15 +1221,12 @@ describe("Custom API", () => {
       },
     });
     const { user } = open({ kind: "api" });
-    await fillConnect(
+    await connect(
       user,
-      "Billing",
       add.api.url.title,
       "https://billing.example.com/graphql"
     );
-    await screen.findByText(
-      add.detected.restUnreachable.replace("{detail}", detail)
-    );
+    await screen.findByText(add.detected.unreachable);
 
     reachable = true;
     await editUrl(
@@ -1235,9 +1238,10 @@ describe("Custom API", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(
-      screen.queryByText(
-        add.detected.restUnreachable.replace("{detail}", detail)
-      )
+      screen.queryByText(add.detected.unreachable)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: add.detected.addByHand })
     ).not.toBeInTheDocument();
   });
 
@@ -1252,11 +1256,9 @@ describe("Custom API", () => {
       "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Billing",
-      add.api.url.title,
-      "https://billing.internal/"
+    await connect(user, add.api.url.title, "https://billing.internal/");
+    await user.click(
+      await screen.findByRole("button", { name: add.detected.addByHand })
     );
     await user.type(
       await screen.findByRole("textbox", { name: "Path for endpoint 1" }),
@@ -1275,6 +1277,9 @@ describe("Custom API", () => {
     await user.click(screen.getByRole("button", { name: add.continue }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await user.click(
+      await screen.findByRole("button", { name: add.detected.addByHand })
+    );
     expect(
       await screen.findByRole("textbox", { name: "Path for endpoint 1" })
     ).toHaveValue("/invoices");
@@ -1887,6 +1892,86 @@ type Ticket { id: ID! }`,
     expect(
       screen.getByRole("textbox", { name: add.rest.baseUrl.title })
     ).toHaveValue("https://billing.example.com/v2");
+    expect(screen.getByText(add.detected.restNotFound)).toBeInTheDocument();
+  });
+
+  test("a GraphQL endpoint that answers an error is GraphQL, with Try again and the schema upload", async () => {
+    const endpoint = "https://api.example.com/err/graphql";
+    const detail =
+      "The API answered with an error: Ticket service unavailable.";
+    let answers = 0;
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        ++answers === 1
+          ? new Response(
+              JSON.stringify({
+                error_code: "INVALID_INPUT",
+                detail,
+                graphql_error: true,
+              }),
+              { status: 400 }
+            )
+          : {
+              shape: "graphql",
+              endpoint_url: endpoint,
+              graphql_schema: "type Query { tickets: Int }",
+            },
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, endpoint);
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+    expect(screen.queryByText(add.detected.rest)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Path for endpoint 1" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(add.graphql.schema.title)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: add.detected.tryAgain })
+    );
+    expect(
+      await screen.findByText("GraphQL API, 1 query and 0 mutations")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(detail)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  test("a GraphQL API that needs a key says why Add needs a schema when each user adds a key", async () => {
+    mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "INVALID_INPUT",
+            detail: add.detected.graphqlNeedsKey,
+            needs_key: true,
+          }),
+          { status: 400 }
+        ),
+    });
+    const { user } = open({ kind: "api" });
+    await fillConnect(
+      user,
+      "GitHub",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText(add.detected.graphqlNeedsKey);
+    await user.click(
+      screen.getByRole("radio", {
+        name: "API key, each user adds their own key",
+      })
+    );
+    await submit(user);
+
+    expect(
+      await screen.findByText(add.graphql.schema.needsKey)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(add.graphql.schema.required)
+    ).not.toBeInTheDocument();
   });
 
   test("a GraphQL API that needs a key loads its schema with the key on Add", async () => {

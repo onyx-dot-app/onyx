@@ -10085,7 +10085,8 @@
             "title": "Schéma",
             "description": "Collez le schéma en SDL GraphQL, importez un fichier .graphql ou chargez-le depuis le point de terminaison. Chaque query et mutation devient une action.",
             "upload": "Importer un fichier .graphql",
-            "required": "Ajoutez un schéma."
+            "required": "Ajoutez un schéma.",
+            "needsKey": "Onyx a besoin d'une clé pour lire le schéma. Importez le schéma, ou ajoutez maintenant une clé pour le lire."
           },
           "introspect": {
             "submit": "Charger depuis le point de terminaison",
@@ -10137,6 +10138,9 @@
           "restTooLarge": "Onyx ne peut pas vérifier si l’URL contient une spécification : {detail} Vous pouvez quand même l’ajouter comme API REST sans spécification, ou importer un fichier de spécification plus petit. Ajoutez les points de terminaison ci-dessous.",
           "notFound": "Onyx n’a trouvé aucune API à cette URL. L’URL a répondu 404 (introuvable). Vérifiez l’URL.",
           "addByHand": "Ajouter les endpoints à la main",
+          "unreachable": "Onyx ne peut pas joindre cette URL. Vérifiez-la.",
+          "restNotFound": "Onyx n'a trouvé aucune spécification d'API à cette URL. Ajoutez les points de terminaison ci-dessous.",
+          "tryAgain": "Réessayer",
           "graphql": "API GraphQL, {queries, plural, one {# requête} other {# requêtes}} et {mutations, plural, one {# mutation} other {# mutations}}",
           "graphqlNeedsKey": "Cela ressemble à une API GraphQL qui demande une clé. Ajoutez la clé ou importez le schéma.",
           "skipped": "{count} ignorés"

@@ -10085,7 +10085,8 @@
             "title": "Esquema",
             "description": "Cole o esquema em GraphQL SDL, envie um arquivo .graphql ou carregue-o a partir do endpoint. Cada query e mutation vira uma ação.",
             "upload": "Enviar um arquivo .graphql",
-            "required": "Adicione um esquema."
+            "required": "Adicione um esquema.",
+            "needsKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou adicione agora uma chave para lê-lo."
           },
           "introspect": {
             "submit": "Carregar do endpoint",
@@ -10137,6 +10138,9 @@
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
           "notFound": "O Onyx não encontrou nenhuma API nesta URL. A URL respondeu 404 (não encontrado). Verifique a URL.",
           "addByHand": "Adicionar os endpoints manualmente",
+          "unreachable": "O Onyx não consegue acessar esta URL. Verifique-a.",
+          "restNotFound": "O Onyx não encontrou nenhuma especificação de API nesta URL. Adicione os endpoints abaixo.",
+          "tryAgain": "Tentar novamente",
           "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} e {mutations, plural, one {# mutação} other {# mutações}}",
           "graphqlNeedsKey": "Parece uma API GraphQL que precisa de uma chave. Adicione a chave ou envie o esquema.",
           "skipped": "{count} ignorados"
