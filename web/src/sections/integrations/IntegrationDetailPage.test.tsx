@@ -31,6 +31,8 @@ import type {
 
 const copy = messages.admin.integrations;
 const detailCopy = copy.detail;
+// jsdom has no layout, so it has no scrollIntoView.
+Element.prototype.scrollIntoView = jest.fn();
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -3250,13 +3252,36 @@ describe("connection test", () => {
     // The service refused the key: plain words, not the raw answer.
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
-        "Linear refused the credential. Reconnect it and try again."
+        "Linear refused the sign-in. Connect it again."
       )
     );
     expect(window.location.search).toBe("?tab=actions");
     expect(
       fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/test"))
     ).toHaveLength(1);
+  });
+
+  test("a failed test with no status shows the detail once, with no title", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: makeDetail({ can_manage: true }),
+      [URL_ACTIONS]: NO_ACTIONS,
+      [`POST ${URL_DETAIL}/test`]: {
+        outcome: "failed",
+        status_code: null,
+        detail: "Linear refused the sign-in. Connect it again.",
+        action_count: 0,
+      },
+      "/api/admin/integrations": [],
+    });
+    open("actions&test=1");
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        "Linear refused the sign-in. Connect it again."
+      )
+    );
+    expect(toastError).toHaveBeenCalledTimes(1);
   });
 
   test("a test that ends after the actions loaded loads them again", async () => {
@@ -3339,14 +3364,14 @@ describe("the organization account", () => {
         state,
         reason:
           state === "needs_reconnect"
-            ? "The service no longer accepts this sign-in. Reconnect."
+            ? "The service refused the sign-in. Connect it again."
             : "Connect the account of the organization.",
         uses_organization_connection: true,
       },
       setup_reason: "organization_not_connected",
       message:
         state === "needs_reconnect"
-          ? "The service no longer accepts this sign-in. Reconnect."
+          ? "The service refused the sign-in. Connect it again."
           : null,
     });
 
@@ -3378,6 +3403,41 @@ describe("the organization account", () => {
     expect(options?.action?.label).toBe(detailCopy.actions.connectFirst.open);
     act(() => options?.action?.onClick());
     expect(window.location.search).toBe("?tab=configuration");
+    // The card is below the fold: Open Configuration goes to it.
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute(
+        "aria-label",
+        detailCopy.configuration.organization.title
+      )
+    );
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  test("a Test of a refused organization key says so, and offers Open Configuration", async () => {
+    const toastInfo = jest.spyOn(toast, "info");
+    mockFetch({
+      [URL_DETAIL]: orgKey("needs_reconnect"),
+      [URL_ACTIONS]: NO_ACTIONS,
+      [`POST ${URL_DETAIL}/test`]: {
+        outcome: "not_connected",
+        detail: "Reconnect.",
+        action_count: 0,
+      },
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open();
+
+    await u.click(
+      await screen.findByRole("button", {
+        name: "Test the connection of Linear",
+      })
+    );
+
+    await waitFor(() => expect(toastInfo).toHaveBeenCalled());
+    expect(toastInfo.mock.calls[0]![0]).toBe(
+      "Linear refused the key. Connect it again."
+    );
   });
 
   test("a refused organization key reads Needs reconnect, with one Reconnect", async () => {
@@ -3394,7 +3454,7 @@ describe("the organization account", () => {
     ).toBeInTheDocument();
     expect(view.queryByText("Not connected")).not.toBeInTheDocument();
     expect(
-      view.queryByText("The service no longer accepts this sign-in. Reconnect.")
+      view.queryByText("The service refused the sign-in. Connect it again.")
     ).not.toBeInTheDocument();
     expect(
       view.getByRole("button", { name: configCopy.organization.reconnect })
@@ -3543,6 +3603,8 @@ describe("the admin's own account", () => {
     await waitFor(() => expect(toastInfo).toHaveBeenCalled());
     const [message, options] = toastInfo.mock.calls[0]!;
     expect(message).toBe("Connect your account to test this integration.");
+    // One line: the detail would say the same thing again.
+    expect(options?.description).toBeUndefined();
     expect(options?.action?.label).toBe(myCopy.connect);
     // The action reads as words, not a bare "+".
     expect(options?.action?.showLabel).toBe(true);

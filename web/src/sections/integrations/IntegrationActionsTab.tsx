@@ -289,23 +289,28 @@ export default function IntegrationActionsTab({
     }
   }
 
+  const individual = integration.auth_mode === "individual";
+  // After the admin disconnects, the stored actions are from the old
+  // sign-in: the tab asks for a new one, as before the first connect.
   const waitingForConnection =
     isMcp &&
-    listed.length === 0 &&
-    integration.organization_status?.state !== "connected" &&
-    integration.auth_mode !== "none";
-  const individual = integration.auth_mode === "individual";
+    integration.auth_mode !== "none" &&
+    ((individual && myAccount !== undefined) ||
+      (listed.length === 0 &&
+        integration.organization_status?.state !== "connected"));
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       <Section
         flexDirection="row"
-        justifyContent={listed.length > 0 ? "between" : "end"}
+        justifyContent={
+          listed.length > 0 && !waitingForConnection ? "between" : "end"
+        }
         gap={2}
         wrap
         height="auto"
       >
-        {listed.length > 0 && (
+        {listed.length > 0 && !waitingForConnection && (
           <Section width="auto" height="auto">
             <InputTypeIn
               icon="search"

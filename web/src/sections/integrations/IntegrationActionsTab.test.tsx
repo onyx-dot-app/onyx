@@ -764,3 +764,24 @@ test("shows Ask for a stored Allow on an action that always asks", async () => {
     "true"
   );
 });
+
+test("after the admin disconnects, the stored actions give way to Connect", async () => {
+  mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({ auth_mode: "individual" })}
+      onOpenConfiguration={jest.fn()}
+      myAccount={{ busy: false, connect: jest.fn() }}
+    />
+  );
+  expect(
+    await screen.findByText(copy.connectFirst.individualTitle)
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Write Actions")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.refresh })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: copy.search })
+  ).not.toBeInTheDocument();
+});

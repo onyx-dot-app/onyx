@@ -10344,7 +10344,7 @@
           "connect": "自分のアカウントを接続",
           "disconnect": "自分のアカウントを切断"
         },
-        "testRefused": "{name} が認証情報を拒否しました。再接続してもう一度お試しください。",
+        "testRefused": "{method, select, api_key {{name} がキーを拒否しました。もう一度接続してください。} other {{name} がサインインを拒否しました。もう一度接続してください。}}",
         "testOrganizationFirst": "まず組織のアカウントを接続してください。",
         "testRunLabel": "{name} の接続をテスト",
         "testActionLabel": "{action} をテスト"

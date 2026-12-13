@@ -35,7 +35,7 @@ CASES = {
         {
             "outcome": "failed",
             "status_code": 401,
-            "detail": "Pets refused the credential. Reconnect it and try again.",
+            "detail": "Pets refused the sign-in. Connect it again.",
         },
     ),
     "redirect": ("api", "r3", {"outcome": "failed", "status_code": 302}),
@@ -347,3 +347,55 @@ def test_a_manager_without_the_organization_account_is_told_to_connect_it(
     )
 
     assert (result.outcome, result.detail) == ("not_connected", detail)
+
+
+@pytest.mark.parametrize(
+    "status, marked",
+    # A 401 is marked by the tool call itself, as in chat.
+    [(401, False), (403, True), (404, False), (200, False)],
+)
+def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
+    monkeypatch: pytest.MonkeyPatch, status: int, marked: bool
+) -> None:
+    action = IntegrationAction(id=1, key="list", read_only=True, path_template="/pets")
+    tool = MagicMock()
+    tool.run.return_value = ToolResult(
+        content="{}",
+        is_error=status != 200,
+        details=CustomToolCallSummary(
+            tool_name="t", response_type="json", tool_result=None, status_code=status
+        ),
+    )
+    handler = MagicMock()
+    handler.build_chat_tools.return_value = [tool]
+    handler.discover_actions.return_value = [action]
+    credentials = MagicMock()
+    mark = MagicMock()
+    for name, value in {
+        "resolve_call_credentials": lambda *_: credentials,
+        "list_integration_actions": lambda *_: [action],
+        "get_kind_handler": lambda _: handler,
+        "ChatToolContext": MagicMock(),
+        "mark_credential_rejected": mark,
+    }.items():
+        monkeypatch.setattr(ct, name, value)
+    monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
+
+    result = ct.run_connection_test__no_commit(
+        User(email="a@example.com"),
+        Integration(
+            id=7,
+            kind=IntegrationKind.API,
+            name="Pets",
+            auth_method=IntegrationAuthMethod.API_KEY,
+        ),
+        None,
+        MagicMock(),
+    )
+
+    if marked:
+        mark.assert_called_once_with(credentials)
+    else:
+        mark.assert_not_called()
+    if status in (401, 403):
+        assert result.detail == "Pets refused the key. Connect it again."

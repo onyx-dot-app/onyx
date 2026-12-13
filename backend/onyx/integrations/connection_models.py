@@ -34,7 +34,11 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 SIGN_IN_SETTINGS_CHANGED_REASON = "Your admin changed the sign-in settings"
-SIGN_IN_REJECTED_REASON = "The service no longer accepts this sign-in. Reconnect."
+SIGN_IN_REJECTED_REASON = "The service refused the sign-in. Connect it again."
+# The words of SIGN_IN_REJECTED_REASON in connections saved before they changed.
+LEGACY_SIGN_IN_REJECTED_REASON = (
+    "The service no longer accepts this sign-in. Reconnect."
+)
 SIGN_IN_EXPIRED_REASON = "The sign-in expired and cannot be renewed. Reconnect."
 SIGN_IN_SERVER_CHANGED_REASON = "The service moved to a new sign-in server. Reconnect."
 SCOPE_INSUFFICIENT_REASON = "The service needs more access. Reconnect to grant it."
@@ -43,6 +47,15 @@ SCOPE_INSUFFICIENT_REASON = "The service needs more access. Reconnect to grant i
 ONYX_LOGIN_UNAVAILABLE_REASON = (
     "Sign in to Onyx with single sign-on to use this integration."
 )
+
+
+def credential_refused_detail(
+    name: str, auth_method: IntegrationAuthMethod | None
+) -> str:
+    """The words for a service that refused the key or sign-in of a call."""
+    what = "key" if auth_method is IntegrationAuthMethod.API_KEY else "sign-in"
+    return f"{name} refused the {what}. Connect it again."
+
 
 OAUTH_CLIENT_INFO_KEY = "client_info"
 OAUTH_METADATA_KEY = "oauth_metadata"

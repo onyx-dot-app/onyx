@@ -13,8 +13,15 @@ from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
-from onyx.integrations.call_credentials import resolve_call_credentials
-from onyx.integrations.connection_models import ConnectionSecret, ConnectionState
+from onyx.integrations.call_credentials import (
+    mark_credential_rejected,
+    resolve_call_credentials,
+)
+from onyx.integrations.connection_models import (
+    ConnectionSecret,
+    ConnectionState,
+    credential_refused_detail,
+)
 from onyx.integrations.connections import (
     ConnectionProblem,
     MissingHeaderValueError,
@@ -155,9 +162,12 @@ def _run_action(
         outcome.content[:300] if error and isinstance(outcome, ToolResult) else None
     )
     if error and status_code in _REFUSED_STATUSES:
-        detail = (
-            f"{integration.name} refused the credential. Reconnect it and try again."
-        )
+        detail = credential_refused_detail(integration.name, integration.auth_method)
+        # In chat, a 403 can refuse one resource and leaves the connection
+        # as it is. The safe call reads no protected resource, so here a 403
+        # refuses the credential, as a 401 does in chat.
+        if status_code != 401:
+            mark_credential_rejected(credentials)
     return ConnectionTestResult(
         outcome="failed" if error else "passed",
         status_code=status_code,

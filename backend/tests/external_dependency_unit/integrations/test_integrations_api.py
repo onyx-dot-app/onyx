@@ -1629,19 +1629,19 @@ def _unauthorized(status: int) -> HTTPStatusError:
             True,
             _unauthorized(401),
             400,
-            "{name} refused the credential. Reconnect it and try again.",
+            "{name} refused the key. Connect it again.",
         ),
         (
             True,
             _unauthorized(403),
             400,
-            "{name} refused the credential. Reconnect it and try again.",
+            "{name} refused the key. Connect it again.",
         ),
         (
             True,
             MCPReauthenticationRequired(),
             400,
-            "{name} refused the credential. Reconnect it and try again.",
+            "{name} refused the key. Connect it again.",
         ),
         (True, ConnectError("refused"), 502, "Could not reach {name}."),
         (

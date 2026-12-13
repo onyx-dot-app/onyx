@@ -10344,7 +10344,7 @@
           "connect": "Connect my account",
           "disconnect": "Disconnect my account"
         },
-        "testRefused": "{name} refused the credential. Reconnect it and try again.",
+        "testRefused": "{method, select, api_key {{name} refused the key. Connect it again.} other {{name} refused the sign-in. Connect it again.}}",
         "testOrganizationFirst": "Connect the organization account first.",
         "testRunLabel": "Test the connection of {name}",
         "testActionLabel": "Test {action}"

@@ -49,8 +49,11 @@ export default function IntegrationDetailPage({
   const connectionTest = useConnectionTest(integrationId, {
     connectAction: myAccount.connectAction,
     integration: data,
-    openConfiguration: () => selectTab("configuration"),
+    openConfiguration,
   });
+  // The organization account card is below the fold of the tab.
+  const organizationCard = useRef<HTMLDivElement>(null);
+  const showOrganizationCard = useRef(false);
 
   // Add opens the page with the test param: the page runs the test once and
   // drops the param, so a reload does not call the service again. The test
@@ -68,6 +71,27 @@ export default function IntegrationDetailPage({
     });
     void connectionTest.run();
   }, [testRequested, loaded]);
+
+  useEffect(() => {
+    if (tab === "configuration" && showOrganizationCard.current)
+      focusOrganizationCard();
+  }, [tab]);
+
+  function focusOrganizationCard() {
+    showOrganizationCard.current = false;
+    const card = organizationCard.current;
+    card?.scrollIntoView({ block: "start", behavior: "smooth" });
+    card?.focus({ preventScroll: true });
+  }
+
+  function openConfiguration() {
+    if (tab === "configuration") {
+      focusOrganizationCard();
+      return;
+    }
+    showOrganizationCard.current = true;
+    selectTab("configuration");
+  }
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -89,7 +113,11 @@ export default function IntegrationDetailPage({
           label: t("tabs.configuration"),
           keepMounted: true,
           content: (
-            <IntegrationConfigurationTab key={data.id} integration={data} />
+            <IntegrationConfigurationTab
+              key={data.id}
+              integration={data}
+              organizationCardRef={organizationCard}
+            />
           ),
         },
         {
@@ -99,7 +127,7 @@ export default function IntegrationDetailPage({
           content: (
             <IntegrationActionsTab
               integration={data}
-              onOpenConfiguration={() => selectTab("configuration")}
+              onOpenConfiguration={openConfiguration}
               myAccount={myAccount.connection}
             />
           ),

@@ -763,10 +763,10 @@ test("a refused organization key reads Needs reconnect, not Needs setup", async 
     "/api/admin/integrations": [
       {
         ...reports,
-        message: "The service no longer accepts this sign-in. Reconnect.",
+        message: "The service refused the sign-in. Connect it again.",
         organization_status: {
           state: "needs_reconnect",
-          reason: "The service no longer accepts this sign-in. Reconnect.",
+          reason: "The service refused the sign-in. Connect it again.",
           uses_organization_connection: true,
         },
       },

@@ -101,10 +101,10 @@ describe("useIntegrationStateCopy", () => {
     const copy = stateCopy();
     const refused = {
       setup_reason: "organization_not_connected" as const,
-      message: "The service no longer accepts this sign-in. Reconnect.",
+      message: "The service refused the sign-in. Connect it again.",
       organization_status: {
         state: "needs_reconnect" as const,
-        reason: "The service no longer accepts this sign-in. Reconnect.",
+        reason: "The service refused the sign-in. Connect it again.",
         uses_organization_connection: true,
       },
     };
@@ -116,7 +116,7 @@ describe("useIntegrationStateCopy", () => {
       "The service refused the key. Connect it again."
     );
     expect(copy.adminReason({ ...refused, auth_method: "oauth2" })).toBe(
-      "The service no longer accepts this sign-in. Reconnect."
+      "The service refused the sign-in. Connect it again."
     );
     expect(
       copy.adminSetupState({

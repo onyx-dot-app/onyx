@@ -157,7 +157,7 @@ interface ConnectionTestOptions {
    * not connected or that the service refused. */
   integration?: Pick<
     AdminIntegrationDetail,
-    "name" | "auth_mode" | "organization_status"
+    "name" | "auth_mode" | "auth_method" | "organization_status"
   >;
   /** Opens the Configuration tab, where a manager connects the
    * organization account. */
@@ -203,7 +203,10 @@ export function useConnectionTest(
         integration.organization_status?.state === "needs_reconnect";
       id = toast.info(
         refused
-          ? t("testRefused", { name: integration.name })
+          ? t("testRefused", {
+              name: integration.name,
+              method: integration.auth_method ?? "none",
+            })
           : t("testOrganizationFirst"),
         {
           action:
@@ -220,8 +223,10 @@ export function useConnectionTest(
       );
       return;
     }
+    // With Connect on offer, the detail says the title again; without it,
+    // the detail says why the account cannot connect.
     id = toast.info(t("testResult", { outcome: "not_connected" }), {
-      description: detail,
+      description: connectAction ? undefined : detail,
       action: connectAction && withDismiss(connectAction, () => id),
     });
   }
@@ -249,11 +254,19 @@ export function useConnectionTest(
         result.status_code != null &&
         REFUSED_STATUSES.has(result.status_code)
       ) {
-        const name = latestOptions.current.integration?.name;
+        const integration = latestOptions.current.integration;
         toast.error(
-          name !== undefined ? t("testRefused", { name }) : (description ?? "")
+          integration !== undefined
+            ? t("testRefused", {
+                name: integration.name,
+                method: integration.auth_method ?? "none",
+              })
+            : (description ?? "")
         );
-      } else
+      } else if (result.status_code == null && description !== undefined)
+        // The detail says what failed; a title would say it again.
+        toast.error(description);
+      else
         toast.error(
           t("testResult", {
             outcome: "failed",

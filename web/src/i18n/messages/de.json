@@ -10344,7 +10344,7 @@
           "connect": "Mein Konto verbinden",
           "disconnect": "Mein Konto trennen"
         },
-        "testRefused": "{name} hat die Anmeldedaten abgelehnt. Verbinden Sie neu und versuchen Sie es erneut.",
+        "testRefused": "{method, select, api_key {{name} hat den Schlüssel abgelehnt. Verbinden Sie ihn erneut.} other {{name} hat die Anmeldung abgelehnt. Verbinden Sie sie erneut.}}",
         "testOrganizationFirst": "Verbinden Sie zuerst das Konto der Organisation.",
         "testRunLabel": "Verbindung von {name} testen",
         "testActionLabel": "{action} testen"

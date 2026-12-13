@@ -69,10 +69,13 @@ import {
 
 interface IntegrationConfigurationTabProps {
   integration: AdminIntegrationDetail;
+  /** The card of the organization account, which a Test toast opens. */
+  organizationCardRef?: React.Ref<HTMLDivElement>;
 }
 
 export default function IntegrationConfigurationTab({
   integration,
+  organizationCardRef,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
   const signInCopy = useTranslations("admin.integrations.signIn");
@@ -578,7 +581,12 @@ export default function IntegrationConfigurationTab({
         }
       />
       {shared && (
-        <Card padding={4}>
+        <Card
+          ref={organizationCardRef}
+          tabIndex={-1}
+          aria-label={t("organization.title")}
+          padding={4}
+        >
           <Section gap={4} alignItems="stretch" height="auto">
             <Content
               font="main-ui-action"
