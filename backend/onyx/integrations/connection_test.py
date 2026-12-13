@@ -165,7 +165,11 @@ def _run_action(
     detail = (
         outcome.content[:300] if error and isinstance(outcome, ToolResult) else None
     )
-    if error and status_code in _REFUSED_STATUSES:
+    if (
+        error
+        and status_code in _REFUSED_STATUSES
+        and integration.auth_method is not None
+    ):
         detail = credential_refused_detail(integration.name, integration.auth_method)
         # In chat, a 403 can refuse one resource and leaves the connection
         # as it is. The safe call reads no protected resource, so here a 403

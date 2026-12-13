@@ -157,7 +157,12 @@ def test_connection_test(
 
     result = ct.run_connection_test__no_commit(
         User(email="a@example.com"),
-        Integration(id=7, kind=IntegrationKind(kind), name="Pets"),
+        Integration(
+            id=7,
+            kind=IntegrationKind(kind),
+            name="Pets",
+            auth_method=IntegrationAuthMethod.OAUTH2,
+        ),
         None,
         MagicMock(),
     )
@@ -356,12 +361,23 @@ def test_a_manager_without_the_organization_account_is_told_to_connect_it(
 
 
 @pytest.mark.parametrize(
-    "status, marked",
-    # A 401 is marked by the tool call itself, as in chat.
-    [(401, False), (403, True), (404, False), (200, False)],
+    "method, status, marked",
+    # A 401 is marked by the tool call itself, as in chat. With no sign-in,
+    # there is no credential to refuse.
+    [
+        (IntegrationAuthMethod.API_KEY, 401, False),
+        (IntegrationAuthMethod.API_KEY, 403, True),
+        (IntegrationAuthMethod.API_KEY, 404, False),
+        (IntegrationAuthMethod.API_KEY, 200, False),
+        (None, 401, False),
+        (None, 403, False),
+    ],
 )
 def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
-    monkeypatch: pytest.MonkeyPatch, status: int, marked: bool
+    monkeypatch: pytest.MonkeyPatch,
+    method: IntegrationAuthMethod | None,
+    status: int,
+    marked: bool,
 ) -> None:
     action = IntegrationAction(id=1, key="list", read_only=True, path_template="/pets")
     tool = MagicMock()
@@ -393,7 +409,7 @@ def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
             id=7,
             kind=IntegrationKind.API,
             name="Pets",
-            auth_method=IntegrationAuthMethod.API_KEY,
+            auth_method=method,
         ),
         None,
         MagicMock(),
@@ -403,5 +419,7 @@ def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
         mark.assert_called_once_with(credentials)
     else:
         mark.assert_not_called()
-    if status in (401, 403):
+    if method is not None and status in (401, 403):
         assert result.detail == "Pets refused the key. Connect it again."
+    else:
+        assert "refused" not in (result.detail or "")

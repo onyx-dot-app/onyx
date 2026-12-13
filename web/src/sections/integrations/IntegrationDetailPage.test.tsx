@@ -3287,6 +3287,33 @@ describe("connection test", () => {
     ).toHaveLength(1);
   });
 
+  test("a refused test of an integration with no sign-in asks for no reconnect", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: makeDetail({
+        can_manage: true,
+        auth_mode: "none",
+        auth_method: null,
+      }),
+      [URL_ACTIONS]: NO_ACTIONS,
+      [`POST ${URL_DETAIL}/test`]: {
+        outcome: "failed",
+        status_code: 403,
+        detail: null,
+        action_count: 1,
+      },
+      "/api/admin/integrations": [],
+    });
+    open("actions&test=1");
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        "The test call failed with HTTP 403.",
+        { description: undefined }
+      )
+    );
+  });
+
   test("a failed test with no status shows the detail once, with no title", async () => {
     const toastError = jest.spyOn(toast, "error");
     mockFetch({

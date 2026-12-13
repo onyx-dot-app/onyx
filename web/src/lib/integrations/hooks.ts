@@ -266,16 +266,15 @@ export function useConnectionTest(
         });
       else if (
         result.status_code != null &&
-        REFUSED_STATUSES.has(result.status_code)
+        REFUSED_STATUSES.has(result.status_code) &&
+        latestOptions.current.integration?.auth_method != null
       ) {
         const integration = latestOptions.current.integration;
         toast.error(
-          integration !== undefined
-            ? t("testRefused", {
-                name: integration.name,
-                method: integration.auth_method ?? "none",
-              })
-            : (description ?? "")
+          t("testRefused", {
+            name: integration.name,
+            method: integration.auth_method ?? "none",
+          })
         );
       } else if (result.status_code == null && description !== undefined)
         // The detail says what failed; a title would say it again.
