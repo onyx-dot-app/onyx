@@ -485,6 +485,7 @@ def test_connect_and_disconnect_turn_an_integration_on_and_off(
         MemberIntegrationState.NOT_CONNECTED,
         IntegrationStateReason.TURNED_OFF,
     )
+    assert get_connection(db_session, individual, member.id) is None
     assert _status(lambda: _set_enabled(member, individual, True, db_session)) == 400
     api.save_member_connection(
         individual, ConnectionFieldsRequest(fields={"api_key": "k"}), member, db_session
@@ -495,6 +496,7 @@ def test_connect_and_disconnect_turn_an_integration_on_and_off(
         IntegrationStateReason.TURNED_OFF,
     )
     assert disconnected.status.state is not ConnectionState.CONNECTED
+    assert get_connection(db_session, individual, member.id) is None
 
     # An individual sign-in connects through its own sign-in.
     assert _status(lambda: _set_enabled(member, individual, True, db_session)) == 400

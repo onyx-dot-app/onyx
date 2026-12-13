@@ -655,7 +655,9 @@ because they are the user's only way to make an agent's Allow stricter again.
   only the groups that it manages and the grants of their members. It
   manages (`integrations/service.py:managed_integration_ids`) only an
   integration that it added, that is Off, and whose every grant and group
-  setting is within that scope; else each write gives 403. The user picker
+  setting is within that scope. A write to another integration gives 403
+  when the manager can use it, else 404
+  (`integrations/service.py:get_manageable_integration`). The user picker
   reads `GET /users?manageable_for=manage:actions`
   (`server/manage/users.py:list_all_users_basic_info`): every user for an
   organization-wide manager, also when the user directory is for admins

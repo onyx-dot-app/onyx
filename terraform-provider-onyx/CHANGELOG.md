@@ -17,7 +17,9 @@ BREAKING CHANGES:
   it off. `false` makes it Available: each member can turn it on. For precise access, use
   `availability` on `onyx_integration`. It no longer disables the action globally, and
   custom agents keep their own settings. `enabled = false` needs Onyx v5.0 or later. On
-  v5.0 and later, 0.3.0 failed to apply it.
+  v5.0 and later, 0.3.0 failed to apply it. After the upgrade, a configuration that leaves
+  `enabled` out (so true) can plan an existing custom tool from Available to Required:
+  review the plan, and set `enabled = false` to keep a tool Available.
 * resource/onyx_llm_provider: `model_configurations.display_name` is now the name the model
   shows, and an unset one keeps the name Onyx saved. `custom_display_name` is deprecated and
   sets the same name; move it to `display_name`.

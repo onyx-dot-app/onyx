@@ -1893,6 +1893,14 @@ def test_a_new_token_saves_at_an_unchanged_catalog_url(
     db_session.refresh(integration)
     assert integration.header_template == {"X-Api-Key": "{api_key}"}
 
+    # A save that sends no OAuth client keeps the stored sign-in.
+    update_integration__no_commit(
+        admin, integration.id, IntegrationUpdate(oauth_client=None), db_session
+    )
+    db_session.commit()
+    db_session.refresh(integration)
+    assert integration.auth_method is IntegrationAuthMethod.API_KEY
+
 
 def test_a_url_edit_onto_a_catalog_product_with_no_client_checks_the_stored_one(
     db_session: Session, admin: User, vendor: str

@@ -373,7 +373,8 @@ and groups through `PUT /admin/integrations/{id}/availability`; it reuses
 `sections/plugins/IntegrationConnectModal.tsx` shows the
 status of each integration and its action; the API key form
 (`web/src/sections/plugins/IntegrationCredentialsModal.tsx`) renders `CredentialFieldInputs` from `credential_fields`
-and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
+and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path
+(`PUT /integrations/{id}/enabled` with Off is the same Disconnect).
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
 
 **Required gate.** `sections/integrations/RequiredIntegrationGate.tsx` wraps the app
@@ -421,10 +422,14 @@ of its persona 0 link. A custom agent uses each integration of its links that
 the user has access to, whatever the user's on/off choice. The plugin of a
 link gives no access; its id only names the integration
 ([[mcp-and-custom-tools#access-grants-default-chat-only]]).
-`PATCH /tool/{id}/preferences` saves only the user's on/off choice on the
+`PATCH /tool/{id}/preferences` sets the user's on/off choice on the
 integration of the custom tool (`server/features/tool/api.py:update_tool_user_preferences`):
-Off keeps the user's sign-in, and `PUT /integrations/{id}/enabled` (Disconnect)
-is the route that deletes it. Both refuse Off for a Required one
+On is Connect (an individual sign-in must be connected), and Off saves only
+the choice and keeps the user's sign-in. Disconnect has two routes,
+`DELETE /integrations/{id}/connection` and `PUT /integrations/{id}/enabled`
+with Off: each turns the integration off for the user and deletes the user's
+connection of an individual sign-in (`integrations/access.py:set_member_on__no_commit`).
+Each of the three refuses Off for a Required one
 (`integrations/access.py:refuse_off_while_required`). The member routes send that choice as
 `access.user_enabled`, and `GET /integrations/agents/0` lists only the
 integrations that are on. On the web,

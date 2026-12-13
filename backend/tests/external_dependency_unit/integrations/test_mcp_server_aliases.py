@@ -505,6 +505,44 @@ def test_a_private_user_list_round_trips_and_clears(
     assert mcp_api.get_mcp_server_alias(server_id, db_session, admin).users == []
 
 
+def test_a_private_server_that_turns_public_loses_its_groups(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    group = make_group(db_session)
+    db_session.commit()
+    try:
+        server_id = _upsert(
+            db_session, admin, created, is_public=False, groups=[group.id]
+        )
+        server = mcp_api.get_mcp_server_alias(server_id, db_session, admin)
+        assert server.groups == [group.id]
+
+        mcp_api.update_mcp_server_alias(
+            server_id, MCPServerSimpleUpdateRequest(is_public=True), db_session, admin
+        )
+        mcp_api.update_mcp_server_alias(
+            server_id, MCPServerSimpleUpdateRequest(is_public=False), db_session, admin
+        )
+
+        server = mcp_api.get_mcp_server_alias(server_id, db_session, admin)
+        assert (server.is_public, server.groups) == (False, [])
+        assert (
+            load_integration_group_settings(
+                _integration(db_session, server_id).id, db_session
+            )
+            == []
+        )
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(Integration__UserGroup).where(
+                Integration__UserGroup.user_group_id == group.id
+            )
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id == group.id))
+        db_session.commit()
+
+
 def test_a_public_edit_keeps_the_user_grants_of_a_public_server(
     db_session: Session,
     admin: User,

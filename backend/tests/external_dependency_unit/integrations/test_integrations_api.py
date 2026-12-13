@@ -1506,6 +1506,41 @@ def test_a_sign_in_loads_the_actions_of_an_mcp_server_that_has_none(
     ] == ["new"]
 
 
+def test_a_sign_in_lists_a_server_that_an_earlier_listing_found_empty(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    """One member's own sign-in can list no tools. The next sign-in lists the
+    server again, so another member's sign-in can load the tools."""
+    integration = _unloaded_server(db_session, created)
+    [server_id] = _server_ids(db_session, integration.id)
+    empty = McpServerActions(
+        actions=[], instructions=None, listed_server_ids=[server_id]
+    )
+    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=empty):
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+    listed = McpServerActions(
+        actions=[
+            IntegrationActionSpec(
+                key="new",
+                source=IntegrationActionSource.MCP,
+                display_name="New",
+                description=None,
+                read_only=None,
+                default_policy=IntegrationActionPolicyValue.ALLOW,
+                mcp_server_id=server_id,
+            )
+        ],
+        instructions=None,
+        listed_server_ids=[server_id],
+    )
+    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=listed):
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+
+    assert [
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ] == ["new"]
+
+
 def test_a_sign_in_to_a_server_that_does_not_answer_leaves_no_actions(
     db_session: Session, admin: User, created: Created
 ) -> None:

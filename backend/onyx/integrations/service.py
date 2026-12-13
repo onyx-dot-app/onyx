@@ -51,6 +51,7 @@ from onyx.db.integration import (
     list_integrations_by_ids,
     list_mcp_servers,
     list_mcp_servers_by_integration,
+    listed_mcp_server_ids,
     loaded_mcp_server_ids,
     lock_integration,
     lock_integration__no_commit,
@@ -1880,10 +1881,11 @@ def update_integration__no_commit(
     # The catalog's sign-in rules apply when the integration becomes a
     # catalog entry or its sign-in method or client changes. A save that
     # keeps them, such as a new token, keeps the stored sign-in.
+    # An explicit null client keeps the stored one.
     if entry is not None and (
         becomes_catalog
         or auth_method is not integration.auth_method
-        or "oauth_client" in fields
+        or written_client is not None
     ):
         # The client after the save: the one sent, else the stored one, else
         # the discovery client of the catalog, which the save then stores.
@@ -2577,7 +2579,7 @@ def _config_view(
         onyx = uses_onyx_client(
             entry, client_row.provider_mode if client_row is not None else None
         )
-        loaded = loaded_mcp_server_ids(integration.id, db_session)
+        loaded = listed_mcp_server_ids(integration.id, db_session)
         rows = {
             match.product.key: server
             for server in servers

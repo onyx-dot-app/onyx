@@ -257,7 +257,7 @@ def _apply_access(
     db_session: Session,
 ) -> None:
     """Public is Available to the organization; a private server that turns
-    public loses its user grants. Private is Off, with the groups and the
+    public loses its user grants and its group settings. Private is Off, with the groups and the
     users as the ones it is given to.
     ``group_ids`` and ``user_ids`` are the full sets; ``None`` keeps them.
     The caller locked the integration and checked that the user manages
@@ -266,9 +266,10 @@ def _apply_access(
         return
     was_public = not is_off(integration)
     public = is_public if is_public is not None else was_public
+    settings = load_integration_group_settings(integration.id, db_session)
     groups = {
         setting.group_id
-        for setting in load_integration_group_settings(integration.id, db_session)
+        for setting in settings
         if setting.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
     }
     # The legacy request sends the full user set (None keeps it); the write
@@ -293,8 +294,15 @@ def _apply_access(
                 if public
                 else IntegrationAvailability.OFF
             ),
+            # A private server that turns public loses its group settings, so
+            # a later private state starts from none.
             group_settings=(
                 [
+                    IntegrationGroupSettingChange(group_id=setting.group_id, state=None)
+                    for setting in settings
+                ]
+                if public and not was_public
+                else [
                     IntegrationGroupSettingChange(
                         group_id=group_id, state=IntegrationAvailability.AVAILABLE
                     )

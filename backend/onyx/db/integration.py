@@ -51,22 +51,41 @@ def list_integrations(db_session: Session) -> list[Integration]:
     return list(db_session.scalars(select(Integration).order_by(Integration.id)).all())
 
 
-def loaded_mcp_server_ids(integration_id: int, db_session: Session) -> set[int]:
-    """The MCP servers of the integration whose tools are loaded: a server
-    with an available action, or one whose listing answered, also with no
-    tools (``mcp_server.last_refreshed_at``)."""
-    with_actions = select(IntegrationAction.mcp_server_id).where(
+def _servers_with_available_actions(integration_id: int) -> Select[tuple[int | None]]:
+    return select(IntegrationAction.mcp_server_id).where(
         IntegrationAction.integration_id == integration_id,
         IntegrationAction.available.is_(True),
         IntegrationAction.mcp_server_id.is_not(None),
     )
+
+
+def loaded_mcp_server_ids(integration_id: int, db_session: Session) -> set[int]:
+    """The MCP servers of the integration that have an available action. A
+    sign-in lists the others with the new sign-in: a member's own listing can
+    see tools that an earlier listing did not."""
+    return {
+        server_id
+        for server_id in db_session.scalars(
+            _servers_with_available_actions(integration_id).distinct()
+        )
+        if server_id is not None
+    }
+
+
+def listed_mcp_server_ids(integration_id: int, db_session: Session) -> set[int]:
+    """The MCP servers of the integration whose tools a listing loaded: a
+    server with an available action, or one whose listing answered, also with
+    no tools (``mcp_server.last_refreshed_at``). The admin views warn about
+    the others."""
     listed = select(MCPServer.id).where(
         MCPServer.integration_id == integration_id,
         MCPServer.last_refreshed_at.is_not(None),
     )
     return {
         server_id
-        for server_id in db_session.scalars(with_actions.union(listed))
+        for server_id in db_session.scalars(
+            _servers_with_available_actions(integration_id).union(listed)
+        )
         if server_id is not None
     }
 
