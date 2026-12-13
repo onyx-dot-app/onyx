@@ -413,7 +413,7 @@ def validate_no_vector_db_settings() -> None:
 
 def validate_playground_settings() -> None:
     """The playground needs a daily sign-up cap; there is no "no cap" value."""
-    if IS_PLAYGROUND and (PLAYGROUND_DAILY_SIGNUP_CAP or 0) <= 0:
+    if IS_PLAYGROUND and PLAYGROUND_DAILY_SIGNUP_CAP <= 0:
         raise RuntimeError(
             "PLAYGROUND_DAILY_SIGNUP_CAP must be a positive number on the playground."
         )

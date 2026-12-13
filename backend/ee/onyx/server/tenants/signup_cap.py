@@ -42,11 +42,6 @@ def _utc_day(now: datetime) -> str:
     return now.astimezone(timezone.utc).strftime("%Y-%m-%d")
 
 
-def _daily_cap() -> int:
-    # Unset or invalid counts as no room; the playground does not start then.
-    return PLAYGROUND_DAILY_SIGNUP_CAP or 0
-
-
 def _admissions_key(day: str) -> str:
     return f"playground_admissions:{day}"
 
@@ -115,7 +110,7 @@ async def playground_signup_slot(user_email: str) -> AsyncIterator[None]:
         logger.exception("Playground sign-up cap: cache error, letting the sign-up in")
         taken = None
 
-    if taken is not None and taken > _daily_cap():
+    if taken is not None and taken > PLAYGROUND_DAILY_SIGNUP_CAP:
         await _give_back(cache, day)
         try:
             first_refusal = await asyncio.to_thread(
@@ -157,7 +152,7 @@ def tell_refused_signups(deadline: float) -> tuple[int, int]:
             if (
                 sent + failed >= _MAX_EMAILS_PER_RUN
                 or monotonic() > deadline
-                or sent >= _daily_cap() - _admitted_today(cache)
+                or sent >= PLAYGROUND_DAILY_SIGNUP_CAP - _admitted_today(cache)
             ):
                 return sent, failed
             try:
