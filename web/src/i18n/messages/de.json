@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "{count, plural, one {# Tool gefunden} other {# Tools gefunden}}. Der Server benötigt keine Anmeldung.",
             "oauth": "Der Server verwendet die OAuth-Anmeldung.",
+            "oauthNoAnswer": "Der Server nutzt die OAuth-Anmeldung, aber sein Anmeldeserver antwortet nicht. Geben Sie die Client-Daten ein oder versuchen Sie es später erneut.",
             "authUnknown": "Der Server benötigt eine Anmeldung. Fügen Sie einen API-Schlüssel-Header oder OAuth hinzu.",
             "unreachable": "Onyx kann diesen Server nicht erreichen. Prüfen Sie die URL.",
             "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen."
@@ -10131,8 +10132,8 @@
           "skipped": "{count} übersprungen"
         },
         "continue": "Weiter",
-        "back": "Zurück",
         "detecting": "URL wird geprüft…",
+        "locked": "Geben Sie zuerst die URL ein und wählen Sie Weiter.",
         "advanced": "Weitere Optionen",
         "useExisting": {
           "title": "Sie haben bereits {name}",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "OAuth-Client",
             "manual": "Client-Daten eingeben",
-            "discovery": "Client automatisch registrieren"
+            "discovery": "Client automatisch registrieren",
+            "unsupported": "Der Anmeldeserver lässt Onyx keinen Client registrieren. Geben Sie die Client-Daten ein.",
+            "noAnswer": "Der Anmeldeserver antwortet nicht, daher kann Onyx keinen Client registrieren. Geben Sie die Client-Daten ein."
           },
           "authorizationUrl": "Autorisierungs-URL",
           "tokenUrl": "Token-URL",
           "urlPlaceholder": "https://",
           "urlError": "Geben Sie eine gültige URL ein.",
+          "httpsError": "Verwenden Sie eine https-URL.",
           "clientId": "Client-ID",
           "clientIdPlaceholder": "Client-ID eingeben",
           "clientIdError": "Geben Sie eine Client-ID ein.",

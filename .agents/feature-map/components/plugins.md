@@ -376,10 +376,17 @@ integrations. `web/src/lib/integrations/hooks.ts`, `web/src/lib/integrations/svc
 and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 (`sections/integrations/AddIntegrationForm.tsx`, opened by
 `sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse apps,
-`web/src/sections/integrations/CatalogBrowsePage.tsx`) asks only for the URL,
-then detects the rest. An
+`web/src/sections/integrations/CatalogBrowsePage.tsx`) is one page in two
+steps: the URL (step 1) with Continue, and the setup (step 2) shown from the
+start in a `ReadOnlyRegion` that unlocks when a check passes. An edit of the
+URL or the spec locks step 2 again until Continue. An
 MCP URL goes through `POST /admin/mcp/probe` for the transport and the
-sign-in. A custom API URL or uploaded spec goes through
+sign-in. An `unreachable` probe stays on step 1 with the error under the URL.
+`sections/integrations/AddIntegrationForm.tsx:mcpDetected` marks Detected only for a public server or
+found OAuth metadata, and `mcpRegistrationUnavailable` turns off "Register a
+client automatically" when the probe shows no registration or no answer.
+Discovered http OAuth endpoints are not prefilled (`sections/integrations/signIn.ts:isHttpsUrl`; the
+server takes only https for a manual client). A custom API starts on No sign-in. A custom API URL or uploaded spec goes through
 `sections/integrations/detectApi.ts`: `POST /admin/integrations/openapi-import`,
 then `POST /admin/integrations/graphql-introspect`, else a REST base URL that
 takes endpoint lines (`EndpointLinesField`). Only a 400 answer means "not

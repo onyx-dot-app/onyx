@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "找到 {count, plural, one {# 个工具} other {# 个工具}}。该服务器无需登录。",
             "oauth": "该服务器使用 OAuth 登录。",
+            "oauthNoAnswer": "该服务器使用 OAuth 登录，但其登录服务器没有响应。请输入客户端详细信息，或稍后重试。",
             "authUnknown": "该服务器需要登录。请添加 API 密钥请求头或 OAuth。",
             "unreachable": "Onyx 无法访问此服务器。请检查 URL。",
             "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。"
@@ -10131,8 +10132,8 @@
           "skipped": "已跳过 {count} 个"
         },
         "continue": "继续",
-        "back": "返回",
         "detecting": "正在检查 URL…",
+        "locked": "请先输入 URL，然后选择“继续”。",
         "advanced": "更多选项",
         "useExisting": {
           "title": "您已有 {name}",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "OAuth 客户端",
             "manual": "输入客户端详细信息",
-            "discovery": "自动注册客户端"
+            "discovery": "自动注册客户端",
+            "unsupported": "登录服务器不允许 Onyx 注册客户端。请输入客户端详细信息。",
+            "noAnswer": "登录服务器没有响应，因此 Onyx 无法注册客户端。请输入客户端详细信息。"
           },
           "authorizationUrl": "授权 URL",
           "tokenUrl": "令牌 URL",
           "urlPlaceholder": "https://",
           "urlError": "请输入有效的 URL。",
+          "httpsError": "请使用 https URL。",
           "clientId": "客户端 ID",
           "clientIdPlaceholder": "添加客户端 ID",
           "clientIdError": "请添加客户端 ID。",

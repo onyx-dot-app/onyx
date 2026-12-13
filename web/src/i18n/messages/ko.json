@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "{count, plural, one {도구 #개} other {도구 #개}}를 찾았습니다. 이 서버는 로그인이 필요 없습니다.",
             "oauth": "이 서버는 OAuth 로그인을 사용합니다.",
+            "oauthNoAnswer": "서버가 OAuth 로그인을 사용하지만 로그인 서버가 응답하지 않습니다. 클라이언트 정보를 입력하거나 나중에 다시 시도하세요.",
             "authUnknown": "이 서버는 로그인이 필요합니다. API 키 헤더 또는 OAuth를 추가하세요.",
             "unreachable": "Onyx가 이 서버에 연결할 수 없습니다. URL을 확인하세요.",
             "forbidden": "추가하기 전에 이 서버를 확인할 수 있는 사람은 관리자뿐입니다. 그래도 추가할 수 있습니다."
@@ -10131,8 +10132,8 @@
           "skipped": "{count}개 건너뜀"
         },
         "continue": "계속",
-        "back": "뒤로",
         "detecting": "URL 확인 중…",
+        "locked": "먼저 URL을 입력하고 계속을 선택하세요.",
         "advanced": "추가 옵션",
         "useExisting": {
           "title": "이미 {name}이(가) 있습니다",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "OAuth 클라이언트",
             "manual": "클라이언트 정보 입력",
-            "discovery": "클라이언트 자동 등록"
+            "discovery": "클라이언트 자동 등록",
+            "unsupported": "로그인 서버에서 Onyx가 클라이언트를 등록할 수 없습니다. 클라이언트 정보를 입력하세요.",
+            "noAnswer": "로그인 서버가 응답하지 않아 Onyx가 클라이언트를 등록할 수 없습니다. 클라이언트 정보를 입력하세요."
           },
           "authorizationUrl": "인증 URL",
           "tokenUrl": "토큰 URL",
           "urlPlaceholder": "https://",
           "urlError": "올바른 URL을 입력하세요.",
+          "httpsError": "https URL을 사용하세요.",
           "clientId": "클라이언트 ID",
           "clientIdPlaceholder": "클라이언트 ID 입력",
           "clientIdError": "클라이언트 ID를 입력하세요.",

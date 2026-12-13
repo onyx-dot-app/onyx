@@ -23,7 +23,9 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
   </Step>
 
   <Step title="Enter the URL">
-    Enter a **URL**, then click **Continue**. The URL can be one of these:
+    Enter a **URL**, then click **Continue**. The rest of the form shows below the URL,
+    but you can use it only after Onyx checks the URL. If you change the URL or the schema file after the check,
+    click **Continue** again. The URL can be one of these:
 
     - The URL of an OpenAPI schema in JSON or YAML. Onyx imports it. A relative server URL in the schema
     starts from the schema URL.
@@ -81,8 +83,8 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
 
   <Step title="Set the sign-in">
     Check the **Name**, which Onyx fills in from the schema, and enter an optional **Description**.
-    Select the **Sign-in Method**. Its fields show below it. For **One key for everyone**, paste the key.
-    See [Sign-in](#sign-in).
+    Select the **Sign-in Method**. Onyx selects **No sign-in** at first. Its fields show below it.
+    For **One key for everyone**, paste the key. See [Sign-in](#sign-in).
   </Step>
 
   <Step title="Add the plugin">

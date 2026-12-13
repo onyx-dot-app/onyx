@@ -25,8 +25,11 @@ set up the [app](/admins/plugins/apps) instead: its setup page gives the vendor 
   </Step>
 
   <Step title="Enter the server details">
-    Enter the **Server URL**, then click **Continue**. Onyx checks the server and tells you what it found:
+    Enter the **Server URL**, then click **Continue**. The rest of the form shows below the URL,
+    but you can use it only after Onyx checks the server. Onyx then tells you what it found:
     the number of tools of a public server, OAuth sign-in, or a server that needs a sign-in.
+    If Onyx cannot reach the server, it shows "Onyx cannot reach this server. Check the URL." under the URL.
+    Correct the URL and click **Continue** again. If you change the URL after the check, click **Continue** again.
 
     The Onyx API server must be able to reach the URL. Enter the final URL of the server.
     Onyx follows a redirect only to the same scheme, host, and port, or from http to https on the same host,
@@ -39,8 +42,10 @@ set up the [app](/admins/plugins/apps) instead: its setup page gives the vendor 
   </Step>
 
   <Step title="Set the sign-in">
-    Onyx selects a **Sign-in Method** from what it found. Change it if necessary.
-    The fields of the method show below it. See [Sign-in](#sign-in).
+    Onyx selects a **Sign-in Method** from what it found, and marks it **Detected**. For a server with no sign-in,
+    it selects **No sign-in**. If the server needs a sign-in that Onyx cannot identify,
+    no method is marked **Detected**. Change the method if necessary. The fields of the method show below it.
+    See [Sign-in](#sign-in).
 
     <img className="rounded-image" src="/assets/admins/plugins/integrations_add_mcp.webp" alt="The review screen after Onyx found OAuth sign-in on the server"/>
 
@@ -87,8 +92,8 @@ Under **OAuth Client**, select one of these options:
 
 | Option | Effect |
 | --- | --- |
-| **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. At sign-in, Onyx asks for the scopes that the server publishes. |
-| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Add a **Client Secret** only if the provider requires it. Add **Scopes** if the provider needs them. |
+| **Register a client automatically** | Onyx registers an OAuth client with the server's published settings. Use this when the server supports dynamic client registration. At sign-in, Onyx asks for the scopes that the server publishes. If the check finds that the sign-in server does not register clients, or that it does not answer, you cannot select this option and Onyx shows the reason. |
+| **Enter the client details** | Enter the **Authorization URL**, the **Token URL**, and a **Client ID** from your provider. Both URLs must use HTTPS. Onyx fills them in from the check only when they use HTTPS. Add a **Client Secret** only if the provider requires it. Add **Scopes** if the provider needs them. |
 
 If you create your own OAuth client, set its redirect URI to:
 

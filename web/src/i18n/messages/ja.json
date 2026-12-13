@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "{count, plural, one {# 個のツール} other {# 個のツール}}が見つかりました。このサーバーはログイン不要です。",
             "oauth": "このサーバーは OAuth ログインを使用します。",
+            "oauthNoAnswer": "このサーバーは OAuth サインインを使用しますが、サインインサーバーが応答しません。クライアントの詳細を入力するか、後でもう一度お試しください。",
             "authUnknown": "このサーバーにはログインが必要です。API キーのヘッダーまたは OAuth を追加してください。",
             "unreachable": "Onyx はこのサーバーに接続できません。URL を確認してください。",
             "forbidden": "追加する前にこのサーバーを確認できるのは管理者だけです。このまま追加することもできます。"
@@ -10131,8 +10132,8 @@
           "skipped": "{count} 件スキップ"
         },
         "continue": "続行",
-        "back": "戻る",
         "detecting": "URL を確認しています…",
+        "locked": "先に URL を入力して、[続行] を選択してください。",
         "advanced": "その他のオプション",
         "useExisting": {
           "title": "{name} はすでにあります",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "OAuth クライアント",
             "manual": "クライアント情報を入力",
-            "discovery": "クライアントを自動登録"
+            "discovery": "クライアントを自動登録",
+            "unsupported": "サインインサーバーでは Onyx がクライアントを登録できません。クライアントの詳細を入力してください。",
+            "noAnswer": "サインインサーバーが応答しないため、Onyx はクライアントを登録できません。クライアントの詳細を入力してください。"
           },
           "authorizationUrl": "認可 URL",
           "tokenUrl": "トークン URL",
           "urlPlaceholder": "https://",
           "urlError": "有効な URL を入力してください。",
+          "httpsError": "https の URL を使用してください。",
           "clientId": "クライアント ID",
           "clientIdPlaceholder": "クライアント ID を入力",
           "clientIdError": "クライアント ID を入力してください。",

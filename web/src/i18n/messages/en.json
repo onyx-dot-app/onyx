@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "Found {count, plural, one {# tool} other {# tools}}. The server needs no sign-in.",
             "oauth": "The server uses OAuth sign-in.",
+            "oauthNoAnswer": "The server uses OAuth sign-in, but its sign-in server does not answer. Enter the client details, or try again later.",
             "authUnknown": "The server needs sign-in. Add an API key header or OAuth.",
             "unreachable": "Onyx cannot reach this server. Check the URL.",
             "forbidden": "Only an admin can check this server before it is added. You can still add it."
@@ -10131,8 +10132,8 @@
           "skipped": "{count} skipped"
         },
         "continue": "Continue",
-        "back": "Back",
         "detecting": "Checking the URL…",
+        "locked": "Enter the URL and select Continue first.",
         "advanced": "More Options",
         "useExisting": {
           "title": "You already have {name}",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "OAuth Client",
             "manual": "Enter the client details",
-            "discovery": "Register a client automatically"
+            "discovery": "Register a client automatically",
+            "unsupported": "The sign-in server does not let Onyx register a client. Enter the client details.",
+            "noAnswer": "The sign-in server does not answer, so Onyx cannot register a client. Enter the client details."
           },
           "authorizationUrl": "Authorization URL",
           "tokenUrl": "Token URL",
           "urlPlaceholder": "https://",
           "urlError": "Enter a valid URL.",
+          "httpsError": "Use an https URL.",
           "clientId": "Client ID",
           "clientIdPlaceholder": "Add the client ID",
           "clientIdError": "Add a client ID.",

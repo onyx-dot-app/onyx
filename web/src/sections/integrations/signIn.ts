@@ -122,6 +122,12 @@ export function normalizedUrl(value: string): string | null {
   }
 }
 
+/** The server takes only https endpoints for an OAuth client that a person
+ * enters. */
+export function isHttpsUrl(value: string): boolean {
+  return normalizedUrl(value)?.startsWith("https:") ?? false;
+}
+
 export function signInErrors(draft: SignInDraft): SignInError[] {
   if (draft.authMode === "none") return [];
   const errors: SignInError[] = [];
@@ -137,10 +143,10 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
       errors.push("headerValue");
   }
   if (draft.authMethod === "oauth2" && draft.providerMode === "manual") {
-    if (!normalizedUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
+    if (!isHttpsUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
   }
   if (usesClientFields(draft)) {
-    if (!normalizedUrl(draft.tokenUrl)) errors.push("tokenUrl");
+    if (!isHttpsUrl(draft.tokenUrl)) errors.push("tokenUrl");
     if (!draft.clientId.trim()) errors.push("clientId");
   }
   // Onyx signs in with the secret, so it is required.

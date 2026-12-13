@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "{count, plural, one {# outil trouvé} other {# outils trouvés}}. Le serveur ne nécessite aucune connexion.",
             "oauth": "Le serveur utilise la connexion OAuth.",
+            "oauthNoAnswer": "Le serveur utilise la connexion OAuth, mais son serveur de connexion ne répond pas. Saisissez les informations du client ou réessayez plus tard.",
             "authUnknown": "Le serveur nécessite une connexion. Ajoutez un en-tête de clé API ou OAuth.",
             "unreachable": "Onyx ne parvient pas à joindre ce serveur. Vérifiez l’URL.",
             "forbidden": "Seul un administrateur peut vérifier ce serveur avant son ajout. Vous pouvez quand même l’ajouter."
@@ -10131,8 +10132,8 @@
           "skipped": "{count} ignorés"
         },
         "continue": "Continuer",
-        "back": "Retour",
         "detecting": "Vérification de l'URL…",
+        "locked": "Saisissez d'abord l'URL, puis sélectionnez Continuer.",
         "advanced": "Plus d’options",
         "useExisting": {
           "title": "Vous avez déjà {name}",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "Client OAuth",
             "manual": "Saisir les informations du client",
-            "discovery": "Enregistrer un client automatiquement"
+            "discovery": "Enregistrer un client automatiquement",
+            "unsupported": "Le serveur de connexion ne permet pas à Onyx d'enregistrer un client. Saisissez les informations du client.",
+            "noAnswer": "Le serveur de connexion ne répond pas, donc Onyx ne peut pas enregistrer de client. Saisissez les informations du client."
           },
           "authorizationUrl": "URL d’autorisation",
           "tokenUrl": "URL du jeton",
           "urlPlaceholder": "https://",
           "urlError": "Saisissez une URL valide.",
+          "httpsError": "Utilisez une URL https.",
           "clientId": "ID client",
           "clientIdPlaceholder": "Saisir l’ID client",
           "clientIdError": "Saisissez un ID client.",

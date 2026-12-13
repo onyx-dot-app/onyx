@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "{count, plural, one {# ferramenta encontrada} other {# ferramentas encontradas}}. O servidor não exige login.",
             "oauth": "O servidor usa login com OAuth.",
+            "oauthNoAnswer": "O servidor usa login OAuth, mas o servidor de login não responde. Insira os dados do cliente ou tente novamente mais tarde.",
             "authUnknown": "O servidor exige login. Adicione um cabeçalho de chave de API ou OAuth.",
             "unreachable": "O Onyx não consegue acessar este servidor. Verifique a URL.",
             "forbidden": "Somente um administrador pode verificar este servidor antes de adicioná-lo. Você ainda pode adicioná-lo."
@@ -10131,8 +10132,8 @@
           "skipped": "{count} ignorados"
         },
         "continue": "Continuar",
-        "back": "Voltar",
         "detecting": "Verificando a URL…",
+        "locked": "Insira primeiro o URL e selecione Continuar.",
         "advanced": "Mais opções",
         "useExisting": {
           "title": "Você já tem {name}",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "Cliente OAuth",
             "manual": "Inserir os dados do cliente",
-            "discovery": "Registrar um cliente automaticamente"
+            "discovery": "Registrar um cliente automaticamente",
+            "unsupported": "O servidor de login não permite que o Onyx registre um cliente. Insira os dados do cliente.",
+            "noAnswer": "O servidor de login não responde, então o Onyx não pode registrar um cliente. Insira os dados do cliente."
           },
           "authorizationUrl": "URL de autorização",
           "tokenUrl": "URL do token",
           "urlPlaceholder": "https://",
           "urlError": "Insira uma URL válida.",
+          "httpsError": "Use um URL https.",
           "clientId": "ID do cliente",
           "clientIdPlaceholder": "Adicione o ID do cliente",
           "clientIdError": "Adicione um ID do cliente.",

@@ -10017,6 +10017,7 @@
           "probe": {
             "public": "Se {count, plural, one {encontró # herramienta} other {encontraron # herramientas}}. El servidor no requiere inicio de sesión.",
             "oauth": "El servidor usa inicio de sesión con OAuth.",
+            "oauthNoAnswer": "El servidor usa inicio de sesión OAuth, pero su servidor de inicio de sesión no responde. Introduce los datos del cliente o inténtalo de nuevo más tarde.",
             "authUnknown": "El servidor requiere inicio de sesión. Agrega un encabezado de clave de API u OAuth.",
             "unreachable": "Onyx no puede acceder a este servidor. Comprueba la URL.",
             "forbidden": "Solo un administrador puede comprobar este servidor antes de añadirlo. Aun así, puedes añadirlo."
@@ -10131,8 +10132,8 @@
           "skipped": "{count} omitidos"
         },
         "continue": "Continuar",
-        "back": "Atrás",
         "detecting": "Comprobando la URL…",
+        "locked": "Introduce primero la URL y selecciona Continuar.",
         "advanced": "Más opciones",
         "useExisting": {
           "title": "Ya tiene {name}",
@@ -10193,12 +10194,15 @@
           "providerMode": {
             "title": "Cliente OAuth",
             "manual": "Introducir los datos del cliente",
-            "discovery": "Registrar un cliente automáticamente"
+            "discovery": "Registrar un cliente automáticamente",
+            "unsupported": "El servidor de inicio de sesión no permite que Onyx registre un cliente. Introduce los datos del cliente.",
+            "noAnswer": "El servidor de inicio de sesión no responde, así que Onyx no puede registrar un cliente. Introduce los datos del cliente."
           },
           "authorizationUrl": "URL de autorización",
           "tokenUrl": "URL del token",
           "urlPlaceholder": "https://",
           "urlError": "Introduce una URL válida.",
+          "httpsError": "Usa una URL https.",
           "clientId": "ID de cliente",
           "clientIdPlaceholder": "Agrega el ID de cliente",
           "clientIdError": "Agrega un ID de cliente.",

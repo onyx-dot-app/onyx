@@ -22,6 +22,8 @@ import type {
 import { CopyField } from "@/sections/integrations/CatalogClientFields";
 import {
   headerPlaceholders,
+  isHttpsUrl,
+  normalizedUrl,
   PROVIDER_MODES,
   signInErrors,
   usesClientFields,
@@ -102,6 +104,9 @@ interface IntegrationSignInFieldsProps {
   footer?: ReactNode;
   /** The option that Onyx found, marked Detected. */
   detected?: SignInOption;
+  /** Why the sign-in server cannot register a client for Onyx: it has no
+   * registration, or it does not answer. The automatic choice is then off. */
+  registrationUnavailable?: "unsupported" | "noAnswer";
 }
 
 /** The server lets only an organization-wide action manager pick Onyx
@@ -272,6 +277,7 @@ function SignInMethodFields({
   showErrors,
   disabled,
   headerTemplate,
+  registrationUnavailable,
 }: IntegrationSignInFieldsProps & { headerTemplate: boolean }) {
   const catalogT = useTranslations("admin.integrations.catalog.steps");
   // Onyx builds the redirect URI from WEB_DOMAIN, the address users open.
@@ -299,6 +305,16 @@ function SignInMethodFields({
     message: string
   ): string | undefined {
     return errors.includes(field) ? message : undefined;
+  }
+
+  function urlError(
+    field: "authorizationUrl" | "tokenUrl",
+    value: string
+  ): string | undefined {
+    // An http URL shows its error at once: the server never takes it.
+    if (normalizedUrl(value) && !isHttpsUrl(value))
+      return t("oauth.httpsError");
+    return errorFor(field, t("oauth.urlError"));
   }
 
   return (
@@ -414,7 +430,14 @@ function SignInMethodFields({
         </Text>
       )}
       {draft.authMethod === "oauth2" && providerModes.length > 1 && (
-        <InputVertical title={t("oauth.providerMode.title")}>
+        <InputVertical
+          title={t("oauth.providerMode.title")}
+          description={
+            registrationUnavailable
+              ? t(`oauth.providerMode.${registrationUnavailable}`)
+              : undefined
+          }
+        >
           <InputSingleSelect
             placeholder={t("oauth.providerMode.title")}
             value={draft.providerMode}
@@ -423,6 +446,7 @@ function SignInMethodFields({
             options={providerModes.map((mode) => ({
               value: mode,
               title: t(`oauth.providerMode.${mode}`),
+              disabled: mode === "discovery" && !!registrationUnavailable,
             }))}
             onValueChange={(value) => {
               const mode = providerModes.find((option) => option === value);
@@ -445,7 +469,7 @@ function SignInMethodFields({
       {draft.authMethod === "oauth2" && draft.providerMode === "manual" && (
         <InputVertical
           title={t("oauth.authorizationUrl")}
-          error={errorFor("authorizationUrl", t("oauth.urlError"))}
+          error={urlError("authorizationUrl", draft.authorizationUrl)}
         >
           <InputTypeIn
             aria-label={t("oauth.authorizationUrl")}
@@ -462,7 +486,7 @@ function SignInMethodFields({
         <>
           <InputVertical
             title={t("oauth.tokenUrl")}
-            error={errorFor("tokenUrl", t("oauth.urlError"))}
+            error={urlError("tokenUrl", draft.tokenUrl)}
           >
             <InputTypeIn
               aria-label={t("oauth.tokenUrl")}
