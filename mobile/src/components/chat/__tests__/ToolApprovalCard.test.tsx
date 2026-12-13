@@ -427,6 +427,25 @@ describe("ToolApprovalCard scheduled task approvals", () => {
     expect(view.queryByText(/allow/)).toBeNull();
   });
 
+  it("counts the integrations that need sign-in when there are two or more", () => {
+    const view = render(
+      <ToolApprovalCard
+        approval={taskApproval({
+          ...task,
+          integrations: [
+            { id: 1, name: "Google Workspace", needs_sign_in: true },
+            { id: 2, name: "Google Workspace", needs_sign_in: true },
+          ],
+        })}
+      />,
+    );
+
+    fireEvent.press(view.getByLabelText("2 integrations, 2 need sign-in"));
+
+    expect(view.getByText("2 integrations need sign-in.")).toBeTruthy();
+    expect(view.queryByText("Google Workspace needs sign-in.")).toBeNull();
+  });
+
   it("lists the skills with their descriptions", () => {
     const consoleError = jest.spyOn(console, "error");
     const view = render(

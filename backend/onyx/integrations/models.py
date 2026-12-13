@@ -401,8 +401,16 @@ class CatalogSetup(BaseModel):
 
     console_url: str | None = None
     steps: tuple[CatalogSetupStep, ...] = ()
-    apis_to_enable: tuple[str, ...] = ()
+    # A command that enables the vendor APIs of the products that are on.
+    # `{apis}` stands for the APIs of those products, joined by spaces.
     enable_command: str | None = None
+
+    @field_validator("enable_command")
+    @classmethod
+    def _command_names_apis(cls, command: str | None) -> str | None:
+        if command is not None and "{apis}" not in command:
+            raise ValueError("An enable command needs the {apis} placeholder")
+        return command
 
 
 class McpToolFileFields(BaseModel):
@@ -429,6 +437,8 @@ class CatalogProduct(BaseModel):
     # product. Setup and new servers use ``url``; a stored URL is never
     # changed.
     former_urls: tuple[str, ...] = ()
+    # The vendor APIs that the product needs, for the setup's enable command.
+    apis: tuple[str, ...] = ()
     default_on: bool = True
     # Onyx's own client serves the product. A curated choice: a product off
     # this list needs the organization's own client.

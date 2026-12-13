@@ -282,13 +282,19 @@ function IntegrationsPart({ task }: { task: ScheduledTaskApproval }) {
         </View>
       }
     >
+      {signIn.length > 1 && (
+        // Names can be the same, so more than one is one sentence.
+        <Text font="secondary-body" color="status-warning-05">
+          {`${signIn.length} integrations need sign-in.`}
+        </Text>
+      )}
       {integrations.map((integration) => (
         <SheetRow
           key={integration.id}
           icon={SvgPlug}
           title={integration.name}
           lines={
-            integration.needs_sign_in
+            integration.needs_sign_in && signIn.length === 1
               ? [{ text: `${integration.name} needs sign-in.`, warning: true }]
               : []
           }

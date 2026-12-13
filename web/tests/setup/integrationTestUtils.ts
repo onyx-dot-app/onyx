@@ -27,6 +27,12 @@ export function makeIntegration(
     catalog_key: null,
     can_delete: true,
     ...overrides,
+    editable_description:
+      "editable_description" in overrides
+        ? (overrides.editable_description ?? null)
+        : "description" in overrides
+          ? (overrides.description ?? null)
+          : "Manage issues",
   };
 }
 
@@ -62,6 +68,12 @@ export function makeDetail(
     access_scope: { can_set_company_access: true, group_ids: null },
     extra_server_urls: [],
     ...overrides,
+    editable_description:
+      "editable_description" in overrides
+        ? (overrides.editable_description ?? null)
+        : "description" in overrides
+          ? (overrides.description ?? null)
+          : "Manage issues",
   };
 }
 

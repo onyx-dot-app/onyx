@@ -136,7 +136,12 @@ afterEach(() => {
 test("adds an integration from the catalog with every action inherited", async () => {
   const onChange = setup([]);
   await screen.findByRole("combobox", { name: copy.add.placeholder });
-  await pick(copy.add.placeholder, "Linear");
+  // Each option shows its description under the name.
+  expect(await optionsOf(copy.add.placeholder)).toEqual([
+    "LinearIssues and projects",
+    "Jira",
+  ]);
+  await pick(copy.add.placeholder, "Linear Issues and projects");
 
   expect(onChange).toHaveBeenLastCalledWith([draft()]);
   expect(await screen.findByText("Issues and projects")).toBeInTheDocument();

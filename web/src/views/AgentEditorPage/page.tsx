@@ -81,6 +81,7 @@ import {
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
+import { useAgentIntegrationCatalog } from "@/lib/integrations/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
@@ -423,6 +424,9 @@ export default function AgentEditorPage({
   const shareAgentModal = useCreateModal();
   const deleteAgentModal = useCreateModal();
   const { permissions } = useUser();
+  // The current actions of each integration, so a save drops the settings
+  // of actions that an admin refresh deleted.
+  const { data: integrationCatalog } = useAgentIntegrationCatalog();
   // Prefer the server's per-agent answer; a new agent has none yet, so fall back to the
   // global token — which is exactly what the projection stamps for `feature`.
   const canShare = !existingAgent || can(existingAgent, "share");
@@ -687,7 +691,14 @@ export default function AgentEditorPage({
           values.default_model_configuration_id ?? null,
         starter_messages: finalAgentStarterMessages,
         tool_ids: toolIds,
-        integrations: values.integrations.map(toIntegrationInput),
+        integrations: values.integrations.map((draft) =>
+          toIntegrationInput(
+            draft,
+            integrationCatalog?.find(
+              (integration) => integration.id === draft.integration_id
+            )
+          )
+        ),
         remove_image: values.remove_image ?? false,
         uploaded_image_id: values.uploaded_image_id,
         icon_name: values.icon_name,

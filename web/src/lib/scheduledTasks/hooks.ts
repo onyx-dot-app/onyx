@@ -10,7 +10,6 @@ import type { SettingsTrailItem } from "@opal/layouts";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import type {
   TaskIntegrationProblem,
-  TaskIntegrationView,
   UnviewedTaskCountResponse,
 } from "@/lib/scheduledTasks/taskTypes";
 import type {
@@ -191,20 +190,6 @@ export function useIntegrationProblemText(): (
 ) => string {
   const t = useTranslations("scheduledTasks.integrationProblems");
   return (problem) => t(`kind.${problem.kind}`, { name: problem.name });
-}
-
-/** Why a run cannot use a listed integration, or null when it can. */
-export function useIntegrationViewProblem(): (
-  integration: TaskIntegrationView
-) => string | null {
-  const t = useTranslations("actionPolicies");
-  return (integration) =>
-    integration.status.state !== "connected"
-      ? (integration.status.reason ??
-        t("needsSignIn", { name: integration.name }))
-      : integration.runnable
-        ? null
-        : t("notRunnable", { name: integration.name });
 }
 
 /** Where a sign-in returns: this page with its query, such as a template. */

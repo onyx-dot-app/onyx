@@ -17840,6 +17840,7 @@
         "no_access": "{name} não está mais disponível para você.",
         "removed": "{name} foi excluído."
       },
+      "needsSignInCount": "{count, plural, one {# integração precisa de login.} other {# integrações precisam de login.}}",
       "removeFromTask": "Remover da automação",
       "removeLabel": "Remover {name} desta automação",
       "removeFailed": "Não foi possível remover. Tente novamente."

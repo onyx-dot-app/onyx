@@ -38,6 +38,7 @@ const LINEAR_MCP: TaskIntegrationView = {
   name: "Linear",
   kind: "mcp",
   status: { state: "connected", reason: null },
+  access: makeAccess({ state: "connected", reason: null }),
   actions: [
     {
       id: 1,
@@ -581,14 +582,24 @@ it("shows lost and removed integrations as rows and removes a deleted one", asyn
 
 it.each([
   [
-    "shows the sign-in reason of an integration that is not connected",
+    "shows the member reason of an integration that is not connected",
     {
-      status: {
+      status: { state: "needs_reconnect", reason: "Token refresh failed." },
+      access: makeAccess({
         state: "not_connected",
-        reason: "Connect your Linear account to use it.",
-      },
+        reason: "sign_in_expired",
+        message: "Token refresh failed.",
+      }),
     },
-    "Connect your Linear account to use it.",
+    "Your sign-in expired.",
+  ],
+  [
+    "says that an integration needs sign-in when its reason has no words",
+    {
+      status: { state: "not_connected", reason: null },
+      access: makeAccess({ state: "not_connected", reason: "never_connected" }),
+    },
+    "Linear needs sign-in.",
   ],
   [
     "warns when a linked integration cannot run",
@@ -599,6 +610,45 @@ it.each([
   mockData = [integrationView(overrides as Partial<TaskIntegrationView>)];
   render(<Form taskId="task-1" />);
   expect(await screen.findByText(text)).toBeVisible();
+});
+
+it("tells two integrations from one catalog entry apart by the products that are on", async () => {
+  const connected = {
+    status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
+    access: makeAccess({ state: "connected", reason: null }),
+    catalog_key: "google_workspace",
+    server_url: null,
+  } as const;
+  mockMembers = [
+    makeMemberIntegration({
+      ...connected,
+      id: 7,
+      name: "Google Workspace",
+      description: "Gmail",
+      products: [{ key: "gmail", name: "Gmail" }],
+    }),
+    makeMemberIntegration({
+      ...connected,
+      id: 8,
+      name: "Google Workspace",
+      description: "Drive, Docs",
+      products: [
+        { key: "drive", name: "Drive" },
+        { key: "docs", name: "Docs" },
+      ],
+    }),
+  ];
+  mockData = [
+    integrationView({ name: "Google Workspace" }),
+    integrationView({ id: 8, name: "Google Workspace" }),
+  ];
+  render(<Form taskId="task-1" />);
+  expect(await screen.findByText("Gmail")).toBeVisible();
+  expect(screen.getByText("Drive, Docs")).toBeVisible();
 });
 
 it("reports a load failure without enabling the parent save", async () => {

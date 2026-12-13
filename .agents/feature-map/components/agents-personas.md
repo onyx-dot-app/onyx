@@ -33,7 +33,9 @@ adds group shares, group ownership and per-agent usage stats.
   (`effectiveSetting`, the backend policy order without the user's grant).
   An agent gives no access: the agent viewer marks an integration the viewer
   cannot use. Save
-  sends each action id as loaded, so a stored
+  sends each action id as loaded, except the settings of an action that the
+  integration no longer has (`lib/agents/integrations.ts:toIntegrationInput`,
+  as a task save does), so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
 - **Tool argument overrides** (Advanced Options,

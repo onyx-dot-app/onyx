@@ -285,9 +285,10 @@ test("Overview of a custom integration with no description shows its kind and ho
   expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
 });
 
-test("Overview of a catalog integration lists the products that are on, not the catalog's", async () => {
+test("Overview of a catalog integration names the products that are on once, as its description", async () => {
   const product = {
     url: "https://mcp.example.com/mcp",
+    apis: [],
     default_on: true,
     allowed: true,
     reason: null,
@@ -296,9 +297,12 @@ test("Overview of a catalog integration lists the products that are on, not the 
     makeMemberIntegration({
       id: 4,
       name: "Google",
+      description: "Gmail",
+      editable_description: null,
       server_url: null,
       catalog_key: "google",
       products: [{ key: "gmail", name: "Gmail" }],
+      access: makeAccess({ can_manage: true }),
     }),
     {
       // The catalog entry has more products than the integration has on.
@@ -311,7 +315,6 @@ test("Overview of a catalog integration lists the products that are on, not the 
           onyx_client_available: false,
           redirect_uri: "https://onyx.example.com/oauth/callback",
           console_url: null,
-          apis_to_enable: [],
           setup_steps: [],
           enable_command: null,
           can_set_up: false,
@@ -324,10 +327,36 @@ test("Overview of a catalog integration lists the products that are on, not the 
     }
   );
 
-  expect(await screen.findByText(copy.overview.products)).toBeVisible();
-  expect(screen.getByText("Gmail")).toBeVisible();
+  expect(await screen.findByText("Gmail")).toBeVisible();
+  expect(screen.getAllByText("Gmail")).toHaveLength(1);
   expect(screen.queryByText(/Google Drive/)).not.toBeInTheDocument();
   expect(screen.queryByText(copy.overview.url)).not.toBeInTheDocument();
+  // The product list is not a description to edit.
+  await user().click(
+    screen.getByRole("button", {
+      name: messages.customize.detail.addDescription,
+    })
+  );
+  expect(
+    screen.getByRole("textbox", { name: messages.customize.detail.description })
+  ).toHaveValue("");
+});
+
+test("Overview of a catalog integration with its own description names the products that are on as a fact", async () => {
+  open(
+    makeMemberIntegration({
+      id: 4,
+      name: "Google",
+      description: "Team mail",
+      server_url: null,
+      catalog_key: "google",
+      products: [{ key: "gmail", name: "Gmail" }],
+    })
+  );
+
+  expect(await screen.findByText("Team mail")).toBeVisible();
+  expect(screen.getByText(copy.overview.products)).toBeVisible();
+  expect(screen.getByText("Gmail")).toBeVisible();
 });
 
 test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as an error, with no Connect", async () => {
@@ -707,7 +736,11 @@ test("the next edit starts from the saved description when the refresh fails", a
       saved ? new Response(null, { status: 500 }) : [stored],
     "PATCH /api/admin/integrations/1": () => {
       saved = true;
-      return { ...stored, description: "Team ticket tracker" };
+      return {
+        ...stored,
+        description: "Team ticket tracker",
+        editable_description: "Team ticket tracker",
+      };
     },
   });
   const u = user();

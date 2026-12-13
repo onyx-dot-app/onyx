@@ -340,6 +340,7 @@ export default function AgentIntegrationsSection({
               options={addable.map((option) => ({
                 value: String(option.id),
                 title: option.name,
+                description: option.description ?? undefined,
               }))}
               onValueChange={add}
             />

@@ -63,7 +63,6 @@ from onyx.db.integration_access import (
     change_integration_user_grants__no_commit,
     group_limited_integration_ids,
     inaccessible_integration_ids,
-    integrations_outside_manager_scope,
     load_integration_group_settings,
     load_integration_user_grants,
     load_user_integration_states,
@@ -95,15 +94,15 @@ from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import (
+    access_views,
     availability_scope,
+    managed_integration_ids,
     member_access_state,
     set_member_on__no_commit,
+    setup_problem,
 )
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
-    SCOPE_INSUFFICIENT_REASON,
-    SIGN_IN_EXPIRED_REASON,
-    SIGN_IN_REJECTED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionProblem,
     ConnectionState,
@@ -135,6 +134,8 @@ from onyx.integrations.integration_catalog import (
     CATALOG,
     catalog_entry_of,
     catalog_product_of,
+    catalog_products_on,
+    integration_description,
     load_mcp_server_config,
     mcp_server_config,
     onyx_client,
@@ -184,7 +185,6 @@ from onyx.server.features.integrations.models import (
     CredentialField,
     GraphQLConfigInput,
     GraphQLIntrospectRequest,
-    IntegrationAccess,
     IntegrationActionsResponse,
     IntegrationActionsUpdate,
     IntegrationActionView,
@@ -203,7 +203,6 @@ from onyx.server.features.integrations.models import (
     MemberAction,
     MemberIntegration,
     MemberIntegrationDetail,
-    MemberIntegrationState,
     MemberProductView,
     OAuthClientInput,
     OAuthClientView,
@@ -282,31 +281,6 @@ _TOKEN_METHODS = frozenset(
 _OAUTH_CLIENT_METHODS = frozenset(
     {IntegrationAuthMethod.OAUTH2, IntegrationAuthMethod.CLIENT_CREDENTIALS}
 )
-
-
-def is_off(integration: Integration) -> bool:
-    """The company setting is Off: only the granted users and groups get it."""
-    return integration.installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
-
-
-def managed_integration_ids(
-    user: User, integrations: Collection[Integration], db_session: Session
-) -> set[int]:
-    """The integrations that ``user`` manages. An organization-wide action
-    manager manages each one. A scoped manager manages the ones that it added
-    while they are Off and each of their grants and group settings is within
-    the groups that it manages."""
-    authority = has_permission(user, Permission.MANAGE_ACTIONS)
-    if authority is PermissionAuthority.GLOBAL:
-        return {integration.id for integration in integrations}
-    if authority is PermissionAuthority.NONE:
-        return set()
-    added = [
-        integration.id
-        for integration in integrations
-        if integration.owner_user_id == user.id and is_off(integration)
-    ]
-    return set(added) - integrations_outside_manager_scope(user, added, db_session)
 
 
 def manages_integration(
@@ -414,13 +388,13 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,
                 setup_steps=list(entry.setup.steps),
-                apis_to_enable=list(entry.setup.apis_to_enable),
                 enable_command=entry.setup.enable_command,
                 products=[
                     CatalogEntryProduct(
                         key=product.key,
                         name=product.name,
                         url=product.url,
+                        apis=list(product.apis),
                         default_on=product.default_on,
                         allowed=(allowed := product_allowed(product, onyx)),
                         reason=(
@@ -965,7 +939,13 @@ def _save_mcp_actions(
         ),
         None,
     )
-    if first_line:
+    # A catalog integration without an admin's description names its products.
+    if first_line and (
+        catalog_entry_of(
+            server.server_url for server in list_mcp_servers(integration.id, db_session)
+        )
+        is None
+    ):
         set_integration_description_if_empty__no_commit(
             integration.id,
             first_line[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS],
@@ -1754,116 +1734,6 @@ def delete_integration_for_user__no_commit(
     delete_integration__no_commit(integration, db_session)
 
 
-def _setup_problem(
-    integration: Integration, status: IntegrationStatus
-) -> IntegrationStateReason | None:
-    """Why only an admin can make the integration work for anyone: its setup
-    is not done, or the organization account of a shared sign-in does not
-    work. ``status`` is of the organization account, or of the user."""
-    if status.state is ConnectionState.NOT_SET_UP:
-        return IntegrationStateReason.NOT_SET_UP
-    if (
-        integration.auth_mode is IntegrationAuthMode.SHARED
-        and status.state is not ConnectionState.CONNECTED
-    ):
-        return IntegrationStateReason.ORGANIZATION_NOT_CONNECTED
-    return None
-
-
-_RECONNECT_REASONS = {
-    SIGN_IN_EXPIRED_REASON: IntegrationStateReason.SIGN_IN_EXPIRED,
-    SIGN_IN_REJECTED_REASON: IntegrationStateReason.SIGN_IN_REVOKED,
-    SIGN_IN_SETTINGS_CHANGED_REASON: IntegrationStateReason.SIGN_IN_SETTINGS_CHANGED,
-    SCOPE_INSUFFICIENT_REASON: IntegrationStateReason.NEEDS_MORE_ACCESS,
-}
-
-
-def member_state(
-    state: UserIntegrationState | None,
-    integration: Integration,
-    status: IntegrationStatus,
-) -> tuple[MemberIntegrationState, IntegrationStateReason | None, str | None]:
-    """The one rule for what a user gets from an integration: the state, why
-    it is not connected, and the service's own words. ``state`` is None
-    when the user has no access. ``status`` is the connection status for
-    the user: of the organization account when the integration has one."""
-    if state is None:
-        return (
-            MemberIntegrationState.NOT_AVAILABLE,
-            IntegrationStateReason.NO_ACCESS,
-            None,
-        )
-    problem = _setup_problem(integration, status)
-    if problem is not None:
-        return MemberIntegrationState.NOT_AVAILABLE, problem, None
-    # Connect cannot fix it, so it shows before the user's choice.
-    if (
-        integration.auth_method is IntegrationAuthMethod.ONYX_LOGIN
-        and status.state is not ConnectionState.CONNECTED
-    ):
-        return (
-            MemberIntegrationState.NOT_CONNECTED,
-            IntegrationStateReason.ONYX_LOGIN_UNAVAILABLE,
-            status.reason,
-        )
-    if not state.turned_on:
-        return (
-            MemberIntegrationState.NOT_CONNECTED,
-            IntegrationStateReason.TURNED_OFF
-            if state.choice is False
-            else IntegrationStateReason.NEVER_CONNECTED,
-            None,
-        )
-    if status.state is ConnectionState.NEEDS_RECONNECT:
-        return (
-            MemberIntegrationState.NOT_CONNECTED,
-            _RECONNECT_REASONS.get(
-                status.reason or "", IntegrationStateReason.SIGN_IN_EXPIRED
-            ),
-            status.reason,
-        )
-    if status.state is not ConnectionState.CONNECTED:
-        return (
-            MemberIntegrationState.NOT_CONNECTED,
-            IntegrationStateReason.NEVER_CONNECTED,
-            None,
-        )
-    return MemberIntegrationState.CONNECTED, None, None
-
-
-def _access_views(
-    integrations: Collection[Integration],
-    states: Mapping[int, UserIntegrationState],
-    statuses: Mapping[int, IntegrationStatus],
-    managed: Collection[int],
-) -> dict[int, IntegrationAccess]:
-    """The access facts of each integration for the user. ``statuses`` are
-    the connection statuses for the user; ``managed`` the integrations that
-    the user manages."""
-    views: dict[int, IntegrationAccess] = {}
-    for integration in integrations:
-        state = states.get(integration.id)
-        member, reason, message = member_state(
-            state, integration, statuses[integration.id]
-        )
-        views[integration.id] = IntegrationAccess(
-            state=member,
-            reason=reason,
-            message=message,
-            required=state is not None
-            and state.installation_policy is PluginInstallationPolicy.REQUIRED,
-            installation_policy=(
-                state.installation_policy
-                if state is not None
-                else integration.installation_policy
-            ),
-            user_choice=state.choice if state is not None else None,
-            user_enabled=state.turned_on if state is not None else False,
-            can_manage=integration.id in managed,
-        )
-    return views
-
-
 def _credential_fields(integration: Integration) -> list[CredentialField]:
     stored: dict[str, dict[str, Any]] = {
         str(field.get("key")): field for field in integration.credential_fields or []
@@ -2171,7 +2041,7 @@ def _admin_state(
     """The company setting of an integration for admins, what its setup
     needs, and the service's own words."""
     state = AVAILABILITY_OF_POLICY[integration.installation_policy]
-    problem = _setup_problem(integration, organization)
+    problem = setup_problem(integration, organization)
     entry = catalog_entry_of(server.server_url for server in servers)
     if problem is IntegrationStateReason.NOT_SET_UP:
         return state, _setup_reason(integration, oauth_client, entry)[0], None
@@ -2202,7 +2072,7 @@ def _admin_views(
     owner_emails = _owner_emails(integrations, db_session)
     statuses = _organization_statuses(integrations, db_session)
     managed = managed_integration_ids(user, integrations, db_session)
-    access = _access_views(
+    access = access_views(
         integrations,
         _integration_states(user, db_session),
         integration_statuses(integrations, user, db_session),
@@ -2219,7 +2089,11 @@ def _admin_views(
     views: list[AdminIntegration] = []
     for integration in integrations:
         integration_servers = servers.get(integration.id, [])
-        entry = catalog_entry_of(server.server_url for server in integration_servers)
+        catalog = catalog_products_on(
+            [(server.server_url, server.enabled) for server in integration_servers]
+        )
+        entry = catalog.entry if catalog is not None else None
+        description = integration_description(integration.description, catalog)
         state, reason, message = _admin_state(
             integration,
             statuses[integration.id],
@@ -2233,7 +2107,8 @@ def _admin_views(
                 kind=integration.kind,
                 shape=shapes[integration.id],
                 name=integration.name,
-                description=integration.description,
+                description=description.text,
+                editable_description=description.editable,
                 auth_mode=integration.auth_mode,
                 auth_method=integration.auth_method,
                 access=access[integration.id],
@@ -2751,7 +2626,7 @@ def _member_views(
     shapes = _shapes(integrations, skip_unknown=skip_unknown)
     integrations = [i for i in integrations if i.id in shapes]
     statuses = integration_statuses(integrations, user, db_session)
-    access = _access_views(
+    access = access_views(
         integrations,
         states,
         statuses,
@@ -2769,7 +2644,11 @@ def _member_views(
     views: list[MemberIntegration] = []
     for integration in integrations:
         servers = mcp_servers.get(integration.id, [])
-        entry = catalog_entry_of(server.server_url for server in servers)
+        catalog = catalog_products_on(
+            [(server.server_url, server.enabled) for server in servers]
+        )
+        entry = catalog.entry if catalog is not None else None
+        description = integration_description(integration.description, catalog)
         on_servers, off_urls = _match_urls(servers)
         views.append(
             MemberIntegration(
@@ -2777,7 +2656,8 @@ def _member_views(
                 kind=integration.kind,
                 shape=shapes[integration.id],
                 name=integration.name,
-                description=integration.description,
+                description=description.text,
+                editable_description=description.editable,
                 auth_mode=integration.auth_mode,
                 auth_method=integration.auth_method,
                 credential_fields=_credential_fields(integration),
@@ -2790,11 +2670,8 @@ def _member_views(
                 ),
                 catalog_key=entry.key if entry is not None else None,
                 products=[
-                    MemberProductView(key=match.product.key, name=match.product.name)
-                    for server in servers
-                    if entry is not None
-                    and server.enabled
-                    and (match := catalog_product_of(server.server_url)) is not None
+                    MemberProductView(key=product.key, name=product.name)
+                    for product in (catalog.products if catalog is not None else [])
                 ],
                 created_by_you=integration.owner_user_id == user.id,
                 extra_server_urls=list(integration.extra_server_urls),
@@ -2859,7 +2736,7 @@ def _no_access_views(
         for integration in integrations
     }
     status = IntegrationStatus(state=ConnectionState.NOT_CONNECTED, reason=None)
-    access = _access_views(
+    access = access_views(
         integrations,
         {},
         {integration.id: status for integration in integrations},
@@ -2871,7 +2748,18 @@ def _no_access_views(
             kind=integration.kind,
             shape=shapes[integration.id],
             name=integration.name,
-            description=integration.description,
+            description=(
+                description := integration_description(
+                    integration.description,
+                    catalog_products_on(
+                        [
+                            (server.server_url, server.enabled)
+                            for server in mcp_servers.get(integration.id, [])
+                        ]
+                    ),
+                )
+            ).text,
+            editable_description=description.editable,
             auth_mode=integration.auth_mode,
             auth_method=integration.auth_method,
             credential_fields=[],
@@ -3034,11 +2922,22 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
     integration_ids = [integration.id for integration in integrations]
     actions = list_integration_actions_by_id(integration_ids, db_session)
     policy_rows = list_policy_rows(db_session, integration_ids, None)
+    servers = list_mcp_servers_by_integration(
+        [i.id for i in integrations if i.kind is IntegrationKind.MCP], db_session
+    )
     return [
         AgentIntegrationOption(
             id=integration.id,
             name=integration.name,
-            description=integration.description,
+            description=integration_description(
+                integration.description,
+                catalog_products_on(
+                    [
+                        (server.server_url, server.enabled)
+                        for server in servers.get(integration.id, [])
+                    ]
+                ),
+            ).text,
             kind=integration.kind,
             shape=shapes[integration.id],
             users_can_save_always_allow=integration.users_can_save_always_allow,

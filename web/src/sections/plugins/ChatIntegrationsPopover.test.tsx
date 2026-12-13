@@ -113,6 +113,53 @@ test("lists an agent's integration with working credentials that is off in the d
   expect(await screen.findByText("GitHub")).toBeVisible();
 });
 
+test("tells two integrations from one catalog entry apart by the products that are on", async () => {
+  const u = user();
+  const connected = {
+    status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
+    access: makeAccess({ state: "connected", reason: null }),
+    catalog_key: "google_workspace",
+    server_url: null,
+  } as const;
+  const mail = makeMemberIntegration({
+    ...connected,
+    id: 4,
+    name: "Google Workspace",
+    description: "Gmail",
+    products: [{ key: "gmail", name: "Gmail" }],
+  });
+  const files = makeMemberIntegration({
+    ...connected,
+    id: 5,
+    name: "Google Workspace",
+    description: "Drive, Docs",
+    products: [
+      { key: "drive", name: "Drive" },
+      { key: "docs", name: "Docs" },
+    ],
+  });
+  render(
+    <ChatIntegrationsPopover
+      agentId={8}
+      toolConfiguration={handle()}
+      catalog={{
+        ...catalog,
+        integrationIds: [4, 5],
+        integrations: [mail, files],
+      }}
+      onBrowse={jest.fn()}
+      onPick={jest.fn()}
+    />
+  );
+  await u.click(screen.getByRole("button", { name: copy.trigger.label }));
+  expect(await screen.findByText("Gmail")).toBeVisible();
+  expect(screen.getByText("Drive, Docs")).toBeVisible();
+});
+
 test("a click on a row picks the integration and closes the menu", async () => {
   const onPick = jest.fn();
   const u = user();

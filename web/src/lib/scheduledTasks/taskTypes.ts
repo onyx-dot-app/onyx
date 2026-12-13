@@ -1,6 +1,7 @@
 import type { ActionSettings, TaskActionView } from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
+  IntegrationAccess,
   IntegrationKind,
   LinkValue,
   EffectivePolicy,
@@ -184,6 +185,8 @@ export interface TaskIntegrationView {
     state: ConnectionState;
     reason: string | null;
   };
+  /** What the user gets from the integration, as on a member row. */
+  access: IntegrationAccess;
   actions: TaskActionView[];
   /** The task uses the integration. */
   enabled: boolean;

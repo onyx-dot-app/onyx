@@ -41,6 +41,7 @@ from onyx.db.models import Integration, User
 from onyx.db.models import MCPServer as DbMCPServer
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.access import is_off
 from onyx.integrations.connection_models import read_connection_secret
 from onyx.integrations.connections import (
     header_field_keys,
@@ -50,7 +51,6 @@ from onyx.integrations.service import (
     delete_integration_for_user__no_commit,
     get_manageable_integration,
     get_viewable_integration,
-    is_off,
     masked_header_template,
     save_connection_fields__no_commit,
     set_availability__no_commit,

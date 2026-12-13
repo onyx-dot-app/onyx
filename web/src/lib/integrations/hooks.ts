@@ -84,11 +84,19 @@ export function useSaveIntegrationDescription(
     }
     // A refresh that fails keeps the old cached value, and the next edit
     // would start from it. So the caches get the saved value first.
-    function withSaved<T extends { id: number; description: string | null }>(
-      item: T
-    ): T {
+    function withSaved<
+      T extends {
+        id: number;
+        description: string | null;
+        editable_description: string | null;
+      },
+    >(item: T): T {
       return item.id === id
-        ? { ...item, description: saved.description }
+        ? {
+            ...item,
+            description: saved.description,
+            editable_description: saved.editable_description,
+          }
         : item;
     }
     const keep = { revalidate: false };

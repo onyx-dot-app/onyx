@@ -131,6 +131,10 @@ class MemberIntegration(BaseModel):
     shape: IntegrationShape
     name: str
     description: str | None
+    # The stored description that an edit starts from. None for a catalog
+    # integration that shows its product list
+    # (integration_catalog.integration_description).
+    editable_description: str | None
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
     credential_fields: list[CredentialField]
@@ -328,6 +332,10 @@ class AdminIntegration(BaseModel):
     shape: IntegrationShape
     name: str
     description: str | None
+    # The stored description that an edit starts from. None for a catalog
+    # integration that shows its product list
+    # (integration_catalog.integration_description).
+    editable_description: str | None
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
     access: IntegrationAccess
@@ -423,6 +431,8 @@ class CatalogEntryProduct(BaseModel):
     key: str
     name: str
     url: str
+    # The vendor APIs that the product needs.
+    apis: list[str]
     default_on: bool
     # False: the default client of this deployment (Onyx's own, on cloud)
     # cannot serve the product (reason needs_own_client). The
@@ -450,7 +460,8 @@ class CatalogIntegrationView(BaseModel):
     redirect_uri: str
     console_url: str | None
     setup_steps: list[CatalogSetupStep]
-    apis_to_enable: list[str]
+    # The command that enables the vendor APIs. `{apis}` stands for the
+    # `apis` of the products that are on, joined by spaces.
     enable_command: str | None
     products: list[CatalogEntryProduct]
 

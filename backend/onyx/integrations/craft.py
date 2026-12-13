@@ -24,6 +24,7 @@ from onyx.db.integration_policy import (
 from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.access import access_views, managed_integration_ids
 from onyx.integrations.connection_models import (
     ConnectionState,
     IntegrationStatus,
@@ -39,6 +40,7 @@ from onyx.integrations.policy import (
     always_asks,
     resolve_action_policies,
 )
+from onyx.server.features.integrations.models import IntegrationAccess
 from onyx.server.features.scheduled_tasks.models import (
     TaskActionView,
     TaskIntegrationProblem,
@@ -84,6 +86,7 @@ def _integration_view(
     integration: Integration,
     actions: Sequence[IntegrationAction],
     status: IntegrationStatus,
+    access: IntegrationAccess,
     settings: ActionSettings | None,
 ) -> TaskIntegrationView:
     inherited = _interactive_policies(
@@ -99,6 +102,7 @@ def _integration_view(
         name=integration.name,
         kind=integration.kind,
         status=status,
+        access=access,
         enabled=settings is not None,
         action_settings=settings,
         runnable=_has_chat_tools(integration),
@@ -151,12 +155,19 @@ def list_task_integration_views(
         or (states[integration.id].turned_on and _has_chat_tools(integration))
     ]
     statuses = integration_statuses(candidates, user, db_session)
+    access = access_views(
+        candidates,
+        states,
+        statuses,
+        managed_integration_ids(user, candidates, db_session),
+    )
     views = [
         _integration_view(
             db_session,
             integration,
             list_integration_actions(integration.id, db_session),
             statuses[integration.id],
+            access[integration.id],
             links.get(integration.id) if task_id is not None else ActionSettings(),
         )
         for integration in candidates

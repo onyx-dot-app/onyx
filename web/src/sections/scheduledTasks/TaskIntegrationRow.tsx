@@ -7,10 +7,7 @@ import { ContentAction, Section } from "@opal/layouts";
 import { SvgShield } from "@opal/icons";
 import type { IconFunctionComponent, RichNodes } from "@opal/types";
 import { richNodes } from "@opal/utils";
-import {
-  useIntegrationViewProblem,
-  useReturnPath,
-} from "@/lib/scheduledTasks/hooks";
+import { useReturnPath } from "@/lib/scheduledTasks/hooks";
 import type {
   MemberIntegration,
   EffectivePolicy,
@@ -22,10 +19,14 @@ import type {
 import { taskActionPolicy } from "@/lib/scheduledTasks/utils";
 import { taskIntegrationLogo } from "@/sections/scheduledTasks/taskIntegrationLogo";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 
 type IntegrationLineProps = {
   icon: IconFunctionComponent;
   name: string;
+  /** Muted text beside the name, such as the products that are on. */
+  suffix?: string;
   children?: ReactNode;
 } & (
   | { status: string | RichNodes; warning?: never }
@@ -40,6 +41,7 @@ type IntegrationLineProps = {
 export function IntegrationLine({
   icon,
   name,
+  suffix,
   status,
   warning,
   children,
@@ -49,6 +51,7 @@ export function IntegrationLine({
       icon={icon}
       title={name}
       titleMaxLines={1}
+      suffix={suffix}
       description={
         warning
           ? richNodes(
@@ -72,6 +75,46 @@ export function IntegrationLine({
         </Section>
       }
     />
+  );
+}
+
+/** The products that are on of a catalog integration, which tell it apart
+ * from another integration of the same catalog entry. */
+export function productsSuffix(
+  member: Pick<MemberIntegration, "products"> | undefined
+): string | undefined {
+  return (
+    member?.products.map((product) => product.name).join(", ") || undefined
+  );
+}
+
+interface TaskIntegrationProblemProps {
+  integration: TaskIntegrationView;
+}
+
+/** Why a run cannot use the integration: the member reason of one that is
+ * not connected, or that a run cannot use it. Nothing when a run can. */
+export function TaskIntegrationProblem({
+  integration,
+}: TaskIntegrationProblemProps) {
+  const t = useTranslations("actionPolicies");
+  const stateCopy = useIntegrationStateCopy();
+  const connected = integration.status.state === "connected";
+  if (connected && integration.runnable) return null;
+  if (!connected && stateCopy.memberReason(integration.access) !== null)
+    return <MemberReasonText access={integration.access} />;
+  return (
+    <Text
+      as="p"
+      font="secondary-body"
+      color="status-warning-05"
+      maxLines={2}
+      overflowTooltip
+    >
+      {connected
+        ? t("notRunnable", { name: integration.name })
+        : t("needsSignIn", { name: integration.name })}
+    </Text>
   );
 }
 
@@ -112,20 +155,20 @@ export default function TaskIntegrationRow({
   for (const action of integration.actions)
     if (action.available) counts[taskActionPolicy(settings, action)]++;
   const signInProblem = integration.status.state !== "connected";
-  const problem = useIntegrationViewProblem()(integration);
 
   return (
     <IntegrationLine
       icon={taskIntegrationLogo(integration, member && [member])}
       name={integration.name}
-      warning={problem !== null}
+      suffix={productsSuffix(member)}
       status={
-        problem ??
-        (!enabled
-          ? t("disabledForTask")
-          : member?.access.state === "not_connected"
-            ? t("taskPolicyCountsOffInChats", counts)
-            : t("taskPolicyCounts", counts))
+        signInProblem || !integration.runnable
+          ? richNodes(<TaskIntegrationProblem integration={integration} />)
+          : !enabled
+            ? t("disabledForTask")
+            : member?.access.state === "not_connected"
+              ? t("taskPolicyCountsOffInChats", counts)
+              : t("taskPolicyCounts", counts)
       }
     >
       {signInProblem ? (

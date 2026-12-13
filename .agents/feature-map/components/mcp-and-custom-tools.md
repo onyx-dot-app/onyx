@@ -460,12 +460,12 @@ it.
   setting for the user, the user's choice, `user_enabled`, `can_manage`,
   `required`, `state`, `reason` and `message`.
   `state` is `not_available` (only an admin can fix it), `not_connected` (the
-  user can connect it) or `connected` (`integrations/service.py:member_state`).
+  user can connect it) or `connected` (`integrations/access.py:member_state`).
   `reason` is an `IntegrationStateReason` code and `message` the service's own
   words. A client does not derive it. Each admin row has `state`, the
   company setting (`IntegrationAvailability`: off, available or required),
   and `setup_reason` with `message`: what the setup needs, None when it is
-  done (`integrations/service.py:_admin_state`). `_setup_problem` is the one check
+  done (`integrations/service.py:_admin_state`). `integrations/access.py:setup_problem` is the one check
   of a setup that only an admin can fix, for both. A write that gives an
   integration to more people (`refuse_wider_access_while_needs_setup`, also
   the create-as-Required refusal in `server/features/integrations/admin_api.py`)
@@ -705,7 +705,7 @@ because they are the user's only way to make an agent's Allow stricter again.
   manager (`integrations/access.py:availability_scope`, sent as
   `access_scope` on the admin detail) keeps the company setting and changes
   only the groups that it manages and the grants of their members. It
-  manages (`integrations/service.py:managed_integration_ids`) only an
+  manages (`integrations/access.py:managed_integration_ids`) only an
   integration that it added, that is Off, and whose every grant and group
   setting is within that scope. A write to another integration gives 403
   when the manager can use it, else 404

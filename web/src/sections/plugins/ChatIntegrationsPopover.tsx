@@ -19,6 +19,7 @@ import type { AgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { customizeTabHref } from "@/lib/customize/paths";
+import { useIntegrationDescription } from "@/lib/customize/hooks";
 
 export interface ChatIntegrationsPopoverProps {
   agentId: number;
@@ -46,6 +47,7 @@ export default function ChatIntegrationsPopover({
   const { integrations, isLoading, error, refresh } = catalog;
   const appPosition = useAppPosition();
   const navigation = useNavigation();
+  const describe = useIntegrationDescription();
   const { open, changeOpen, focusSearch, triggerProps, contentProps } =
     useHoverPopover(disabled);
   const [search, setSearch] = useState("");
@@ -74,6 +76,8 @@ export default function ChatIntegrationsPopover({
         key={integration.id}
         title={integration.name}
         titleMaxLines={1}
+        description={describe(integration)}
+        descriptionMaxLines={1}
         icon={SvgLink}
         padding={0}
         rounding={2}

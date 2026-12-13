@@ -760,6 +760,27 @@ describe("A scheduled task's creation request", () => {
     expect(within(dialog).queryByText(/ allow · /)).not.toBeInTheDocument();
   });
 
+  it("counts the integrations that need sign-in when there are two or more", async () => {
+    const user = setupUser();
+    renderTask({
+      ...task,
+      integrations: [
+        { id: 7, name: "Google Workspace", needs_sign_in: true },
+        { id: 8, name: "Google Workspace", needs_sign_in: true },
+      ],
+    });
+
+    await user.click(screen.getByRole("button", { name: /^2 integrations/ }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("2 integrations need sign-in.")
+    ).toBeVisible();
+    expect(
+      within(dialog).queryByText("Google Workspace needs sign-in.")
+    ).not.toBeInTheDocument();
+  });
+
   it("opens the skills with their descriptions on click", async () => {
     renderTask();
 

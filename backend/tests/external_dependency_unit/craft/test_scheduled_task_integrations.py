@@ -53,8 +53,10 @@ from onyx.integrations.craft import (
     task_integration_problems,
 )
 from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.integrations.service import member_view
 from onyx.llm.cancellation import CancellationSignal
 from onyx.scheduled_tasks.operations import remove_deleted_integration
+from onyx.server.features.integrations.models import IntegrationStateReason
 from onyx.server.features.scheduled_tasks.models import (
     TaskIntegrationProblem,
     TaskIntegrationProblemKind,
@@ -339,6 +341,36 @@ def test_task_integration_problems_name_each_case(
     assert removed_id is not None
     remove_deleted_integration(db_session, owner, task_id, removed_id)
     assert removed.name not in problems()
+
+
+def test_a_task_integration_has_the_access_of_its_member_row(
+    db_session: Session, created: list[int], owner: User
+) -> None:
+    signed_out = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
+    org_key = _mcp(db_session, created, owner, auth_mode=SHARED)
+    sso = _mcp(
+        db_session,
+        created,
+        owner,
+        auth_mode=INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.ONYX_LOGIN,
+    )
+    task_id = _create(
+        db_session, owner, [_link(i, {}) for i in (signed_out, org_key, sso)]
+    )
+
+    views = _views(db_session, owner, task_id)
+
+    assert [views[i.id].access.reason for i in (signed_out, org_key, sso)] == [
+        IntegrationStateReason.NEVER_CONNECTED,
+        IntegrationStateReason.NOT_SET_UP,
+        IntegrationStateReason.ONYX_LOGIN_UNAVAILABLE,
+    ]
+    for integration in (signed_out, org_key, sso):
+        assert (
+            views[integration.id].access
+            == member_view(owner, integration, db_session).access
+        )
 
 
 def _run_chat(db_session: Session, task_id: UUID, owner: User) -> UUID:

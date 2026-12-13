@@ -469,6 +469,13 @@ export default function IntegrationConfigurationTab({
           {catalogSignIn && entry && (
             <CatalogClientFields
               entry={entry}
+              productKeys={
+                integration.config.shape === "mcp_server"
+                  ? integration.config.products
+                      .filter(productOn)
+                      .map((product) => product.key)
+                  : []
+              }
               ownClient={ownClient}
               onOwnClientChange={(checked) =>
                 setSignIn({

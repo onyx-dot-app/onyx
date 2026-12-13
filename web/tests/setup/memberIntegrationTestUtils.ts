@@ -46,6 +46,12 @@ export function makeMemberIntegration(
     created_by_you: false,
     used_by_plugins: [],
     ...overrides,
+    editable_description:
+      "editable_description" in overrides
+        ? (overrides.editable_description ?? null)
+        : "description" in overrides
+          ? (overrides.description ?? null)
+          : "Manage issues",
   };
 }
 

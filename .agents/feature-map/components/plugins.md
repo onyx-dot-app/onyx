@@ -67,7 +67,10 @@ Group or user restriction needs EE.
   from the entry exist; other users read why they cannot set it up. The form
   has the product checklist, all on by default (a product that the client in use
   cannot serve is off with its reason); the numbered vendor console steps with
-  links, and the redirect URI and the enable command with copy buttons; the
+  links, and the redirect URI and the enable command with copy buttons (the
+  entry's `enable_command` with `{apis}` filled from the `apis` of the
+  products that are checked; the Configuration tab fills it from the products
+  that are on, `sections/integrations/CatalogClientFields.tsx`); the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
   "Use your own OAuth app" under Advanced (off sends `oauth_client` with
   provider mode `onyx`, on sends provider mode `discovery` with the client;
@@ -282,9 +285,8 @@ Group or user restriction needs EE.
   Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
   which turns it off and deletes the user's own connection. A catalog entry
   has no member state: its card shows only Set up. The member page of a
-  catalog integration names the products that are on
-  (`MemberIntegration.products`, not the catalog entry) in place of a server
-  URL. Logos of
+  catalog integration has no server URL fact; its description names the
+  products that are on (not the catalog entry). Logos of
   catalog entries and of the integrations from them come from
   `sections/integrations/integrationLogo.ts:catalogLogo`.
   The integration page's status line (`IntegrationStatus`) shows the state
@@ -295,8 +297,16 @@ Group or user restriction needs EE.
   access. For a user who can set it up, a card that needs setup
   (`needsSetup`) shows Set up and the description, not the reason; for
   other cards the line is the reason line,
-  else the integration's own description, else its kind and host
-  (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
+  else the integration's description (for a catalog integration with no
+  description of its own, the server sends the names of the products that
+  are on, `integrations/integration_catalog.py:integration_description`, so
+  two integrations from one entry read apart; a stored description equal to
+  the catalog entry's counts as none, and `editable_description` is the text
+  that the inline edit starts from; with an admin's description, the member
+  Overview names the products that are on as a fact; the admin table, the
+  agent editor and the chat Integrations menu show the same text, and
+  scheduled task rows show the products that are on beside the name), else
+  its kind and host (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
   cards in a section are all one height (`CardGrid` `equalRows`). The
   sidebar lists the connected integrations
   (`lib/customize/integrations.ts:connectedIntegrations`). The header has a

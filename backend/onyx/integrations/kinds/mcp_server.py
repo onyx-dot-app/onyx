@@ -31,7 +31,9 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import (
     catalog_product_of,
+    catalog_products_on,
     confirms_actions,
+    integration_description,
     load_mcp_server_config,
 )
 from onyx.integrations.kinds.base import IntegrationKindHandler
@@ -394,11 +396,17 @@ class McpServerKindHandler(IntegrationKindHandler):
             endpoint.mcp_server_id: catalog_product_of(endpoint.url)
             for _, endpoint in routed
         }
+        namespace_description = integration_description(
+            integration.description,
+            catalog_products_on(
+                [(endpoint.url, endpoint.enabled) for endpoint in config.endpoints]
+            ),
+        ).text
         return [
             MCPTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
-                namespace_description=integration.description,
+                namespace_description=namespace_description,
                 server_url=endpoint.url,
                 mcp_server_id=endpoint.mcp_server_id,
                 transport=endpoint.transport,

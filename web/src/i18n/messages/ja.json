@@ -17840,6 +17840,7 @@
         "no_access": "{name}は利用できなくなりました。",
         "removed": "{name}は削除されました。"
       },
+      "needsSignInCount": "{count, plural, other {#件の連携にサインインが必要です。}}",
       "removeFromTask": "オートメーションから削除",
       "removeLabel": "{name}をこのオートメーションから削除",
       "removeFailed": "削除できませんでした。もう一度お試しください。"

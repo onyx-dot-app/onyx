@@ -101,7 +101,6 @@ const NOTION_ENTRY: CatalogIntegrationView = {
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
   console_url: null,
-  apis_to_enable: [],
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
@@ -110,6 +109,7 @@ const NOTION_ENTRY: CatalogIntegrationView = {
       key: "notion",
       name: "Notion",
       url: "https://mcp.notion.com/mcp",
+      apis: [],
       default_on: true,
       allowed: true,
       reason: null,
@@ -413,6 +413,7 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
       key: "gmail",
       name: "Gmail",
       url: "https://gmailmcp.googleapis.com/mcp/v1",
+      apis: [],
       default_on: true,
       allowed: true,
       reason: null,
@@ -421,6 +422,7 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
       key: "docs",
       name: "Docs",
       url: "https://docsmcp.googleapis.com/mcp/v1",
+      apis: [],
       default_on: true,
       allowed: true,
       reason: null,
@@ -511,6 +513,54 @@ test.each([
     );
   }
 );
+
+test("the setup shows the command of only the products that are on, and stores no description", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  const [gmail, docs] = GOOGLE_ENTRY.products;
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        enable_command: "gcloud services enable {apis} --project=PROJECT_ID",
+        products: [
+          {
+            ...gmail!,
+            apis: ["gmailmcp.googleapis.com", "gmail.googleapis.com"],
+          },
+          { ...docs!, apis: ["docsmcp.googleapis.com"] },
+        ],
+      },
+    ],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="google_workspace" />);
+  const user = setupUser();
+  const command = await screen.findByLabelText(catalogCopy.steps.enableCommand);
+  expect(command).toHaveTextContent(
+    "gcloud services enable gmailmcp.googleapis.com gmail.googleapis.com docsmcp.googleapis.com --project=PROJECT_ID"
+  );
+
+  await user.click(screen.getByRole("checkbox", { name: "Docs" }));
+
+  expect(command).toHaveTextContent(
+    "gcloud services enable gmailmcp.googleapis.com gmail.googleapis.com --project=PROJECT_ID"
+  );
+  await user.type(screen.getByLabelText(catalogCopy.client.id), "client-1");
+  await user.click(
+    screen.getByRole("button", {
+      name: new RegExp("^" + catalogCopy.submit + "$"),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({ description: null })
+  );
+});
 
 test("shows each integration with its type and its state", async () => {
   mockList();

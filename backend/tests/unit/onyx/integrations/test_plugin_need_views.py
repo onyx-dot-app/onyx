@@ -68,6 +68,7 @@ def _integration(
         ),
         name=f"integration-{integration_id}",
         description=None,
+        editable_description=None,
         auth_mode=IntegrationAuthMode.NONE,
         auth_method=None,
         credential_fields=[],

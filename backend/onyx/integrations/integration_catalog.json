@@ -36,24 +36,7 @@
             "text": "Copy the client ID and the client secret into Onyx."
           }
         ],
-        "apis_to_enable": [
-          "gmailmcp.googleapis.com",
-          "gmail.googleapis.com",
-          "drivemcp.googleapis.com",
-          "drive.googleapis.com",
-          "docsmcp.googleapis.com",
-          "docs.googleapis.com",
-          "sheetsmcp.googleapis.com",
-          "sheets.googleapis.com",
-          "slidesmcp.googleapis.com",
-          "slides.googleapis.com",
-          "calendarmcp.googleapis.com",
-          "calendar-json.googleapis.com",
-          "tasksmcp.googleapis.com",
-          "chatmcp.googleapis.com",
-          "chat.googleapis.com"
-        ],
-        "enable_command": "gcloud services enable gmailmcp.googleapis.com gmail.googleapis.com drivemcp.googleapis.com drive.googleapis.com docsmcp.googleapis.com docs.googleapis.com sheetsmcp.googleapis.com sheets.googleapis.com slidesmcp.googleapis.com slides.googleapis.com calendarmcp.googleapis.com calendar-json.googleapis.com tasksmcp.googleapis.com chatmcp.googleapis.com chat.googleapis.com --project=PROJECT_ID"
+        "enable_command": "gcloud services enable {apis} --project=PROJECT_ID"
       },
       "products": [
         {
@@ -61,6 +44,7 @@
           "name": "Gmail",
           "url": "https://gmailmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://gmailmcp.googleapis.com/mcp/v1self"],
+          "apis": ["gmailmcp.googleapis.com", "gmail.googleapis.com"],
           "confirms_actions": true
         },
         {
@@ -68,6 +52,7 @@
           "name": "Drive",
           "url": "https://drivemcp.googleapis.com/mcp/v1",
           "former_urls": ["https://drivemcp.googleapis.com/mcp/v1self"],
+          "apis": ["drivemcp.googleapis.com", "drive.googleapis.com"],
           "confirms_actions": true,
           "file_fields": {
             "create_file": {"arguments": ["base64Content", "content"]},
@@ -80,6 +65,7 @@
           "name": "Docs",
           "url": "https://docsmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://docsmcp.googleapis.com/mcp/v1self"],
+          "apis": ["docsmcp.googleapis.com", "docs.googleapis.com"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -88,6 +74,7 @@
           "name": "Sheets",
           "url": "https://sheetsmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://sheetsmcp.googleapis.com/mcp/v1self"],
+          "apis": ["sheetsmcp.googleapis.com", "sheets.googleapis.com"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -96,6 +83,7 @@
           "name": "Slides",
           "url": "https://slidesmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://slidesmcp.googleapis.com/mcp/v1self"],
+          "apis": ["slidesmcp.googleapis.com", "slides.googleapis.com"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -104,6 +92,7 @@
           "name": "Calendar",
           "url": "https://calendarmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://calendarmcp.googleapis.com/mcp/v1self"],
+          "apis": ["calendarmcp.googleapis.com", "calendar-json.googleapis.com"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -112,6 +101,7 @@
           "name": "Tasks",
           "url": "https://tasksmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://tasksmcp.googleapis.com/mcp/v1self"],
+          "apis": ["tasksmcp.googleapis.com"],
           "confirms_actions": true,
           "onyx_client": true
         },
@@ -120,6 +110,7 @@
           "name": "Chat",
           "url": "https://chatmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://chatmcp.googleapis.com/mcp/v1self"],
+          "apis": ["chatmcp.googleapis.com", "chat.googleapis.com"],
           "confirms_actions": true
         }
       ],

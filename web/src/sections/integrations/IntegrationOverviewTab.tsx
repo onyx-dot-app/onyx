@@ -43,6 +43,7 @@ export default function IntegrationOverviewTab({
           text: integration.description,
           edit: integration.can_manage
             ? {
+                value: integration.editable_description,
                 placeholder: t("descriptionPlaceholder"),
                 onSave: saveDescription,
               }

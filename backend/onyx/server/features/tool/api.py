@@ -44,6 +44,7 @@ from onyx.db.tools import get_tools, get_tools_by_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import (
+    managed_integration_ids,
     refuse_off_while_required,
     set_member_switch__no_commit,
 )
@@ -65,7 +66,6 @@ from onyx.integrations.service import (
     delete_integration_for_user__no_commit,
     get_manageable_integration,
     keep_masked_values,
-    managed_integration_ids,
     update_integration__no_commit,
     validate_openapi_definition,
 )

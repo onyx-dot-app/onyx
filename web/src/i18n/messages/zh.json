@@ -17840,6 +17840,7 @@
         "no_access": "{name} 已不再对您可用。",
         "removed": "{name} 已被删除。"
       },
+      "needsSignInCount": "{count, plural, other {# 个集成需要登录。}}",
       "removeFromTask": "从自动化中移除",
       "removeLabel": "从此自动化中移除 {name}",
       "removeFailed": "无法移除。请重试。"

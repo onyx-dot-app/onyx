@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from onyx.db.enums import IntegrationKind
 from onyx.integrations.connection_models import IntegrationStatus
 from onyx.integrations.models import ActionSettings, EffectivePolicy
+from onyx.server.features.integrations.models import IntegrationAccess
 
 
 class TaskActionView(BaseModel):
@@ -31,6 +32,9 @@ class TaskIntegrationView(BaseModel):
     # (TECH-DEBT.md#app-type-null-in-task-views).
     app_type: None = None
     status: IntegrationStatus
+    # What the user gets from the integration, with the reason that every
+    # integration surface shows.
+    access: IntegrationAccess
     actions: list[TaskActionView]
     enabled: bool
     # The stored settings of the task for the integration; None when not

@@ -135,7 +135,7 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
           text: describe(integration) ?? null,
           edit: integration.access.can_manage
             ? {
-                value: integration.description,
+                value: integration.editable_description,
                 placeholder: overviewCopy("descriptionPlaceholder"),
                 onSave: saveDescription,
               }
@@ -147,14 +147,15 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
           },
-          // A catalog integration has a server for each product: the
-          // Overview names the products that are on, not one server.
-          integration.products.length > 0 && {
-            label: t("overview.products"),
-            value: format.list(
-              integration.products.map((product) => product.name)
-            ),
-          },
+          // A catalog integration with a description of its own names its
+          // products that are on here; otherwise the description names them.
+          integration.products.length > 0 &&
+            integration.editable_description !== null && {
+              label: t("overview.products"),
+              value: format.list(
+                integration.products.map((product) => product.name)
+              ),
+            },
           !!integration.server_url && {
             label: t("overview.url"),
             value: integration.server_url,

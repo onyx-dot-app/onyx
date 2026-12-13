@@ -12448,6 +12448,8 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            /** Editable Description */
+            editable_description: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             access: components["schemas"]["IntegrationAccess"];
@@ -12477,6 +12479,8 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            /** Editable Description */
+            editable_description: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             access: components["schemas"]["IntegrationAccess"];
@@ -14127,6 +14131,8 @@ export interface components {
             name: string;
             /** Url */
             url: string;
+            /** Apis */
+            apis: string[];
             /** Default On */
             default_on: boolean;
             /** Allowed */
@@ -14157,8 +14163,6 @@ export interface components {
             console_url: string | null;
             /** Setup Steps */
             setup_steps: components["schemas"]["CatalogSetupStep"][];
-            /** Apis To Enable */
-            apis_to_enable: string[];
             /** Enable Command */
             enable_command: string | null;
             /** Products */
@@ -20075,6 +20079,8 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            /** Editable Description */
+            editable_description: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             /** Credential Fields */
@@ -20117,6 +20123,8 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            /** Editable Description */
+            editable_description: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             /** Credential Fields */
@@ -25503,6 +25511,7 @@ export interface components {
             /** App Type */
             app_type?: null;
             status: components["schemas"]["IntegrationStatus"];
+            access: components["schemas"]["IntegrationAccess"];
             /** Actions */
             actions: components["schemas"]["TaskActionView"][];
             /** Enabled */

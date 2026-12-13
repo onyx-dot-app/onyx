@@ -106,13 +106,13 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const clientId = client.client_id?.trim() ?? "";
   const missingClient = ownClient && !clientId;
   const onyxClient = entry.onyx_client_available && !ownClient;
-  const noProduct = !entry.products.some(
+  const productsOn = entry.products.filter(
     (product) => enabled[product.key] && productAllowed(product, ownClient)
   );
 
   async function submit() {
     setShowErrors(true);
-    if (!name.trim() || missingClient || noProduct) return;
+    if (!name.trim() || missingClient || productsOn.length === 0) return;
     setBusy(true);
     try {
       const signIn = signInPayload({
@@ -127,7 +127,8 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
         // A scoped manager's integration starts Off, given to the manager.
         state: isGlobalHolder ? access : undefined,
         name: name.trim(),
-        description: entry.description,
+        // The products that are on describe a catalog integration.
+        description: null,
         ...signIn,
         // No client: the sign-in registers one.
         oauth_client: ownClient || onyxClient ? signIn.oauth_client : null,
@@ -137,8 +138,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
           transport: "STREAMABLE_HTTP",
           products: entry.products.map((product) => ({
             key: product.key,
-            enabled:
-              !!enabled[product.key] && productAllowed(product, ownClient),
+            enabled: productsOn.includes(product),
           })),
         },
       });
@@ -163,6 +163,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const clientFields = (
     <CatalogClientFields
       entry={entry}
+      productKeys={productsOn.map((product) => product.key)}
       ownClient={ownClient}
       onOwnClientChange={setOwnClient}
       values={client}
@@ -206,9 +207,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
               >
                 <InputCheckbox
                   aria-label={product.name}
-                  checked={
-                    !!enabled[product.key] && productAllowed(product, ownClient)
-                  }
+                  checked={productsOn.includes(product)}
                   onCheckedChange={(checked) =>
                     setEnabled((current) => ({
                       ...current,
@@ -218,7 +217,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
                 />
               </InputHorizontal>
             ))}
-            {showErrors && noProduct && (
+            {showErrors && productsOn.length === 0 && (
               <Text as="p" font="secondary-body" color="status-error-05">
                 {t("products.required")}
               </Text>

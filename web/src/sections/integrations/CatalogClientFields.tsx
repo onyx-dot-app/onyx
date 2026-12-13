@@ -28,6 +28,8 @@ export function productAllowed(
 
 interface CatalogClientFieldsProps {
   entry: CatalogIntegrationView;
+  /** The keys of the products that are on, or that the form turns on. */
+  productKeys: readonly string[];
   /** The organization's own client signs in. */
   ownClient: boolean;
   onOwnClientChange: (ownClient: boolean) => void;
@@ -45,6 +47,7 @@ interface CatalogClientFieldsProps {
  * integration, the vendor console steps and the fields of that client. */
 export default function CatalogClientFields({
   entry,
+  productKeys,
   ownClient,
   onOwnClientChange,
   values,
@@ -59,6 +62,11 @@ export default function CatalogClientFields({
   );
   if (!entry.needs_oauth_client) return null;
   const required = ownClientRequired(entry);
+  const apis = new Set(
+    entry.products
+      .filter((product) => productKeys.includes(product.key))
+      .flatMap((product) => product.apis)
+  );
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       {required ? (
@@ -119,11 +127,14 @@ export default function CatalogClientFields({
             copyLabel={t("steps.copyRedirectUri")}
             value={entry.redirect_uri}
           />
-          {entry.enable_command && (
+          {entry.enable_command && apis.size > 0 && (
             <CopyField
               label={t("steps.enableCommand")}
               copyLabel={t("steps.copyEnableCommand")}
-              value={entry.enable_command}
+              value={entry.enable_command.replace(
+                "{apis}",
+                [...apis].join(" ")
+              )}
             />
           )}
           <CredentialFieldInputs

@@ -2455,7 +2455,6 @@ const GOOGLE_ENTRY: CatalogIntegrationView = {
   onyx_client_available: true,
   redirect_uri: "https://onyx.example.com/oauth/callback",
   console_url: null,
-  apis_to_enable: [],
   setup_steps: [{ text: "Create an OAuth client.", url: null }],
   enable_command: null,
   can_set_up: false,
@@ -2597,6 +2596,7 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
             key: "gmail",
             name: "Gmail",
             url: "https://gmailmcp.googleapis.com/mcp/v1",
+            apis: [],
             default_on: true,
             allowed: true,
             reason: null,
@@ -2605,6 +2605,7 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
             key: "chat",
             name: "Chat",
             url: "https://chatmcp.googleapis.com/mcp/v1",
+            apis: [],
             default_on: false,
             allowed: false,
             reason: "needs_own_client",
@@ -2837,6 +2838,54 @@ test("a product change keeps the saved transport of a catalog integration", asyn
     },
   });
 });
+
+test("the command of a catalog integration enables the APIs of only the products that are on", async () => {
+  mockFetch({
+    [URL_DETAIL]: googleDetail("client-1"),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        onyx_client_available: false,
+        enable_command: "gcloud services enable {apis} --project=PROJECT_ID",
+        products: [
+          {
+            key: "gmail",
+            name: "Gmail",
+            url: "https://gmailmcp.googleapis.com/mcp/v1",
+            apis: ["gmailmcp.googleapis.com"],
+            default_on: true,
+            allowed: true,
+            reason: null,
+          },
+          {
+            key: "chat",
+            name: "Chat",
+            url: "https://chatmcp.googleapis.com/mcp/v1",
+            apis: ["chatmcp.googleapis.com"],
+            default_on: false,
+            allowed: false,
+            reason: "needs_own_client",
+          },
+        ],
+      },
+    ],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  const command = await view.findByLabelText(copy.catalog.steps.enableCommand);
+  expect(command).toHaveTextContent(
+    "gcloud services enable gmailmcp.googleapis.com --project=PROJECT_ID"
+  );
+  await u.click(view.getByRole("checkbox", { name: "Chat" }));
+  expect(command).toHaveTextContent(
+    "gcloud services enable gmailmcp.googleapis.com chatmcp.googleapis.com --project=PROJECT_ID"
+  );
+});
+
 test("keeps a configuration draft across a tab switch", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail(), [URL_ACTIONS]: NO_ACTIONS });
   const u = user();
@@ -2866,7 +2915,11 @@ test("edits and clears the description on Overview when manageable", async () =>
       const body = JSON.parse(String(init?.body ?? "{}")) as {
         description: string | null;
       };
-      stored = { ...stored, description: body.description };
+      stored = {
+        ...stored,
+        description: body.description,
+        editable_description: body.description,
+      };
       return stored;
     },
     "/api/admin/integrations": () => [stored],
@@ -2915,6 +2968,29 @@ test("edits and clears the description on Overview when manageable", async () =>
     ).toBeInTheDocument()
   );
   expect(view.getByText(detailCopyCommon.noDescription)).toBeInTheDocument();
+});
+
+test("the product list of a catalog integration is not a description to edit", async () => {
+  const detailCopyCommon = messages.customize.detail;
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      description: "Gmail",
+      editable_description: null,
+    }),
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  const u = user();
+  open();
+  const view = await inPanel();
+  expect(await view.findByText("Gmail")).toBeInTheDocument();
+
+  await u.click(
+    view.getByRole("button", { name: detailCopyCommon.addDescription })
+  );
+  expect(
+    view.getByRole("textbox", { name: detailCopyCommon.description })
+  ).toHaveValue("");
 });
 
 test("hides description editing on Overview when read-only", async () => {

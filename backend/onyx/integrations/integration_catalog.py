@@ -11,6 +11,7 @@ Tests can replace it with TEST_INTEGRATION_CATALOG_PATH."""
 import json
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from sqlalchemy.orm import Session
 
@@ -110,6 +111,56 @@ def catalog_entry_of(server_urls: Iterable[str]) -> CatalogIntegration | None:
             return None
         entry = match.entry
     return entry
+
+
+class CatalogProducts(NamedTuple):
+    entry: CatalogIntegration
+    # The products whose servers are on, in catalog order.
+    products: list[CatalogProduct]
+
+
+def catalog_products_on(
+    servers: Sequence[tuple[str, bool]],
+) -> CatalogProducts | None:
+    """The catalog entry of the ``(url, enabled)`` servers and its products
+    that are on. None for an integration that is not from the catalog."""
+    entry = catalog_entry_of(url for url, _ in servers)
+    if entry is None:
+        return None
+    on = {
+        match.product.key
+        for url, enabled in servers
+        if enabled and (match := catalog_product_of(url)) is not None
+    }
+    return CatalogProducts(
+        entry=entry,
+        products=[product for product in entry.products if product.key in on],
+    )
+
+
+class IntegrationDescription(NamedTuple):
+    text: str | None
+    # The stored description that an edit starts from. None when there is
+    # none, or for a catalog integration, the product list.
+    editable: str | None
+
+
+def integration_description(
+    stored: str | None, catalog: CatalogProducts | None
+) -> IntegrationDescription:
+    """The one rule for the description that users and the model read. A
+    catalog integration (``catalog`` from ``catalog_products_on``) shows the
+    description that an admin set. With none, or with the catalog entry's
+    own description, it names the products that are on, so two
+    integrations from one entry read apart. Another integration has its
+    stored description."""
+    own = (stored or "").strip() or None
+    if catalog is None or (own is not None and own != catalog.entry.description):
+        return IntegrationDescription(text=own, editable=own)
+    return IntegrationDescription(
+        text=", ".join(product.name for product in catalog.products) or None,
+        editable=None,
+    )
 
 
 _ONYX_CLIENTS: dict[str, tuple[str, str]] = {

@@ -696,3 +696,65 @@ def test_a_url_that_two_products_share_is_refused_at_catalog_load() -> None:
                 ]
             }
         )
+
+
+GOOGLE = integration_catalog.CATALOG["google_workspace"]
+
+
+@pytest.mark.parametrize(
+    ("urls", "stored", "expected"),
+    [
+        ([GOOGLE.products[0].url], None, "Gmail"),
+        ([GOOGLE.products[0].url], GOOGLE.description, "Gmail"),
+        ([GOOGLE.products[0].url], "Team mail", "Team mail"),
+        ([SERVER_URL], "Tickets and projects", "Tickets and projects"),
+    ],
+    ids=["catalog", "catalog default", "catalog with own", "custom"],
+)
+def test_the_tool_namespace_of_a_catalog_integration_names_the_products_that_are_on(
+    integration: Integration,
+    server: MCPServer,
+    monkeypatch: pytest.MonkeyPatch,
+    urls: list[str],
+    stored: str | None,
+    expected: str,
+) -> None:
+    integration.description = stored
+    server.server_url = urls[0]
+    drive = GOOGLE.products[1]
+    off = MCPServer(
+        id=4,
+        integration_id=7,
+        enabled=False,
+        name=drive.name,
+        server_url=drive.url if urls[0] != SERVER_URL else f"{SERVER_URL}/off",
+        auth_type=MCPAuthenticationType.NONE,
+        transport=None,
+        oauth_provider_mode=MCPOAuthProviderMode.AUTO_DISCOVERY,
+        oauth_cimd_enabled=True,
+        oauth_authorization_endpoint=None,
+        oauth_token_endpoint=None,
+        sends_chat_file_ids=False,
+    )
+    monkeypatch.setattr(
+        integration_catalog, "list_mcp_servers", lambda *_args: [server, off]
+    )
+    ctx = ChatToolContext(
+        user_email="u@example.com",
+        credentials=CallCredentials(
+            integration_id=integration.id,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+        approval_for=lambda _key: None,
+    )
+    actions = [
+        IntegrationAction(id=11, key="search", description=None, mcp_server_id=3)
+    ]
+
+    (tool,) = McpServerKindHandler().build_chat_tools(integration, actions, ctx, DB)
+
+    assert isinstance(tool, MCPTool)
+    assert tool.code_mode_function_name.namespace_description == expected

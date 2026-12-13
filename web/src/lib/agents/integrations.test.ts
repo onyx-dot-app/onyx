@@ -81,23 +81,28 @@ test("a migrated link saves back unchanged", () => {
       actions: { 3: "inherit" as const },
     },
   };
-  expect(toIntegrationInput(draftFromLink(migrated))).toEqual({
+  expect(toIntegrationInput(draftFromLink(migrated), undefined)).toEqual({
     integration_id: 1,
     action_settings: { default: "blocked", actions: { 3: "inherit" } },
   });
 });
 
 test("leaves an inherit default out of the request", () => {
-  expect(toIntegrationInput(draft())).toEqual({
+  expect(toIntegrationInput(draft(), undefined)).toEqual({
     integration_id: 1,
     action_settings: {},
   });
-  expect(toIntegrationInput(draft({ actions: { 1: "blocked" } }))).toEqual({
+  expect(
+    toIntegrationInput(draft({ actions: { 1: "blocked" } }), undefined)
+  ).toEqual({
     integration_id: 1,
     action_settings: { actions: { 1: "blocked" } },
   });
   expect(
-    toIntegrationInput(draft({ default: "ask", actions: { 1: "allow" } }))
+    toIntegrationInput(
+      draft({ default: "ask", actions: { 1: "allow" } }),
+      undefined
+    )
   ).toEqual({
     integration_id: 1,
     action_settings: { default: "ask", actions: { 1: "allow" } },
@@ -185,7 +190,7 @@ test("argument overrides round-trip through the draft", () => {
     { action: 7, argument: "limit", value: "5" },
     { action: 8, argument: "toString", value: "x" },
   ]);
-  expect(toIntegrationInput(loaded)).toEqual({
+  expect(toIntegrationInput(loaded, undefined)).toEqual({
     integration_id: 1,
     action_settings: link.action_settings,
   });
@@ -196,7 +201,8 @@ test("leaves empty argument overrides out of the request", () => {
     toIntegrationInput(
       draft({
         argument_overrides: [{ action: 1, argument: "", value: "x" }],
-      })
+      }),
+      undefined
     )
   ).toEqual({ integration_id: 1, action_settings: {} });
 });
@@ -224,4 +230,27 @@ test("accepts only header placeholders in a value", () => {
   expect(
     hasArgumentOverrideErrors([draft({ argument_overrides: [row] })])
   ).toBe(false);
+});
+
+test("a save drops the settings of an action that an admin refresh deleted", () => {
+  const stale = draft({
+    actions: { [action.id]: "allow", 99: "blocked" },
+    argument_overrides: [
+      { action: action.id, argument: "team", value: "eng" },
+      { action: 99, argument: "team", value: "ops" },
+    ],
+  });
+
+  expect(toIntegrationInput(stale, integration)).toEqual({
+    integration_id: 1,
+    action_settings: {
+      actions: { [action.id]: "allow" },
+      argument_overrides: { [action.id]: { team: "eng" } },
+    },
+  });
+  // Without the catalog, the draft goes as it is.
+  expect(toIntegrationInput(stale, undefined).action_settings.actions).toEqual({
+    [action.id]: "allow",
+    99: "blocked",
+  });
 });

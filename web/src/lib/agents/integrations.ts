@@ -96,15 +96,32 @@ function overridesByAction(
   );
 }
 
+/** The save input of a draft. With the integration of the agent catalog,
+ * settings of actions that the integration no longer has go: an admin
+ * refresh can delete an action that a draft or a saved form still names,
+ * and the server refuses an unknown action. */
 export function toIntegrationInput(
-  draft: AgentIntegrationDraft
+  draft: AgentIntegrationDraft,
+  integration: Pick<AgentCatalogIntegration, "actions"> | undefined
 ): AgentIntegrationInput {
-  const overrides = overridesByAction(draft.argument_overrides);
+  const known = integration
+    ? new Set(integration.actions.map((action) => action.id))
+    : null;
+  const actions = Object.fromEntries(
+    Object.entries(draft.actions).filter(
+      ([id]) => known === null || known.has(Number(id))
+    )
+  );
+  const overrides = overridesByAction(
+    draft.argument_overrides.filter(
+      (row) => known === null || known.has(row.action)
+    )
+  );
   return {
     integration_id: draft.integration_id,
     action_settings: {
       ...(draft.default !== "inherit" && { default: draft.default }),
-      ...(Object.keys(draft.actions).length > 0 && { actions: draft.actions }),
+      ...(Object.keys(actions).length > 0 && { actions }),
       ...(Object.keys(overrides).length > 0 && {
         argument_overrides: overrides,
       }),

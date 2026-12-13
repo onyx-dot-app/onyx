@@ -50,6 +50,8 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
   Onyx adds it with the access **Off** and gives it to that user,
   who can give it to the groups that they manage and their members.
 - You can set up an app of the catalog more than once. Each setup is its own integration.
+  The description of each app names the products that are on, so users can tell the apps apart.
+  When you write a description for an app, that description shows in its place.
 
 ## Set up an app
 
@@ -127,7 +129,7 @@ each user must connect again.
 
       <Step title="Enable the services">
         Enable the MCP service and the API of each product that you turn on.
-        The setup page shows a `gcloud services enable` command for all products.
+        The setup page shows a `gcloud services enable` command for the products that you turn on.
         Copy it from **Command to enable the APIs**, and replace `PROJECT_ID` with your project ID.
         You can also enable each service in the API Library.
       </Step>
@@ -223,6 +225,8 @@ Change a URL only to use another server of the same vendor.
 On the **Configuration** tab of an app, turn each product on or off under **Products**, then click **Save**.
 A product that is off gives no tools to Chat. When a product that you turn on needs more access than a user gave,
 the user sees **Connect again to give more access.** and must connect again.
+If Google Workspace uses your own OAuth app, enable the API of each product that you turn on.
+**Command to enable the APIs** on the **Configuration** tab shows the command for the products that are on.
 
 ## User sign-in
 

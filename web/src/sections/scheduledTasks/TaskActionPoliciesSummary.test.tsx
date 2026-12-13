@@ -1,18 +1,24 @@
 import { render, screen } from "@tests/setup/test-utils";
 import TaskActionPoliciesSummary from "@/sections/scheduledTasks/TaskActionPoliciesSummary";
 import type { TaskIntegrationView } from "@/lib/scheduledTasks/taskTypes";
+import type { IntegrationAccess } from "@/lib/integrations/types";
+import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
 
 function integration(
   id: number,
   name: string,
   enabled: boolean,
-  state: TaskIntegrationView["status"]["state"] = "connected"
+  state: TaskIntegrationView["status"]["state"] = "connected",
+  access: IntegrationAccess = makeAccess(
+    state === "connected" ? { state: "connected", reason: null } : {}
+  )
 ): TaskIntegrationView {
   return {
     id,
     name,
     kind: "mcp",
     status: { state, reason: null },
+    access,
     actions: [],
     enabled,
     action_settings: enabled ? { default: "inherit", actions: {} } : null,
@@ -61,4 +67,23 @@ it("warns about an enabled integration that needs sign-in", () => {
     <TaskActionPoliciesSummary url="/api/scheduled-tasks/task/action-policies" />
   );
   expect(screen.getByText("Braintrust needs sign-in.")).toBeInTheDocument();
+});
+
+it("shows the member reason of an enabled integration that is not connected", () => {
+  mockData = [
+    integration(
+      1,
+      "Braintrust",
+      true,
+      "needs_reconnect",
+      makeAccess({ reason: "sign_in_revoked", message: null })
+    ),
+  ];
+  render(
+    <TaskActionPoliciesSummary url="/api/scheduled-tasks/task/action-policies" />
+  );
+  expect(screen.getByText("Your sign-in was revoked.")).toBeInTheDocument();
+  expect(
+    screen.queryByText("Braintrust needs sign-in.")
+  ).not.toBeInTheDocument();
 });

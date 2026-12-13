@@ -22,7 +22,10 @@ import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
-import { IntegrationLine } from "@/sections/scheduledTasks/TaskIntegrationRow";
+import {
+  IntegrationLine,
+  productsSuffix,
+} from "@/sections/scheduledTasks/TaskIntegrationRow";
 
 interface TaskConnectIntegrationsModalProps {
   /** The integrations the task list shows already. */
@@ -127,6 +130,7 @@ function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
     <IntegrationLine
       icon={integrationLogo(integration)}
       name={integration.name}
+      suffix={productsSuffix(integration)}
       status={
         connectStep(integration) === "turn_on"
           ? t("state.off")

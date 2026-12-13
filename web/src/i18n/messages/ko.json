@@ -17840,6 +17840,7 @@
         "no_access": "{name}을(를) 더 이상 사용할 수 없습니다.",
         "removed": "{name}이(가) 삭제되었습니다."
       },
+      "needsSignInCount": "{count, plural, other {통합 #개에 로그인해야 합니다.}}",
       "removeFromTask": "자동화에서 제거",
       "removeLabel": "이 자동화에서 {name} 제거",
       "removeFailed": "제거할 수 없습니다. 다시 시도하세요."

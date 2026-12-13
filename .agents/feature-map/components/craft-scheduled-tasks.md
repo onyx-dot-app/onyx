@@ -250,6 +250,12 @@ catalog (`list_task_integration_views`) lists what chat can run
 integrations. It leaves out an integration whose connection state for the user is
 not `connected`, unless the task already links it, so a new task, from the
 editor or from an agent tool, never gets an integration that it cannot call.
+Each view carries the member `access` (`integrations/access.py:access_views`),
+so a row that is not connected shows the same reason line as Customize
+(`sections/scheduledTasks/TaskIntegrationRow.tsx:TaskIntegrationProblem`).
+A row of a catalog integration shows its products that are on beside the
+name (`sections/scheduledTasks/TaskIntegrationRow.tsx:productsSuffix`, from the
+member row).
 `integrations/craft.py:task_integration_problems` gives, for each task, the
 linked integrations that a run cannot use now (`TaskIntegrationProblemKind`):
 only the task detail returns them, as `integration_problems`, for the editor.

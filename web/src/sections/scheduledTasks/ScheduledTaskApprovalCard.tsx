@@ -104,6 +104,7 @@ export default function ScheduledTaskApprovalCard({
   const t = useTranslations("scheduledTasks.approval");
   const tCard = useTranslations("common.approvalCard");
   const tPolicies = useTranslations("actionPolicies");
+  const tProblems = useTranslations("scheduledTasks.integrationProblems");
   const tPayload = useTranslations("common.payloadView");
   const navigation = useNavigation();
   const action = task.kind === "scheduled_task_resume" ? "resume" : "create";
@@ -178,9 +179,10 @@ export default function ScheduledTaskApprovalCard({
     </Section>
   );
 
-  const needsSignIn = !!integrations?.some(
-    (integration) => integration.needs_sign_in
-  );
+  const signInCount =
+    integrations?.filter((integration) => integration.needs_sign_in).length ??
+    0;
+  const needsSignIn = signInCount > 0;
   // A null list is a lookup that failed; an empty list leaves the part out.
   const integrationsPart =
     integrations === null ? (
@@ -213,6 +215,14 @@ export default function ScheduledTaskApprovalCard({
           aria-label={t("integrations.count", { count: integrations.length })}
         >
           <div className="max-h-72 overflow-y-auto">
+            {signInCount > 1 && (
+              // Names can be the same, so more than one is one sentence.
+              <div className="px-2 py-1.5">
+                <Text as="p" font="secondary-body" color="status-warning-05">
+                  {tProblems("needsSignInCount", { count: signInCount })}
+                </Text>
+              </div>
+            )}
             {integrations.map((integration) => (
               <div key={integration.id} className="px-2 py-1.5">
                 <Content
@@ -220,7 +230,7 @@ export default function ScheduledTaskApprovalCard({
                   icon={integration.logo}
                   title={integration.name}
                 />
-                {integration.needs_sign_in && (
+                {integration.needs_sign_in && signInCount === 1 && (
                   <Text as="p" font="secondary-body" color="status-warning-05">
                     {tPolicies("needsSignIn", { name: integration.name })}
                   </Text>

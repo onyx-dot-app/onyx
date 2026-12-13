@@ -9,7 +9,10 @@ import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { TaskIntegrationView } from "@/lib/scheduledTasks/taskTypes";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
 import { taskIntegrationLogo } from "@/sections/scheduledTasks/taskIntegrationLogo";
-import { useIntegrationViewProblem } from "@/lib/scheduledTasks/hooks";
+import {
+  productsSuffix,
+  TaskIntegrationProblem,
+} from "@/sections/scheduledTasks/TaskIntegrationRow";
 
 interface TaskActionPoliciesSummaryProps {
   /** The task's integrations. */
@@ -25,7 +28,6 @@ export default function TaskActionPoliciesSummary({
     errorHandlingFetcher
   );
   const members = useMemberIntegrations().data;
-  const problemOf = useIntegrationViewProblem();
   const enabledIntegrations = data?.filter(
     (integration) => integration.enabled
   );
@@ -45,28 +47,24 @@ export default function TaskActionPoliciesSummary({
           {t("noEnabledApps")}
         </Text>
       ) : (
-        enabledIntegrations.map((integration) => {
-          const problem = problemOf(integration);
-          return (
-            <Section
-              key={integration.id}
-              height="auto"
-              alignItems="stretch"
-              gap={0.25}
-            >
-              <Content
-                font="secondary-action"
-                icon={taskIntegrationLogo(integration, members)}
-                title={integration.name}
-              />
-              {problem && (
-                <Text as="p" font="secondary-body" color="status-warning-05">
-                  {problem}
-                </Text>
+        enabledIntegrations.map((integration) => (
+          <Section
+            key={integration.id}
+            height="auto"
+            alignItems="stretch"
+            gap={0.25}
+          >
+            <Content
+              font="secondary-action"
+              icon={taskIntegrationLogo(integration, members)}
+              title={integration.name}
+              suffix={productsSuffix(
+                members?.find((member) => member.id === integration.id)
               )}
-            </Section>
-          );
-        })
+            />
+            <TaskIntegrationProblem integration={integration} />
+          </Section>
+        ))
       )}
     </Section>
   );

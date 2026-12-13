@@ -64,7 +64,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ChatFileType
-from onyx.integrations import integration_catalog
+from onyx.integrations import integration_catalog, service
 from onyx.integrations.access import set_member_on__no_commit
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import read_oauth_client
@@ -86,6 +86,7 @@ from onyx.integrations.policy import resolve_action_policies
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
+    agent_catalog,
     catalog_views,
     create_integration__no_commit,
     list_admin_integrations,
@@ -643,6 +644,92 @@ def test_a_member_row_names_only_the_products_that_are_on(
     ]
 
 
+def test_a_catalog_integration_is_described_by_the_products_that_are_on(
+    db_session: Session, admin: User
+) -> None:
+    catalog = integration_catalog.CATALOG[GOOGLE]
+
+    def add(*on: str) -> Integration:
+        integration = create_integration__no_commit(
+            admin,
+            IntegrationCreate(
+                name="Google Workspace",
+                # The catalog's description does not stay with the integration.
+                description=catalog.description,
+                auth_mode=IntegrationAuthMode.INDIVIDUAL,
+                auth_method=IntegrationAuthMethod.OAUTH2,
+                oauth_client=MOCK_CLIENT,
+                config=McpServerConfigInput(
+                    catalog_key=GOOGLE,
+                    products=[
+                        CatalogProductInput(key=p.key, enabled=p.key in on)
+                        for p in catalog.products
+                    ],
+                ),
+            ),
+            db_session,
+        )
+        db_session.commit()
+        return integration
+
+    mail = add("gmail")
+    files = add("drive", "calendar")
+
+    def descriptions() -> list[list[str | None]]:
+        admin_rows = {
+            row.id: row.description
+            for row in list_admin_integrations(admin, db_session)
+        }
+        agent_rows = {
+            row.id: row.description for row in agent_catalog(admin, db_session)
+        }
+        return [
+            [
+                member_view(admin, integration, db_session).description,
+                admin_rows[integration.id],
+                agent_rows[integration.id],
+            ]
+            for integration in (mail, files)
+        ]
+
+    assert descriptions() == [["Gmail"] * 3, ["Drive, Calendar"] * 3]
+    _set_products(
+        db_session, admin, mail, CatalogProductInput(key="docs", enabled=True)
+    )
+    assert descriptions()[0] == ["Gmail, Docs"] * 3
+    assert member_view(admin, mail, db_session).editable_description is None
+
+    # A description that an admin sets shows in place of the product list,
+    # and clearing it brings the product list back.
+    for stored, shown, editable in (
+        ("Team mail", "Team mail", "Team mail"),
+        (None, "Gmail, Docs", None),
+    ):
+        update_integration__no_commit(
+            admin, mail.id, IntegrationUpdate(description=stored), db_session
+        )
+        db_session.commit()
+        assert descriptions()[0] == [shown] * 3
+        assert member_view(admin, mail, db_session).editable_description == editable
+
+
+def test_each_catalog_product_names_the_apis_of_the_enable_command(
+    admin: User,
+) -> None:
+    google = _catalog_view(admin, GOOGLE)
+
+    assert google.enable_command is not None and "{apis}" in google.enable_command
+    assert all(product.apis for product in google.products)
+    gmail = next(product for product in google.products if product.key == "gmail")
+    assert "gmail.googleapis.com" in gmail.apis
+    assert not any(
+        "gmail" in api
+        for product in google.products
+        if product.key != "gmail"
+        for api in product.apis
+    )
+
+
 def test_a_catalog_product_has_no_server_until_it_comes_on(
     db_session: Session, admin: User
 ) -> None:
@@ -943,6 +1030,25 @@ def _add_from_catalog(
     )
     db_session.commit()
     return integration
+
+
+def test_server_instructions_leave_a_catalog_integration_to_its_products(
+    db_session: Session, admin: User
+) -> None:
+    integration = _add_from_catalog(db_session, admin, "linear")
+    listing = McpServerActions(
+        actions=[],
+        instructions="Use this server to manage Linear issues.",
+        listed_server_ids=[],
+    )
+    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=listing):
+        service._reload_mcp_actions(integration, admin, db_session)
+    db_session.commit()
+
+    db_session.refresh(integration)
+    assert integration.description is None
+    view = member_view(admin, integration, db_session)
+    assert (view.description, view.editable_description) == ("Linear", None)
 
 
 def _catalog_view(user: User, key: str) -> CatalogIntegrationView:
