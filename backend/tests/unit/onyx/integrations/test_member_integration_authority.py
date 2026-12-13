@@ -321,6 +321,32 @@ def test_a_personal_key_that_the_service_refuses_is_not_saved_at_add() -> None:
             {"auth_mode": "individual", "auth_method": "oauth2"},
             False,
         ),
+        # A new client for the organization account, with the same method.
+        (
+            (IntegrationAuthMode.SHARED, IntegrationAuthMethod.CLIENT_CREDENTIALS),
+            {
+                "oauth_client": {
+                    "provider_mode": "manual",
+                    "token_url": "https://auth.example.com/token",
+                    "client_id": "new",
+                    "client_secret": "secret",
+                }
+            },
+            True,
+        ),
+        # A new client for each user's own sign-in.
+        (
+            (IntegrationAuthMode.INDIVIDUAL, IntegrationAuthMethod.OAUTH2),
+            {
+                "oauth_client": {
+                    "provider_mode": "manual",
+                    "authorization_url": "https://auth.example.com/authorize",
+                    "token_url": "https://auth.example.com/token",
+                    "client_id": "new",
+                }
+            },
+            False,
+        ),
     ],
 )
 def test_a_personal_integration_cannot_change_to_organization_credentials(

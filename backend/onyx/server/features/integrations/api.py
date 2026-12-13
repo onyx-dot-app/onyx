@@ -161,8 +161,12 @@ def update_own_integration(
         request.auth_method if "auth_method" in fields else integration.auth_method
     )
     # An integration saved with organization credentials before this rule
-    # keeps them; only a change to them is refused.
-    if (auth_mode, auth_method) != (integration.auth_mode, integration.auth_method):
+    # keeps them; only a change to them is refused. A new OAuth client is
+    # such a change, also with the same sign-in method.
+    if (auth_mode, auth_method) != (
+        integration.auth_mode,
+        integration.auth_method,
+    ) or (request.oauth_client is not None and "oauth_client" in fields):
         _refuse_organization_sign_in(auth_mode)
     updated = update_integration__no_commit(
         user, integration_id, request, db_session, own_private=True
