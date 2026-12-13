@@ -626,7 +626,7 @@ const AgentMessage = React.memo(function AgentMessage({
 
   // The toolbar band, right under the answer's items.
   const footer = isComplete && (!hideFooter || timeSent) && (
-    <ResponseInset toolbar>
+    <ResponseInset>
       <MessageFooter
         data-testid="AgentMessage/footer"
         id={actionsId}

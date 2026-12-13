@@ -301,7 +301,7 @@ export function ErrorBanner({
             }
           />
         </div>
-        <ResponseInset toolbar>
+        <ResponseInset>
           <MessageFooter
             timeSent={timeSent}
             alwaysShow={alwaysShowFooter || canRegenerate}
