@@ -36,7 +36,7 @@ export interface LibraryFile {
   // The chat that made the file; null for an upload or once that chat is
   // deleted
   chat_id: string | null;
-  // The user uploaded it: it gets no new version
+  // The user uploaded it
   uploaded: boolean;
   searchable: boolean;
 }

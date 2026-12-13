@@ -564,7 +564,7 @@ class ListedArtifact(BaseModel):
     chat_id: UUID | None
     chat_title: str | None
     path: str
-    # True for a file that the user uploaded. It gets no new version: save
+    # True for a file that the user uploaded.
     # a changed copy as a new file.
     uploaded: Annotated[bool | None, OMITTED_WHEN_NONE] = None
     url: str

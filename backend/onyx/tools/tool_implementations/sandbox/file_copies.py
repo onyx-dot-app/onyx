@@ -762,9 +762,9 @@ class TurnFileCopies:
         self._linked: dict[str, RecordedFileMention] = {}
         for linked in linked_files:
             self._linked.setdefault(safe_file_name([linked.name]), linked)
-        # By path: the file and version (None for an upload) that a
-        # linked file's write puts there, for its checkout.
-        self._linked_writes: dict[str, tuple[UUID, int | None]] = {}
+        # By path: the file and version that a linked file's write puts
+        # there, for its checkout.
+        self._linked_writes: dict[str, tuple[UUID, int]] = {}
         self._vm_chat_files: dict[str, str] = {}
         for chat_file in vm_chat_files:
             path = session_relative_path(ref.session_id, chat_file.path)
@@ -808,9 +808,9 @@ class TurnFileCopies:
 
     def _check_out(self, path: str) -> None:
         """Record the version that a linked file's write put at `path`, so
-        that a publish of the path adds a version. An upload has none."""
+        that a publish of the path adds a version."""
         written = self._linked_writes.get(path)
-        if written is None or written[1] is None:
+        if written is None:
             return
         try:
             upsert_library_checkout(
@@ -883,7 +883,7 @@ class TurnFileCopies:
                         (path, CopyState.NOT_COPIED, "no longer in your Library", None)
                     )
                     continue
-                newest = None if file.uploaded else file.version_number
+                newest = file.version_number
                 write = FileWrite(path, file.file_id, file.file_size_bytes)
                 entry = None if entries is None else entries.get(path)
                 if entry is None:
@@ -911,16 +911,14 @@ class TurnFileCopies:
                     continue
                 base = (
                     None
-                    if newest is None
-                    or checkout is None
-                    or checkout.base_version >= newest
+                    if checkout is None or checkout.base_version >= newest
                     else get_library_version_ref(
                         db_session, file_id, checkout.base_version
                     )
                 )
-                if base is None or newest is None:
-                    # Newest already, an upload (one version), or the chat's
-                    # own publish, which merges against what the chat wrote.
+                if base is None:
+                    # Newest already, or the chat's own publish, which merges
+                    # against what the chat wrote.
                     planned.append((path, CopyState.DONE, None, None))
                     continue
                 older.append((path, entry, write, file_id, base, newest))

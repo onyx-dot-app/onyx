@@ -14,9 +14,8 @@
   deleted, by any delete path, the retention task included.
 - **Uploads.** The owner uploads files (`POST /library/files`, the Upload
   tile, the header's Upload button or a drop on the page). An upload is always a new file
-  (`source` UPLOAD, no chat, no path), named " (n)" on a clash. Nothing adds
-  a version to it: `save_chat_artifact` refuses an `ArtifactById` save, and
-  the publish tool tells the agent to save a new file.
+  (`source` UPLOAD, no chat, no path), named " (n)" on a clash. Later saves
+  and restores add versions to it as to a file a chat made.
 - **The owner** opens, renames, moves and restores versions of their files,
   makes folders, and turns Searchable off on a file or a folder. Searchable
   off takes the file, or every file below the folder, out of search.

@@ -87,18 +87,13 @@ this request. Their names start with {prefixes}.{namespace}
 MENTIONED_LIBRARY_FILE_PROMPT = """<library_file>
 <name>{name}</name>
 <library_file_id>{library_file_id}</library_file_id>
-The user linked this Library file to the chat. {copy}
+The user linked this Library file to the chat. Each turn that uses the \
+sandbox copies its newest version to `{name}` in your working directory, \
+unless you changed that copy. To change the file, edit that copy and publish \
+it: that adds a version, and newer versions from other chats merge in. If the \
+copy is not there yet, read the file into your working directory with your \
+Library tools.
 </library_file>"""
-
-MENTIONED_LIBRARY_FILE_COPY = """Each turn that uses the sandbox copies its \
-newest version to `{name}` in your working directory, unless you changed that \
-copy. To change the file, edit that copy and publish it: that adds a version, \
-and newer versions from other chats merge in. If the copy is not there yet, \
-read the file into your working directory with your Library tools."""
-
-MENTIONED_UPLOADED_FILE_COPY = """The user uploaded it, so it takes no new \
-versions. Each turn that uses the sandbox copies it to `{name}` in your \
-working directory. Publish a changed copy under another name."""
 
 # Saved with the message, so it names no tool: the model that reads it can
 # have another tool family.

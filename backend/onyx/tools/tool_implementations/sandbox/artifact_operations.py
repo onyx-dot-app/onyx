@@ -433,11 +433,6 @@ def _resolve_submission(
             db_session, user_id, ArtifactFileReference(library_file_id=target_id)
         )
     check_same_type(target, submission.path)
-    if target.uploaded:
-        raise tool_error(
-            f"{target.file_name} is a file that the user uploaded, and uploaded "
-            "files do not change. Publish your copy under another name."
-        )
     if force:
         return submission.model_copy(update={"target": target})
     if at_path is not None and at_path.file_id == target_id:

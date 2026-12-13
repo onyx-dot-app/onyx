@@ -75,7 +75,6 @@ from onyx.db.enums import (
 from onyx.db.library import (
     INDEX_PENDING,
     LibraryForbidden,
-    LibraryInvalidOperation,
     LibraryItemRole,
     LibraryNameTaken,
     artifact_category_clause,
@@ -1160,9 +1159,8 @@ def save_chat_artifact(
     """Save a file that the model published as the next version of the
     Library file `target`: the root chat's file at a VM path, or an existing
     file, whose path stays, and which `rename` gives the name `name`. An
-    ArtifactUpload is a new uploaded file, placed as a new file at a path is.
-    An uploaded file gets no other version: a save to it by its ID raises
-    LibraryInvalidOperation.
+    ArtifactUpload is a new uploaded file, placed as a new file at a path is;
+    a save by its ID adds versions to it as to any file.
 
     A new file at a path goes into its chat owner's My Library, or into
     `folder_id` (a folder that the chat's owner can edit), under a free name
@@ -1349,15 +1347,6 @@ def save_chat_artifact(
                 .returning(*returned)
             ).one()
         elif isinstance(target, ArtifactById):
-            source = db_session.scalar(
-                select(ChatArtifact.source).where(ChatArtifact.id == target.artifact_id)
-            )
-            if source == LibraryFileSource.UPLOAD:
-                raise LibraryInvalidOperation(
-                    f"{name} is a file that the user uploaded, and uploaded "
-                    "files do not change. Save your copy as a new file with "
-                    "another name."
-                )
             new_name = (
                 require_free_file_name(db_session, target.artifact_id, name)
                 if rename

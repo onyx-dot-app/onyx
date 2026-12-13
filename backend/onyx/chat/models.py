@@ -77,9 +77,7 @@ from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.skill_prompts import (
     MENTIONED_INTEGRATION_PROMPT,
-    MENTIONED_LIBRARY_FILE_COPY,
     MENTIONED_LIBRARY_FILE_PROMPT,
-    MENTIONED_UPLOADED_FILE_COPY,
 )
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
@@ -216,15 +214,8 @@ def _integration_message(
 
 
 def _library_file_message(message_id: str, mention: RecordedFileMention) -> UserMessage:
-    copy = (
-        MENTIONED_UPLOADED_FILE_COPY
-        if mention.uploaded
-        else MENTIONED_LIBRARY_FILE_COPY
-    )
     content = MENTIONED_LIBRARY_FILE_PROMPT.format(
-        name=mention.name,
-        library_file_id=mention.library_file_id,
-        copy=copy.format(name=mention.name),
+        name=mention.name, library_file_id=mention.library_file_id
     )
     return UserMessage(
         id=f"{message_id}:file:{mention.library_file_id}",

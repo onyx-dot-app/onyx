@@ -52,10 +52,7 @@ export interface RecordedIntegrationMention extends IntegrationMention {
 }
 
 /** A picked Library file with its name when its question was accepted. */
-export interface RecordedFileMention extends FileMention {
-  /** An upload takes no new versions. */
-  uploaded: boolean;
-}
+export type RecordedFileMention = FileMention;
 
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`
  * in `backend/onyx/chat/mention_models.py`. */

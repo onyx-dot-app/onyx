@@ -48,7 +48,7 @@ class LibraryFileSnapshot(BaseModel):
     # The chat that made the file; None for an upload, or once that chat is
     # deleted.
     chat_id: UUID | None
-    # The user uploaded it; it gets no new version.
+    # The user uploaded it.
     uploaded: bool
     searchable: bool
 

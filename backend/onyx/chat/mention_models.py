@@ -97,8 +97,6 @@ class RecordedFileMention(BaseModel):
     type: Literal["file"] = "file"
     library_file_id: UUID
     name: str
-    # An uploaded file takes no new versions.
-    uploaded: bool = False
 
 
 class PickedSkillMessage(BaseModel):

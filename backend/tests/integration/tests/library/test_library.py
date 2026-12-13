@@ -15,7 +15,6 @@ from onyx.db.chat import get_user_published_files_by_id, save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.library import (
-    LibraryInvalidOperation,
     LibraryNotFound,
     adopt_unplaced_files,
     library_root_id,
@@ -253,7 +252,7 @@ def test_a_chat_delete_keeps_its_files() -> None:
     assert _agent_listing(owner, published.artifact_id).chat_id is None
 
 
-def test_an_upload_is_a_new_file_that_never_changes() -> None:
+def test_an_upload_is_a_new_file_that_takes_versions() -> None:
     owner, other = _user(), _user()
     first = _upload(owner, "data.csv", b"a,b\n1,2\n")
     assert first.status_code == 200, first.text
@@ -269,31 +268,29 @@ def test_an_upload_is_a_new_file_that_never_changes() -> None:
     assert _get(owner, f"/chat/file/{uploaded['file_id']}").content == b"a,b\n1,2\n"
     assert _get(other, f"/chat/file/{uploaded['file_id']}").status_code != 200
 
-    # Nothing adds a version: not a person's restore, not an agent's save.
+    # A chat that edits the upload adds v2, and a restore of v1 adds v3, as
+    # for a file that a chat made.
+    edited = save_chat_artifact(
+        b"changed\n",
+        name="data.csv",
+        mime_type="text/csv",
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactById(artifact_id=UUID(uploaded["id"])),
+        writer_user_id=UUID(owner.id),
+    )
+    assert edited.version == 2
     restore = _send(
         owner,
         "POST",
         f"/library/files/{uploaded['id']}/versions/1/restore",
-        {"expected_version": 1},
+        {"expected_version": 2},
     )
-    assert restore.status_code == 400
-    try:
-        save_chat_artifact(
-            b"changed",
-            name="data.csv",
-            mime_type="text/csv",
-            title=None,
-            thumbnail=None,
-            preview_pdf=None,
-            target=ArtifactById(artifact_id=UUID(uploaded["id"])),
-        )
-    except LibraryInvalidOperation:
-        pass
-    else:
-        raise AssertionError("A save added a version to an upload")
-    assert (
-        _get(owner, f"/library/files/{uploaded['id']}").json()["file"]["version"] == 1
-    )
+    assert restore.status_code == 200, restore.text
+    newest = _get(owner, f"/library/files/{uploaded['id']}").json()["file"]
+    assert newest["version"] == 3
+    assert _get(owner, f"/chat/file/{newest['file_id']}").content == b"a,b\n1,2\n"
     listed = _agent_listing(owner, uploaded["id"])
     assert (listed.uploaded, listed.chat_id, listed.path) == (True, None, "data.csv")
 
@@ -812,7 +809,7 @@ def test_a_message_links_only_library_files_that_its_user_can_read() -> None:
         )
     assert records == {
         UUID(mine["id"]): RecordedFileMention(
-            library_file_id=UUID(mine["id"]), name="plan.md", uploaded=True
+            library_file_id=UUID(mine["id"]), name="plan.md"
         )
     }
 

@@ -40,9 +40,7 @@ def mentionable_library_files(
             )
             if file is not None:
                 records[file.library_file_id] = RecordedFileMention(
-                    library_file_id=file.library_file_id,
-                    name=file.file_name,
-                    uploaded=bool(file.uploaded),
+                    library_file_id=file.library_file_id, name=file.file_name
                 )
     return records
 
