@@ -2272,7 +2272,15 @@ def refuse_wider_access_while_needs_setup(
         "Finish the setup of this integration before you give it to more people."
     ),
 ) -> None:
-    if organization_status(integration, db_session).state is ConnectionState.NOT_SET_UP:
+    """Refuse a write that gives the integration to more people while the
+    admin views show that its setup needs something (``_admin_state``)."""
+    _, reason, _ = _admin_state(
+        integration,
+        organization_status(integration, db_session),
+        get_oauth_client(db_session, integration.id),
+        list_mcp_servers(integration.id, db_session),
+    )
+    if reason is not None:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, message)
 
 

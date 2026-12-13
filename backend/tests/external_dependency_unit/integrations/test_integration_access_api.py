@@ -23,7 +23,11 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import get_openapi_tool_for_integration
 from onyx.db.integration_access import set_integration_preferences__no_commit
-from onyx.db.integration_connection import delete_connection__no_commit, get_connection
+from onyx.db.integration_connection import (
+    delete_connection__no_commit,
+    get_connection,
+    mark_connection_needs_reconnect__no_commit,
+)
 from onyx.db.models import Integration, Persona, User, User__UserGroup, UserGroup
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import (
@@ -1248,6 +1252,45 @@ def test_a_required_integration_that_lost_its_setup_takes_a_lower_setting(
 
     assert _installation_policy(db_session, integration_id) is (
         PluginInstallationPolicy.AVAILABLE
+    )
+
+
+def test_a_shared_integration_whose_organization_account_needs_a_reconnect_takes_only_a_lower_setting(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    """The Actions page shows that the setup needs the organization account
+    again, so a write that gives the integration to more people is refused,
+    and a lower setting is saved."""
+    integration_id = _create(admin, db_session, created, sign_in=True)
+    admin_api.save_organization_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        admin,
+        db_session,
+    )
+    connection = get_connection(db_session, integration_id, None)
+    assert connection is not None
+    mark_connection_needs_reconnect__no_commit(db_session, connection, "revoked")
+    db_session.commit()
+    assert (
+        admin_api.get_integration_admin(integration_id, admin, db_session).setup_reason
+        is not None
+    )
+
+    with pytest.raises(OnyxError, match="Finish the setup"):
+        _set_policy(
+            admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session
+        )
+    db_session.rollback()
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.AVAILABLE
+    )
+
+    _set_policy(
+        admin, integration_id, PluginInstallationPolicy.NOT_AVAILABLE, db_session
+    )
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.NOT_AVAILABLE
     )
 
 
