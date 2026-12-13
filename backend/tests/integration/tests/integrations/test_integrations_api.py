@@ -402,7 +402,7 @@ def test_agent_hides_the_tools_of_an_integration_the_viewer_has_no_access_to(
     created.append(detail.id)
     given = client.put(
         f"{API_SERVER_URL}/admin/integrations/{detail.id}/availability",
-        json={"state": "off", "user_ids": [admin_user.id]},
+        json={"state": "off", "added_user_ids": [admin_user.id]},
         headers=admin_user.headers,
     )
     assert given.status_code == 200, given.text
@@ -590,7 +590,7 @@ def test_an_admin_gives_an_off_integration_to_a_user(
 
     given = client.put(
         policy_url,
-        json={"state": "off", "user_ids": [basic_user.id]},
+        json={"state": "off", "added_user_ids": [basic_user.id]},
         headers=admin_user.headers,
     )
     assert given.status_code == 200, given.text

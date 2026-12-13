@@ -63,9 +63,10 @@ Group or user restriction needs EE.
   Off (Not available) leaves only the users and groups that it is given to.
   A plugin holds skills only. The detail page header's Share opens
   `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the users
-  that it is given to (`user_ids`), the install setting and Group Access, as
-  far as `access_scope` allows (`SkillGroupAccess`, through
-  the same `PUT /admin/integrations/{id}/availability`). Save stores them in
+  that it is given to (sent as `added_user_ids` and `removed_user_ids`), the
+  install setting and Group Access, as far as `access_scope` allows
+  (`SkillGroupAccess`, through the same
+  `PUT /admin/integrations/{id}/availability`). Save stores the changes in
   one write; Overview shows them as facts. The member list shows an integration with a group setting as No
   access to a user outside those groups, below the usable ones; a private
   integration stays hidden. The detail page
