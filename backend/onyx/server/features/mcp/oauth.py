@@ -7,6 +7,7 @@ credentials of an `integration_connection` row.
 
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Sequence
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import Any, TypedDict
 from urllib.parse import parse_qs, parse_qsl, urlencode, urljoin, urlparse
@@ -425,6 +426,9 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         reject the second redemption with invalid_grant, which can discard the
         grant entirely. Refresh here under the cross-process cache lock first;
         the SDK flow below then sees a valid token and skips its own refresh.
+        When the server refuses the access token before its stored expiry,
+        redeem the refresh token once and send the request again before the
+        SDK asks for a new sign-in.
         """
         storage = self.context.storage
         refresh_lock_name = (
@@ -459,30 +463,78 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                         "mcp_token_refresh.lock_contended lock=%s", refresh_lock_name
                     )
 
-        sdk_flow = super().async_auth_flow(request)
         rejected_token_fingerprint: str | None = None
-        try:
-            pending = await sdk_flow.__anext__()
-            while True:
-                self._check_entered_client_kept()
-                response = yield pending
-                if pending is request and response.status_code == 401:
-                    rejected_token_fingerprint = self._sent_token_fingerprint(request)
-                if pending is request and is_insufficient_scope_response(response):
-                    # Only the user can grant the scope, so the call stops
-                    # here instead of the SDK's step-up flow.
-                    raise MCPInsufficientScope(
-                        token_fingerprint=self._sent_token_fingerprint(request)
+        refreshed_after_rejection = False
+        while True:
+            sdk_flow = super().async_auth_flow(request)
+            try:
+                pending = await sdk_flow.__anext__()
+                while True:
+                    self._check_entered_client_kept()
+                    response = yield pending
+                    if pending is request and response.status_code == 401:
+                        rejected_token_fingerprint = (
+                            self._sent_token_fingerprint(request)
+                            or rejected_token_fingerprint
+                        )
+                        # A provider can refuse an access token before its
+                        # stored expiry. A refresh token that still works
+                        # saves the user a new sign-in, so try it once
+                        # before the SDK starts one.
+                        if (
+                            not refreshed_after_rejection
+                            and rejected_token_fingerprint is not None
+                            and self.context.can_refresh_token()
+                        ):
+                            break
+                    if pending is request and is_insufficient_scope_response(response):
+                        # Only the user can grant the scope, so the call stops
+                        # here instead of the SDK's step-up flow.
+                        raise MCPInsufficientScope(
+                            token_fingerprint=self._sent_token_fingerprint(request)
+                        )
+                    try:
+                        pending = await sdk_flow.asend(response)
+                    except StopAsyncIteration:
+                        return
+            except MCPReauthenticationRequired as error:
+                error.rejected_token_fingerprint = rejected_token_fingerprint
+                raise
+            finally:
+                await sdk_flow.aclose()
+            refreshed_after_rejection = True
+            # The retry sends the token that the refresh stores, or none.
+            request.headers.pop("Authorization", None)
+            try:
+                async with (
+                    async_cache_shared_lock(
+                        refresh_lock_name,
+                        max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+                        wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
+                        logger=logger,
                     )
-                try:
-                    pending = await sdk_flow.asend(response)
-                except StopAsyncIteration:
-                    return
-        except MCPReauthenticationRequired as error:
-            error.rejected_token_fingerprint = rejected_token_fingerprint
-            raise
-        finally:
-            await sdk_flow.aclose()
+                    if refresh_lock_name is not None
+                    else nullcontext()
+                ):
+                    # Another call may have refreshed while this one waited.
+                    await self._initialize()
+                    if (
+                        self._stored_token_fingerprint() == rejected_token_fingerprint
+                        and self.context.can_refresh_token()
+                    ):
+                        refresh_response = yield await self._refresh_token()
+                        await self._handle_refresh_response(refresh_response)
+            except CacheLockAcquisitionError:
+                logger.info(
+                    "mcp_token_refresh.lock_contended lock=%s", refresh_lock_name
+                )
+                await self._initialize()
+
+    def _stored_token_fingerprint(self) -> str | None:
+        tokens = self.context.current_tokens
+        if tokens is None or not tokens.access_token:
+            return None
+        return access_token_fingerprint(tokens.access_token)
 
     def _check_entered_client_kept(self) -> None:
         """The SDK drops a client bound to another issuer and registers a new

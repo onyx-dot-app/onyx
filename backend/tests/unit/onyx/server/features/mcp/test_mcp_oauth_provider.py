@@ -527,6 +527,72 @@ def test_reauthentication_says_whether_the_server_rejected_the_stored_token(
     )
 
 
+@pytest.mark.parametrize(
+    ("refresh_status", "server_takes_new_token", "succeeds"),
+    [
+        (200, True, True),
+        # The refresh token is dead too: the user signs in again.
+        (400, True, False),
+        # The server refuses the new token as well: one refresh only.
+        (200, False, False),
+    ],
+)
+def test_a_refused_access_token_is_refreshed_once_before_a_new_sign_in(
+    refresh_status: int, server_takes_new_token: bool, succeeds: bool
+) -> None:
+    storage = _MemoryTokenStorage()
+    # The stored expiry has not passed, so no refresh runs before the call.
+    storage.tokens = OAuthToken(
+        access_token="old-token",
+        token_type="Bearer",
+        expires_in=3600,
+        refresh_token="refresh-token",
+    )
+    provider = _provider(storage)
+    refreshes: list[str] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url == httpx2.URL(_TOKEN_URL):
+            refreshes.append(parse_qs(request.content.decode())["refresh_token"][0])
+            if refresh_status != 200:
+                return httpx2.Response(
+                    refresh_status, json={"error": "invalid_grant"}, request=request
+                )
+            return httpx2.Response(
+                200,
+                json={
+                    "access_token": "new-token",
+                    "token_type": "Bearer",
+                    "expires_in": 3600,
+                },
+                request=request,
+            )
+        if request.url.path == "/mcp" and (
+            server_takes_new_token
+            and request.headers.get("Authorization") == "Bearer new-token"
+        ):
+            return httpx2.Response(200, json={}, request=request)
+        return _authorization_required_response(request)
+
+    async def run() -> int:
+        async with httpx2.AsyncClient(
+            auth=provider, transport=httpx2.MockTransport(respond)
+        ) as client:
+            return (await client.get("https://mcp.example.com/mcp")).status_code
+
+    if succeeds:
+        assert asyncio.run(run()) == 200
+        assert storage.tokens is not None
+        assert storage.tokens.access_token == "new-token"
+    else:
+        with pytest.raises(oauth.MCPReauthenticationRequired) as error:
+            asyncio.run(run())
+        assert error.value.rejected_token_fingerprint == access_token_fingerprint(
+            "old-token" if refresh_status != 200 else "new-token"
+        )
+    assert refreshes == ["refresh-token"]
+
+
 def test_dynamic_registration_names_onyx_a_web_application() -> None:
     request = create_client_registration_request(
         None, oauth.mcp_oauth_client_metadata("Docs", []), "https://identity.example"
