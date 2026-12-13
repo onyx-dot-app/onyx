@@ -1796,7 +1796,7 @@ describe("Review screen", () => {
     await submit(user);
     expect(await screen.findByText(copy.signIn.keyRequired)).toBeVisible();
     // One label for the key on Add, on the card and in the dialog.
-    expect(screen.getByLabelText("API key")).toBeVisible();
+    expect(screen.getByLabelText("API Key")).toBeVisible();
     expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveAttribute(
       "aria-required",
       "true"

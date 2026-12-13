@@ -1289,17 +1289,13 @@ _LABEL_ACRONYMS = {"api": "API", "id": "ID", "url": "URL", "oauth": "OAuth"}
 
 
 def default_credential_label(key: str) -> str:
-    """A field name in plain words: ``api_key`` reads "API key"."""
+    """A field name as a title-case field label: ``api_key`` reads "API Key"."""
     words = [
-        _LABEL_ACRONYMS.get(word.lower(), word.lower())
+        _LABEL_ACRONYMS.get(word.lower(), word.capitalize())
         for word in key.replace("-", "_").split("_")
         if word
     ]
-    if not words:
-        return key
-    first = words[0]
-    words[0] = first if first in _LABEL_ACRONYMS.values() else first.capitalize()
-    return " ".join(words)
+    return " ".join(words) if words else key
 
 
 def credential_fields_json(

@@ -2047,7 +2047,7 @@ test("connects the organization account with an API key", async () => {
     auth_method: "api_key",
     oauth_client: null,
     header_template: { Authorization: "Bearer {api_key}" },
-    credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+    credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
     organization_status: {
       state: "not_set_up",
       reason: null,
@@ -2066,7 +2066,7 @@ test("connects the organization account with an API key", async () => {
   const u = user();
   open("configuration");
   const view = await inPanel();
-  const key = await view.findByLabelText("API key");
+  const key = await view.findByLabelText("API Key");
   expect(view.getByText("Not connected")).toBeInTheDocument();
   expect(
     view.getByText("Connect the organization account.")
@@ -2090,7 +2090,7 @@ test("a new header for the same key keeps the unsaved organization key", async (
     auth_method: "api_key",
     oauth_client: null,
     header_template: { Authorization: "Bearer {api_key}" },
-    credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+    credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
     organization_status: {
       state: "not_set_up",
       reason: null,
@@ -2109,7 +2109,7 @@ test("a new header for the same key keeps the unsaved organization key", async (
   const u = user();
   open("configuration");
   const view = await inPanel();
-  await u.type(await view.findByLabelText("API key"), "secret-1");
+  await u.type(await view.findByLabelText("API Key"), "secret-1");
   await u.click(view.getByRole("combobox", { name: copy.signIn.sendAsTitle }));
   await u.click(await screen.findByRole("option", { name: "Custom header" }));
   await u.type(
@@ -2125,7 +2125,7 @@ test("a new header for the same key keeps the unsaved organization key", async (
     })
   );
   await waitFor(() =>
-    expect(view.getByLabelText("API key")).toHaveValue("secret-1")
+    expect(view.getByLabelText("API Key")).toHaveValue("secret-1")
   );
 });
 
@@ -2136,7 +2136,7 @@ test("a server that another admin saved replaces the unsaved connection and orga
       auth_method: "api_key",
       oauth_client: null,
       header_template: { Authorization: "Bearer {api_key}" },
-      credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+      credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
       config: {
         shape: "mcp_server",
         server_url,
@@ -2157,7 +2157,7 @@ test("a server that another admin saved replaces the unsaved connection and orga
   const u = user();
   open("configuration");
   const view = await inPanel();
-  await u.type(await view.findByLabelText("API key"), "secret-1");
+  await u.type(await view.findByLabelText("API Key"), "secret-1");
   const name = view.getByRole("textbox", { name: copy.add.name.title });
   await u.clear(name);
   await u.type(name, "Linear Issues");
@@ -2172,7 +2172,7 @@ test("a server that another admin saved replaces the unsaved connection and orga
       })
     ).toHaveValue("https://b.example.com/mcp")
   );
-  expect(view.getByLabelText("API key")).toHaveValue("");
+  expect(view.getByLabelText("API Key")).toHaveValue("");
 });
 
 test("client credentials get a new organization token and cannot disconnect", async () => {
@@ -3432,7 +3432,7 @@ describe("connection test", () => {
 
 describe("the organization account", () => {
   const configCopy = detailCopy.configuration;
-  const KEY_FIELD = { key: "api_key", label: "API key", secret: true };
+  const KEY_FIELD = { key: "api_key", label: "API Key", secret: true };
   const orgKey = (state: "not_set_up" | "needs_reconnect") =>
     makeDetail({
       can_manage: true,
@@ -3581,7 +3581,7 @@ describe("the organization account", () => {
     open("configuration");
     const view = await inPanel();
 
-    await u.type(await view.findByLabelText("API key"), "wrong");
+    await u.type(await view.findByLabelText("API Key"), "wrong");
     await u.click(
       view.getByRole("button", { name: configCopy.organization.connect })
     );
@@ -3607,7 +3607,7 @@ describe("the organization account", () => {
     const u = user();
     open("configuration");
     const view = await inPanel();
-    await u.type(await view.findByLabelText("API key"), "wrong");
+    await u.type(await view.findByLabelText("API Key"), "wrong");
     await u.click(
       view.getByRole("button", { name: configCopy.organization.connect })
     );
@@ -3643,7 +3643,7 @@ describe("the organization account", () => {
 });
 
 describe("the admin's own account", () => {
-  const KEY_FIELD = { key: "api_key", label: "API key", secret: true };
+  const KEY_FIELD = { key: "api_key", label: "API Key", secret: true };
   const PERSONAL = makeDetail({
     can_manage: true,
     auth_mode: "individual",
@@ -3691,7 +3691,7 @@ describe("the admin's own account", () => {
       name: myCopy.connect,
     });
     await u.click(connect!);
-    await u.type(await screen.findByLabelText("API key"), "my-key");
+    await u.type(await screen.findByLabelText("API Key"), "my-key");
     expect(
       screen.getByRole("dialog", {
         description: "Enter your API key. Only you use it.",
@@ -3857,7 +3857,7 @@ describe("confirmations", () => {
         auth_mode: "shared",
         auth_method: "api_key",
         oauth_client: null,
-        credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+        credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
         organization_status: {
           state: "connected",
           reason: null,

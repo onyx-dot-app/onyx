@@ -10224,7 +10224,7 @@
         },
         "sendAsTitle": "Send As",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (no prefix)} header {Custom header} other {Custom header template}}",
-        "keyTitle": "API key",
+        "keyTitle": "API Key",
         "keyRequired": "Add the key.",
         "optionTitle": "{option, select, none {No sign-in} api_shared {API key, one key for everyone} api_individual {API key, each user adds their own key} oauth_individual {OAuth, each user signs in} oauth_shared {OAuth, one account for the organization} machine {OAuth, machine to machine} onyx_login {Onyx login} other {}}",
         "optionDescription": "{option, select, none {Onyx calls the service with no credential.} api_shared {You paste one key now. Everyone uses it.} api_individual {Each user enters a key when they connect.} oauth_individual {Each user connects their own account.} oauth_shared {You sign in once. Everyone uses that account.} machine {Onyx gets its own token with a client ID and secret.} onyx_login {Onyx sends each user's Onyx login.} other {}}",

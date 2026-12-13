@@ -34,7 +34,7 @@ def test_render_headers_drops_a_host_header() -> None:
 
 @pytest.mark.parametrize(
     "stored_label, label",
-    [(None, "API key"), ("api key", "API key"), ("Weather key", "Weather key")],
+    [(None, "API Key"), ("api key", "API Key"), ("Weather key", "Weather key")],
 )
 def test_a_key_field_reads_in_plain_words(stored_label: str | None, label: str) -> None:
     integration = Integration(
@@ -46,5 +46,5 @@ def test_a_key_field_reads_in_plain_words(stored_label: str | None, label: str) 
 
     assert [field.label for field in service._credential_fields(integration)] == [label]
     assert credential_fields_json(None, {"X-Token": "{access_token}"}) == [
-        {"key": "access_token", "label": "Access token", "secret": True}
+        {"key": "access_token", "label": "Access Token", "secret": True}
     ]
