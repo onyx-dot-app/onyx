@@ -7576,8 +7576,13 @@ class UserProject(Base):
         secondary=Project__UserFile.__table__,
         back_populates="projects",
     )
+    # Newest activity first, as the sidebar lists chats: the order a dragged
+    # chat is shown in before the server confirms its move.
     chat_sessions: Mapped[list["ChatSession"]] = relationship(
-        "ChatSession", back_populates="project", lazy="selectin"
+        "ChatSession",
+        back_populates="project",
+        lazy="selectin",
+        order_by="desc(ChatSession.time_updated)",
     )
     instructions: Mapped[str] = mapped_column(String)
 
