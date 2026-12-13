@@ -3,12 +3,16 @@
 import { Fragment } from "react";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import { Disabled } from "@opal/core";
 
 export interface KeyHint {
   /** The key's glyph, e.g. "↵", "⌫", "↑". */
   glyph: string;
   /** What the key does, e.g. "send now". */
   label: string;
+  /** The key does nothing now: the hint stays, dimmed, so the row keeps its
+   *  shape. */
+  disabled?: boolean;
 }
 
 /** A row of keyboard hints, such as "↵ send now · ⌫ remove": each key's glyph
@@ -31,9 +35,11 @@ export default function KeyHints({ hints }: { hints: readonly KeyHint[] }) {
             </Text>
           )}
           {/* One text, so the glyph and the label share a baseline. */}
-          <Text font="secondary-body" color="text-02">
-            {`${hint.glyph}\u00a0${hint.label}`}
-          </Text>
+          <Disabled disabled={hint.disabled ?? false}>
+            <Text font="secondary-body" color="text-02">
+              {`${hint.glyph}\u00a0${hint.label}`}
+            </Text>
+          </Disabled>
         </Fragment>
       ))}
     </Section>

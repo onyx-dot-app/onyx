@@ -1280,31 +1280,25 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1">
-        {/* Up and Down recall sent questions; shown while the composer is
-            empty or shows one, and while no queued message takes Up. */}
+        {/* Up and Down recall sent questions, also while the user types. Not
+            while a sent question is edited, nor when an empty input's Up goes
+            to the queued messages. */}
         {!editing &&
-          queuedMessages.length === 0 &&
-          (!message || composerHistory.hasNext) &&
+          !(queuedMessages.length > 0 && !message) &&
           (composerHistory.hasPrevious || composerHistory.hasNext) && (
             <div className="pe-2">
               <KeyHints
                 hints={[
-                  ...(composerHistory.hasPrevious
-                    ? [
-                        {
-                          glyph: "↑",
-                          label: t("appInputBar.historyHint.previous.label"),
-                        },
-                      ]
-                    : []),
-                  ...(composerHistory.hasNext
-                    ? [
-                        {
-                          glyph: "↓",
-                          label: t("appInputBar.historyHint.next.label"),
-                        },
-                      ]
-                    : []),
+                  {
+                    glyph: "↑",
+                    label: t("appInputBar.historyHint.previous.label"),
+                    disabled: !composerHistory.hasPrevious,
+                  },
+                  {
+                    glyph: "↓",
+                    label: t("appInputBar.historyHint.next.label"),
+                    disabled: !composerHistory.hasNext,
+                  },
                 ]}
               />
             </div>
