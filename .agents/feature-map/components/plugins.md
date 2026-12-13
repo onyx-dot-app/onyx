@@ -278,7 +278,9 @@ Group or user restriction needs EE.
   the catalog, the connected ones first and each group by name
   (`sections/customize/CustomizeIntegrationsPage.tsx:isConnected`); of the others, From Onyx holds the integrations with a
   `catalog_key` (several can come from one catalog entry), and each entry of
-  `GET /integrations/catalog` with `can_set_up_personally` as a card. The
+  `GET /integrations/catalog` with `can_set_up_personally` as a card, unless
+  the list has an integration of that entry that the user can use (a
+  `no_access` row does not count). The
   whole card and its plus (`sections/customize/IntegrationAccessControls.tsx:CatalogEntryCardControl`,
   a link named "Set up <app>") open the personal setup page in Customize, for
   every user; From your organization holds the integrations whose `catalog_key`

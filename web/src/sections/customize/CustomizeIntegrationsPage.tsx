@@ -106,11 +106,20 @@ export default function CustomizeIntegrationsPage() {
   );
 
   // Every integration that the member sees, and each catalog entry that the
-  // user can set up as their own and does not see an integration of yet, by
-  // name. A second card for the same app reads as a duplicate.
+  // user can set up as their own and does not see a usable integration of
+  // yet, by name. A second card for the same app reads as a duplicate, but
+  // an integration that the user has no access to cannot replace the setup.
   const items = useMemo(() => {
     const shownKeys = new Set(
-      (data ?? []).map((integration) => integration.catalog_key)
+      (data ?? [])
+        .filter(
+          (integration) =>
+            !(
+              integration.access.state === "not_available" &&
+              integration.access.reason === "no_access"
+            )
+        )
+        .map((integration) => integration.catalog_key)
     );
     return sortByName<IntegrationCatalogItem>(
       [

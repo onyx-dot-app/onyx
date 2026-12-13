@@ -401,6 +401,27 @@ test("From Onyx holds the integrations from the catalog, each one, and no setup 
   expect(within(organization).queryByText("Notion")).not.toBeInTheDocument();
 });
 
+test("an integration of an app that the user has no access to keeps the personal setup card", async () => {
+  mockCreateOnly = true;
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 13,
+        name: "Notion Support",
+        catalog_key: "notion",
+        access: makeAccess({ state: "not_available", reason: "no_access" }),
+      }),
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const card = await findCard("Notion");
+  expect(
+    within(card).getByRole("link", { name: "Set up Notion" })
+  ).toBeInTheDocument();
+});
+
 test("a member who cannot set up gets no catalog entries, only integrations", async () => {
   mockFetch({
     "/api/integrations": [
