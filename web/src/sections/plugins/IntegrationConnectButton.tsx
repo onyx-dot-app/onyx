@@ -25,7 +25,7 @@ import type {
   MemberIntegration,
 } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
+import { oauthFailureMessage } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
@@ -115,12 +115,10 @@ export function useIntegrationConnect(
     } catch (error) {
       if (error instanceof RedirectRefusedError)
         toast.error(t("redirectRefused", { name }));
-      else if (!isSilentOAuthOutcome(error))
-        toast.error(
-          oauthFailureDetail(error)?.description ??
-            fetchErrorDetail(error) ??
-            t("failed")
-        );
+      else {
+        const message = oauthFailureMessage(error, t("failed"));
+        if (message) toast.error(message);
+      }
       await failed();
     } finally {
       setBusy(false);

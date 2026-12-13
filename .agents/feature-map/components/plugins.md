@@ -524,7 +524,7 @@ It posts the response parameters (`state`, `code`, `iss`, and `error` with
 `error_description`) to `POST /integrations/oauth/callback`, reports to the
 waiting tab, and goes to `return_path` (a path of this app) or
 `/app/customize/integrations`. A provider error also goes to the backend, which
-checks the issuer before it returns the provider text. A provider error with
+checks the issuer before it maps the provider error to plain words. A provider error with
 no `state` shows only the generic cancelled text.
 
 **Default Chat at turn time.** Chat reads no tool preference row.

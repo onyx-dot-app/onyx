@@ -71,6 +71,7 @@ from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
     OnyxOAuthClientProvider,
+    TokenExchangeFailed,
     TokenExchangeRefused,
     integration_mcp_server_connection,
     make_integration_oauth_provider,
@@ -483,12 +484,13 @@ def complete_integration_oauth(
         _check_response_issuer(integration, payload.mcp.oauth_metadata, iss)
     if error:
         error = _single_line(error)
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            _single_line(error_description or "")
-            or f"{integration.name} did not complete the sign-in ({error}).",
-            extra={"oauth_error": error},
+        logger.warning(
+            "The provider of integration %s returned OAuth error %s: %s",
+            integration.id,
+            error,
+            _single_line(error_description or ""),
         )
+        raise _provider_refused(integration, error, user, db_session)
     if not code:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -506,14 +508,13 @@ def complete_integration_oauth(
             _complete_manual(
                 integration, oauth_client, payload, owner_id, code, db_session
             )
-    except TokenExchangeRefused as refused:
+    except TokenExchangeFailed as failed:
         logger.warning(
-            "The token endpoint of integration %s refused the code exchange (%s): %s",
+            "The code exchange of integration %s gave no token: %s",
             integration.id,
-            refused.token_status,
-            refused.oauth_error,
+            failed.cause,
         )
-        raise _sign_in_failed(integration, user, db_session) from refused
+        raise _sign_in_failed(integration, user, db_session) from failed
     if integration.kind is not IntegrationKind.MCP:
         if owner_id is not None:
             set_member_on__no_commit(owner_id, integration, True, db_session)
@@ -539,6 +540,27 @@ def _sign_in_failed(
     return OnyxError(
         OnyxErrorCode.BAD_GATEWAY,
         "Sign-in failed. Ask your admin to check the sign-in settings.",
+    )
+
+
+def _provider_refused(
+    integration: Integration, oauth_error: str, user: User, db_session: Session
+) -> OnyxError:
+    """A provider error on the callback in plain words. The provider's own
+    text goes to the log only."""
+    if oauth_error == "access_denied":
+        detail = f"{integration.name} did not give Onyx access. Try again."
+    elif not manages_integration(user, integration, db_session):
+        detail = "Sign-in failed. Ask your admin to check the sign-in settings."
+    elif oauth_error == "invalid_scope":
+        detail = f"{integration.name} refused the sign-in request. Check the scopes."
+    else:
+        detail = (
+            f"{integration.name} refused the sign-in request. Check the "
+            "sign-in settings."
+        )
+    return OnyxError(
+        OnyxErrorCode.INVALID_INPUT, detail, extra={"oauth_error": oauth_error}
     )
 
 
@@ -635,23 +657,14 @@ def _complete_manual(
         )
     except requests.HTTPError as error:
         if error.response is None:
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                f"{integration.name} did not complete the sign-in.",
-            ) from error
+            raise TokenExchangeFailed("the token request failed") from error
         oauth_error, _ = oauth_error_from_response(
             error.response.content, error.response.headers.get("content-type")
         )
         raise TokenExchangeRefused(error.response.status_code, oauth_error) from error
     except (requests.RequestException, ValueError) as error:
-        logger.warning(
-            "Integration OAuth token exchange failed for integration %s: %s",
-            integration.id,
-            type(error).__name__,
-        )
-        raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            f"{integration.name} did not complete the sign-in.",
+        raise TokenExchangeFailed(
+            f"the token request failed ({type(error).__name__})"
         ) from error
     _lock_and_check_settings_unchanged(integration.id, payload, db_session)
     expires_at = token_data.get("expires_at")

@@ -1,5 +1,6 @@
 import * as yup from "yup";
 import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 export type OAuthLaunchFailure =
   | "popup_blocked"
@@ -427,4 +428,18 @@ export function isSilentOAuthOutcome(error: unknown): boolean {
 /** The callback page's own explanation of a failed attempt, when it sent one. */
 export function oauthFailureDetail(error: unknown): OAuthFailureDetail | null {
   return error instanceof OAuthLaunchError ? (error.detail ?? null) : null;
+}
+
+/** What a failed sign-in shows: the callback page's explanation, else the
+ * server's, else `fallback`. Null for an outcome the user chose. */
+export function oauthFailureMessage(
+  error: unknown,
+  fallback: string
+): string | null {
+  if (isSilentOAuthOutcome(error)) return null;
+  return (
+    oauthFailureDetail(error)?.description ??
+    fetchErrorDetail(error) ??
+    fallback
+  );
 }

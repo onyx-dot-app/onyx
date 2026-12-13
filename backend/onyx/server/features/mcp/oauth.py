@@ -155,15 +155,24 @@ class MCPEnteredClientIssuerChanged(OnyxError):
         )
 
 
-class TokenExchangeRefused(OnyxError):
-    """The token endpoint refused the authorization code exchange. The
-    status and the OAuth error go to the log, not to the user."""
+class TokenExchangeFailed(OnyxError):
+    """The authorization code exchange did not give a token: the token URL
+    is blocked or does not answer, or its answer is not a token. ``cause``
+    goes to the log, not to the user."""
 
-    def __init__(self, token_status: int, oauth_error: str | None) -> None:
+    def __init__(self, cause: str) -> None:
         super().__init__(
             OnyxErrorCode.BAD_GATEWAY,
-            "The sign-in server refused the token request.",
+            "The sign-in server did not give a token.",
         )
+        self.cause = cause
+
+
+class TokenExchangeRefused(TokenExchangeFailed):
+    """The token endpoint refused the authorization code exchange."""
+
+    def __init__(self, token_status: int, oauth_error: str | None) -> None:
+        super().__init__(f"HTTP {token_status}, OAuth error {oauth_error}")
         self.token_status = token_status
         self.oauth_error = oauth_error
 
@@ -598,14 +607,10 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             ) as client:
                 response = await client.send(token_request)
         except (SSRFException, ValueError) as error:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                "MCP OAuth token endpoint is not allowed.",
-            ) from error
+            raise TokenExchangeFailed("the token URL is not allowed") from error
         except httpx2.HTTPError as error:
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                "MCP OAuth token exchange request failed.",
+            raise TokenExchangeFailed(
+                f"the token request failed ({type(error).__name__})"
             ) from error
 
         if response.status_code != 200:
@@ -619,10 +624,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         try:
             tokens = oauth_token_from_response(body)
         except ValidationError:
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                "MCP OAuth token endpoint returned an invalid token response.",
-            ) from None
+            raise TokenExchangeFailed("the token response is not valid") from None
         if tokens.scope is None:
             # RFC 6749 5.1: a response with no scope grants the requested one.
             tokens = tokens.model_copy(

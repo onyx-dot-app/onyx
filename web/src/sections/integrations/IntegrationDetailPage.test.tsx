@@ -3432,6 +3432,70 @@ describe("the admin's own account", () => {
   });
 });
 
+test("a failed organization sign-in shows the callback's plain words", async () => {
+  const toastError = jest.spyOn(toast, "error");
+  const popup = {
+    close: jest.fn(),
+    closed: false,
+    opener: window as Window | null,
+    location: { href: "about:blank" },
+    sessionStorage: { setItem: jest.fn() },
+  };
+  jest.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      auth_mode: "shared",
+      auth_method: "oauth2",
+      organization_status: {
+        state: "not_set_up",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      setup_reason: "organization_not_connected",
+    }),
+    "POST /api/integrations/1/oauth/start": {
+      authorization_url: "https://auth.example.com/authorize?state=org-1",
+    },
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("button", {
+      name: detailCopy.configuration.organization.connect,
+    })
+  );
+  await waitFor(() =>
+    expect(popup.location.href).toBe(
+      "https://auth.example.com/authorize?state=org-1"
+    )
+  );
+  const failure =
+    "Sign-in failed. Check the client ID and client secret in the sign-in settings.";
+  // The callback tab reports the failure to this page.
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: window.location.origin,
+        source: popup as unknown as Window,
+        data: {
+          type: "onyx:oauth-complete",
+          state: "org-1",
+          ok: false,
+          error: { title: "Sign-in failed", description: failure },
+        },
+      })
+    );
+  });
+
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith(failure));
+  expect(toastError).not.toHaveBeenCalledWith(
+    detailCopy.configuration.organization.failed
+  );
+});
+
 describe("confirmations", () => {
   const configCopy = detailCopy.configuration;
 

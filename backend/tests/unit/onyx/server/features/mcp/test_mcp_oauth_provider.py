@@ -389,33 +389,28 @@ def test_invalid_token_response_is_safe_and_not_persisted(
             )
         )
 
+    assert isinstance(exc_info.value, oauth.TokenExchangeFailed)
     assert exc_info.value.error_code is OnyxErrorCode.BAD_GATEWAY
-    assert "invalid token response" in exc_info.value.detail
+    assert exc_info.value.cause == "the token response is not valid"
     assert "provider-secret" not in exc_info.value.detail
     assert storage.tokens is None
     assert storage.persisted_client_information is None
 
 
 @pytest.mark.parametrize(
-    ("failure", "expected_code", "expected_detail"),
+    ("failure", "expected_cause"),
     [
-        (
-            SSRFException("blocked endpoint"),
-            OnyxErrorCode.INVALID_INPUT,
-            "not allowed",
-        ),
+        (SSRFException("blocked endpoint"), "the token URL is not allowed"),
         (
             httpx2.ConnectError("provider unavailable"),
-            OnyxErrorCode.BAD_GATEWAY,
-            "request failed",
+            "the token request failed (ConnectError)",
         ),
     ],
 )
 def test_token_exchange_sanitizes_transport_failures_without_persisting(
     monkeypatch: pytest.MonkeyPatch,
     failure: Exception,
-    expected_code: OnyxErrorCode,
-    expected_detail: str,
+    expected_cause: str,
 ) -> None:
     storage = _RecordingAuthorizationStorage()
 
@@ -441,8 +436,9 @@ def test_token_exchange_sanitizes_transport_failures_without_persisting(
             )
         )
 
-    assert exc_info.value.error_code is expected_code
-    assert expected_detail in exc_info.value.detail
+    # The callback turns this class into plain words for the user.
+    assert isinstance(exc_info.value, oauth.TokenExchangeFailed)
+    assert exc_info.value.cause == expected_cause
     assert "provider unavailable" not in exc_info.value.detail
     assert storage.tokens is None
 

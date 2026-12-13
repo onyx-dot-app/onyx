@@ -50,7 +50,7 @@ import {
   withConnectionTest,
 } from "@/lib/integrations/utils";
 import {
-  isSilentOAuthOutcome,
+  oauthFailureMessage,
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -602,8 +602,11 @@ export default function AddIntegrationForm({
           )
             return;
         } catch (error) {
-          if (!isSilentOAuthOutcome(error))
-            toast.error(organizationCopy("failed"));
+          const message = oauthFailureMessage(
+            error,
+            organizationCopy("failed")
+          );
+          if (message) toast.error(message);
         }
       }
       navigation.go(detail, { replace: true });

@@ -299,11 +299,11 @@ leaves out `issuer`.
 **Callback issuer check (RFC 9207).** For a `DISCOVERY` sign-in, the callback
 runs the SDK `validate_authorization_response_iss` against the metadata stored
 in the attempt (`integrations/oauth.py:_check_response_issuer`), before the
-code exchange and before it shows a provider error. A rejected response still
+code exchange and before it maps a provider error. A rejected response still
 uses up the attempt. `_complete_mcp` then rejects the sign-in before the
 exchange when the stored client is not the client of the attempt (fingerprint
 compare), so a code never goes to an old server with a replacement client.
-Provider error text is cut to one line before it is shown or logged.
+Provider error text goes only to the log, cut to one line. The user gets plain words from `_provider_refused` (a manager reads which setting to check). Every failed code exchange (refused, blocked, unreachable, or no valid token) raises `TokenExchangeFailed`, which `_sign_in_failed` turns into "Sign-in failed. Check the client ID and client secret…" for a manager and "…Ask your admin…" for a member.
 
 The metadata of the authorization server must name the issuer that the
 protected resource metadata lists. `OnyxOAuthClientProvider._select_authorization_server`

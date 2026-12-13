@@ -22,7 +22,7 @@ import {
 import { SvgAlertTriangle, SvgXCircle } from "@opal/icons";
 import { useSWRConfig } from "swr";
 import { connectWithOAuth } from "@/lib/integrations/connect";
-import { isSilentOAuthOutcome } from "@/lib/oauth/launch";
+import { oauthFailureMessage } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   deleteOrganizationConnection,
@@ -385,7 +385,8 @@ export default function IntegrationConfigurationTab({
         await refresh();
       })
       .catch((error: unknown) => {
-        if (!isSilentOAuthOutcome(error)) toast.error(t("organization.failed"));
+        const message = oauthFailureMessage(error, t("organization.failed"));
+        if (message) toast.error(message);
       })
       .finally(() => setBusy(false));
   }
