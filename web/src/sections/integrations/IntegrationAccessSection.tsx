@@ -130,12 +130,6 @@ export default function IntegrationAccessSection({
   const grantableUserIds = new Set((allUsers ?? []).map((user) => user.id));
   const { stagedUsers, setStagedUsers, pickerProps } = useStagedPeople();
   const [busy, setBusy] = useState(false);
-  const userIds = [
-    ...new Set([
-      ...users.map((user) => user.user_id),
-      ...stagedUsers.map((user) => user.id),
-    ]),
-  ];
   const changes = groupSettingChanges(storedGroups, groupRows).flatMap(
     (change) =>
       change.installation_policy === "DEFAULT"
@@ -150,9 +144,18 @@ export default function IntegrationAccessSection({
             },
           ]
   );
-  const usersChanged =
-    userIds.length !== integration.user_grants.length ||
-    integration.user_grants.some((user) => !userIds.includes(user.user_id));
+  // Only this admin's own adds and removes go out, so a grant that another
+  // admin changed since the last refetch stays as it is.
+  const addedUserIds = stagedUsers
+    .map((user) => user.id)
+    .filter(
+      (id) => !integration.user_grants.some((user) => user.user_id === id)
+    );
+  // A user removed and then added back keeps the grant.
+  const removedIds = [...removedUserIds].filter(
+    (id) => !stagedUsers.some((user) => user.id === id)
+  );
+  const usersChanged = addedUserIds.length > 0 || removedIds.length > 0;
   const dirty =
     policy !== integration.state || changes.length > 0 || usersChanged;
 
@@ -164,7 +167,8 @@ export default function IntegrationAccessSection({
         // writes back a value that another admin has since changed.
         state: policy !== integration.state ? policy : null,
         group_settings: changes,
-        user_ids: usersChanged ? userIds : null,
+        added_user_ids: addedUserIds,
+        removed_user_ids: removedIds,
       });
       toast.success(t("saved", { name: integration.name }));
       setPolicyDraft(null);

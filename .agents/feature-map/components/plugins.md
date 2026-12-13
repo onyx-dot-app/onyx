@@ -94,8 +94,9 @@ Group or user restriction needs EE.
   group rows and user grants outside its scope read-only
   (`SkillGroupAccess` `readOnlyGroupIds`), and Save keeps them. Save sends
   `PUT /admin/integrations/{id}/availability` `{state, group_settings,
-  user_ids}` in one write; a user who cannot change them reads them as
-  facts. While the organization connection is not set up (a missing client
+  added_user_ids, removed_user_ids}` in one write, with only this admin's
+  own changes (`state` only when Everyone changed); a user who cannot
+  change them reads them as facts. While the organization connection is not set up (a missing client
   or header template, or a shared sign-in with no organization connection),
   the section says that more access comes after the setup, and its controls
   stay on: the server refuses only a change that gives more access than now,

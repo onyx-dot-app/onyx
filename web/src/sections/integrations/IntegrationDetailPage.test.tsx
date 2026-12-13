@@ -184,7 +184,8 @@ test("Overview holds who gets the integration, and Save stores it in one request
       {
         state: "required",
         group_settings: [{ group_id: 3, state: null }],
-        user_ids: ["u2"],
+        added_user_ids: ["u2"],
+        removed_user_ids: ["u1"],
       }
     )
   );
@@ -237,7 +238,8 @@ test("a scoped manager changes only the groups and users in scope, with no acces
       {
         state: null,
         group_settings: [{ group_id: 3, state: "available" }],
-        user_ids: null,
+        added_user_ids: [],
+        removed_user_ids: [],
       }
     )
   );
@@ -299,7 +301,8 @@ test("a scoped manager reads the groups and users out of scope and cannot change
       {
         state: null,
         group_settings: [{ group_id: 3, state: "available" }],
-        user_ids: ["u2"],
+        added_user_ids: [],
+        removed_user_ids: ["u1"],
       }
     )
   );
@@ -343,7 +346,8 @@ test("a group-only Save keeps the access for everyone that another admin changed
       {
         state: null,
         group_settings: [{ group_id: 3, state: "available" }],
-        user_ids: null,
+        added_user_ids: [],
+        removed_user_ids: [],
       }
     )
   );
@@ -412,7 +416,86 @@ test("a Save sends only this admin's group and user edits over a refetch", async
       {
         state: null,
         group_settings: [{ group_id: 3, state: "available" }],
-        user_ids: ["u2"],
+        added_user_ids: [],
+        removed_user_ids: ["u1"],
+      }
+    )
+  );
+});
+
+test("two admins' user saves keep each other's grants", async () => {
+  mockGlobalHolder = true;
+  const fetchMock = mockFetch({
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [
+      { id: "u1", email: "bo@example.com" },
+      { id: "u3", email: "cy@example.com" },
+    ],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  // This page loaded before another admin gave the integration to u2.
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+      })}
+    />
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: "Remove bo@example.com" })
+  );
+  await u.type(screen.getByPlaceholderText(copy.access.users.add), "cy");
+  await u.click(await screen.findByRole("option", { name: /cy@example.com/ }));
+  await u.click(screen.getByRole("button", { name: copy.access.save }));
+
+  // Only this admin's own change goes out, so u2's grant stays.
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: null,
+        group_settings: [],
+        added_user_ids: ["u3"],
+        removed_user_ids: ["u1"],
+      }
+    )
+  );
+});
+
+test("a user removed and then added back keeps the grant", async () => {
+  mockGlobalHolder = true;
+  const fetchMock = mockFetch({
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [{ id: "u1", email: "bo@example.com" }],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        state: "off",
+        user_grants: [{ user_id: "u1", email: "bo@example.com" }],
+      })}
+    />
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: "Remove bo@example.com" })
+  );
+  await u.type(screen.getByPlaceholderText(copy.access.users.add), "bo");
+  await u.click(await screen.findByRole("option", { name: /bo@example.com/ }));
+  await u.click(screen.getByRole("combobox", { name: "Access of Linear" }));
+  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await u.click(screen.getByRole("button", { name: copy.access.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "available",
+        group_settings: [],
+        added_user_ids: [],
+        removed_user_ids: [],
       }
     )
   );
@@ -555,7 +638,8 @@ test("while setup is not done, an admin removes users and lowers access", async 
       {
         state: "available",
         group_settings: [{ group_id: 3, state: "off" }],
-        user_ids: [],
+        added_user_ids: [],
+        removed_user_ids: ["u1"],
       }
     )
   );

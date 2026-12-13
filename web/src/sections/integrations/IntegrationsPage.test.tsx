@@ -603,7 +603,12 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   await waitFor(() =>
     expect(
       requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
-    ).toEqual({ state: "required", group_settings: [] })
+    ).toEqual({
+      state: "required",
+      group_settings: [],
+      added_user_ids: [],
+      removed_user_ids: [],
+    })
   );
 });
 
@@ -625,7 +630,12 @@ test("an integration that is off shows Off and its access select saves only the 
   await waitFor(() =>
     expect(
       requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
-    ).toEqual({ state: "available", group_settings: [] })
+    ).toEqual({
+      state: "available",
+      group_settings: [],
+      added_user_ids: [],
+      removed_user_ids: [],
+    })
   );
   expect(
     fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")

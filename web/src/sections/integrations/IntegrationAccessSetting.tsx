@@ -73,6 +73,8 @@ export default function IntegrationAccessSetting({
       await setIntegrationAvailability(integration.id, {
         state: next,
         group_settings: [],
+        added_user_ids: [],
+        removed_user_ids: [],
       });
       toast.success(t("saved", { name: integration.name }));
     } catch (saveError) {
