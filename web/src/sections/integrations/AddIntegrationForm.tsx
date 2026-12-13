@@ -72,6 +72,7 @@ import {
   restBaseUrl,
   serverVariable,
   SPEC_MAX_SIZE_KB,
+  specTextTooLarge,
   type DetectedApi,
   type SpecFile,
 } from "@/sections/integrations/detectApi";
@@ -523,8 +524,11 @@ export default function AddIntegrationForm({
     );
   }
 
+  /** Try again of a GraphQL error checks the endpoint as it is now. */
   function detectAgain() {
-    void detectCustomApi(normalizedUrl(url));
+    const endpoint =
+      detection?.shape === "graphql" ? normalizedUrl(baseUrl) : null;
+    void detectCustomApi(endpoint || normalizedUrl(url));
   }
 
   /** Goes on with a URL that answered 404 or that Onyx cannot reach, as a
@@ -612,8 +616,14 @@ export default function AddIntegrationForm({
     const missingKey = needsKeys && keys.some((key) => !keyValues[key]?.trim());
     const invalid =
       !name.trim() || signInErrors(signIn).length > 0 || missingKey;
+    // A GraphQL API with no schema yet loads it with the shared key: one
+    // that refused introspection with no key, or answered it with an error.
+    const loadWithKey =
+      detection?.shape === "graphql" &&
+      !detection.config.graphql_schema &&
+      (detection.needsKey || (detection.apiError !== null && needsKeys));
     const found =
-      detection?.shape === "graphql" && detection.needsKey && !invalid
+      detection?.shape === "graphql" && loadWithKey && !invalid
         ? await schemaWithKey(detection)
         : detection;
     if (detection && !found) return;
@@ -1004,19 +1014,19 @@ export default function AddIntegrationForm({
             />
           </InputVertical>
           {found.shape === "graphql" &&
-            (found.needsKey || found.apiError !== null) && (
+            (found.needsKey || found.apiError !== null || found.uploaded) && (
               <InputVertical
                 title={t("graphql.schema.title")}
                 error={
                   schemaTooLarge
                     ? t("api.tooLarge")
-                    : !showErrors
+                    : !showErrors || found.config.graphql_schema
                       ? undefined
-                      : !found.needsKey
-                        ? t("graphql.schema.required")
-                        : // One key for everyone loads the schema on Add.
-                          needsKeys
-                          ? undefined
+                      : // One key for everyone loads the schema on Add.
+                        needsKeys
+                        ? undefined
+                        : !found.needsKey
+                          ? t("graphql.schema.required")
                           : // Each user's own key gives no key field here.
                             signIn.authMode === "individual" &&
                               signIn.authMethod === "api_key"
@@ -1035,10 +1045,22 @@ export default function AddIntegrationForm({
                   maxSizeKb={SPEC_MAX_SIZE_KB}
                   onFileSizeExceeded={() => setSchemaTooLarge(true)}
                   setValue={(text) => {
-                    setSchemaTooLarge(false);
-                    if (!text.trim()) return;
-                    setDetection(
-                      graphqlResult({ ...found.config, graphql_schema: text })
+                    // A paste skips the file size check.
+                    const tooLarge = specTextTooLarge(text);
+                    setSchemaTooLarge(tooLarge);
+                    if (tooLarge || !text.trim()) return;
+                    // A read that ends after a new check or a clear is
+                    // for a detection that is gone.
+                    setDetection((current) =>
+                      current === found
+                        ? {
+                            ...graphqlResult({
+                              ...found.config,
+                              graphql_schema: text,
+                            }),
+                            uploaded: true,
+                          }
+                        : current
                     );
                   }}
                 />

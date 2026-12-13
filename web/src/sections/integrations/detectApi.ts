@@ -41,6 +41,8 @@ export type DetectedApi =
        * message, so the schema is empty until the user tries again or
        * uploads the schema. */
       apiError: string | null;
+      /** The user uploaded the schema, so the upload stays to replace it. */
+      uploaded?: boolean;
     };
 
 const OPERATION_PICKER_THRESHOLD = 30;

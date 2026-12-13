@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { SvgLink } from "@opal/icons";
 import AddIntegrationForm, {
@@ -1963,6 +1969,133 @@ type Ticket { id: ID! }`,
     ).toBeInTheDocument();
     expect(screen.queryByText(detail)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  /** Mocks a GraphQL endpoint whose first introspection answers an error
+   * and whose later ones answer `schema`. */
+  function mockGraphqlError(schema = "type Query { tickets: Int }") {
+    let answers = 0;
+    return mockFetch({
+      "POST /api/admin/integrations/openapi-import": () => failure(400),
+      "POST /api/admin/integrations/graphql-introspect": (
+        init?: RequestInit
+      ) =>
+        ++answers === 1
+          ? new Response(
+              JSON.stringify({
+                error_code: "INVALID_INPUT",
+                detail: "The API answered with an error: Down.",
+                graphql_error: true,
+              }),
+              { status: 400 }
+            )
+          : {
+              shape: "graphql",
+              endpoint_url: JSON.parse(String(init?.body)).endpoint_url,
+              graphql_schema: schema,
+            },
+      "POST /api/admin/integrations": makeDetail({ id: 16 }),
+      "/api/admin/integrations": [],
+    });
+  }
+
+  function introspections(fetchMock: jest.SpyInstance): unknown[] {
+    return fetchMock.mock.calls
+      .filter(
+        ([input]) =>
+          String(input) === "/api/admin/integrations/graphql-introspect"
+      )
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  }
+
+  test("Try again checks the endpoint URL as the user edited it", async () => {
+    const fixed = "https://api.example.com/v2/graphql";
+    const fetchMock = mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://api.example.com/graphql");
+    await screen.findByText("The API answered with an error: Down.");
+    const endpoint = screen.getByRole("textbox", {
+      name: add.graphql.endpointUrl.title,
+    });
+    await user.clear(endpoint);
+    await user.type(endpoint, fixed);
+
+    await user.click(
+      screen.getByRole("button", { name: add.detected.tryAgain })
+    );
+
+    expect(
+      await screen.findByText("GraphQL API, 1 query and 0 mutations")
+    ).toBeInTheDocument();
+    expect(introspections(fetchMock).at(-1)).toEqual({ endpoint_url: fixed });
+    expect(
+      screen.getByRole("textbox", { name: add.graphql.endpointUrl.title })
+    ).toHaveValue(fixed);
+  });
+
+  test("a GraphQL error loads the schema with the shared key on Add", async () => {
+    const endpoint = "https://api.example.com/graphql";
+    const fetchMock = mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await fillConnect(user, "Tickets", add.api.url.title, endpoint);
+    await screen.findByText("The API answered with an error: Down.");
+    await user.click(
+      screen.getByRole("radio", { name: "API key, one key for everyone" })
+    );
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("tk-1");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        config: {
+          shape: "graphql",
+          endpoint_url: endpoint,
+          graphql_schema: "type Query { tickets: Int }",
+        },
+      })
+    );
+    expect(introspections(fetchMock).at(-1)).toEqual({
+      endpoint_url: endpoint,
+      header_template: { Authorization: "Bearer {api_key}" },
+      fields: { api_key: "tk-1" },
+    });
+  });
+
+  test("an uploaded GraphQL schema keeps the upload to replace it", async () => {
+    mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://api.example.com/graphql");
+    await screen.findByText("The API answered with an error: Down.");
+
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!,
+      new File(["type Query { a: Int }"], "schema.graphql")
+    );
+
+    expect(
+      await screen.findByText("GraphQL API, 1 query and 0 mutations")
+    ).toBeInTheDocument();
+    expect(screen.getByText(add.graphql.schema.title)).toBeInTheDocument();
+  });
+
+  test("a pasted GraphQL schema over the size limit is not taken", async () => {
+    mockGraphqlError();
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://api.example.com/graphql");
+    await screen.findByText("The API answered with an error: Down.");
+
+    act(() =>
+      screen.getByRole("button", { name: add.graphql.schema.upload }).focus()
+    );
+    await user.paste(`type Query { a: Int }${" ".repeat(6 * 1024 * 1024)}`);
+
+    expect(await screen.findByText(add.api.tooLarge)).toBeInTheDocument();
+    expect(
+      screen.getByText("The API answered with an error: Down.")
+    ).toBeInTheDocument();
   });
 
   test("a GraphQL API that needs a key says why Add needs a schema when each user adds a key", async () => {
