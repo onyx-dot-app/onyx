@@ -378,18 +378,24 @@ def load_integration_user_grants(
     ]
 
 
-def set_integration_user_grants__no_commit(
-    integration: Integration, user_ids: Iterable[UUID], db_session: Session
+def change_integration_user_grants__no_commit(
+    integration: Integration,
+    added: Iterable[UUID],
+    removed: Iterable[UUID],
+    db_session: Session,
 ) -> None:
-    """Make the users of a locked integration's grants equal ``user_ids``.
-    The caller checked the scope of the user who changes them."""
-    users = sorted(set(user_ids))
-    db_session.execute(
-        delete(Integration__User).where(
-            Integration__User.integration_id == integration.id,
-            Integration__User.user_id.notin_(users),
+    """Give a locked integration to the ``added`` users and take it from the
+    ``removed`` ones; each other grant stays. The caller checked the scope of
+    the user who changes them."""
+    removed_users = sorted(set(removed))
+    if removed_users:
+        db_session.execute(
+            delete(Integration__User).where(
+                Integration__User.integration_id == integration.id,
+                Integration__User.user_id.in_(removed_users),
+            )
         )
-    )
+    users = sorted(set(added))
     if users:
         try:
             with db_session.begin_nested():

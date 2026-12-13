@@ -41,8 +41,9 @@ from onyx.db.integration import (
     list_mcp_servers,
 )
 from onyx.db.integration_access import (
+    change_integration_user_grants__no_commit,
+    load_integration_user_grants,
     set_integration_preferences__no_commit,
-    set_integration_user_grants__no_commit,
 )
 from onyx.db.integration_connection import get_connection, get_oauth_client
 from onyx.db.integration_policy import list_persona_link_settings
@@ -676,7 +677,9 @@ def _custom_app(db_session: Session, owner: User, *, available: bool = False) ->
         else PluginInstallationPolicy.NOT_AVAILABLE
     )
     if not available:
-        set_integration_user_grants__no_commit(integration, [owner.id], db_session)
+        change_integration_user_grants__no_commit(
+            integration, [owner.id], [], db_session
+        )
         set_integration_preferences__no_commit(
             owner.id, [integration.id], True, db_session
         )
@@ -1209,10 +1212,16 @@ def test_access_can_be_taken_away_while_setup_is_not_finished(
     )
 
     def give(user_ids: list[UUID]) -> AdminIntegrationDetail:
+        granted = {
+            grant.user_id
+            for grant in load_integration_user_grants(detail.id, db_session)
+        }
         return admin_api.set_integration_availability(
             detail.id,
             IntegrationAvailabilityUpdate(
-                state=IntegrationAvailability.OFF, user_ids=user_ids
+                state=IntegrationAvailability.OFF,
+                added_user_ids=sorted(set(user_ids) - granted),
+                removed_user_ids=sorted(granted - set(user_ids)),
             ),
             admin,
             db_session,

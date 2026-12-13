@@ -1043,7 +1043,7 @@ def test_admin_states_and_the_required_flag(
             admin,
             required,
             IntegrationAvailabilityUpdate(
-                state=IntegrationAvailability.REQUIRED, user_ids=[admin.id]
+                state=IntegrationAvailability.REQUIRED, added_user_ids=[admin.id]
             ),
             db_session,
         )

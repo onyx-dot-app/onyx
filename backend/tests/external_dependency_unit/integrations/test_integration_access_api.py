@@ -24,6 +24,7 @@ from onyx.db.enums import (
 from onyx.db.integration import get_openapi_tool_for_integration
 from onyx.db.integration_access import (
     load_integration_group_settings,
+    load_integration_user_grants,
     set_integration_preferences__no_commit,
 )
 from onyx.db.integration_connection import (
@@ -590,6 +591,49 @@ def test_install_setting_opens_a_private_integration(
     assert _enabled_in_member_list(member, integration_id, db_session) is False
 
 
+def _grant_changes(
+    db_session: Session, integration_id: int, user_ids: list[UUID]
+) -> dict[str, list[UUID]]:
+    """The grant changes that make the grants of the integration
+    ``user_ids``."""
+    granted = {
+        grant.user_id
+        for grant in load_integration_user_grants(integration_id, db_session)
+    }
+    return {
+        "added_user_ids": sorted(set(user_ids) - granted),
+        "removed_user_ids": sorted(granted - set(user_ids)),
+    }
+
+
+def _change_grants(
+    user: User,
+    integration_id: int,
+    db_session: Session,
+    *,
+    added: list[UUID] | None = None,
+    removed: list[UUID] | None = None,
+) -> AdminIntegrationDetail:
+    return admin_api.set_integration_availability(
+        integration_id,
+        IntegrationAvailabilityUpdate.model_validate(
+            {
+                "added_user_ids": [str(user_id) for user_id in added or []],
+                "removed_user_ids": [str(user_id) for user_id in removed or []],
+            }
+        ),
+        user,
+        db_session,
+    )
+
+
+def _grants(db_session: Session, integration_id: int) -> set[UUID]:
+    return {
+        grant.user_id
+        for grant in load_integration_user_grants(integration_id, db_session)
+    }
+
+
 def _give(
     user: User,
     integration_id: int,
@@ -597,7 +641,8 @@ def _give(
     db_session: Session,
     group_settings: list[IntegrationGroupSettingChange] | None = None,
 ) -> AdminIntegrationDetail:
-    """Give the integration to ``user_ids``, keeping its company setting."""
+    """Give the integration to exactly ``user_ids``, keeping its company
+    setting."""
     return admin_api.set_integration_availability(
         integration_id,
         IntegrationAvailabilityUpdate(
@@ -605,7 +650,7 @@ def _give(
                 _installation_policy(db_session, integration_id)
             ],
             group_settings=group_settings or [],
-            user_ids=user_ids,
+            **_grant_changes(db_session, integration_id, user_ids),
         ),
         user,
         db_session,
@@ -796,6 +841,59 @@ def test_a_scoped_manager_changes_its_groups_with_no_company_setting(
     assert _group_settings(db_session, integration_id) == {
         managed_group.id: PluginInstallationPolicy.AVAILABLE
     }
+
+
+def test_two_saves_from_one_read_keep_both_grant_changes(
+    db_session: Session, admin: User, member: User, other: User, created: list[int]
+) -> None:
+    """Two admins open the same page: one takes the integration from
+    ``member``, the other gives it to ``other``. Both changes stay."""
+    integration_id = _create(
+        admin, db_session, created, state=IntegrationAvailability.OFF
+    )
+    _change_grants(admin, integration_id, db_session, added=[member.id])
+
+    _change_grants(admin, integration_id, db_session, removed=[member.id])
+    _change_grants(admin, integration_id, db_session, added=[other.id])
+
+    assert _grants(db_session, integration_id) == {other.id}
+
+
+def test_a_scoped_manager_adds_and_removes_only_users_in_its_groups(
+    db_session: Session,
+    scoped: User,
+    member: User,
+    other: User,
+    managed_group: UserGroup,  # noqa: ARG001
+    created: list[int],
+) -> None:
+    """``member`` is in a group that ``scoped`` manages; ``other`` is not. An
+    integration given to ``other`` leaves the scope of ``scoped``
+    (``test_a_scoped_manager_stops_managing_an_integration_given_outside_its_scope``)."""
+    integration_id = _create(
+        scoped, db_session, created, state=IntegrationAvailability.OFF
+    )
+
+    _change_grants(scoped, integration_id, db_session, added=[member.id])
+    assert member.id in _grants(db_session, integration_id)
+    assert (
+        _status(
+            lambda: _change_grants(
+                scoped,
+                integration_id,
+                db_session,
+                added=[other.id],
+                removed=[member.id],
+            )
+        )
+        == 403
+    )
+    db_session.rollback()
+    assert member.id in _grants(db_session, integration_id)
+
+    _change_grants(scoped, integration_id, db_session, removed=[member.id])
+    assert member.id not in _grants(db_session, integration_id)
+    assert other.id not in _grants(db_session, integration_id)
 
 
 def test_a_scoped_manager_stops_managing_an_integration_given_outside_its_scope(
@@ -1079,7 +1177,11 @@ def test_only_more_access_waits_for_the_setup(
                     IntegrationGroupSettingChange(group_id=g.id, state=s)
                     for g, s in groups
                 ],
-                user_ids=user_ids,
+                **(
+                    _grant_changes(db_session, integration_id, user_ids)
+                    if user_ids is not None
+                    else {}
+                ),
             ),
             admin,
             db_session,

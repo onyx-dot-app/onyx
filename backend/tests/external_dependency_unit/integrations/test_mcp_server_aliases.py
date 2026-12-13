@@ -519,7 +519,7 @@ def test_a_public_edit_keeps_the_user_grants_of_a_public_server(
         IntegrationAvailabilityUpdate(
             state=IntegrationAvailability.AVAILABLE,
             group_settings=[],
-            user_ids=[other.id],
+            added_user_ids=[other.id],
         ),
         admin,
         db_session,

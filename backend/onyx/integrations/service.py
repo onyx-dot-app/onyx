@@ -64,6 +64,7 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_access import (
     UserIntegrationState,
+    change_integration_user_grants__no_commit,
     group_limited_integration_ids,
     inaccessible_integration_ids,
     integrations_outside_manager_scope,
@@ -72,7 +73,6 @@ from onyx.db.integration_access import (
     load_user_integration_states,
     set_integration_group_settings__no_commit,
     set_integration_preferences__no_commit,
-    set_integration_user_grants__no_commit,
     user_can_use_integration,
 )
 from onyx.db.integration_connection import (
@@ -2369,9 +2369,13 @@ def set_availability__no_commit(
             grant.user_id
             for grant in load_integration_user_grants(integration.id, db_session)
         }
-        if update.user_ids is not None
+        if update.added_user_ids or update.removed_user_ids
         else set()
     )
+    # The grants that the write changes; adding a granted user, or removing
+    # one with no grant, changes nothing.
+    added = set(update.added_user_ids) - granted
+    removed = set(update.removed_user_ids) & granted
     scope = availability_scope(user, db_session)
     if scope.group_ids is not None:
         if policy != integration.installation_policy:
@@ -2386,9 +2390,7 @@ def set_availability__no_commit(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 "You can change only the groups that you manage.",
             )
-        if update.user_ids is not None and users_outside_managed_groups(
-            user, granted ^ set(update.user_ids), db_session
-        ):
+        if users_outside_managed_groups(user, added | removed, db_session):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 "You can give the integration only to members of the groups "
@@ -2400,12 +2402,14 @@ def set_availability__no_commit(
         integration, group_changes, db_session, policy, setup_reason
     )
     # A new user grant gives the integration to more people.
-    if set(update.user_ids or ()) - granted:
+    if added:
         refuse_wider_access_while_needs_setup(setup_reason)
     integration.installation_policy = policy
     db_session.flush()
-    if update.user_ids is not None:
-        set_integration_user_grants__no_commit(integration, update.user_ids, db_session)
+    if added or removed:
+        change_integration_user_grants__no_commit(
+            integration, added, removed, db_session
+        )
     if group_changes:
         set_integration_group_settings__no_commit(
             integration, group_changes, db_session

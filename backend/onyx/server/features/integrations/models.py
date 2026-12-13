@@ -424,9 +424,16 @@ class IntegrationAvailabilityUpdate(BaseModel):
     # None keeps the company setting.
     state: IntegrationAvailability | None = None
     group_settings: list[IntegrationGroupSettingChange] = []
-    # The users that get the integration as Available, whatever the company
-    # setting. None keeps the users.
-    user_ids: list[UUID] | None = None
+    # The users to give the integration to, as Available whatever the company
+    # setting, and the users to take it from. Each other grant stays.
+    added_user_ids: list[UUID] = []
+    removed_user_ids: list[UUID] = []
+
+    @model_validator(mode="after")
+    def _a_user_is_added_or_removed(self) -> "IntegrationAvailabilityUpdate":
+        if set(self.added_user_ids) & set(self.removed_user_ids):
+            raise ValueError("A user can be added or removed, not both.")
+        return self
 
     @field_validator("group_settings")
     @classmethod

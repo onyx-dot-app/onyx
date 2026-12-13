@@ -271,6 +271,17 @@ def _apply_access(
         for setting in load_integration_group_settings(integration.id, db_session)
         if setting.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
     }
+    # The legacy request sends the full user set (None keeps it); the write
+    # takes the change from the stored grants of the locked integration.
+    users = user_ids if not public else None if was_public else []
+    granted = (
+        {
+            grant.user_id
+            for grant in load_integration_user_grants(integration.id, db_session)
+        }
+        if users is not None
+        else set()
+    )
     set_availability__no_commit(
         user,
         integration,
@@ -296,7 +307,10 @@ def _apply_access(
                 if group_ids is not None and not public
                 else []
             ),
-            user_ids=user_ids if not public else None if was_public else [],
+            added_user_ids=sorted(set(users) - granted) if users is not None else [],
+            removed_user_ids=(
+                sorted(granted - set(users)) if users is not None else []
+            ),
         ),
         db_session,
     )

@@ -18736,8 +18736,16 @@ export interface components {
              * @default []
              */
             group_settings: components["schemas"]["IntegrationGroupSettingChange"][];
-            /** User Ids */
-            user_ids?: string[] | null;
+            /**
+             * Added User Ids
+             * @default []
+             */
+            added_user_ids: string[];
+            /**
+             * Removed User Ids
+             * @default []
+             */
+            removed_user_ids: string[];
         };
         /** IntegrationCreate */
         IntegrationCreate: {
