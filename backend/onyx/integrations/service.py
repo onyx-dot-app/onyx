@@ -445,12 +445,16 @@ def _shapes(
     return shapes
 
 
-def _can_set_up_personally(user: User, entry: CatalogIntegration) -> bool:
+def catalog_entry_works_personally(entry: CatalogIntegration) -> bool:
     """A private integration needs no OAuth client that the organization
     registers in the vendor's console: with none, it could never connect."""
-    return has_global_permission(user, Permission.CREATE_INTEGRATIONS) and (
-        not entry.needs_oauth_client or onyx_client(entry) is not None
-    )
+    return not entry.needs_oauth_client or onyx_client(entry) is not None
+
+
+def _can_set_up_personally(user: User, entry: CatalogIntegration) -> bool:
+    return has_global_permission(
+        user, Permission.CREATE_INTEGRATIONS
+    ) and catalog_entry_works_personally(entry)
 
 
 def check_can_set_up_catalog_entry_personally(user: User, key: str) -> None:

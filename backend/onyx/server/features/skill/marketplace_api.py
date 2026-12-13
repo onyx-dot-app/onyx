@@ -30,7 +30,11 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.github_auth import github_authorization_for
-from onyx.integrations.plugin_needs import can_set_up_integrations, member_need_views
+from onyx.integrations.plugin_needs import (
+    can_add_own_integrations,
+    can_set_up_integrations,
+    member_need_views,
+)
 from onyx.integrations.service import list_member_integrations
 from onyx.server.features.skill.marketplace_models import (
     MarketplaceCreateRequest,
@@ -305,7 +309,10 @@ def preview_marketplace(
     integrations = list_member_integrations(user, db_session, each_integration=True)
     for key, needs in needs_by_key.items():
         previews[key].needs = member_need_views(
-            needs, integrations, can_set_up_integrations(user)
+            needs,
+            integrations,
+            can_set_up_integrations(user),
+            can_add_own_integrations(user),
         )
     added_personal, added_company = source_added_for(
         config, user.id, db_session, default_branch

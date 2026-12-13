@@ -225,7 +225,7 @@ sees the reason `missing_client`, members cannot use it, and a sign-in does
 not start.
 `GET /integrations/catalog` lists the catalog entries for every user
 (`service.catalog_views`): the facts of each entry, `can_set_up_personally`
-(`service._can_set_up_personally`): true for a global
+(`service._can_set_up_personally`, `service.catalog_entry_works_personally`): true for a global
 `create:integrations` holder, managers included, when the entry needs no OAuth
 client of the organization (`needs_oauth_client` false, or Onyx's own client
 serves it), and `can_set_up`: true for an
@@ -501,7 +501,9 @@ it.
   product on that the user cannot use
   (`backend/tests/unit/onyx/integrations/test_plugin_need_views.py:test_a_usable_integration_with_the_product_off_wins_over_one_without_access`).
   Each view
-  carries the viewer's member state, its `reason` and `can_set_up`: a need
+  carries the viewer's member state, its `reason` and `can_set_up` (an
+  action manager, or for a catalog entry a global `create:integrations` holder
+  when the entry works personally, `service.catalog_entry_works_personally`): a need
   that no integration or catalog entry serves is Not available (`not_set_up`, or `not_supported` for
   a server Onyx cannot run), and a need on a product that is off in its
   integration joins that integration's view with `product_off`
