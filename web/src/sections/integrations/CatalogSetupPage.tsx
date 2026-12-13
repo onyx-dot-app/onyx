@@ -92,7 +92,7 @@ export default function CatalogSetupPage({
     >
       {entry && (
         <Text as="p" font="main-ui-body" color="text-03">
-          {own && entry.needs_oauth_client
+          {own && ownClientRequired(entry)
             ? t("askAdmin", { name: entry.name })
             : t("cannotSetUp")}
         </Text>

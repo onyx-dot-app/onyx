@@ -821,7 +821,22 @@ test("a failed setup closes the sign-in tab, shows the error and lets the user t
   ).toBe(false);
 });
 
-test("a member gets Ask an admin for a catalog entry that needs an organization OAuth app", async () => {
+test.each([
+  [
+    "Ask an admin for an entry that needs an organization OAuth app",
+    false,
+    messages.admin.integrations.catalog.askAdmin.replace(
+      "{name}",
+      "Salesforce"
+    ),
+  ],
+  // Onyx's own client is there, so only the missing permission refuses it.
+  [
+    "Cannot set up when Onyx has its own OAuth app",
+    true,
+    messages.admin.integrations.catalog.cannotSetUp,
+  ],
+])("a refused member gets %s", async (_, onyxClient, message) => {
   mockCreateOnly = true;
   window.history.replaceState(
     null,
@@ -830,18 +845,17 @@ test("a member gets Ask an admin for a catalog entry that needs an organization 
   );
   mockFetch({
     "/api/integrations": [],
-    "/api/integrations/catalog": [{ ...SALESFORCE_ENTRY, can_set_up: false }],
+    "/api/integrations/catalog": [
+      {
+        ...SALESFORCE_ENTRY,
+        can_set_up: false,
+        onyx_client_available: onyxClient,
+      },
+    ],
   });
   render(<CustomizeIntegrationsPage />);
 
-  expect(
-    await screen.findByText(
-      messages.admin.integrations.catalog.askAdmin.replace(
-        "{name}",
-        "Salesforce"
-      )
-    )
-  ).toBeVisible();
+  expect(await screen.findByText(message)).toBeVisible();
   expect(screen.queryByText(/failed to load/)).not.toBeInTheDocument();
 });
 

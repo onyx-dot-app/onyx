@@ -115,17 +115,23 @@ def test_the_member_routes_change_only_through_the_own_private_check(
 
 
 @pytest.mark.parametrize(
-    ("owner_is_caller", "policy", "owns"),
+    ("owner_is_caller", "policy", "given_to_others", "owns"),
     [
-        (True, PluginInstallationPolicy.NOT_AVAILABLE, True),
+        (True, PluginInstallationPolicy.NOT_AVAILABLE, False, True),
         # A manager manages another user's integration, but not on these routes.
-        (False, PluginInstallationPolicy.NOT_AVAILABLE, False),
+        (False, PluginInstallationPolicy.NOT_AVAILABLE, False, False),
         # The caller's own integration that is shared with the organization.
-        (True, PluginInstallationPolicy.AVAILABLE, False),
+        (True, PluginInstallationPolicy.AVAILABLE, False, False),
+        # Given to a group that the caller manages: a token without
+        # manage:actions must not change it.
+        (True, PluginInstallationPolicy.NOT_AVAILABLE, True, False),
     ],
 )
 def test_only_the_callers_own_private_integration_is_theirs_to_change(
-    owner_is_caller: bool, policy: PluginInstallationPolicy, owns: bool
+    owner_is_caller: bool,
+    policy: PluginInstallationPolicy,
+    given_to_others: bool,
+    owns: bool,
 ) -> None:
     user = MagicMock()
     integration = _own_off_integration(user.id if owner_is_caller else uuid4())
@@ -135,5 +141,8 @@ def test_only_the_callers_own_private_integration_is_theirs_to_change(
             service, "has_permission", return_value=PermissionAuthority.GLOBAL
         ),
         patch.object(service, "integrations_outside_manager_scope", return_value=[]),
+        patch.object(
+            service, "is_given_to_others", return_value=given_to_others, create=True
+        ),
     ):
         assert service.owns_private_integration(user, integration, MagicMock()) is owns

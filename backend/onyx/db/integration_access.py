@@ -451,6 +451,27 @@ def integrations_outside_manager_scope(
     )
 
 
+def is_given_to_others(integration_id: int, user_id: UUID, db_session: Session) -> bool:
+    """The integration has a grant to a user other than ``user_id``, or a
+    setting for a group."""
+    return (
+        db_session.scalar(
+            select(Integration__User.integration_id)
+            .where(
+                Integration__User.integration_id == integration_id,
+                Integration__User.user_id != user_id,
+            )
+            .union_all(
+                select(Integration__UserGroup.integration_id).where(
+                    Integration__UserGroup.integration_id == integration_id
+                )
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def is_member_private(integration: Integration, db_session: Session) -> bool:
     """Off, and added by a user who is not an action manager, and given to
     nobody outside that user's scope. No admin checked its server URL, so its

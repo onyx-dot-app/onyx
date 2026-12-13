@@ -64,6 +64,7 @@ from onyx.db.integration_access import (
     group_limited_integration_ids,
     inaccessible_integration_ids,
     integrations_outside_manager_scope,
+    is_given_to_others,
     is_member_private,
     load_integration_group_settings,
     load_integration_user_grants,
@@ -337,14 +338,15 @@ def manages_integration(
 def owns_private_integration(
     user: User, integration: Integration, db_session: Session
 ) -> bool:
-    """The caller's own private integration, which the member routes change.
-    Being its creator gives no other right to manage it."""
+    """The caller's own private integration, which the member routes change:
+    one given to nobody else. Changing one given to others needs manager
+    authority, which only the admin routes check."""
     return (
         has_permission(user, Permission.CREATE_INTEGRATIONS)
         is not PermissionAuthority.NONE
         and integration.owner_user_id == user.id
         and is_off(integration)
-        and not integrations_outside_manager_scope(user, [integration.id], db_session)
+        and not is_given_to_others(integration.id, user.id, db_session)
     )
 
 
