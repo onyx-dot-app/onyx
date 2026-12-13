@@ -593,6 +593,50 @@ def test_a_refused_access_token_is_refreshed_once_before_a_new_sign_in(
     assert refreshes == ["refresh-token"]
 
 
+def test_the_refresh_after_a_refused_token_follows_a_redirect_of_the_token_url() -> (
+    None
+):
+    storage = _MemoryTokenStorage()
+    storage.tokens = OAuthToken(
+        access_token="old-token",
+        token_type="Bearer",
+        expires_in=3600,
+        refresh_token="refresh-token",
+    )
+    provider = _provider(storage)
+    moved = f"{_TOKEN_URL}/"
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url == httpx2.URL(_TOKEN_URL):
+            return httpx2.Response(307, headers={"Location": moved}, request=request)
+        if request.url == httpx2.URL(moved):
+            return httpx2.Response(
+                200,
+                json={
+                    "access_token": "new-token",
+                    "token_type": "Bearer",
+                    "expires_in": 3600,
+                },
+                request=request,
+            )
+        if (
+            request.url.path == "/mcp"
+            and request.headers.get("Authorization") == "Bearer new-token"
+        ):
+            return httpx2.Response(200, json={}, request=request)
+        return _authorization_required_response(request)
+
+    async def run() -> int:
+        async with httpx2.AsyncClient(
+            auth=provider, transport=httpx2.MockTransport(respond)
+        ) as client:
+            return (await client.get("https://mcp.example.com/mcp")).status_code
+
+    assert asyncio.run(run()) == 200
+    assert storage.tokens is not None
+    assert storage.tokens.access_token == "new-token"
+
+
 def test_dynamic_registration_names_onyx_a_web_application() -> None:
     request = create_client_registration_request(
         None, oauth.mcp_oauth_client_metadata("Docs", []), "https://identity.example"

@@ -18,6 +18,7 @@ from mcp.client.auth import OAuthClientProvider, PKCEParameters, TokenStorage
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
 from mcp.client.auth.utils import issuers_match
+from mcp.shared._httpx_utils import _AUTH_REDIRECT_LIMIT, next_request_within_origin
 from mcp.shared.auth import (
     OAuthClientInformationFull,
     OAuthClientMetadata,
@@ -523,6 +524,13 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                         and self.context.can_refresh_token()
                     ):
                         refresh_response = yield await self._refresh_token()
+                        # The SDK's own requests follow a redirect within
+                        # the origin of the token URL; this one must too.
+                        for _ in range(_AUTH_REDIRECT_LIMIT):
+                            follow = next_request_within_origin(refresh_response)
+                            if follow is None:
+                                break
+                            refresh_response = yield follow
                         await self._handle_refresh_response(refresh_response)
             except CacheLockAcquisitionError:
                 logger.info(
