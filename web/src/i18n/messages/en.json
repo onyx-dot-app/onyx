@@ -12062,7 +12062,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "User has stopped generation"
+          "text": "User stopped generation"
         },
         "timedOut": {
           "text": "The response stopped because it reached its time limit."

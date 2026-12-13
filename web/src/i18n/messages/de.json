@@ -12062,7 +12062,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "Der Benutzer hat die Generierung gestoppt"
+          "text": "Generierung vom Benutzer gestoppt"
         },
         "timedOut": {
           "text": "Die Antwort wurde gestoppt, weil sie ihr Zeitlimit erreicht hat."

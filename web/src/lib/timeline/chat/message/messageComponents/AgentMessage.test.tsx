@@ -618,9 +618,7 @@ test("a timed out answer explains its deadline without claiming the user stopped
       "The response stopped because it reached its time limit."
     )
   ).toBeInTheDocument();
-  expect(
-    screen.queryByText("User has stopped generation")
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText("User stopped generation")).not.toBeInTheDocument();
 });
 
 test("code mode reads as the tool calls it makes", async () => {

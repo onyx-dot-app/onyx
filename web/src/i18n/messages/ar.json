@@ -12062,7 +12062,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "أوقف المستخدم التوليد"
+          "text": "أوقف المستخدم الإنشاء"
         },
         "timedOut": {
           "text": "توقف الرد لأنه بلغ الحد الزمني."

@@ -538,10 +538,8 @@ const AgentMessage = React.memo(function AgentMessage({
   const statusLines = (isLastSection: boolean): ResponseItem[] => {
     if (!isLastSection) return [];
     const lines: ResponseItem[] = [];
-    if (
-      sections.at(-1)!.displayGroups.length === 0 &&
-      stopReason === StopReason.USER_CANCELLED
-    ) {
+    // A stopped response says so, after any part of it that streamed.
+    if (stopReason === StopReason.USER_CANCELLED) {
       lines.push({
         kind: "notice",
         key: "stopped",
