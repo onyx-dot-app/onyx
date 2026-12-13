@@ -109,6 +109,7 @@ def _object(expression: str) -> str:
 # each action of a link that it refuses.
 _VALID_SETTINGS = f"""(
     jsonb_typeof(l.action_settings) = 'object'
+    AND coalesce(jsonb_typeof(l.action_settings -> 'default'), 'string') = 'string'
     AND coalesce(l.action_settings ->> 'default', 'inherit') IN {_LINK_VALUES}
     AND coalesce(jsonb_typeof(l.action_settings -> 'actions'), 'object') = 'object'
     AND coalesce(

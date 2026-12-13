@@ -383,6 +383,88 @@ def test_a_saved_option_of_a_deleted_action_drops_out(
     assert alone is not None and alone.preferred is None
 
 
+@pytest.mark.parametrize("place", ["allowed", "preferred"])
+def test_an_action_id_of_another_integration_is_refused(
+    db_session: Session, owner: User, integration: Integration, place: str
+) -> None:
+    """An id that is an action of another integration names no action of the
+    entry's integration, unlike the id of a deleted action, so the request
+    fails instead of dropping it."""
+    chat_session = _chat(db_session, owner)
+    other, _ = make_mcp_integration(db_session, tools=("elsewhere",))
+    try:
+        elsewhere = stored_action_id(db_session, other.id, "elsewhere")
+        options = (
+            ToolOptions(
+                allowed=[
+                    IntegrationEntry(
+                        integration_id=integration.id, action_ids=[elsewhere]
+                    )
+                ]
+            )
+            if place == "allowed"
+            else ToolOptions(
+                preferred=ActionPreference(
+                    integration_id=integration.id, action_id=elsewhere
+                )
+            )
+        )
+
+        with pytest.raises(OnyxError) as raised:
+            update_chat_tool_options(chat_session.id, options, owner, db_session)
+
+        assert raised.value.error_code is OnyxErrorCode.INVALID_INPUT
+        assert str(elsewhere) in raised.value.detail
+        db_session.rollback()
+        assert _stored(db_session, chat_session) is None
+    finally:
+        delete_integrations(db_session, [other.id])
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ToolOptions(
+            allowed=[
+                IntegrationEntry(integration_id=integration_id, action_ids=[1])
+                for integration_id in range(MAX_TOOL_OPTIONS_ITEMS + 1)
+            ]
+        ),
+        ToolOptions(
+            allowed=[
+                IntegrationEntry(
+                    integration_id=7,
+                    actions=[f"tool_{i}" for i in range(MAX_TOOL_OPTIONS_ITEMS + 1)],
+                )
+            ]
+        ),
+        ToolOptions(
+            allowed=[
+                IntegrationEntry(
+                    integration_id=7, actions=["x" * MAX_TOOL_OPTIONS_BYTES]
+                )
+            ]
+        ),
+    ],
+    ids=["too_many_entries", "too_many_names", "too_many_bytes"],
+)
+def test_oversized_options_are_refused_before_their_actions_are_resolved(
+    options: ToolOptions,
+) -> None:
+    with (
+        patch("onyx.integrations.actions.write_unwritten_api_actions") as write,
+        patch("onyx.integrations.actions.get_action_integration_ids") as owners,
+        patch("onyx.integrations.actions.list_integration_actions_by_id") as listed,
+        pytest.raises(OnyxError) as raised,
+    ):
+        resolve_action_names(options)
+
+    assert raised.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+    write.assert_not_called()
+    owners.assert_not_called()
+    listed.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("options", "named"),
     [

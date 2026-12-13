@@ -20,6 +20,7 @@ from onyx.db.document_set import (
 )
 from onyx.db.enums import (
     AccountType,
+    LinkValue,
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
@@ -65,7 +66,7 @@ from onyx.db.scoped_permissions import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.models import LinkValue, PersonaIntegrationLink
+from onyx.integrations.models import PersonaIntegrationLink
 from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,

@@ -293,6 +293,23 @@ def get_integration_action(
     return db_session.get(IntegrationAction, action_id)
 
 
+def get_action_integration_ids(
+    action_ids: Collection[int], db_session: Session
+) -> dict[int, int]:
+    """The integration id of each of the ids that is a stored action."""
+    if not action_ids:
+        return {}
+    return dict(
+        db_session.execute(
+            select(IntegrationAction.id, IntegrationAction.integration_id).where(
+                IntegrationAction.id.in_(action_ids)
+            )
+        )
+        .tuples()
+        .all()
+    )
+
+
 def list_integration_actions(
     integration_id: int, db_session: Session
 ) -> list[IntegrationAction]:
