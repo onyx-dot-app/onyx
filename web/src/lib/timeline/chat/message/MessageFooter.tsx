@@ -86,6 +86,8 @@ export default function MessageFooter({
         gap={0.5}
         id={id}
         data-testid={testId}
+        // Every toolbar but the user's punches in by 0.5rem.
+        padding={align === "start" ? [0, 0, 0, 2] : 0}
         className={cn(MESSAGE_ACTION_SIZING, className)}
       >
         {children}

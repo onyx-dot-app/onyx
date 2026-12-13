@@ -15,7 +15,6 @@ import {
 } from "@/app/app/types";
 import { CONTACT_SALES_URL } from "@/lib/constants";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
-import { ResponseInset } from "@/lib/timeline/components/ResponseInset";
 import { useTranslations } from "next-intl";
 
 const COUNTDOWN_TICK_MS = 1_000;
@@ -284,6 +283,7 @@ export function ErrorBanner({
           <MessageCard
             variant="error"
             outerPadding={1}
+            innerPadding={1}
             icon={getErrorIcon(errorCode)}
             title={title}
             description={
@@ -302,29 +302,27 @@ export function ErrorBanner({
             }
           />
         </div>
-        <ResponseInset>
-          <MessageFooter
-            timeSent={timeSent}
-            alwaysShow={alwaysShowFooter || canRegenerate}
-          >
-            <CopyButton
+        <MessageFooter
+          timeSent={timeSent}
+          alwaysShow={alwaysShowFooter || canRegenerate}
+        >
+          <CopyButton
+            prominence="tertiary"
+            size="sm"
+            getCopyText={() => copyText}
+            data-testid="chat-error-banner/copy-button"
+          />
+          {canRegenerate && (
+            <Button
+              icon={SvgRefreshCw}
               prominence="tertiary"
               size="sm"
-              getCopyText={() => copyText}
-              data-testid="chat-error-banner/copy-button"
-            />
-            {canRegenerate && (
-              <Button
-                icon={SvgRefreshCw}
-                prominence="tertiary"
-                size="sm"
-                onClick={resubmit}
-              >
-                {t("resubmit.regenerateButton.label")}
-              </Button>
-            )}
-          </MessageFooter>
-        </ResponseInset>
+              onClick={resubmit}
+            >
+              {t("resubmit.regenerateButton.label")}
+            </Button>
+          )}
+        </MessageFooter>
       </div>
     </Hoverable.Root>
   );

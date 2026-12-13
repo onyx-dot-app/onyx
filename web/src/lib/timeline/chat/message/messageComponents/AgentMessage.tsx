@@ -74,7 +74,6 @@ import {
   ResponseCursorScope,
   type ResponseItem,
 } from "@/lib/timeline/components/Response";
-import { ResponseInset } from "@/lib/timeline/components/ResponseInset";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
@@ -549,6 +548,8 @@ const AgentMessage = React.memo(function AgentMessage({
         node: (
           <MessageCard
             variant="default"
+            outerPadding={1}
+            innerPadding={1}
             icon={SvgStopCircle}
             title={t("agentMessage.stoppedGeneration.text")}
           />
@@ -562,6 +563,8 @@ const AgentMessage = React.memo(function AgentMessage({
         node: (
           <MessageCard
             variant="warning"
+            outerPadding={1}
+            innerPadding={1}
             icon={SvgClock}
             title={t("agentMessage.timedOut.text")}
           />
@@ -575,6 +578,8 @@ const AgentMessage = React.memo(function AgentMessage({
         node: (
           <MessageCard
             variant="warning"
+            outerPadding={1}
+            innerPadding={1}
             icon={SvgHourglass}
             title={t("agentMessage.approvalExpired.text")}
           />
@@ -626,49 +631,47 @@ const AgentMessage = React.memo(function AgentMessage({
 
   // The toolbar band, right under the answer's items.
   const footer = isComplete && (!hideFooter || timeSent) && (
-    <ResponseInset>
-      <MessageFooter
-        data-testid="AgentMessage/footer"
-        id={actionsId}
-        timeSent={timeSent}
-        alwaysShow={alwaysShowFooter}
-        trailing={
-          !hideFooter && (
-            <SourcesButton
-              nodeId={nodeId}
-              citations={citations}
-              documentMap={documentMap}
-            />
-          )
-        }
-      >
-        {hasActions && (
-          <MessageToolbar
+    <MessageFooter
+      data-testid="AgentMessage/footer"
+      id={actionsId}
+      timeSent={timeSent}
+      alwaysShow={alwaysShowFooter}
+      trailing={
+        !hideFooter && (
+          <SourcesButton
             nodeId={nodeId}
-            messageId={messageId}
-            includeMessageSwitcher={includeMessageSwitcher}
-            currentMessageInd={currentMessageInd}
-            otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
-            getPreviousMessage={getPreviousMessage}
-            getNextMessage={getNextMessage}
-            onMessageSelection={onMessageSelection}
-            getCopyContent={() =>
-              answerToClipboard(
-                getAnswerBlocks(),
-                createCitationResolver(mergedDocs, mergedCitations)
-              )
-            }
-            getSpokenText={() => getAnswerBlocks().join("\n\n")}
-            currentFeedback={currentFeedback}
-            onRegenerate={onRegenerate}
-            parentMessage={parentMessage}
-            llmManager={llmManager}
-            currentModelName={chatState.overriddenModel}
-            currentModelProvider={chatState.overriddenModelProvider}
+            citations={citations}
+            documentMap={documentMap}
           />
-        )}
-      </MessageFooter>
-    </ResponseInset>
+        )
+      }
+    >
+      {hasActions && (
+        <MessageToolbar
+          nodeId={nodeId}
+          messageId={messageId}
+          includeMessageSwitcher={includeMessageSwitcher}
+          currentMessageInd={currentMessageInd}
+          otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
+          getPreviousMessage={getPreviousMessage}
+          getNextMessage={getNextMessage}
+          onMessageSelection={onMessageSelection}
+          getCopyContent={() =>
+            answerToClipboard(
+              getAnswerBlocks(),
+              createCitationResolver(mergedDocs, mergedCitations)
+            )
+          }
+          getSpokenText={() => getAnswerBlocks().join("\n\n")}
+          currentFeedback={currentFeedback}
+          onRegenerate={onRegenerate}
+          parentMessage={parentMessage}
+          llmManager={llmManager}
+          currentModelName={chatState.overriddenModel}
+          currentModelProvider={chatState.overriddenModelProvider}
+        />
+      )}
+    </MessageFooter>
   );
 
   return (
