@@ -23,8 +23,7 @@ PLAYGROUND_SIGNUP_FULL_EMAIL = PlaygroundEmail(
     heading="Today's sign-ups are full",
     body=(
         "We received your request to try the Onyx Playground, but today's "
-        "sign-ups are full. Sign-ups reopen tomorrow at 00:00 UTC. Come back "
-        "then and sign up again."
+        "sign-ups are full. Come back tomorrow and sign up again."
     ),
     button="Go to sign in",
 )
