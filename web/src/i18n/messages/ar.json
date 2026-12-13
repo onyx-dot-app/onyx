@@ -12208,6 +12208,18 @@
         },
         "validationError": {
           "title": "خطأ في التحقق"
+        },
+        "saveError": {
+          "title": "خطأ في الحفظ"
+        },
+        "streamInterrupted": {
+          "title": "انقطع البث"
+        },
+        "startupError": {
+          "title": "خطأ في البدء"
+        },
+        "agentError": {
+          "title": "خطأ في الوكيل"
         }
       },
       "navigation": {

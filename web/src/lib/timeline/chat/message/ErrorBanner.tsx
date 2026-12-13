@@ -163,12 +163,7 @@ function StackTrace({ stackTrace }: { stackTrace: string }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <Section alignItems="stretch" gap={0.5} height="fit">
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        alignItems="center"
-        height="fit"
-      >
+      <Section alignItems="start" height="fit">
         <Button
           prominence="tertiary"
           size="sm"
@@ -177,7 +172,6 @@ function StackTrace({ stackTrace }: { stackTrace: string }) {
         >
           {t("errorBanner.stackTraceButton.label")}
         </Button>
-        <CopyButton prominence="tertiary" getCopyText={() => stackTrace} />
       </Section>
       {expanded && (
         <div className="max-h-48 overflow-auto whitespace-pre-wrap rounded-08 border border-border-01 bg-background-tint-01 p-3">
@@ -244,6 +238,10 @@ export function ErrorBanner({
     BAD_REQUEST: t("errorBanner.badRequest.title"),
     NOT_FOUND: t("errorBanner.resourceNotFound.title"),
     API_ERROR: t("errorBanner.apiError.title"),
+    RESPONSE_SAVE_ERROR: t("errorBanner.saveError.title"),
+    STREAM_GAP: t("errorBanner.streamInterrupted.title"),
+    CHAT_STARTUP_ERROR: t("errorBanner.startupError.title"),
+    AGENT_EXECUTION_FAILED: t("errorBanner.agentError.title"),
     default: t("errorBanner.genericError.title"),
   });
 
@@ -252,27 +250,31 @@ export function ErrorBanner({
   const provider = details?.provider;
   const toolName = details?.tool_name;
 
+  const modelLine = model
+    ? provider
+      ? t("errorBanner.modelWithProvider.label", { model, provider })
+      : t("errorBanner.model.label", { model })
+    : null;
+  const toolLine = toolName
+    ? t("errorBanner.tool.label", { tool: toolName })
+    : null;
+
   const detailLines = rateLimited ? (
     <RateLimitDetailLines details={details ?? {}} />
   ) : (
     <>
-      {model && (
-        <DetailLine>
-          {provider
-            ? t("errorBanner.modelWithProvider.label", { model, provider })
-            : t("errorBanner.model.label", { model })}
-        </DetailLine>
-      )}
-      {toolName && (
-        <DetailLine>
-          {t("errorBanner.tool.label", { tool: toolName })}
-        </DetailLine>
-      )}
+      {modelLine && <DetailLine>{modelLine}</DetailLine>}
+      {toolLine && <DetailLine>{toolLine}</DetailLine>}
     </>
   );
   const hasDetails = rateLimited || Boolean(model || toolName || stackTrace);
 
   const canRegenerate = isRetryable && Boolean(resubmit) && !rateLimited;
+  // The whole error as text, as a report of it needs: its title, message,
+  // model or tool, and stack trace.
+  const copyText = [title, error, modelLine, toolLine, stackTrace]
+    .filter(Boolean)
+    .join("\n\n");
 
   return (
     <Hoverable.Root group="message">
@@ -298,23 +300,27 @@ export function ErrorBanner({
             }
           />
         </div>
-        {(canRegenerate || timeSent) && (
-          <MessageFooter
-            timeSent={timeSent}
-            alwaysShow={alwaysShowFooter || canRegenerate}
-          >
-            {canRegenerate && (
-              <Button
-                icon={SvgRefreshCw}
-                prominence="tertiary"
-                size="sm"
-                onClick={resubmit}
-              >
-                {t("resubmit.regenerateButton.label")}
-              </Button>
-            )}
-          </MessageFooter>
-        )}
+        <MessageFooter
+          timeSent={timeSent}
+          alwaysShow={alwaysShowFooter || canRegenerate}
+        >
+          <CopyButton
+            prominence="tertiary"
+            size="sm"
+            getCopyText={() => copyText}
+            data-testid="chat-error-banner/copy-button"
+          />
+          {canRegenerate && (
+            <Button
+              icon={SvgRefreshCw}
+              prominence="tertiary"
+              size="sm"
+              onClick={resubmit}
+            >
+              {t("resubmit.regenerateButton.label")}
+            </Button>
+          )}
+        </MessageFooter>
       </div>
     </Hoverable.Root>
   );

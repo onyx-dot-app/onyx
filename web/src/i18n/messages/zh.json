@@ -12208,6 +12208,18 @@
         },
         "validationError": {
           "title": "验证错误"
+        },
+        "saveError": {
+          "title": "保存错误"
+        },
+        "streamInterrupted": {
+          "title": "流已中断"
+        },
+        "startupError": {
+          "title": "启动错误"
+        },
+        "agentError": {
+          "title": "智能体错误"
         }
       },
       "navigation": {

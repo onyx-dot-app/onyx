@@ -12208,6 +12208,18 @@
         },
         "validationError": {
           "title": "검증 오류"
+        },
+        "saveError": {
+          "title": "저장 오류"
+        },
+        "streamInterrupted": {
+          "title": "스트림 중단됨"
+        },
+        "startupError": {
+          "title": "시작 오류"
+        },
+        "agentError": {
+          "title": "에이전트 오류"
         }
       },
       "navigation": {

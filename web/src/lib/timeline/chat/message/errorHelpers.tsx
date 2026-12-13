@@ -42,6 +42,10 @@ const ERROR_TITLE_CODES = [
   "BAD_REQUEST",
   "NOT_FOUND",
   "API_ERROR",
+  "RESPONSE_SAVE_ERROR",
+  "STREAM_GAP",
+  "CHAT_STARTUP_ERROR",
+  "AGENT_EXECUTION_FAILED",
 ] as const;
 
 export type ErrorTitleCode = (typeof ERROR_TITLE_CODES)[number];

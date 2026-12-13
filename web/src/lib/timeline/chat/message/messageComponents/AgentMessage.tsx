@@ -626,13 +626,12 @@ const AgentMessage = React.memo(function AgentMessage({
 
   // The toolbar band, right under the answer's items.
   const footer = isComplete && (!hideFooter || timeSent) && (
-    <ResponseInset>
+    <ResponseInset toolbar>
       <MessageFooter
         data-testid="AgentMessage/footer"
         id={actionsId}
         timeSent={timeSent}
         alwaysShow={alwaysShowFooter}
-        className="-ms-1"
         trailing={
           !hideFooter && (
             <SourcesButton

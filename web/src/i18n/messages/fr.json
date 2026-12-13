@@ -12208,6 +12208,18 @@
         },
         "validationError": {
           "title": "Erreur de validation"
+        },
+        "saveError": {
+          "title": "Erreur d'enregistrement"
+        },
+        "streamInterrupted": {
+          "title": "Flux interrompu"
+        },
+        "startupError": {
+          "title": "Erreur de démarrage"
+        },
+        "agentError": {
+          "title": "Erreur de l'agent"
         }
       },
       "navigation": {

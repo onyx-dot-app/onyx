@@ -2,6 +2,9 @@ import React from "react";
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
 
 export interface ResponseInsetProps {
+  /** A message's toolbar: punched in 0.25rem less, the inline padding of its
+   *  buttons, so their icons line up with the text. */
+  toolbar?: boolean;
   children?: React.ReactNode;
 }
 
@@ -12,10 +15,19 @@ export interface ResponseInsetProps {
  * padding, plus 1px because icon glyphs are drawn about 1px inside their box.
  * The item's start then lines up with the run card's visible icon.
  */
-export function ResponseInset({ children }: ResponseInsetProps) {
+export function ResponseInset({
+  toolbar = false,
+  children,
+}: ResponseInsetProps) {
   return (
     <TimelineRoot>
-      <div className="ps-[calc(var(--spacing-inline-4)+var(--timeline-header-text-padding-x)+var(--padding-text-2)+1px)]">
+      <div
+        className={
+          toolbar
+            ? "ps-[calc(var(--spacing-inline-4)+var(--timeline-header-text-padding-x)+var(--padding-text-2)+1px-0.25rem)]"
+            : "ps-[calc(var(--spacing-inline-4)+var(--timeline-header-text-padding-x)+var(--padding-text-2)+1px)]"
+        }
+      >
         {children}
       </div>
     </TimelineRoot>

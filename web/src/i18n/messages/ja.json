@@ -12208,6 +12208,18 @@
         },
         "validationError": {
           "title": "検証エラー"
+        },
+        "saveError": {
+          "title": "保存エラー"
+        },
+        "streamInterrupted": {
+          "title": "ストリームが中断されました"
+        },
+        "startupError": {
+          "title": "開始エラー"
+        },
+        "agentError": {
+          "title": "エージェントエラー"
         }
       },
       "navigation": {
