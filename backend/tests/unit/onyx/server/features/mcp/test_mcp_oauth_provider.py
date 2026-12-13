@@ -350,7 +350,13 @@ def test_failed_token_exchange_does_not_persist_authorization(
 
     assert exc_info.value.error_code is OnyxErrorCode.BAD_GATEWAY
     assert exc_info.value.status_code == 502
-    assert exc_info.value.detail.endswith("invalid_grant")
+    # The OAuth error goes to the log; the user gets plain words.
+    assert isinstance(exc_info.value, oauth.TokenExchangeRefused)
+    assert (exc_info.value.token_status, exc_info.value.oauth_error) == (
+        401,
+        "invalid_grant",
+    )
+    assert "invalid_grant" not in exc_info.value.detail
     assert "must-not-leak" not in exc_info.value.detail
     assert storage.tokens is None
     assert storage.persisted_client_information is None

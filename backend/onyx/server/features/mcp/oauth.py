@@ -155,6 +155,19 @@ class MCPEnteredClientIssuerChanged(OnyxError):
         )
 
 
+class TokenExchangeRefused(OnyxError):
+    """The token endpoint refused the authorization code exchange. The
+    status and the OAuth error go to the log, not to the user."""
+
+    def __init__(self, token_status: int, oauth_error: str | None) -> None:
+        super().__init__(
+            OnyxErrorCode.BAD_GATEWAY,
+            "The sign-in server refused the token request.",
+        )
+        self.token_status = token_status
+        self.oauth_error = oauth_error
+
+
 class MCPRefreshSuperseded(Exception):
     """The grant changed while a refresh request was in flight."""
 
@@ -600,13 +613,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             oauth_error, _ = oauth_error_from_response(
                 body, response.headers.get("content-type")
             )
-            detail = f"MCP OAuth token exchange failed ({response.status_code})"
-            if oauth_error:
-                detail += f": {oauth_error}"
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                detail,
-            )
+            raise TokenExchangeRefused(response.status_code, oauth_error)
 
         body = await response.aread()
         try:

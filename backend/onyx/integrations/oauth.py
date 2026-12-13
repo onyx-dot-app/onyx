@@ -71,8 +71,10 @@ from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
     OnyxOAuthClientProvider,
+    TokenExchangeRefused,
     integration_mcp_server_connection,
     make_integration_oauth_provider,
+    oauth_error_from_response,
 )
 from onyx.server.features.mcp.oauth_discovery import oauth_setup_error
 from onyx.server.features.mcp.oauth_flow import (
@@ -494,11 +496,25 @@ def complete_integration_oauth(
         )
     owner_id = _owner_id(user, for_organization)
 
-    if integration.kind is IntegrationKind.MCP:
-        # The token storage saves the grant in a session of its own.
-        _complete_mcp(integration, oauth_client, payload, owner_id, code, db_session)
-    else:
-        _complete_manual(integration, oauth_client, payload, owner_id, code, db_session)
+    try:
+        if integration.kind is IntegrationKind.MCP:
+            # The token storage saves the grant in a session of its own.
+            _complete_mcp(
+                integration, oauth_client, payload, owner_id, code, db_session
+            )
+        else:
+            _complete_manual(
+                integration, oauth_client, payload, owner_id, code, db_session
+            )
+    except TokenExchangeRefused as refused:
+        logger.warning(
+            "The token endpoint of integration %s refused the code exchange (%s): %s",
+            integration.id,
+            refused.token_status,
+            refused.oauth_error,
+        )
+        raise _sign_in_failed(integration, user, db_session) from refused
+    if integration.kind is not IntegrationKind.MCP:
         if owner_id is not None:
             set_member_on__no_commit(owner_id, integration, True, db_session)
         db_session.commit()
@@ -506,6 +522,23 @@ def complete_integration_oauth(
         integration_id=integration.id,
         for_organization=for_organization,
         return_path=payload.return_path,
+    )
+
+
+def _sign_in_failed(
+    integration: Integration, user: User, db_session: Session
+) -> OnyxError:
+    """A refused code exchange in plain words. Most often the OAuth client
+    is wrong, which only a manager of the integration can fix."""
+    if manages_integration(user, integration, db_session):
+        return OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            "Sign-in failed. Check the client ID and client secret in the "
+            "sign-in settings.",
+        )
+    return OnyxError(
+        OnyxErrorCode.BAD_GATEWAY,
+        "Sign-in failed. Ask your admin to check the sign-in settings.",
     )
 
 
@@ -600,6 +633,16 @@ def _complete_manual(
             integration_oauth_redirect_uri(integration),
             code_verifier=payload.code_verifier,
         )
+    except requests.HTTPError as error:
+        if error.response is None:
+            raise OnyxError(
+                OnyxErrorCode.BAD_GATEWAY,
+                f"{integration.name} did not complete the sign-in.",
+            ) from error
+        oauth_error, _ = oauth_error_from_response(
+            error.response.content, error.response.headers.get("content-type")
+        )
+        raise TokenExchangeRefused(error.response.status_code, oauth_error) from error
     except (requests.RequestException, ValueError) as error:
         logger.warning(
             "Integration OAuth token exchange failed for integration %s: %s",
