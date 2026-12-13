@@ -626,7 +626,8 @@ def detected_sign_in(
         if isinstance(operation, dict) and isinstance(operation.get("security"), list)
     ]
     if not declared:
-        return next(iter(signs_in.values()), None)
+        # A top-level `security: []` says the API needs no sign-in.
+        return None if top == [] else next(iter(signs_in.values()), None)
     met = [_met_requirement(requirements, signs_in) for requirements in declared]
     counts = Counter(name for name in met if name is not None)
     if not counts:

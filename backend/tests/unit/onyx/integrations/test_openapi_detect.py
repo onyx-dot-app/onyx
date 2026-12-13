@@ -218,6 +218,8 @@ KEY, OAUTH, NONE = [{"key": []}], [{"oauth": ["r"]}], [{}]
         (_secured([], OAUTH, OAUTH, KEY), "oauth2"),
         (_secured(None, NONE, NONE, KEY), None),
         (_secured(None, [{"other": []}]), None),
+        # A top-level `security: []` with no operation requirement: no sign-in.
+        (_secured([], None), None),
         # With no requirement, the first scheme.
         (_secured(None, None), "oauth2"),
     ],
