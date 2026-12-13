@@ -15,7 +15,7 @@
             "url": "https://console.cloud.google.com/projectcreate"
           },
           {
-            "text": "Enable the MCP service and the API of each product that you turn on. Run the command below, or enable each one in the API Library.",
+            "text": "Enable the MCP service and the API of each product. Run the command below, or enable each one in the API Library.",
             "url": "https://console.cloud.google.com/apis/library"
           },
           {
