@@ -12284,7 +12284,8 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Ontem às {time}"
+        "yesterdayLabel": "Ontem às {time}",
+        "olderLabel": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12335,9 +12336,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "Regenerar"
-        },
-        "responseError": {
-          "text": "Ocorreu um erro com a resposta."
         }
       },
       "text": {

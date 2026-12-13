@@ -691,7 +691,9 @@ document load of `/app` preloads the requests the chat waits for
 (`lib/chat/preload.ts`). A rule with `:has()` on a page container and `*` as
 its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
 the style of the whole page again; name the target (`data-activity-room`,
-`MESSAGE_FOOTER_REVEAL`). A send from a new session makes its chat current
+Opal `Hoverable`'s `.hoverable-item`). Every message's toolbar is a
+`MessageFooter` (`lib/timeline/chat/message/MessageFooter.tsx`), a
+`Hoverable.Item` of its message's `Hoverable.Root group="message"`. A send from a new session makes its chat current
 before the URL changes, so a switch to a new session in that gap writes no new
 URL; `openNewSession` and `linkToNewSession` clear the current chat for that
 case. `AppChrome`'s `PendingRoute` loader is

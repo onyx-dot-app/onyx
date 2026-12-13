@@ -1,0 +1,321 @@
+import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { SvgChevronDown, SvgChevronRight, SvgRefreshCw } from "@opal/icons";
+import { Button, CopyButton, MessageCard, Text } from "@opal/components";
+import { Section } from "@opal/layouts";
+import { Hoverable } from "@opal/core";
+import { richNodes } from "@opal/utils";
+import {
+  getErrorIcon,
+  getErrorTitle,
+} from "@/lib/timeline/chat/message/errorHelpers";
+import {
+  PLAYGROUND_LIMIT_POLICY,
+  RateLimitDetails,
+  RATE_LIMITED_ERROR_CODE,
+} from "@/app/app/types";
+import { CONTACT_SALES_URL } from "@/lib/constants";
+import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
+import { useTranslations } from "next-intl";
+
+const COUNTDOWN_TICK_MS = 1_000;
+
+// The countdown as data, so the component owns the translated sentence.
+type RateLimitReset =
+  | { unit: "now" }
+  | { unit: "minutes" | "hours" | "days"; count: number; at: string };
+
+function describeRateLimitReset(
+  resetMs: number,
+  nowMs: number
+): RateLimitReset {
+  const remainingMs = resetMs - nowMs;
+  if (remainingMs <= 0) return { unit: "now" };
+
+  const minutes = Math.ceil(remainingMs / 60_000);
+  const hours = Math.ceil(remainingMs / 3_600_000);
+  const days = Math.ceil(remainingMs / 86_400_000);
+  const resetDate = new Date(resetMs);
+  const at =
+    days >= 2
+      ? resetDate.toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        })
+      : resetDate.toLocaleTimeString(undefined, {
+          hour: "numeric",
+          minute: "2-digit",
+        });
+  if (minutes < 60) return { unit: "minutes", count: minutes, at };
+  if (hours < 48) return { unit: "hours", count: hours, at };
+  return { unit: "days", count: days, at };
+}
+
+function resolveResetMs(
+  resetAt?: string,
+  retryAfterSeconds?: number
+): number | null {
+  if (resetAt) {
+    const parsed = Date.parse(resetAt);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  if (typeof retryAfterSeconds === "number") {
+    return Date.now() + retryAfterSeconds * 1_000;
+  }
+  return null;
+}
+
+/** The countdown to a rate limit's reset, ticking while it shows. */
+function useRateLimitResetLine(details: RateLimitDetails): string | null {
+  const t = useTranslations("chat.messages");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  // A playground limit shows no countdown: its sentence says when it opens
+  // again, and the only countdown on the playground is the trial's days left.
+  const playground = details.policy === PLAYGROUND_LIMIT_POLICY;
+  const resetMs = useMemo(
+    () =>
+      playground
+        ? null
+        : resolveResetMs(details.reset_at, details.retry_after_seconds),
+    [playground, details.reset_at, details.retry_after_seconds]
+  );
+
+  useEffect(() => {
+    if (resetMs === null) return;
+
+    setNowMs(Date.now());
+    const interval = window.setInterval(
+      () => setNowMs(Date.now()),
+      COUNTDOWN_TICK_MS
+    );
+    return () => window.clearInterval(interval);
+  }, [resetMs]);
+
+  if (resetMs === null) return null;
+  const reset = describeRateLimitReset(resetMs, nowMs);
+  switch (reset.unit) {
+    case "now":
+      return t("rateLimitBanner.tryAgainNow.text");
+    case "minutes":
+      return t("rateLimitBanner.resetsInMinutes.text", {
+        count: reset.count,
+        at: reset.at,
+      });
+    case "hours":
+      return t("rateLimitBanner.resetsInHours.text", {
+        count: reset.count,
+        at: reset.at,
+      });
+    case "days":
+      return t("rateLimitBanner.resetsInDays.text", {
+        count: reset.count,
+        at: reset.at,
+      });
+  }
+}
+
+/** A secondary line under the error: the model, the tool, a reset time. */
+function DetailLine({
+  children,
+}: {
+  children: ComponentProps<typeof Text>["children"];
+}) {
+  return (
+    <Text as="p" font="secondary-body" color="text-03">
+      {children}
+    </Text>
+  );
+}
+
+function RateLimitDetailLines({ details }: { details: RateLimitDetails }) {
+  const t = useTranslations("chat.messages");
+  const resetLine = useRateLimitResetLine(details);
+  const playground = details.policy === PLAYGROUND_LIMIT_POLICY;
+  return (
+    <>
+      {details.model && (
+        <DetailLine>{t("rateLimitBanner.otherModels.text")}</DetailLine>
+      )}
+      {playground && (
+        <DetailLine>
+          {richNodes(
+            t.rich("rateLimitBanner.playground.text", {
+              link: (chunks) => (
+                <a
+                  href={CONTACT_SALES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline"
+                >
+                  {chunks}
+                </a>
+              ),
+            })
+          )}
+        </DetailLine>
+      )}
+      {resetLine && <DetailLine>{resetLine}</DetailLine>}
+    </>
+  );
+}
+
+function StackTrace({ stackTrace }: { stackTrace: string }) {
+  const t = useTranslations("chat.messages");
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Section alignItems="stretch" gap={0.5} height="fit">
+      <Section
+        flexDirection="row"
+        justifyContent="between"
+        alignItems="center"
+        height="fit"
+      >
+        <Button
+          prominence="tertiary"
+          size="sm"
+          icon={expanded ? SvgChevronDown : SvgChevronRight}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {t("errorBanner.stackTraceButton.label")}
+        </Button>
+        <CopyButton prominence="tertiary" getCopyText={() => stackTrace} />
+      </Section>
+      {expanded && (
+        <div className="max-h-48 overflow-auto whitespace-pre-wrap rounded-08 border border-border-01 bg-background-tint-01 p-3">
+          <Text as="p" font="secondary-mono" color="text-03">
+            {stackTrace}
+          </Text>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/** What the server says about an error: the rate limit's fields, and the
+ *  model's provider and the tool, when known. */
+type ErrorDetails = RateLimitDetails & {
+  provider?: string;
+  tool_name?: string;
+};
+
+interface ErrorBannerProps {
+  error: string;
+  errorCode?: string;
+  isRetryable?: boolean;
+  details?: ErrorDetails;
+  stackTrace?: string | null;
+  resubmit?: () => void;
+  /** When the failed response was sent; its toolbar shows it. */
+  timeSent?: string;
+  /** Show the toolbar at rest, as on the latest message. */
+  alwaysShowFooter?: boolean;
+}
+
+/**
+ * A response that failed: an error card with a title for the error's code,
+ * the server's message, and below it the model, the tool, a rate limit's
+ * reset time and the stack trace, when known. A retryable error that can be
+ * sent again offers Regenerate.
+ */
+export function ErrorBanner({
+  error,
+  errorCode,
+  isRetryable = true,
+  details,
+  stackTrace,
+  resubmit,
+  timeSent,
+  alwaysShowFooter = false,
+}: ErrorBannerProps) {
+  const t = useTranslations("chat.messages");
+  const title = getErrorTitle(errorCode, {
+    RATE_LIMIT: t("errorBanner.rateLimitExceeded.title"),
+    RATE_LIMITED: t("errorBanner.usageLimitReached.title"),
+    AUTH_ERROR: t("errorBanner.authError.title"),
+    PERMISSION_DENIED: t("errorBanner.permissionDenied.title"),
+    CONTEXT_TOO_LONG: t("errorBanner.messageTooLong.title"),
+    TOOL_CALL_FAILED: t("errorBanner.toolError.title"),
+    CONNECTION_ERROR: t("errorBanner.connectionError.title"),
+    SERVICE_UNAVAILABLE: t("errorBanner.serviceUnavailable.title"),
+    INIT_FAILED: t("errorBanner.initializationError.title"),
+    VALIDATION_ERROR: t("errorBanner.validationError.title"),
+    BUDGET_EXCEEDED: t("errorBanner.budgetExceeded.title"),
+    MODEL_REFUSAL: t("errorBanner.modelRefusal.title"),
+    CONTENT_POLICY: t("errorBanner.contentPolicy.title"),
+    BAD_REQUEST: t("errorBanner.badRequest.title"),
+    NOT_FOUND: t("errorBanner.resourceNotFound.title"),
+    API_ERROR: t("errorBanner.apiError.title"),
+    default: t("errorBanner.genericError.title"),
+  });
+
+  const rateLimited = errorCode === RATE_LIMITED_ERROR_CODE;
+  const model = details?.model;
+  const provider = details?.provider;
+  const toolName = details?.tool_name;
+
+  const detailLines = rateLimited ? (
+    <RateLimitDetailLines details={details ?? {}} />
+  ) : (
+    <>
+      {model && (
+        <DetailLine>
+          {provider
+            ? t("errorBanner.modelWithProvider.label", { model, provider })
+            : t("errorBanner.model.label", { model })}
+        </DetailLine>
+      )}
+      {toolName && (
+        <DetailLine>
+          {t("errorBanner.tool.label", { tool: toolName })}
+        </DetailLine>
+      )}
+    </>
+  );
+  const hasDetails = rateLimited || Boolean(model || toolName || stackTrace);
+
+  const canRegenerate = isRetryable && Boolean(resubmit) && !rateLimited;
+
+  return (
+    <Hoverable.Root group="message">
+      <div className="relative w-full">
+        <div data-testid="chat-error-banner">
+          <MessageCard
+            variant="error"
+            icon={getErrorIcon(errorCode)}
+            title={title}
+            description={
+              error ||
+              (rateLimited ? t("rateLimitBanner.defaultError.text") : "")
+            }
+            bottomChildren={
+              hasDetails ? (
+                <Section alignItems="stretch" gap={0.25} height="fit">
+                  {detailLines}
+                  {stackTrace && !rateLimited && (
+                    <StackTrace stackTrace={stackTrace} />
+                  )}
+                </Section>
+              ) : undefined
+            }
+          />
+        </div>
+        {(canRegenerate || timeSent) && (
+          <MessageFooter
+            timeSent={timeSent}
+            alwaysShow={alwaysShowFooter || canRegenerate}
+          >
+            {canRegenerate && (
+              <Button
+                icon={SvgRefreshCw}
+                prominence="tertiary"
+                size="sm"
+                onClick={resubmit}
+              >
+                {t("resubmit.regenerateButton.label")}
+              </Button>
+            )}
+          </MessageFooter>
+        )}
+      </div>
+    </Hoverable.Root>
+  );
+}

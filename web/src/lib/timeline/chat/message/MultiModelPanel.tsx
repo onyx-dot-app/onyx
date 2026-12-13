@@ -9,7 +9,7 @@ import { getModelIcon } from "@/lib/languageModels/utils";
 import AgentMessage, {
   AgentMessageProps,
 } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { markdown } from "@opal/utils";
 import { useTranslations } from "next-intl";

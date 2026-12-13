@@ -1,27 +1,29 @@
-import { Wifi } from "lucide-react";
-import { SvgAlertCircle, SvgClock, SvgLock, SvgServer } from "@opal/icons";
+import {
+  SvgAlertCircle,
+  SvgClock,
+  SvgLock,
+  SvgServer,
+  SvgUnplug,
+} from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
 
-/**
- * Get the appropriate icon for a given error code
- */
-export const getErrorIcon = (errorCode?: string) => {
+/** The icon of an error card, by the error's code. */
+export function getErrorIcon(errorCode?: string): IconFunctionComponent {
   switch (errorCode) {
     case "RATE_LIMIT":
     case "RATE_LIMITED":
-      return <SvgClock className="h-4 w-4" />;
+      return SvgClock;
     case "AUTH_ERROR":
     case "PERMISSION_DENIED":
-      return <SvgLock className="h-4 w-4" />;
+      return SvgLock;
     case "CONNECTION_ERROR":
-      return <Wifi className="h-4 w-4" />;
+      return SvgUnplug;
     case "SERVICE_UNAVAILABLE":
-      return <SvgServer className="h-4 w-4" />;
-    case "BUDGET_EXCEEDED":
-      return <SvgAlertCircle className="h-4 w-4" />;
+      return SvgServer;
     default:
-      return <SvgAlertCircle className="h-4 w-4" />;
+      return SvgAlertCircle;
   }
-};
+}
 
 const ERROR_TITLE_CODES = [
   "RATE_LIMIT",

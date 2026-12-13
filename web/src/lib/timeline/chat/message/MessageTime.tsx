@@ -20,7 +20,10 @@ export default function MessageTime({ timeSent }: MessageTimeProps) {
     ? time
     : isYesterday(date)
       ? t("yesterdayLabel", { time })
-      : format.dateTime(date, { dateStyle: "medium", timeStyle: "short" });
+      : t("olderLabel", {
+          time,
+          date: format.dateTime(date, { dateStyle: "medium" }),
+        });
 
   return (
     <Text

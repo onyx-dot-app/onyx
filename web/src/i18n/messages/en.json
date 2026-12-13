@@ -12284,7 +12284,8 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Yesterday at {time}"
+        "yesterdayLabel": "Yesterday at {time}",
+        "olderLabel": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12335,9 +12336,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "Regenerate"
-        },
-        "responseError": {
-          "text": "There was an error with the response."
         }
       },
       "text": {

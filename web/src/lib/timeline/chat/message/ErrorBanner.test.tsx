@@ -1,5 +1,5 @@
 import { act, render, screen } from "@tests/setup/test-utils";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 import { RATE_LIMITED_ERROR_CODE } from "@/app/app/types";
 
 describe("rate-limit error banner", () => {

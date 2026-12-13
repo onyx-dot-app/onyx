@@ -12284,7 +12284,8 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "어제 {time}"
+        "yesterdayLabel": "어제 {time}",
+        "olderLabel": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12335,9 +12336,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "다시 생성"
-        },
-        "responseError": {
-          "text": "응답에 오류가 발생했습니다."
         }
       },
       "text": {
