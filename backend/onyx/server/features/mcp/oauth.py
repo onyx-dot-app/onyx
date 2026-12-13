@@ -177,6 +177,10 @@ class TokenExchangeRefused(TokenExchangeFailed):
         self.oauth_error = oauth_error
 
 
+class TokenResponseUnreadable(TokenExchangeFailed):
+    """The token endpoint answered, but its answer is not a token."""
+
+
 class MCPRefreshSuperseded(Exception):
     """The grant changed while a refresh request was in flight."""
 
@@ -624,7 +628,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         try:
             tokens = oauth_token_from_response(body)
         except ValidationError:
-            raise TokenExchangeFailed("the token response is not valid") from None
+            raise TokenResponseUnreadable("the token response is not valid") from None
         if tokens.scope is None:
             # RFC 6749 5.1: a response with no scope grants the requested one.
             tokens = tokens.model_copy(
