@@ -2084,7 +2084,7 @@ type Ticket { id: ID! }`,
     const detail =
       "Onyx cannot fetch the spec: Access to hostname 'billing.internal' is not allowed.";
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({ error_code: "BAD_GATEWAY", detail, blocked: true }),
           { status: 502 }
@@ -2506,8 +2506,8 @@ type Ticket { id: ID! }`,
     const refusal = "The endpoint refused the key. Check the key.";
     let introspections = 0;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(
           JSON.stringify(
             ++introspections === 1
