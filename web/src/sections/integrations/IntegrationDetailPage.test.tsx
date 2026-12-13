@@ -138,7 +138,8 @@ test("shows the overview with no on/off switch", async () => {
   const view = await inPanel();
   expect(await view.findByText("Manage issues")).toBeInTheDocument();
   expect(view.getByText("Each user (OAuth)")).toBeInTheDocument();
-  expect(view.getByText("admin@example.com")).toBeInTheDocument();
+  // A long email is cut on one line, not broken inside a word.
+  expect(view.getByText("admin@example.com")).toHaveClass("truncate");
   // A user who cannot change the access reads it as a fact.
   expect(view.getByText(copy.access.title)).toBeInTheDocument();
   expect(view.getByText("Available")).toBeInTheDocument();
@@ -896,6 +897,31 @@ test("an empty name blocks Save", async () => {
   expect(
     fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
   ).toBe(false);
+});
+
+test("the name Save waits for a change and says what it saved", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
+  mockFetch({
+    [URL_DETAIL]: makeDetail(),
+    [`PATCH ${URL_DETAIL}`]: makeDetail({ name: "Linear 2" }),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const save = view.getByRole("button", { name: "Save the name" });
+  expect(save).toBeDisabled();
+
+  await u.type(
+    await view.findByRole("textbox", { name: copy.add.name.title }),
+    " 2"
+  );
+  expect(save).toBeEnabled();
+  await u.click(save);
+
+  await waitFor(() =>
+    expect(toastSuccess).toHaveBeenCalledWith("Saved the name.")
+  );
 });
 
 test("offers the Onyx login sign-in for an MCP server", async () => {
@@ -3560,6 +3586,11 @@ describe("the admin's own account", () => {
     });
     await u.click(connect!);
     await u.type(await screen.findByLabelText("API key"), "my-key");
+    expect(
+      screen.getByRole("dialog", {
+        description: "Enter your API key. Only you use it.",
+      })
+    ).toBeInTheDocument();
     await u.click(
       screen.getByRole("button", {
         name: messages.plugins.member.credentials.submit.label,

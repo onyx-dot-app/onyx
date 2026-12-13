@@ -10285,7 +10285,7 @@
           },
           "save": "保存",
           "saving": "正在保存…",
-          "saved": "已保存配置。",
+          "saved": "{part, select, name {已保存名称。} other {已保存配置。}}",
           "saveFailed": "无法保存配置。",
           "organization": {
             "title": "组织连接",
@@ -16977,7 +16977,7 @@
       },
       "credentials": {
         "title": "连接 {name}",
-        "description": "输入你的凭据。只有你会使用它们。",
+        "description": "{fields, select, api_key {输入你的 API 密钥。只有你会使用它。} other {输入你的凭据。只有你会使用它们。}}",
         "required": "请填写此值。",
         "failed": "无法保存你的凭据。请重试。",
         "submit": {

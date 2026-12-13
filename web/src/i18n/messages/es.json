@@ -10285,7 +10285,7 @@
           },
           "save": "Guardar",
           "saving": "Guardando…",
-          "saved": "Se guardó la configuración.",
+          "saved": "{part, select, name {Se guardó el nombre.} other {Se guardó la configuración.}}",
           "saveFailed": "No se pudo guardar la configuración.",
           "organization": {
             "title": "Conexión de la organización",
@@ -16977,7 +16977,7 @@
       },
       "credentials": {
         "title": "Conectar {name}",
-        "description": "Introduzca sus credenciales. Solo usted las usa.",
+        "description": "{fields, select, api_key {Introduzca su clave de API. Solo usted la usa.} other {Introduzca sus credenciales. Solo usted las usa.}}",
         "required": "Añada este valor.",
         "failed": "No se pudieron guardar sus credenciales. Inténtelo de nuevo.",
         "submit": {

@@ -51,7 +51,14 @@ export default function IntegrationOverviewTab({
         facts={[
           { label: t("signIn"), value: labels.signIn(integration) },
           ...(integration.created_by_email
-            ? [{ label: t("createdBy"), value: integration.created_by_email }]
+            ? [
+                // An email breaks at any letter in a narrow column.
+                {
+                  label: t("createdBy"),
+                  value: integration.created_by_email,
+                  oneLine: true,
+                },
+              ]
             : []),
           ...(integration.can_manage
             ? []

@@ -10285,7 +10285,7 @@
           },
           "save": "保存",
           "saving": "保存しています…",
-          "saved": "設定を保存しました。",
+          "saved": "{part, select, name {名前を保存しました。} other {設定を保存しました。}}",
           "saveFailed": "設定を保存できませんでした。",
           "organization": {
             "title": "組織の接続",
@@ -16977,7 +16977,7 @@
       },
       "credentials": {
         "title": "{name} を接続",
-        "description": "認証情報を入力してください。使うのはあなただけです。",
+        "description": "{fields, select, api_key {API キーを入力してください。使うのはあなただけです。} other {認証情報を入力してください。使うのはあなただけです。}}",
         "required": "この値を入力してください。",
         "failed": "認証情報を保存できませんでした。もう一度お試しください。",
         "submit": {

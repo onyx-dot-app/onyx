@@ -80,7 +80,12 @@ export default function IntegrationCredentialsModal({
         <Modal.Header
           icon={SvgKey}
           title={t("title", { name: integration.name })}
-          description={t("description")}
+          description={t("description", {
+            fields:
+              fields.length === 1 && fields[0]?.key === "api_key"
+                ? "api_key"
+                : "other",
+          })}
           onClose={busy ? undefined : onClose}
         />
         <Modal.Body padding={4} gap={4} alignItems="stretch">

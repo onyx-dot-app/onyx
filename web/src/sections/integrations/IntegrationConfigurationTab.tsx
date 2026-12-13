@@ -348,7 +348,7 @@ export default function IntegrationConfigurationTab({
           )
         );
       }
-      toast.success(t("saved"));
+      toast.success(t("saved", { part: part === "name" ? "name" : "other" }));
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
       await refresh();
@@ -455,7 +455,7 @@ export default function IntegrationConfigurationTab({
             showErrors={showErrors}
             disabled={disabled}
           />
-          {saveButton("name")}
+          {saveButton("name", !nameChanged)}
         </Section>
       </Card>
       {catalogKey === null && (
