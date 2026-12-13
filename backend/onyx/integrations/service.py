@@ -160,6 +160,7 @@ from onyx.integrations.kinds.mcp_server import (
 )
 from onyx.integrations.models import (
     CatalogIntegration,
+    CatalogProduct,
     EffectivePolicy,
     IntegrationActionSpec,
     McpEndpoint,
@@ -449,6 +450,17 @@ def catalog_entry_works_personally(entry: CatalogIntegration) -> bool:
     """A private integration needs no OAuth client that the organization
     registers in the vendor's console: with none, it could never connect."""
     return not entry.needs_oauth_client or onyx_client(entry) is not None
+
+
+def catalog_product_works_personally(
+    entry: CatalogIntegration, product: CatalogProduct
+) -> bool:
+    """A product of a private integration signs in with no OAuth client of
+    the organization: the entry registers its own, or Onyx's client serves
+    that product."""
+    return not entry.needs_oauth_client or (
+        onyx_client(entry) is not None and product.onyx_client
+    )
 
 
 def _can_set_up_personally(user: User, entry: CatalogIntegration) -> bool:

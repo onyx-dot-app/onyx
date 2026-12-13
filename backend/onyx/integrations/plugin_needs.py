@@ -25,7 +25,7 @@ from onyx.integrations.models import (
     RequestedServer,
 )
 from onyx.integrations.service import (
-    catalog_entry_works_personally,
+    catalog_product_works_personally,
     list_member_integrations,
 )
 from onyx.server.features.integrations.models import (
@@ -211,6 +211,12 @@ def member_need_views(
             else None
         )
         entry = match.entry if match is not None else None
+        # A product that needs an organization client keeps the entry admin-only.
+        personal = (
+            match is not None
+            and can_add_own
+            and catalog_product_works_personally(match.entry, match.product)
+        )
         integration = off_match if off_match is not None else on_match
         if integration is not None and not integration.listed:
             views.append(
@@ -239,8 +245,7 @@ def member_need_views(
                 "catalog_key": entry.key,
                 "state": PluginNeedState.NOT_AVAILABLE,
                 "reason": IntegrationStateReason.NOT_SET_UP,
-                "can_set_up": can_set_up
-                or (can_add_own and catalog_entry_works_personally(entry)),
+                "can_set_up": can_set_up or personal,
             }
         else:
             views.append(
@@ -257,6 +262,9 @@ def member_need_views(
             )
             continue
         if group in groups:
+            if entry is not None and not (can_set_up or personal):
+                index = groups[group]
+                views[index] = views[index].model_copy(update={"can_set_up": False})
             if product_off:
                 index = groups[group]
                 views[index] = views[index].model_copy(

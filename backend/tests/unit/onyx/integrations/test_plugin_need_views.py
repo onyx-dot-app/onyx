@@ -411,6 +411,23 @@ def test_a_member_who_adds_their_own_sets_up_only_a_catalog_entry_that_works_per
     }
 
 
+@pytest.mark.parametrize(
+    ("products", "can_set_up"),
+    [(["docs", "sheets"], True), (["docs", "gmail"], False), (["gmail"], False)],
+)
+def test_with_onyx_s_client_a_member_sets_up_only_the_products_it_serves(
+    monkeypatch: pytest.MonkeyPatch, products: list[str], can_set_up: bool
+) -> None:
+    entry = CATALOG["google_workspace"]
+    monkeypatch.setattr(service, "onyx_client", lambda _entry: ("id", "secret"))
+    urls = {product.key: product.url for product in entry.products}
+    needs = [PluginNeed(name=key, url=urls[key], transport="http") for key in products]
+
+    [view] = member_need_views(needs, [], can_set_up=False, can_add_own=True)
+
+    assert (view.catalog_key, view.can_set_up) == ("google_workspace", can_set_up)
+
+
 def test_a_local_server_is_not_available_and_no_one_sets_it_up() -> None:
     need = PluginNeed(name="local", url=None, transport="stdio")
 

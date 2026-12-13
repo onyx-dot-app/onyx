@@ -503,7 +503,8 @@ it.
   Each view
   carries the viewer's member state, its `reason` and `can_set_up` (an
   action manager, or for a catalog entry a global `create:integrations` holder
-  when the entry works personally, `service.catalog_entry_works_personally`): a need
+  when every needed product works personally, `service.catalog_product_works_personally`:
+  with Onyx's own client, only the products it serves): a need
   that no integration or catalog entry serves is Not available (`not_set_up`, or `not_supported` for
   a server Onyx cannot run), and a need on a product that is off in its
   integration joins that integration's view with `product_off`
