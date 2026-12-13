@@ -1364,6 +1364,55 @@ def test_a_bad_introspection_result_is_an_invalid_input(data: object) -> None:
     assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
 
 
+@pytest.mark.parametrize(
+    ("body", "detail", "graphql_error"),
+    [
+        (
+            {"errors": [{"message": "Ticket service unavailable"}]},
+            "The API answered with an error: Ticket service unavailable.",
+            True,
+        ),
+        (
+            {"data": None, "errors": [{"message": "Introspection is off."}]},
+            "The API answered with an error: Introspection is off.",
+            True,
+        ),
+        (
+            {"status": "ok"},
+            "Could not load the schema. This URL is not a GraphQL endpoint.",
+            False,
+        ),
+        (
+            "<html></html>",
+            "Could not load the schema. This URL is not a GraphQL endpoint.",
+            False,
+        ),
+    ],
+)
+def test_an_introspection_answer_with_no_schema_says_why(
+    body: object, detail: str, graphql_error: bool
+) -> None:
+    """A 2xx answer with no schema gives the GraphQL error of the API, or
+    says that the URL is not a GraphQL endpoint (C-D3, C-D4, C-D5)."""
+    from onyx.error_handling.error_codes import OnyxErrorCode
+    from onyx.integrations import service
+    from onyx.server.features.integrations.models import GraphQLIntrospectRequest
+
+    response = http_request.ToolResponse(
+        status_code=200,
+        content_type="application/json",
+        body=(body if isinstance(body, str) else json.dumps(body)).encode(),
+    )
+    with patch.object(service, "send_tool_request", return_value=response):
+        with pytest.raises(OnyxError) as error:
+            service.introspect_graphql_endpoint(
+                GraphQLIntrospectRequest(endpoint_url="https://api.example.com/q")
+            )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert error.value.detail == detail
+    assert bool((error.value.extra or {}).get("graphql_error")) is graphql_error
+
+
 class _DripStream:
     """A server that sends one byte every 10 ms for one second. Closing the
     read side ends the stream at once."""

@@ -761,7 +761,10 @@ because they are the user's only way to make an agent's Allow stricter again.
   `query.<field>` (Allow) and `mutation.<field>` (Ask).
   `POST /admin/integrations/graphql-introspect` sends an introspection query
   with no credential through `send_tool_request` and returns the SDL; a
-  non-2xx answer is `INVALID_INPUT`. An import also tries `SPEC_DISCOVERY_PATHS`.
+  non-2xx answer is `INVALID_INPUT`. A 2xx answer with no `data` object is
+  `INVALID_INPUT`: with a GraphQL `errors` list, "The API answered with an
+  error: <message>." and `graphql_error`; else "This URL is not a GraphQL
+  endpoint." An import also tries `SPEC_DISCOVERY_PATHS`.
   The creator is recorded as the owner. An organization-wide action manager
   sets the company setting (AVAILABLE when left out); a scoped manager's
   integration starts Off, given to the manager and on for it. A public MCP server (`auth_mode` none) is asked for its
