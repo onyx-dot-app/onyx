@@ -151,8 +151,35 @@ export function useIntegrationConnect(
   };
 }
 
+/** "Used by" in place of Disconnect, while an installed plugin needs the
+ * integration. */
+export function UsedByText({ plugins }: { plugins: string[] }) {
+  const t = useTranslations("plugins.member.connection");
+  const format = useFormatter();
+  const names = format.list(plugins);
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="end"
+      alignItems="center"
+      width="auto"
+      height="auto"
+      gap={0.25}
+    >
+      <Text font="secondary-body" color="text-03" wordWrap="whitespace-nowrap">
+        {t("usedBy", { plugins: names })}
+      </Text>
+      <IconTooltip
+        tooltip={t("usedByTooltip", { plugins: names })}
+        aria-label={t("usedByTooltip", { plugins: names })}
+      />
+    </Section>
+  );
+}
+
 /** Disconnect: the server turns the integration off for the user and
- * deletes the user's own sign-in. `onDisconnected` runs after a success. */
+ * deletes the user's own sign-in. `onDisconnected` runs after a success.
+ * Nothing happens while an installed plugin needs the integration. */
 export function useIntegrationDisconnect(
   integration: MemberIntegration | undefined,
   onDisconnected?: () => void | Promise<void>
@@ -161,7 +188,7 @@ export function useIntegrationDisconnect(
   const { mutate } = useSWRConfig();
   const [disconnecting, setDisconnecting] = useState(false);
   async function disconnect() {
-    if (!integration) return;
+    if (!integration || integration.used_by_plugins.length > 0) return;
     setDisconnecting(true);
     try {
       await deleteUserConnection(integration.id);
@@ -208,7 +235,6 @@ export default function IntegrationConnectButton({
   ...props
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
-  const format = useFormatter();
   const setUpCopy = useTranslations("admin.integrations.catalog");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
@@ -260,31 +286,8 @@ export default function IntegrationConnectButton({
     if (!allowDisconnect || access.required) return null;
     // An installed plugin that needs the integration keeps it connected:
     // Disconnect comes back once no installed plugin needs it.
-    if (integration.used_by_plugins.length > 0) {
-      const plugins = format.list(integration.used_by_plugins);
-      return (
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          width="auto"
-          height="auto"
-          gap={0.25}
-        >
-          <Text
-            font="secondary-body"
-            color="text-03"
-            wordWrap="whitespace-nowrap"
-          >
-            {t("usedBy", { plugins })}
-          </Text>
-          <IconTooltip
-            tooltip={t("usedByTooltip", { plugins })}
-            aria-label={t("usedByTooltip", { plugins })}
-          />
-        </Section>
-      );
-    }
+    if (integration.used_by_plugins.length > 0)
+      return <UsedByText plugins={integration.used_by_plugins} />;
     return (
       <Button
         size={size}

@@ -427,6 +427,8 @@ export type MyAccountState =
   | {
       kind: "connected";
       required: boolean;
+      /** The installed plugins that need the integration. */
+      usedByPlugins: string[];
       disconnecting: boolean;
       disconnect: () => void;
     }
@@ -498,6 +500,7 @@ export function useMyAccountConnection(
       account: {
         kind: "connected",
         required: integration.access.required,
+        usedByPlugins: integration.used_by_plugins,
         disconnecting,
         disconnect,
       },

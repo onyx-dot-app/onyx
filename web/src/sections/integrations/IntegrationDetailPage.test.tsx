@@ -3715,6 +3715,23 @@ describe("the admin's own account", () => {
     ).toBeInTheDocument();
   });
 
+  test("an account that an installed plugin needs has Used by, not Disconnect", async () => {
+    mockFetch({
+      [URL_DETAIL]: PERSONAL,
+      [URL_ACTIONS]: NO_ACTIONS,
+      "/api/integrations": [
+        { ...member("connected"), used_by_plugins: ["Sales Kit"] },
+      ],
+      "/api/admin/integrations": [],
+    });
+    open();
+
+    expect(await screen.findByText("Used by Sales Kit")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: myCopy.disconnect })
+    ).not.toBeInTheDocument();
+  });
+
   test("a Test that needs the admin's own sign-in is informational and offers Connect", async () => {
     const toastInfo = jest.spyOn(toast, "info");
     const toastError = jest.spyOn(toast, "error");

@@ -6,6 +6,7 @@ import { IconLoader } from "@opal/loaders";
 import { SvgPlus, SvgXCircle } from "@opal/icons";
 import type { RefObject } from "react";
 import type { MyAccountState } from "@/lib/integrations/hooks";
+import { UsedByText } from "@/sections/plugins/IntegrationConnectButton";
 
 interface MyAccountButtonProps {
   account: MyAccountState;
@@ -13,7 +14,8 @@ interface MyAccountButtonProps {
 }
 
 /** Connect or Disconnect of the admin's own account, in the page header. A
- * required connection has no Disconnect. */
+ * required connection has no Disconnect, and one that an installed plugin
+ * needs says "Used by". */
 export default function MyAccountButton({
   account,
   focusRef,
@@ -21,6 +23,8 @@ export default function MyAccountButton({
   const t = useTranslations("admin.integrations.detail.myAccount");
   if (account.kind === "connected") {
     if (account.required) return null;
+    if (account.usedByPlugins.length > 0)
+      return <UsedByText plugins={account.usedByPlugins} />;
     return (
       <Button
         variant="danger"
