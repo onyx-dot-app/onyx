@@ -95,7 +95,7 @@ import {
 } from "@/sections/integrations/RestEndpointFields";
 import {
   DEFAULT_SIGN_IN,
-  isHttpsUrl,
+  httpsOrBlank,
   normalizedUrl,
   SIGN_IN_METHODS,
   signInDraftFromDetected,
@@ -185,10 +185,6 @@ export function mcpSignIn(probe: ReachedProbe): SignInDraft {
   switch (probe.kind) {
     case "oauth": {
       const { discovery } = probe;
-      // The server rejects an http endpoint for a client that a person
-      // enters, so it is not filled in.
-      const https = (value: string | null) =>
-        value && isHttpsUrl(value) ? value : "";
       return {
         ...DEFAULT_SIGN_IN,
         authMode: "individual",
@@ -196,8 +192,8 @@ export function mcpSignIn(probe: ReachedProbe): SignInDraft {
         providerMode: discovery.supports_automatic_registration
           ? "discovery"
           : "manual",
-        authorizationUrl: https(discovery.authorization_endpoint),
-        tokenUrl: https(discovery.token_endpoint),
+        authorizationUrl: httpsOrBlank(discovery.authorization_endpoint),
+        tokenUrl: httpsOrBlank(discovery.token_endpoint),
       };
     }
     case "auth_unknown":
@@ -501,15 +497,18 @@ export default function AddIntegrationForm({
     }
     // The key of another API must not go to this one.
     if (!sameRestApi) clearKey();
-    // With no sign-in in the spec, Onyx reached the API with no credential
-    // or found no sign-in to ask for, so the API starts with no sign-in.
+    // A GraphQL API that refused introspection needs a key. Otherwise, with
+    // no sign-in in the spec, Onyx reached the API with no credential or
+    // found no sign-in to ask for, so the API starts with no sign-in.
     enterSetup(
       detected,
       sameRestApi
         ? signIn
         : detected.shape === "openapi" && detected.view.detected_sign_in
           ? signInDraftFromDetected(detected.view.detected_sign_in)
-          : DEFAULT_SIGN_IN,
+          : detected.shape === "graphql" && detected.needsKey
+            ? { ...DEFAULT_SIGN_IN, authMode: "shared", authMethod: "api_key" }
+            : DEFAULT_SIGN_IN,
       detected.shape === "rest" && detected.warning !== null
         ? null
         : { url: apiUrl, file },
@@ -707,11 +706,7 @@ export default function AddIntegrationForm({
       setDetection(loaded);
       return loaded;
     } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : t("graphql.introspect.failed")
-      );
+      setError(fetchErrorDetail(failure) ?? t("graphql.introspect.failed"));
       return null;
     } finally {
       setBusy(false);

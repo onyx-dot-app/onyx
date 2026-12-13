@@ -1416,7 +1416,7 @@ describe("Custom API", () => {
     });
     const { user } = open({ kind: "api" });
     await connect(user, add.api.url.title, "https://x.example.com");
-    await submitWithoutSignIn(user);
+    await submit(user);
 
     expect(
       await screen.findByText(add.rest.endpoints.selectRequired)
@@ -1442,7 +1442,7 @@ describe("Custom API", () => {
     });
     const { user } = open({ kind: "api" });
     await connect(user, add.api.url.title, "https://x.example.com");
-    await submitWithoutSignIn(user);
+    await submit(user);
 
     expect(
       await screen.findByRole("button", { name: add.adding })
@@ -1823,7 +1823,7 @@ type Ticket { id: ID! }`,
     );
     const hint = add.rest.baseUrl.variable.replace("{variable}", "{port}");
     expect(await screen.findByText(hint)).toBeInTheDocument();
-    await submitWithoutSignIn(user);
+    await submit(user);
     expect(await screen.findByText(hint)).toBeInTheDocument();
     expect(
       screen.queryByText(add.rest.baseUrl.required)

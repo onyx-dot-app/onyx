@@ -17821,6 +17821,14 @@ export interface components {
         GraphQLIntrospectRequest: {
             /** Endpoint Url */
             endpoint_url: string;
+            /** Header Template */
+            header_template?: {
+                [key: string]: string;
+            } | null;
+            /** Fields */
+            fields?: {
+                [key: string]: string;
+            };
         };
         /** GroupManagedCCPairsUpdateRequest */
         GroupManagedCCPairsUpdateRequest: {
