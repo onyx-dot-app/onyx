@@ -171,6 +171,60 @@ export function humanReadableFormatWithTime(
   }).format(new Date(datetimeString));
 }
 
+/** A message's time, as `messageTime` gives it. */
+export interface MessageTimeParts {
+  /** The clock time, e.g. "3:23 PM". */
+  time: string;
+  /** The day before today, which the caller words, e.g. "Yesterday at …". */
+  yesterday: boolean;
+  /** The date, for a time before yesterday, e.g. "Dec 9, 2026"; else null. */
+  date: string | null;
+  /** The full date and time, for a tooltip. */
+  full: string;
+  /** The instant as ISO 8601, for a `<time dateTime>`. */
+  iso: string;
+}
+
+function sameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/**
+ * The parts of a chat message's time, or null for an unparseable date: the
+ * clock time today; the clock time and `yesterday` for the day before; the
+ * clock time and the date before that. The caller words them, so a
+ * translation can order the time and the date.
+ */
+export function messageTime(
+  dateString: string,
+  locale: string,
+  now: Date = new Date()
+): MessageTimeParts | null {
+  const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return null;
+  const dayBefore = new Date(now);
+  dayBefore.setDate(now.getDate() - 1);
+  const today = sameLocalDay(date, now);
+  const yesterday = !today && sameLocalDay(date, dayBefore);
+  return {
+    time: new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date),
+    yesterday,
+    date:
+      today || yesterday
+        ? null
+        : new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date),
+    full: new Intl.DateTimeFormat(locale, {
+      dateStyle: "full",
+      timeStyle: "short",
+    }).format(date),
+    iso: date.toISOString(),
+  };
+}
+
 export type TimeFilter = "day" | "week" | "month" | "year";
 
 /**

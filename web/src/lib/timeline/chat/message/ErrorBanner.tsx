@@ -283,6 +283,7 @@ export function ErrorBanner({
         <div data-testid="chat-error-banner">
           <MessageCard
             variant="error"
+            outerPadding={1}
             icon={getErrorIcon(errorCode)}
             title={title}
             description={

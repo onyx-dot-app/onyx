@@ -1,6 +1,7 @@
 import {
   humanReadableFormat,
   humanReadableFormatShort,
+  messageTime,
   timeAgo,
 } from "@opal/time";
 
@@ -51,5 +52,42 @@ describe("date formatters", () => {
 
   it("returns an empty string for a missing short date", () => {
     expect(humanReadableFormatShort(null, "en")).toBe("");
+  });
+});
+
+describe("messageTime", () => {
+  const now = new Date(2026, 11, 13, 15, 0);
+
+  it("is null for an unparseable date", () => {
+    expect(messageTime("not a date", "en", now)).toBeNull();
+  });
+
+  it("gives only the clock time today", () => {
+    const parts = messageTime(
+      new Date(2026, 11, 13, 9, 5).toISOString(),
+      "en",
+      now
+    );
+    expect(parts).toMatchObject({ yesterday: false, date: null });
+    expect(parts?.time).toMatch(/9:05/);
+  });
+
+  it("flags the day before, with no date", () => {
+    const parts = messageTime(
+      new Date(2026, 11, 12, 22, 0).toISOString(),
+      "en",
+      now
+    );
+    expect(parts).toMatchObject({ yesterday: true, date: null });
+  });
+
+  it("gives the date before yesterday", () => {
+    const parts = messageTime(
+      new Date(2026, 11, 9, 15, 23).toISOString(),
+      "en",
+      now
+    );
+    expect(parts?.yesterday).toBe(false);
+    expect(parts?.date).toBe("Dec 9, 2026");
   });
 });
