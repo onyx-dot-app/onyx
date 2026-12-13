@@ -298,6 +298,12 @@ export default function AddIntegrationForm({
   // The MCP URL that the entered key is for.
   const [keyUrl, setKeyUrl] = useState<string | null>(null);
 
+  /** The key and its refusal are for one server or API only. */
+  function clearKey() {
+    setKeyValues({});
+    setKeyRefused(false);
+  }
+
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
   const prefillChecked = useRef(false);
@@ -398,7 +404,7 @@ export default function AddIntegrationForm({
       return;
     }
     // The key of another server must not go to this one.
-    if (keyUrl !== normalizedUrl(serverUrl)) setKeyValues({});
+    if (keyUrl !== normalizedUrl(serverUrl)) clearKey();
     // A probe with no transport falls back to the default, not to the
     // transport of the server checked before.
     const found = probe.kind !== "forbidden" ? probe.transport : null;
@@ -460,7 +466,7 @@ export default function AddIntegrationForm({
       setBaseUrl(detected.baseUrl);
     }
     // The key of another API must not go to this one.
-    if (!sameRestApi) setKeyValues({});
+    if (!sameRestApi) clearKey();
     // Onyx reached the API with no credential, or found no sign-in to ask
     // for, so the API starts with no sign-in.
     enterSetup(
@@ -847,8 +853,7 @@ export default function AddIntegrationForm({
                 const destination =
                   found.shape === "graphql" ? normalizedUrl : restBaseUrl;
                 // The key of one API must not go to another.
-                if (destination(value) !== destination(baseUrl))
-                  setKeyValues({});
+                if (destination(value) !== destination(baseUrl)) clearKey();
                 setBaseUrl(value);
               }}
             />

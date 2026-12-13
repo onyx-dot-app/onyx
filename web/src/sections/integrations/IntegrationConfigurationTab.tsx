@@ -219,6 +219,7 @@ export default function IntegrationConfigurationTab({
   if (!isEqual(destination, lastDestination)) {
     setLastDestination(destination);
     setFields({});
+    setKeyRefused(false);
   }
   const savedAlwaysAllow = integration.users_can_save_always_allow;
   const [lastSavedAlwaysAllow, setLastSavedAlwaysAllow] =

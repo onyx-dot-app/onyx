@@ -3561,6 +3561,57 @@ describe("the organization account", () => {
     expect(await view.findByText(copy.signIn.keyRefused)).toBeInTheDocument();
     expect(toastError).not.toHaveBeenCalled();
   });
+
+  test("a refused organization key does not stay after another sign-in is saved", async () => {
+    let current = orgKey("not_set_up");
+    mockFetch({
+      [URL_DETAIL]: () => current,
+      [`PATCH ${URL_DETAIL}`]: () => current,
+      [`PUT ${URL_DETAIL}/organization-connection`]: new Response(
+        JSON.stringify({
+          detail: "Linear refused the key. Check it and try again.",
+          error_code: "CREDENTIAL_INVALID",
+        }),
+        { status: 400 }
+      ),
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+    await u.type(await view.findByLabelText("API key"), "wrong");
+    await u.click(
+      view.getByRole("button", { name: configCopy.organization.connect })
+    );
+    expect(await view.findByText(copy.signIn.keyRefused)).toBeInTheDocument();
+
+    // Another admin moves the integration to another server.
+    current = {
+      ...current,
+      config: {
+        shape: "mcp_server",
+        server_url: "https://b.example.com/mcp",
+        transport: "STREAMABLE_HTTP",
+        sends_chat_file_ids: false,
+        catalog_key: null,
+        products: [],
+        uses_onyx_client: false,
+      },
+    };
+    const name = view.getByRole("textbox", { name: copy.add.name.title });
+    await u.clear(name);
+    await u.type(name, "Linear Issues");
+    await u.click(view.getByRole("button", { name: "Save the name" }));
+
+    await waitFor(() =>
+      expect(
+        view.getByRole("textbox", {
+          name: detailCopy.configuration.connection.serverUrl,
+        })
+      ).toHaveValue("https://b.example.com/mcp")
+    );
+    expect(view.queryByText(copy.signIn.keyRefused)).not.toBeInTheDocument();
+  });
 });
 
 describe("the admin's own account", () => {

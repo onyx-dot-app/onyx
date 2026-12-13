@@ -1843,6 +1843,34 @@ describe("Review screen", () => {
     expect(screen.queryByText(copy.signIn.keyRefused)).not.toBeInTheDocument();
   });
 
+  test("a refusal goes with the key when the base URL changes to another API", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await pickSharedKey(user);
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("wrong");
+    mockFetch({
+      "POST /api/admin/integrations": new Response(
+        JSON.stringify({
+          detail: "Pet Store refused the key. Check it and try again.",
+          error_code: "CREDENTIAL_INVALID",
+        }),
+        { status: 400 }
+      ),
+      "/api/admin/integrations": [],
+    });
+    await submit(user);
+    expect(await screen.findByText(copy.signIn.keyRefused)).toBeVisible();
+
+    const baseUrl = screen.getByRole("textbox", {
+      name: add.rest.baseUrl.title,
+    });
+    await user.clear(baseUrl);
+    await user.type(baseUrl, "https://other.example.com");
+
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("");
+    expect(screen.queryByText(copy.signIn.keyRefused)).not.toBeInTheDocument();
+  });
+
   test("an MCP URL edited after its check is checked again before Add", async () => {
     const { user, fetchMock } = await review(
       "mcp_server",
