@@ -5,10 +5,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { useDndContext } from "@dnd-kit/core";
 import type {
   Active,
   DragEndEvent,
@@ -16,7 +19,11 @@ import type {
   DragStartEvent,
   Over,
 } from "@dnd-kit/core";
-import { hasSortableData } from "@dnd-kit/sortable";
+import {
+  hasSortableData,
+  verticalListSortingStrategy,
+  type SortingStrategy,
+} from "@dnd-kit/sortable";
 import type { ChatSession } from "@/app/app/types";
 import type { Project } from "@/lib/projects/types";
 import { DRAG_TYPES } from "@/lib/sidebar/constants";
@@ -96,12 +103,23 @@ export function ChatDragProvider({
  * place by recency. The lists order chats by recency, so that place is where
  * it lands; sortable opens the gap under the pointer meanwhile.
  */
+/** How long a row takes to grow in when the dragged chat joins a list, or a
+ *  slot to shrink away when it leaves one, in ms. */
+export const CHAT_SLOT_MS = 200;
+
+/** Where the dragged chat left this list: a slot of its height that shrinks
+ *  away there, so the rows below move up instead of jumping. */
+export interface LeavingChatSlot {
+  key: string;
+  index: number;
+}
+
 export function useChatList(
   listId: string,
   chats: ChatSession[]
-): ChatSession[] {
+): { chats: ChatSession[]; ids: string[]; leaving: LeavingChatSlot | null } {
   const drag = useContext(ChatDragContext);
-  return useMemo(() => {
+  const shown = useMemo(() => {
     if (!drag) return chats;
     const shownIn = drag.to ?? drag.from;
     const has = chats.some((chat) => chat.id === drag.chat.id);
@@ -110,7 +128,99 @@ export function useChatList(
     }
     return has ? chats : insertByRecency(chats, drag.chat);
   }, [drag, listId, chats]);
+  // The sortable ids, kept while the chats stay: `useSortable` compares them
+  // by reference, and a new array turns every row's transition off, so the
+  // rows would jump instead of sliding.
+  const ids = useMemo(() => shown.map((chat) => chatDragId(chat.id)), [shown]);
+
+  // The dragged chat's last place in this list, and the slot it leaves there.
+  // Its place is where it shows: sortable opens the gap at the row under the
+  // pointer, else at the chat's own row. Leaving from there, the rows keep
+  // their places as the slot shrinks.
+  const { over } = useDndContext();
+  const dragChatId = drag?.chat.id ?? null;
+  const ownIndex =
+    dragChatId === null ? -1 : shown.findIndex((c) => c.id === dragChatId);
+  const overIndex = over ? ids.indexOf(String(over.id)) : -1;
+  const shownIndex = ownIndex >= 0 && overIndex >= 0 ? overIndex : ownIndex;
+  const [lastPlace, setLastPlace] = useState<{
+    chatId: string;
+    index: number;
+  } | null>(null);
+  const [leaving, setLeaving] = useState<LeavingChatSlot | null>(null);
+  if (dragChatId === null) {
+    if (lastPlace !== null) setLastPlace(null);
+    if (leaving !== null) setLeaving(null);
+  } else if (shownIndex >= 0) {
+    if (lastPlace?.chatId !== dragChatId || lastPlace.index !== shownIndex) {
+      setLastPlace({ chatId: dragChatId, index: shownIndex });
+    }
+    if (leaving !== null) setLeaving(null);
+  } else if (lastPlace?.chatId === dragChatId && leaving === null) {
+    setLeaving({
+      key: `leaving-${dragChatId}-${lastPlace.index}`,
+      index: lastPlace.index,
+    });
+  }
+
+  return { chats: shown, ids, leaving };
 }
+
+/** The slot the dragged chat leaves in a list: its height, shrinking to 0. */
+function LeavingSlot() {
+  const { active } = useDndContext();
+  const ref = useRef<HTMLDivElement>(null);
+  const [from] = useState(() => active?.rect.current.initial?.height ?? 0);
+  useLayoutEffect(() => {
+    const shrink = ref.current?.animate(
+      // oxlint-disable-next-line react-doctor/no-layout-property-animation -- the rows below must move with the slot, as with an accordion
+      [{ height: `${from}px` }, { height: "0px" }],
+      { duration: CHAT_SLOT_MS, easing: "ease", fill: "forwards" }
+    );
+    return () => shrink?.cancel();
+  }, [from]);
+  return <div ref={ref} aria-hidden style={{ height: 0 }} />;
+}
+
+/** A list's rows with the slot the dragged chat left, where it left it. */
+export function withLeavingSlot(
+  rows: ReactNode[],
+  leaving: LeavingChatSlot | null
+): ReactNode[] {
+  if (!leaving) return rows;
+  const at = Math.min(leaving.index, rows.length);
+  return [
+    ...rows.slice(0, at),
+    <LeavingSlot key={leaving.key} />,
+    ...rows.slice(at),
+  ];
+}
+
+/**
+ * Sortable's vertical strategy, with the dragged chat at its full height. A
+ * row that joins a list grows in from no height, and sortable measures it
+ * then; at that height the other rows would not move aside for it.
+ */
+export const chatListSortingStrategy: SortingStrategy = (args) => {
+  const { activeIndex, activeNodeRect, rects } = args;
+  const measured = rects[activeIndex];
+  if (
+    !measured ||
+    !activeNodeRect ||
+    measured.height >= activeNodeRect.height
+  ) {
+    return verticalListSortingStrategy(args);
+  }
+  const full = {
+    ...measured,
+    height: activeNodeRect.height,
+    bottom: measured.top + activeNodeRect.height,
+  };
+  return verticalListSortingStrategy({
+    ...args,
+    rects: rects.map((rect, index) => (index === activeIndex ? full : rect)),
+  });
+};
 
 interface UseChatDragOptions {
   recents: ChatSession[];

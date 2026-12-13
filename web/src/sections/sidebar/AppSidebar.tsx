@@ -21,6 +21,7 @@ import type { DragEndEvent } from "@dnd-kit/core";
 import {
   DndContext,
   DragOverlay,
+  MeasuringStrategy,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -30,15 +31,15 @@ import {
 import {
   SortableContext,
   sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { createPortal } from "react-dom";
 import {
   ChatDragProvider,
-  chatDragId,
   projectIdOfChatList,
   useChatDrag,
+  chatListSortingStrategy,
   useChatList,
+  withLeavingSlot,
 } from "@/lib/sidebar/chatDrag";
 import { useDroppable } from "@dnd-kit/core";
 import {
@@ -101,7 +102,11 @@ function RecentsSection({
   onLoadMore,
 }: RecentsSectionProps) {
   const t = useTranslations("sidebar");
-  const shownChats = useChatList(DRAG_TYPES.RECENTS, chatSessions);
+  const {
+    chats: shownChats,
+    ids: shownChatIds,
+    leaving: leavingSlot,
+  } = useChatList(DRAG_TYPES.RECENTS, chatSessions);
   const { modifier: jumpHintModifier, isMac } = useChatJumpHint();
   const appPosition = useAppPosition();
   const currentChatId = appPosition.isChat() ? appPosition.chat() : null;
@@ -165,32 +170,35 @@ function RecentsSection({
         ) : (
           <SortableContext
             id={DRAG_TYPES.RECENTS}
-            items={shownChats.map((chat) => chatDragId(chat.id))}
-            strategy={verticalListSortingStrategy}
+            items={shownChatIds}
+            strategy={chatListSortingStrategy}
           >
-            {shownChats.map((chatSession, index) => (
-              <CurrentUrl
-                key={chatSession.id}
-                current={chatSession.id === currentChatId}
-              >
-                <ChatButton
-                  chatSession={chatSession}
-                  draggable
-                  jumpShortcut={
-                    jumpHintModifier && index < JUMP_TO_CHAT_SHORTCUTS.length
-                      ? {
-                          label: formatHotkey(
-                            `${jumpHintModifier}+${index + 1}`,
-                            isMac,
-                            keyNames
-                          ),
-                          width: isMac ? "2.5rem" : "4.5rem",
-                        }
-                      : undefined
-                  }
-                />
-              </CurrentUrl>
-            ))}
+            {withLeavingSlot(
+              shownChats.map((chatSession, index) => (
+                <CurrentUrl
+                  key={chatSession.id}
+                  current={chatSession.id === currentChatId}
+                >
+                  <ChatButton
+                    chatSession={chatSession}
+                    draggable
+                    jumpShortcut={
+                      jumpHintModifier && index < JUMP_TO_CHAT_SHORTCUTS.length
+                        ? {
+                            label: formatHotkey(
+                              `${jumpHintModifier}+${index + 1}`,
+                              isMac,
+                              keyNames
+                            ),
+                            width: isMac ? "2.5rem" : "4.5rem",
+                          }
+                        : undefined
+                    }
+                  />
+                </CurrentUrl>
+              )),
+              leavingSlot
+            )}
             {hasMore && (
               <div
                 ref={sentinelRef}
@@ -277,6 +285,17 @@ export default function AppSidebar() {
 
   const chatDrag = useChatDrag({ recents: chatSessions, projects });
   const { takeDrop, settle } = chatDrag;
+  // The project of the list the dragged chat shows in, so its copy keeps that
+  // list's indent.
+  const dragShownListId = chatDrag.state
+    ? (chatDrag.state.to ?? chatDrag.state.from)
+    : null;
+  const dragShownProject =
+    dragShownListId === null
+      ? undefined
+      : projects.find(
+          (project) => project.id === projectIdOfChatList(dragShownListId)
+        );
 
   // The drop moves the chat to the list it was let go over. The lists order
   // chats by recency, so the place inside the list is not kept.
@@ -449,6 +468,11 @@ export default function AppSidebar() {
               <DndContext
                 sensors={sensors}
                 collisionDetection={pointerWithin}
+                // Rows grow and shrink as the dragged chat joins and leaves a
+                // list, so the drop targets are measured on every frame.
+                measuring={{
+                  droppable: { strategy: MeasuringStrategy.Always },
+                }}
                 modifiers={[
                   restrictToFirstScrollableAncestor,
                   restrictToVerticalAxis,
@@ -499,6 +523,7 @@ export default function AppSidebar() {
                       {chatDrag.state ? (
                         <ChatButton
                           chatSession={chatDrag.state.chat}
+                          project={dragShownProject}
                           dragPreview
                         />
                       ) : null}

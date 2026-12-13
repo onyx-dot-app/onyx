@@ -1,10 +1,17 @@
 "use client";
 
-import React, { useState, memo, useMemo, useEffect, useRef } from "react";
+import React, {
+  useState,
+  memo,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { chatDragId } from "@/lib/sidebar/chatDrag";
+import { CHAT_SLOT_MS, chatDragId } from "@/lib/sidebar/chatDrag";
 import useChatSessions from "@/hooks/useChatSessions";
 import { deleteChatSession, renameChatSession } from "@/app/app/services/lib";
 import { ChatSession } from "@/app/app/types";
@@ -197,6 +204,25 @@ const ChatButton = memo(
         },
         disabled: !draggable || renaming,
       });
+
+    // A row that mounts while dragged is the dragged chat joining this list:
+    // it grows in from no height, so the rows below move down instead of
+    // jumping. It is hidden then, so only its height shows.
+    const rowRef = useRef<HTMLDivElement | null>(null);
+    const joinedWhileDragged = useRef(isDragging);
+    useLayoutEffect(() => {
+      const row = rowRef.current;
+      if (!joinedWhileDragged.current || !row) return;
+      const height = row.offsetHeight;
+      // oxlint-disable-next-line react-doctor/no-layout-property-animation -- the rows below must move with the slot, as with an accordion
+      const grow = row.animate([{ height: "0px" }, { height: `${height}px` }], {
+        duration: CHAT_SLOT_MS,
+        easing: "ease",
+      });
+      // A re-run (React runs effects twice in development) must measure the
+      // row's own height, not one this animation holds.
+      return () => grow.cancel();
+    }, []);
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
     useEffect(() => {
@@ -737,7 +763,10 @@ const ChatButton = memo(
 
         {draggable ? (
           <div
-            ref={setNodeRef}
+            ref={(node) => {
+              setNodeRef(node);
+              rowRef.current = node;
+            }}
             style={{
               transform: CSS.Translate.toString(transform),
               transition,

@@ -12,11 +12,13 @@ import React, {
 import { useTranslations } from "next-intl";
 import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import { useDroppable } from "@dnd-kit/core";
+import { SortableContext } from "@dnd-kit/sortable";
 import {
-  SortableContext,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { chatDragId, chatListId, useChatList } from "@/lib/sidebar/chatDrag";
+  chatListId,
+  chatListSortingStrategy,
+  useChatList,
+  withLeavingSlot,
+} from "@/lib/sidebar/chatDrag";
 import {
   Button,
   Dropdown,
@@ -188,7 +190,11 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   }, [isActiveProject, setOpen]);
 
   const dropId = chatListId(project.id);
-  const shownChats = useChatList(dropId, project.chat_sessions);
+  const {
+    chats: shownChats,
+    ids: shownChatIds,
+    leaving: leavingSlot,
+  } = useChatList(dropId, project.chat_sessions);
   const { setNodeRef, isOver } = useDroppable({
     id: dropId,
     data: {
@@ -324,17 +330,20 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
       <Fold open={open}>
         <SortableContext
           id={dropId}
-          items={shownChats.map((chat) => chatDragId(chat.id))}
-          strategy={verticalListSortingStrategy}
+          items={shownChatIds}
+          strategy={chatListSortingStrategy}
         >
-          {shownChats.map((chatSession) => (
-            <ChatButton
-              key={chatSession.id}
-              chatSession={chatSession}
-              project={project}
-              draggable
-            />
-          ))}
+          {withLeavingSlot(
+            shownChats.map((chatSession) => (
+              <ChatButton
+                key={chatSession.id}
+                chatSession={chatSession}
+                project={project}
+                draggable
+              />
+            )),
+            leavingSlot
+          )}
         </SortableContext>
       </Fold>
     </div>
