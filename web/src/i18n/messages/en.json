@@ -10349,7 +10349,7 @@
           }
         },
         "testActionPassed": "The test call passed.",
-        "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no safe call to test.}}",
+        "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no action to test. Onyx can test only read-only actions that need no input.}}",
         "testRun": "Test",
         "myAccount": {
           "connect": "Connect my account",

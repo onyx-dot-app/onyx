@@ -10349,7 +10349,7 @@
           }
         },
         "testActionPassed": "La llamada de prueba se realizó correctamente.",
-        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró una llamada segura para probar.}}",
+        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró ninguna acción para probar. Onyx solo puede probar acciones de solo lectura que no necesitan datos de entrada.}}",
         "testRun": "Probar",
         "myAccount": {
           "connect": "Conectar mi cuenta",

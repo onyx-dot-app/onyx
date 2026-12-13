@@ -10349,7 +10349,7 @@
           }
         },
         "testActionPassed": "A chamada de teste foi bem-sucedida.",
-        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# ação pronta} other {# ações prontas}}.} failed {{status, select, none {A chamada de teste falhou.} other {A chamada de teste falhou com HTTP {status}.}}} not_connected {Conecte sua conta para testar esta integração.} other {O Onyx não encontrou uma chamada segura para testar.}}",
+        "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# ação pronta} other {# ações prontas}}.} failed {{status, select, none {A chamada de teste falhou.} other {A chamada de teste falhou com HTTP {status}.}}} not_connected {Conecte sua conta para testar esta integração.} other {O Onyx não encontrou nenhuma ação para testar. O Onyx só pode testar ações somente leitura que não precisam de entrada.}}",
         "testRun": "Testar",
         "myAccount": {
           "connect": "Conectar minha conta",

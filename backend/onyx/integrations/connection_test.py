@@ -28,7 +28,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.integrations.kinds.models import ChatToolContext
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, CallCredentials
 from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import (
     load_mcp_actions_for_test__no_commit,
@@ -41,6 +41,7 @@ from onyx.tools.models import (
     CustomToolUserFileSnapshot,
     ToolContext,
 )
+from onyx.tools.tool_implementations.api_app.graphql_tool import graphql_error_message
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -86,7 +87,12 @@ def run_connection_test__no_commit(
             action_count=len(listing.actions),
         )
     actions = list_integration_actions(integration.id, db_session)
-    count = sum(action.available for action in actions)
+    # The count matches the review of the add flow, which does not list the
+    # other-request action.
+    count = sum(
+        action.available and action.key != OTHER_REQUEST_ACTION_KEY
+        for action in actions
+    )
     safe = safe_test_actions(integration, actions, db_session)
     action = next(
         (a for a in safe if action_id is None or a.id == action_id),
@@ -94,7 +100,9 @@ def run_connection_test__no_commit(
     )
     if action is None:
         if action_id is not None:
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, "This action is not safe.")
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT, _not_testable(actions, action_id)
+            )
         return ConnectionTestResult(outcome="no_safe_call", action_count=count)
     return _run_action(user, integration, action, credentials, count, db_session)
 
@@ -172,6 +180,19 @@ def _run_action(
             detail = credential_forbidden_detail(
                 integration.name, integration.auth_method
             )
+    # A GraphQL server reports a failed call with a 2xx status and an
+    # `errors` list; its first message says more than the status.
+    api_error = (
+        graphql_error_message(details.tool_result)
+        if error
+        and isinstance(details, CustomToolCallSummary)
+        and status_code is not None
+        and 200 <= status_code < 300
+        else None
+    )
+    if api_error is not None:
+        status_code = None
+        detail = f"The API answered with an error: {api_error.rstrip('.')}."
     return ConnectionTestResult(
         outcome="failed" if error else "passed",
         status_code=status_code,
@@ -233,3 +254,10 @@ def check_api_key_fields(
             OnyxErrorCode.CREDENTIAL_INVALID,
             f"{integration.name} refused the key. Check it and try again.",
         )
+
+
+def _not_testable(actions: list[IntegrationAction], action_id: int) -> str:
+    action = next((a for a in actions if a.id == action_id), None)
+    if action is not None and action.read_only is not True:
+        return "Onyx can test only read-only actions."
+    return "Onyx can test only actions that need no input."
