@@ -89,16 +89,17 @@ test.describe("Integration catalog @exclusive", () => {
     }
   });
 
-  test("a user who can set up integrations gets Set up on a catalog entry", async ({
+  test("Customize does not offer a catalog entry that needs an organization client, even to an admin", async ({
     page,
   }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
-    await customize.expectIntegrationState(ENTRY, "set_up");
+    // Customize is personal setup; the admin sets this entry up in Admin.
+    await customize.expectIntegrationState(ENTRY, "absent");
     await expectScreenshot(page, {
-      name: "integration-catalog-manager-set-up-on-customize",
+      name: "integration-catalog-manager-customize-no-org-client-entry",
       fullPage: true,
     });
   });
