@@ -407,12 +407,16 @@ transport is under More options. Add sends `organization_fields` (the shared
 key, saved in the same transaction) and opens the page with `?test=1`, which
 runs `POST /admin/integrations/{id}/test` once, after the detail loads
 (`backend/onyx/integrations/connection_test.py`). The toast comes from
-`lib/integrations/hooks.ts:useConnectionTest`: a key that the service refuses
-(HTTP 401 or 403) reads "{name} refused the credential. Reconnect it and try
-again." with no raw answer; a shared sign-in with no organization account
-reads "Connect the organization account first." with an Open Configuration
-action; an own sign-in that is missing offers "Connect my account" as a text
-action; no safe call is an info toast. A refused organization key or a
+`lib/integrations/hooks.ts:useConnectionTest`: a key or sign-in that the
+service refuses (HTTP 401 or 403) reads "{name} refused the key. Connect it
+again." (or "the sign-in") with no raw answer, and the Test marks the
+connection Needs reconnect for a 403 too (`backend/onyx/integrations/connection_test.py:_run_action`;
+chat marks only a 401). A failed Test with no status shows its detail alone.
+A shared sign-in with no organization account reads "Connect the organization
+account first." with an Open Configuration action, which scrolls to and
+focuses the organization account card; an own sign-in that is missing offers
+"Connect my account" as a text action, in one line; no safe call is an info
+toast. A refused organization key or a
 refused shared key at Add shows under the key field (`lib/fetcher.ts:isCredentialRefusal`).
 An organization account in `needs_reconnect` shows Needs reconnect
 (`sections/integrations/integrationLabels.ts:adminSetupState`) in the list, the header badge and the

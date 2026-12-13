@@ -303,7 +303,7 @@ code exchange and before it maps a provider error. A rejected response still
 uses up the attempt. `_complete_mcp` then rejects the sign-in before the
 exchange when the stored client is not the client of the attempt (fingerprint
 compare), so a code never goes to an old server with a replacement client.
-Provider error text goes only to the log, cut to one line. The user gets plain words from `_provider_refused` (a manager reads which setting to check). Every failed code exchange (refused, blocked, unreachable, or no valid token) raises `TokenExchangeFailed`, which `_sign_in_failed` turns into "Sign-in failed. Check the client ID and client secret…" for a manager and "…Ask your admin…" for a member.
+Provider error text goes only to the log, cut to one line. The user gets plain words from `_provider_refused` (a manager reads which setting to check). Every failed code exchange raises `TokenExchangeFailed`. `_sign_in_failed` turns a refused exchange (`TokenExchangeRefused`) into "Sign-in failed. Check the client ID and client secret…", a blocked or unreachable token URL into "Onyx could not reach the sign-in server of {name}. Check the token URL.", and an answer that is not a token (`TokenResponseUnreadable`) into "The sign-in server of {name} sent an answer Onyx cannot read." A manager and the owner of a private integration (`_can_fix_sign_in`) get these; another member gets "…Ask your admin…".
 
 The metadata of the authorization server must name the issuer that the
 protected resource metadata lists. `OnyxOAuthClientProvider._select_authorization_server`
