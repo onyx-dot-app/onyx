@@ -68,26 +68,16 @@ describe("messageTime", () => {
       "en",
       now
     );
-    expect(parts).toMatchObject({ yesterday: false, date: null });
     expect(parts?.time).toMatch(/9:05/);
+    expect(parts?.date).toBeNull();
   });
 
-  it("flags the day before, with no date", () => {
+  it("gives the date of a message before today", () => {
     const parts = messageTime(
       new Date(2026, 11, 12, 22, 0).toISOString(),
       "en",
       now
     );
-    expect(parts).toMatchObject({ yesterday: true, date: null });
-  });
-
-  it("gives the date before yesterday", () => {
-    const parts = messageTime(
-      new Date(2026, 11, 9, 15, 23).toISOString(),
-      "en",
-      now
-    );
-    expect(parts?.yesterday).toBe(false);
-    expect(parts?.date).toBe("Dec 9, 2026");
+    expect(parts?.date).toBe("Dec 12, 2026");
   });
 });

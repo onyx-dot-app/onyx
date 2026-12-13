@@ -992,7 +992,7 @@ export class ChatPage {
     await expect(failedRow).toContainText(partialText);
     await expect(failedRow.getByTestId("chat-error-banner")).toBeVisible();
     await expect(
-      failedRow.getByRole("button", { name: "Regenerate", exact: true })
+      failedRow.getByRole("button", { name: "Retry", exact: true })
     ).toHaveCount(canRegenerate ? 1 : 0);
   }
 

@@ -2576,7 +2576,7 @@ test.each([
       />
     );
     const time = await screen.findByTestId("message-time");
-    expect(time.closest(".opacity-0") !== null).toBe(hidden);
+    expect(time.closest("[data-hoverable-revealed]") === null).toBe(hidden);
   }
 );
 

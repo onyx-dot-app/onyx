@@ -1,11 +1,41 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
+import { Text } from "@opal/components";
+import { messageTime } from "@opal/time";
+import { richNodes } from "@opal/utils";
 import { cn } from "@opal/utils";
-import MessageTime from "@/lib/timeline/chat/message/MessageTime";
 import { Hoverable } from "@opal/core";
 import { MESSAGE_ACTION_SIZING } from "@/lib/chat/layout";
+
+/** A message's time, the same for every message: the clock time, and the
+ *  date for a message before today, with the full date in a tooltip. */
+function MessageTime({ timeSent }: { timeSent: string }) {
+  const t = useTranslations("chat.messages.messageTime");
+  const locale = useLocale();
+  const parts = messageTime(timeSent, locale);
+  if (!parts) return null;
+  return (
+    <Text
+      as="p"
+      font="main-ui-body"
+      color="text-03"
+      wordWrap="whitespace-nowrap"
+      tooltip={parts.full}
+      data-testid="message-time"
+    >
+      {richNodes(
+        <time dateTime={parts.iso}>
+          {parts.date
+            ? t("label", { time: parts.time, date: parts.date })
+            : parts.time}
+        </time>
+      )}
+    </Text>
+  );
+}
 
 interface MessageFooterProps {
   /** Under a reply or a notice: start. Under the user's bubble: end. */
@@ -59,11 +89,7 @@ export default function MessageFooter({
         className={cn(MESSAGE_ACTION_SIZING, className)}
       >
         {children}
-        {timeSent && (
-          <div className="shrink-0 px-1">
-            <MessageTime timeSent={timeSent} />
-          </div>
-        )}
+        {timeSent && <MessageTime timeSent={timeSent} />}
         {trailing}
       </Section>
     </Hoverable.Item>

@@ -12296,8 +12296,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "أمس في {time}",
-        "olderLabel": "{time}، {date}"
+        "label": "{time}، {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12347,7 +12346,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "إعادة التوليد"
+          "label": "إعادة المحاولة"
         }
       },
       "text": {

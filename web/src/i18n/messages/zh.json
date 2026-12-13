@@ -12296,8 +12296,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "昨天 {time}",
-        "olderLabel": "{time}，{date}"
+        "label": "{time}，{date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12347,7 +12346,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "重新生成"
+          "label": "重试"
         }
       },
       "text": {
