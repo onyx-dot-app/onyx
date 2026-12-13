@@ -10089,7 +10089,8 @@
             "upload": "Upload a .graphql file",
             "required": "Add a schema.",
             "needsKey": "Onyx needs a key to read the schema. Upload the schema, or add one key now to read it.",
-            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it."
+            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it.",
+            "needsOwnKey": "Onyx needs a key to read the schema. Upload the schema, or add your API key to read it."
           },
           "introspect": {
             "submit": "Load from Endpoint",

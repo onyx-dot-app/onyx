@@ -356,6 +356,42 @@ describe("MCP server", () => {
     );
   });
 
+  test("on Customize, a refused personal key shows under the key field", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockProbe.mockResolvedValue({
+      kind: "auth_unknown",
+      transport: "STREAMABLE_HTTP",
+    });
+    mockFetch({
+      "POST /api/integrations": new Response(
+        JSON.stringify({
+          detail: "Docs refused the key. Check it and try again.",
+          error_code: "CREDENTIAL_INVALID",
+        }),
+        { status: 400 }
+      ),
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await screen.findByRole("radio", { name: "Your API key" });
+    await user.type(
+      screen.getByLabelText(copy.signIn.personalKeyTitle),
+      "wrong"
+    );
+    await submit(user);
+
+    expect(await screen.findByText(copy.signIn.keyRefused)).toBeVisible();
+    expect(
+      screen.queryByText("Docs refused the key. Check it and try again.")
+    ).not.toBeInTheDocument();
+  });
+
   test("on Customize, the OAuth client details wait under Advanced", async () => {
     mockGlobalHolder = mockManager = false;
     mockProbe.mockResolvedValue(OAUTH_PROBE);
@@ -2073,8 +2109,8 @@ type Ticket { id: ID! }`,
       "The API answered with an error: Ticket service unavailable.";
     let answers = 0;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         ++answers === 1
           ? new Response(
               JSON.stringify({
@@ -2335,8 +2371,8 @@ type Ticket { id: ID! }`,
 
   test("a GraphQL API that needs a key says why Add needs a schema when each user adds a key", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(
           JSON.stringify({
             error_code: "INVALID_INPUT",
@@ -2372,6 +2408,40 @@ type Ticket { id: ID! }`,
     ).toBeInTheDocument();
     expect(
       screen.queryByText(add.graphql.schema.required)
+    ).not.toBeInTheDocument();
+  });
+
+  test("on Customize, a GraphQL API that needs a key asks for the user's own key, not one key now", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockFetch({
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "INVALID_INPUT",
+            detail: add.detected.graphqlNeedsKey,
+            needs_key: true,
+          }),
+          { status: 400 }
+        ),
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "api" }, "customize");
+    await fillConnect(
+      user,
+      "GitHub",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText(add.detected.graphqlNeedsKey);
+    await user.click(screen.getByRole("radio", { name: "No sign-in" }));
+    await submit(user);
+
+    expect(
+      await screen.findByText(add.graphql.schema.needsOwnKey)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(add.graphql.schema.needsKey)
     ).not.toBeInTheDocument();
   });
 

@@ -443,13 +443,3 @@ export function oauthFailureMessage(
     fallback
   );
 }
-
-/** The text of a failed sign-in: the provider's detail, else the server's
- * detail, else `fallback`. */
-export function oauthErrorMessage(error: unknown, fallback: string): string {
-  return (
-    oauthFailureDetail(error)?.description ??
-    fetchErrorDetail(error) ??
-    fallback
-  );
-}

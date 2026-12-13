@@ -29,7 +29,7 @@ import type {
   IntegrationAvailability,
 } from "@/lib/integrations/types";
 import {
-  isSilentOAuthOutcome,
+  oauthFailureMessage,
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -271,8 +271,11 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
           undefined,
           popup
         ).catch((error: unknown) => {
-          if (!isSilentOAuthOutcome(error))
-            toast.error(organizationCopy("failed"));
+          const message = oauthFailureMessage(
+            error,
+            organizationCopy("failed")
+          );
+          if (message) toast.error(message);
           return null;
         });
         if (signedIn === "redirected") return;

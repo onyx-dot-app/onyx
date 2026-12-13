@@ -5,8 +5,8 @@ import {
   desktopOAuthReturnUrl,
   launchOAuth,
   notifyOAuthComplete,
-  oauthErrorMessage,
   oauthFailureDetail,
+  oauthFailureMessage,
   reportOAuthCallback,
   stripDesktopOAuthState,
 } from "@/lib/oauth/launch";
@@ -331,18 +331,18 @@ test("desktop state helpers", () => {
 
 test("a failed sign-in request shows the server's detail, never the raw error", () => {
   expect(
-    oauthErrorMessage(
+    oauthFailureMessage(
       new FetchError("Failed to fetch", 400, { detail: "No client." }),
       "Could not connect."
     )
   ).toBe("No client.");
   expect(
-    oauthErrorMessage(
+    oauthFailureMessage(
       new FetchError("Bad Request", 500, null),
       "Could not connect."
     )
   ).toBe("Could not connect.");
-  expect(oauthErrorMessage(new Error("boom"), "Could not connect.")).toBe(
+  expect(oauthFailureMessage(new Error("boom"), "Could not connect.")).toBe(
     "Could not connect."
   );
 });

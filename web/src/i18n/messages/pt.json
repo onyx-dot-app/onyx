@@ -10089,7 +10089,8 @@
             "upload": "Enviar um arquivo .graphql",
             "required": "Adicione um esquema.",
             "needsKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou adicione agora uma chave para lê-lo.",
-            "needsSharedKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou escolha “{option}” para lê-lo."
+            "needsSharedKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou escolha “{option}” para lê-lo.",
+            "needsOwnKey": "O Onyx precisa de uma chave para ler o esquema. Envie o esquema ou adicione sua chave de API para lê-lo."
           },
           "introspect": {
             "submit": "Carregar do endpoint",

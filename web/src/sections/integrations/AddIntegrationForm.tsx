@@ -1055,20 +1055,22 @@ export default function AddIntegrationForm({
                     ? t("api.tooLarge")
                     : !showErrors || found.config.graphql_schema
                       ? undefined
-                      : // One key for everyone loads the schema on Add.
+                      : // The key typed with the add loads the schema on Add.
                         needsKeys && loadsWithKey
                         ? undefined
                         : !found.needsKey
                           ? t("graphql.schema.required")
-                          : // Each user's own key gives no key field here.
-                            signIn.authMode === "individual" &&
-                              signIn.authMethod === "api_key"
-                            ? t("graphql.schema.needsSharedKey", {
-                                option: signInCopy("optionTitle", {
-                                  option: "api_shared",
-                                }),
-                              })
-                            : t("graphql.schema.needsKey")
+                          : own
+                            ? t("graphql.schema.needsOwnKey")
+                            : // Each user's own key gives no key field here.
+                              signIn.authMode === "individual" &&
+                                signIn.authMethod === "api_key"
+                              ? t("graphql.schema.needsSharedKey", {
+                                  option: signInCopy("optionTitle", {
+                                    option: "api_shared",
+                                  }),
+                                })
+                              : t("graphql.schema.needsKey")
                 }
               >
                 <InputSingleUpload

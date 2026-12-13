@@ -10089,7 +10089,8 @@
             "upload": "Importer un fichier .graphql",
             "required": "Ajoutez un schéma.",
             "needsKey": "Onyx a besoin d'une clé pour lire le schéma. Importez le schéma, ou ajoutez maintenant une clé pour le lire.",
-            "needsSharedKey": "Onyx a besoin d'une clé pour lire le schéma. Importez le schéma, ou choisissez « {option} » pour le lire."
+            "needsSharedKey": "Onyx a besoin d'une clé pour lire le schéma. Importez le schéma, ou choisissez « {option} » pour le lire.",
+            "needsOwnKey": "Onyx a besoin d'une clé pour lire le schéma. Importez le schéma, ou ajoutez votre clé API pour le lire."
           },
           "introspect": {
             "submit": "Charger depuis le point de terminaison",

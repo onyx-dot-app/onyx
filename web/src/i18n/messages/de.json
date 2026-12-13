@@ -10089,7 +10089,8 @@
             "upload": "Eine .graphql-Datei hochladen",
             "required": "Fügen Sie ein Schema hinzu.",
             "needsKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie jetzt einen Schlüssel hinzu, um es zu lesen.",
-            "needsSharedKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder wählen Sie „{option}“, um es zu lesen."
+            "needsSharedKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder wählen Sie „{option}“, um es zu lesen.",
+            "needsOwnKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie Ihren API-Schlüssel hinzu, um es zu lesen."
           },
           "introspect": {
             "submit": "Vom Endpunkt laden",

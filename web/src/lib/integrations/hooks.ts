@@ -26,8 +26,7 @@ import {
   updateIntegration,
 } from "@/lib/integrations/svc";
 import {
-  isSilentOAuthOutcome,
-  oauthErrorMessage,
+  oauthFailureMessage,
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -188,8 +187,8 @@ export function useSignInToOwnIntegration(): (
       undefined,
       popup
     ).catch((error: unknown) => {
-      if (!isSilentOAuthOutcome(error))
-        toast.error(oauthErrorMessage(error, t("failed")));
+      const message = oauthFailureMessage(error, t("failed"));
+      if (message) toast.error(message);
       return null;
     });
     void signedIn.then(async (result) => {
@@ -624,8 +623,10 @@ export function useIntegrationConnect(
     } catch (error) {
       if (error instanceof RedirectRefusedError)
         toast.error(t("redirectRefused", { name }));
-      else if (!isSilentOAuthOutcome(error))
-        toast.error(oauthErrorMessage(error, t("failed")));
+      else {
+        const message = oauthFailureMessage(error, t("failed"));
+        if (message) toast.error(message);
+      }
       await failed();
     } finally {
       setBusy(false);
