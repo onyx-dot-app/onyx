@@ -293,7 +293,7 @@ export default function MultiModelPanel({
         </div>
       )}
       {errorMessage && (
-        <div className="p-4">
+        <div className="py-4">
           <ErrorBanner
             error={errorMessage}
             errorCode={errorCode || undefined}
