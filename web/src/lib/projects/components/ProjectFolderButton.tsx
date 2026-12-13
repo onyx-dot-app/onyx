@@ -16,6 +16,7 @@ import { SortableContext } from "@dnd-kit/sortable";
 import {
   chatListId,
   chatListSortingStrategy,
+  useChatDragState,
   useChatList,
   withLeavingSlot,
 } from "@/lib/sidebar/chatDrag";
@@ -145,6 +146,9 @@ export function FolderIconProvider({
 // window away from Chat and back remounts the rows.
 const expandedProjects = new Map<number, boolean>();
 
+/** How long a dragged chat rests over a folded project before it opens. */
+const DRAG_HOVER_OPEN_MS = 500;
+
 export interface ProjectFolderButtonProps {
   project: Project;
 }
@@ -195,6 +199,28 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     ids: shownChatIds,
     leaving: leavingSlot,
   } = useChatList(dropId, project.chat_sessions);
+  // A folded project that a dragged chat rests over opens for a look (a
+  // peek), and folds again when the chat moves on. The chat's list comes from
+  // the drag state: once the project opens, the pointer is over its chats,
+  // which are drop targets of their own.
+  const chatDrag = useChatDragState();
+  const dragOverThis =
+    chatDrag !== null && !chatDrag.dropped && chatDrag.to === dropId;
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    if (!dragOverThis || open) return;
+    const timer = setTimeout(() => setPeek(true), DRAG_HOVER_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, [dragOverThis, open]);
+  if (peek && chatDrag?.dropped && chatDrag.to === dropId) {
+    // Dropped in while peeking: the chat lands here, so the project stays open.
+    setOpen(true);
+    setPeek(false);
+  } else if (peek && !dragOverThis) {
+    setPeek(false);
+  }
+  const shownOpen = open || peek;
+
   const { setNodeRef, isOver } = useDroppable({
     id: dropId,
     data: {
@@ -266,7 +292,10 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
         </deleteConfirmationModal.Provider>
       </ShownOnly>
 
-      <FolderIconProvider open={open} onToggle={() => setOpen((prev) => !prev)}>
+      <FolderIconProvider
+        open={shownOpen}
+        onToggle={() => setOpen((prev) => !prev)}
+      >
         <Dropdown
           width={60}
           side="right"
@@ -281,7 +310,9 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
             >
               <SidebarTab
                 icon={FolderIcon}
-                selected={isOpenProject && (appPosition.isProject() || !open)}
+                selected={
+                  isOpenProject && (appPosition.isProject() || !shownOpen)
+                }
                 interaction={isEditing ? "hover" : undefined}
                 onClick={isEditing ? undefined : noProp(handleTextClick)}
                 // While renaming, no menu (unless it is still closing): the
@@ -327,7 +358,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
         </Dropdown>
       </FolderIconProvider>
 
-      <Fold open={open}>
+      <Fold open={shownOpen}>
         <SortableContext
           id={dropId}
           items={shownChatIds}

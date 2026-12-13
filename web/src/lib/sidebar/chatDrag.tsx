@@ -103,6 +103,11 @@ export function ChatDragProvider({
  * place by recency. The lists order chats by recency, so that place is where
  * it lands; sortable opens the gap under the pointer meanwhile.
  */
+/** The chat drag the sidebar shows, or null. */
+export function useChatDragState(): ChatDragState | null {
+  return useContext(ChatDragContext);
+}
+
 /** How long a row takes to grow in when the dragged chat joins a list, or a
  *  slot to shrink away when it leaves one, in ms. */
 export const CHAT_SLOT_MS = 200;
