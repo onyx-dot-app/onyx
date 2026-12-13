@@ -97,6 +97,7 @@ def _callback(
     client = MagicMock(scopes=[], additional_params=None)
     monkeypatch.setattr(oauth, "_check_settings_unchanged", lambda *_: client)
     monkeypatch.setattr(oauth, "manages_integration", lambda *_: manager)
+    monkeypatch.setattr(oauth, "owns_private_integration", lambda *_: owner)
     monkeypatch.setattr(
         oauth,
         "_complete_mcp",
