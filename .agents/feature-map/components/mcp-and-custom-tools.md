@@ -685,7 +685,7 @@ because they are the user's only way to make an agent's Allow stricter again.
   `group_settings` changes groups with the same values (a group left out
   keeps its setting), and `added_user_ids` and `removed_user_ids` give it to
   users and take it from users (each other grant stays), so two saves from one
-  page keep both changes. `state` left out keeps the company setting. The old
+  page keep both changes. `state` left out keeps the company setting; the web sends it only when the admin changed Everyone, and only this admin's own user adds and removes. The old
   `/admin/mcp/server` routes still send full `users` and `groups` lists;
   `server/features/mcp/api.py:_apply_access` turns them into that change
   against the stored grants under the integration lock. While the setup is not done, it refuses

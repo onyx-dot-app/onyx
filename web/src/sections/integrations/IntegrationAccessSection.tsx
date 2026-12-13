@@ -160,7 +160,9 @@ export default function IntegrationAccessSection({
     setBusy(true);
     try {
       await setIntegrationAvailability(integration.id, {
-        state: policy,
+        // Null keeps the company setting, so a group or user edit never
+        // writes back a value that another admin has since changed.
+        state: policy !== integration.state ? policy : null,
         group_settings: changes,
         user_ids: usersChanged ? userIds : null,
       });

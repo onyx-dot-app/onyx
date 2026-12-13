@@ -235,7 +235,7 @@ test("a scoped manager changes only the groups and users in scope, with no acces
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
       {
-        state: "off",
+        state: null,
         group_settings: [{ group_id: 3, state: "available" }],
         user_ids: null,
       }
@@ -297,7 +297,7 @@ test("a scoped manager reads the groups and users out of scope and cannot change
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
       {
-        state: "available",
+        state: null,
         group_settings: [{ group_id: 3, state: "available" }],
         user_ids: ["u2"],
       }
@@ -341,7 +341,7 @@ test("a group-only Save keeps the access for everyone that another admin changed
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
       {
-        state: "off",
+        state: null,
         group_settings: [{ group_id: 3, state: "available" }],
         user_ids: null,
       }
@@ -385,6 +385,7 @@ test("a Save sends only this admin's group and user edits over a refetch", async
   rerender(
     <IntegrationAccessSection
       integration={makeDetail({
+        state: "off",
         group_settings: [
           { group_id: 3, group_name: "Sales", state: "required" },
           { group_id: 4, group_name: "Ops", state: "available" },
@@ -409,7 +410,7 @@ test("a Save sends only this admin's group and user edits over a refetch", async
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
       {
-        state: "available",
+        state: null,
         group_settings: [{ group_id: 3, state: "available" }],
         user_ids: ["u2"],
       }
