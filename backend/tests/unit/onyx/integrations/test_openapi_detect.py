@@ -28,6 +28,7 @@ from onyx.tools.tool_implementations.api_app.graphql_tool import (
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     operation_parameters,
 )
+from onyx.utils.url import SSRFException
 from tests.unit.fakes import NO_CREDENTIALS
 
 URL = "https://cloud.example.com/api"
@@ -106,22 +107,26 @@ def test_discovery_gives_the_spec_url_after_redirects() -> None:
     assert (view.spec_url, view.base_url) == (moved, "../api")
 
 
-def test_discovery_reports_a_candidate_that_onyx_cannot_reach() -> None:
-    """The URL answers 404, and a candidate does not connect. The error says
-    so, not that no spec is there."""
+@pytest.mark.parametrize(
+    "failure",
+    [requests.ConnectionError("refused"), SSRFException("blocked redirect")],
+)
+def test_a_guess_that_onyx_cannot_fetch_leaves_the_url_not_a_spec(
+    failure: Exception,
+) -> None:
+    """The URL answers 405, as a GraphQL endpoint does to GET, and a guessed
+    spec path fails. The URL is still not a spec (400), so the client goes on
+    to the GraphQL check; a 502 would make it skip that check."""
 
     def fetch(url: str, **_: Any) -> MagicMock:
         if url == f"{URL}/swagger.json":
-            raise requests.ConnectionError("refused")
-        return _context(404, b"", url)
+            raise failure
+        return _context(405 if url == URL else 404, b"", url)
 
     with pytest.raises(OnyxError) as error:
         _import_url(fetch)
-    assert error.value.error_code is OnyxErrorCode.BAD_GATEWAY
-    assert error.value.detail == (
-        "The spec URL answered with HTTP 404. Onyx could not reach "
-        "/api/swagger.json to look for a spec there."
-    )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert error.value.detail == "The spec URL answered with HTTP 405."
 
 
 def test_a_blocked_url_gets_no_discovery() -> None:

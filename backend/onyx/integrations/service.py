@@ -617,7 +617,8 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
     except OnyxError as not_a_spec:
         if not_a_spec.error_code is not OnyxErrorCode.INVALID_INPUT:
             raise
-        unreachable: tuple[str, OnyxError] | None = None
+        # The URL answered, so a guess that Onyx cannot fetch is no spec. A
+        # BAD_GATEWAY here would make the client skip the GraphQL check.
         for candidate in spec_discovery_urls(spec_url):
             try:
                 return _import_spec_url(candidate)
@@ -627,16 +628,7 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
                     OnyxErrorCode.PAYLOAD_TOO_LARGE,
                 ):
                     raise
-                if e.error_code is OnyxErrorCode.BAD_GATEWAY and unreachable is None:
-                    unreachable = (candidate, e)
-        if unreachable is not None:
-            tried, cause = unreachable
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                f"{not_a_spec.detail} Onyx could not reach "
-                f"{urlparse(tried).path} to look for a spec there.",
-            ) from cause
-        raise
+        raise not_a_spec
 
 
 def _import_spec_url(spec_url: str) -> OpenApiConfigView:
