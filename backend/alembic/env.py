@@ -98,15 +98,23 @@ _TABLES_KEPT_WITHOUT_MODEL = frozenset(
 # Columns of a mapped table that stay in the database for rollback after they
 # left the model, and the indexes and constraints that use them.
 _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
-    ("skill", column)
-    for column in (
-        "bundle_file_id",
-        "bundle_sha256",
-        "is_valid",
-        "author_user_id",
-        "public_permission",
-        "installation_policy",
-    )
+    {
+        *(
+            ("skill", column)
+            for column in (
+                "bundle_file_id",
+                "bundle_sha256",
+                "is_valid",
+                "author_user_id",
+                "public_permission",
+                "installation_policy",
+            )
+        ),
+        ("approval_request", "action_id"),
+        ("integration_action_policy", "action"),
+        ("persona__integration", "action_settings"),
+        ("scheduled_task__integration", "action_settings"),
+    }
 )
 # Kept indexes that the column rule above does not catch, for example one
 # that uses a kept column only in its predicate.

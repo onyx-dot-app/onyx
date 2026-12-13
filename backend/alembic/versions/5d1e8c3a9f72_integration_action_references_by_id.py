@@ -17,14 +17,17 @@ integration has one row, so each key maps to one id.
   confirms the tool or deletes the row with its references.
 - integration_action_policy.action_id replaces action; NULL is the default
   row. The policies of mcp.unclassifiable go: that request stays Blocked.
+  action stays in the schema, unused, until a later release removes it.
 - persona__integration_action and scheduled_task__integration_action hold
   the setting and the argument overrides of each action of a link, and
   default_policy on the link holds its default. A link whose JSON the code
   refuses gets default_policy blocked and no action rows, as the code
-  blocks such a link. action_settings goes.
+  blocks such a link. action_settings stays in the schema, unused, until a
+  later release removes it.
 - approval_request.integration_action_id points at the action;
   builtin_action holds the key of a built-in action. A pending request
-  whose key has no row expires.
+  whose key has no row expires. action_id stays in the schema, unused and
+  nullable, until a later release removes it.
 - Pending VM command requests (action_approval) expire; the proxy restarts
   with the deploy.
 - chat_session.tool_options and the tool options of a parked run name
@@ -221,7 +224,6 @@ def _policies_to_ids() -> None:
     )
     for name, _, _ in _POLICY_UNIQUE_INDEXES:
         op.drop_index(name, table_name="integration_action_policy")
-    op.drop_column("integration_action_policy", "action")
     op.create_foreign_key(  # migration-design: allow not-valid - integration_action_policy holds the admin and user choices of a tenant's actions; the check reads its rows in this transaction
         _POLICY_FK,
         "integration_action_policy",
@@ -307,7 +309,6 @@ def _settings_to_rows() -> None:
             link,
             f"default_policy IN {_LINK_VALUES}",
         )
-        op.drop_column(link, "action_settings")
 
 
 def _approvals_to_ids() -> None:
@@ -333,7 +334,7 @@ def _approvals_to_ids() -> None:
         "WHERE decision IS NULL"
     )
     op.drop_index(_APPROVAL_INDEX, table_name="approval_request")
-    op.drop_column("approval_request", "action_id")
+    op.alter_column("approval_request", "action_id", nullable=True)
     op.create_foreign_key(  # migration-design: allow not-valid - approval_request holds at most a few dozen rows per schema; the check reads its rows in this transaction
         _APPROVAL_FK,
         "approval_request",
@@ -470,11 +471,10 @@ def downgrade() -> None:
             "AND q.elicitation ? 'integration_action_id'"
         )
 
-        op.add_column("approval_request", sa.Column("action_id", sa.String()))
         op.execute(
             "UPDATE approval_request r SET action_id = coalesce(r.builtin_action, "
             "(SELECT a.key FROM integration_action a "
-            "WHERE a.id = r.integration_action_id), r.tool_name)"
+            "WHERE a.id = r.integration_action_id), r.action_id, r.tool_name)"
         )
         op.alter_column("approval_request", "action_id", nullable=False)
         op.drop_index(_APPROVAL_INDEX, table_name="approval_request")
@@ -488,15 +488,6 @@ def downgrade() -> None:
         )
 
         for link, owner, _, table in _LINKS:
-            op.add_column(
-                link,
-                sa.Column(
-                    "action_settings",
-                    postgresql.JSONB(),
-                    nullable=False,
-                    server_default=sa.text("'{}'::jsonb"),
-                ),
-            )
             op.execute(
                 f"UPDATE {link} l SET action_settings = "
                 "CASE WHEN l.default_policy = 'inherit' THEN '{}'::jsonb "
@@ -521,13 +512,9 @@ def downgrade() -> None:
             op.drop_column(link, "default_policy")
             op.drop_table(table)
 
-        op.add_column(
-            "integration_action_policy",
-            sa.Column("action", sa.String(), nullable=False, server_default=""),
-        )
         op.execute(
-            "UPDATE integration_action_policy p SET action = a.key "
-            "FROM integration_action a WHERE a.id = p.action_id"
+            "UPDATE integration_action_policy p SET action = coalesce("
+            "(SELECT a.key FROM integration_action a WHERE a.id = p.action_id), '')"
         )
         for name, _, _ in _POLICY_UNIQUE_INDEXES:
             op.drop_index(name, table_name="integration_action_policy")
