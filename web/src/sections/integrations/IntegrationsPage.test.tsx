@@ -247,7 +247,7 @@ test("a scoped manager sets up a catalog entry with no access for everyone, and 
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
   expect(
-    screen.queryByRole("button", { name: copy.add.onlyMe })
+    screen.queryByRole("button", { name: "Not available" })
   ).not.toBeInTheDocument();
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
@@ -592,7 +592,7 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
-test("an organization-wide action manager picks Off, Available or Required", async () => {
+test("an organization-wide action manager picks Not available, Available or Required", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "PUT /api/admin/integrations/1/availability": makeDetail(),
@@ -604,7 +604,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   expect(
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
-    `Off${copy.access.off}`,
+    `Not available${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -621,7 +621,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   );
 });
 
-test("an integration that is off shows Off and its access select saves only the access", async () => {
+test("an integration that is off shows Not available and its access select saves only the access", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "/api/admin/integrations": [{ ...linear, state: "off" }],
@@ -632,7 +632,7 @@ test("an integration that is off shows Off and its access select saves only the 
   const select = await screen.findByRole("button", {
     name: "Access of Linear",
   });
-  expect(select).toHaveTextContent("Off");
+  expect(select).toHaveTextContent("Not available");
 
   await user.click(select);
   await user.click(screen.getByRole("option", { name: /^Available/ }));

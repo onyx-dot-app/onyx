@@ -12,12 +12,14 @@ import {
   Text,
 } from "@opal/components";
 import {
+  ConfirmationModalLayout,
   Content,
   InputHorizontal,
   InputVertical,
   Section,
   toast,
 } from "@opal/layouts";
+import { SvgAlertTriangle, SvgXCircle } from "@opal/icons";
 import { useSWRConfig } from "swr";
 import { connectWithOAuth } from "@/lib/integrations/connect";
 import { isSilentOAuthOutcome } from "@/lib/oauth/launch";
@@ -28,7 +30,7 @@ import {
   startOrganizationOAuth,
   updateIntegration,
 } from "@/lib/integrations/svc";
-import { FetchError } from "@/lib/fetcher";
+import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
 import type {
   AdminIntegrationDetail,
   IntegrationAuthMethod,
@@ -105,6 +107,10 @@ export default function IntegrationConfigurationTab({
   const [fields, setFields] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A step that cuts off users waits in a dialog until the admin confirms.
+  const [confirming, setConfirming] = useState<"disconnect" | "signIn" | null>(
+    null
+  );
   // A schema import or introspection in flight; Save waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
   // A refused or failed import; Save would keep the old spec, so it waits.
@@ -284,7 +290,10 @@ export default function IntegrationConfigurationTab({
   /** Each card saves only its own part. A catalog app has no Connection
    * card: its client decides which products are on, so a sign-in save sends
    * the products too. */
-  async function save(part: "name" | "connection" | "signIn") {
+  async function save(
+    part: "name" | "connection" | "signIn",
+    confirmed = false
+  ) {
     const config =
       part === "connection" || (part === "signIn" && catalogKey !== null)
         ? nextConfig()
@@ -299,6 +308,11 @@ export default function IntegrationConfigurationTab({
       setShowErrors(true);
       return;
     }
+    if (signInPart && signInChanged && usersReconnect && !confirmed) {
+      setConfirming("signIn");
+      return;
+    }
+    setConfirming(null);
     setBusy(true);
     setLineErrors([]);
     try {
@@ -339,7 +353,7 @@ export default function IntegrationConfigurationTab({
     } catch (error) {
       if (error instanceof FetchError)
         setLineErrors(error.info?.line_errors ?? []);
-      toast.error(error instanceof Error ? error.message : t("saveFailed"));
+      toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -353,9 +367,7 @@ export default function IntegrationConfigurationTab({
       toast.success(t("organization.connected"));
       await refresh();
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("organization.failed")
-      );
+      toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
     } finally {
       setBusy(false);
     }
@@ -379,15 +391,14 @@ export default function IntegrationConfigurationTab({
   }
 
   async function disconnect() {
+    setConfirming(null);
     setBusy(true);
     try {
       await deleteOrganizationConnection(integration.id);
       toast.success(t("organization.disconnected"));
       await refresh();
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("organization.failed")
-      );
+      toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
     } finally {
       setBusy(false);
     }
@@ -401,6 +412,12 @@ export default function IntegrationConfigurationTab({
     integration.group_settings.some((setting) => setting.state === "required");
   const shared =
     integration.auth_mode === "shared" && integration.auth_method !== null;
+  // A sign-in change of a saved individual sign-in makes each user connect
+  // again.
+  const usersReconnect =
+    integration.auth_mode === "individual" &&
+    (integration.auth_method === "oauth2" ||
+      integration.auth_method === "api_key");
   const disabled = busy || readOnly;
 
   const saveButton = (part: Parameters<typeof save>[0], blocked = false) => (
@@ -626,7 +643,7 @@ export default function IntegrationConfigurationTab({
                 <Button
                   prominence="secondary"
                   disabled={disabled}
-                  onClick={() => void disconnect()}
+                  onClick={() => setConfirming("disconnect")}
                 >
                   {t("organization.disconnect")}
                 </Button>
@@ -652,6 +669,42 @@ export default function IntegrationConfigurationTab({
             </Section>
           </Section>
         </Card>
+      )}
+      {confirming === "disconnect" && (
+        <ConfirmationModalLayout
+          icon={SvgXCircle}
+          color="error"
+          title={t("organization.confirmDisconnect.title")}
+          onClose={busy ? undefined : () => setConfirming(null)}
+          submit={
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => void disconnect()}
+            >
+              {t("organization.disconnect")}
+            </Button>
+          }
+        >
+          {t("organization.confirmDisconnect.description", {
+            name: integration.name,
+          })}
+        </ConfirmationModalLayout>
+      )}
+      {confirming === "signIn" && (
+        <ConfirmationModalLayout
+          icon={SvgAlertTriangle}
+          color="warning"
+          title={t("signIn.confirm.title")}
+          onClose={busy ? undefined : () => setConfirming(null)}
+          submit={
+            <Button disabled={busy} onClick={() => void save("signIn", true)}>
+              {t("signIn.confirm.submit")}
+            </Button>
+          }
+        >
+          {t("signIn.confirm.description", { name: integration.name })}
+        </ConfirmationModalLayout>
       )}
       <UnsavedChangesModal
         open={unsavedChanges.confirmationOpen}

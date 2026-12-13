@@ -10143,7 +10143,6 @@
           "failed": "تعذر ربط {name}."
         },
         "foundTitle": "ما وجده Onyx",
-        "onlyMe": "أنا فقط",
         "useCatalogTitle": "{name} موجود في تصفح التطبيقات",
         "useCatalogDescription": "اضبطه من صفحة التطبيق. تعرض هذه الصفحة خطوات المورّد وعنوان إعادة التوجيه وطريقة تسجيل الدخول الصحيحة."
       },
@@ -10269,7 +10268,12 @@
           },
           "signIn": {
             "description": "إذا غيّرت طريقة تسجيل الدخول أو العميل أو عناوين URL أو النطاقات، فيجب على كل مستخدم الاتصال مرة أخرى.",
-            "clientCredentialsDescription": "عند حفظ تغيير في إعدادات تسجيل الدخول، يحصل Onyx على رمز مميز جديد. لا يحتاج المستخدمون إلى الاتصال."
+            "clientCredentialsDescription": "عند حفظ تغيير في إعدادات تسجيل الدخول، يحصل Onyx على رمز مميز جديد. لا يحتاج المستخدمون إلى الاتصال.",
+            "confirm": {
+              "title": "تغيير تسجيل الدخول؟",
+              "description": "يجب على كل مستخدم ربط {name} مرة أخرى قبل استخدامه.",
+              "submit": "تغيير تسجيل الدخول"
+            }
           },
           "alwaysAllow": {
             "title": "يمكن للمستخدمين حفظ «سماح دائمًا»",
@@ -10288,7 +10292,11 @@
             "disconnected": "تم قطع اتصال حساب المؤسسة.",
             "failed": "تعذّر تغيير اتصال المؤسسة.",
             "newToken": "الحصول على رمز جديد",
-            "requiredNoDisconnect": "لا يمكنك فصل حساب المؤسسة لتكامل مطلوب. غيّر الوصول إليه أولًا."
+            "requiredNoDisconnect": "لا يمكنك فصل حساب المؤسسة لتكامل مطلوب. غيّر الوصول إليه أولًا.",
+            "confirmDisconnect": {
+              "title": "فصل حساب المؤسسة؟",
+              "description": "يفقد كل عضو الوصول إلى {name} حتى تربط الحساب مرة أخرى."
+            }
           },
           "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} other {حفظ}}"
         },
@@ -10327,7 +10335,11 @@
         },
         "testActionPassed": "نجح استدعاء الاختبار.",
         "testResult": "{outcome, select, passed {تم الاتصال. {count, plural, zero {لا إجراءات جاهزة} one {إجراء واحد جاهز} two {إجراءان جاهزان} few {# إجراءات جاهزة} many {# إجراءً جاهزًا} other {# إجراء جاهز}}.} failed {{status, select, none {فشل استدعاء الاختبار.} other {فشل استدعاء الاختبار برمز HTTP {status}.}}} not_connected {اربط حسابك لاختبار هذا التكامل.} other {لم يجد Onyx استدعاءً آمنًا للاختبار.}}",
-        "testRun": "اختبار"
+        "testRun": "اختبار",
+        "myAccount": {
+          "connect": "ربط حسابي",
+          "disconnect": "فصل حسابي"
+        }
       },
       "groupAccess": {
         "saved": "تم حفظ إعدادات المجموعة لـ {name}.",
@@ -10359,22 +10371,26 @@
         "select": "وصول {name}",
         "saved": "تم حفظ وصول {name}.",
         "saveFailed": "تعذّر حفظ الوصول.",
-        "off": "لا يمكن للأعضاء ربطه. لا يستخدمه إلا المجموعات والمستخدمون الذين أُعطي لهم.",
+        "off": "لا يمكن للأعضاء ربطه، إلا إذا أعطاهم إعداد مجموعة أو منح مستخدم الوصول.",
         "available": "يستطيع الأعضاء ربطه.",
         "required": "يجب على كل عضو ربطه قبل استخدام الدردشة.",
         "needsSetup": "يمكنك منح وصول أكبر بعد اكتمال الإعداد.",
-        "inherit": "مثل الجميع",
-        "inheritDescription": "تحصل المجموعة على وصول الجميع.",
-        "everyone": "الجميع",
+        "inherit": "مثل المؤسسة",
+        "inheritDescription": "تستخدم المجموعة إعداد المؤسسة.",
+        "everyone": "المؤسسة",
         "users": {
           "title": "المستخدمون",
-          "description": "يمكن لهؤلاء المستخدمين ربط التكامل، أيًا كان الوصول للجميع.",
+          "description": "يستطيع هؤلاء المستخدمون ربطه، أيًا كان إعداد المؤسسة.",
           "empty": "لا يوجد مستخدمون.",
           "remove": "إزالة {name}",
           "add": "إضافة مستخدمين"
         },
         "save": "حفظ",
-        "saving": "جارٍ الحفظ..."
+        "saving": "جارٍ الحفظ...",
+        "audience": {
+          "off": "أنت فقط تستطيع ربطه. يمكنك إعطاء الوصول للمجموعات والمستخدمين لاحقًا.",
+          "available": "يستطيع كل عضو ربطه."
+        }
       },
       "catalog": {
         "setUp": "إعداد",
@@ -17335,7 +17351,7 @@
     },
     "state": {
       "member": "{state, select, not_available {غير متاح} not_connected {غير متصل} connected {متصل} other {غير معروف}}",
-      "admin": "{state, select, needs_setup {يحتاج إلى إعداد} off {متوقف} available {متاح} required {مطلوب} other {غير معروف}}",
+      "admin": "{state, select, needs_setup {يحتاج إلى إعداد} off {غير متاح} available {متاح} required {مطلوب} other {غير معروف}}",
       "memberReason": "{reason, select, not_set_up {اطلب من المسؤول إعداد هذا.} no_access {اطلب الوصول من المسؤول.} organization_not_connected {اطلب من المسؤول إصلاح هذا.} sign_in_expired {انتهت صلاحية تسجيل دخولك.} sign_in_revoked {تم إلغاء تسجيل دخولك.} sign_in_settings_changed {تغيّرت إعدادات تسجيل الدخول.} needs_more_access {اتصل مرة أخرى لمنح وصول أكبر.} onyx_login_unavailable {يستخدم هذا التكامل تسجيل الدخول الموحّد الخاص بك. سجّل الخروج من Onyx ثم سجّل الدخول مرة أخرى باستخدام SSO لاستخدامه.} not_supported {لا يستطيع Onyx استخدام هذا الخادم.} product_off {أحد المنتجات التي يستخدمها هذا المكوّن الإضافي متوقف.} other {}}",
       "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} other {}}"
     }

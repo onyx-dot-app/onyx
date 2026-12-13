@@ -1801,7 +1801,7 @@ describe("Review screen", () => {
     );
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
-    await user.click(screen.getByRole("button", { name: add.onlyMe }));
+    await user.click(screen.getByRole("button", { name: "Not available" }));
     await submit(user);
     await waitFor(() =>
       expect(

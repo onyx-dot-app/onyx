@@ -10143,7 +10143,6 @@
           "failed": "{name} をリンクできませんでした。"
         },
         "foundTitle": "Onyx が見つけたもの",
-        "onlyMe": "自分のみ",
         "useCatalogTitle": "{name} は「アプリを探す」にあります",
         "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。"
       },
@@ -10269,7 +10268,12 @@
           },
           "signIn": {
             "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",
-            "clientCredentialsDescription": "ログイン設定の変更を保存すると、Onyx は新しいトークンを取得します。ユーザーが接続する必要はありません。"
+            "clientCredentialsDescription": "ログイン設定の変更を保存すると、Onyx は新しいトークンを取得します。ユーザーが接続する必要はありません。",
+            "confirm": {
+              "title": "サインインを変更しますか？",
+              "description": "各ユーザーは {name} を使う前にもう一度接続する必要があります。",
+              "submit": "サインインを変更"
+            }
           },
           "alwaysAllow": {
             "title": "ユーザーによる「常に許可」の保存",
@@ -10288,7 +10292,11 @@
             "disconnected": "組織アカウントの接続を解除しました。",
             "failed": "組織の接続を変更できませんでした。",
             "newToken": "新しいトークンを取得",
-            "requiredNoDisconnect": "必須の連携の組織アカウントは接続を解除できません。先にアクセスを変更してください。"
+            "requiredNoDisconnect": "必須の連携の組織アカウントは接続を解除できません。先にアクセスを変更してください。",
+            "confirmDisconnect": {
+              "title": "組織のアカウントを切断しますか？",
+              "description": "アカウントを再接続するまで、すべてのメンバーが {name} にアクセスできなくなります。"
+            }
           },
           "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} other {保存}}"
         },
@@ -10327,7 +10335,11 @@
         },
         "testActionPassed": "テスト呼び出しに成功しました。",
         "testResult": "{outcome, select, passed {接続しました。{count, plural, other {# 件のアクション}}が使用できます。} failed {{status, select, none {テスト呼び出しに失敗しました。} other {テスト呼び出しは HTTP {status} で失敗しました。}}} not_connected {この連携をテストするには、アカウントを接続してください。} other {Onyx はテストできる安全な呼び出しを見つけられませんでした。}}",
-        "testRun": "テスト"
+        "testRun": "テスト",
+        "myAccount": {
+          "connect": "自分のアカウントを接続",
+          "disconnect": "自分のアカウントを切断"
+        }
       },
       "groupAccess": {
         "saved": "{name} のグループ設定を保存しました。",
@@ -10359,22 +10371,26 @@
         "select": "{name} のアクセス",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
-        "off": "メンバーは接続できません。付与されたグループとユーザーだけが使用します。",
+        "off": "グループ設定またはユーザーへの付与でアクセスを得ない限り、メンバーは接続できません。",
         "available": "メンバーは接続できます。",
         "required": "各メンバーはチャットを使う前に接続する必要があります。",
         "needsSetup": "セットアップの完了後に、より多くのアクセスを付与できます。",
-        "inherit": "全員と同じ",
-        "inheritDescription": "グループには全員のアクセスが適用されます。",
-        "everyone": "全員",
+        "inherit": "組織と同じ",
+        "inheritDescription": "グループは組織の設定を使用します。",
+        "everyone": "組織",
         "users": {
           "title": "ユーザー",
-          "description": "これらのユーザーは、全員のアクセス設定に関係なく、この連携を接続できます。",
+          "description": "組織の設定にかかわらず、これらのユーザーは接続できます。",
           "empty": "ユーザーはいません。",
           "remove": "{name} を削除",
           "add": "ユーザーを追加"
         },
         "save": "保存",
-        "saving": "保存中..."
+        "saving": "保存中...",
+        "audience": {
+          "off": "接続できるのはあなただけです。後でグループやユーザーにアクセスを付与できます。",
+          "available": "すべてのメンバーが接続できます。"
+        }
       },
       "catalog": {
         "setUp": "セットアップ",
@@ -17335,7 +17351,7 @@
     },
     "state": {
       "member": "{state, select, not_available {利用不可} not_connected {未接続} connected {接続済み} other {不明}}",
-      "admin": "{state, select, needs_setup {要セットアップ} off {オフ} available {利用可能} required {必須} other {不明}}",
+      "admin": "{state, select, needs_setup {要セットアップ} off {利用不可} available {利用可能} required {必須} other {不明}}",
       "memberReason": "{reason, select, not_set_up {管理者にセットアップを依頼してください。} no_access {管理者にアクセスを依頼してください。} organization_not_connected {管理者に修正を依頼してください。} sign_in_expired {サインインの期限が切れました。} sign_in_revoked {サインインが取り消されました。} sign_in_settings_changed {サインイン設定が変更されました。} needs_more_access {もう一度接続して、より多くのアクセスを許可してください。} onyx_login_unavailable {この連携はシングルサインオンを使用します。使用するには、Onyx からサインアウトし、SSO でもう一度サインインしてください。} not_supported {Onyx はこのサーバーを使用できません。} product_off {このプラグインが使うプロダクトがオフです。} other {}}",
       "adminReason": "{reason, select, not_set_up {セットアップを完了してください。} missing_client {OAuth クライアント ID とシークレットを追加してください。} missing_header_template {ヘッダーテンプレートを追加してください。} organization_not_connected {組織のアカウントを接続してください。} needs_own_client {独自の OAuth アプリが必要です。} tools_not_loaded {ツールは最初のサインイン後に読み込まれます。} other {}}"
     }

@@ -10143,7 +10143,6 @@
           "failed": "Could not link {name}."
         },
         "foundTitle": "What Onyx Found",
-        "onlyMe": "Only me",
         "useCatalogTitle": "{name} is in Browse apps",
         "useCatalogDescription": "Set it up from its app page. That page shows the vendor steps, the redirect URI and the right sign-in."
       },
@@ -10269,7 +10268,12 @@
           },
           "signIn": {
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
-            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect."
+            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect.",
+            "confirm": {
+              "title": "Change the sign-in?",
+              "description": "Each user must connect {name} again before they can use it.",
+              "submit": "Change sign-in"
+            }
           },
           "alwaysAllow": {
             "title": "Users Can Save Always Allow",
@@ -10288,7 +10292,11 @@
             "disconnected": "Disconnected the organization account.",
             "failed": "Could not change the organization connection.",
             "newToken": "Get new token",
-            "requiredNoDisconnect": "You cannot disconnect the organization account of a Required integration. Change its access first."
+            "requiredNoDisconnect": "You cannot disconnect the organization account of a Required integration. Change its access first.",
+            "confirmDisconnect": {
+              "title": "Disconnect the organization account?",
+              "description": "Every member loses access to {name} until you connect the account again."
+            }
           },
           "saveLabel": "{card, select, name {Save the name} connection {Save the connection} signIn {Save the sign-in} other {Save}}"
         },
@@ -10327,7 +10335,11 @@
         },
         "testActionPassed": "The test call passed.",
         "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no safe call to test.}}",
-        "testRun": "Test"
+        "testRun": "Test",
+        "myAccount": {
+          "connect": "Connect my account",
+          "disconnect": "Disconnect my account"
+        }
       },
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
@@ -10359,22 +10371,26 @@
         "select": "Access of {name}",
         "saved": "Saved the access of {name}.",
         "saveFailed": "Could not save the access.",
-        "off": "Members cannot connect it. Only the groups and users that it is given to use it.",
+        "off": "Members cannot connect it, unless a group setting or a user grant gives them access.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
         "needsSetup": "You can give more access after the setup is done.",
-        "inherit": "Same as everyone",
-        "inheritDescription": "The group gets the access for everyone.",
-        "everyone": "Everyone",
+        "inherit": "Same as organization",
+        "inheritDescription": "The group uses the organization setting.",
+        "everyone": "Organization",
         "users": {
           "title": "Users",
-          "description": "These users can connect the integration, whatever the access for everyone.",
+          "description": "These users can connect it, whatever the organization setting.",
           "empty": "No users.",
           "remove": "Remove {name}",
           "add": "Add users"
         },
         "save": "Save",
-        "saving": "Saving..."
+        "saving": "Saving...",
+        "audience": {
+          "off": "Only you can connect it. You can give access to groups and users later.",
+          "available": "Every member can connect it."
+        }
       },
       "catalog": {
         "setUp": "Set up",
@@ -17335,7 +17351,7 @@
     },
     "state": {
       "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
-      "admin": "{state, select, needs_setup {Needs setup} off {Off} available {Available} required {Required} other {Unknown}}",
+      "admin": "{state, select, needs_setup {Needs setup} off {Not available} available {Available} required {Required} other {Unknown}}",
       "memberReason": "{reason, select, not_set_up {Ask your admin to set this up.} no_access {Ask your admin for access.} organization_not_connected {Ask your admin to fix this.} sign_in_expired {Your sign-in expired.} sign_in_revoked {Your sign-in was revoked.} sign_in_settings_changed {The sign-in settings changed.} needs_more_access {Connect again to give more access.} onyx_login_unavailable {This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.} not_supported {Onyx cannot use this server.} product_off {A product that this plugin uses is off.} other {}}",
       "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} other {}}"
     }

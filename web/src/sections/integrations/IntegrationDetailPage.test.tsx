@@ -17,7 +17,10 @@ import {
   mockFetch,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type {
   GraphQLConfig,
@@ -87,6 +90,14 @@ function activePanel(): HTMLElement {
 async function inPanel() {
   await waitFor(() => activePanel());
   return within(activePanel());
+}
+
+/** A sign-in change of an individual sign-in asks first; this confirms. */
+async function confirmSignInChange(u: ReturnType<typeof user>) {
+  const confirm = screen.queryByRole("button", {
+    name: detailCopy.configuration.signIn.confirm.submit,
+  });
+  if (confirm) await u.click(confirm);
 }
 
 beforeEach(() => {
@@ -162,7 +173,7 @@ test("Overview holds who gets the integration, and Save stores it in one request
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
-    `Off${copy.access.off}`,
+    `Not available${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -286,7 +297,7 @@ test("a scoped manager reads the groups and users out of scope and cannot change
     view.getByRole("combobox", { name: "Setting for Ops" })
   ).toBeDisabled();
   expect(view.getByRole("combobox", { name: "Setting for Ops" })).toHaveValue(
-    "Off"
+    "Not available"
   );
   expect(
     view.queryByRole("button", { name: "Remove Ops" })
@@ -331,7 +342,7 @@ test("a group-only Save keeps the access for everyone that another admin changed
   );
   expect(
     screen.getByRole("combobox", { name: "Access of Linear" })
-  ).toHaveValue("Off");
+  ).toHaveValue("Not available");
 
   await u.click(
     screen.getByRole("combobox", {
@@ -350,6 +361,42 @@ test("a group-only Save keeps the access for everyone that another admin changed
         group_settings: [{ group_id: 3, state: "available" }],
         added_user_ids: [],
         removed_user_ids: [],
+      }
+    )
+  );
+});
+
+test("a group added under Access is Available, so Save works at once", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  const fetchMock = mockFetch({
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  const u = user();
+  render(
+    <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
+  );
+
+  await u.click(
+    screen.getByRole("combobox", {
+      name: messages.skills.modals.share.groupAccess.add,
+    })
+  );
+  await u.click(await screen.findByRole("option", { name: "Sales" }));
+  expect(
+    screen.getByRole("combobox", { name: "Setting for Sales" })
+  ).toHaveValue("Available");
+  await u.click(screen.getByRole("button", { name: copy.access.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "off",
+        group_settings: [{ group_id: 3, state: "available" }],
+        user_ids: null,
       }
     )
   );
@@ -503,7 +550,7 @@ test("a user removed and then added back keeps the grant", async () => {
   );
 });
 
-test("Overview offers a group Same as everyone, Off, Available or Required", async () => {
+test("Overview offers a group Same as organization, Not available, Available or Required", async () => {
   mockGlobalHolder = true;
   mockFetch({
     [URL_DETAIL]: makeDetail({
@@ -523,8 +570,8 @@ test("Overview offers a group Same as everyone, Off, Available or Required", asy
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
-    `Same as everyone${copy.access.inheritDescription}`,
-    `Off${copy.access.off}`,
+    `Same as organization${copy.access.inheritDescription}`,
+    `Not available${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -549,7 +596,9 @@ test("the overview names the group settings and users for a user who cannot chan
   open();
   const view = await inPanel();
   expect(
-    await view.findByText("Sales: Required, Ops: Off, and Design: Available")
+    await view.findByText(
+      "Sales: Required, Ops: Not available, and Design: Available"
+    )
   ).toBeInTheDocument();
   expect(view.getByText("bo@example.com")).toBeInTheDocument();
 });
@@ -614,7 +663,7 @@ test("while setup is not done, an admin removes users and lowers access", async 
   await u.click(view.getByRole("combobox", { name: "Access of Linear" }));
   await u.click(screen.getByRole("option", { name: /^Available/ }));
   await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
-  await u.click(screen.getByRole("option", { name: /^Off/ }));
+  await u.click(screen.getByRole("option", { name: /^Not available/ }));
   await u.click(view.getByRole("button", { name: copy.access.save }));
 
   await waitFor(() =>
@@ -747,6 +796,7 @@ test("saves the sign-in settings", async () => {
     })
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
@@ -960,6 +1010,7 @@ test("sends an edited endpoint line, or a reimported spec", async () => {
     "/"
   );
   await u.click(save);
+  await confirmSignInChange(u);
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
       config: {
@@ -985,6 +1036,7 @@ test("sends an edited endpoint line, or a reimported spec", async () => {
     ).toHaveValue("List reports")
   );
   await u.click(save);
+  await confirmSignInChange(u);
   await waitFor(() =>
     expect(patchBodies(fetchMock).at(-1)).toMatchObject({
       config: {
@@ -2037,6 +2089,7 @@ test("a new header for the same key keeps the unsaved organization key", async (
     "X-Api-Key"
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
@@ -2232,6 +2285,7 @@ test("shows each header of the template and saves the headers shown", async () =
     })
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toHaveProperty("header_template", {
     Authorization: "Bearer {api_key}",
@@ -2263,6 +2317,7 @@ test("shows a header name error on the row that needs it", async () => {
   const nameLabel = copy.signIn.header.name.title;
   await u.clear(await view.findByLabelText(nameLabel));
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   const error = await view.findByText(copy.signIn.header.name.error);
   const second = view.getByLabelText(`${nameLabel} 2`);
@@ -2296,12 +2351,15 @@ test("clears a saved client secret from the draft", async () => {
     name: "Save the sign-in",
   });
   await u.click(save);
+  await confirmSignInChange(u);
   // The save replaces the sign-in card.
   await waitFor(() =>
     expect(view.getByLabelText(copy.signIn.oauth.clientSecret)).toHaveValue("")
   );
 
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+
+  await confirmSignInChange(u);
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(2));
   expect(patchBodies(fetchMock)[1]).toEqual({
     users_can_save_always_allow: true,
@@ -2343,6 +2401,7 @@ test("keeps the saved spec as the server returns it", async () => {
     name: "Save the connection",
   });
   await u.click(save);
+  await confirmSignInChange(u);
   await waitFor(() =>
     expect(
       view.getByRole("textbox", { name: "Path for endpoint 1" })
@@ -2355,6 +2414,7 @@ test("keeps the saved spec as the server returns it", async () => {
   // The stored spec, not the one sent, is the base of the next save, so
   // the next save has nothing to send.
   await u.click(save);
+  await confirmSignInChange(u);
   expect(patchBodies(fetchMock)).toHaveLength(1);
 });
 
@@ -2382,6 +2442,7 @@ test("sends only Always allow when the sign-in did not change", async () => {
     })
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
       users_can_save_always_allow: false,
@@ -2410,6 +2471,7 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
   });
   await u.type(scopes, " write");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
       oauth_client: {
@@ -2446,6 +2508,7 @@ test("keeps every saved header when the API key header changes", async () => {
   await u.click(value);
   await u.paste("Token {api_key}");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
       header_template: { "X-Org": "{org}", Authorization: "Token {api_key}" },
@@ -2602,6 +2665,7 @@ test("a catalog integration on Onyx's own client switches to the organization's 
     name: "Save the sign-in",
   });
   await u.click(save);
+  await confirmSignInChange(u);
   expect(
     await view.findByText(catalogCopy.client.required)
   ).toBeInTheDocument();
@@ -2611,6 +2675,7 @@ test("a catalog integration on Onyx's own client switches to the organization's 
   await u.type(view.getByLabelText(catalogCopy.client.secret), "own-secret");
   // The own client can serve each product, so each one turns on.
   await u.click(save);
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -2641,6 +2706,8 @@ test("a save turns on a product that an older setup left off", async () => {
   const view = await inPanel();
 
   await u.click(await view.findByRole("button", { name: "Save the sign-in" }));
+
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -2700,6 +2767,7 @@ test("a catalog integration that goes back to Onyx's own client turns off the pr
 
   await u.click(ownClient);
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -2735,6 +2803,7 @@ test("a catalog integration on its own client replaces the secret and keeps the 
   expect(view.getByText(catalogCopy.steps.redirectUri)).toBeInTheDocument();
   await u.type(view.getByLabelText(catalogCopy.client.secret), "secret-2");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -2768,6 +2837,7 @@ test("a catalog integration saved on Onyx's own client takes the organization's 
   await u.type(clientId, "own-id");
   await u.type(view.getByLabelText(catalogCopy.client.secret), "own-secret");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -2807,6 +2877,7 @@ test("an unrelated save keeps the manual OAuth client of a server that matches t
     })
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -2856,6 +2927,7 @@ test("a manual OAuth client on a server that matches the catalog keeps the sign-
   await u.clear(clientId);
   await u.type(clientId, "client-2");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -2892,6 +2964,7 @@ test("a client change keeps the saved transport of a catalog integration", async
   await u.type(view.getByLabelText(copy.catalog.client.id), "own-id");
   await u.type(view.getByLabelText(copy.catalog.client.secret), "own-secret");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
   expect(patchBodies(fetchMock)[0]).toMatchObject({
@@ -3069,6 +3142,7 @@ test("a sign-in that another admin saved replaces a sign-in draft with no change
     })
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(2));
   expect(patchBodies(fetchMock)[1]).toEqual({
@@ -3139,6 +3213,7 @@ test("a sign-in save resets the Send As choice to the saved headers", async () =
   );
   await u.click(view.getByRole("radio", { name: "No sign-in" }));
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
   await waitFor(() =>
     expect(view.getByRole("radio", { name: "No sign-in" })).toHaveAttribute(
       "aria-checked",
@@ -3245,6 +3320,305 @@ describe("connection test", () => {
     // One action passed: the message does not count the other actions.
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith(detailCopy.testActionPassed)
+    );
+  });
+});
+
+describe("the admin's own account", () => {
+  const KEY_FIELD = { key: "api_key", label: "API key", secret: true };
+  const PERSONAL = makeDetail({
+    can_manage: true,
+    auth_mode: "individual",
+    auth_method: "api_key",
+    oauth_client: null,
+    header_template: { Authorization: "Bearer {api_key}" },
+    credential_fields: [KEY_FIELD],
+  });
+  const member = (state: "connected" | "not_connected") =>
+    makeMemberIntegration({
+      auth_method: "api_key",
+      credential_fields: [KEY_FIELD],
+      status: { state, reason: null, uses_organization_connection: false },
+      access: makeAccess({ state, reason: null }),
+    });
+  const myCopy = detailCopy.myAccount;
+
+  test("Connect my account signs the admin in and loads the actions at once", async () => {
+    let connected = false;
+    let actionReads = 0;
+    const fetchMock = mockFetch({
+      [URL_DETAIL]: PERSONAL,
+      [URL_ACTIONS]: () => {
+        actionReads += 1;
+        return connected
+          ? { default_policy: null, actions: [makeAction()] }
+          : NO_ACTIONS;
+      },
+      "/api/integrations": () => [
+        member(connected ? "connected" : "not_connected"),
+      ],
+      "PUT /api/integrations/1/connection": () => {
+        connected = true;
+        return { state: "connected", reason: null };
+      },
+      "/api/admin/integrations": [],
+      "/api/admin/integrations/requested": [],
+    });
+    const u = user();
+    open("actions");
+    const view = await inPanel();
+
+    await u.click(await screen.findByRole("button", { name: myCopy.connect }));
+    await u.type(await screen.findByLabelText("API key"), "my-key");
+    await u.click(
+      screen.getByRole("button", {
+        name: messages.plugins.member.credentials.submit.label,
+      })
+    );
+
+    expect(
+      await view.findByText(makeAction().display_name)
+    ).toBeInTheDocument();
+    expect(actionReads).toBeGreaterThan(1);
+    expect(
+      requestBody(fetchMock, "PUT", "/api/integrations/1/connection")
+    ).toEqual({ fields: { api_key: "my-key" } });
+    expect(
+      await screen.findByRole("button", { name: myCopy.disconnect })
+    ).toBeInTheDocument();
+  });
+
+  test("a Test that needs the admin's own sign-in is informational and offers Connect", async () => {
+    const toastInfo = jest.spyOn(toast, "info");
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: PERSONAL,
+      [URL_ACTIONS]: NO_ACTIONS,
+      "/api/integrations": [member("not_connected")],
+      [`POST ${URL_DETAIL}/test`]: {
+        outcome: "not_connected",
+        detail: "Connect your Linear account to use it.",
+        action_count: 0,
+      },
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open();
+    await screen.findByRole("button", { name: myCopy.connect });
+
+    await u.click(screen.getByRole("button", { name: detailCopy.testRun }));
+
+    await waitFor(() => expect(toastInfo).toHaveBeenCalled());
+    const [message, options] = toastInfo.mock.calls[0]!;
+    expect(message).toBe("Connect your account to test this integration.");
+    expect(options?.action?.label).toBe(myCopy.connect);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  test("an integration with one organization account has no Connect my account", async () => {
+    mockFetch({
+      [URL_DETAIL]: makeDetail({ auth_mode: "shared", auth_method: "api_key" }),
+      "/api/integrations": [
+        makeMemberIntegration({ auth_mode: "shared", auth_method: "api_key" }),
+      ],
+      "/api/admin/integrations": [],
+    });
+    open();
+    await inPanel();
+    await screen.findByRole("button", { name: detailCopy.testRun });
+    expect(
+      screen.queryByRole("button", { name: myCopy.connect })
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("confirmations", () => {
+  const configCopy = detailCopy.configuration;
+
+  test("Disconnect of the organization account asks first", async () => {
+    const fetchMock = mockFetch({
+      [URL_DETAIL]: makeDetail({
+        auth_mode: "shared",
+        auth_method: "api_key",
+        oauth_client: null,
+        credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+        organization_status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: true,
+        },
+      }),
+      [`DELETE ${URL_DETAIL}/organization-connection`]: {
+        state: "not_set_up",
+        reason: null,
+      },
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+
+    await u.click(
+      await view.findByRole("button", {
+        name: configCopy.organization.disconnect,
+      })
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(configCopy.organization.confirmDisconnect.title)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")
+    ).toBe(false);
+
+    await u.click(
+      within(dialog).getByRole("button", {
+        name: configCopy.organization.disconnect,
+      })
+    );
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")
+      ).toBe(true)
+    );
+  });
+
+  test("a sign-in change that makes each user connect again asks first", async () => {
+    const fetchMock = mockFetch({
+      [URL_DETAIL]: makeDetail(),
+      [`PATCH ${URL_DETAIL}`]: makeDetail(),
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+    const scopes = await view.findByRole("textbox", {
+      name: copy.signIn.oauth.scopes.title,
+    });
+    await u.type(scopes, " write");
+    await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(configCopy.signIn.confirm.title)
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+    ).toBe(false);
+    await u.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+    ).toBe(false);
+
+    await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+    await u.click(
+      await screen.findByRole("button", {
+        name: configCopy.signIn.confirm.submit,
+      })
+    );
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+      ).toBe(true)
+    );
+  });
+
+  test("an Always allow change alone saves with no question", async () => {
+    const fetchMock = mockFetch({
+      [URL_DETAIL]: makeDetail(),
+      [`PATCH ${URL_DETAIL}`]: makeDetail(),
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+    await u.click(
+      await view.findByRole("switch", {
+        name: configCopy.alwaysAllow.title,
+      })
+    );
+    await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
+        users_can_save_always_allow: false,
+      })
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("save errors", () => {
+  test("a failed save with no server reason shows plain words", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: makeDetail(),
+      [`PATCH ${URL_DETAIL}`]: new Response("Internal Server Error", {
+        status: 500,
+      }),
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+    const name = await view.findByRole("textbox", {
+      name: copy.add.name.title,
+    });
+    await u.clear(name);
+    await u.type(name, "Linear 2");
+    await u.click(view.getByRole("button", { name: "Save the name" }));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        detailCopy.configuration.saveFailed
+      )
+    );
+  });
+
+  test("a save that the network drops shows plain words", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: makeDetail(),
+      [`PATCH ${URL_DETAIL}`]: () => {
+        throw new TypeError("Failed to fetch");
+      },
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+    const name = await view.findByRole("textbox", {
+      name: copy.add.name.title,
+    });
+    await u.clear(name);
+    await u.type(name, "Linear 2");
+    await u.click(view.getByRole("button", { name: "Save the name" }));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        detailCopy.configuration.saveFailed
+      )
+    );
+  });
+
+  test("a failed save keeps the reason that the server gave", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: makeDetail(),
+      [`PATCH ${URL_DETAIL}`]: new Response(
+        JSON.stringify({ detail: "The name is taken." }),
+        { status: 400 }
+      ),
+      "/api/admin/integrations": [],
+    });
+    const u = user();
+    open("configuration");
+    const view = await inPanel();
+    const name = await view.findByRole("textbox", {
+      name: copy.add.name.title,
+    });
+    await u.clear(name);
+    await u.type(name, "Linear 2");
+    await u.click(view.getByRole("button", { name: "Save the name" }));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("The name is taken.")
     );
   });
 });

@@ -10143,7 +10143,6 @@
           "failed": "No se pudo vincular {name}."
         },
         "foundTitle": "Lo que encontró Onyx",
-        "onlyMe": "Solo yo",
         "useCatalogTitle": "{name} está en Explorar apps",
         "useCatalogDescription": "Configúralo desde su página de app. Esa página muestra los pasos del proveedor, el URI de redirección y el inicio de sesión correcto."
       },
@@ -10269,7 +10268,12 @@
           },
           "signIn": {
             "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse.",
-            "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse."
+            "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse.",
+            "confirm": {
+              "title": "¿Cambiar el inicio de sesión?",
+              "description": "Cada usuario debe conectar {name} de nuevo antes de poder usarla.",
+              "submit": "Cambiar inicio de sesión"
+            }
           },
           "alwaysAllow": {
             "title": "Los usuarios pueden guardar «Permitir siempre»",
@@ -10288,7 +10292,11 @@
             "disconnected": "Se desconectó la cuenta de la organización.",
             "failed": "No se pudo cambiar la conexión de la organización.",
             "newToken": "Obtener un token nuevo",
-            "requiredNoDisconnect": "No puedes desconectar la cuenta de la organización de una integración obligatoria. Cambia primero su acceso."
+            "requiredNoDisconnect": "No puedes desconectar la cuenta de la organización de una integración obligatoria. Cambia primero su acceso.",
+            "confirmDisconnect": {
+              "title": "¿Desconectar la cuenta de la organización?",
+              "description": "Cada miembro pierde el acceso a {name} hasta que vuelvas a conectar la cuenta."
+            }
           },
           "saveLabel": "{card, select, name {Guardar el nombre} connection {Guardar la conexión} signIn {Guardar el inicio de sesión} other {Guardar}}"
         },
@@ -10327,7 +10335,11 @@
         },
         "testActionPassed": "La llamada de prueba se realizó correctamente.",
         "testResult": "{outcome, select, passed {Conectada. {count, plural, one {# acción lista} other {# acciones listas}}.} failed {{status, select, none {La llamada de prueba falló.} other {La llamada de prueba falló con HTTP {status}.}}} not_connected {Conecta tu cuenta para probar esta integración.} other {Onyx no encontró una llamada segura para probar.}}",
-        "testRun": "Probar"
+        "testRun": "Probar",
+        "myAccount": {
+          "connect": "Conectar mi cuenta",
+          "disconnect": "Desconectar mi cuenta"
+        }
       },
       "groupAccess": {
         "saved": "Se guardó la configuración de grupo de {name}.",
@@ -10359,22 +10371,26 @@
         "select": "Acceso de {name}",
         "saved": "Se guardó el acceso de {name}.",
         "saveFailed": "No se pudo guardar el acceso.",
-        "off": "Los miembros no pueden conectarla. Solo la usan los grupos y usuarios a los que se les dio.",
+        "off": "Los miembros no pueden conectarla, salvo que una configuración de grupo o un permiso de usuario les dé acceso.",
         "available": "Los miembros pueden conectarla.",
         "required": "Cada miembro debe conectarla antes de usar el chat.",
         "needsSetup": "Puedes dar más acceso cuando termine la configuración.",
-        "inherit": "Igual que para todos",
-        "inheritDescription": "El grupo recibe el acceso de todos.",
-        "everyone": "Todos",
+        "inherit": "Igual que la organización",
+        "inheritDescription": "El grupo usa la configuración de la organización.",
+        "everyone": "Organización",
         "users": {
           "title": "Usuarios",
-          "description": "Estos usuarios pueden conectar la integración, sea cual sea el acceso para todos.",
+          "description": "Estos usuarios pueden conectarla, sea cual sea la configuración de la organización.",
           "empty": "Ningún usuario.",
           "remove": "Quitar a {name}",
           "add": "Agregar usuarios"
         },
         "save": "Guardar",
-        "saving": "Guardando..."
+        "saving": "Guardando...",
+        "audience": {
+          "off": "Solo tú puedes conectarla. Puedes dar acceso a grupos y usuarios más tarde.",
+          "available": "Cada miembro puede conectarla."
+        }
       },
       "catalog": {
         "setUp": "Configurar",
@@ -17335,7 +17351,7 @@
     },
     "state": {
       "member": "{state, select, not_available {No disponible} not_connected {No conectado} connected {Conectado} other {Desconocido}}",
-      "admin": "{state, select, needs_setup {Requiere configuración} off {Desactivado} available {Disponible} required {Obligatorio} other {Desconocido}}",
+      "admin": "{state, select, needs_setup {Requiere configuración} off {No disponible} available {Disponible} required {Obligatorio} other {Desconocido}}",
       "memberReason": "{reason, select, not_set_up {Pide a tu administrador que lo configure.} no_access {Pide acceso a tu administrador.} organization_not_connected {Pide a tu administrador que lo arregle.} sign_in_expired {Tu inicio de sesión caducó.} sign_in_revoked {Tu inicio de sesión se revocó.} sign_in_settings_changed {La configuración de inicio de sesión cambió.} needs_more_access {Conecta de nuevo para dar más acceso.} onyx_login_unavailable {Esta integración usa tu inicio de sesión único. Cierra sesión en Onyx y vuelve a iniciar sesión con SSO para usarla.} not_supported {Onyx no puede usar este servidor.} product_off {Un producto que usa este plugin está desactivado.} other {}}",
       "adminReason": "{reason, select, not_set_up {Termina la configuración.} missing_client {Añade el ID y el secreto del cliente OAuth.} missing_header_template {Añade la plantilla de encabezado.} organization_not_connected {Conecta la cuenta de la organización.} needs_own_client {Necesita tu propia app OAuth.} tools_not_loaded {Las herramientas se cargan tras el primer inicio de sesión.} other {}}"
     }

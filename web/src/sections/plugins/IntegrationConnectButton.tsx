@@ -30,6 +30,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** A catalog entry to set up. */
 export type CatalogEntryTarget = Pick<
@@ -117,9 +118,8 @@ export function useIntegrationConnect(
       else if (!isSilentOAuthOutcome(error))
         toast.error(
           oauthFailureDetail(error)?.description ??
-            (error instanceof Error && error.message
-              ? error.message
-              : t("failed"))
+            fetchErrorDetail(error) ??
+            t("failed")
         );
       await failed();
     } finally {
@@ -151,6 +151,32 @@ export function useIntegrationConnect(
       />
     ),
   };
+}
+
+/** Disconnect: the server turns the integration off for the user and
+ * deletes the user's own sign-in. `onDisconnected` runs after a success. */
+export function useIntegrationDisconnect(
+  integration: MemberIntegration | undefined,
+  onDisconnected?: () => void | Promise<void>
+) {
+  const t = useTranslations("plugins.member.connection");
+  const { mutate } = useSWRConfig();
+  const [disconnecting, setDisconnecting] = useState(false);
+  async function disconnect() {
+    if (!integration) return;
+    setDisconnecting(true);
+    try {
+      await deleteUserConnection(integration.id);
+      toast.success(t("disconnected", { name: integration.name }));
+      await onDisconnected?.();
+    } catch (error) {
+      toast.error(fetchErrorDetail(error) ?? t("disconnectFailed"));
+    } finally {
+      await mutate(SWR_KEYS.integrations);
+      setDisconnecting(false);
+    }
+  }
+  return { disconnecting, disconnect: () => void disconnect() };
 }
 
 type IntegrationConnectButtonProps = ConnectTarget &
@@ -194,25 +220,7 @@ export default function IntegrationConnectButton({
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
-  const { mutate } = useSWRConfig();
-  const [disconnecting, setDisconnecting] = useState(false);
-  // The server turns the integration off for the user and deletes the
-  // user's own sign-in.
-  async function disconnect() {
-    if (!integration) return;
-    setDisconnecting(true);
-    try {
-      await deleteUserConnection(integration.id);
-      toast.success(t("disconnected", { name: integration.name }));
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("disconnectFailed")
-      );
-    } finally {
-      await mutate(SWR_KEYS.integrations);
-      setDisconnecting(false);
-    }
-  }
+  const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
@@ -290,7 +298,7 @@ export default function IntegrationConnectButton({
         tooltip={iconOnly ? t("disconnect.ariaLabel", { name }) : undefined}
         onClick={(event) => {
           event.stopPropagation();
-          void disconnect();
+          disconnect();
         }}
       >
         {iconOnly ? undefined : t("disconnect.label")}

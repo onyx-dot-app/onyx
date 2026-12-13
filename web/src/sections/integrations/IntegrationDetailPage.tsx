@@ -27,6 +27,7 @@ import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewT
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
+import { useMyAccountConnection } from "@/sections/integrations/useMyAccountConnection";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 interface IntegrationDetailPageProps {
@@ -44,7 +45,11 @@ export default function IntegrationDetailPage({
   const stateCopy = useIntegrationStateCopy();
   const { data, error, isLoading } = useAdminIntegration(integrationId);
   const tab = parseIntegrationTab(searchParams.get("tab"));
-  const connectionTest = useConnectionTest(integrationId);
+  const myAccount = useMyAccountConnection(integrationId);
+  const connectionTest = useConnectionTest(
+    integrationId,
+    myAccount.connectAction
+  );
 
   // Add opens the page with the test param: the page runs the test once and
   // drops the param, so a reload does not call the service again.
@@ -132,6 +137,7 @@ export default function IntegrationDetailPage({
                 }
               />
             )}
+            {myAccount.button}
             {data.can_manage && (
               <Button
                 prominence="secondary"

@@ -10143,7 +10143,6 @@
           "failed": "Impossible de lier {name}."
         },
         "foundTitle": "Ce qu’Onyx a trouvé",
-        "onlyMe": "Moi seulement",
         "useCatalogTitle": "{name} est dans Parcourir les apps",
         "useCatalogDescription": "Configurez-le depuis sa page d'app. Cette page affiche les étapes du fournisseur, l'URI de redirection et la bonne connexion."
       },
@@ -10269,7 +10268,12 @@
           },
           "signIn": {
             "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
-            "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter."
+            "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter.",
+            "confirm": {
+              "title": "Modifier la connexion ?",
+              "description": "Chaque utilisateur doit connecter à nouveau {name} avant de pouvoir l’utiliser.",
+              "submit": "Modifier la connexion"
+            }
           },
           "alwaysAllow": {
             "title": "Les utilisateurs peuvent enregistrer « Toujours autoriser »",
@@ -10288,7 +10292,11 @@
             "disconnected": "Le compte de l’organisation a été déconnecté.",
             "failed": "Impossible de modifier la connexion de l’organisation.",
             "newToken": "Obtenir un nouveau jeton",
-            "requiredNoDisconnect": "Vous ne pouvez pas déconnecter le compte de l'organisation d'une intégration obligatoire. Modifiez d'abord son accès."
+            "requiredNoDisconnect": "Vous ne pouvez pas déconnecter le compte de l'organisation d'une intégration obligatoire. Modifiez d'abord son accès.",
+            "confirmDisconnect": {
+              "title": "Déconnecter le compte de l’organisation ?",
+              "description": "Chaque membre perd l’accès à {name} jusqu’à ce que vous connectiez à nouveau le compte."
+            }
           },
           "saveLabel": "{card, select, name {Enregistrer le nom} connection {Enregistrer la connexion} signIn {Enregistrer la méthode de connexion} other {Enregistrer}}"
         },
@@ -10327,7 +10335,11 @@
         },
         "testActionPassed": "L’appel de test a réussi.",
         "testResult": "{outcome, select, passed {Connectée. {count, plural, one {# action prête} other {# actions prêtes}}.} failed {{status, select, none {L’appel de test a échoué.} other {L’appel de test a échoué avec HTTP {status}.}}} not_connected {Connectez votre compte pour tester cette intégration.} other {Onyx n’a trouvé aucun appel sûr à tester.}}",
-        "testRun": "Tester"
+        "testRun": "Tester",
+        "myAccount": {
+          "connect": "Connecter mon compte",
+          "disconnect": "Déconnecter mon compte"
+        }
       },
       "groupAccess": {
         "saved": "Paramètres de groupe de {name} enregistrés.",
@@ -10359,22 +10371,26 @@
         "select": "Accès de {name}",
         "saved": "Accès de {name} enregistré.",
         "saveFailed": "Impossible d'enregistrer l'accès.",
-        "off": "Les membres ne peuvent pas la connecter. Seuls les groupes et utilisateurs à qui elle est donnée l'utilisent.",
+        "off": "Les membres ne peuvent pas la connecter, sauf si un paramètre de groupe ou un accès utilisateur le leur donne.",
         "available": "Les membres peuvent la connecter.",
         "required": "Chaque membre doit la connecter avant d'utiliser le chat.",
         "needsSetup": "Vous pourrez donner plus d'accès une fois la configuration terminée.",
-        "inherit": "Comme pour tous",
-        "inheritDescription": "Le groupe reçoit l'accès de tous.",
-        "everyone": "Tout le monde",
+        "inherit": "Comme l’organisation",
+        "inheritDescription": "Le groupe utilise le paramètre de l’organisation.",
+        "everyone": "Organisation",
         "users": {
           "title": "Utilisateurs",
-          "description": "Ces utilisateurs peuvent connecter l'intégration, quel que soit l'accès pour tout le monde.",
+          "description": "Ces utilisateurs peuvent la connecter, quel que soit le paramètre de l’organisation.",
           "empty": "Aucun utilisateur.",
           "remove": "Retirer {name}",
           "add": "Ajouter des utilisateurs"
         },
         "save": "Enregistrer",
-        "saving": "Enregistrement..."
+        "saving": "Enregistrement...",
+        "audience": {
+          "off": "Vous seul pouvez la connecter. Vous pourrez donner l’accès à des groupes et des utilisateurs plus tard.",
+          "available": "Chaque membre peut la connecter."
+        }
       },
       "catalog": {
         "setUp": "Configurer",
@@ -17335,7 +17351,7 @@
     },
     "state": {
       "member": "{state, select, not_available {Non disponible} not_connected {Non connecté} connected {Connecté} other {Inconnu}}",
-      "admin": "{state, select, needs_setup {Configuration requise} off {Désactivé} available {Disponible} required {Obligatoire} other {Inconnu}}",
+      "admin": "{state, select, needs_setup {Configuration requise} off {Non disponible} available {Disponible} required {Obligatoire} other {Inconnu}}",
       "memberReason": "{reason, select, not_set_up {Demandez à votre admin de le configurer.} no_access {Demandez l'accès à votre admin.} organization_not_connected {Demandez à votre admin de le réparer.} sign_in_expired {Votre connexion a expiré.} sign_in_revoked {Votre connexion a été révoquée.} sign_in_settings_changed {Les paramètres de connexion ont changé.} needs_more_access {Connectez-vous à nouveau pour donner plus d'accès.} onyx_login_unavailable {Cette intégration utilise votre authentification unique. Déconnectez-vous d'Onyx, puis reconnectez-vous avec le SSO pour l'utiliser.} not_supported {Onyx ne peut pas utiliser ce serveur.} product_off {Un produit utilisé par ce plugin est désactivé.} other {}}",
       "adminReason": "{reason, select, not_set_up {Terminez la configuration.} missing_client {Ajoutez l'ID et le secret du client OAuth.} missing_header_template {Ajoutez le modèle d'en-tête.} organization_not_connected {Connectez le compte de l'organisation.} needs_own_client {Nécessite votre propre app OAuth.} tools_not_loaded {Les outils se chargent après la première connexion.} other {}}"
     }

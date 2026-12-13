@@ -347,7 +347,7 @@ export class AdminIntegrationsPage {
   /** Sets the access of an integration for everyone from the list. */
   async setAccess(
     name: string,
-    access: "Off" | "Available" | "Required"
+    access: "Not available" | "Available" | "Required"
   ): Promise<void> {
     await this.find(name);
     const select = this.accessSetting(name);

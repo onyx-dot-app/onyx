@@ -14,6 +14,7 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useRefreshIntegration } from "@/lib/integrations/hooks";
 import { Permission } from "@/lib/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** The access choices of an integration: Off, Available and Required. */
 export const AVAILABILITIES = [
@@ -78,9 +79,7 @@ export default function IntegrationAccessSetting({
       });
       toast.success(t("saved", { name: integration.name }));
     } catch (saveError) {
-      toast.error(
-        saveError instanceof Error ? saveError.message : t("saveFailed")
-      );
+      toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
     }
     try {
       await refreshIntegration();
@@ -130,23 +129,21 @@ interface AudienceCardProps {
   disabled: boolean;
 }
 
-/** Who can use a new integration: only its owner, or everyone. */
+/** Who can use a new integration: only its owner, or every member. The
+ * same words as the access on the integration page. */
 export function AudienceCard({ value, onChange, disabled }: AudienceCardProps) {
-  const t = useTranslations("admin.integrations");
-  const everyone = useTranslations("skills.bulk")("everyone");
+  const t = useTranslations("admin.integrations.access");
+  const stateCopy = useIntegrationStateCopy();
   return (
     <Card padding={4}>
-      <InputVertical
-        title={t("access.title")}
-        description={t(`access.${value}`)}
-      >
+      <InputVertical title={t("title")} description={t(`audience.${value}`)}>
         <InputChoice
-          label={t("access.title")}
+          label={t("title")}
           value={value}
           disabled={disabled}
           options={[
-            { value: "off", label: t("add.onlyMe") },
-            { value: "available", label: everyone },
+            { value: "off", label: stateCopy.adminLabel("off") },
+            { value: "available", label: stateCopy.adminLabel("available") },
           ]}
           onValueChange={onChange}
         />

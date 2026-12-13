@@ -127,6 +127,10 @@ Onyx syncs the actions again when you save.
 For **API key**, put each credential in braces in the **Header Value**. Each placeholder becomes a credential field.
 Click **Add Header** to send more headers.
 
+When an admin or a user saves an API key, Onyx calls the first read-only action that needs no input with that key.
+If the API refuses the key, Onyx does not save it and shows **refused the key.
+Check it and try again.** If the API has no such action, or does not answer, Onyx saves the key without a check.
+
 For **OAuth**, create an OAuth client in the provider with this redirect URI:
 
 ```text

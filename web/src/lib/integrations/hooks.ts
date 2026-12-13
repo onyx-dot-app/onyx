@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
-import { toast } from "@opal/layouts";
-import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
+import { toast, type ToastAction } from "@opal/layouts";
+import {
+  errorHandlingFetcher,
+  skipRetryOnAuthError,
+  fetchErrorDetail,
+} from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import {
   testIntegrationConnection,
@@ -82,7 +86,7 @@ export function useSaveIntegrationDescription(
     try {
       saved = await updateIntegration(id, { description });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("saveFailed"));
+      toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
       throw error;
     }
     // A refresh that fails keeps the old cached value, and the next edit
@@ -145,12 +149,21 @@ export function useAdminIntegrationActions(id: number) {
 /** Runs a connection test and shows its result in a toast. `running` holds
  * the id of the tested action, `"all"` for the whole integration, or null.
  * A test of an MCP server loads its tools, so the detail and the actions
- * load again. */
-export function useConnectionTest(integrationId: number) {
+ * load again. A test that needs the user's own sign-in is no failure: its
+ * toast is informational and offers `connectAction`. */
+export function useConnectionTest(
+  integrationId: number,
+  connectAction?: ToastAction
+) {
   const t = useTranslations("admin.integrations.detail");
   const { mutate } = useSWRConfig();
   const refreshIntegration = useRefreshIntegration(integrationId);
   const [running, setRunning] = useState<number | "all" | null>(null);
+  // A test that starts on page load ends after the user's integrations load.
+  const latestConnectAction = useRef(connectAction);
+  useEffect(() => {
+    latestConnectAction.current = connectAction;
+  }, [connectAction]);
 
   async function run(actionId?: number): Promise<void> {
     setRunning(actionId ?? "all");
@@ -164,12 +177,23 @@ export function useConnectionTest(integrationId: number) {
               count: result.action_count,
               status: result.status_code ?? "none",
             });
+      const description = result.detail ?? undefined;
       if (result.outcome === "passed") toast.success(message);
-      else toast.error(message, { description: result.detail ?? undefined });
+      else if (result.outcome === "not_connected") {
+        const connectAction = latestConnectAction.current;
+        const id = toast.info(message, {
+          description,
+          action: connectAction && {
+            ...connectAction,
+            onClick: () => {
+              toast.dismiss(id);
+              connectAction.onClick();
+            },
+          },
+        });
+      } else toast.error(message, { description });
     } catch (testError) {
-      toast.error(
-        testError instanceof Error ? testError.message : t("loadFailed")
-      );
+      toast.error(fetchErrorDetail(testError) ?? t("loadFailed"));
     } finally {
       setRunning(null);
     }

@@ -128,7 +128,7 @@ test.describe("Integration catalog @exclusive", () => {
     });
 
     await setup.fillClient(vendor.clientId, vendor.clientSecret);
-    await setup.chooseAccess("Everyone in the organization");
+    await setup.chooseAccess("Available");
     integrationId = await setup.submit();
 
     await integrations.goto();
@@ -139,10 +139,13 @@ test.describe("Integration catalog @exclusive", () => {
       name: "integration-catalog-admin-state-available",
       fullPage: true,
     });
-    for (const access of ["Required", "Off"] as const) {
+    for (const [access, state] of [
+      ["Required", "required"],
+      ["Not available", "off"],
+    ] as const) {
       await integrations.setAccess(ENTRY, access);
       await expectScreenshot(page, {
-        name: `integration-catalog-admin-state-${access.toLowerCase()}`,
+        name: `integration-catalog-admin-state-${state}`,
         fullPage: true,
       });
     }
