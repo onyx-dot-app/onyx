@@ -9,7 +9,6 @@ import { ContentAction, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgPlus, SvgRefreshCw } from "@opal/icons";
 import { useScreenSize } from "@opal/hooks";
-import type { MyAccountConnect } from "@/sections/integrations/useMyAccountConnection";
 import PolicyEditor, {
   type PolicyEditorItem,
 } from "@/sections/actions/PolicyEditor";
@@ -17,6 +16,7 @@ import PolicyToggle from "@/sections/actions/PolicyToggle";
 import {
   useAdminIntegrationActions,
   useConnectionTest,
+  type MyAccountConnect,
 } from "@/lib/integrations/hooks";
 import {
   refreshIntegrationActions,

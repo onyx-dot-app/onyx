@@ -1,10 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { toast, type ToastAction } from "@opal/layouts";
-import { SvgSettings } from "@opal/icons";
+import { SvgPlus, SvgSettings } from "@opal/icons";
 import {
   errorHandlingFetcher,
   skipRetryOnAuthError,
@@ -18,6 +26,12 @@ import {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import { withChatAccess } from "@/lib/integrations/chat";
+import { connectStep } from "@/lib/integrations/connect";
+import { integrationDetailHref } from "@/lib/integrations/utils";
+import {
+  useIntegrationConnect,
+  useIntegrationDisconnect,
+} from "@/sections/plugins/IntegrationConnectButton";
 import type {
   RequestedServer,
   AdminIntegration,
@@ -399,5 +413,108 @@ export function useAgentChatIntegrations(
     isLoading: members.isLoading || ids.isLoading,
     error: members.error ?? ids.error,
     refresh,
+  };
+}
+
+/** Connect of the admin's own account, for a control outside the header. */
+export interface MyAccountConnect {
+  busy: boolean;
+  connect: () => void;
+}
+
+/** The admin's own sign-in: none to make, connected, or not yet made. */
+export type MyAccountState =
+  | { kind: "none" }
+  | {
+      kind: "connected";
+      required: boolean;
+      disconnecting: boolean;
+      disconnect: () => void;
+    }
+  | { kind: "sign_in"; busy: boolean; connect: () => void };
+
+/** What `useMyAccountConnection` returns. */
+export interface MyAccountConnection {
+  account: MyAccountState;
+  connectAction: ToastAction | undefined;
+  connection: MyAccountConnect | undefined;
+  dialog: ReactNode;
+  /** Goes on the element around Connect; focus returns to it when the key
+   * form closes. */
+  focusRef: RefObject<HTMLSpanElement | null>;
+}
+
+/**
+ * The admin's own account on an integration where each user signs in, on
+ * the admin page: the same Connect and Disconnect as Customize. While the
+ * admin is not connected, `connectAction` offers Connect in a toast and
+ * `connection` offers it to other controls. Render `dialog` once.
+ */
+export function useMyAccountConnection(
+  integrationId: number
+): MyAccountConnection {
+  const t = useTranslations("admin.integrations.detail.myAccount");
+  const { mutate } = useSWRConfig();
+  const refreshIntegration = useRefreshIntegration(integrationId);
+  const { data } = useMemberIntegrations();
+  const integration = data?.find((item) => item.id === integrationId);
+  // A connect loads the actions of the account, so the Actions tab reads
+  // them again.
+  async function refresh() {
+    await Promise.all([
+      refreshIntegration(),
+      mutate(SWR_KEYS.adminIntegrationActions(integrationId)),
+    ]);
+  }
+  const { busy, connect, focusRef, dialog } = useIntegrationConnect(
+    integration,
+    {
+      returnPath: integrationDetailHref(integrationId),
+      onConnected: () => void refresh(),
+    }
+  );
+  const { disconnecting, disconnect } = useIntegrationDisconnect(
+    integration,
+    refresh
+  );
+
+  const ownSignIn =
+    !!integration &&
+    integration.auth_mode === "individual" &&
+    (integration.auth_method === "oauth2" ||
+      integration.auth_method === "api_key") &&
+    integration.access.state !== "not_available";
+  const none: MyAccountConnection = {
+    account: { kind: "none" },
+    connectAction: undefined,
+    connection: undefined,
+    dialog,
+    focusRef,
+  };
+  if (!integration || !ownSignIn) return none;
+
+  if (integration.access.state === "connected") {
+    return {
+      ...none,
+      account: {
+        kind: "connected",
+        required: integration.access.required,
+        disconnecting,
+        disconnect,
+      },
+    };
+  }
+  if (connectStep(integration) !== "sign_in") return none;
+  return {
+    account: { kind: "sign_in", busy, connect },
+    connectAction: {
+      icon: SvgPlus,
+      label: t("connect"),
+      showLabel: true,
+      onClick: connect,
+    },
+    connection: { busy, connect },
+    dialog,
+    focusRef,
   };
 }

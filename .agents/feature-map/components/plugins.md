@@ -428,7 +428,7 @@ one card per section, each with its own Save. The Actions tab
 their order). Each choice has a tooltip that says what it does; on a phone
 the choices show only their icons. An MCP server with an own sign-in and no
 actions yet shows "Connect your account to see its actions." with Connect my
-account (`useMyAccountConnection`).
+account (`lib/integrations/hooks.ts:useMyAccountConnection`; the header button is `sections/integrations/MyAccountButton.tsx`).
 
 **Member flow.** `web/src/sections/customize/` (the three tabs, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`

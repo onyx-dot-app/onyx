@@ -9,6 +9,7 @@ import { isNotFoundError } from "@/lib/fetcher";
 import {
   useAdminIntegration,
   useConnectionTest,
+  useMyAccountConnection,
 } from "@/lib/integrations/hooks";
 import {
   CONNECTION_TEST_PARAM,
@@ -27,7 +28,7 @@ import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewT
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
-import { useMyAccountConnection } from "@/sections/integrations/useMyAccountConnection";
+import MyAccountButton from "@/sections/integrations/MyAccountButton";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 interface IntegrationDetailPageProps {
@@ -169,7 +170,10 @@ export default function IntegrationDetailPage({
                 }
               />
             )}
-            {myAccount.button}
+            <MyAccountButton
+              account={myAccount.account}
+              focusRef={myAccount.focusRef}
+            />
             {myAccount.dialog}
             {data.can_manage && (
               <Button
