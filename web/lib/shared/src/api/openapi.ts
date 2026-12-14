@@ -409,7 +409,7 @@ export interface paths {
         /**
          * Get Chat Artifact
          * @description A Library file's version, by default its newest, and how the user may
-         *     open it: a user with a role on the file gets any version; a reader of
+         *     open it: the file's owner gets any version; a reader of
          *     the chat that made it (a public share) gets, by default, the newest
          *     version that chat wrote; anyone who can read the chat that wrote an
          *     explicit version gets that version (`file_only` when that chat is
@@ -4062,7 +4062,9 @@ export interface paths {
         /**
          * Get Library Folder
          * @description One page of the folder's child folders, then its files, newest
-         *     change first (`recent`) or by name.
+         *     change first (`recent`) or by name. The cursor is `[phase, key, id]`:
+         *     the folders after the position, and when they run out, the files from
+         *     the start.
          */
         get: operations["get_library_folder"];
         put?: never;
@@ -19681,9 +19683,8 @@ export interface components {
         };
         /**
          * LibraryFileSource
-         * @description Where a Library file came from. A CHAT file is one that an agent
-         *     published, and agents add its versions. An UPLOAD is a file that its
-         *     owner uploaded; nothing adds a version to it.
+         * @description Where a Library file came from: an agent's publish, or its owner's
+         *     upload.
          * @enum {string}
          */
         LibraryFileSource: "CHAT" | "UPLOAD";
