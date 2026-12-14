@@ -103,7 +103,11 @@ test.describe("Groups page: layout", () => {
       groupsPage.permissionRow("Create User Access Token")
     ).toBeVisible();
     await expect(groupsPage.permissionRow("Create Agents")).toBeVisible();
-    await expect(groupsPage.permissionSwitches).toHaveCount(2);
+    await expect(groupsPage.permissionRow("Create Integrations")).toBeVisible();
+    await expect(
+      groupsPage.permissionRow("Create Plugins and Skills")
+    ).toBeVisible();
+    await expect(groupsPage.permissionSwitches).toHaveCount(4);
     await expect(groupsPage.sharedResourcesSectionHeader).toHaveCount(0);
   });
 

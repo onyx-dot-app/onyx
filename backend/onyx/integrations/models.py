@@ -473,6 +473,7 @@ class CatalogIntegration(BaseModel):
     key: str
     name: str
     description: str
+    category: str
     # Names the Onyx client of the vendor, for cloud.
     vendor: str
     # The issuer of the vendor's authorization server. Onyx's own client

@@ -179,13 +179,16 @@
     },
     "policyToggle": {
       "always": {
-        "label": "許可"
+        "label": "許可",
+        "description": "許可: Onyx は確認せずにアクションを実行します。"
       },
       "ask": {
-        "label": "確認"
+        "label": "確認",
+        "description": "確認: Onyx は呼び出しのたびに確認します。"
       },
       "deny": {
-        "label": "ブロック"
+        "label": "ブロック",
+        "description": "ブロック: Onyx はこのアクションを実行しません。"
       }
     },
     "switchList": {
@@ -9988,11 +9991,13 @@
     },
     "integrations": {
       "title": "連携",
-      "description": "MCP サーバーとアプリをセットアップします。",
+      "description": "MCP サーバーと API を接続して、チャットとエージェントがそのアクションを使えるようにします。",
       "search": "連携を検索",
       "open": "{name} を開く",
       "loadFailed": "連携を読み込めませんでした。",
       "add": {
+        "personal": "{share, select, yes {使用できるのはあなただけです。後で共有できます。} other {使用できるのはあなただけです。}}",
+        "personalDescription": "{flow, select, mcp_server {URL でリモート MCP サーバーに接続します。} other {REST または GraphQL API に接続します。Onyx は URL または仕様からエンドポイントを見つけます。}}{share, select, yes {使用できるのはあなただけです。後で共有できます。} other {使用できるのはあなただけです。}}",
         "label": "追加",
         "created": "{name} を追加しました。",
         "createFailed": "連携を追加できませんでした。",
@@ -10014,9 +10019,11 @@
           "probe": {
             "public": "{count, plural, one {# 個のツール} other {# 個のツール}}が見つかりました。このサーバーはログイン不要です。",
             "oauth": "このサーバーは OAuth ログインを使用します。",
+            "oauthNoAnswer": "このサーバーは OAuth サインインを使用しますが、サインインサーバーが応答しません。クライアントの詳細を入力するか、後でもう一度お試しください。",
             "authUnknown": "このサーバーにはログインが必要です。API キーのヘッダーまたは OAuth を追加してください。",
             "unreachable": "Onyx はこのサーバーに接続できません。URL を確認してください。",
-            "forbidden": "追加する前にこのサーバーを確認できるのは管理者だけです。このまま追加することもできます。"
+            "forbidden": "追加する前にこのサーバーを確認できるのは管理者だけです。このまま追加することもできます。",
+            "forbiddenCannotAdd": "このサーバーを確認できるのは管理者だけです。あなたはインテグレーションを追加できません。管理者に依頼してください。"
           },
           "transport": {
             "title": "トランスポート",
@@ -10042,7 +10049,9 @@
           "baseUrl": {
             "title": "ベース URL",
             "placeholder": "https://api.example.com",
-            "required": "ベース URL を追加してください。"
+            "required": "ベース URL を追加してください。",
+            "guessed": "Onyx がこの URL を推測しました。確認してください。",
+            "variable": "{variable} を実際の値に置き換えてください。"
           },
           "endpoints": {
             "title": "エンドポイント",
@@ -10050,6 +10059,7 @@
             "placeholder": "GET /tickets?status&limit チケットを一覧表示",
             "required": "エンドポイントを 1 つ以上追加してください。",
             "lineError": "{line} 行目 ({text}): {message}",
+            "selectRequired": "エンドポイントを 1 つ以上選択してください。",
             "methodLabel": "メソッド",
             "pathLabel": "パス",
             "nameLabel": "アクション名",
@@ -10074,7 +10084,10 @@
             "title": "スキーマ",
             "description": "GraphQL SDL のスキーマを貼り付けるか、.graphql ファイルをアップロードするか、エンドポイントから読み込みます。各クエリとミューテーションがアクションになります。",
             "upload": ".graphql ファイルをアップロード",
-            "required": "スキーマを追加してください。"
+            "required": "スキーマを追加してください。",
+            "needsKey": "スキーマを読み取るにはキーが必要です。スキーマをアップロードするか、読み取り用のキーを今すぐ 1 つ追加してください。",
+            "needsSharedKey": "スキーマを読み取るにはキーが必要です。スキーマをアップロードするか、「{option}」を選んで読み取ってください。",
+            "needsOwnKey": "スキーマを読み取るにはキーが必要です。スキーマをアップロードするか、自分の API キーを追加して読み取ってください。"
           },
           "introspect": {
             "submit": "エンドポイントから読み込む",
@@ -10084,7 +10097,9 @@
         },
         "menu": {
           "mcpServer": "MCP サーバー",
-          "customApi": "カスタム API"
+          "customApi": "カスタム API",
+          "browse": "アプリを探す",
+          "browseDescription": "GitHub や Slack など、Onyx が対応しているアプリを設定します。"
         },
         "modal": {
           "mcp_server": {
@@ -10118,30 +10133,41 @@
         },
         "detected": {
           "openapi": "REST API、{count, plural, other {# 個のエンドポイント}}",
-          "openapiSkipped": "REST API、{count, plural, other {# 個のエンドポイント}}。{skipped} 個をスキップしました。",
           "skippedTitle": "スキップしたエンドポイント",
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
-          "restUnreachable": "Onyx は URL に接続できません: {detail} 仕様のない REST API として追加することはできます。下にエンドポイントを追加してください。",
+          "restUnreachable": "Onyx はこの URL にアクセスできません。下にエンドポイントを追加してください。",
+            "restBlocked": "{detail} 下にエンドポイントを追加してください。",
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
-          "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}"
+          "notFound": "この URL に API が見つかりませんでした。URL を確認してください。",
+          "addByHand": "エンドポイントを手動で追加",
+          "unreachable": "Onyx はこの URL にアクセスできません。URL を確認してください。",
+          "restNotFound": "この URL に API 仕様が見つかりませんでした。以下にエンドポイントを追加してください。",
+          "tryAgain": "再試行",
+          "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}",
+          "graphqlNeedsKey": "キーが必要な GraphQL API のようです。キーを追加するか、スキーマをアップロードしてください。",
+          "skipped": "{count} 件スキップ"
         },
         "continue": "続行",
-        "back": "戻る",
         "detecting": "URL を確認しています…",
-        "advanced": "詳細設定",
+        "locked": "先に URL を入力して、[続行] を選択してください。",
+        "advanced": "その他のオプション",
         "useExisting": {
           "title": "{name} はすでにあります",
           "description": "新しい連携を追加せずに、このサーバーに使用します。",
           "action": "{name} を使用",
           "done": "プラグインはこのサーバーに {name} を使用するようになりました。",
           "failed": "{name} をリンクできませんでした。"
-        }
+        },
+        "foundTitle": "Onyx が見つけたもの",
+        "useCatalogTitle": "{name} は「アプリを探す」にあります",
+        "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。"
       },
       "filters": {
         "mcp": "MCP サーバー",
         "api": "アプリ",
         "label": "種類で絞り込む",
-        "all": "すべての種類"
+        "all": "すべての種類",
+        "onyx": "Onyx 提供"
       },
       "columns": {
         "name": "名前",
@@ -10160,20 +10186,8 @@
       },
       "signInSummary": "{mode, select, none {ログインなし} shared {{method, select, oauth2 {組織アカウント (OAuth)} api_key {組織の API キー} onyx_login {Onyx ログイン} managed {Onyx が管理} other {組織アカウント}}} individual {{method, select, oauth2 {各ユーザー (OAuth)} api_key {各ユーザー (API キー)} onyx_login {Onyx ログイン} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
       "signIn": {
-        "mode": {
-          "title": "ログインモード",
-          "description": "サービスにログインするユーザーを選択します。",
-          "none": "ログインなし",
-          "shared": "組織で 1 つのアカウント",
-          "individual": "各ユーザーがログイン"
-        },
         "method": {
-          "title": "ログイン方法",
-          "oauth2": "OAuth",
-          "apiKey": "API キー",
-          "onyxLogin": "Onyx ログイン",
-          "managed": "Onyx が管理",
-          "clientCredentials": "クライアント資格情報（マシン間）"
+          "title": "ログイン方法"
         },
         "header": {
           "name": {
@@ -10195,12 +10209,15 @@
           "providerMode": {
             "title": "OAuth クライアント",
             "manual": "クライアント情報を入力",
-            "discovery": "クライアントを自動登録"
+            "discovery": "クライアントを自動登録",
+            "unsupported": "サインインサーバーでは Onyx がクライアントを登録できません。クライアントの詳細を入力してください。",
+            "noAnswer": "サインインサーバーが応答しないため、Onyx はクライアントを登録できません。クライアントの詳細を入力してください。"
           },
           "authorizationUrl": "認可 URL",
           "tokenUrl": "トークン URL",
           "urlPlaceholder": "https://",
           "urlError": "有効な URL を入力してください。",
+          "httpsError": "https の URL を使用してください。",
           "clientId": "クライアント ID",
           "clientIdPlaceholder": "クライアント ID を入力",
           "clientIdError": "クライアント ID を入力してください。",
@@ -10216,7 +10233,20 @@
         },
         "clientCredentials": {
           "description": "Onyx はクライアント ID とシークレットを使ってトークン URL から自身のアクセストークンを取得し、期限切れの前に更新します。ユーザーのサインインは不要です。"
-        }
+        },
+        "sendAsTitle": "送信形式",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization（プレフィックスなし）} header {カスタムヘッダー} other {カスタムヘッダーテンプレート}}",
+        "keyTitle": "API キー",
+        "keyRequired": "キーを追加してください。",
+        "optionTitle": "{option, select, none {サインインなし} api_shared {API キー、全員で 1 つのキー} api_individual {API キー、各ユーザーが自分のキーを追加} oauth_individual {OAuth、各ユーザーがサインイン} oauth_shared {OAuth、組織で 1 つのアカウント} machine {OAuth、マシン間} onyx_login {Onyx ログイン} other {}}",
+        "optionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_shared {今 1 つのキーを貼り付けます。全員がそれを使用します。} api_individual {各ユーザーは接続時にキーを入力します。} oauth_individual {各ユーザーが自分のアカウントを接続します。} oauth_shared {一度サインインします。全員がそのアカウントを使用します。} machine {Onyx はクライアント ID とシークレットで独自のトークンを取得します。} onyx_login {Onyx は各ユーザーの Onyx ログインを送信します。} other {}}",
+        "detected": "検出済み",
+        "keyRefused": "サービスがこのキーを拒否しました。キーを確認して、もう一度お試しください。",
+        "personalOptionTitle": "{option, select, none {サインインなし} api_individual {自分の API キー} oauth_individual {OAuth でサインイン} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth_individual {追加した後、自分のアカウントでサインインします。} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {保存してから、あなたのキーで接続します。} oauth_individual {保存してから、あなたのアカウントでサインインします。} other {}}",
+        "personalKeyTitle": "API キー",
+        "advanced": "詳細設定"
       },
       "detail": {
         "title": "連携",
@@ -10231,7 +10261,6 @@
           "readOnly": "この連携は表示できますが、変更はできません。",
           "signIn": "ログイン",
           "createdBy": "追加したユーザー",
-          "needsSetup": "要セットアップ",
           "delete": {
             "label": "削除",
             "confirmTitle": "{name} を削除しますか？",
@@ -10256,12 +10285,25 @@
           "connection": {
             "title": "接続",
             "serverUrl": "サーバー URL",
-            "serverUrlError": "有効なサーバー URL を入力してください。"
+            "serverUrlError": "有効なサーバー URL を入力してください。",
+            "confirm": {
+              "title": "アドレスを変更しますか?",
+              "description": "{who, select, organization {{name} の組織アカウントをもう一度接続する必要があります。} other {各ユーザーは {name} を使用する前にもう一度接続する必要があります。}}",
+              "submit": "アドレスを変更"
+            }
           },
           "signIn": {
-            "title": "ログイン",
             "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",
-            "clientCredentialsDescription": "ログイン設定の変更を保存すると、Onyx は新しいトークンを取得します。ユーザーが接続する必要はありません。"
+            "clientCredentialsDescription": "ログイン設定の変更を保存すると、Onyx は新しいトークンを取得します。ユーザーが接続する必要はありません。",
+            "ownDescription": "サインイン方法、クライアント、URL、スコープを変更すると、もう一度接続する必要があります。",
+            "ownSavedConnect": "{method, select, api_key {保存しました。今すぐキーで接続してください。} other {保存しました。今すぐアカウントでサインインしてください。}}",
+            "confirm": {
+              "title": "サインインを変更しますか？",
+              "description": "各ユーザーは {name} を使う前にもう一度接続する必要があります。",
+              "submit": "サインインを変更",
+              "ownDescription": "Onyx はあなたの {name} アカウントの接続を解除します。保存した後にもう一度接続してください。",
+              "ownNoSignIn": "Onyx は保存されたキーまたはサインインを削除します。その後、サインインなしで {name} を呼び出します。"
+            }
           },
           "alwaysAllow": {
             "title": "ユーザーによる「常に許可」の保存",
@@ -10269,7 +10311,7 @@
           },
           "save": "保存",
           "saving": "保存しています…",
-          "saved": "設定を保存しました。",
+          "saved": "{part, select, name {名前を保存しました。} other {設定を保存しました。}}",
           "saveFailed": "設定を保存できませんでした。",
           "organization": {
             "title": "組織の接続",
@@ -10280,8 +10322,14 @@
             "disconnected": "組織アカウントの接続を解除しました。",
             "failed": "組織の接続を変更できませんでした。",
             "newToken": "新しいトークンを取得",
-            "requiredNoDisconnect": "必須の連携の組織アカウントは接続を解除できません。先にアクセスを変更してください。"
-          }
+            "requiredNoDisconnect": "必須の連携の組織アカウントは接続を解除できません。先にアクセスを変更してください。",
+            "confirmDisconnect": {
+              "title": "組織のアカウントを切断しますか？",
+              "description": "アカウントを再接続するまで、すべてのメンバーが {name} にアクセスできなくなります。"
+            },
+            "reconnect": "再接続"
+          },
+          "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} other {保存}}"
         },
         "actions": {
           "loadFailed": "アクションを読み込めませんでした。",
@@ -10312,10 +10360,21 @@
             "title": "まずサーバーに接続してください",
             "description": "Onyx は MCP サーバーの接続後にそのアクションを読み込みます。",
             "open": "設定を開く",
-            "individualDescription": "各ユーザーがこのサーバーにサインインします。統合のページで自分のアカウントを接続してから、[更新]をクリックしてください。",
-            "openIntegration": "統合を開く"
+            "individualTitle": "アクションを表示するには、アカウントを接続してください。"
           }
-        }
+        },
+        "testActionPassed": "テスト呼び出しに成功しました。",
+        "testResult": "{outcome, select, passed {接続しました。{count, plural, other {# 件のアクション}}が使用できます。} failed {{status, select, none {テスト呼び出しに失敗しました。} other {テスト呼び出しは HTTP {status} で失敗しました。}}} not_connected {この連携をテストするには、アカウントを接続してください。} other {Onyx はテストできるアクションを見つけられませんでした。Onyx がテストできるのは、入力が不要な読み取り専用アクションだけです。}}",
+        "testRun": "テスト",
+        "myAccount": {
+          "connect": "自分のアカウントを接続",
+          "disconnect": "自分のアカウントを切断"
+        },
+        "testRefused": "{method, select, api_key {{name} がキーを拒否しました。もう一度接続してください。} other {{name} がサインインを拒否しました。もう一度接続してください。}}",
+        "testForbidden": "{method, select, api_key {{name} がこのリクエストを拒否しました。キーにこのリクエストの権限がない可能性があります。} other {{name} がこのリクエストを拒否しました。サインインにこのリクエストの権限がない可能性があります。}}",
+        "testOrganizationFirst": "まず組織のアカウントを接続してください。",
+        "testRunLabel": "{name} の接続をテスト",
+        "testActionLabel": "{action} をテスト"
       },
       "groupAccess": {
         "saved": "{name} のグループ設定を保存しました。",
@@ -10347,22 +10406,26 @@
         "select": "{name} のアクセス",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
-        "off": "メンバーは接続できません。付与されたグループとユーザーだけが使用します。",
+        "off": "グループ設定またはユーザーへの付与でアクセスを得ない限り、メンバーは接続できません。",
         "available": "メンバーは接続できます。",
         "required": "各メンバーはチャットを使う前に接続する必要があります。",
         "needsSetup": "セットアップの完了後に、より多くのアクセスを付与できます。",
-        "inherit": "全員と同じ",
-        "inheritDescription": "グループには全員のアクセスが適用されます。",
-        "everyone": "全員",
+        "inherit": "組織と同じ",
+        "inheritDescription": "グループは組織の設定を使用します。",
+        "everyone": "組織",
         "users": {
           "title": "ユーザー",
-          "description": "これらのユーザーは、全員のアクセス設定に関係なく、この連携を接続できます。",
+          "description": "組織の設定にかかわらず、これらのユーザーは接続できます。",
           "empty": "ユーザーはいません。",
           "remove": "{name} を削除",
           "add": "ユーザーを追加"
         },
         "save": "保存",
-        "saving": "保存中..."
+        "saving": "保存中...",
+        "audience": {
+          "off": "接続できるのはあなただけです。後でグループやユーザーにアクセスを付与できます。",
+          "available": "すべてのメンバーが接続できます。"
+        }
       },
       "catalog": {
         "setUp": "セットアップ",
@@ -10372,11 +10435,8 @@
         "retry": "再試行",
         "notFound": "Onyx カタログにこのエントリはありません。",
         "cannotSetUp": "Onyx カタログから連携をセットアップすることはできません。",
-        "products": {
-          "title": "プロダクト",
-          "description": "オンにした各プロダクトのツールをチャットで使えます。",
-          "required": "少なくとも 1 つのプロダクトをオンにしてください。"
-        },
+        "askAdmin": "{name} には管理者が登録する OAuth アプリが必要です。管理者にセットアップを依頼してください。",
+        "ownSignIn": "Onyx が新しいタブで {name} を開きます。ご自身の {name} アカウントでサインインし、アクセスを承認します。",
         "steps": {
           "title": "OAuth アプリを作成",
           "description": "ベンダーのコンソールでこれらの手順を行い、クライアントを入力してください。",
@@ -10391,25 +10451,28 @@
           "secret": "クライアントシークレット",
           "required": "クライアント ID を入力してください。"
         },
-        "access": {
-          "title": "アクセス",
-          "description": "組織内でこの連携を接続できるユーザー。"
-        },
-        "advanced": "詳細設定",
         "ownClient": {
           "title": "独自の OAuth アプリを使用",
           "description": "組織の OAuth アプリでサインインします。より多くのアクセスが必要なプロダクトが利用可能になります。"
         },
-        "cancel": "キャンセル",
         "submit": "セットアップ",
         "submitting": "セットアップ中...",
         "created": "{name} のセットアップが完了しました。",
-        "createFailed": "{name} をセットアップできませんでした。"
+        "createFailed": "{name} をセットアップできませんでした。",
+        "category": "{category, select, all {すべて} productivity {生産性} development {開発} communication {コミュニケーション} sales {営業} other {その他}}",
+        "added": "追加済み",
+        "refused": {
+          "title": "{name} には管理者が必要です",
+          "inAdminTitle": "管理パネルで {name} を設定",
+          "inAdmin": "管理パネルで組織向けに {name} を設定できます。その後、ここで接続してください。",
+          "back": "戻る",
+          "openAdmin": "管理パネルを開く"
+        }
       }
     },
     "plugins": {
       "title": "プラグイン",
-      "description": "Claude Code と Codex のプラグインをアップロードし、GitHub からマーケットプレイスを同期します。プラグインはスキルのまとまりで、それらのスキルに必要な連携を示します。"
+      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。"
     },
     "serviceStatus": {
       "page": {
@@ -16673,7 +16736,8 @@
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
         "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。",
         "pluginInstalled": "{name} プラグインをインストールしました"
-      }
+      },
+      "description": "アシスタントにタスクを教えるスキルを作成・アップロードし、使用できるユーザーを選びます。"
     },
     "sections": {
       "bundlePicker": {
@@ -16726,7 +16790,6 @@
       "private": "{count, plural, =1 {このスキルにアクセスできるのは自分だけです。} other {これらのスキルにアクセスできるのは自分だけです。}}"
     },
     "bulk": {
-      "adminDescription": "組織全体のスキルとアクセス権を管理します。",
       "selected": "{count, plural, one {# 件選択中} other {# 件選択中}}",
       "share": "共有",
       "delete": "アンインストール",
@@ -16950,7 +17013,7 @@
       },
       "credentials": {
         "title": "{name} を接続",
-        "description": "認証情報を入力してください。使うのはあなただけです。",
+        "description": "{fields, select, api_key {API キーを入力してください。使うのはあなただけです。} other {認証情報を入力してください。使うのはあなただけです。}}",
         "required": "この値を入力してください。",
         "failed": "認証情報を保存できませんでした。もう一度お試しください。",
         "submit": {
@@ -17324,17 +17387,22 @@
         "label": "共有アカウント",
         "tooltip": "共有アカウントを使用し、そのアカウントの権限の範囲内で動作します"
       },
-      "individual": {
-        "label": "自分のアカウント",
-        "tooltip": "各メンバーが自分のアカウントでサインインし、そのメンバーの権限の範囲内でのみ動作します"
+      "none": "サインイン不要",
+      "yourKey": {
+        "label": "自分のキー",
+        "tooltip": "Onyx は自分のキーでサービスを呼び出すため、そのキーで許可された操作だけができます"
       },
-      "none": "サインイン不要"
+      "yourAccount": {
+        "label": "自分のアカウント",
+        "tooltip": "Onyx は自分のアカウントでサービスを呼び出すため、あなたができる操作だけができます"
+      }
     },
     "state": {
       "member": "{state, select, not_available {利用不可} not_connected {未接続} connected {接続済み} other {不明}}",
-      "admin": "{state, select, needs_setup {要セットアップ} off {オフ} available {利用可能} required {必須} other {不明}}",
+      "admin": "{state, select, needs_setup {要セットアップ} needs_reconnect {再接続が必要} off {利用不可} available {利用可能} required {必須} other {不明}}",
       "memberReason": "{reason, select, not_set_up {管理者にセットアップを依頼してください。} no_access {管理者にアクセスを依頼してください。} organization_not_connected {管理者に修正を依頼してください。} sign_in_expired {サインインの期限が切れました。} sign_in_revoked {サインインが取り消されました。} sign_in_settings_changed {サインイン設定が変更されました。} needs_more_access {もう一度接続して、より多くのアクセスを許可してください。} onyx_login_unavailable {この連携はシングルサインオンを使用します。使用するには、Onyx からサインアウトし、SSO でもう一度サインインしてください。} not_supported {Onyx はこのサーバーを使用できません。} product_off {このプラグインが使うプロダクトがオフです。} other {}}",
-      "adminReason": "{reason, select, not_set_up {セットアップを完了してください。} missing_client {OAuth クライアント ID とシークレットを追加してください。} missing_header_template {ヘッダーテンプレートを追加してください。} organization_not_connected {組織のアカウントを接続してください。} needs_own_client {独自の OAuth アプリが必要です。} tools_not_loaded {ツールは最初のサインイン後に読み込まれます。} other {}}"
+      "adminReason": "{reason, select, not_set_up {セットアップを完了してください。} missing_client {OAuth クライアント ID とシークレットを追加してください。} missing_header_template {ヘッダーテンプレートを追加してください。} organization_not_connected {組織のアカウントを接続してください。} needs_own_client {独自の OAuth アプリが必要です。} tools_not_loaded {ツールは最初のサインイン後に読み込まれます。} other {}}",
+      "reconnectReason": "{method, select, api_key {サービスがキーを拒否しました。もう一度接続してください。} other {サービスがサインインを拒否しました。もう一度接続してください。}}"
     }
   },
   "customize": {
@@ -17386,6 +17454,7 @@
     "integrations": {
       "title": "インテグレーション",
       "loadFailed": "インテグレーションを読み込めませんでした。",
+      "cannotAdd": "統合を追加できません。管理者に依頼してください。",
       "empty": {
         "title": "インテグレーションはまだありません",
         "description": "管理者にインテグレーションの追加を依頼してください。",
@@ -17496,8 +17565,7 @@
       "overview": {
         "type": "種類",
         "signIn": "サインイン",
-        "url": "サーバー URL",
-        "products": "プロダクト"
+        "url": "サーバー URL"
       },
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",
@@ -17505,8 +17573,11 @@
       },
       "tabs": {
         "overview": "概要",
-        "actions": "アクション"
-      }
+        "actions": "アクション",
+        "configuration": "設定"
+      },
+      "configurationLoadFailed": "設定を読み込めませんでした。",
+      "lockedNote": "{reason, select, permission {現在あなたはインテグレーションを追加できないため、このインテグレーションを変更できるのは管理者だけです。} manager {このインテグレーションは他のユーザーに提供されています。管理パネルで変更してください。} other {管理者がこのインテグレーションを共有したため、変更できるのは管理者だけです。}}"
     },
     "pluginPage": {
       "tabs": {
