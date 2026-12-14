@@ -4,6 +4,7 @@ import ChatScrollContainer, {
   ChatScrollContainerHandle,
 } from "@/lib/chatScroll/components/ChatScrollContainer";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
+import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 
 function OpenableRow() {
   const { rowRef, onToggle } = useRevealOnOpen();
@@ -12,6 +13,14 @@ function OpenableRow() {
       <button onClick={() => onToggle(true)}>Open</button>
       <button onClick={() => onToggle(false)}>Close</button>
     </div>
+  );
+}
+
+/** A step inside a run card: toggling it releases the chat's following. */
+function ContainedStep() {
+  const scrollContainer = useOptionalScrollContainer();
+  return (
+    <button onClick={() => scrollContainer?.releaseFollowing()}>Step</button>
   );
 }
 
@@ -282,7 +291,11 @@ test.each([false, true])(
     flushEase();
     settleInput();
     if (scrollsFirst) expect(container.scrollTop).toBe(500);
-    else expect(container.scrollTop).toBeCloseTo(startTop + 60);
+    // The ease stops with up to 0.5px still hidden.
+    else
+      expect(
+        Math.abs(container.scrollTop - (startTop + 60))
+      ).toBeLessThanOrEqual(0.5);
   }
 );
 
@@ -306,4 +319,31 @@ test("a step whose run card closed before its reveal does not scroll", () => {
   flushEase();
   settleInput();
   expect(container.scrollTop).toBe(startTop);
+});
+
+test("a contained step toggled during a fitting reveal keeps the view from following", async () => {
+  const { container, flushEase, settleInput, grow } = renderChat({
+    children: (
+      <>
+        <OpenableRow />
+        <ContainedStep />
+      </>
+    ),
+  });
+  jest
+    .spyOn(window, "matchMedia")
+    .mockReturnValue({ matches: false } as MediaQueryList);
+  jest
+    .spyOn(container, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 400));
+  jest
+    .spyOn(screen.getByTestId("openable-row"), "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 100, 500, 100));
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  act(() => jest.advanceTimersByTime(1));
+  fireEvent.click(screen.getByRole("button", { name: "Step" }));
+  flushEase();
+  settleInput();
+  await grow(48);
+  expect(container.scrollTop).toBe(600);
 });
