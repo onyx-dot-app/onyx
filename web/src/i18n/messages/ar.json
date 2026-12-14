@@ -18163,7 +18163,6 @@
     "file": {
       "editWith": "تعديل باستخدام",
       "editInChat": "تعديل في المحادثة",
-      "download": "تنزيل",
       "details": {
         "location": "الموقع",
         "modified": "آخر تعديل",
@@ -18188,7 +18187,6 @@
         "compareUnavailable": "تعرض المقارنة التغييرات في الملفات النصية فقط.",
         "compareFailed": "لم يتم تحميل الإصدارات.",
         "restored": "تمت استعادة v{number} كأحدث إصدار",
-        "showing": "أنت تعرض v{number}.",
         "backToLatest": "عرض الأحدث",
         "noChanges": "لا توجد تغييرات. هذان الإصداران لهما النص نفسه.",
         "title": "سجل الإصدارات"

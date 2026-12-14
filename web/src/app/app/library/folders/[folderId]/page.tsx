@@ -6,5 +6,5 @@ interface PageProps {
 
 export default async function Page({ params }: PageProps) {
   const { folderId } = await params;
-  return <LibraryPage view={{ kind: "folder", folderId }} />;
+  return <LibraryPage folderId={folderId} />;
 }

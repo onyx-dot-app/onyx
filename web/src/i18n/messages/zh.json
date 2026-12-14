@@ -18163,7 +18163,6 @@
     "file": {
       "editWith": "编辑",
       "editInChat": "在聊天中编辑",
-      "download": "下载",
       "details": {
         "location": "位置",
         "modified": "修改时间",
@@ -18188,7 +18187,6 @@
         "compareUnavailable": "比较仅显示文本文件的变更。",
         "compareFailed": "版本未能加载。",
         "restored": "已将 v{number} 恢复为最新版本",
-        "showing": "你正在查看 v{number}。",
         "backToLatest": "查看最新",
         "noChanges": "没有更改。这些版本的文本相同。",
         "title": "版本历史"

@@ -18163,7 +18163,6 @@
     "file": {
       "editWith": "編集",
       "editInChat": "チャットで編集",
-      "download": "ダウンロード",
       "details": {
         "location": "場所",
         "modified": "更新日時",
@@ -18188,7 +18187,6 @@
         "compareUnavailable": "比較はテキストファイルの変更のみ表示します。",
         "compareFailed": "バージョンを読み込めませんでした。",
         "restored": "v{number} を最新バージョンとして復元しました",
-        "showing": "v{number} を表示しています。",
         "backToLatest": "最新を表示",
         "noChanges": "変更はありません。これらのバージョンのテキストは同じです。",
         "title": "バージョン履歴"

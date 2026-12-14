@@ -388,17 +388,21 @@ const AppInputBar = React.memo(function AppInputBar({
   }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
-      // The `/` menu has no files.
-      if (entry.kind === "file") return;
       // Each mention kind maps its picker entry kind.
       insertMentionTile(
         entry.kind === "skill"
           ? { type: "skill", name: entry.name }
-          : {
-              type: "integration",
-              integration_id: entry.integration.id,
-              name: entry.integration.name,
-            },
+          : entry.kind === "integration"
+            ? {
+                type: "integration",
+                integration_id: entry.integration.id,
+                name: entry.integration.name,
+              }
+            : {
+                type: "file",
+                library_file_id: entry.file.id,
+                name: entry.file.name,
+              },
         token
       );
     },
@@ -452,21 +456,11 @@ const AppInputBar = React.memo(function AppInputBar({
         .map((file) => ({ kind: "file" as const, file })),
     };
   }, [libraryFiles, mentions]);
-  const insertFileMention = useCallback(
-    (entry: PickerEntry, token: CaretText) => {
-      if (entry.kind !== "file") return;
-      insertMentionTile(
-        { type: "file", library_file_id: entry.file.id, name: entry.file.name },
-        token
-      );
-    },
-    [insertMentionTile]
-  );
   const filePicker = useEntryPicker({
     trigger: FILE_MENTION_TRIGGER,
     entries: fileEntries,
     filter: filterFileEntries,
-    onSelect: insertFileMention,
+    onSelect: insertMention,
   });
 
   useEffect(() => {

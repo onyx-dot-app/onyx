@@ -18163,7 +18163,6 @@
     "file": {
       "editWith": "Edit with",
       "editInChat": "Edit in chat",
-      "download": "Download",
       "details": {
         "location": "Location",
         "modified": "Modified",
@@ -18188,7 +18187,6 @@
         "compareUnavailable": "Compare shows changes in text files only.",
         "compareFailed": "The versions did not load.",
         "restored": "Restored v{number} as the newest version",
-        "showing": "You are viewing v{number}.",
         "backToLatest": "View latest",
         "noChanges": "No changes. These versions have the same text.",
         "title": "Version history"

@@ -9,5 +9,5 @@ interface PageProps {
 export default async function Page({ params }: PageProps) {
   const { view } = await params;
   if (!isLibraryFileView(view)) notFound();
-  return <LibraryPage view={{ kind: "files", view }} />;
+  return <LibraryPage view={view} />;
 }

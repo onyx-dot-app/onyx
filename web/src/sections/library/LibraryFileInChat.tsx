@@ -7,7 +7,14 @@ import type {
   LibraryFileDetail,
   LibraryFileVersionSnapshot,
 } from "@onyx-ai/shared/api";
-import { Button, Card, InputSwitch, Modal, Text } from "@opal/components";
+import {
+  Button,
+  Card,
+  InputSwitch,
+  Modal,
+  Text,
+  type DropdownMenuItem,
+} from "@opal/components";
 import {
   Content,
   IllustrationContent,
@@ -200,6 +207,12 @@ export function LibraryFileActions({
   const { file } = detail;
   const shown = version ?? file.version;
   const close = () => setDialog(null);
+  const action = (
+    id: string,
+    title: string,
+    icon: IconFunctionComponent,
+    onSelect: () => void
+  ): DropdownMenuItem => ({ kind: "action", id, title, icon, onSelect });
 
   return (
     <>
@@ -257,32 +270,23 @@ export function LibraryFileActions({
         items={[
           ...(shown !== file.version
             ? [
-                {
-                  kind: "action" as const,
-                  id: "latest",
-                  title: t("file.versions.backToLatest"),
-                  icon: SvgArrowRight,
-                  onSelect: () =>
-                    navigation.go(libraryFileHref(file.id), { replace: true }),
-                },
+                action(
+                  "latest",
+                  t("file.versions.backToLatest"),
+                  SvgArrowRight,
+                  () =>
+                    navigation.go(libraryFileHref(file.id), { replace: true })
+                ),
               ]
             : []),
-          {
-            kind: "action" as const,
-            id: "details",
-            title: t("file.details.title"),
-            icon: SvgInfoSmall,
-            onSelect: () => setDialog("details"),
-          },
+          action("details", t("file.details.title"), SvgInfoSmall, () =>
+            setDialog("details")
+          ),
           ...(detail.versions.length > 1
             ? [
-                {
-                  kind: "action" as const,
-                  id: "history",
-                  title: t("file.versions.title"),
-                  icon: SvgHistory,
-                  onSelect: () => setDialog("history"),
-                },
+                action("history", t("file.versions.title"), SvgHistory, () =>
+                  setDialog("history")
+                ),
               ]
             : []),
           ...actions

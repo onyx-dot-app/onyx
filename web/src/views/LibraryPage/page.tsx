@@ -32,13 +32,10 @@ import {
 import { LibraryStarters } from "@/sections/library/LibraryStarters";
 import { useLibraryUpload } from "@/sections/library/LibraryUpload";
 
-export type LibraryView =
-  | { kind: "folder"; folderId: string | null }
-  // The whole Library's files of a view, such as Uploads
-  | { kind: "files"; view: LibraryFileView };
-
 interface LibraryPageProps {
-  view: LibraryView;
+  folderId?: string;
+  // The whole Library's files of a view, such as Uploads
+  view?: LibraryFileView;
 }
 
 const GRID_SKELETON = (
@@ -54,19 +51,18 @@ const GRID_SKELETON = (
 
 /** The Library: My Library's folders and files, or the files that a search
  * or a view finds across every folder. */
-export default function LibraryPage({ view }: LibraryPageProps) {
+export default function LibraryPage({
+  folderId: shownId,
+  view: fileView,
+}: LibraryPageProps) {
   const t = useTranslations("library");
   const actions = useLibraryItemActions();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<LibrarySort>("recent");
   const root = useLibraryRoot();
-  const fileView = view.kind === "files" ? view.view : null;
   // A view's uploads go to the root
-  const folderId =
-    (view.kind === "folder" ? view.folderId : null) ??
-    root.data?.folder.id ??
-    null;
+  const folderId = shownId ?? root.data?.folder.id ?? null;
   const upload = useLibraryUpload(folderId);
   const focusOnMount = useCallback(
     (input: HTMLInputElement | null) => input?.focus(),
