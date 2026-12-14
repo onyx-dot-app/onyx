@@ -693,14 +693,13 @@ def reconcile_user_email__no_commit(
 
 
 def fetch_users_by_ids(db_session: Session, user_ids: list[UUID]) -> list[User]:
-    """Missing ids are absent from the result; callers diff to name them."""
+    """Missing ids are absent from the result; callers diff to name them. The
+    users skip their permissions: callers read only profile columns."""
     if not user_ids:
         return []
     return list(
         db_session.scalars(
-            select(User).where(
-                User.id.in_(user_ids)  # ty: ignore[unresolved-attribute]
-            )
+            select(User).options(*SKIP_USER_PERMISSIONS).where(User.id.in_(user_ids))  # ty: ignore[unresolved-attribute]
         )
         .unique()
         .all()

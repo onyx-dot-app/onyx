@@ -1,6 +1,8 @@
-from uuid import uuid4
+from collections.abc import Generator
+from contextlib import contextmanager
+from uuid import UUID, uuid4
 
-from sqlalchemy import delete
+from sqlalchemy import delete, event
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import GrantSource, Permission
@@ -33,6 +35,30 @@ def grant_through_group(
     db_session.flush()
     db_session.refresh(user, ["effective_permissions", "is_group_manager"])
     return group
+
+
+@contextmanager
+def users_loaded_with_permissions() -> Generator[list[UUID], None, None]:
+    """Collect the id of every User row that loads its permissions inside the
+    block, by any query or lazy relationship load.
+
+    Each User row load computes the permissions with two subqueries, and the
+    `user-load-permissions` lint sees only direct selects. A path that loads
+    many users (a group edit, a listing, an export) asserts with this helper
+    that it loads permissions only for the users it checks, for example only the
+    acting user. Such a path selects the columns it needs or passes
+    `SKIP_USER_PERMISSIONS`."""
+    loaded: list[UUID] = []
+
+    def record(user: User, _context: object) -> None:
+        if "effective_permissions" in user.__dict__:
+            loaded.append(user.id)
+
+    event.listen(User, "load", record)
+    try:
+        yield loaded
+    finally:
+        event.remove(User, "load", record)
 
 
 def delete_grant_group(db_session: Session, group_id: int) -> None:

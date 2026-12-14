@@ -17,6 +17,7 @@ from ee.onyx.db.user_group import (
     fetch_user_group,
     fetch_user_group_for_snapshot,
     fetch_user_group_member_counts,
+    fetch_user_group_member_emails,
     fetch_user_groups,
     fetch_user_groups_for_user,
     insert_user_group,
@@ -594,8 +595,10 @@ def delete_user_group(
     # Deletion drops every membership, so capture the roster before it runs.
     existing = fetch_user_group(db_session, user_group_id)
     group_name = existing.name if existing else None
-    member_uuids = [member.id for member in existing.users] if existing else []
-    member_ids = [str(member_id) for member_id in member_uuids]
+    member_ids = [
+        str(member_id)
+        for member_id in fetch_user_group_member_emails(db_session, user_group_id)
+    ]
 
     try:
         prepare_user_group_for_deletion(db_session, user_group_id)
@@ -794,10 +797,8 @@ def set_group_manager(
     assert_group_config_is_editable(db_session, user_group_id, "assign a manager on")
 
     group = fetch_user_group(db_session, user_group_id)
-    target = (
-        next((member for member in group.users if member.id == request.user_id), None)
-        if group
-        else None
+    target_email = fetch_user_group_member_emails(db_session, user_group_id).get(
+        request.user_id
     )
 
     try:
@@ -820,7 +821,7 @@ def set_group_manager(
         extra={
             "group_name": group.name if group else None,
             "target_user_id": str(request.user_id),
-            "target_email": target.email if target else None,
+            "target_email": target_email,
             "is_manager": request.is_manager,
         },
     )

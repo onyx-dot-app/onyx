@@ -25,10 +25,13 @@ def _make_db_session(
     group = MagicMock()
     group.name = "Engineering"
     group.is_default = False
-    group.users = [MagicMock(id=uid) for uid in existing_user_ids]
     group.cc_pairs = [MagicMock(id=cid) for cid in existing_cc_pair_ids]
     db_session = MagicMock()
     db_session.scalar.return_value = group
+    # The member roster is read as (id, email) rows.
+    db_session.execute.return_value.tuples.return_value = [
+        (uid, f"{uid}@example.com") for uid in existing_user_ids
+    ]
     # No users are removed in these cases, so the removed-users lookup is empty.
     db_session.scalars.return_value.unique.return_value = []
     return db_session

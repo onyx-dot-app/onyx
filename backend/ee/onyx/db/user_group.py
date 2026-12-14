@@ -1,12 +1,13 @@
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from operator import and_
-from typing import NamedTuple
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import Select, delete, func, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.sql.elements import KeyedColumnElement
 
 from ee.onyx.db.cc_pair_data_access import (
     add_cc_pair_data_access__no_commit,
@@ -325,6 +326,22 @@ def fetch_user_groups(
     if eager_load_for_snapshot:
         stmt = _add_user_group_snapshot_eager_loads(stmt, include_users=include_users)
     return db_session.scalars(stmt).unique().all()
+
+
+def fetch_user_group_member_emails(
+    db_session: Session, user_group_id: int
+) -> dict[UUID, str]:
+    """The id and email of each member, without loading the member rows: a
+    loaded User row computes its permissions, which a roster does not need."""
+    email_col: KeyedColumnElement[Any] = User.__table__.c.email
+    id_col: KeyedColumnElement[Any] = User.__table__.c.id
+    return dict(
+        db_session.execute(
+            select(id_col, email_col)
+            .join(User__UserGroup, User__UserGroup.user_id == id_col)
+            .where(User__UserGroup.user_group_id == user_group_id)
+        ).tuples()
+    )
 
 
 def fetch_user_group_member_counts(
@@ -673,7 +690,9 @@ def add_users_to_user_group(
     _check_user_group_is_modifiable(db_user_group)
     _assert_default_group_update_allowed(user, db_user_group, attaching_cc_pairs=False)
 
-    current_user_ids = [user.id for user in db_user_group.users]
+    current_user_ids = list(
+        fetch_user_group_member_emails(db_session, db_user_group.id)
+    )
     current_user_ids_set = set(current_user_ids)
     new_user_ids = [
         user_id for user_id in user_ids if user_id not in current_user_ids_set
@@ -903,7 +922,7 @@ def update_user_group(
         access_level=CCPairAccessLevel.EDIT,
     )
 
-    current_user_ids = {user.id for user in db_user_group.users}
+    current_user_ids = set(fetch_user_group_member_emails(db_session, user_group_id))
     updated_user_ids = set(user_group_update.user_ids)
     added_user_ids = list(updated_user_ids - current_user_ids)
     removed_user_ids = list(current_user_ids - updated_user_ids)
