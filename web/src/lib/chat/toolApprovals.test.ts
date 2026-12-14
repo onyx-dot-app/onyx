@@ -342,26 +342,44 @@ describe("stepRequestState", () => {
     );
   }
 
-  it("says what the call waits for, then why it did not run", () => {
+  it("says what the call waits for, then how the user decided", () => {
     expect(stepState([request("a")])).toEqual({
-      kind: "waiting",
-      awaits: "approval",
+      kind: "approval",
+      requestIds: ["a"],
+      state: "waiting",
     });
     expect(stepState([question("q")])).toEqual({
       kind: "waiting",
       awaits: "answer",
     });
     expect(stepState([request("a"), resolved("a", "rejected")])).toEqual({
-      kind: "notRun",
-      reason: "rejected",
+      kind: "approval",
+      requestIds: ["a"],
+      state: "rejected",
     });
-    expect(stepState([request("a"), resolved("a", "approved")])).toBeNull();
+    expect(stepState([request("a"), resolved("a", "approved")])).toEqual({
+      kind: "approval",
+      requestIds: ["a"],
+      state: "approved",
+    });
     expect(
       stepState([request("a")], {
         localStatuses: new Map([["a", "approved"]]),
         localAnswers: new Map(),
       })
-    ).toBeNull();
+    ).toEqual({ kind: "approval", requestIds: ["a"], state: "approved" });
+    expect(stepState([request("a"), resolved("a", "disabled")])).toEqual({
+      kind: "notRun",
+      reason: "disabled",
+    });
+  });
+
+  it("names every waiting approval request of the step", () => {
+    expect(stepState([request("a"), request("b")])).toEqual({
+      kind: "approval",
+      requestIds: ["a", "b"],
+      state: "waiting",
+    });
   });
 
   it("keeps a command running when one of its app requests does not pass", () => {
@@ -373,11 +391,19 @@ describe("stepRequestState", () => {
       } as Packet;
     };
     expect(stepState([appRequest("a")])).toEqual({
-      kind: "waiting",
-      awaits: "approval",
+      kind: "approval",
+      requestIds: ["a"],
+      state: "waiting",
     });
     expect(stepState([appRequest("a"), resolved("a", "rejected")])).toBeNull();
     expect(stepState([appRequest("a"), resolved("a", "disabled")])).toBeNull();
+    expect(stepState([appRequest("a"), resolved("a", "approved")])).toBeNull();
+    expect(
+      stepState([appRequest("a")], {
+        localStatuses: new Map([["a", "rejected"]]),
+        localAnswers: new Map(),
+      })
+    ).toBeNull();
   });
 
   it("leaves a background agent's request off the call that started the agent", () => {

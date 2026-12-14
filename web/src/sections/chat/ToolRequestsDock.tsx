@@ -191,7 +191,11 @@ function ChatRequestsDock({
       )
         return;
       event.preventDefault();
-      stepRef.current(event.key === "ArrowRight" ? 1 : -1);
+      // The buttons sit at logical sides, so each key steps to the button on
+      // its side.
+      const rtl = document.documentElement.dir === "rtl";
+      const forward = (event.key === "ArrowRight") !== rtl;
+      stepRef.current(forward ? 1 : -1);
     };
     dock.addEventListener("keydown", onKeyDown);
     return () => dock.removeEventListener("keydown", onKeyDown);

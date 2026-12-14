@@ -12952,7 +12952,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "En attente d'approbation...",
+          "waitingForApproval": "En attente de votre approbation...",
           "waitingForAnswer": "En attente de votre réponse",
           "waitingForOwnerApproval": "En attente de l'approbation du propriétaire",
           "waitingForOwnerAnswer": "En attente de la réponse du propriétaire",
