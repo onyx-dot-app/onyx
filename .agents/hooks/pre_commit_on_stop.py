@@ -2,9 +2,10 @@
 """Turn hooks for coding agents (Claude Code and Codex).
 
 On `UserPromptSubmit` the hook records HEAD, the HEAD reflog and every dirty file
-of the session's checkout. On `PreToolUse` of an edit tool, it writes each edited
-file to a log of the session's turn. When the file is in another worktree of the
-same repository, the hook first makes the same record there, before the edit.
+of the session's checkout. On `PreToolUse` of an edit tool, when the file is in
+another worktree of the same repository, it makes the same record there, before
+the edit. On `PostToolUse`, after the edit succeeds, it writes each edited file
+to a log of the session's turn in the checkout that holds the file.
 
 On `Stop` the hook checks each checkout where this turn's edit tools changed a
 file, and no other checkout. A session that starts in the main checkout and works
@@ -27,8 +28,10 @@ For the files of the turn it:
   at the turn's start, stored as a git blob, so edits made before the turn do not
   count.
 
-A hook failure exits with code 2 and prints to stderr, with the brief after
-it. A brief alone blocks the stop once with `{"decision": "block", "reason": ...}`,
+Each checkout is checked on its own, so an error in one does not stop the
+others. All checkouts share one time budget that ends before the client's
+timeout. A hook failure exits with code 2 and prints to stderr, with the brief
+after it. A brief alone blocks the stop once with `{"decision": "block", "reason": ...}`,
 so the model reads it; Claude Code and Codex both accept that output. The next stop
 (`stop_hook_active`) runs the hooks once more, so the edits the brief led to are
 checked too. Any later stop in the turn is let through, so nothing loops, and
@@ -36,6 +39,7 @@ checked too. Any later stop in the turn is let through, so nothing loops, and
 session. Without a record for the session, the stop does nothing.
 """
 
+import fcntl
 import hashlib
 import json
 import os
@@ -52,6 +56,9 @@ from agent_hook_io import edited_files
 
 _BLOCK = 2
 _TIMEOUT_SECONDS = 540
+# The clients stop the hook after 600 seconds; the rest is time to report.
+_STOP_BUDGET_SECONDS = 570
+_MIN_CHECK_SECONDS = 20
 _MAX_OUTPUT_LINES = 80
 _REMINDER_TIMEOUT_SECONDS = 60
 _STALE_DOCS = Path(".agents/feature-map/stale_docs.py")
@@ -151,30 +158,59 @@ def _worktrees(repo: Path) -> list[Path]:
     ]
 
 
-def _record_edits(repo: Path, session: str, payload: dict[str, Any]) -> None:
-    """Append a line for each file the edit tool writes: the time, a tab, the path.
+def _tool_checkouts(repo: Path, payload: dict[str, Any]) -> list[tuple[Path, Path]]:
+    """(checkout, absolute path) for each file the tool call writes or deletes,
+    when the checkout is `repo` or another worktree of its repository."""
+    common = _common_dir(repo)
+    found = []
+    for path, _ in edited_files(payload, include_deleted=True):
+        try:
+            target = _repo_of(path)
+            if target is not None and _common_dir(target) == common:
+                found.append((target, path))
+        except (subprocess.CalledProcessError, OSError):
+            continue
+    return found
 
-    The line goes to the log of the checkout that holds the file, when that
-    checkout is `repo` or another worktree of its repository. Each call writes its
-    lines at once in append mode, so the lines of parallel tool calls do not mix.
+
+def _record_worktree_starts(repo: Path, session: str, payload: dict[str, Any]) -> None:
+    """Before an edit in another worktree, record its state for this turn once.
+
+    A lock makes parallel first edits wait for one record, so no edit lands
+    before the record and becomes part of the starting state.
     """
     anchor = _read_turn_start(repo, session)
-    if anchor is None:
+    if anchor is None or anchor.get("turn") is None:
         return
-    turn = anchor.get("turn")
-    lines: dict[Path, list[str]] = {}
-    for path, _ in edited_files(payload):
-        target = _repo_of(path)
-        if target is None or _common_dir(target) != _common_dir(repo):
+    for target in {target for target, _ in _tool_checkouts(repo, payload)}:
+        if target == repo:
             continue
-        if target != repo:
+        lock_path = _snapshot_path(target, session).with_suffix(".lock")
+        lock_path.parent.mkdir(exist_ok=True)
+        with lock_path.open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
             start = _read_turn_start(target, session)
-            if start is None or start.get("turn") != turn:
-                _record_turn_start(target, session, turn)
+            if start is None or start.get("turn") != anchor["turn"]:
+                _record_turn_start(target, session, anchor["turn"])
+
+
+def _record_edits(repo: Path, session: str, payload: dict[str, Any]) -> None:
+    """After an edit succeeds, append a line per file: the time, a tab, the path.
+
+    The line goes to the log of the checkout that holds the file. Each call writes
+    its lines at once in append mode, so the lines of parallel tool calls do not
+    mix.
+    """
+    if _read_turn_start(repo, session) is None:
+        return
+    lines: dict[Path, list[str]] = {}
+    for target, path in _tool_checkouts(repo, payload):
         relative = path.relative_to(target).as_posix()
         lines.setdefault(target, []).append(f"{time.time()}\t{relative}\n")
     for target, entries in lines.items():
-        with _edits_path(target, session).open("a") as log:
+        log_path = _edits_path(target, session)
+        log_path.parent.mkdir(exist_ok=True)
+        with log_path.open("a") as log:
             log.write("".join(entries))
 
 
@@ -383,7 +419,8 @@ def _prek(repo: Path) -> str | None:
     return str(in_venv) if in_venv.exists() else None
 
 
-def _pre_commit_failures(repo: Path, files: list[str]) -> str | None:
+def _pre_commit_failures(repo: Path, files: list[str], deadline: float) -> str | None:
+    """prek's failures on `files`; `deadline` is a `time.monotonic()` value."""
     prek = _prek(repo)
     if not files or prek is None:
         return None
@@ -405,7 +442,9 @@ def _pre_commit_failures(repo: Path, files: list[str]) -> str | None:
     except OSError as e:
         return f"Could not run prek ({e}); run it yourself before finishing."
     try:
-        stdout, stderr = proc.communicate(timeout=_TIMEOUT_SECONDS)
+        stdout, stderr = proc.communicate(
+            timeout=max(0.0, min(_TIMEOUT_SECONDS, deadline - time.monotonic()))
+        )
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()
@@ -438,6 +477,7 @@ def _editing_brief(
     turn: set[str],
     base: str | None,
     start_blobs: dict[str, str],
+    deadline: float,
 ) -> str | None:
     """The feature-map parts that cite the turn's code; documents it edited are skipped.
 
@@ -459,27 +499,25 @@ def _editing_brief(
             cwd=repo,
             capture_output=True,
             text=True,
-            timeout=_REMINDER_TIMEOUT_SECONDS,
+            timeout=max(
+                0.0, min(_REMINDER_TIMEOUT_SECONDS, deadline - time.monotonic())
+            ),
         )
     except subprocess.TimeoutExpired:
         return None
     return result.stdout.strip() or None
 
 
-def _check(repo: Path, session: str, continued: bool) -> tuple[str | None, str | None]:
+def _check(
+    repo: Path, session: str, with_brief: bool, deadline: float
+) -> tuple[str | None, str | None]:
     """The pre-commit failure and the editing brief for one checkout."""
-    if continued:
-        start = _read_turn_start(repo, session)
-        # Only the stop right after a brief runs again, and only once.
-        if start is None or not start.get("recheck"):
-            return None, None
-        _set_recheck(repo, session, False)
     turn = _turn_changes(repo, session)
     start = _read_turn_start(repo, session) or {}
     if not turn:
         return None, None
     brief = None
-    if not continued:
+    if with_brief:
         head = start.get("head")
         blobs = start.get("blobs")
         start_blobs = (
@@ -498,41 +536,38 @@ def _check(repo: Path, session: str, continued: bool) -> tuple[str | None, str |
                 turn,
                 head if isinstance(head, str) else None,
                 start_blobs,
+                deadline,
             )
         except (subprocess.CalledProcessError, OSError):
             brief = None
     files = sorted(path for path in turn if (repo / path).is_file())
-    failure = _pre_commit_failures(repo, files)
-    if brief:
-        # The next stop checks the edits the brief leads to, with or without a
-        # failure now.
-        try:
-            _set_recheck(repo, session, True)
-        except OSError:
-            pass
-    return failure, brief
+    return _pre_commit_failures(repo, files, deadline), brief
 
 
-def _turn_repos(repo: Path, session: str) -> list[Path]:
-    """The checkouts where this turn's edit tools changed a file."""
-    anchor = _read_turn_start(repo, session)
-    # A record from before the hook named turns has no `turn`.
-    if anchor is None or anchor.get("turn") is None:
-        return []
+def _turn_repos(repo: Path, session: str, turn: float) -> list[Path]:
+    """The checkouts where this turn's edit tools changed a file.
+
+    A worktree that cannot be read, such as one whose directory was deleted, is
+    skipped.
+    """
     repos = []
     for worktree in [repo] + [path for path in _worktrees(repo) if path != repo]:
-        start = _read_turn_start(worktree, session)
-        if (
-            start is not None
-            and start.get("turn") == anchor.get("turn")
-            and isinstance(start.get("started_at"), (int, float))
-            and _tool_edits(_edits_path(worktree, session), start["started_at"])
-        ):
-            repos.append(worktree)
+        try:
+            start = _read_turn_start(worktree, session)
+            if (
+                start is not None
+                and start.get("turn") == turn
+                and isinstance(start.get("started_at"), (int, float))
+                and _tool_edits(_edits_path(worktree, session), start["started_at"])
+            ):
+                repos.append(worktree)
+        except (subprocess.CalledProcessError, OSError):
+            continue
     return repos
 
 
 def main() -> int:
+    started = time.monotonic()
     payload: dict[str, Any]
     try:
         payload = json.loads(sys.stdin.read() or "{}")
@@ -544,28 +579,62 @@ def main() -> int:
     continued = bool(payload.get("stop_hook_active"))
     event = payload.get("hook_event_name")
 
-    failures: list[str] = []
-    briefs: list[str] = []
     try:
         repo = _toplevel(Path(payload.get("cwd") or os.getcwd()))
         if event == "UserPromptSubmit":
             _record_turn_start(repo, session)
             return 0
         if event == "PreToolUse":
+            _record_worktree_starts(repo, session, payload)
+            return 0
+        if event == "PostToolUse":
             _record_edits(repo, session, payload)
             return 0
-        repos = _turn_repos(repo, session)
-        for checkout in repos:
-            failure, brief = _check(checkout, session, continued)
-            label = f"In {checkout}:\n" if len(repos) > 1 else ""
-            if failure:
-                failures.append(label + failure)
-            if brief:
-                briefs.append(label + brief)
+        anchor = _read_turn_start(repo, session)
+        # A record from before the hook named turns has no `turn`.
+        if anchor is None or not isinstance(anchor.get("turn"), (int, float)):
+            return 0
+        if continued:
+            # Only the stop right after a brief runs again, and only once. It
+            # checks every checkout of the turn, because the brief can lead to
+            # edits in any of them.
+            if not anchor.get("recheck"):
+                return 0
+            _set_recheck(repo, session, False)
+        repos = _turn_repos(repo, session, anchor["turn"])
     except (subprocess.CalledProcessError, OSError):
         return 0
+
+    deadline = started + _STOP_BUDGET_SECONDS
+    failures: list[str] = []
+    briefs: list[str] = []
+    errors: list[str] = []
+    for checkout in repos:
+        label = f"In {checkout}:\n" if len(repos) > 1 else ""
+        if deadline - time.monotonic() < _MIN_CHECK_SECONDS:
+            failures.append(
+                f"{label}The stop hook ran out of time before it checked this "
+                "checkout. Run prek on the files you changed there yourself."
+            )
+            continue
+        try:
+            failure, brief = _check(checkout, session, not continued, deadline)
+        except (subprocess.CalledProcessError, OSError) as e:
+            errors.append(f"{label}The stop hook could not check this checkout: {e}")
+            continue
+        if failure:
+            failures.append(label + failure)
+        if brief:
+            briefs.append(label + brief)
+    if briefs:
+        # The next stop checks the edits the brief leads to, with or without a
+        # failure now.
+        try:
+            _set_recheck(repo, session, True)
+        except OSError:
+            pass
     if failures:
-        print("\n\n".join(failures + briefs), file=sys.stderr)
+        print("\n\n".join(failures + errors + briefs), file=sys.stderr)
         return _BLOCK
     if briefs:
         print(json.dumps({"decision": "block", "reason": "\n\n".join(briefs)}))

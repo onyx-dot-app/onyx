@@ -1,7 +1,11 @@
 """Exercise turn hooks with real Git repositories and a controlled prek."""
 
+import fcntl
+import importlib
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -115,22 +119,32 @@ def _tool_edit(
     tool: str = "Edit",
     cwd: Path | None = None,
     write: bool = True,
+    succeeds: bool = True,
 ) -> None:
-    """Write `repo / name` as an edit tool does, after its PreToolUse.
+    """Edit `repo / name` as an edit tool does: PreToolUse, the edit, PostToolUse.
 
-    `cwd` is the checkout the session started in; by default, `repo`.
+    `cwd` is the checkout the session started in; by default, `repo`. A tool that
+    fails or is denied gets no PostToolUse. `tool="delete"` deletes the file with
+    a patch.
     """
+    action = "Delete" if tool == "delete" else "Update"
     tool_input = {
         "Edit": {"file_path": str(repo / name)},
         "NotebookEdit": {"notebook_path": str(repo / name)},
-        "apply_patch": {
-            "command": f"*** Begin Patch\n*** Update File: {repo / name}\n*** End Patch"
+    }.get(
+        tool,
+        {
+            "command": f"*** Begin Patch\n*** {action} File: {repo / name}\n*** End Patch"
         },
-    }[tool]
-    result = _run(cwd or repo, "PreToolUse", session=session, tool_input=tool_input)
-    assert result.returncode == 0, result.stderr
-    if write:
-        (repo / name).write_text(f"edited by {session}\n")
+    )
+    for event in ("PreToolUse", "PostToolUse") if succeeds else ("PreToolUse",):
+        result = _run(cwd or repo, event, session=session, tool_input=tool_input)
+        assert result.returncode == 0, result.stderr
+        if event == "PreToolUse" and write and succeeds:
+            if tool == "delete":
+                (repo / name).unlink()
+            else:
+                (repo / name).write_text(f"edited by {session}\n")
 
 
 def _start(repo: Path, session: str = "test") -> None:
@@ -651,3 +665,131 @@ def test_a_previous_turns_worktree_is_not_checked(repo: Path) -> None:
     (worktree / "later.txt").write_text("another session's file")
     _stop(repo)
     assert _checked_checkouts(repo) == set()
+
+
+def _worktree(repo: Path, name: str = "worktree") -> Path:
+    worktree = repo.parent / name
+    _git(repo, "worktree", "add", "-qb", name, str(worktree))
+    return worktree
+
+
+@pytest.mark.parametrize("damage", ["directory", "git file"])
+def test_a_broken_worktree_does_not_stop_the_checks(repo: Path, damage: str) -> None:
+    broken = _worktree(repo)
+    if damage == "directory":
+        shutil.rmtree(broken)
+    else:
+        (broken / ".git").unlink()
+    _start(repo)
+    _tool_edit(repo, "test", "main.txt")
+    _stop(repo)
+    assert _checked(repo) == {"main.txt"}
+
+
+def test_a_later_first_edit_does_not_record_the_worktree_again(repo: Path) -> None:
+    worktree = _worktree(repo)
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    _tool_edit(worktree, "test", "first.txt", cwd=repo)
+    _tool_edit(worktree, "test", "second.txt", cwd=repo)
+    _stop(repo)
+    assert _checked(repo) == {"first.txt", "second.txt"}
+
+
+def test_worktree_record_waits_for_the_lock(repo: Path) -> None:
+    worktree = _worktree(repo)
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    turns = Path(_git(worktree, "rev-parse", "--absolute-git-dir")) / "agent-turns"
+    turns.mkdir()
+    payload = {
+        "cwd": str(repo),
+        "session_id": "test",
+        "hook_event_name": "PreToolUse",
+        "tool_input": {"file_path": str(worktree / "file.txt")},
+    }
+    with (turns / "test.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        hook = subprocess.Popen(
+            [sys.executable, str(_HOOK)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        assert hook.stdin is not None
+        hook.stdin.write(json.dumps(payload))
+        hook.stdin.close()
+        with pytest.raises(subprocess.TimeoutExpired):
+            hook.wait(timeout=1)
+        assert not (turns / "test.json").exists()
+    assert hook.wait(timeout=30) == 0
+    assert (turns / "test.json").exists()
+
+
+def test_a_deletion_only_turn_gets_the_brief(repo: Path) -> None:
+    _add_brief(repo)
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    _tool_edit(repo, "test", "base.txt", "delete")
+    result = _run(repo, "Stop")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["reason"] == "Brief for base.txt"
+
+
+def test_the_recheck_covers_every_checkout_of_the_turn(repo: Path) -> None:
+    # Only the main checkout has a brief, so only its check asks for the recheck.
+    worktree = _worktree(repo)
+    _add_brief(repo)
+    _start(repo)
+    _tool_edit(repo, "test", "base.txt")
+    first = _run(repo, "Stop")
+    assert json.loads(first.stdout)["decision"] == "block"
+    _tool_edit(worktree, "test", "follow-up.txt", cwd=repo)
+    (repo.parent / "checked.json").unlink()
+    second = _run(repo, "Stop", stop_hook_active=True)
+    assert second.returncode == 0, second.stderr
+    assert worktree.resolve() in _checked_checkouts(repo)
+    assert "follow-up.txt" in _checked(repo)
+
+
+def test_a_failed_tool_edit_does_not_claim_the_file(repo: Path) -> None:
+    _start(repo, "other")
+    _start(repo)
+    _tool_edit(repo, "other", "file.txt", succeeds=False)
+    (repo / "file.txt").write_text("edited by a shell command in this turn")
+    _stop(repo)
+    assert _checked(repo) == {"file.txt"}
+
+
+def test_an_error_in_one_checkout_keeps_the_others_failures(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worktree = _worktree(repo)
+    _start(repo)
+    _tool_edit(repo, "test", "main.txt")
+    _tool_edit(worktree, "test", "unreadable.txt", cwd=repo)
+    (worktree / "unreadable.txt").chmod(0)
+    monkeypatch.setenv("CHECK_EXIT", "1")
+    try:
+        result = _run(repo, "Stop")
+    finally:
+        (worktree / "unreadable.txt").chmod(0o644)
+    assert result.returncode == 2
+    assert f"In {repo.resolve()}:\nprek failed" in result.stderr
+    assert f"In {worktree.resolve()}:\nThe stop hook could not check" in result.stderr
+
+
+def test_checkouts_past_the_time_budget_are_reported(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    worktree = _worktree(repo)
+    _start(repo)
+    _tool_edit(repo, "test", "main.txt")
+    _tool_edit(worktree, "test", "work.txt", cwd=repo)
+    monkeypatch.syspath_prepend(str(_HOOK.parent))
+    hook = importlib.import_module("pre_commit_on_stop")
+    monkeypatch.setattr(hook, "_STOP_BUDGET_SECONDS", 0)
+    stop = {"cwd": str(repo), "session_id": "test", "hook_event_name": "Stop"}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(stop)))
+    assert hook.main() == 2
+    stderr = capsys.readouterr().err
+    for checkout in (repo, worktree):
+        assert f"In {checkout.resolve()}:\nThe stop hook ran out of time" in stderr
