@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -15,6 +16,12 @@ def _settings(*, user_directory_admin_only: bool) -> SecuritySettings:
     return _build_env_defaults().model_copy(
         update={"user_directory_admin_only": user_directory_admin_only}
     )
+
+
+def _request(token_scopes: list[Permission] | None = None) -> MagicMock:
+    request = MagicMock()
+    request.state = SimpleNamespace(token_scopes=token_scopes)
+    return request
 
 
 def _fake_user(
@@ -40,6 +47,7 @@ def test_list_all_users_basic_info_blocks_non_admin_when_directory_restricted(
 
     with pytest.raises(OnyxError) as exc_info:
         list_all_users_basic_info(
+            request=_request(),
             include_api_keys=False,
             user=user,
             db_session=MagicMock(),
@@ -63,6 +71,7 @@ def test_list_all_users_basic_info_allows_admin_when_directory_restricted(
     mock_get_all_users.return_value = [_fake_user("a@example.com")]
 
     result = list_all_users_basic_info(
+        request=_request(),
         include_api_keys=False,
         user=admin,
         db_session=MagicMock(),
@@ -89,6 +98,7 @@ def test_list_all_users_basic_info_allows_non_admin_when_flag_off(
     ]
 
     result = list_all_users_basic_info(
+        request=_request(),
         include_api_keys=False,
         user=basic,
         db_session=MagicMock(),
@@ -96,6 +106,81 @@ def test_list_all_users_basic_info_allows_non_admin_when_flag_off(
 
     # BOT accounts are filtered out; human account is returned.
     assert [u.email for u in result] == ["human@example.com"]
+
+
+@patch(
+    "onyx.server.manage.users.get_security_settings",
+    return_value=_settings(user_directory_admin_only=True),
+)
+@patch("onyx.server.manage.users.get_all_users")
+def test_list_all_users_basic_info_takes_only_a_permission_that_gives_resources(
+    mock_get_all_users: MagicMock,
+    _mock_settings: MagicMock,
+) -> None:
+    """Each user holds Basic Access, so as ``manageable_for`` it would
+    skip the directory restriction."""
+    basic = MagicMock()
+    basic.effective_permissions = [Permission.BASIC_ACCESS.value]
+    mock_get_all_users.return_value = [_fake_user("human@example.com")]
+
+    with pytest.raises(OnyxError) as exc_info:
+        list_all_users_basic_info(
+            request=_request(),
+            include_api_keys=False,
+            user=basic,
+            db_session=MagicMock(),
+            manageable_for=Permission.BASIC_ACCESS,
+        )
+
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+
+@patch(
+    "onyx.server.manage.users.get_security_settings",
+    return_value=_settings(user_directory_admin_only=True),
+)
+@patch("onyx.server.manage.users.get_all_users")
+def test_a_token_without_the_permission_gets_no_manageable_users(
+    mock_get_all_users: MagicMock,
+    _mock_settings: MagicMock,
+) -> None:
+    """An action manager's token capped to Basic Access cannot use
+    ``manageable_for`` to read the directory."""
+    manager = _fake_user("manager@example.com")
+    manager.effective_permissions = [Permission.MANAGE_ACTIONS.value]
+    mock_get_all_users.return_value = [_fake_user("human@example.com")]
+
+    result = list_all_users_basic_info(
+        request=_request([Permission.BASIC_ACCESS]),
+        include_api_keys=False,
+        user=manager,
+        db_session=MagicMock(),
+        manageable_for=Permission.MANAGE_ACTIONS,
+    )
+
+    assert result == []
+    mock_get_all_users.assert_not_called()
+
+
+@patch(
+    "onyx.server.manage.users.get_security_settings",
+    return_value=_settings(user_directory_admin_only=True),
+)
+def test_an_admin_token_without_read_users_cannot_read_the_directory(
+    _mock_settings: MagicMock,
+) -> None:
+    admin = MagicMock()
+    admin.effective_permissions = [Permission.FULL_ADMIN_PANEL_ACCESS.value]
+
+    with pytest.raises(OnyxError) as exc_info:
+        list_all_users_basic_info(
+            request=_request([Permission.BASIC_ACCESS]),
+            include_api_keys=False,
+            user=admin,
+            db_session=MagicMock(),
+        )
+
+    assert exc_info.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
 
 
 def test_me_service_account_skips_tenant_mapping_lookup() -> None:

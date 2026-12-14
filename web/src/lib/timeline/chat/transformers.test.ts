@@ -668,3 +668,80 @@ test.each(["approved", "rejected"] as const)(
     ).toHaveLength(1);
   }
 );
+
+test("a call that a wait call reports keeps its answered form as one call", () => {
+  const call = (turn: number): Packet => ({
+    placement: at(turn, 0, 0),
+    obj: {
+      type: PacketType.CUSTOM_TOOL_START,
+      tool_name: "create_event",
+      display_name: "Create event",
+    },
+  });
+  const { steps } = expandCodeModeSteps(
+    stepsOf([
+      ...observation(
+        0,
+        1,
+        [
+          call(0),
+          {
+            placement: at(0, 0, 0),
+            obj: {
+              type: PacketType.TOOL_QUESTION_REQUEST,
+              question_request_id: "form",
+              tool_call_id: "program",
+              agent_name: null,
+              elicitation: { server_name: "Calendar", message: "Book it" },
+              questions: [
+                {
+                  id: "start",
+                  header: "Start",
+                  question: "Start",
+                  options: [],
+                  multi_select: false,
+                  input: { type: "string" },
+                },
+              ],
+            },
+          },
+          {
+            placement: at(0, 0, 0),
+            obj: {
+              type: PacketType.TOOL_QUESTION_RESOLVED,
+              question_request_id: "form",
+              outcome: "declined",
+              answered_via: "card",
+              answers: null,
+            },
+          },
+        ],
+        "running"
+      ),
+      ...observation(
+        1,
+        1,
+        [
+          call(1),
+          { placement: at(1, 0, 0), obj: { type: PacketType.SECTION_END } },
+        ],
+        "completed"
+      ),
+    ])
+  );
+
+  const [step] = steps;
+  expect(steps).toHaveLength(1);
+  expect(
+    step!.packets
+      .filter(
+        (packet) =>
+          packet.obj.type === PacketType.TOOL_QUESTION_REQUEST ||
+          packet.obj.type === PacketType.TOOL_QUESTION_RESOLVED
+      )
+      .map((packet) => [packet.obj.type, packet.placement.turn_index])
+  ).toEqual([
+    [PacketType.TOOL_QUESTION_REQUEST, 1],
+    [PacketType.TOOL_QUESTION_RESOLVED, 1],
+  ]);
+});

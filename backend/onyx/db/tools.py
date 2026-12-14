@@ -6,13 +6,12 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.context.search.models import PersonaSearchInfo
 from onyx.db.enums import MCPServerStatus
-from onyx.db.integration_policy import list_persona_integration_links
+from onyx.db.integration_policy import list_persona_link_settings
 from onyx.db.models import (
     MCPServer,
     Persona,
     Tool,
 )
-from onyx.integrations.policy import parse_action_settings
 from onyx.tools.built_in_tools import BUILT_IN_TOOL_TYPES
 from onyx.tools.models import (
     IntegrationLinkConfiguration,
@@ -35,10 +34,11 @@ def capture_persona_tool_configuration(
         ],
         integration_links=[
             IntegrationLinkConfiguration(
-                integration_id=link.integration_id,
-                action_settings=parse_action_settings(link.action_settings),
+                integration_id=integration_id, action_settings=settings
             )
-            for link in list_persona_integration_links(db_session, persona.id)
+            for integration_id, settings in list_persona_link_settings(
+                db_session, persona.id
+            ).items()
         ],
         search=PersonaSearchInfo(
             document_set_names=[item.name for item in persona.document_sets],

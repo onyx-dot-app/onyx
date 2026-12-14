@@ -2978,7 +2978,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": []
@@ -2993,7 +2993,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": [
@@ -3025,7 +3025,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": [
@@ -3045,7 +3045,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": []
@@ -5656,7 +5656,7 @@
         "mcp-and-custom-tools",
         "chat-frontend",
         "craft-scheduled-tasks",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "skills"
       ],
       "images": [
@@ -6210,7 +6210,7 @@
       "last_commit": "2026-12-01",
       "components": [
         "craft-sandboxes",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "auth-and-identity",
         "observability"
       ],

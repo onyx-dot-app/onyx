@@ -89,6 +89,11 @@ def check_docs_exist(db_session: Session) -> bool:
     return result.scalar() or False
 
 
+def count_documents(db_session: Session) -> int:
+    """How many documents the workspace has indexed."""
+    return db_session.scalar(select(func.count(DbDocument.id))) or 0
+
+
 def count_documents_by_needs_sync(session: Session) -> int:
     """Get the count of all documents where:
     1. last_modified is newer than last_synced

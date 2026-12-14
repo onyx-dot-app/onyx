@@ -121,6 +121,9 @@ from onyx.server.features.persona.api import basic_router as persona_router
 from onyx.server.features.playground_onboarding.api import (
     router as playground_onboarding_router,
 )
+from onyx.server.features.playground_trial.api import (
+    router as playground_trial_router,
+)
 from onyx.server.features.projects.api import router as projects_router
 from onyx.server.features.scheduled_tasks.api import (
     router as scheduled_tasks_router,
@@ -693,14 +696,17 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, connector_edit_router)
     include_router_with_global_prefix_prepended(application, targeted_reindex_router)
     include_router_with_global_prefix_prepended(application, projects_router)
-    # The chat page's suggested questions and the onboarding exist only on the
-    # playground.
+    # The chat page's suggested questions, the onboarding and Talk to sales
+    # exist only on the playground.
     if IS_PLAYGROUND:
         include_router_with_global_prefix_prepended(
             application, suggested_questions_router
         )
         include_router_with_global_prefix_prepended(
             application, playground_onboarding_router
+        )
+        include_router_with_global_prefix_prepended(
+            application, playground_trial_router
         )
     if SANDBOX_FIRECRACKER_ENABLED:
         include_router_with_global_prefix_prepended(application, microvm_router)

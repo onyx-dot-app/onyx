@@ -257,6 +257,37 @@ function callStep(
   return step;
 }
 
+function requestKey(packet: Packet): string | null {
+  switch (packet.obj.type) {
+    case PacketType.TOOL_APPROVAL_REQUEST:
+    case PacketType.TOOL_APPROVAL_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.approval_id}`;
+    case PacketType.TOOL_QUESTION_REQUEST:
+    case PacketType.TOOL_QUESTION_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.question_request_id}`;
+    default:
+      return null;
+  }
+}
+
+/** `call`, with the approval and question packets of `earlier` that it
+ *  lacks first. They take the placement of `call`'s report, so the step
+ *  reads them as packets of the same call. */
+function withRequestPackets(call: NestedCall, earlier: NestedCall): NestedCall {
+  const [first] = call.packets;
+  if (first === undefined) return call;
+  const has = new Set(call.packets.map(requestKey));
+  const missing = earlier.packets
+    .filter((packet) => {
+      const key = requestKey(packet);
+      return key !== null && !has.has(key);
+    })
+    .map((packet) => ({ ...packet, placement: first.placement }));
+  return missing.length === 0
+    ? call
+    : { ...call, packets: [...missing, ...call.packets] };
+}
+
 /**
  * Shows code mode as the tool calls it makes. Each nested call of a program
  * becomes its own step, as a direct call would; the program itself has no
@@ -269,40 +300,6 @@ function callStep(
  * stream order; direct steps of one turn keep a shared index, so parallel
  * calls stay grouped.
  */
-function isApprovalPacket(packet: Packet): boolean {
-  return (
-    packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST ||
-    packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
-  );
-}
-
-/** `call`, with the approval packets of `earlier` that it lacks first. They
- *  take the placement of `call`'s report, so the step reads them as packets
- *  of the same call. */
-function withApprovalPackets(
-  call: NestedCall,
-  earlier: NestedCall
-): NestedCall {
-  const [first] = call.packets;
-  if (first === undefined) return call;
-  const has = new Set(
-    call.packets.filter(isApprovalPacket).map((packet) => packetKey(packet))
-  );
-  const missing = earlier.packets
-    .filter((packet) => isApprovalPacket(packet) && !has.has(packetKey(packet)))
-    .map((packet) => ({ ...packet, placement: first.placement }));
-  return missing.length === 0
-    ? call
-    : { ...call, packets: [...missing, ...call.packets] };
-}
-
-function packetKey(packet: Packet): string {
-  return packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST ||
-    packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
-    ? `${packet.obj.type}:${packet.obj.approval_id}`
-    : packet.obj.type;
-}
-
 export function expandCodeModeSteps(
   steps: TransformedStep[]
 ): CodeModeTimeline {
@@ -367,7 +364,7 @@ export function expandCodeModeSteps(
       ) {
         // A later report of the call keeps the call's approval packets,
         // which can arrive on the card of an earlier report.
-        const reported = withApprovalPackets(call, slot.call);
+        const reported = withRequestPackets(call, slot.call);
         slot.call = reported;
         out[slot.index] = callStep(
           reported,

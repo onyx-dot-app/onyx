@@ -55,8 +55,10 @@ func NewDeployEdgeCommand() *cobra.Command {
 		Long: `Build images off origin/main or a pushed branch, then dispatch the configured deploy workflow.
 
 Without --ref, or with --ref main, this command will:
-  1. Force-push the 'edge' tag to origin/main, triggering the build
-  2. Wait for the build workflow to finish
+  1. Push the tag dev-build-main-<short-sha> on origin/main, triggering the build
+  2. Wait for the build workflow to finish. When the commit is the newest
+     commit of main that built, the build moves the 'edge' git tag and the
+     :edge images to it. Only the build moves 'edge'.
   3. Dispatch the configured deploy workflow with version_tag=edge
   4. Wait for the deploy workflow to finish
 
@@ -126,68 +128,7 @@ func deployEdge(opts *DeployEdgeOptions, polling runPolling) error {
 		return err
 	}
 
-	if !isMainRef(opts.Ref) {
-		return deployBranchToEdge(opts, polling, deployRepo, deployWorkflow)
-	}
-	if opts.Tag != "" {
-		return fatalErrorf("--tag needs --ref with a branch or commit other than main")
-	}
-
-	if opts.DryRun {
-		log.Warning("=== DRY RUN MODE: tag push and workflow dispatch will be skipped (read-only gh and git fetch still run) ===")
-	}
-
-	if !opts.Yes {
-		msg := "About to force-push tag 'edge' to origin/main and trigger an ad-hoc deploy. Continue? (Y/n): "
-		if !prompt.Confirm(msg) {
-			log.Info("Exiting...")
-			return nil
-		}
-	}
-
-	// Capture the most recent existing edge build run id BEFORE pushing, so we
-	// can reliably identify the new run we trigger and not pick up a stale one.
-	priorBuildRunID, err := latestWorkflowRunID(onyxRepo, deploymentWorkflowFile, "push", edgeTagName)
-	if err != nil {
-		return fatalErrorf("Failed to query existing deployment runs: %w", err)
-	}
-	log.Debugf("Most recent prior edge build run id: %d", priorBuildRunID)
-
-	log.Info("Fetching origin/main...")
-	if err := git.RunCommand("fetch", "origin", "main"); err != nil {
-		return fatalErrorf("Failed to fetch origin/main: %w", err)
-	}
-
-	if opts.DryRun {
-		log.Warnf("[DRY RUN] Would move local '%s' tag to origin/main", edgeTagName)
-		log.Warnf("[DRY RUN] Would force-push tag '%s' to origin", edgeTagName)
-		log.Warn("[DRY RUN] Would wait for build then dispatch the configured deploy workflow")
-		return nil
-	}
-
-	log.Infof("Moving local '%s' tag to origin/main...", edgeTagName)
-	if err := git.RunCommand("tag", "-f", edgeTagName, "origin/main"); err != nil {
-		return fatalErrorf("Failed to move local tag: %w", err)
-	}
-
-	log.Infof("Force-pushing tag '%s' to origin...", edgeTagName)
-	if err := git.PushTag(edgeTagName, true, opts.Verify); err != nil {
-		return fatalErrorf("Failed to push edge tag: %w", err)
-	}
-
-	log.Info("Waiting for build workflow to start...")
-	buildRun, err := waitForNewRun(polling, onyxRepo, deploymentWorkflowFile, "push", edgeTagName, priorBuildRunID)
-	if err != nil {
-		return fatalErrorf("Failed to find triggered build run: %w", err)
-	}
-	log.Infof("Build run started: %s", buildRun.URL)
-
-	if err := waitForRunCompletion(polling, onyxRepo, buildRun.DatabaseID, buildPollTimeout, "build"); err != nil {
-		return fatalErrorf("Build did not complete successfully: %w", err)
-	}
-	log.Info("Build completed successfully.")
-
-	return dispatchEdgeDeploy(opts, polling, deployRepo, deployWorkflow, edgeTagName)
+	return buildAndDeployToEdge(opts, polling, deployRepo, deployWorkflow)
 }
 
 // dispatchEdgeDeploy dispatches the deploy workflow with version_tag=tag and,
@@ -223,15 +164,25 @@ func dispatchEdgeDeploy(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 	return nil
 }
 
-func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo, deployWorkflow string) error {
-	sha, err := resolveOriginCommit(opts.Ref)
+// buildAndDeployToEdge builds the ref under a dev-build tag and deploys it. A
+// build of main deploys the edge tag, which the build moves to main.
+func buildAndDeployToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo, deployWorkflow string) error {
+	ref := opts.Ref
+	if isMainRef(ref) {
+		ref = "main"
+	}
+	sha, err := resolveOriginCommit(ref)
 	if err != nil {
-		return fatalErrorf("Failed to resolve %s on origin: %w", opts.Ref, err)
+		return fatalErrorf("Failed to resolve %s on origin: %w", ref, err)
 	}
 
 	tag := opts.Tag
 	if tag == "" {
-		tag = devBuildTagName(opts.Ref, sha)
+		tag = devBuildTagName(ref, sha)
+	}
+	deployTag := tag
+	if isMainRef(opts.Ref) {
+		deployTag = edgeTagName
 	}
 	if err := validateDevBuildTag(tag); err != nil {
 		return fatalErrorf("Invalid tag %q: %w", tag, err)
@@ -245,7 +196,7 @@ func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 		return fatalErrorf("Tag %s already exists on origin at %s, not %s; pass a different --tag", tag, shortSHA(existingSHA), shortSHA(sha))
 	}
 	reuseTag := existingSHA == sha
-	log.Infof("Ref %s resolves to %s; tag %s", opts.Ref, sha, tag)
+	log.Infof("Ref %s resolves to %s; tag %s", ref, sha, tag)
 
 	if opts.DryRun {
 		log.Warning("=== DRY RUN MODE: tag push and workflow dispatch will be skipped (read-only gh and git fetch still run) ===")
@@ -254,12 +205,12 @@ func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 		} else {
 			log.Warnf("[DRY RUN] Would push tag '%s' at %s", tag, sha)
 		}
-		log.Warnf("[DRY RUN] Would wait for the build, then dispatch the configured deploy workflow with version_tag=%s", tag)
+		log.Warnf("[DRY RUN] Would wait for the build, then dispatch the configured deploy workflow with version_tag=%s", deployTag)
 		return nil
 	}
 
 	if !opts.Yes {
-		msg := fmt.Sprintf("About to build %s (%s) as %s and deploy it to the edge environment. Continue? (Y/n): ", opts.Ref, shortSHA(sha), tag)
+		msg := fmt.Sprintf("About to build %s (%s) as %s and deploy %s to the edge environment. Continue? (Y/n): ", ref, shortSHA(sha), tag, deployTag)
 		if !prompt.Confirm(msg) {
 			log.Info("Exiting...")
 			return nil
@@ -293,11 +244,44 @@ func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 	}
 	log.Info("Build completed successfully.")
 
-	return dispatchEdgeDeploy(opts, polling, deployRepo, deployWorkflow, tag)
+	if deployTag == edgeTagName {
+		if err := checkEdgeContains(sha); err != nil {
+			return fatalErrorf("The build did not move edge to %s: %w", shortSHA(sha), err)
+		}
+	}
+
+	return dispatchEdgeDeploy(opts, polling, deployRepo, deployWorkflow, deployTag)
 }
 
-// isMainRef reports whether ref names main, which deploys under the moving
-// edge tag. An empty ref means main.
+// checkEdgeContains checks that the edge tag on origin is at sha or at a newer
+// commit that contains it. A build can succeed and not promote, for example
+// when a registry read fails, and edge then still points at an older build.
+func checkEdgeContains(sha string) error {
+	edgeSHA, err := remoteTagCommit(edgeTagName)
+	if err != nil {
+		return fmt.Errorf("failed to look up tag %s on origin: %w", edgeTagName, err)
+	}
+	if edgeSHA == "" {
+		return fmt.Errorf("tag %s does not exist on origin", edgeTagName)
+	}
+	if edgeSHA == sha {
+		return nil
+	}
+	if err := git.RunCommand("fetch", "--quiet", "origin", "refs/tags/"+edgeTagName); err != nil {
+		return fmt.Errorf("failed to fetch tag %s: %w", edgeTagName, err)
+	}
+	contains, err := git.IsAncestor(sha, edgeSHA)
+	if err != nil {
+		return err
+	}
+	if !contains {
+		return fmt.Errorf("tag %s is at %s, which does not contain it", edgeTagName, shortSHA(edgeSHA))
+	}
+	return nil
+}
+
+// isMainRef reports whether ref names main, which deploys under the edge tag.
+// An empty ref means main.
 func isMainRef(ref string) bool {
 	return ref == "" || ref == "main" || ref == "origin/main"
 }

@@ -39,7 +39,6 @@ from onyx.db.models import (
     LLMProvider,
     LLMProvider__UserGroup,
     Marketplace,
-    MCPServer,
     MCPServer__UserGroup,
     PermissionGrant,
     Persona,
@@ -217,17 +216,6 @@ def _make_group_shared_resources_public__no_commit(
         )
         .values(is_public=True)
     )
-    db_session.execute(
-        update(MCPServer)
-        .where(
-            MCPServer.id.in_(
-                select(MCPServer__UserGroup.mcp_server_id).where(
-                    MCPServer__UserGroup.user_group_id.in_(group_ids)
-                )
-            )
-        )
-        .values(is_public=True)
-    )
     # A private plugin shared with one of these groups is published, so its
     # members keep it. A group row with no permission or with NOT_AVAILABLE
     # never publishes. The downgrade cannot stop, so a plugin whose name the
@@ -299,10 +287,10 @@ def _make_group_shared_resources_public__no_commit(
             plugin_id,
             published_name,
         )
-    # Each member of a group that has access to an integration (a share, or a
-    # group setting above NOT_AVAILABLE) gets a user share, so the members keep
-    # it. The integration keeps its company setting: one that an admin closed
-    # stays closed, and none opens to the whole organization.
+    # Each member of a group with a setting above NOT_AVAILABLE for an
+    # organization integration gets a user grant, so the members keep it. The
+    # integration keeps its company setting: one that an admin closed stays
+    # closed, and none opens to the whole organization.
     not_available = PluginInstallationPolicy.NOT_AVAILABLE
     granted = (
         select(
@@ -316,20 +304,7 @@ def _make_group_shared_resources_public__no_commit(
         .where(
             Integration__UserGroup.user_group_id.in_(group_ids),
             User__UserGroup.user_id.is_not(None),
-            or_(
-                and_(
-                    Integration__UserGroup.permission.is_not(None),
-                    or_(
-                        Integration__UserGroup.installation_policy.is_(None),
-                        Integration__UserGroup.installation_policy != not_available,
-                    ),
-                ),
-                and_(
-                    Integration__UserGroup.permission.is_(None),
-                    Integration__UserGroup.installation_policy.is_not(None),
-                    Integration__UserGroup.installation_policy != not_available,
-                ),
-            ),
+            Integration__UserGroup.installation_policy != not_available,
         )
         .distinct()
     )
@@ -340,7 +315,7 @@ def _make_group_shared_resources_public__no_commit(
         .returning(Integration__User.integration_id)
     ).all()
     logger.info(
-        "Community downgrade gave %d integration shares to the members of "
+        "Community downgrade gave %d integration user grants to the members of "
         "removed groups",
         len(shared),
     )

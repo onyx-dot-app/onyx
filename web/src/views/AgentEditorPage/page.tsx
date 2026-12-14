@@ -1383,7 +1383,6 @@ export default function AgentEditorPage({
                             onChange={(integrations) =>
                               setFieldValue("integrations", integrations)
                             }
-                            sharingStatus={sharingStatus}
                           />
                         </Section>
                       </Collapsible>

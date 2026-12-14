@@ -38,6 +38,12 @@ import {
   type ComposedMessage,
   type PendingChatMessage,
 } from "@/lib/chat/types";
+import type { SalesHandoff } from "@/lib/playground-sales/types";
+import {
+  ASK_ADMIN_HANDOFF,
+  NO_HANDOFF,
+  panelHandoff,
+} from "@tests/setup/salesHandoffTestUtils";
 
 function memberTool(overrides: Partial<ToolSnapshot> = {}): ToolSnapshot {
   return {
@@ -123,8 +129,13 @@ jest.mock("@/sections/input/MicrophoneButton", () => ({
     return null;
   },
 }));
+let mockSettings: Record<string, unknown> = { appName: "Onyx" };
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx" }),
+  useSettings: () => mockSettings,
+}));
+let mockHandoff: SalesHandoff = NO_HANDOFF;
+jest.mock("@/lib/playground-sales/hooks", () => ({
+  useSalesHandoff: () => mockHandoff,
 }));
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -267,6 +278,8 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
+  mockSettings = { appName: "Onyx" };
+  mockHandoff = NO_HANDOFF;
 });
 
 test("a large paste becomes a tile when the preference is not set", async () => {
@@ -741,7 +754,11 @@ describe("edit a sent message in the composer", () => {
         makeMemberIntegration({
           id: 11,
           name: "Weather",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         })
       )
     );
@@ -1174,7 +1191,11 @@ describe("`/` skill mentions", () => {
         makeMemberIntegration({
           id: 7,
           name: "Google Calendar",
-          status: { state: "connected", reason: null },
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
         }),
       ],
       leave: "none",
@@ -1665,7 +1686,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id: 7,
         name: "Google Calendar",
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       }),
       makeMemberIntegration({ id: 8, name: "Calendly" }),
     ];
@@ -1703,7 +1728,11 @@ describe("`/` skill mentions", () => {
     const calendar = makeMemberIntegration({
       id: 7,
       name: "Google Calendar",
-      status: { state: "connected", reason: null },
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
     });
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
@@ -1739,7 +1768,11 @@ describe("`/` skill mentions", () => {
       makeMemberIntegration({
         id,
         name: `App ${id}`,
-        status: { state: "connected", reason: null },
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
       });
     const mentionTiles = () =>
       screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
@@ -1985,4 +2018,38 @@ test("a locked composer takes no focus on mount or from the page", () => {
   expect(screen.getByRole("textbox")).not.toHaveFocus();
   act(() => inputBarRef.current?.focus());
   expect(screen.getByRole("textbox")).not.toHaveFocus();
+});
+
+describe("the playground's read-only week", () => {
+  beforeEach(() => {
+    mockSettings = {
+      appName: "Onyx",
+      is_playground: true,
+      application_status: "read_only",
+    };
+  });
+
+  test("an admin reads why the composer is locked and the way to sales", async () => {
+    mockHandoff = panelHandoff(jest.fn());
+    render(<Composer disabled />);
+
+    expect(screen.getByRole("textbox")).toHaveAttribute(
+      "data-placeholder",
+      "Read-only"
+    );
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Talk to sales."
+    );
+  });
+
+  test("a member is sent to their admin", async () => {
+    mockHandoff = ASK_ADMIN_HANDOFF;
+    render(<Composer disabled />);
+
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Contact your admin."
+    );
+  });
 });

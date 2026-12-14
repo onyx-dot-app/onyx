@@ -68,6 +68,8 @@ class RecordedIntegrationMention(BaseModel):
     integration_id: int
     name: str
     kind: IntegrationKind
+    # The names of its MCP servers, which start the names of its tools.
+    server_names: list[str] = []
 
 
 class PickedSkillMessage(BaseModel):

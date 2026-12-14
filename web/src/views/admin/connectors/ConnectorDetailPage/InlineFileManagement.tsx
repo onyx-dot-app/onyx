@@ -35,6 +35,7 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { timestampToReadableDate } from "@/lib/dateUtils";
+import { usePlaygroundRefusalToast } from "@/lib/playground-sales/hooks";
 
 interface InlineFileManagementProps {
   connectorId: number;
@@ -46,6 +47,7 @@ export default function InlineFileManagement({
   onRefresh,
 }: InlineFileManagementProps) {
   const t = useTranslations("admin.connector");
+  const showRefusal = usePlaygroundRefusalToast();
   const formatBytes = useFormatBytes();
   const [isEditing, setIsEditing] = useState(false);
   const [selectedFilesToRemove, setSelectedFilesToRemove] = useState<
@@ -150,6 +152,7 @@ export default function InlineFileManagement({
       );
       onRefresh();
     } catch (error) {
+      if (showRefusal(error)) return;
       toast.error(
         error instanceof Error
           ? error.message

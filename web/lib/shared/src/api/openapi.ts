@@ -793,10 +793,17 @@ export interface paths {
          *     `answers` answer this request's questions from its card: each question
          *     once, with its option labels, a note, or both. A question takes one option
          *     label at most, or several when its `multi_select` is true. A `message` is text
-         *     that the user typed in the chat instead: it answers every question of the
-         *     response that waits, and the agent reads it as the user typed it. A
-         *     message is a conflict (APPROVAL_PENDING) while an approval request of the
-         *     response, or of a foreground run that it waits for, waits.
+         *     that the user typed in the chat instead: it answers every waiting question
+         *     of the turn's root response, or of the background agent that the request
+         *     belongs to, and of its foreground agents. The agent reads it as the user
+         *     typed it, and `answered_question_request_ids` names the questions that
+         *     it answered; the other questions still wait. A message is a conflict
+         *     (APPROVAL_PENDING) while an approval request of those responses waits.
+         *
+         *     The questions of an MCP server's form (`elicitation` on the request)
+         *     take values that the form allows: a field question takes its text as
+         *     its `value`, and a question that is not required can stay empty. `decline`
+         *     declines the form.
          *
          *     The answer is saved. Once nothing of its response waits, the response
          *     continues under a new stream ID; `continuation` names that stream when
@@ -1556,7 +1563,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List All Users Basic Info */
+        /**
+         * List All Users Basic Info
+         * @description ``manageable_for``: only the users the caller can give a resource to
+         *     with that permission. A scoped manager gets itself and the members of the
+         *     groups it manages, and a user or a token without the permission gets
+         *     none.
+         */
         get: operations["list_all_users_basic_info"];
         put?: never;
         post?: never;
@@ -5338,7 +5351,9 @@ export interface paths {
         head?: never;
         /**
          * Update Tool User Preferences
-         * @description Turn the integration of the custom tool on or off for the user.
+         * @description Turn the integration of the custom tool on or off for the user. On
+         *     needs a connected individual sign-in; Off saves only the choice and keeps
+         *     the user's sign-in (Disconnect deletes it).
          */
         patch: operations["update_tool_user_preferences"];
         trace?: never;
@@ -7870,6 +7885,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Catalog For Member
+         * @description The entries of the Onyx integration catalog. An action manager sets
+         *     up an entry through POST /admin/integrations, as many times as needed.
+         */
+        get: operations["list_catalog_for_member"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/agent-catalog": {
         parameters: {
             query?: never;
@@ -7932,26 +7968,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Integration Enabled */
+        /**
+         * Set Integration Enabled
+         * @description Connect or Disconnect an integration.
+         */
         put: operations["set_integration_enabled"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/integrations/{integration_id}/access": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Integration Shares */
-        get: operations["get_integration_shares"];
-        /** Set Integration Shares */
-        put: operations["set_integration_shares"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7970,7 +7991,10 @@ export interface paths {
         /** Save Member Connection */
         put: operations["save_member_connection"];
         post?: never;
-        /** Delete Member Connection */
+        /**
+         * Delete Member Connection
+         * @description Disconnect.
+         */
         delete: operations["delete_member_connection"];
         options?: never;
         head?: never;
@@ -8004,23 +8028,6 @@ export interface paths {
         };
         /** List Requested Integrations */
         get: operations["list_requested_integrations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/integrations/presets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Integration Presets */
-        get: operations["list_integration_presets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8082,7 +8089,7 @@ export interface paths {
         patch: operations["update_integration"];
         trace?: never;
     };
-    "/admin/integrations/{integration_id}/installation-policy": {
+    "/admin/integrations/{integration_id}/availability": {
         parameters: {
             query?: never;
             header?: never;
@@ -8090,25 +8097,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Integration Installation Policy */
-        put: operations["set_integration_installation_policy"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/integrations/{integration_id}/group-settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set Integration Group Settings */
-        put: operations["set_integration_group_settings"];
+        /** Set Integration Availability */
+        put: operations["set_integration_availability"];
         post?: never;
         delete?: never;
         options?: never;
@@ -11665,7 +11655,7 @@ export interface paths {
         put?: never;
         /**
          * Push Usage Limit Overrides
-         * @description Store a playground tenant's trial start and overrides, for example after
+         * @description Store a playground tenant's trial dates and overrides, for example after
          *     sales raise a limit, so the change applies at once. Each override replaces
          *     the plan's amount. It is not added to it.
          */
@@ -12365,13 +12355,17 @@ export interface components {
         /**
          * ActionPolicy
          * @description What the egress layer does with an outbound request once it has been
-         *     matched to an action of a connected external app.
+         *     matched to an action of a connected integration.
          * @enum {string}
          */
         ActionPolicy: "ALWAYS" | "ASK" | "DENY";
         /**
          * ActionPreference
-         * @description One action of an integration, by its action key.
+         * @description One integration action, by its id; ``integration_id`` names its
+         *     integration, so a client can drop a preference of an integration that is
+         *     off. ``integration_id`` with ``action`` and no id is the deprecated name
+         *     form, which the request boundary turns into the id
+         *     (``resolve_action_names``).
          */
         ActionPreference: {
             /**
@@ -12379,15 +12373,19 @@ export interface components {
              * @enum {string}
              */
             type: "action";
+            /** Action Id */
+            action_id?: number | null;
             /** Integration Id */
-            integration_id: number;
+            integration_id?: number | null;
             /** Action */
-            action: string;
+            action?: string | null;
         };
         /**
          * ActionSettings
-         * @description The ``action_settings`` of a ``persona__integration`` or
-         *     ``scheduled_task__integration`` row. ``{}`` inherits each action.
+         * @description The settings of an agent or task link: the link's ``default_policy``
+         *     and its rows in ``persona__integration_action`` or
+         *     ``scheduled_task__integration_action``, by action id. The empty
+         *     settings inherit each action.
          */
         ActionSettings: {
             /** @default inherit */
@@ -12450,23 +12448,22 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
-            installation_policy: components["schemas"]["PluginInstallationPolicy"];
             access: components["schemas"]["IntegrationAccess"];
             /** Created By Email */
             created_by_email: string | null;
             /** Action Count */
             action_count: number;
-            /** Needs Setup */
-            needs_setup: boolean;
-            /** Setup Reason */
-            setup_reason: string | null;
+            state: components["schemas"]["IntegrationAvailability"];
+            setup_reason: components["schemas"]["IntegrationStateReason"] | null;
+            /** Message */
+            message: string | null;
             organization_status: components["schemas"]["IntegrationStatus"] | null;
             /** Can Manage */
             can_manage: boolean;
+            /** Catalog Key */
+            catalog_key: string | null;
             /** Can Delete */
             can_delete: boolean;
         };
@@ -12480,27 +12477,26 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
-            installation_policy: components["schemas"]["PluginInstallationPolicy"];
             access: components["schemas"]["IntegrationAccess"];
             /** Created By Email */
             created_by_email: string | null;
             /** Action Count */
             action_count: number;
-            /** Needs Setup */
-            needs_setup: boolean;
-            /** Setup Reason */
-            setup_reason: string | null;
+            state: components["schemas"]["IntegrationAvailability"];
+            setup_reason: components["schemas"]["IntegrationStateReason"] | null;
+            /** Message */
+            message: string | null;
             organization_status: components["schemas"]["IntegrationStatus"] | null;
             /** Can Manage */
             can_manage: boolean;
+            /** Catalog Key */
+            catalog_key: string | null;
             /** Can Delete */
             can_delete: boolean;
             /** Config */
-            config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigView"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["PresetConfigView"] | components["schemas"]["CustomConfigView"];
+            config: components["schemas"]["McpServerConfigView"] | components["schemas"]["OpenApiConfigView"] | components["schemas"]["GraphQLConfigInput"];
             /** Credential Fields */
             credential_fields: components["schemas"]["CredentialField"][];
             /** Header Template */
@@ -12512,8 +12508,9 @@ export interface components {
             oauth_client: components["schemas"]["OAuthClientView"] | null;
             /** Group Settings */
             group_settings: components["schemas"]["IntegrationGroupSettingView"][];
-            /** Group Shares */
-            group_shares: components["schemas"]["IntegrationGroupShare"][];
+            /** User Grants */
+            user_grants: components["schemas"]["IntegrationUserGrantView"][];
+            access_scope: components["schemas"]["IntegrationAccessScope"];
             /** Extra Server Urls */
             extra_server_urls: string[];
         };
@@ -12715,7 +12712,7 @@ export interface components {
          * ApplicationStatus
          * @enum {string}
          */
-        ApplicationStatus: "active" | "payment_reminder" | "grace_period" | "gated_access" | "seat_limit_exceeded";
+        ApplicationStatus: "active" | "payment_reminder" | "grace_period" | "gated_access" | "seat_limit_exceeded" | "read_only";
         /** ApplyPatchEnd */
         ApplyPatchEnd: {
             /**
@@ -14122,6 +14119,51 @@ export interface components {
          * @enum {string}
          */
         CapabilityVerdict: "passed" | "passed_with_warnings" | "failed" | "indeterminate" | "skipped" | "not_applicable";
+        /** CatalogEntryProduct */
+        CatalogEntryProduct: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Default On */
+            default_on: boolean;
+            /** Allowed */
+            allowed: boolean;
+            reason?: components["schemas"]["IntegrationStateReason"] | null;
+        };
+        /**
+         * CatalogIntegrationView
+         * @description One entry of the Onyx integration catalog, for the setup page. An
+         *     entry is a suggestion: an organization can set it up many times.
+         */
+        CatalogIntegrationView: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Needs Oauth Client */
+            needs_oauth_client: boolean;
+            /** Onyx Client Available */
+            onyx_client_available: boolean;
+            /** Can Set Up */
+            can_set_up: boolean;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /** Console Url */
+            console_url: string | null;
+            /** Setup Steps */
+            setup_steps: components["schemas"]["CatalogSetupStep"][];
+            /** Apis To Enable */
+            apis_to_enable: string[];
+            /** Enable Command */
+            enable_command: string | null;
+            /** Products */
+            products: components["schemas"]["CatalogEntryProduct"][];
+        };
         /**
          * CatalogModelCapabilities
          * @description Whether Onyx's model catalog sets a model's capabilities. When it does,
@@ -14134,6 +14176,43 @@ export interface components {
             capabilities_from_catalog: boolean;
             /** Supports Image Input */
             supports_image_input: boolean | null;
+        };
+        /**
+         * CatalogProductInput
+         * @description One product of a catalog integration: its MCP server, at the URL that
+         *     the catalog gives.
+         */
+        CatalogProductInput: {
+            /** Key */
+            key: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /** CatalogProductView */
+        CatalogProductView: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Mcp Server Id */
+            mcp_server_id?: number | null;
+            /** Allowed */
+            allowed: boolean;
+            reason?: components["schemas"]["IntegrationStateReason"] | null;
+        };
+        /** CatalogSetupStep */
+        CatalogSetupStep: {
+            /** Text */
+            text: string;
+            /** Url */
+            url?: string | null;
         };
         /** CategorizedFilesSnapshot */
         CategorizedFilesSnapshot: {
@@ -14413,14 +14492,18 @@ export interface components {
         /**
          * ChatQuestionAnswersRequest
          * @description The user's answers to a question request's questions, from its card, or
-         *     a message that the user typed in the chat instead, which answers every
-         *     question of the response that waits.
+         *     a message that the user typed in the chat instead, which answers the
+         *     questions that `QuestionAnswersResponse.answered_question_request_ids`
+         *     names. `decline` declines the form of an
+         *     MCP server from its card.
          */
         ChatQuestionAnswersRequest: {
             /** Answers */
             answers?: components["schemas"]["ToolQuestionAnswer"][] | null;
             /** Message */
             message?: string | null;
+            /** Decline */
+            decline?: true | null;
             /** Mcp Headers */
             mcp_headers?: {
                 [key: string]: string;
@@ -15880,16 +15963,6 @@ export interface components {
             /** Response Ids */
             response_ids?: number[];
         };
-        /** CustomConfigView */
-        CustomConfigView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            shape: "custom";
-            /** Upstream Url Patterns */
-            upstream_url_patterns: string[];
-        };
         /**
          * CustomProviderOption
          * @description A provider slug + human-friendly label for the custom-provider picker.
@@ -15951,6 +16024,7 @@ export interface components {
             tool_id?: number | null;
             /** Integration Id */
             integration_id?: number | null;
+            integration_kind?: components["schemas"]["IntegrationKind"] | null;
             /** Response Type */
             response_type: string;
             /** Data */
@@ -16888,6 +16962,17 @@ export interface components {
             pools: components["schemas"]["EffectiveSpendingLimit"][];
         };
         /**
+         * ElicitationPrompt
+         * @description What the card of an MCP server's form shows above its questions: the
+         *     server that asks, and its Markdown message.
+         */
+        ElicitationPrompt: {
+            /** Server Name */
+            server_name: string;
+            /** Message */
+            message: string;
+        };
+        /**
          * EmailInviteStatus
          * @enum {string}
          */
@@ -17146,18 +17231,6 @@ export interface components {
             /** Is Public */
             is_public: boolean;
         };
-        /**
-         * ExternalAppType
-         * @description Discriminator for the External Apps OAuth dispatch layer.
-         *
-         *     Each built-in value names a provider with its own configured
-         *     authorize URL, token URL, scope, and response parser in
-         *     `external_apps.providers`. `CUSTOM` is for admin-defined apps
-         *     that don't go through any built-in OAuth flow (static-token
-         *     integrations, internal services, etc.).
-         * @enum {string}
-         */
-        ExternalAppType: "GOOGLE_CALENDAR" | "GOOGLE_DRIVE" | "GMAIL" | "SLACK" | "LINEAR" | "GITHUB" | "HUBSPOT" | "NOTION" | "ZENDESK" | "CUSTOM";
         /** ExternalGroupSyncAttemptSnapshot */
         ExternalGroupSyncAttemptSnapshot: {
             /** Id */
@@ -18518,24 +18591,41 @@ export interface components {
          */
         IntegrationAccess: {
             state: components["schemas"]["MemberIntegrationState"];
+            reason?: components["schemas"]["IntegrationStateReason"] | null;
+            /** Message */
+            message?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
             installation_policy: components["schemas"]["PluginInstallationPolicy"];
             /** User Choice */
             user_choice: boolean | null;
             /** User Enabled */
             user_enabled: boolean;
-            /** Owner Email */
-            owner_email: string | null;
-            /** Is Owner */
-            is_owner: boolean;
             /** Can Manage */
             can_manage: boolean;
-            /** Shared With Everyone */
-            shared_with_everyone: boolean;
+        };
+        /**
+         * IntegrationAccessScope
+         * @description What the caller may change of who gets an integration, so that a
+         *     client does not derive it.
+         */
+        IntegrationAccessScope: {
+            /** Can Set Company Access */
+            can_set_company_access: boolean;
+            /** Group Ids */
+            group_ids: number[] | null;
         };
         /** IntegrationActionView */
         IntegrationActionView: {
+            /** Id */
+            id: number;
             /** Key */
             key: string;
+            /** Available */
+            available: boolean;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -18552,6 +18642,8 @@ export interface components {
              * @default []
              */
             argument_names: string[];
+            /** Mcp Server Id */
+            mcp_server_id?: number | null;
         };
         /** IntegrationActionsResponse */
         IntegrationActionsResponse: {
@@ -18580,14 +18672,43 @@ export interface components {
          * @enum {string}
          */
         IntegrationAuthMode: "none" | "shared" | "individual";
+        /**
+         * IntegrationAvailability
+         * @description The admin's choice of who gets an integration, for the company or for
+         *     one group. Off: only the users and the groups whose own
+         *     setting is not off keep it. Available: each member with access can
+         *     connect it. Required: it is on for each member with access.
+         * @enum {string}
+         */
+        IntegrationAvailability: "off" | "available" | "required";
+        /**
+         * IntegrationAvailabilityUpdate
+         * @description Who gets an integration, in one write: the company setting
+         *     (``state``), the groups to change (a group left out keeps its setting),
+         *     and the users that an admin gives it to. A scoped manager changes only
+         *     what ``IntegrationAccessScope`` allows.
+         */
+        IntegrationAvailabilityUpdate: {
+            state?: components["schemas"]["IntegrationAvailability"] | null;
+            /**
+             * Group Settings
+             * @default []
+             */
+            group_settings: components["schemas"]["IntegrationGroupSettingChange"][];
+            /**
+             * Added User Ids
+             * @default []
+             */
+            added_user_ids: string[];
+            /**
+             * Removed User Ids
+             * @default []
+             */
+            removed_user_ids: string[];
+        };
         /** IntegrationCreate */
         IntegrationCreate: {
-            /**
-             * For Organization
-             * @default false
-             */
-            for_organization: boolean;
-            installation_policy?: components["schemas"]["PluginInstallationPolicy"] | null;
+            state?: components["schemas"]["IntegrationAvailability"] | null;
             /** Name */
             name: string;
             /** Description */
@@ -18602,7 +18723,7 @@ export interface components {
             } | null;
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
-            config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["PresetConfigInput"];
+            config: components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"];
         };
         /** IntegrationEnableRequest */
         IntegrationEnableRequest: {
@@ -18611,8 +18732,9 @@ export interface components {
         };
         /**
          * IntegrationEntry
-         * @description An integration of the agent. ``actions`` names the action keys to
-         *     keep; None keeps each action.
+         * @description An integration of the agent. ``action_ids`` names the actions to
+         *     keep; None keeps each action. ``actions`` is the deprecated name form,
+         *     which the request boundary turns into ids (``resolve_action_names``).
          */
         IntegrationEntry: {
             /**
@@ -18622,6 +18744,8 @@ export interface components {
             type: "integration";
             /** Integration Id */
             integration_id: number;
+            /** Action Ids */
+            action_ids?: number[] | null;
             /** Actions */
             actions?: string[] | null;
         };
@@ -18629,7 +18753,7 @@ export interface components {
         IntegrationGroupSettingChange: {
             /** Group Id */
             group_id: number;
-            installation_policy: components["schemas"]["PluginInstallationPolicy"] | null;
+            state: components["schemas"]["IntegrationAvailability"] | null;
         };
         /** IntegrationGroupSettingView */
         IntegrationGroupSettingView: {
@@ -18637,29 +18761,7 @@ export interface components {
             group_id: number;
             /** Group Name */
             group_name: string;
-            installation_policy: components["schemas"]["PluginInstallationPolicy"];
-        };
-        /**
-         * IntegrationGroupSettingsUpdate
-         * @description The groups to change. A group left out keeps its setting.
-         *     ``installation_policy``: a company setting to save in the same
-         *     transaction, so the two are checked against the stored settings.
-         */
-        IntegrationGroupSettingsUpdate: {
-            /** Group Settings */
-            group_settings: components["schemas"]["IntegrationGroupSettingChange"][];
-            installation_policy?: components["schemas"]["PluginInstallationPolicy"] | null;
-        };
-        /** IntegrationGroupShare */
-        IntegrationGroupShare: {
-            /** Group Id */
-            group_id: number;
-            /** Group Name */
-            group_name: string;
-        };
-        /** IntegrationInstallationPolicy */
-        IntegrationInstallationPolicy: {
-            installation_policy: components["schemas"]["PluginInstallationPolicy"];
+            state: components["schemas"]["IntegrationAvailability"];
         };
         /**
          * IntegrationKind
@@ -18733,7 +18835,7 @@ export interface components {
          * IntegrationOAuthProviderMode
          * @enum {string}
          */
-        IntegrationOAuthProviderMode: "preset" | "manual" | "discovery";
+        IntegrationOAuthProviderMode: "manual" | "discovery" | "onyx";
         /** IntegrationOAuthStartRequest */
         IntegrationOAuthStartRequest: {
             /**
@@ -18753,27 +18855,14 @@ export interface components {
          * IntegrationShape
          * @enum {string}
          */
-        IntegrationShape: "mcp_server" | "openapi" | "graphql" | "preset" | "custom";
+        IntegrationShape: "mcp_server" | "openapi" | "graphql";
         /**
-         * IntegrationSharesUpdate
-         * @description The new set of shares. A share that is not in the lists is removed.
-         *     A share gives use of the integration only.
+         * IntegrationStateReason
+         * @description Why a member state, an admin state or a product is not fully usable.
+         *     ``message`` next to it may give the service's own words.
+         * @enum {string}
          */
-        IntegrationSharesUpdate: {
-            /** User Ids */
-            user_ids: string[];
-            /** Group Ids */
-            group_ids: number[];
-        };
-        /** IntegrationSharesView */
-        IntegrationSharesView: {
-            /** Integration Id */
-            integration_id: number;
-            /** User Shares */
-            user_shares: components["schemas"]["IntegrationUserShare"][];
-            /** Group Shares */
-            group_shares: components["schemas"]["IntegrationGroupShare"][];
-        };
+        IntegrationStateReason: "no_access" | "not_set_up" | "missing_client" | "missing_header_template" | "organization_not_connected" | "turned_off" | "never_connected" | "sign_in_expired" | "sign_in_revoked" | "sign_in_settings_changed" | "needs_more_access" | "onyx_login_unavailable" | "needs_own_client" | "tools_not_loaded" | "not_supported" | "product_off";
         /** IntegrationStatus */
         IntegrationStatus: {
             state: components["schemas"]["ConnectionState"];
@@ -18806,10 +18895,10 @@ export interface components {
             users_can_save_always_allow?: boolean | null;
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
-            config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"] | components["schemas"]["PresetConfigInput"]) | null;
+            config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"]) | null;
         };
-        /** IntegrationUserShare */
-        IntegrationUserShare: {
+        /** IntegrationUserGrantView */
+        IntegrationUserGrantView: {
             /**
              * User Id
              * Format: uuid
@@ -19302,7 +19391,7 @@ export interface components {
          * @description The setting of one action on an agent or a task link.
          * @enum {string}
          */
-        LinkValue: "inherit" | "allow" | "auto" | "ask" | "blocked";
+        LinkValue: "inherit" | "allow" | "ask" | "blocked";
         /** LitellmFinalModelResponse */
         LitellmFinalModelResponse: {
             /** Provider Name */
@@ -19901,7 +19990,11 @@ export interface components {
             /** Max Tokens */
             max_tokens: number;
         };
-        /** McpServerConfigInput */
+        /**
+         * McpServerConfigInput
+         * @description An MCP server at ``server_url``, or an integration from the Onyx
+         *     catalog (``catalog_key``), which has one MCP server for each product.
+         */
         McpServerConfigInput: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -19909,16 +20002,49 @@ export interface components {
              */
             shape: "mcp_server";
             /** Server Url */
-            server_url: string;
+            server_url?: string | null;
             /** @default STREAMABLE_HTTP */
             transport: components["schemas"]["MCPTransport"];
             /** Sends Chat File Ids */
             sends_chat_file_ids?: boolean | null;
+            /** Catalog Key */
+            catalog_key?: string | null;
+            /** Products */
+            products?: components["schemas"]["CatalogProductInput"][] | null;
+        };
+        /** McpServerConfigView */
+        McpServerConfigView: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            shape: "mcp_server";
+            /** Server Url */
+            server_url: string;
+            transport: components["schemas"]["MCPTransport"];
+            /** Sends Chat File Ids */
+            sends_chat_file_ids: boolean;
+            /** Catalog Key */
+            catalog_key?: string | null;
+            /**
+             * Products
+             * @default []
+             */
+            products: components["schemas"]["CatalogProductView"][];
+            /**
+             * Uses Onyx Client
+             * @default false
+             */
+            uses_onyx_client: boolean;
         };
         /** MemberAction */
         MemberAction: {
+            /** Id */
+            id: number;
             /** Key */
             key: string;
+            /** Available */
+            available: boolean;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -19935,6 +20061,8 @@ export interface components {
              * @default []
              */
             argument_names: string[];
+            /** Mcp Server Id */
+            mcp_server_id?: number | null;
             user_policy: components["schemas"]["EffectivePolicy"] | null;
         };
         /** MemberIntegration */
@@ -19947,8 +20075,6 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             /** Credential Fields */
@@ -19961,14 +20087,25 @@ export interface components {
             credential_values: {
                 [key: string]: string;
             };
-            /** External App Id */
-            external_app_id: number | null;
-            /** Service Urls */
-            service_urls: string[];
-            /** Mcp Server Id */
-            mcp_server_id: number | null;
             /** Server Url */
             server_url: string | null;
+            /** Catalog Key */
+            catalog_key: string | null;
+            /**
+             * Products
+             * @default []
+             */
+            products: components["schemas"]["MemberProductView"][];
+            /**
+             * Created By You
+             * @default false
+             */
+            created_by_you: boolean;
+            /**
+             * Used By Plugins
+             * @default []
+             */
+            used_by_plugins: string[];
         };
         /** MemberIntegrationDetail */
         MemberIntegrationDetail: {
@@ -19980,8 +20117,6 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
-            /** Preset Id */
-            preset_id: string | null;
             auth_mode: components["schemas"]["IntegrationAuthMode"];
             auth_method: components["schemas"]["IntegrationAuthMethod"] | null;
             /** Credential Fields */
@@ -19994,24 +20129,45 @@ export interface components {
             credential_values: {
                 [key: string]: string;
             };
-            /** External App Id */
-            external_app_id: number | null;
-            /** Service Urls */
-            service_urls: string[];
-            /** Mcp Server Id */
-            mcp_server_id: number | null;
             /** Server Url */
             server_url: string | null;
+            /** Catalog Key */
+            catalog_key: string | null;
+            /**
+             * Products
+             * @default []
+             */
+            products: components["schemas"]["MemberProductView"][];
+            /**
+             * Created By You
+             * @default false
+             */
+            created_by_you: boolean;
+            /**
+             * Used By Plugins
+             * @default []
+             */
+            used_by_plugins: string[];
             /** Actions */
             actions: components["schemas"]["MemberAction"][];
         };
         /**
          * MemberIntegrationState
-         * @description What one user gets from an integration. The first that applies, in
-         *     this order.
+         * @description What one user gets from an integration. ``IntegrationAccess.reason``
+         *     says why it is not connected.
          * @enum {string}
          */
-        MemberIntegrationState: "no_access" | "turn_on" | "sign_in" | "on";
+        MemberIntegrationState: "not_available" | "not_connected" | "connected";
+        /**
+         * MemberProductView
+         * @description A product of a catalog integration that is on.
+         */
+        MemberProductView: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
         /** MemoryFile */
         MemoryFile: {
             /** Path */
@@ -21541,7 +21697,7 @@ export interface components {
          *     is decided by PLAYGROUND_RESTRICTIONS, not by being listed here.
          * @enum {string}
          */
-        PlaygroundRestrictedFeature: "llm_providers" | "sso" | "scim" | "whitelabel" | "hooks" | "log_export" | "standard_answers" | "anonymous_access" | "llm_gateway" | "service_account_keys" | "embedding" | "recursive_crawl";
+        PlaygroundRestrictedFeature: "llm_providers" | "sso" | "scim" | "whitelabel" | "hooks" | "log_export" | "standard_answers" | "spending_limits" | "anonymous_access" | "llm_gateway" | "service_account_keys" | "embedding" | "recursive_crawl";
         /** PluginAuthor */
         PluginAuthor: {
             /** Name */
@@ -21628,9 +21784,10 @@ export interface components {
         };
         /**
          * PluginNeedState
+         * @description The member state of the matching integration, or why none matches.
          * @enum {string}
          */
-        PluginNeedState: "on" | "turn_on" | "sign_in" | "no_access" | "not_added" | "not_supported";
+        PluginNeedState: "connected" | "not_connected" | "not_available" | "not_added" | "not_supported";
         /** PluginNeedView */
         PluginNeedView: {
             /**
@@ -21650,6 +21807,14 @@ export interface components {
             state: components["schemas"]["PluginNeedState"];
             /** Integration Id */
             integration_id: number | null;
+            /** Catalog Key */
+            catalog_key?: string | null;
+            reason?: components["schemas"]["IntegrationStateReason"] | null;
+            /**
+             * Can Set Up
+             * @default false
+             */
+            can_set_up: boolean;
             /** Supported */
             readonly supported: boolean;
         };
@@ -21832,49 +21997,6 @@ export interface components {
             query?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
-        };
-        /** PresetConfigInput */
-        PresetConfigInput: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            shape: "preset";
-            /** Preset Id */
-            preset_id: string;
-            /** Organization Credentials */
-            organization_credentials?: {
-                [key: string]: string;
-            } | null;
-        };
-        /** PresetConfigView */
-        PresetConfigView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            shape: "preset";
-            /** Preset Id */
-            preset_id: string;
-        };
-        /** PresetView */
-        PresetView: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Auth Methods */
-            auth_methods: (components["schemas"]["IntegrationAuthMethod"] | null)[];
-            /** Required Org Credential Fields */
-            required_org_credential_fields: components["schemas"]["CredentialField"][];
-            /** Setup Steps */
-            setup_steps: string[];
-            /** Setup Url */
-            setup_url: string | null;
-            /** Callback Url */
-            callback_url: string | null;
-            /** Scopes */
-            scopes: string[];
         };
         /**
          * ProcessingMode
@@ -22173,6 +22295,8 @@ export interface components {
              * Format: uuid
              */
             question_request_id: string;
+            /** Answered Question Request Ids */
+            answered_question_request_ids: string[];
             continuation?: components["schemas"]["CurrentStreamInfo"] | null;
         };
         /** RawSearchRequest */
@@ -22281,6 +22405,11 @@ export interface components {
             /** Name */
             name: string;
             kind: components["schemas"]["IntegrationKind"];
+            /**
+             * Server Names
+             * @default []
+             */
+            server_names: string[];
         };
         /**
          * RecordedSkillMention
@@ -22417,7 +22546,11 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** RequestedServer */
+        /**
+         * RequestedServer
+         * @description A server that plugins need and no integration serves, or a catalog
+         *     entry (``catalog_key``) for all the servers of the entry that they need.
+         */
         RequestedServer: {
             /** Name */
             name: string;
@@ -22425,6 +22558,8 @@ export interface components {
             url: string;
             /** Transport */
             transport: string | null;
+            /** Catalog Key */
+            catalog_key?: string | null;
             /** Plugins */
             plugins: components["schemas"]["RequestedPlugin"][];
         };
@@ -25327,8 +25462,12 @@ export interface components {
         };
         /** TaskActionView */
         TaskActionView: {
+            /** Id */
+            id: number;
             /** Key */
             key: string;
+            /** Available */
+            available: boolean;
             /** Display Name */
             display_name: string;
             /** Description */
@@ -25361,7 +25500,8 @@ export interface components {
             /** Name */
             name: string;
             kind: components["schemas"]["IntegrationKind"];
-            app_type: components["schemas"]["ExternalAppType"] | null;
+            /** App Type */
+            app_type?: null;
             status: components["schemas"]["IntegrationStatus"];
             /** Actions */
             actions: components["schemas"]["TaskActionView"][];
@@ -25835,7 +25975,8 @@ export interface components {
          * @description One question as the card shows it and the row saves it, whatever
          *     shape asked it. Each shape limits its questions within these bounds. `id`
          *     names the question in the answers and in the result that the model
-         *     reads: a snake_case ID, or the question text for Claude's shape.
+         *     reads: a snake_case ID, or the question text for Claude's shape. A
+         *     question has options, or an `input` field.
          */
         ToolQuestion: {
             /** Id */
@@ -25845,18 +25986,29 @@ export interface components {
             /** Question */
             question: string;
             /** Options */
-            options: components["schemas"]["ToolQuestionOption"][];
+            options?: components["schemas"]["ToolQuestionOption"][];
             /**
              * Multi Select
              * @default false
              */
             multi_select: boolean;
+            input?: components["schemas"]["ToolQuestionInput"] | null;
+            /**
+             * Optional
+             * @default false
+             */
+            optional: boolean;
+            /** Defaults */
+            defaults?: string[];
+            /** Description */
+            description?: string | null;
             connect?: components["schemas"]["ConnectTarget"] | null;
         };
         /**
          * ToolQuestionAnswer
          * @description The user's answer to one question: its chosen options, a note, or
-         *     both. A single-select question has at most one chosen option.
+         *     both, or the `value` of an `input` field. A single-select question has
+         *     at most one chosen option.
          */
         ToolQuestionAnswer: {
             /** Question Id */
@@ -25865,6 +26017,30 @@ export interface components {
             option_labels?: string[];
             /** User Note */
             user_note?: string | null;
+            /** Value */
+            value?: string | null;
+        };
+        /**
+         * ToolQuestionInput
+         * @description A typed field that the user fills in place of choosing options, with
+         *     the limits of an MCP form field.
+         */
+        ToolQuestionInput: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "string" | "number" | "integer";
+            /** Format */
+            format?: ("email" | "uri" | "date" | "date-time") | null;
+            /** Min Length */
+            min_length?: number | null;
+            /** Max Length */
+            max_length?: number | null;
+            /** Minimum */
+            minimum?: number | null;
+            /** Maximum */
+            maximum?: number | null;
         };
         /** ToolQuestionOption */
         ToolQuestionOption: {
@@ -25892,6 +26068,9 @@ export interface components {
             tool_call_id: string;
             /** Questions */
             questions: components["schemas"]["ToolQuestion"][];
+            /** Agent Name */
+            agent_name?: string | null;
+            elicitation?: components["schemas"]["ElicitationPrompt"] | null;
         };
         /** ToolQuestionResolved */
         ToolQuestionResolved: {
@@ -25906,7 +26085,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "answered" | "cancelled";
+            outcome: "answered" | "declined" | "cancelled";
             /** Answered Via */
             answered_via?: ("card" | "message") | null;
             /** Answers */
@@ -26263,6 +26442,10 @@ export interface components {
         UsageLimitOverridesPushRequest: {
             /** Trial Start */
             trial_start?: string | null;
+            /** Trial End */
+            trial_end?: string | null;
+            /** Delete At */
+            delete_at?: string | null;
             /**
              * Limits
              * @default {}
@@ -26985,6 +27168,17 @@ export interface components {
             is_playground: boolean;
             /** Playground Restrictions */
             playground_restrictions?: components["schemas"]["PlaygroundRestrictedFeature"][];
+            /** Playground Trial End */
+            playground_trial_end?: string | null;
+            /** Playground Delete At */
+            playground_delete_at?: string | null;
+            /** Playground Sales Cal Link */
+            playground_sales_cal_link?: string | null;
+            /**
+             * Playground Sales Email Enabled
+             * @default false
+             */
+            playground_sales_email_enabled: boolean;
             /** Version */
             version?: string | null;
             /** Commit */
@@ -27835,7 +28029,12 @@ export type CapabilityEntry = components['schemas']['CapabilityEntry'];
 export type CapabilityReportRunStatus = components['schemas']['CapabilityReportRunStatus'];
 export type CapabilityReportSnapshot = components['schemas']['CapabilityReportSnapshot'];
 export type CapabilityVerdict = components['schemas']['CapabilityVerdict'];
+export type CatalogEntryProduct = components['schemas']['CatalogEntryProduct'];
+export type CatalogIntegrationView = components['schemas']['CatalogIntegrationView'];
 export type CatalogModelCapabilities = components['schemas']['CatalogModelCapabilities'];
+export type CatalogProductInput = components['schemas']['CatalogProductInput'];
+export type CatalogProductView = components['schemas']['CatalogProductView'];
+export type CatalogSetupStep = components['schemas']['CatalogSetupStep'];
 export type CategorizedFilesSnapshot = components['schemas']['CategorizedFilesSnapshot'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type ChangedSkill = components['schemas']['ChangedSkill'];
@@ -27954,7 +28153,6 @@ export type CredentialSnapshot = components['schemas']['CredentialSnapshot'];
 export type CredentialSwapRequest = components['schemas']['CredentialSwapRequest'];
 export type CredentialUsage = components['schemas']['CredentialUsage'];
 export type CurrentStreamInfo = components['schemas']['CurrentStreamInfo'];
-export type CustomConfigView = components['schemas']['CustomConfigView'];
 export type CustomProviderOption = components['schemas']['CustomProviderOption'];
 export type CustomToolArgs = components['schemas']['CustomToolArgs'];
 export type CustomToolCreate = components['schemas']['CustomToolCreate'];
@@ -28026,6 +28224,7 @@ export type EditorState = components['schemas']['EditorState'];
 export type EffectivePolicy = components['schemas']['EffectivePolicy'];
 export type EffectiveSpendingLimit = components['schemas']['EffectiveSpendingLimit'];
 export type EffectiveSpendingLimitsResponse = components['schemas']['EffectiveSpendingLimitsResponse'];
+export type ElicitationPrompt = components['schemas']['ElicitationPrompt'];
 export type EmailInviteStatus = components['schemas']['EmailInviteStatus'];
 export type EmbeddingModelDetail = components['schemas']['EmbeddingModelDetail'];
 export type EmbeddingProvider = components['schemas']['EmbeddingProvider'];
@@ -28044,7 +28243,6 @@ export type ExecOutputDelta = components['schemas']['ExecOutputDelta'];
 export type ExpiryWarningStage = components['schemas']['ExpiryWarningStage'];
 export type ExtensionTokenResponse = components['schemas']['ExtensionTokenResponse'];
 export type ExternalAccess = components['schemas']['ExternalAccess'];
-export type ExternalAppType = components['schemas']['ExternalAppType'];
 export type ExternalGroupSyncAttemptSnapshot = components['schemas']['ExternalGroupSyncAttemptSnapshot'];
 export type FailedConnectorIndexingStatus = components['schemas']['FailedConnectorIndexingStatus'];
 export type FederatedConnectorConfig = components['schemas']['FederatedConnectorConfig'];
@@ -28148,19 +28346,19 @@ export type InputSource = components['schemas']['InputSource'];
 export type InputType = components['schemas']['InputType'];
 export type Installation = components['schemas']['Installation'];
 export type IntegrationAccess = components['schemas']['IntegrationAccess'];
+export type IntegrationAccessScope = components['schemas']['IntegrationAccessScope'];
 export type IntegrationActionView = components['schemas']['IntegrationActionView'];
 export type IntegrationActionsResponse = components['schemas']['IntegrationActionsResponse'];
 export type IntegrationActionsUpdate = components['schemas']['IntegrationActionsUpdate'];
 export type IntegrationAuthMethod = components['schemas']['IntegrationAuthMethod'];
 export type IntegrationAuthMode = components['schemas']['IntegrationAuthMode'];
+export type IntegrationAvailability = components['schemas']['IntegrationAvailability'];
+export type IntegrationAvailabilityUpdate = components['schemas']['IntegrationAvailabilityUpdate'];
 export type IntegrationCreate = components['schemas']['IntegrationCreate'];
 export type IntegrationEnableRequest = components['schemas']['IntegrationEnableRequest'];
 export type IntegrationEntry = components['schemas']['IntegrationEntry'];
 export type IntegrationGroupSettingChange = components['schemas']['IntegrationGroupSettingChange'];
 export type IntegrationGroupSettingView = components['schemas']['IntegrationGroupSettingView'];
-export type IntegrationGroupSettingsUpdate = components['schemas']['IntegrationGroupSettingsUpdate'];
-export type IntegrationGroupShare = components['schemas']['IntegrationGroupShare'];
-export type IntegrationInstallationPolicy = components['schemas']['IntegrationInstallationPolicy'];
 export type IntegrationKind = components['schemas']['IntegrationKind'];
 export type IntegrationLinkConfigurationInput = components['schemas']['IntegrationLinkConfiguration-Input'];
 export type IntegrationLinkConfigurationOutput = components['schemas']['IntegrationLinkConfiguration-Output'];
@@ -28171,11 +28369,10 @@ export type IntegrationOAuthProviderMode = components['schemas']['IntegrationOAu
 export type IntegrationOAuthStartRequest = components['schemas']['IntegrationOAuthStartRequest'];
 export type IntegrationOAuthStartResponse = components['schemas']['IntegrationOAuthStartResponse'];
 export type IntegrationShape = components['schemas']['IntegrationShape'];
-export type IntegrationSharesUpdate = components['schemas']['IntegrationSharesUpdate'];
-export type IntegrationSharesView = components['schemas']['IntegrationSharesView'];
+export type IntegrationStateReason = components['schemas']['IntegrationStateReason'];
 export type IntegrationStatus = components['schemas']['IntegrationStatus'];
 export type IntegrationUpdate = components['schemas']['IntegrationUpdate'];
-export type IntegrationUserShare = components['schemas']['IntegrationUserShare'];
+export type IntegrationUserGrantView = components['schemas']['IntegrationUserGrantView'];
 export type InterfaceFont = components['schemas']['InterfaceFont'];
 export type IntermediateReportCitedDocs = components['schemas']['IntermediateReportCitedDocs'];
 export type IntermediateReportDelta = components['schemas']['IntermediateReportDelta'];
@@ -28253,10 +28450,12 @@ export type MarketplaceSourceRequest = components['schemas']['MarketplaceSourceR
 export type MarketplaceSummary = components['schemas']['MarketplaceSummary'];
 export type MaxSelectedDocumentTokens = components['schemas']['MaxSelectedDocumentTokens'];
 export type McpServerConfigInput = components['schemas']['McpServerConfigInput'];
+export type McpServerConfigView = components['schemas']['McpServerConfigView'];
 export type MemberAction = components['schemas']['MemberAction'];
 export type MemberIntegration = components['schemas']['MemberIntegration'];
 export type MemberIntegrationDetail = components['schemas']['MemberIntegrationDetail'];
 export type MemberIntegrationState = components['schemas']['MemberIntegrationState'];
+export type MemberProductView = components['schemas']['MemberProductView'];
 export type MemoryFile = components['schemas']['MemoryFile'];
 export type MemoryLineSources = components['schemas']['MemoryLineSources'];
 export type MemorySourceChat = components['schemas']['MemorySourceChat'];
@@ -28391,9 +28590,6 @@ export type PostgresQueryRequest = components['schemas']['PostgresQueryRequest']
 export type PostgresQueryResponse = components['schemas']['PostgresQueryResponse'];
 export type PostgresToolDocuments = components['schemas']['PostgresToolDocuments'];
 export type PostgresToolStart = components['schemas']['PostgresToolStart'];
-export type PresetConfigInput = components['schemas']['PresetConfigInput'];
-export type PresetConfigView = components['schemas']['PresetConfigView'];
-export type PresetView = components['schemas']['PresetView'];
 export type ProcessingMode = components['schemas']['ProcessingMode'];
 export type ProductGatingFullSyncRequest = components['schemas']['ProductGatingFullSyncRequest'];
 export type ProductGatingRequest = components['schemas']['ProductGatingRequest'];
@@ -28659,6 +28855,7 @@ export type ToolOptionsInput = components['schemas']['ToolOptions-Input'];
 export type ToolOptionsOutput = components['schemas']['ToolOptions-Output'];
 export type ToolQuestion = components['schemas']['ToolQuestion'];
 export type ToolQuestionAnswer = components['schemas']['ToolQuestionAnswer'];
+export type ToolQuestionInput = components['schemas']['ToolQuestionInput'];
 export type ToolQuestionOption = components['schemas']['ToolQuestionOption'];
 export type ToolQuestionRequest = components['schemas']['ToolQuestionRequest'];
 export type ToolQuestionResolved = components['schemas']['ToolQuestionResolved'];
@@ -31555,6 +31752,7 @@ export interface operations {
         parameters: {
             query?: {
                 include_api_keys?: boolean;
+                manageable_for?: components["schemas"]["Permission"] | null;
                 tenant_id?: string | null;
             };
             header?: never;
@@ -44403,6 +44601,37 @@ export interface operations {
             };
         };
     };
+    list_catalog_for_member: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogIntegrationView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_agent_catalog: {
         parameters: {
             query?: {
@@ -44537,76 +44766,6 @@ export interface operations {
             };
         };
     };
-    get_integration_shares: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path: {
-                integration_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationSharesView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_integration_shares: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path: {
-                integration_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntegrationSharesUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationSharesView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     save_member_connection: {
         parameters: {
             query?: {
@@ -44663,7 +44822,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IntegrationStatus"];
+                    "application/json": components["schemas"]["MemberIntegration"];
                 };
             };
             /** @description Validation Error */
@@ -44761,37 +44920,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestedServer"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_integration_presets: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PresetView"][];
                 };
             };
             /** @description Validation Error */
@@ -44976,7 +45104,7 @@ export interface operations {
             };
         };
     };
-    set_integration_installation_policy: {
+    set_integration_availability: {
         parameters: {
             query?: {
                 tenant_id?: string | null;
@@ -44989,44 +45117,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IntegrationInstallationPolicy"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationInstallationPolicy"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_integration_group_settings: {
-        parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
-            header?: never;
-            path: {
-                integration_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntegrationGroupSettingsUpdate"];
+                "application/json": components["schemas"]["IntegrationAvailabilityUpdate"];
             };
         };
         responses: {

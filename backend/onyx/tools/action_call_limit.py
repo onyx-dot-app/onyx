@@ -45,8 +45,7 @@ def count_action_call() -> None:
                 "This action was not run: the playground lets a team make "
                 f"{ACTION_CALLS_PER_MINUTE} action calls a minute, and that is "
                 "used up. Tell the user this is a playground limit that their "
-                "own Onyx does not have, that they can try again in a minute or "
-                "talk to sales to raise it, and do not call actions again this "
-                "minute."
+                "own Onyx does not have and that they can try again in a minute, "
+                "and do not call actions again this minute."
             ),
         )
