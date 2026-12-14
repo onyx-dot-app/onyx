@@ -11,6 +11,11 @@ controls inside. On top of that the region is `inert`, so the browser also skips
 focusable without being form controls, such as cards and rows with a key handler. Nothing inside can
 take focus, so no popup or editor can open from it.
 
+With `readable`, the region stays usable for reading: full contrast, selectable text, and working
+links, buttons, tabs and scrolling. Only the Opal input fields inside are turned off (search fields stay
+on), so values show but cannot be edited, and no tooltip is shown. It changes no markup. Use it for a
+workspace whose server refuses every change: a button that still sends one gets the server's refusal.
+
 Use `ReadOnlyRegion` for a region of the page. For one control, use that control's own `disabled`
 prop.
 
@@ -19,7 +24,8 @@ prop.
 | Prop       | Type                | Default | Description                                                              |
 | ---------- | ------------------- | ------- | ------------------------------------------------------------------------ |
 | `readOnly` | `boolean`           | `true`  | Shown but unusable when `true`; renders the children as they are when `false` |
-| `tooltip`  | `string \| RichStr` | —       | Why the region is read-only, shown on hover. Supports `markdown()`.      |
+| `tooltip`  | `string \| RichStr` | —       | Why the region is read-only, shown on hover. Supports `markdown()`. Not shown when `readable`. |
+| `readable` | `boolean`           | `false` | Keeps the page usable for reading; only Opal input fields turn off |
 
 ## Usage
 
@@ -32,5 +38,10 @@ prop.
 // A form while its request is pending
 <ReadOnlyRegion readOnly={isSaving}>
   <Form />
+</ReadOnlyRegion>
+
+// A page whose server refuses every change
+<ReadOnlyRegion readOnly={trialEnded} readable>
+  <Page />
 </ReadOnlyRegion>
 ```

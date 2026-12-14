@@ -237,7 +237,12 @@ integration call that needs a sign-in returns a connect request, a question
 row the server writes (`chat/tool_questions.py:open_connect_request`, reached
 through `ToolContext.ask_to_connect`), whose answer always arrives through a
 park and resume and never to the live run
-(`chat/run_store.py:_is_connect_request`), and any run
+(`chat/run_store.py:_is_connect_request`), an MCP server's form is a `FORM`
+request that a call opens while it runs (`ToolInvocation.input_requests`,
+`ToolApprovals.request_input`), held in a `NestedInputWait`, whose answer
+continues the tool's call (`AgentTool.resume_with_input`; a background
+agent's form shows on the root's call that started the agent,
+[[mcp-and-custom-tools#chat-approval-records-replay]]), and any run
 whose waits are all on people hands off in one park pass of
 `ChatRunStore.poll_control` after `ChatRunStore.may_park`, the root included;
 the root reports its park to its turn through the store's `on_root_parked`
@@ -294,8 +299,13 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    configuration.** A checkpoint holds data only. It does not serialize clients,
    callbacks or other resources, so the new owner rebuilds them, possibly in
    another process or after a deploy. A saved call runs only when the agent
-   still has its tool with the same `parameters` schema
-   (`backend/onyx/agents/runtime.py:_execute_tools`); an approved call whose
+   still has its tool with the same `parameters` schema and the same
+   binding (`backend/onyx/agents/runtime.py:_execute_tools`). A binding
+   (`agents/tools.py:AgentTool.binding`, such as
+   `integration_action:<id>`) names what the tool runs beyond its name; the
+   run saves the binding of each declared tool in `RunProgress.tool_bindings`,
+   so a name that a later turn gives another action does not run that
+   action. An approved call whose
    tool is gone or changed gets `agents/tool_execution.py:UNAVAILABLE_CALL_MESSAGE`,
    and later steps use the current tools. Descriptions, other tools, their
    order and phases can differ. Saved execution permissions are separate from

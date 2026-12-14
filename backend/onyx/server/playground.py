@@ -75,6 +75,8 @@ class PlaygroundRestrictedFeature(StrEnum):
     HOOKS = "hooks"
     LOG_EXPORT = "log_export"
     STANDARD_ANSWERS = "standard_answers"
+    # Spending limits: Onyx sets the playground's limits, so budgets stay off.
+    SPENDING_LIMITS = "spending_limits"
     # Switched off: shown off, cannot be turned on.
     ANONYMOUS_ACCESS = "anonymous_access"
     LLM_GATEWAY = "llm_gateway"

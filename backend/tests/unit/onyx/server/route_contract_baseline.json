@@ -1,7 +1,6 @@
 {
   "allow_scope_without_gate2": {
     "DELETE /persona/{persona_id}": "Existing. No registered GATE-2 helper found. Review.",
-    "GET /admin/integrations/presets": "Static preset catalog from code. Reads no stored resource, so there is nothing to scope.",
     "GET /manage/admin/cc-pair/{cc_pair_id}/errors": "Existing. Reads the pair with a read-level check only. No manager-scope check.",
     "GET /manage/admin/cc-pair/{cc_pair_id}/get-docs-sync-status": "Existing. Reads the pair with a read-level check only. No manager-scope check.",
     "GET /manage/admin/cc-pair/{cc_pair_id}/hierarchy-breakdown": "Existing. Reads the pair with a read-level check only. No manager-scope check.",

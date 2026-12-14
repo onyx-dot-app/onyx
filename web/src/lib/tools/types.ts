@@ -1,3 +1,8 @@
+import type {
+  ActionPreference as GeneratedActionPreference,
+  CapabilityEntry,
+  IntegrationEntry,
+} from "@onyx-ai/shared/api";
 import type { ActionPolicy } from "@/lib/integrations/registry";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
 import type {
@@ -80,16 +85,15 @@ export interface ChatSearchFilters {
   timeRange: { from: string } | null;
 }
 
-/** A built-in tool by its id, or an integration with the action keys to
- * keep. */
-export type ToolOptionsEntry =
-  | { type: "capability"; tool_id: number }
-  | { type: "integration"; integration_id: number; actions?: string[] | null };
+/** A built-in tool by its id, or an integration with the ids of the actions
+ * to keep. */
+export type ToolOptionsEntry = CapabilityEntry | IntegrationEntry;
 
-/** A built-in tool, or one action of an integration. */
+/** A built-in tool, or one integration action by its id. The web always
+ * sends the integration with the id and never the deprecated name. */
 export type ToolPreference =
-  | { type: "capability"; tool_id: number }
-  | { type: "action"; integration_id: number; action: string };
+  | CapabilityEntry
+  | (GeneratedActionPreference & { integration_id: number; action_id: number });
 
 /** A preferred integration action. The web keeps it but has no control for
  * it. */

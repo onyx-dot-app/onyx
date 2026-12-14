@@ -12,7 +12,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
 )
 
 # A server name that contains `__`; normalization keeps it.
-QUALIFIED = "mcp__3__my__srv__create_issue"
+QUALIFIED = "mcp__my__srv__create_issue"
 LABEL = "Create issue"
 CALL = ToolCall(id="call", name=QUALIFIED, arguments={"title": "Bug"})
 RESULT = ToolResultMessage(

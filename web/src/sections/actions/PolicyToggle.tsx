@@ -5,15 +5,16 @@ import { Button, Card } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
-import type { PolicyValue } from "@/lib/integrations/types";
+import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
 import { cn } from "@opal/utils";
 
 interface PolicyToggleProps {
-  /** `null` presses no button, for a value that is not set. */
-  value: PolicyValue | null;
+  /** `null` presses no button, for a value that is not set. A run's Auto
+   *  presses none: it is never a value that a person picks. */
+  value: EffectivePolicy | null;
   disabled?: boolean;
   /** Values that stay unavailable while the other values can change. */
-  disabledValues?: readonly PolicyValue[];
+  disabledValues?: readonly EffectivePolicy[];
   label?: string;
   onChange: (value: PolicyValue) => void;
 }

@@ -93,7 +93,7 @@ test("adds an override, picks its argument and sets its value", async () => {
   await u.click(screen.getByRole("button", { name: copy.add.label }));
   expect(onChange).toHaveBeenLastCalledWith([
     draft({
-      argument_overrides: [{ action: "get_visitor", argument: "", value: "" }],
+      argument_overrides: [{ action: 1, argument: "", value: "" }],
     }),
   ]);
   expect(
@@ -123,7 +123,7 @@ test("adds an override, picks its argument and sets its value", async () => {
     draft({
       argument_overrides: [
         {
-          action: "get_visitor",
+          action: 1,
           argument: "visitorId",
           value: "{{header.X-Visitor-Id}}",
         },
@@ -140,7 +140,7 @@ test("shows an error for a placeholder that is not a header", async () => {
     draft({
       argument_overrides: [
         {
-          action: "get_visitor",
+          action: 1,
           argument: "visitorId",
           value: "{{user.email}}",
         },
@@ -156,8 +156,8 @@ test("does not offer an argument that another row sets", async () => {
   setup([
     draft({
       argument_overrides: [
-        { action: "get_visitor", argument: "visitorId", value: "1" },
-        { action: "get_visitor", argument: "", value: "" },
+        { action: 1, argument: "visitorId", value: "1" },
+        { action: 1, argument: "", value: "" },
       ],
     }),
   ]);
@@ -177,9 +177,7 @@ test("does not offer an argument that another row sets", async () => {
 test("removes an override", async () => {
   const onChange = setup([
     draft({
-      argument_overrides: [
-        { action: "get_visitor", argument: "visitorId", value: "1" },
-      ],
+      argument_overrides: [{ action: 1, argument: "visitorId", value: "1" }],
     }),
   ]);
   await user().click(
@@ -191,14 +189,31 @@ test("removes an override", async () => {
 test("warns about an action that the integration no longer has", async () => {
   setup([
     draft({
-      argument_overrides: [
-        { action: "old_action", argument: "visitorId", value: "1" },
-      ],
+      argument_overrides: [{ action: 99, argument: "visitorId", value: "1" }],
     }),
   ]);
   expect(
     await screen.findByText(copy.warning.actionUnavailable)
   ).toBeInTheDocument();
+});
+
+test("does not offer an unavailable action and warns on its row", async () => {
+  const hidden = {
+    ...visitors,
+    actions: [{ ...visitors.actions[0]!, available: false }],
+  };
+  setup(
+    [
+      draft({
+        argument_overrides: [{ action: 1, argument: "visitorId", value: "1" }],
+      }),
+    ],
+    [hidden]
+  );
+  expect(
+    await screen.findByText(copy.warning.actionUnavailable)
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: copy.add.label })).toBeDisabled();
 });
 
 test("cannot add an override when no action is on the agent", async () => {
@@ -213,7 +228,12 @@ test("cannot add an override when no action is on the agent", async () => {
 const pinger: AgentCatalogIntegration = {
   ...visitors,
   actions: [
-    makeAction({ key: "ping", display_name: "Ping", argument_names: [] }),
+    makeAction({
+      id: 2,
+      key: "ping",
+      display_name: "Ping",
+      argument_names: [],
+    }),
   ],
 };
 
@@ -251,7 +271,7 @@ test("keeps the current action of a row when it has no arguments", async () => {
   setup(
     [
       draft({
-        argument_overrides: [{ action: "ping", argument: "", value: "" }],
+        argument_overrides: [{ action: 2, argument: "", value: "" }],
       }),
     ],
     [{ ...visitors, actions: [...pinger.actions, ...visitors.actions] }]

@@ -499,6 +499,66 @@ def test_a_program_call_shows_its_approval_request_on_that_call(
     ]
 
 
+def test_a_program_call_shows_its_form_on_that_call() -> None:
+    """A program's MCP call shows its server's form, and the form's end, on
+    the call, where its approval request would show."""
+    placement = Placement(turn_index=4)
+    renderer = tool_renderer(
+        ToolCall(id="program", name=EXECUTE_CODE_TOOL_NAME, arguments={}),
+        placement,
+    )
+    request = PendingToolInput(
+        request_id="form-1",
+        prompt="Book it",
+        mode=InputMode.RESULT,
+        display_name="Calendar",
+        display_arguments={
+            "questions": [
+                {
+                    "id": "start",
+                    "header": "Start",
+                    "question": "Start",
+                    "options": [],
+                    "input": {"type": "string"},
+                }
+            ],
+            "elicitation": {"server_name": "Calendar", "message": "Book it"},
+        },
+    )
+    nested_call = ToolCall(
+        id=nested_call_id("program", 2), name="create_event", arguments={}
+    )
+    shown = [
+        *renderer.consume(
+            InputRequiredEvent(
+                run_id="run",
+                message_id="m",
+                step_index=0,
+                tool_call=renderer.call,
+                request=request,
+                nested_call=nested_call,
+            )
+        ),
+        *renderer.consume(
+            InputEndedEvent(
+                run_id="run",
+                message_id="m",
+                step_index=0,
+                tool_call=renderer.call,
+                request=request,
+                answer=None,
+                nested_call=nested_call,
+            )
+        ),
+    ]
+
+    call_placement = placement.model_copy(update={"sub_turn_index": 2})
+    assert [(packet.placement, type(packet.obj)) for packet in shown] == [
+        (call_placement, packets.ToolQuestionRequest),
+        (call_placement, packets.ToolQuestionResolved),
+    ]
+
+
 def test_a_resumed_program_call_gets_its_outcome_on_the_call() -> None:
     """A response that continues a parked one replays the waiting request on
     the program's call, where the live stream showed it. When the request
