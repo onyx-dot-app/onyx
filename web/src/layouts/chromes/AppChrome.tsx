@@ -389,37 +389,39 @@ function Header({ titleSlotRef }: HeaderProps) {
                   )}
                 </FrostedDiv>
               )}
-              {sharedChatId !== null && (
-                // The owner's menu, for a reader: they pass the link on, as
-                // only the owner changes who can open the chat.
-                <FrostedDiv className="flex shrink flex-row items-center">
-                  <Dropdown width={60} align="end">
-                    <Dropdown.Trigger asChild>
-                      <Button
-                        icon={SvgShare}
-                        prominence="tertiary"
-                        aria-label={t("shareMenu.label")}
-                        tooltip={t("shareMenu.label")}
-                        data-testid="share-chat-button"
+              {sharedChatId !== null &&
+                sharedChatTitle !== undefined && (
+                  // The owner's menu, for a reader: they pass the link on, as
+                  // only the owner changes who can open the chat. Only for a
+                  // chat that loaded: a chat that is not found has no link.
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <Dropdown width={60} align="end">
+                      <Dropdown.Trigger asChild>
+                        <Button
+                          icon={SvgShare}
+                          prominence="tertiary"
+                          aria-label={t("shareMenu.label")}
+                          tooltip={t("shareMenu.label")}
+                          data-testid="share-chat-button"
+                        />
+                      </Dropdown.Trigger>
+                      <Dropdown.Data
+                        label={t("shareMenu.label")}
+                        items={[
+                          {
+                            kind: "action",
+                            id: "copy-link",
+                            icon: SvgLink,
+                            title: t("sharedChat.copyLink.label"),
+                            onSelect: () =>
+                              void copyText(sharedChatLink(sharedChatId)),
+                          },
+                          ...sharedExportItems,
+                        ]}
                       />
-                    </Dropdown.Trigger>
-                    <Dropdown.Data
-                      label={t("shareMenu.label")}
-                      items={[
-                        {
-                          kind: "action",
-                          id: "copy-link",
-                          icon: SvgLink,
-                          title: t("sharedChat.copyLink.label"),
-                          onSelect: () =>
-                            void copyText(sharedChatLink(sharedChatId)),
-                        },
-                        ...sharedExportItems,
-                      ]}
-                    />
-                  </Dropdown>
-                </FrostedDiv>
-              )}
+                    </Dropdown>
+                  </FrostedDiv>
+                )}
               {appPosition.isChat() &&
                 currentChatSession &&
                 currentChatSession.id === appPosition.chat() &&
