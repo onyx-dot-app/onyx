@@ -8360,6 +8360,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/{plugin_id}/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Built In Available For Organization
+         * @description Turn a built-in on or off for the organization. While it is off, only
+         *     a plugin manager sees it.
+         */
+        put: operations["set_built_in_available_for_organization"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/review-requests": {
         parameters: {
             query?: never;
@@ -13489,6 +13510,11 @@ export interface components {
          * @enum {string}
          */
         BudgetUnit: "TOKENS" | "COST";
+        /** BuiltInAvailabilityRequest */
+        BuiltInAvailabilityRequest: {
+            /** Available */
+            available: boolean;
+        };
         /** BulkInviteResponse */
         BulkInviteResponse: {
             /** Invited Count */
@@ -24200,6 +24226,11 @@ export interface components {
             /** Deep Research Enabled */
             deep_research_enabled?: boolean | null;
             /**
+             * Turned Off Built In Skills
+             * @default []
+             */
+            turned_off_built_in_skills: string[];
+            /**
              * Multi Model Chat Enabled
              * @default true
              */
@@ -27086,6 +27117,11 @@ export interface components {
             /** Deep Research Enabled */
             deep_research_enabled?: boolean | null;
             /**
+             * Turned Off Built In Skills
+             * @default []
+             */
+            turned_off_built_in_skills: string[];
+            /**
              * Multi Model Chat Enabled
              * @default true
              */
@@ -28074,6 +28110,7 @@ export type BoostUpdateRequest = components['schemas']['BoostUpdateRequest'];
 export type BrowserTarget = components['schemas']['BrowserTarget'];
 export type BrowserUploadResponse = components['schemas']['BrowserUploadResponse'];
 export type BudgetUnit = components['schemas']['BudgetUnit'];
+export type BuiltInAvailabilityRequest = components['schemas']['BuiltInAvailabilityRequest'];
 export type BulkInviteResponse = components['schemas']['BulkInviteResponse'];
 export type BulkSetPermissionsRequest = components['schemas']['BulkSetPermissionsRequest'];
 export type CcPairChecksRun = components['schemas']['CCPairChecksRun'];
@@ -45938,6 +45975,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SkillEnableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_built_in_available_for_organization: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                plugin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltInAvailabilityRequest"];
             };
         };
         responses: {

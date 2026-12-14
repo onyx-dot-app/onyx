@@ -22,7 +22,7 @@ const upload: MarketplaceFilterOption = {
 };
 const builtIn: MarketplaceFilterOption = {
   value: "builtin",
-  title: "Built-in",
+  title: "Onyx",
   owner: "onyx",
 };
 

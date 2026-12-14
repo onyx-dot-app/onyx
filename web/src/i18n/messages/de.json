@@ -16899,11 +16899,13 @@
       "delete": "Löschen",
       "select": "{name} auswählen",
       "selectReason": {
-        "builtIn": "Onyx stellt dies bereit, daher können Sie es nicht ändern.",
+        "builtIn": "Onyx stellt dies bereit. Aktivieren oder deaktivieren Sie es über das Menü.",
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
-      "viewDetails": "Details anzeigen"
+      "viewDetails": "Details anzeigen",
+      "turnOff": "Deaktivieren",
+      "turnOn": "Aktivieren"
     },
     "takenName": {
       "title": "Name",
@@ -17597,7 +17599,7 @@
       "upload": "Uploads von Benutzern",
       "label": "Nach Marktplatz filtern",
       "organizationAll": "Alle von Ihrer Organisation",
-      "builtin": "Integriert"
+      "builtin": "Onyx"
     },
     "builtinNames": {
       "pptx": "Präsentationen"

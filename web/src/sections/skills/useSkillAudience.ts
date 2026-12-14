@@ -17,7 +17,7 @@ export function useSkillAudience() {
   const marketplaceTitle = useMarketplaceTitle();
 
   /** Who gets the skill or plugin: its owner, its sharing or its policy.
-   * Every user gets an available built-in, and no one turns it off. */
+   * Every user gets a built-in until an admin turns it off. */
   function label(skill: Skill): string {
     if (skill.source === "builtin")
       return policyCopy.label(

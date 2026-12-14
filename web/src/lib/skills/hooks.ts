@@ -38,6 +38,7 @@ import { toast } from "@opal/layouts";
 import {
   bulkUpdateSkills,
   deletePlugin,
+  setBuiltInAvailable,
   setSkillEnabled,
   type PluginShareUpdatePayload,
 } from "@/lib/skills/api";
@@ -637,6 +638,34 @@ export function usePluginEnablement(
     setEnabled,
     isPending: (id) => pending.has(id),
     enabledOf: (item) => optimistic.get(item.id) ?? item.enabled,
+  };
+}
+
+/** Turns a built-in on or off for the organization. Deep research follows
+ * a setting, so the settings load again too. */
+export function useBuiltInAvailability(): (
+  skill: Skill,
+  available: boolean
+) => Promise<void> {
+  const t = useTranslations("skills");
+  const { mutate, cache } = useSWRConfig();
+  return async (skill, available) => {
+    try {
+      await setBuiltInAvailable(skill.id, available);
+    } catch {
+      toast.error(
+        t(
+          available ? "page.toasts.enableFailed" : "page.toasts.disableFailed",
+          {
+            name: skill.name,
+          }
+        )
+      );
+      return;
+    }
+    void mutate(SWR_KEYS.settings);
+    if (!(await refreshSkillListsChecked(mutate, cache)))
+      toast.error(t("page.toasts.listRefreshFailed"));
   };
 }
 

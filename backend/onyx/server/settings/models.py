@@ -71,6 +71,8 @@ class Settings(BaseModel):
     anonymous_user_enabled: bool | None = None
     invite_only_enabled: bool = False
     deep_research_enabled: bool | None = None
+    # Ids in BUILT_IN_SKILLS that an admin turned off for the organization.
+    turned_off_built_in_skills: list[str] = []
     multi_model_chat_enabled: bool | None = True
     search_ui_enabled: bool | None = True
     auto_detect_search_filters: bool | None = True

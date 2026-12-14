@@ -16899,11 +16899,13 @@
       "delete": "حذف",
       "select": "تحديد {name}",
       "selectReason": {
-        "builtIn": "يوفّر Onyx هذا العنصر، لذا لا يمكنك تغييره.",
+        "builtIn": "توفّره Onyx. شغّله أو أوقفه من قائمته.",
         "pluginSkill": "جزء من الإضافة {plugin}. حدّد الإضافة في صفحة الإضافات.",
         "noEditAccess": "{kind, select, plugin {يمكنك تغيير الإضافات التي تملكها أو يمكنك تعديلها فقط.} other {يمكنك تغيير المهارات التي تملكها أو يمكنك تعديلها فقط.}}"
       },
-      "viewDetails": "عرض التفاصيل"
+      "viewDetails": "عرض التفاصيل",
+      "turnOff": "إيقاف",
+      "turnOn": "تشغيل"
     },
     "takenName": {
       "title": "الاسم",
@@ -17597,7 +17599,7 @@
       "upload": "ما رفعه المستخدمون",
       "label": "التصفية حسب السوق",
       "organizationAll": "الكل من مؤسستك",
-      "builtin": "مضمّن"
+      "builtin": "Onyx"
     },
     "builtinNames": {
       "pptx": "العروض التقديمية"

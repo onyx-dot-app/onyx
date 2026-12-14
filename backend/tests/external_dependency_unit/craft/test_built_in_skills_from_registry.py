@@ -2,6 +2,7 @@
 no ``skill`` row: its id is derived, and the listings, the fetch by id and the
 run-time list read the registry and its availability."""
 
+from collections.abc import Iterator
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,9 +17,12 @@ from onyx.db.skill import (
     list_runtime_skills_for_user,
     list_skills,
 )
+from onyx.server.settings.store import load_settings, store_settings
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
+    DEEP_RESEARCH_SKILL_ID,
     BuiltInSkillDefinition,
+    set_built_in_available,
 )
 from tests.external_dependency_unit.craft.db_helpers import make_skill
 
@@ -77,6 +81,52 @@ def test_an_unavailable_built_in_is_not_listed_or_fetched(
 
     assert _PPTX.built_in_skill_id not in _listed(test_user, db_session)
     assert fetch_skill(_PPTX.id, user=test_user, db_session=db_session) is None
+
+
+@pytest.fixture
+def stored_settings(db_session: Session) -> Iterator[None]:  # noqa: ARG001
+    stored = load_settings()
+    yield
+    store_settings(stored)
+
+
+@pytest.mark.usefixtures("stored_settings")
+def test_a_built_in_an_admin_turned_off_is_not_listed_fetched_or_run(
+    db_session: Session, test_user: User
+) -> None:
+    set_built_in_available(_PPTX, False)
+
+    assert not _PPTX.is_available(db_session)
+    assert _PPTX.built_in_skill_id not in _listed(test_user, db_session)
+    assert fetch_skill(_PPTX.id, user=test_user, db_session=db_session) is None
+    assert _PPTX.id not in {
+        skill.id
+        for skill in list_runtime_skills_for_user(user=test_user, db_session=db_session)
+    }
+
+    set_built_in_available(_PPTX, True)
+
+    assert _PPTX.built_in_skill_id in _listed(test_user, db_session)
+    assert fetch_skill(_PPTX.id, user=test_user, db_session=db_session) is _PPTX
+
+
+@pytest.mark.usefixtures("stored_settings")
+def test_turning_deep_research_off_writes_its_chat_preferences_setting(
+    db_session: Session,
+) -> None:
+    deep_research = BUILT_IN_SKILLS[DEEP_RESEARCH_SKILL_ID]
+
+    set_built_in_available(deep_research, False)
+
+    settings = load_settings()
+    assert settings.deep_research_enabled is False
+    assert DEEP_RESEARCH_SKILL_ID not in settings.turned_off_built_in_skills
+    assert not deep_research.is_available(db_session)
+    assert _PPTX.is_available(db_session)
+
+    set_built_in_available(deep_research, True)
+
+    assert deep_research.is_available(db_session)
 
 
 def test_an_id_that_no_built_in_has_is_not_found(

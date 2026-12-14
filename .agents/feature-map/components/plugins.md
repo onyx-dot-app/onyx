@@ -278,10 +278,10 @@ Group or user restriction needs EE.
   marketplace filter groups its options by owner
   (`lib/customize/sources.ts:marketplaceFilterGroups`): From your
   organization (Organization library, Users' uploads, each GitHub
-  marketplace) and From Onyx (Built-in). Every built-in is in the Onyx
+  marketplace) and From Onyx (Onyx). Every built-in is in the Onyx
   marketplace, which is code with no row
   (`skills/built_in.py:ONYX_MARKETPLACE_ID`, `MarketplaceKind.ONYX`, on
-  `SkillResponse.marketplace`). A built-in row only opens, and shows no version.
+  `SkillResponse.marketplace`). A built-in row opens, shows no version, and its menu turns the built-in off or on for the organization.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin

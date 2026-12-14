@@ -21,7 +21,12 @@ import {
   type MarketplaceFilterOption,
 } from "@/lib/customize/sources";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
-import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
+import {
+  SvgArrowUpRight,
+  SvgCheckCircle,
+  SvgShare,
+  SvgXCircle,
+} from "@opal/icons";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import useScreenSize from "@/hooks/useScreenSize";
@@ -31,7 +36,11 @@ import {
   canShareSkill,
   hasUnpublishedChanges,
 } from "@/lib/skills/sharing";
-import type { PluginEnablement, PluginNoun } from "@/lib/skills/hooks";
+import {
+  useBuiltInAvailability,
+  type PluginEnablement,
+  type PluginNoun,
+} from "@/lib/skills/hooks";
 import { isCustomSkill } from "@/lib/plugins/directory";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { skillIcon } from "@/sections/customize/skillIcon";
@@ -51,7 +60,7 @@ export const NO_ADMIN_SKILLS_FILTERS: AdminSkillsFilters = {
 
 interface AdminSkillsTableProps {
   /** Every row. The table's source filter, group filter and search narrow
-   * them. A built-in row only opens. */
+   * them. A built-in row opens, and turns on or off for the organization. */
   skills: readonly Skill[];
   /** The search text, kept by the page. A change keeps the selected rows
    * that stay visible. */
@@ -195,6 +204,7 @@ export default function AdminSkillsTable({
   const menuCopy = useTranslations("customize.skills.menu");
   const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
+  const setBuiltInAvailable = useBuiltInAvailability();
 
   const columns: TableColumn<Skill>[] = [
     {
@@ -202,9 +212,9 @@ export default function AdminSkillsTable({
       selectLabel: (skill) => t("select", { name: skill.name }),
       // The bulk actions change a whole plugin, and need edit access.
       selectDisabledReason: (skill) => {
-        if (skill.source === "builtin") return t("selectReason.builtIn");
         const plugin = pluginOf(skill);
         if (plugin !== null) return t("selectReason.pluginSkill", { plugin });
+        if (skill.source === "builtin") return t("selectReason.builtIn");
         if (!canManageSkill(skill))
           return t("selectReason.noEditAccess", { kind: skill.kind });
         return null;
@@ -293,6 +303,33 @@ export default function AdminSkillsTable({
                     icon: SvgShare,
                     title: t("share"),
                     onSelect: () => onShare(skill),
+                  },
+                ]
+              : []),
+            ...(skill.source === "builtin" && pluginOf(skill) === null
+              ? [
+                  {
+                    kind: "group" as const,
+                    items: [
+                      skill.is_available === false
+                        ? {
+                            kind: "action" as const,
+                            id: "turn-on",
+                            icon: SvgCheckCircle,
+                            title: t("turnOn"),
+                            onSelect: () =>
+                              void setBuiltInAvailable(skill, true),
+                          }
+                        : {
+                            kind: "action" as const,
+                            id: "turn-off",
+                            icon: SvgXCircle,
+                            title: t("turnOff"),
+                            danger: true,
+                            onSelect: () =>
+                              void setBuiltInAvailable(skill, false),
+                          },
+                    ],
                   },
                 ]
               : []),
