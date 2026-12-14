@@ -37,6 +37,7 @@ import {
   useStagedPeople,
 } from "@/sections/modals/AddPeoplePicker";
 import { ShareAccessRow } from "@/sections/modals/ShareAccessRow";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 // The group rows reuse the skill sharing rows, which hold install settings.
 // An integration has no Default level.
@@ -176,9 +177,7 @@ export default function IntegrationAccessSection({
       setRemovedUserIds(new Set());
       setStagedUsers([]);
     } catch (saveError) {
-      toast.error(
-        saveError instanceof Error ? saveError.message : t("saveFailed")
-      );
+      toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
     } finally {
       await refreshIntegration();
       setBusy(false);
@@ -225,6 +224,7 @@ export default function IntegrationAccessSection({
         groups={groups}
         disabled={busy}
         readOnlyGroupIds={readOnlyGroupIds}
+        markSettingOnly={false}
         onChoice={(groupId, choice) => {
           const row = groupAccess.find((r) => r.group_id === groupId);
           if (!row) return;
@@ -234,11 +234,12 @@ export default function IntegrationAccessSection({
             choice,
           });
         }}
+        // A new group gets Available, so Save works at once.
         onAdd={(group) =>
           editGroup(group.id, {
             group_id: group.id,
             group_name: group.name,
-            choice: INHERIT,
+            choice: POLICY_OF.available,
           })
         }
         onRemove={(groupId) => editGroup(groupId, null)}

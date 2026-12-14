@@ -263,7 +263,10 @@ def sync_marketplace(
                 db_session.commit()
                 applied = True
         except OnyxError as exc:
-            if exc.error_code != OnyxErrorCode.CONFLICT:
+            if exc.error_code not in (
+                OnyxErrorCode.CONFLICT,
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            ):
                 raise
             return _record_failure(marketplace_id, exc.detail)
     except CacheLockLostError:
