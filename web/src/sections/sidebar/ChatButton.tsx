@@ -366,6 +366,9 @@ const ChatButton = memo(
         id: "move",
         icon: SvgFolderIn,
         title: t("chatButton.moveToProject.label"),
+        // A pending move shows the chat where the server does not have it
+        // yet: an action on its membership would conflict with that move.
+        disabled: movePending,
         onSelect: (views) => views.push("move"),
       },
       exportMenuItem,
@@ -378,6 +381,7 @@ const ChatButton = memo(
               title: t("chatButton.removeFromProject.label", {
                 projectName: project.name,
               }),
+              disabled: movePending,
               onSelect: () => handleRemoveFromProject(),
             },
           ]
@@ -391,6 +395,7 @@ const ChatButton = memo(
             icon: SvgTrash,
             danger: true,
             title: t("chatButton.delete.label"),
+            disabled: movePending,
             onSelect: () => deleteModal.toggle(true),
           },
         ],
