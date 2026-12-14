@@ -95,6 +95,8 @@ beforeEach(() => {
   useToolRequestUi.setState({
     localStatuses: new Map(),
     localAnswers: new Map(),
+    questionDrafts: new Map(),
+    submittingQuestions: new Set(),
     nudge: null,
   });
   useChatSessionStore.setState({
