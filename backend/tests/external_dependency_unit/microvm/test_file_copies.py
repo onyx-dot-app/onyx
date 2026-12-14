@@ -10,7 +10,7 @@ import threading
 import time
 from collections.abc import Buffer, Callable, Generator
 from copy import copy
-from typing import IO, Protocol
+from typing import IO, Any, Protocol
 from uuid import UUID, uuid4
 
 import grpc
@@ -25,13 +25,18 @@ from onyx.chat.mention_models import RecordedFileMention
 from onyx.configs.constants import DEFAULT_PERSONA_ID, FileOrigin
 from onyx.db.chat import create_chat_session, save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.library import get_library_checkouts
-from onyx.db.models import FileRecord, LibraryCheckout, User
+from onyx.db.enums import LibraryItemKind
+from onyx.db.library import (
+    LibraryItemRef,
+    delete_owned_library_items,
+    get_library_checkouts,
+)
+from onyx.db.models import FileRecord, User
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
     get_default_file_store,
 )
-from onyx.library.models import ArtifactAtPath, ArtifactById
+from onyx.library.models import ArtifactAtPath
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
@@ -266,22 +271,8 @@ class _Wrapped(SessionFiles):
     def __init__(self, files: SessionFiles) -> None:
         self.files = files
 
-    def write(
-        self,
-        path: str,
-        data: IO[bytes],
-        *,
-        timeout_seconds: float,
-        overwrite: bool,
-        replace_sha256: str | None = None,
-    ) -> None:
-        self.files.write(
-            path,
-            data,
-            timeout_seconds=timeout_seconds,
-            overwrite=overwrite,
-            replace_sha256=replace_sha256,
-        )
+    def write(self, path: str, data: IO[bytes], **kwargs: Any) -> None:
+        self.files.write(path, data, **kwargs)
 
     def delete(self, path: str) -> bool:
         return self.files.delete(path)
@@ -779,26 +770,14 @@ class _DyingFiles(_Wrapped):
         super().__init__(files)
         self._pod = pod
 
-    def write(
-        self,
-        path: str,
-        data: IO[bytes],
-        *,
-        timeout_seconds: float,
-        overwrite: bool,
-        replace_sha256: str | None = None,
-    ) -> None:
+    def write(self, path: str, data: IO[bytes], **kwargs: Any) -> None:
         if self._pod.broke.is_set():
             raise HarnessSandboxError("the pod is gone")
         size = data.seek(0, os.SEEK_END)
         data.seek(0)
         try:
             self.files.write(
-                path,
-                io.BufferedReader(_BreaksAtHalf(data, size)),
-                timeout_seconds=timeout_seconds,
-                overwrite=overwrite,
-                replace_sha256=replace_sha256,
+                path, io.BufferedReader(_BreaksAtHalf(data, size)), **kwargs
             )
         except Exception:
             self._pod.broke.set()
@@ -1925,18 +1904,7 @@ def test_pod_shutdown_stops_the_copies(
     assert idle()
 
 
-def _chat(owner: User) -> UUID:
-    with get_session_with_current_tenant() as db_session:
-        return create_chat_session(
-            db_session, "Linked", owner.id, persona_id=DEFAULT_PERSONA_ID
-        ).id
-
-
-def _save(
-    chat: UUID, name: str, data: bytes, file_id: UUID | None = None, *, by: User
-) -> UUID:
-    """Version 1 of a new Library file that the chat published at `name`, or
-    the next version of `file_id`, written by `by`; the file's ID."""
+def _save(chat: UUID, name: str, data: bytes) -> UUID:
     saved = save_chat_artifact(
         data,
         name=name,
@@ -1946,204 +1914,101 @@ def _save(
         preview_pdf=None,
         target=ArtifactAtPath(
             chat_session_id=chat, path=f"{session_workspace(chat)}/{name}"
-        )
-        if file_id is None
-        else ArtifactById(artifact_id=file_id),
-        writer_chat_session_id=chat,
-        writer_user_id=by.id,
+        ),
     )
-    if saved.artifact_id is None:
-        raise RuntimeError("Bug: a save has a file ID")
+    assert saved.artifact_id is not None
     return saved.artifact_id
 
 
-def _checkouts(chat: UUID) -> dict[str, tuple[UUID, int]]:
+def _checkouts(chat: UUID) -> list[tuple[str, UUID, int]]:
     with get_session_with_current_tenant() as db_session:
-        return {
-            checkout.vm_path.removeprefix(session_workspace(chat) + "/"): (
-                checkout.file_id,
-                checkout.base_version,
-            )
-            for checkout in get_library_checkouts(db_session, chat)
-        }
+        checkouts = get_library_checkouts(db_session, chat)
+        return [
+            (c.vm_path.rsplit("/")[-1], c.file_id, c.base_version) for c in checkouts
+        ]
 
 
-def test_a_linked_file_is_kept_at_its_newest_version_unless_changed(
-    new_turn: NewTurn, node: RunningFakeAgent, user: User, idle: Idle
+def test_linked_files_are_kept_at_their_newest_version_unless_changed(
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Another chat made the file; the linking chat gets its newest version
-    at its name, with a checkout, so a publish of the path adds a version.
-    An unchanged copy moves to a newer version; a changed copy stays."""
-    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
-    chat = _chat(user)
+    """A file linked mid-turn, here before the first listing ends, is kept at
+    its newest version with a checkout, unless its copy changed (also during
+    the replace) or another file is at its path."""
+    with get_session_with_current_tenant() as db_session:
+        source, chat = (
+            create_chat_session(
+                db_session, "", user.id, persona_id=DEFAULT_PERSONA_ID
+            ).id
+            for _ in range(2)
+        )
+    plan = _save(source, "plan.md", b"v1\n")
+    listing, release = threading.Event(), threading.Event()
+
+    class _HeldListing(_Wrapped):
+        def list_files(self, directory: str, **kwargs: Any) -> FileListing:
+            listing.set()
+            release.wait()
+            return super().list_files(directory, **kwargs)
+
+    _wrap(monkeypatch, sandbox, _HeldListing)
+    turn, ref = new_turn(chat=chat, linked=[])
+    _wait_until(listing.is_set)
     linked = [RecordedFileMention(library_file_id=plan, name="plan.md")]
-    turn, ref = new_turn(chat=chat, linked=linked)
-    _wait_until(idle)
+    turn.link(linked)
+    release.set()
     key = _key(ref, "plan.md")
-    assert node.agent.files[key] == b"v1\n"
-    assert _checkouts(chat) == {"plan.md": (plan, 1)}
     _wait_for_status(turn, "Done since last status: plan.md.")
+    assert node.agent.files[key] == b"v1\n"
+    assert _checkouts(chat) == [("plan.md", plan, 1)]
 
-    _save(chat, "plan.md", b"v2\n", file_id=plan, by=user)
-    new_turn(chat=chat, linked=linked)
-    _wait_until(idle)
-    assert node.agent.files[key] == b"v2\n"
-    assert _checkouts(chat) == {"plan.md": (plan, 2)}
+    _save(source, "plan.md", b"v2\n")
+    turn.link(linked)
+    _wait_until(lambda: node.agent.files.get(key) == b"v2\n")
+    _wait_until(lambda: _checkouts(chat) == [("plan.md", plan, 2)])
 
+    _save(source, "plan.md", b"v3\n")
+    gate = threading.Event()
+    node.agent.write_gates["plan.md"] = gate
+    turn.link(linked)
+    _wait_until(lambda: "plan.md" in node.agent.write_waiting)
     node.agent.files[key] = b"my edit\n"
-    _save(chat, "plan.md", b"v3\n", file_id=plan, by=user)
-    turn, _ = new_turn(chat=chat, linked=linked)
-    _wait_until(idle)
-    assert node.agent.files[key] == b"my edit\n"
-    assert _checkouts(chat) == {"plan.md": (plan, 2)}
+    gate.set()
     _wait_for_status(
         turn,
         "Not copied: plan.md (you changed your copy of v2; "
         "publishing it merges v3 in).",
     )
+    assert _checkouts(chat) == [("plan.md", plan, 2)]
 
-
-def test_a_linked_file_never_replaces_another_file_at_its_name(
-    new_turn: NewTurn,
-    node: RunningFakeAgent,
-    sandbox: FirecrackerHarnessSandbox,
-    user: User,
-    idle: Idle,
-) -> None:
-    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
-    chat = _chat(user)
-    _, ref = new_turn(chat=chat)
-    _wait_until(idle)
-    key = _key(ref, "plan.md")
-    sandbox.write_file(ref, "plan.md", b"the model's own plan\n")
-
-    turn, _ = new_turn(
-        chat=chat, linked=[RecordedFileMention(library_file_id=plan, name="plan.md")]
+    delete_owned_library_items(
+        user.id, [LibraryItemRef(kind=LibraryItemKind.FILE, id=plan)]
     )
-    _wait_until(idle)
-    assert node.agent.files[key] == b"the model's own plan\n"
-    assert _checkouts(chat) == {}
-    _wait_for_status(turn, "Not copied: plan.md (another file is at the path).")
-
-
-def test_a_linked_file_the_user_cannot_read_loses_its_checkout(
-    new_turn: NewTurn,
-    node: RunningFakeAgent,
-    sandbox: FirecrackerHarnessSandbox,
-    user: User,
-    make_test_user: MakeTestUser,
-    idle: Idle,
-) -> None:
-    """A file of another user is not copied; the checkout of a copy goes,
-    and the copy stays."""
-    other = make_test_user("file_copies_other")
-    theirs = _save(_chat(other), "secret.md", b"secret\n", by=other)
-    chat = _chat(user)
-    _, ref = new_turn(chat=chat)
-    _wait_until(idle)
-    key = _key(ref, "secret.md")
-    sandbox.write_file(ref, "secret.md", b"an old copy\n")
-    with get_session_with_current_tenant() as db_session:
-        db_session.add(
-            LibraryCheckout(
-                chat_session_id=chat,
-                vm_path=f"{session_workspace(chat)}/secret.md",
-                file_id=theirs,
-                base_version=1,
+    sandbox.write_file(ref, "taken.md", b"mine\n")
+    node.agent.write_gates["appears.md"] = gate = threading.Event()
+    turn.link(
+        linked
+        + [
+            RecordedFileMention(
+                library_file_id=_save(source, name, b"theirs\n"), name=name
             )
-        )
-        db_session.commit()
-
-    turn, _ = new_turn(
-        chat=chat,
-        linked=[RecordedFileMention(library_file_id=theirs, name="secret.md")],
+            for name in ("taken.md", "appears.md")
+        ]
     )
-    _wait_until(idle)
-    assert node.agent.files[key] == b"an old copy\n"
-    assert _checkouts(chat) == {}
-    _wait_for_status(turn, "Not copied: secret.md (no longer in your Library).")
-
-
-def test_a_file_linked_while_the_turn_runs_is_copied_then(
-    new_turn: NewTurn, node: RunningFakeAgent, user: User, idle: Idle
-) -> None:
-    """A message sent into the running response links a file: the turn
-    copies it at once. Linking it again brings a newer version in."""
-    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
-    chat = _chat(user)
-    turn, ref = new_turn(chat=chat, linked=[])
-    _wait_until(idle)
-    key = _key(ref, "plan.md")
-    assert key not in node.agent.files
-
-    mention = RecordedFileMention(library_file_id=plan, name="plan.md")
-    turn.link([mention])
-    _wait_until(lambda: node.agent.files.get(key) == b"v1\n")
-    _wait_until(idle)
-    assert _checkouts(chat) == {"plan.md": (plan, 1)}
-    _wait_for_status(turn, "Done since last status: plan.md.")
-
-    _save(_chat(user), "plan.md", b"v2\n", file_id=plan, by=user)
-    turn.link([mention])
-    _wait_until(lambda: node.agent.files.get(key) == b"v2\n")
-    _wait_until(idle)
-    assert _checkouts(chat) == {"plan.md": (plan, 2)}
-
-
-class _EditsBeforeReplace(_Wrapped):
-    """The model edits the file just before a conditional replace lands."""
-
-    def write(
-        self,
-        path: str,
-        data: IO[bytes],
-        *,
-        timeout_seconds: float,
-        overwrite: bool,
-        replace_sha256: str | None = None,
-    ) -> None:
-        if replace_sha256 is not None:
-            self.files.write(
-                path,
-                io.BytesIO(b"my edit\n"),
-                timeout_seconds=timeout_seconds,
-                overwrite=True,
-            )
-        super().write(
-            path,
-            data,
-            timeout_seconds=timeout_seconds,
-            overwrite=overwrite,
-            replace_sha256=replace_sha256,
-        )
-
-
-def test_an_edit_made_while_a_linked_copy_is_replaced_stays(
-    new_turn: NewTurn,
-    node: RunningFakeAgent,
-    sandbox: FirecrackerHarnessSandbox,
-    user: User,
-    idle: Idle,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The copy checks that the file still holds its version, then writes
-    the newest; an edit between the check and the write stays."""
-    plan = _save(_chat(user), "plan.md", b"v1\n", by=user)
-    chat = _chat(user)
-    linked = [RecordedFileMention(library_file_id=plan, name="plan.md")]
-    _, ref = new_turn(chat=chat, linked=linked)
-    _wait_until(idle)
-    key = _key(ref, "plan.md")
-    assert node.agent.files[key] == b"v1\n"
-
-    _save(_chat(user), "plan.md", b"v2\n", file_id=plan, by=user)
-    _wrap(monkeypatch, sandbox, _EditsBeforeReplace)
-    turn, _ = new_turn(chat=chat, linked=linked)
-    _wait_until(idle)
-    assert node.agent.files[key] == b"my edit\n"
-    assert _checkouts(chat) == {"plan.md": (plan, 1)}
+    _wait_until(lambda: "appears.md" in node.agent.write_waiting)
+    node.agent.files[_key(ref, "appears.md")] = b"mine\n"
+    gate.set()
     _wait_for_status(
         turn,
-        "Not copied: plan.md (you changed your copy of v1; "
-        "publishing it merges v2 in).",
+        "Not copied: plan.md (no longer in your Library); "
+        "taken.md (another file is at the path); "
+        "appears.md (another file is at the path).",
     )
+    assert [
+        node.agent.files[_key(ref, path)]
+        for path in ("plan.md", "taken.md", "appears.md")
+    ] == [b"my edit\n", b"mine\n", b"mine\n"]
+    assert _checkouts(chat) == []
