@@ -157,6 +157,11 @@ When the integration marks which actions only read data, the actions show in **R
 | **Ask**          | The run stops with the **Awaiting approval** status when it reaches the action. |
 | **Blocked**      | The action is blocked.                                                          |
 
+<Note>
+  Earlier versions of Onyx had an **Auto** value. When you upgrade, Onyx changes each saved **Auto** to **Ask**,
+  so an automation run waits for approval at that action. Set the action to **Allow** where your admin permits it.
+</Note>
+
 If your admin set an action to **Blocked**, an automation cannot turn it on, and the action list does not show it.
 If your admin does not let users save **Always allow** on an integration,
 **Allow** in an automation does not make the admin setting less strict.
