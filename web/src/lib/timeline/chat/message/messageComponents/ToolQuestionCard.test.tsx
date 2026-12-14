@@ -80,6 +80,10 @@ function Harness({ questions = request }: { questions?: ToolQuestionRequest }) {
   return <ToolQuestionCard request={questions} />;
 }
 
+/** Text queries that skip the card's screen-reader announcement, which
+ * repeats the title. */
+const SHOWN = { ignore: '[role="status"] *, script, style' };
+
 /** What this client recorded for the question after its answer. */
 function localAnswer(questionRequestId: string) {
   return useToolRequestUi.getState().localAnswers.get(questionRequestId);
@@ -95,6 +99,7 @@ beforeEach(() => {
   useToolRequestUi.setState({
     localStatuses: new Map(),
     localAnswers: new Map(),
+    questionDrafts: new Map(),
     nudge: null,
   });
   useChatSessionStore.setState({
@@ -110,13 +115,15 @@ test("the card's title is the question it shows, with no requester line", async 
   const user = setupUser();
   render(<Harness questions={threeQuestions} />);
 
-  expect(screen.getByText("Which files should I change?")).toBeVisible();
+  expect(screen.getByText("Which files should I change?", SHOWN)).toBeVisible();
   expect(screen.queryByText(/wants to/)).toBeNull();
 
   await user.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByText("How should the notes look?")).toBeVisible();
+  expect(screen.getByText("How should the notes look?", SHOWN)).toBeVisible();
   expect(screen.queryByText("Which files should I change?")).toBeNull();
-  expect(screen.getAllByText("How should the notes look?")).toHaveLength(1);
+  expect(screen.getAllByText("How should the notes look?", SHOWN)).toHaveLength(
+    1
+  );
 });
 
 test("the Other note is one of the choices and the answer follows the continuation", async () => {
@@ -398,6 +405,9 @@ test("the options are one tab stop that arrow keys and Space choose from", async
   // Without a choice, the first option is the group's one tab stop.
   expect(first).toHaveAttribute("tabindex", "0");
   expect(second).toHaveAttribute("tabindex", "-1");
+  // The header's fold button comes first.
+  await user.tab();
+  expect(screen.getByRole("button", { name: /^Fold / })).toHaveFocus();
   await user.tab();
   expect(first).toHaveFocus();
   await user.keyboard(" ");
@@ -416,6 +426,12 @@ test("the options are one tab stop that arrow keys and Space choose from", async
   await user.keyboard("{End}");
   expect(second).toHaveAttribute("aria-checked", "true");
   await user.keyboard("{Home}");
+  expect(first).toHaveAttribute("aria-checked", "true");
+  // Enter on the chosen option clears it, as a click does; the question
+  // needs an answer, so Submit turns off until Enter chooses it again.
+  await user.keyboard("{Enter}");
+  expect(first).toHaveAttribute("aria-checked", "false");
+  expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
   await user.keyboard("{Enter}");
   expect(first).toHaveAttribute("aria-checked", "true");
   expect(screen.getByRole("button", { name: "Submit" })).toBeEnabled();
@@ -442,7 +458,9 @@ test("each question has its own page, and the choices stay across pages", async 
   const back = screen.getByRole("button", { name: "Back" });
 
   expect(screen.getByText("Question 1 of 3")).toBeInTheDocument();
-  expect(screen.getByText("Which files should I change?")).toBeInTheDocument();
+  expect(
+    screen.getByText("Which files should I change?", SHOWN)
+  ).toBeInTheDocument();
   expect(screen.queryByText("How should the notes look?")).toBeNull();
   expect(back).toBeDisabled();
   await user.click(screen.getByRole("radio", { name: /^Docs/ }));
@@ -450,7 +468,9 @@ test("each question has its own page, and the choices stay across pages", async 
   // Next moves on without an answer; it does not submit.
   await user.click(screen.getByRole("button", { name: "Next" }));
   expect(screen.getByText("Question 2 of 3")).toBeInTheDocument();
-  expect(screen.getByText("How should the notes look?")).toBeInTheDocument();
+  expect(
+    screen.getByText("How should the notes look?", SHOWN)
+  ).toBeInTheDocument();
   expect(screen.getByRole("group", { name: "Format" })).toHaveFocus();
   expect(screen.queryByText("Which files should I change?")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Next" }));
@@ -554,7 +574,7 @@ test("an MCP server's form names the server, shows its message and has no Other 
     screen.getByText("Google Workspace · Gmail asks for your input")
   ).toBeVisible();
   // A field with no description shows its title once, not its short header.
-  expect(screen.getByText("Approval choice")).toBeVisible();
+  expect(screen.getByText("Approval choice", SHOWN)).toBeVisible();
   expect(screen.queryByText("Approval ch…")).toBeNull();
   expect(screen.getByText("Send a message").tagName).toBe("STRONG");
   // A URL in a form is not a link, and an image does not load.
@@ -605,7 +625,7 @@ test("a background agent's waiting form names the agent", () => {
   ).toBeVisible();
 });
 
-test("choosing the chosen option again clears a single-select field only when it is not required", async () => {
+test("choosing the chosen option again clears a single-select field, and a required one then blocks Submit", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-1",
     continuation,
@@ -625,12 +645,21 @@ test("choosing the chosen option again clears a single-select field only when it
   );
 
   const deny = () => screen.getByRole("radio", { name: /^Deny/ });
-  await user.click(deny());
+  const submit = () => screen.getByRole("button", { name: "Submit" });
   expect(deny()).toHaveAttribute("aria-checked", "true");
+  await user.click(deny());
+  expect(deny()).toHaveAttribute("aria-checked", "false");
   await user.click(screen.getByRole("button", { name: "Next" }));
   await user.click(deny());
   expect(deny()).toHaveAttribute("aria-checked", "false");
-  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(submit()).toBeDisabled();
+  expect(screen.getByText("Answer question 1 to submit.")).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await user.click(deny());
+  expect(deny()).toHaveAttribute("aria-checked", "true");
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(submit());
 
   await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
   expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({

@@ -376,6 +376,7 @@ describe("pending", () => {
         decisions={null}
       />
     );
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // Only the header's fold button is left.
+    expect(screen.getByRole("button")).toHaveAccessibleName(/^Fold /);
   });
 });

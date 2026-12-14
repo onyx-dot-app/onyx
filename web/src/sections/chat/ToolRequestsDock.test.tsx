@@ -365,7 +365,12 @@ test("shows a waiting question with its answers", () => {
   renderDock();
 
   expect(screen.getByTestId("tool-question-card")).toBeVisible();
-  expect(screen.getByText("Which files?")).toBeVisible();
+  // The card's screen-reader announcement repeats its title.
+  expect(
+    screen.getByText("Which files?", {
+      ignore: '[role="status"] *, script, style',
+    })
+  ).toBeVisible();
   expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 });
 
