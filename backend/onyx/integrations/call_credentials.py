@@ -204,7 +204,8 @@ def mcp_oauth_server(
     token during a call, for the sign-in server. A caller copies it with the
     id and URL of the server that it calls, so a 401 of any server asks for a
     new sign-in. None for other methods. The caller leaves it out for SSE,
-    where the refresh before the call (``resolve_connection``) does the job."""
+    where the refresh before the call (``resolve_connection``) does the job,
+    and for a listing that must not renew the token."""
     if credentials.auth_method is not IntegrationAuthMethod.OAUTH2:
         return None
     endpoint = config.sign_in_endpoint

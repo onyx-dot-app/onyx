@@ -500,6 +500,61 @@ def test_a_refusal_keeps_a_newer_sign_in(
     assert read_connection_secret(connection).access_token == "newer-access"
 
 
+def test_an_mcp_sign_in_that_the_server_refuses_is_not_renewed(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    """The check after the sign-in sends the new access token once. A 401
+    does not redeem the refresh token, so the refused grant is deleted."""
+    integration = _new_mcp_oauth_integration(db_session)
+    user = make_test_user("oauth_mcp_refused_with_refresh_token")
+    grants: list[str] = []
+    sent_tokens: list[str | None] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/token"):
+            grant = parse_qs(request.content.decode())["grant_type"][0]
+            grants.append(grant)
+            return httpx2.Response(
+                200,
+                json={
+                    "access_token": f"{grant}-access",
+                    "refresh_token": f"{grant}-refresh",
+                    "token_type": "Bearer",
+                },
+                request=request,
+            )
+        sent_tokens.append(request.headers.get("Authorization"))
+        return httpx2.Response(401, request=request)
+
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            transport=httpx2.MockTransport(handler),
+            headers=kwargs.get("headers"),
+            auth=kwargs.get("auth"),
+        )
+
+    state = _query(start_integration_oauth(integration, user, db_session))["state"]
+    with (
+        patch(
+            "onyx.server.features.mcp.oauth.mcp_ssrf_httpx_client_factory",
+            client_factory,
+        ),
+        patch(
+            "onyx.server.features.mcp.client.mcp_ssrf_httpx_client_factory",
+            client_factory,
+        ),
+        pytest.raises(OnyxError) as error,
+    ):
+        complete_integration_oauth("mcp-code", state, user, db_session)
+
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    db_session.rollback()
+    assert get_connection(db_session, integration.id, user.id) is None
+    assert grants == ["authorization_code"]
+    assert set(sent_tokens) == {"Bearer authorization_code-access"}
+
+
 def _first_server_refuses(server_url: str, *_args: Any) -> MCPToolListing:
     if "second" in server_url:
         raise httpx2.ConnectError("down")

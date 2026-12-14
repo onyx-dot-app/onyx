@@ -2939,17 +2939,23 @@ def load_unloaded_mcp_actions(
 
 
 def fetch_and_save_unloaded_mcp_actions(
-    integration: Integration, user: User, db_session: Session
+    integration: Integration,
+    user: User,
+    db_session: Session,
+    *,
+    renew_token: bool = True,
 ) -> None:
     """Ask the MCP servers of the integration for their tools with the
     sign-in of `user`, and save the actions of each server that has no
     available action. The listing only adds: a member's server can
     list fewer tools than the admin's. Raises the error of the listing.
-    Commits `db_session`."""
+    `renew_token` as for `fetch_mcp_actions`. Commits `db_session`."""
     integration_id = integration.id
     target = _mcp_target(integration_id, db_session)
     with _reaching(integration.name):
-        listing = fetch_mcp_actions(integration, user, db_session)
+        listing = fetch_mcp_actions(
+            integration, user, db_session, renew_token=renew_token
+        )
     # Discovery ran before the lock. Under it, another sign-in that loaded
     # the actions meanwhile, or a changed server, keeps what is stored.
     lock_integration__no_commit(integration_id, db_session)
