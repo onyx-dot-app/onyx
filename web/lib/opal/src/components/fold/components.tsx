@@ -175,7 +175,9 @@ function FoldRoot({
     content.style.opacity = open ? "" : "0";
     const container = scrollContainerRef?.current ?? null;
     const item = rootRef.current?.parentElement ?? null;
-    if (prefersReducedMotion()) {
+    // Without the Web Animations API (jsdom, old browsers), the fold
+    // changes at once, as with reduced motion.
+    if (prefersReducedMotion() || typeof box.animate !== "function") {
       if (!open) setClosing(false);
       // The fold has its full height now: show its item at once.
       else if (container && item) scrollToOpenEnd(container, item);
