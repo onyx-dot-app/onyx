@@ -138,7 +138,14 @@
   the blocked-send nudge all read it, through `readWaitingToolRequests` or
   `useToolRequestStates`. A background agent's request waits in the dock and
   the activity panel, never on a step, in the header or as a blocked send.
-  The dock shows one request at a time, with no navigation between requests.
+  The dock shows one request at a time. With more than one request, a
+  previous and a next button at the card's sides, and the Left and Right
+  arrow keys while the focus is in the dock (not in a text field; under RTL
+  each key steps to the button on its side), step through them; the card
+  swaps in from that side and the focus moves to its title. A question
+  card's unsent answers and page stay in `useToolRequestUi`
+  (`questionDrafts`) while another request shows; an answer or the
+  resolution drops them.
   A request that arrives never replaces the card on screen: it waits behind
   it, and a polite live region names the new request. A nudge (a blocked
   send or an activity panel row) shows the request that it points at. The
@@ -175,11 +182,15 @@
   its status and note; `AgentTimeline` and the nested steps of
   `ResearchAgentRenderer` both read it. A step without such a request (a
   question, a call that the user stopped) keeps its running title. While the request waits, the step
-  has the status `waiting` and the note "Waiting for your approval" or
-  "Waiting for your answer"; after an approval it runs as usual. A call whose
-  own request ended `rejected`, `disabled` or `cancelled` is a stopped
-  step with the note "Not run: rejected", "Not run: blocked by policy" or
-  "Not run: cancelled". A code mode program's call shows its request on the
+  has the status `waiting` and the note "Waiting for your approval..." or
+  "Waiting for your answer" (`sections/approvals/ApprovalStatus.tsx`; it
+  turns blue while the dock shows that request); a decision moves the
+  approval note out, and after an approval the call runs as usual. A call
+  whose own request ended `rejected` is a stopped step with a red warning
+  icon and no visible note (screen readers read "Not run: rejected"); one
+  that ended `disabled` or `cancelled` is a stopped step with the note "Not
+  run: blocked by policy" or "Not run: cancelled". A decision on a VM
+  command's app request does not change the command's step. A code mode program's call shows its request on the
   call's own step, live and after a reload of a parked response
   ([[mcp-and-custom-tools#chat-approval-records-replay]]). A wait that no
   step shows keeps the run's waiting card. The request has no
@@ -249,7 +260,7 @@
   again, so a decision on a subagent's card reads the status once; the
   status then polls while background work runs, and each version change
   refreshes the chat with the agent's later cards. A suspended turn has no Stop: the user decides each card. Stop shows only while the turn is live; the server then rejects every
-  open request of the reply, and each call's step reads "Not run: rejected". A reload
+  open request of the reply, and each call's step shows as rejected. A reload
   replays the request and the stop the same way.
   While a reply's own card waits, the timeline header reads "Waiting for your
   approval", also after a preamble and for parallel tool calls. The shared

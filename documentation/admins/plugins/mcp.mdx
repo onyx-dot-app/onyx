@@ -229,9 +229,11 @@ and Onyx saves the approval. When the model does not find the call safe, the car
 An action that you lock at **Ask** still shows the card.
 See [Approval mode of a chat](/admins/plugins/overview#approval-mode-of-a-chat).
 
+When more than one request waits, the arrows at the sides of the card, or the Left and Right keys, move between them.
 After the decision, the card closes, and the next request that waits shows. An approved call runs in its step.
-A call that did not run shows **Not run** in its step, for example **Not run: rejected**.
-It stays after the answer finishes and when the user opens the chat again.
+A rejected call shows a warning icon in its step, and screen readers read **Not run: rejected**.
+A call that did not run for another reason shows **Not run** in its step.
+The step stays after the answer finishes and when the user opens the chat again.
 
 A request has no time limit. It waits until the user decides.
 When only approval requests remain and no other part of the answer runs, Onyx saves the answer and stops it. After that,

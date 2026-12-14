@@ -13015,7 +13015,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "بانتظار موافقتك",
+          "waitingForApproval": "بانتظار موافقتك...",
           "waitingForAnswer": "بانتظار إجابتك",
           "waitingForOwnerApproval": "بانتظار موافقة المالك",
           "waitingForOwnerAnswer": "بانتظار إجابة المالك",
@@ -14051,7 +14051,9 @@
         "toast": "تمت الإجابة عن هذا الطلب في مكان آخر."
       },
       "announce": "طلب جديد: {name}",
-      "questionName": "سؤال"
+      "questionName": "سؤال",
+      "previous": "الطلب السابق ({position} من {count})",
+      "next": "الطلب التالي ({position} من {count})"
     }
   },
   "common": {

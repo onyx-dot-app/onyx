@@ -882,14 +882,13 @@ test("a parked program's call waits on its step, and once decided leaves no reco
   const view = render(renderLive(packets));
   try {
     expect(
-      await screen.findByText("Waiting for your approval")
+      await screen.findByText("Waiting for your approval...")
     ).toBeInTheDocument();
     // The waiting step shows the call's name, with no verb.
     expect(screen.getByText(wholeText("Create issue"))).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/Executing/);
-    expect(
-      screen.queryByText("Waiting for your approval...")
-    ).not.toBeInTheDocument();
+    // Only the step says that it waits.
+    expect(screen.getAllByText("Waiting for your approval...")).toHaveLength(1);
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 
     // A decision this client made ends the wait before its packet arrives.
@@ -899,7 +898,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
       })
     );
     expect(
-      screen.queryByText("Waiting for your approval")
+      screen.queryByText("Waiting for your approval...")
     ).not.toBeInTheDocument();
 
     const resolved: Packet[] = [
@@ -922,7 +921,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
 });
 
 test.each([
-  ["waiting", null, "Waiting for your approval"],
+  ["waiting", null, "Waiting for your approval..."],
   ["rejected", "rejected", "Not run: rejected"],
 ] as const)(
   "a built-in tool's %s step shows the call's name from its request, not its running title",
@@ -1376,14 +1375,14 @@ test("a waiting call's step says so in place, and stays in place once approved",
   try {
     await openRun();
     expect(screen.getByText("public policy")).toBeVisible();
-    const note = screen.getAllByText("Waiting for your approval").at(-1)!;
+    const note = screen.getAllByText("Waiting for your approval...").at(-1)!;
     expect(follows(screen.getAllByText(/Close issue/)[0]!, note)).toBe(true);
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 
     view.rerender(renderLive([...waiting, resolution!]));
     await waitFor(() =>
       expect(
-        screen.queryByText("Waiting for your approval")
+        screen.queryByText("Waiting for your approval...")
       ).not.toBeInTheDocument()
     );
     expect(screen.getByText("public policy")).toBeVisible();

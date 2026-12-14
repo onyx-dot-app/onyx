@@ -13015,7 +13015,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "Waiting for your approval",
+          "waitingForApproval": "Waiting for your approval...",
           "waitingForAnswer": "Waiting for your answer",
           "waitingForOwnerApproval": "Waiting for the owner's approval",
           "waitingForOwnerAnswer": "Waiting for the owner's answer",
@@ -14051,7 +14051,9 @@
         "toast": "This request was already answered elsewhere."
       },
       "announce": "New request: {name}",
-      "questionName": "A question"
+      "questionName": "A question",
+      "previous": "Previous request ({position} of {count})",
+      "next": "Next request ({position} of {count})"
     }
   },
   "common": {
