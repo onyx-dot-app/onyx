@@ -3316,6 +3316,28 @@ describe("connection test", () => {
     ).toHaveLength(1);
   });
 
+  test("a 403 says the sign-in may lack permission, not that it was refused", async () => {
+    const toastError = jest.spyOn(toast, "error");
+    mockFetch({
+      [URL_DETAIL]: makeDetail({ can_manage: true }),
+      [URL_ACTIONS]: NO_ACTIONS,
+      [`POST ${URL_DETAIL}/test`]: {
+        outcome: "failed",
+        status_code: 403,
+        detail: null,
+        action_count: 1,
+      },
+      "/api/admin/integrations": [],
+    });
+    open("actions&test=1");
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        "Linear refused this request. The sign-in may not have permission for it."
+      )
+    );
+  });
+
   test("a refused test of an integration with no sign-in asks for no reconnect", async () => {
     const toastError = jest.spyOn(toast, "error");
     mockFetch({

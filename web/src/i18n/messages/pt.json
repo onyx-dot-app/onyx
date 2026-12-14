@@ -10345,6 +10345,7 @@
           "disconnect": "Desconectar minha conta"
         },
         "testRefused": "{method, select, api_key {{name} recusou a chave. Conecte-a novamente.} other {{name} recusou o login. Conecte novamente.}}",
+        "testForbidden": "{method, select, api_key {{name} recusou esta solicitação. A chave pode não ter permissão para ela.} other {{name} recusou esta solicitação. O login pode não ter permissão para ela.}}",
         "testOrganizationFirst": "Conecte primeiro a conta da organização.",
         "testRunLabel": "Testar a conexão de {name}",
         "testActionLabel": "Testar {action}"

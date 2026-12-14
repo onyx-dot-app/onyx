@@ -161,9 +161,6 @@ export function useAdminIntegrationActions(id: number) {
   );
 }
 
-// The statuses of a service that refuses the credential of a call.
-const REFUSED_STATUSES = new Set([401, 403]);
-
 interface ConnectionTestOptions {
   /** Offered when the test needs the user's own sign-in. */
   connectAction?: ToastAction;
@@ -265,13 +262,14 @@ export function useConnectionTest(
           description,
         });
       else if (
-        result.status_code != null &&
-        REFUSED_STATUSES.has(result.status_code) &&
+        // A 401 refuses the key or sign-in. A 403 refuses only this call:
+        // the key can lack permission for it.
+        (result.status_code === 401 || result.status_code === 403) &&
         latestOptions.current.integration?.auth_method != null
       ) {
         const integration = latestOptions.current.integration;
         toast.error(
-          t("testRefused", {
+          t(result.status_code === 401 ? "testRefused" : "testForbidden", {
             name: integration.name,
             method: integration.auth_method ?? "none",
           })

@@ -68,7 +68,9 @@ Onyx has three plugin types. Each type connects to a different kind of external 
     and opens the integration with the result. **Test** on the page runs the test again.
     When each user signs in with their own account, the test uses your account.
     Click **Connect my account** in the page header to connect it. **Disconnect my account** removes it.
-    If the server refuses the account when you test it, the account shows **Needs reconnect**.
+    If the server refuses the account (HTTP 401) when you test it, the account shows **Needs reconnect**.
+    If the server refuses only the test request (HTTP 403), the result says that the key may not have permission for it.
+    The account stays connected.
   </Step>
 </Steps>
 

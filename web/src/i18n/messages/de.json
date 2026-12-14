@@ -10345,6 +10345,7 @@
           "disconnect": "Mein Konto trennen"
         },
         "testRefused": "{method, select, api_key {{name} hat den Schlüssel abgelehnt. Verbinden Sie ihn erneut.} other {{name} hat die Anmeldung abgelehnt. Verbinden Sie sie erneut.}}",
+        "testForbidden": "{method, select, api_key {{name} hat diese Anfrage abgelehnt. Der Schlüssel hat möglicherweise keine Berechtigung dafür.} other {{name} hat diese Anfrage abgelehnt. Die Anmeldung hat möglicherweise keine Berechtigung dafür.}}",
         "testOrganizationFirst": "Verbinden Sie zuerst das Konto der Organisation.",
         "testRunLabel": "Verbindung von {name} testen",
         "testActionLabel": "{action} testen"

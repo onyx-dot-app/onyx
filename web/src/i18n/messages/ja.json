@@ -10345,6 +10345,7 @@
           "disconnect": "自分のアカウントを切断"
         },
         "testRefused": "{method, select, api_key {{name} がキーを拒否しました。もう一度接続してください。} other {{name} がサインインを拒否しました。もう一度接続してください。}}",
+        "testForbidden": "{method, select, api_key {{name} がこのリクエストを拒否しました。キーにこのリクエストの権限がない可能性があります。} other {{name} がこのリクエストを拒否しました。サインインにこのリクエストの権限がない可能性があります。}}",
         "testOrganizationFirst": "まず組織のアカウントを接続してください。",
         "testRunLabel": "{name} の接続をテスト",
         "testActionLabel": "{action} をテスト"

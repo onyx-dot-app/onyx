@@ -10345,6 +10345,7 @@
           "disconnect": "断开我的账户"
         },
         "testRefused": "{method, select, api_key {{name} 拒绝了该密钥。请重新连接。} other {{name} 拒绝了登录。请重新连接。}}",
+        "testForbidden": "{method, select, api_key {{name} 拒绝了此请求。该密钥可能没有此请求的权限。} other {{name} 拒绝了此请求。该登录可能没有此请求的权限。}}",
         "testOrganizationFirst": "请先连接组织账户。",
         "testRunLabel": "测试 {name} 的连接",
         "testActionLabel": "测试 {action}"

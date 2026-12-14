@@ -258,7 +258,9 @@ def test_the_test_listing_marks_a_refused_sign_in(
 
 
 @pytest.mark.parametrize(
-    "status, refused", [(401, True), (403, True), (500, False), (200, False)]
+    "status, refused",
+    # A 403 can refuse only the resource of the safe action, not the key.
+    [(401, True), (403, False), (500, False), (200, False)],
 )
 def test_an_api_key_that_the_service_refuses_is_not_saved(
     monkeypatch: pytest.MonkeyPatch, status: int, refused: bool
@@ -370,23 +372,37 @@ def test_a_manager_without_the_organization_account_is_told_to_connect_it(
 
 
 @pytest.mark.parametrize(
-    "method, status, marked",
-    # A 401 is marked by the tool call itself, as in chat. With no sign-in,
-    # there is no credential to refuse.
+    "method, status, detail",
+    # A 401 is marked Needs reconnect by the tool call itself, as in chat.
+    # A 403 marks nothing: the key can lack permission for this one call.
+    # With no sign-in, there is no credential to refuse.
     [
-        (IntegrationAuthMethod.API_KEY, 401, False),
-        (IntegrationAuthMethod.API_KEY, 403, True),
-        (IntegrationAuthMethod.API_KEY, 404, False),
-        (IntegrationAuthMethod.API_KEY, 200, False),
-        (None, 401, False),
-        (None, 403, False),
+        (
+            IntegrationAuthMethod.API_KEY,
+            401,
+            "Pets refused the key. Connect it again.",
+        ),
+        (
+            IntegrationAuthMethod.API_KEY,
+            403,
+            "Pets refused this request. The key may not have permission for it.",
+        ),
+        (
+            IntegrationAuthMethod.OAUTH2,
+            403,
+            "Pets refused this request. The sign-in may not have permission for it.",
+        ),
+        (IntegrationAuthMethod.API_KEY, 404, "{}"),
+        (IntegrationAuthMethod.API_KEY, 200, None),
+        (None, 401, "{}"),
+        (None, 403, "{}"),
     ],
 )
-def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
+def test_a_test_call_that_the_service_refuses_says_why(
     monkeypatch: pytest.MonkeyPatch,
     method: IntegrationAuthMethod | None,
     status: int,
-    marked: bool,
+    detail: str | None,
 ) -> None:
     action = IntegrationAction(
         id=1, key="list", read_only=True, path_template="/pets", available=True
@@ -402,14 +418,11 @@ def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
     handler = MagicMock()
     handler.build_chat_tools.return_value = [tool]
     handler.discover_actions.return_value = [action]
-    credentials = MagicMock()
-    mark = MagicMock()
     for name, value in {
-        "resolve_call_credentials": lambda *_: credentials,
+        "resolve_call_credentials": lambda *_: MagicMock(),
         "list_integration_actions": lambda *_: [action],
         "get_kind_handler": lambda _: handler,
         "ChatToolContext": MagicMock(),
-        "mark_credential_rejected": mark,
     }.items():
         monkeypatch.setattr(ct, name, value)
     monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
@@ -426,11 +439,4 @@ def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
         MagicMock(),
     )
 
-    if marked:
-        mark.assert_called_once_with(credentials)
-    else:
-        mark.assert_not_called()
-    if method is not None and status in (401, 403):
-        assert result.detail == "Pets refused the key. Connect it again."
-    else:
-        assert "refused" not in (result.detail or "")
+    assert result.detail == detail

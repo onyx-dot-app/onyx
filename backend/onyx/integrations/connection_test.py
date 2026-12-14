@@ -13,13 +13,11 @@ from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
-from onyx.integrations.call_credentials import (
-    mark_credential_rejected,
-    resolve_call_credentials,
-)
+from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     ConnectionState,
+    credential_forbidden_detail,
     credential_refused_detail,
 )
 from onyx.integrations.connections import (
@@ -46,9 +44,6 @@ from onyx.tools.models import (
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-# The statuses of a service that refuses the credential of a call.
-_REFUSED_STATUSES = frozenset({401, 403})
 
 
 def run_connection_test__no_commit(
@@ -165,17 +160,18 @@ def _run_action(
     detail = (
         outcome.content[:300] if error and isinstance(outcome, ToolResult) else None
     )
-    if (
-        error
-        and status_code in _REFUSED_STATUSES
-        and integration.auth_method is not None
-    ):
-        detail = credential_refused_detail(integration.name, integration.auth_method)
-        # In chat, a 403 can refuse one resource and leaves the connection
-        # as it is. The safe call reads no protected resource, so here a 403
-        # refuses the credential, as a 401 does in chat.
-        if status_code != 401:
-            mark_credential_rejected(credentials)
+    # Only a 401 refuses the credential; the tool call marks it Needs
+    # reconnect, as in chat. A 403 can refuse only the resource of this one
+    # call, so the connection stays as it is.
+    if error and integration.auth_method is not None:
+        if status_code == 401:
+            detail = credential_refused_detail(
+                integration.name, integration.auth_method
+            )
+        elif status_code == 403:
+            detail = credential_forbidden_detail(
+                integration.name, integration.auth_method
+            )
     return ConnectionTestResult(
         outcome="failed" if error else "passed",
         status_code=status_code,
@@ -192,10 +188,11 @@ def check_api_key_fields(
 ) -> None:
     """Call the first safe action of an API key REST or GraphQL integration
     with the key in ``fields``, before the save. Raises CREDENTIAL_INVALID
-    when the service refuses the key, as the check of an MCP key does. With
-    no safe action, or on another failure, the save goes on: a service that
-    is down does not block it. ``user`` is None for the organization
-    connection."""
+    when the service refuses the key with a 401, as the check of an MCP key
+    does. With no safe action, or on another failure, the save goes on: a
+    service that is down does not block it, and a 403 can refuse only the
+    resource of the safe action, not the key. ``user`` is None for the
+    organization connection."""
     if (
         integration.kind is not IntegrationKind.API
         or integration.auth_method is not IntegrationAuthMethod.API_KEY
@@ -231,7 +228,7 @@ def check_api_key_fields(
             "Could not check the key of integration %s: %s", integration.id, error
         )
         return
-    if result.outcome == "failed" and result.status_code in _REFUSED_STATUSES:
+    if result.outcome == "failed" and result.status_code == 401:
         raise OnyxError(
             OnyxErrorCode.CREDENTIAL_INVALID,
             f"{integration.name} refused the key. Check it and try again.",

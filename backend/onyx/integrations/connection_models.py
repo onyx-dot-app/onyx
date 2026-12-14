@@ -57,6 +57,15 @@ def credential_refused_detail(
     return f"{name} refused the {what}. Connect it again."
 
 
+def credential_forbidden_detail(
+    name: str, auth_method: IntegrationAuthMethod | None
+) -> str:
+    """The words for a service that refused one call with a 403: the key or
+    sign-in can be valid but have no permission for that resource."""
+    what = "key" if auth_method is IntegrationAuthMethod.API_KEY else "sign-in"
+    return f"{name} refused this request. The {what} may not have permission for it."
+
+
 OAUTH_CLIENT_INFO_KEY = "client_info"
 OAUTH_METADATA_KEY = "oauth_metadata"
 

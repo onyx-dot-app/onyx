@@ -408,11 +408,14 @@ key, saved in the same transaction) and opens the page with `?test=1`, which
 runs `POST /admin/integrations/{id}/test` once, after the detail loads
 (`backend/onyx/integrations/connection_test.py`). The toast comes from
 `lib/integrations/hooks.ts:useConnectionTest`: a key or sign-in that the
-service refuses (HTTP 401 or 403) reads "{name} refused the key. Connect it
-again." (or "the sign-in") with no raw answer, and the Test marks the
-connection Needs reconnect for a 403 too (`backend/onyx/integrations/connection_test.py:_run_action`;
-chat marks only a 401). With no sign-in, a 401 or 403 is a plain HTTP
-failure and marks nothing. A failed Test with no status shows its detail alone.
+service refuses (HTTP 401) reads "{name} refused the key. Connect it
+again." (or "the sign-in") with no raw answer, and the tool call marks the
+connection Needs reconnect, as in chat. A 403 reads "{name} refused this
+request. The key may not have permission for it." and marks nothing: the key
+can lack permission for that one resource
+(`backend/onyx/integrations/connection_test.py:_run_action`). The key check
+before a save (`check_api_key_fields`) also refuses only on a 401. With no
+sign-in, a 401 or 403 is a plain HTTP failure and marks nothing. A failed Test with no status shows its detail alone.
 A shared sign-in with no organization account reads "Connect the organization
 account first." with an Open Configuration action, which scrolls to and
 focuses the organization account card; an own sign-in that is missing offers

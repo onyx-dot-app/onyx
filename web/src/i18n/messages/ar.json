@@ -10345,6 +10345,7 @@
           "disconnect": "فصل حسابي"
         },
         "testRefused": "{method, select, api_key {رفض {name} المفتاح. اتصل مرة أخرى.} other {رفض {name} تسجيل الدخول. اتصل مرة أخرى.}}",
+        "testForbidden": "{method, select, api_key {رفض {name} هذا الطلب. قد لا يملك المفتاح إذنًا له.} other {رفض {name} هذا الطلب. قد لا يملك تسجيل الدخول إذنًا له.}}",
         "testOrganizationFirst": "اربط حساب المؤسسة أولًا.",
         "testRunLabel": "اختبار اتصال {name}",
         "testActionLabel": "اختبار {action}"
