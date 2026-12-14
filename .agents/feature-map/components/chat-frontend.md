@@ -1645,6 +1645,13 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - **The page-level `Dropzone` sets `noClick` and `noPaste`.** The input bar
   handles click and paste uploads. Without `noPaste`, one paste attaches the
   file twice.
+- **The model selector row separates ingress from egress.** What comes in
+  from the agent sits above it, near the reply: the requests dock and
+  read-aloud (`web/src/sections/input/ReadAloudCard.tsx`, rendered by
+  `web/src/views/AppPage.tsx`). What goes out sits below it, near the composer:
+  the microphone, the queued messages, the edit banner and the queue error
+  (`web/src/sections/input/AppInputBar.tsx`). A new widget above the composer
+  takes the side of its direction.
 
 ---
 

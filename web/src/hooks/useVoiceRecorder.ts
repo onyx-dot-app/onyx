@@ -28,14 +28,12 @@ export interface UseVoiceRecorderReturn {
   isRecording: boolean;
   isStarting: boolean;
   isProcessing: boolean;
-  isMuted: boolean;
   error: string | null;
   liveTranscript: string;
   /** Current microphone audio level (0-1, RMS-based) */
   audioLevel: number;
   startRecording: () => Promise<void>;
   stopRecording: () => Promise<string | null>;
-  setMuted: (muted: boolean) => void;
 }
 
 /**
@@ -97,14 +95,6 @@ class VoiceRecorderSession {
 
   get currentTranscript(): string {
     return this.transcript;
-  }
-
-  setMuted(muted: boolean): void {
-    if (this.mediaStream) {
-      this.mediaStream.getAudioTracks().forEach((track) => {
-        track.enabled = !muted;
-      });
-    }
   }
 
   async start(signal: AbortSignal): Promise<void> {
@@ -469,7 +459,6 @@ export function useVoiceRecorder(
   const [isRecording, setIsRecording] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isMuted, setIsMutedState] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [liveTranscript, setLiveTranscript] = useState("");
   const [audioLevel, setAudioLevel] = useState(0);
@@ -525,7 +514,6 @@ export function useVoiceRecorder(
         currentSession.stop().then(() => {
           if (sessionRef.current === currentSession) {
             setIsRecording(false);
-            setIsMutedState(false);
             sessionRef.current = null;
           }
         });
@@ -589,28 +577,20 @@ export function useVoiceRecorder(
       // Only clear state if this is still the active session.
       if (sessionRef.current === currentSession) {
         setIsRecording(false);
-        setIsMutedState(false); // Reset mute state when recording stops
         sessionRef.current = null;
       }
       setIsProcessing(false);
     }
   }, []);
 
-  const setMuted = useCallback((muted: boolean) => {
-    setIsMutedState(muted);
-    sessionRef.current?.setMuted(muted);
-  }, []);
-
   return {
     isRecording,
     isStarting,
     isProcessing,
-    isMuted,
     error,
     liveTranscript,
     audioLevel,
     startRecording,
     stopRecording,
-    setMuted,
   };
 }

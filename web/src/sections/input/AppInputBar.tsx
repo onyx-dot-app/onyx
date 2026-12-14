@@ -96,6 +96,7 @@ import {
 import {
   Button,
   MessageCard,
+  Presence,
   SelectButton,
   Spacer,
   Text,
@@ -249,11 +250,8 @@ const AppInputBar = React.memo(function AppInputBar({
   const t = useTranslations("chat.input");
   const { incognitoEnabled, incognitoSessionId } = useIncognito();
   const [isRecording, setIsRecording] = useState(false);
-  const [recordingCycleCount, setRecordingCycleCount] = useState(0);
-  const [isMuted, setIsMuted] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const stopRecordingRef = useRef<(() => Promise<string | null>) | null>(null);
-  const setMutedRef = useRef<((muted: boolean) => void) | null>(null);
   const currentSessionId = useChatSessionStore(
     (state) => state.currentSessionId
   );
@@ -621,11 +619,7 @@ const AppInputBar = React.memo(function AppInputBar({
   ]);
 
   const handleRecordingChange = useCallback((nextIsRecording: boolean) => {
-    const wasRecording = isRecordingRef.current;
     isRecordingRef.current = nextIsRecording;
-    if (!wasRecording && nextIsRecording) {
-      setRecordingCycleCount((count) => count + 1);
-    }
     setIsRecording(nextIsRecording);
   }, []);
 
@@ -800,11 +794,6 @@ const AppInputBar = React.memo(function AppInputBar({
       );
     },
   }));
-
-  const shouldShowRecordingWaveformBelow =
-    isRecording &&
-    !isVoicePlaybackActive &&
-    (isNewSession || recordingCycleCount === 1);
 
   // A new chat starts empty, unless a link fills it.
   const fromLink = initialContent !== null;
@@ -1343,8 +1332,6 @@ const AppInputBar = React.memo(function AppInputBar({
                     mentions: placeMentions(text, composedRef.current.mentions),
                   })
                 }
-                onMuteChange={setIsMuted}
-                setMutedRef={setMutedRef}
                 onAudioLevel={setAudioLevel}
               />
             ) : (
@@ -1469,6 +1456,16 @@ const AppInputBar = React.memo(function AppInputBar({
 
   return (
     <>
+      {/* The microphone, under the model row and above the composer, at its
+          full width. Presence plays the entry and the exit. */}
+      <Presence
+        show={isRecording && !isTTSActuallySpeaking && !isVoicePlaybackActive}
+        grow
+      >
+        <div className="pb-1.5">
+          <Waveform variant="recording" isActive audioLevel={audioLevel} />
+        </div>
+      </Presence>
       <QueuedMessageBar
         messages={queuedMessages}
         highlightedId={queueNav.highlightedId}
@@ -1513,24 +1510,6 @@ const AppInputBar = React.memo(function AppInputBar({
             // modes. See the corresponding note there for details.
           )}
         >
-          {/* Voice waveform overlay (positioned outside normal flow to avoid resizing input) */}
-          {!isTTSActuallySpeaking &&
-          isRecording &&
-          !isVoicePlaybackActive &&
-          !shouldShowRecordingWaveformBelow ? (
-            <div className="absolute bottom-full mb-1 start-1 end-1 z-10">
-              <Waveform
-                variant="recording"
-                isActive={isRecording}
-                isMuted={isMuted}
-                audioLevel={audioLevel}
-                onMuteToggle={() => {
-                  setMutedRef.current?.(!isMuted);
-                }}
-              />
-            </div>
-          ) : null}
-
           <div
             ref={filesWrapperRef}
             {...(!showFiles ? { inert: true } : {})}
@@ -1676,20 +1655,6 @@ const AppInputBar = React.memo(function AppInputBar({
 
           {chatControls}
 
-          {/* First recording cycle waveform below input */}
-          {shouldShowRecordingWaveformBelow && (
-            <div className="absolute top-full mt-1 start-1 end-1 z-10">
-              <Waveform
-                variant="recording"
-                isActive={isRecording}
-                isMuted={isMuted}
-                audioLevel={audioLevel}
-                onMuteToggle={() => {
-                  setMutedRef.current?.(!isMuted);
-                }}
-              />
-            </div>
-          )}
           {tilePopover && (
             <PasteTilePopover
               text={tilePopover.text}
