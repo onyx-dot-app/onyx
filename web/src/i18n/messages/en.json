@@ -11732,7 +11732,7 @@
       },
       "sessionNotFound": {
         "description": "This chat session doesn't exist or has been deleted.",
-        "title": "Chat not found"
+        "title": "Chat Not Found"
       }
     },
     "appChrome": {
@@ -13682,7 +13682,7 @@
       },
       "notFound": {
         "description": "Did not find a shared chat with the specified ID.",
-        "title": "Shared chat not found"
+        "title": "Shared Chat Not Found"
       },
       "modelSelector": {
         "locked": {
