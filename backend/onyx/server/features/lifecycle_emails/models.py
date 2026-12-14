@@ -2,6 +2,7 @@
 when it goes, by a day range in a period, a condition, or both; and the record
 of what a person was sent."""
 
+import hashlib
 import html
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
@@ -132,12 +133,13 @@ def _literal(text: str) -> str:
 
 class PromptLinks(DataBlock):
     """``intro``, then one link or button per prompt that ``source`` returns,
-    each opening a chat with the prompt filled in. Nothing when there are no
-    prompts."""
+    each opening a chat with the prompt filled in, then ``outro``. Nothing
+    when there are no prompts."""
 
     intro: str
     source: Callable[[Session, User], list[str]]
     as_buttons: bool = False
+    outro: str | None = None
 
     def resolve(self, db_session: Session, user: User) -> tuple[Block, ...]:
         prompts = self.source(db_session, user)
@@ -153,6 +155,7 @@ class PromptLinks(DataBlock):
                 )
                 for prompt in prompts
             ),
+            *([Paragraph(text=self.outro)] if self.outro else []),
         )
 
 
@@ -235,21 +238,29 @@ class EmailSequence(BaseModel):
     name: str
     emails: tuple[EmailDefinition, ...]
 
+    @property
+    def check_key(self) -> str:
+        """Names the sequence's next check in a person's record. It changes
+        when the emails change, so a record that finished the old emails gets
+        the new ones."""
+        keys = ",".join(email.key for email in self.emails).encode()
+        return f"{self.name}:{hashlib.sha256(keys).hexdigest()[:8]}"
+
 
 class SentRecord(BaseModel):
     """The lifecycle emails sent to one person."""
 
     # Every time each email went out, by email key.
     sent: dict[str, list[datetime]] = {}
-    # When each sequence needs looking at again, by sequence name. None means
+    # When each sequence needs looking at again, by its check key. None means
     # nothing is left in it; a sequence not listed is due.
     next_checks: dict[str, datetime | None] = {}
 
     def last_sent_at(self) -> datetime | None:
         return max((at for times in self.sent.values() for at in times), default=None)
 
-    def due(self, sequence: str, now: datetime) -> bool:
-        if sequence not in self.next_checks:
+    def due(self, check_key: str, now: datetime) -> bool:
+        if check_key not in self.next_checks:
             return True
-        at = self.next_checks[sequence]
+        at = self.next_checks[check_key]
         return at is not None and now >= at

@@ -87,7 +87,7 @@ def next_check(
 def lifecycle_emails_due(user_id: UUID, sequence: EmailSequence, now: datetime) -> bool:
     """False until the sequence's stored next check, so most runs stop at one
     read."""
-    return load_sent_record(user_id).due(sequence.name, now)
+    return load_sent_record(user_id).due(sequence.check_key, now)
 
 
 def run_lifecycle_emails(
@@ -122,7 +122,7 @@ def run_lifecycle_emails(
             sent_key = email.key
     store_next_check(
         user.id,
-        sequence.name,
+        sequence.check_key,
         lambda stored: next_check(sequence.emails, stored, period, now),
         now,
     )

@@ -67,31 +67,37 @@ def claim(user_id: UUID, key: str, now: datetime, min_gap: timedelta) -> bool:
 
 
 def release(user_id: UUID, key: str) -> None:
-    """Undoes a claim after a failed send, so a later run can try again."""
+    """Undoes a claim after a failed send, so a later run can try again. The
+    stored next checks go too, since a run that overlapped may have counted
+    the claim as sent."""
     _change(
         user_id,
         lambda record: record.model_copy(
-            update={"sent": {k: v for k, v in record.sent.items() if k != key}}
+            update={
+                "sent": {k: v for k, v in record.sent.items() if k != key},
+                "next_checks": {},
+            }
         ),
     )
 
 
 def store_next_check(
     user_id: UUID,
-    sequence: str,
+    check_key: str,
     next_check: Callable[[SentRecord], datetime | None],
     now: datetime,
 ) -> None:
-    """Stores when to look at ``sequence`` again, worked out from the record as
-    stored; None means nothing is left in it. A sequence that stays due keeps
-    its stored time, so a run that sends nothing writes nothing."""
+    """Stores when to look at a sequence again, under its ``check_key``, worked
+    out from the record as stored; None means nothing is left in it. A
+    sequence that stays due keeps its stored time, so a run that sends
+    nothing writes nothing."""
 
     def update(record: SentRecord) -> SentRecord:
         at = next_check(record)
-        if at is not None and at <= now and record.due(sequence, now):
+        if at is not None and at <= now and record.due(check_key, now):
             return record
         return record.model_copy(
-            update={"next_checks": {**record.next_checks, sequence: at}}
+            update={"next_checks": {**record.next_checks, check_key: at}}
         )
 
     _change(user_id, update)

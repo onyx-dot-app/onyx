@@ -65,6 +65,16 @@ def test_no_prompts_leave_out_the_intro_too() -> None:
     assert resolved.body == (Paragraph(text="After."),)
 
 
+def test_the_outro_follows_the_prompts_and_goes_with_them() -> None:
+    links = PromptLinks(
+        intro="Try:", source=lambda _db, _user: ["First?"], outro="Or ask."
+    )
+    no_prompts = links.model_copy(update={"source": lambda _db, _user: []})
+
+    assert links.resolve(DB, USER)[-1] == Paragraph(text="Or ask.")
+    assert no_prompts.resolve(DB, USER) == ()
+
+
 def test_braces_in_a_prompt_stay_text() -> None:
     rendered = _email(["What is {name}?"], as_buttons=False).resolve(DB, USER).render()
 

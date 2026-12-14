@@ -45,6 +45,17 @@ def test_release_lets_the_email_be_claimed_again() -> None:
     assert claim(USER_ID, "day1", NOW, GAP)
 
 
+def test_release_makes_the_sequences_due_again() -> None:
+    """A run that overlapped the failed send may have stored the sequence as
+    finished, counting the claim as sent."""
+    claim(USER_ID, "day1", NOW, GAP)
+    store_next_check(USER_ID, "trial", lambda _record: None, NOW)
+
+    release(USER_ID, "day1")
+
+    assert load_sent_record(USER_ID).due("trial", NOW)
+
+
 def test_each_person_has_a_record_of_their_own() -> None:
     claim(USER_ID, "day1", NOW, GAP)
 
