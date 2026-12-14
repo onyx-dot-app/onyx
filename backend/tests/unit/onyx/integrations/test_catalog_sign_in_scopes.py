@@ -47,6 +47,31 @@ def test_the_scopes_are_those_that_the_sign_in_discovers_for_the_chosen_products
     ]
 
 
+def test_onyx_client_asks_github_only_for_its_approved_scopes() -> None:
+    github = CATALOG["github"]
+    published = [
+        "repo",
+        "read:org",
+        "read:user",
+        "user:email",
+        "read:packages",
+        "write:packages",
+        "read:project",
+        "project",
+        "gist",
+        "notifications",
+    ]
+    discover = AsyncMock(return_value=[*published, "admin:org"])
+    with patch("onyx.integrations.connections.discover_servers_scopes", discover):
+        scopes = mcp_sign_in_scopes([github.products[0].url], github)
+
+    # GitHub grants a scope that another requested scope includes under the
+    # wider one only, so a request for both never matches the grant.
+    assert scopes == [
+        scope for scope in published if scope not in ("read:packages", "read:project")
+    ]
+
+
 def test_a_product_that_the_entry_does_not_have_is_refused() -> None:
     with pytest.raises(OnyxError, match="has no product jira"):
         catalog_sign_in_scopes(ADMIN, "github", ["github", "jira"])

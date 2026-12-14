@@ -178,8 +178,20 @@
         {
           "key": "github",
           "name": "GitHub",
-          "url": "https://api.githubcopilot.com/mcp/"
+          "url": "https://api.githubcopilot.com/mcp/",
+          "onyx_client": true
         }
+      ],
+      "authorization_server": "https://github.com/login/oauth",
+      "onyx_client_scopes": [
+        "repo",
+        "read:org",
+        "read:user",
+        "user:email",
+        "write:packages",
+        "project",
+        "gist",
+        "notifications"
       ]
     },
     {
