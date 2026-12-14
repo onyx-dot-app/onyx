@@ -22,7 +22,8 @@ from onyx.tools.tool_implementations.http_request import failed_tool_result
 
 # Actions: r read-only (the only safe call), w write, p read-only with a path
 # parameter, f read-only that answers with a file, q read-only whose stored
-# row predates the required argument that the spec now lists. "!" fails the
+# row predates the required argument that the spec now lists, u read-only that
+# no listing has confirmed. "!" fails the
 # call; "3" fails it with a rejected redirect; "x" has no sign-in. For an MCP
 # server, "-" is a server that did not answer and "0" turns every server off.
 CASES = {
@@ -40,6 +41,7 @@ CASES = {
     ),
     "redirect": ("api", "r3", {"outcome": "failed", "status_code": 302}),
     "stale row": ("api", "q", {"outcome": "no_safe_call", "action_count": 1}),
+    "unconfirmed": ("api", "u", {"outcome": "no_safe_call"}),
     "file answer": ("api", "f", {"outcome": "passed", "status_code": 200}),
     "tool list": ("mcp", "rr", {"outcome": "passed", "action_count": 2}),
     "empty tool list": ("mcp", "", {"outcome": "passed"}),
@@ -98,6 +100,7 @@ def test_connection_test(
             key=f"{code}{i}",
             display_name=code,
             read_only=code != "w",
+            available=code != "u",
             # OpenAPI 3.1 takes `true` as a schema.
             # The built tool renders the USER_ID placeholder.
             input_schema={
@@ -180,7 +183,9 @@ def test_connection_test(
 def test_an_action_id_that_is_not_a_safe_action_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    action = IntegrationAction(id=1, key="list", read_only=True, path_template="/pets")
+    action = IntegrationAction(
+        id=1, key="list", read_only=True, path_template="/pets", available=True
+    )
     handler = MagicMock()
     handler.discover_actions.return_value = [action]
     for name, value in {
@@ -258,7 +263,9 @@ def test_the_test_listing_marks_a_refused_sign_in(
 def test_an_api_key_that_the_service_refuses_is_not_saved(
     monkeypatch: pytest.MonkeyPatch, status: int, refused: bool
 ) -> None:
-    action = IntegrationAction(id=1, key="list", read_only=True, path_template="/pets")
+    action = IntegrationAction(
+        id=1, key="list", read_only=True, path_template="/pets", available=True
+    )
     tool = MagicMock()
     tool.run.return_value = ToolResult(
         content="{}",
@@ -304,7 +311,9 @@ def test_an_api_key_that_the_service_refuses_is_not_saved(
 def test_the_key_check_skips_an_integration_with_no_safe_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    write = IntegrationAction(id=1, key="add", read_only=False, path_template="/p")
+    write = IntegrationAction(
+        id=1, key="add", read_only=False, path_template="/p", available=True
+    )
     handler = MagicMock()
     handler.discover_actions.return_value = [write]
     for name, value in {
@@ -379,7 +388,9 @@ def test_a_test_call_that_the_service_refuses_marks_needs_reconnect(
     status: int,
     marked: bool,
 ) -> None:
-    action = IntegrationAction(id=1, key="list", read_only=True, path_template="/pets")
+    action = IntegrationAction(
+        id=1, key="list", read_only=True, path_template="/pets", available=True
+    )
     tool = MagicMock()
     tool.run.return_value = ToolResult(
         content="{}",

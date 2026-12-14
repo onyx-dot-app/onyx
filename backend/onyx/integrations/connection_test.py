@@ -91,7 +91,7 @@ def run_connection_test__no_commit(
             action_count=len(listing.actions),
         )
     actions = list_integration_actions(integration.id, db_session)
-    count = len(actions)
+    count = sum(action.available for action in actions)
     safe = safe_test_actions(integration, actions, db_session)
     action = next(
         (a for a in safe if action_id is None or a.id == action_id),

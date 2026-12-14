@@ -1933,7 +1933,9 @@ def safe_test_actions(
 ) -> list[IntegrationAction]:
     """The actions that a connection test can call. An API row saved before
     actions listed their required arguments does not list them, so the check
-    reads the spec as it is now. With no readable spec, none is safe."""
+    reads the spec as it is now. With no readable spec, none is safe. An
+    action that no listing has confirmed is not safe: its tool can be gone."""
+    actions = [action for action in actions if action.available]
     if integration.kind is not IntegrationKind.API:
         return [action for action in actions if action_can_test(action)]
     try:
