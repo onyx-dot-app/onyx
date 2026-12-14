@@ -328,22 +328,18 @@ def fetch_user_groups(
     return db_session.scalars(stmt).unique().all()
 
 
-def fetch_user_group_member_emails(
-    db_session: Session, user_group_id: int
-) -> dict[UUID, str]:
-    """The id and email of each member, without loading the member rows: a
-    loaded User row computes its permissions, which a roster does not need."""
-    email_col: KeyedColumnElement[Any] = User.__table__.c.email
-    id_col: KeyedColumnElement[Any] = User.__table__.c.id
-    return dict(
-        db_session.execute(
-            select(id_col, email_col)
-            .join(User__UserGroup, User__UserGroup.user_id == id_col)
-            .where(User__UserGroup.user_group_id == user_group_id)
+def fetch_user_group_member_ids(db_session: Session, user_group_id: int) -> list[UUID]:
+    """The ids of the members, without loading the member rows: a loaded User
+    row computes its permissions, which a roster does not need."""
+    return [
+        user_id
+        for user_id in db_session.scalars(
+            select(User__UserGroup.user_id).where(
+                User__UserGroup.user_group_id == user_group_id
+            )
         )
-        .tuples()
-        .all()
-    )
+        if user_id is not None
+    ]
 
 
 def fetch_user_group_member_counts(
@@ -692,9 +688,7 @@ def add_users_to_user_group(
     _check_user_group_is_modifiable(db_user_group)
     _assert_default_group_update_allowed(user, db_user_group, attaching_cc_pairs=False)
 
-    current_user_ids = list(
-        fetch_user_group_member_emails(db_session, db_user_group.id)
-    )
+    current_user_ids = fetch_user_group_member_ids(db_session, db_user_group.id)
     current_user_ids_set = set(current_user_ids)
     new_user_ids = [
         user_id for user_id in user_ids if user_id not in current_user_ids_set
@@ -924,7 +918,7 @@ def update_user_group(
         access_level=CCPairAccessLevel.EDIT,
     )
 
-    current_user_ids = set(fetch_user_group_member_emails(db_session, user_group_id))
+    current_user_ids = set(fetch_user_group_member_ids(db_session, user_group_id))
     updated_user_ids = set(user_group_update.user_ids)
     added_user_ids = list(updated_user_ids - current_user_ids)
     removed_user_ids = list(current_user_ids - updated_user_ids)
@@ -1104,8 +1098,9 @@ def set_user_group_data_access_cc_pairs(
 
 def set_group_manager__no_commit(
     db_session: Session, *, user_id: UUID, group_id: int, is_manager: bool
-) -> None:
-    """Set manager status for an existing group member without committing."""
+) -> str:
+    """Set manager status for an existing group member without committing.
+    Returns the member's email, for the audit record."""
     lock_group_membership(db_session)
     edge = db_session.scalar(
         select(User__UserGroup).where(
@@ -1116,6 +1111,15 @@ def set_group_manager__no_commit(
     if edge is None:
         raise ValueError(f"User '{user_id}' is not a member of group '{group_id}'")
     edge.is_manager = is_manager
+    email_col: KeyedColumnElement[Any] = User.__table__.c.email
+    email = db_session.scalar(
+        select(email_col).where(
+            User.id == user_id  # ty: ignore[invalid-argument-type]
+        )
+    )
+    if email is None:
+        raise RuntimeError(f"Bug: member '{user_id}' has no user row")
+    return email
 
 
 def rename_user_group(

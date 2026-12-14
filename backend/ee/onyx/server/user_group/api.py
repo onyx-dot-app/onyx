@@ -17,7 +17,7 @@ from ee.onyx.db.user_group import (
     fetch_user_group,
     fetch_user_group_for_snapshot,
     fetch_user_group_member_counts,
-    fetch_user_group_member_emails,
+    fetch_user_group_member_ids,
     fetch_user_groups,
     fetch_user_groups_for_user,
     insert_user_group,
@@ -606,7 +606,7 @@ def delete_user_group(
     group_name = existing.name if existing else None
     member_ids = [
         str(member_id)
-        for member_id in fetch_user_group_member_emails(db_session, user_group_id)
+        for member_id in fetch_user_group_member_ids(db_session, user_group_id)
     ]
 
     try:
@@ -806,12 +806,9 @@ def set_group_manager(
     assert_group_config_is_editable(db_session, user_group_id, "assign a manager on")
 
     group = fetch_user_group(db_session, user_group_id)
-    target_email = fetch_user_group_member_emails(db_session, user_group_id).get(
-        request.user_id
-    )
 
     try:
-        set_group_manager__no_commit(
+        target_email = set_group_manager__no_commit(
             db_session,
             user_id=request.user_id,
             group_id=user_group_id,

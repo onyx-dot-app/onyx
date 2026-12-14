@@ -5,7 +5,6 @@ must emit nothing while an add/remove of users must emit exactly one event.
 """
 
 import logging
-from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -19,19 +18,13 @@ from tests.utils.audit import audit_events
 pytestmark = pytest.mark.usefixtures("enterprise_audit")
 
 
-def _make_db_session(
-    existing_user_ids: list[Any], existing_cc_pair_ids: list[int]
-) -> MagicMock:
+def _make_db_session(existing_cc_pair_ids: list[int]) -> MagicMock:
     group = MagicMock()
     group.name = "Engineering"
     group.is_default = False
     group.cc_pairs = [MagicMock(id=cid) for cid in existing_cc_pair_ids]
     db_session = MagicMock()
     db_session.scalar.return_value = group
-    # The member roster is read as (id, email) rows.
-    db_session.execute.return_value.tuples.return_value.all.return_value = [
-        (uid, f"{uid}@example.com") for uid in existing_user_ids
-    ]
     # No users are removed in these cases, so the removed-users lookup is empty.
     db_session.scalars.return_value.unique.return_value = []
     return db_session
@@ -58,7 +51,7 @@ def test_update_user_group_emits_on_membership_change(
 ) -> None:
     existing = uuid4()
     added = uuid4()
-    db_session = _make_db_session([existing], [10])
+    db_session = _make_db_session([10])
     admin = MagicMock(
         id="admin-1",
         email="admin@example.com",
@@ -68,7 +61,13 @@ def test_update_user_group_emits_on_membership_change(
         is_group_manager=False,
     )
 
-    with caplog.at_level(logging.INFO, logger="onyx.audit"):
+    with (
+        caplog.at_level(logging.INFO, logger="onyx.audit"),
+        patch(
+            "ee.onyx.db.user_group.fetch_user_group_member_ids",
+            return_value=[existing],
+        ),
+    ):
         update_user_group(
             db_session=db_session,
             user=admin,
@@ -102,7 +101,7 @@ def test_update_user_group_cc_pair_only_emits_nothing(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     existing = uuid4()
-    db_session = _make_db_session([existing], [10])
+    db_session = _make_db_session([10])
     admin = MagicMock(
         id="admin-1",
         email="admin@example.com",
@@ -112,7 +111,13 @@ def test_update_user_group_cc_pair_only_emits_nothing(
         is_group_manager=False,
     )
 
-    with caplog.at_level(logging.INFO, logger="onyx.audit"):
+    with (
+        caplog.at_level(logging.INFO, logger="onyx.audit"),
+        patch(
+            "ee.onyx.db.user_group.fetch_user_group_member_ids",
+            return_value=[existing],
+        ),
+    ):
         update_user_group(
             db_session=db_session,
             user=admin,
