@@ -127,8 +127,10 @@ export default function useChatSessionController({
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
+  // A saved message moves its chat to the top of the sidebar.
   const queue = useChatSessionQueue(
-    !incognitoEnabled && !user?.is_anonymous_user
+    !incognitoEnabled && !user?.is_anonymous_user,
+    refreshChatSessions
   );
 
   // A chat that is already loaded shows in the render that follows the click;
