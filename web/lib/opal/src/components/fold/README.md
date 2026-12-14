@@ -32,8 +32,10 @@ its item as fits. A fold elsewhere only opens and closes.
 - The height animates in the Web Animations API: one curve each way
   (`FOLD_OPEN_MS`, 300ms, ease-in-out). Opening, the content fades in (180ms)
   once the height has finished; closing, it fades out as the height starts to
-  drop. A change mid-animation continues from the current height. A fold open
-  from the start shows at once. Reduced motion turns the animation off.
+  drop. A change mid-animation continues from the current height. Content
+  that grows while the fold opens (a streaming body) moves the height's end
+  on the same clock, and the scroll's end with it. A fold open from the start
+  shows at once. Reduced motion turns the animation off.
 - In a scroll area, a CSS height animation fights the browser's scroll
   correction: a tall body collapses from more height than the area shows, and
   the area's own height follows only once its content is shorter than its cap.
