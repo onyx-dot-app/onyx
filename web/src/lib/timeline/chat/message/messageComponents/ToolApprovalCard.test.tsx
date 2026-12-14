@@ -85,7 +85,7 @@ const request: ToolApprovalRequest = {
   type: PacketType.TOOL_APPROVAL_REQUEST,
   approval_id: "approval-1",
   tool_call_id: "call-1",
-  tool_name: "mcp__3__github__create_issue",
+  tool_name: "mcp__github__create_issue",
   display_name: "Create issue",
   arguments: { title: "Fix login", labels: ["bug", "p1"] },
   agent_name: null,
@@ -607,13 +607,11 @@ describe("A scheduled task's creation request", () => {
       {
         id: 7,
         name: "Slack",
-        app_type: "SLACK",
         needs_sign_in: false,
       },
       {
         id: 8,
         name: "Linear",
-        app_type: "LINEAR",
         needs_sign_in: true,
       },
     ],
@@ -915,7 +913,7 @@ describe("A scheduled task's creation request", () => {
     [
       "a task payload of an integration tool",
       task,
-      "mcp__3__github__create_issue",
+      "mcp__github__create_issue",
     ],
     ["a resume payload of a create tool", resumeTask, "CronCreate"],
     ["a create payload of the update tool", task, "automations_update"],

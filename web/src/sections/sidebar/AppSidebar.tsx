@@ -86,6 +86,8 @@ import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
 import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
+import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
+import { usePlaygroundDeletion } from "@/lib/playground-trial/hooks";
 
 interface RecentsSectionProps {
   chatSessions: ChatSession[];
@@ -225,6 +227,7 @@ export default function AppSidebar() {
   const moveChatErrorMessage = t("appSidebar.moveChatError.message");
   const navigation = useNavigation();
   const homes = useWindowHomes();
+  const deletion = usePlaygroundDeletion();
   useTrackChatRuns();
 
   const {
@@ -536,6 +539,11 @@ export default function AppSidebar() {
             </>
           </SidebarLayouts.Body>
           <GettingStartedFooter />
+          {deletion && (
+            <SidebarLayouts.Footer>
+              <ReadOnlyCard />
+            </SidebarLayouts.Footer>
+          )}
         </KeptPage>
       </SidebarLayouts.Root>
     </ChatSearchCommandMenu>

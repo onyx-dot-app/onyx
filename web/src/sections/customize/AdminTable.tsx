@@ -102,6 +102,8 @@ export function AdminSourceFilter({
       value={value ?? ALL}
       defaultOption={ALL}
       disabled={disabled}
+      // It only filters the rows shown, so a read-only page keeps it.
+      readingAid
       options={[{ value: ALL, title: allLabel }, ...options]}
       onValueChange={(next) => onChange(next === ALL ? null : next)}
     />

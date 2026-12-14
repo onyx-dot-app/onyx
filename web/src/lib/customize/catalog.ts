@@ -74,26 +74,20 @@ export function groupBySection<T>(
   );
 }
 
-/** What the user has of an item, as its card and page show it:
- * - "install": the one action; for an integration it also signs in.
+/** What the user has of a skill or plugin, as its card and page show it.
+ * Integrations use their member state instead (`access.state`).
+ * - "install": the one action.
  * - "installed": on, and the user can uninstall it.
  * - "installedLocked": on, and the user cannot turn it off.
  * - "required": on, as the install setting requires.
- * - "requiredSignIn": required, and it needs the user's own sign-in.
  * - "alwaysOn": built into Onyx.
- * - "setUp": an app nobody added yet, which the user can set up.
- * - "needsSetup": waits for a user who can set it up.
- * - "unavailable": no action; the item shows only to its owner or to a
- *   user who turned it on, and its page says why. */
+ * - "unavailable": no action; its page says why. */
 export type InstallState =
   | "install"
   | "installed"
   | "installedLocked"
   | "required"
-  | "requiredSignIn"
   | "alwaysOn"
-  | "setUp"
-  | "needsSetup"
   | "unavailable";
 
 /** The item is on for the user and works. */

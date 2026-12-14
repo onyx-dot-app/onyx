@@ -3,7 +3,6 @@ import { SvgChevronDown, SvgChevronRight, SvgRefreshCw } from "@opal/icons";
 import { Button, CopyButton, MessageCard, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { Hoverable } from "@opal/core";
-import { richNodes } from "@opal/utils";
 import {
   getErrorIcon,
   getErrorTitle,
@@ -13,7 +12,9 @@ import {
   RateLimitDetails,
   RATE_LIMITED_ERROR_CODE,
 } from "@/app/app/types";
-import { CONTACT_SALES_URL } from "@/lib/constants";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { salesHandoffParts } from "@/lib/playground-sales/utils";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { useTranslations } from "next-intl";
 
@@ -130,28 +131,25 @@ function RateLimitDetailLines({ details }: { details: RateLimitDetails }) {
   const t = useTranslations("chat.messages");
   const resetLine = useRateLimitResetLine(details);
   const playground = details.policy === PLAYGROUND_LIMIT_POLICY;
+  const handoff = useSalesHandoff("chat-limit");
+  const playgroundLine = salesHandoffParts(
+    t("rateLimitBanner.playground.text"),
+    handoff
+  );
   return (
     <>
       {details.model && (
         <DetailLine>{t("rateLimitBanner.otherModels.text")}</DetailLine>
       )}
       {playground && (
-        <DetailLine>
-          {richNodes(
-            t.rich("rateLimitBanner.playground.text", {
-              link: (chunks) => (
-                <a
-                  href={CONTACT_SALES_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  {chunks}
-                </a>
-              ),
-            })
+        <>
+          <DetailLine>{playgroundLine.text}</DetailLine>
+          {playgroundLine.action && (
+            <Section alignItems="start" height="fit">
+              <SalesActionButton action={playgroundLine.action} size="sm" />
+            </Section>
           )}
-        </DetailLine>
+        </>
       )}
       {resetLine && <DetailLine>{resetLine}</DetailLine>}
     </>

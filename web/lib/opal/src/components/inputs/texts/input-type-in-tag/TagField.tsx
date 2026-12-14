@@ -58,6 +58,9 @@ interface TagFieldBaseProps {
   /** Dims the field, disables the input, hides the remove and clear buttons. */
   disabled?: boolean;
 
+  /** Keeps the field on in a readable read-only region. */
+  readingAid?: boolean;
+
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
   /**
@@ -172,9 +175,10 @@ function TagField({
   children,
   trailingAction,
   readOnly = false,
+  readingAid,
   triggerRef: triggerRefProp,
 }: TagFieldProps) {
-  const disabled = useInputDisabled(disabledProp);
+  const disabled = useInputDisabled(disabledProp, readingAid);
   const strings = useOpalStrings();
   const ownRootRef = useRef<HTMLDivElement>(null);
   const ownInputRef = useRef<HTMLInputElement>(null);

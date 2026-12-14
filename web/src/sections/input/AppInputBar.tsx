@@ -118,6 +118,9 @@ import {
   useComposerHistory,
   useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { withSalesTail } from "@/lib/playground-sales/utils";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
 import KeyHints from "@/sections/input/KeyHints";
@@ -441,12 +444,16 @@ const AppInputBar = React.memo(function AppInputBar({
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
+  // In the playground's read-only week it is locked too, with that reason.
   const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  const readOnly = usePlaygroundReadOnly();
+  const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
   // state never remounts the composer; it shows only without models.
-  const lockedTooltip =
-    providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
+  const lockedTooltip = readOnly
+    ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
+    : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
       ? markdown(
           tAdminModels("sections.chat.empty", {
             url: ADMIN_ROUTES.AI_PROVIDERS.path,
@@ -454,8 +461,9 @@ const AppInputBar = React.memo(function AppInputBar({
         )
       : t("appInputBar.noModels.askAdminTooltip");
 
-  const activePlaceholder =
-    queuedMessages.length > 0 && !message
+  const activePlaceholder = readOnly
+    ? t("appInputBar.input.readOnlyPlaceholder")
+    : queuedMessages.length > 0 && !message
       ? t("appInputBar.input.queuedPlaceholder")
       : isRecording
         ? t("appInputBar.input.listeningPlaceholder")
@@ -1498,7 +1506,7 @@ const AppInputBar = React.memo(function AppInputBar({
       <Disabled
         disabled={disabled}
         tooltip={lockedTooltip}
-        tooltipHidden={!noModels}
+        tooltipHidden={!noModels && !readOnly}
         tooltipSide="top"
         tooltipAlign="follow"
       >

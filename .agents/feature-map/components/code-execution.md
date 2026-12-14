@@ -187,8 +187,9 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         the shape's run name) when code mode applies; in
                                         both modes
                                         SearchTool._run, not the prompt, caps queries at 3
-  stubs.py:build_tool_stubs             function names `<namespace>__<name>` from
-                                        Tool.code_mode_function_name (MCP: server), as
+  stubs.py:build_tool_stubs             function names from Tool.code_mode_function_name
+                                        (its qualified_name, such as an MCP tool's model
+                                        name, else `<namespace>__<name>`), as
                                         methods of `class tools` (programs call
                                         `await tools.<name>(...)`);
                                         `listed_text` (no DEFERRED ones, in the description);
@@ -422,7 +423,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         call's sandbox/command_approvals.py:CommandApprovals
                                         shows the egress proxy's held Ask requests of the
                                         command as approval cards and keeps the call open
-                                        while one waits, [[craft-external-apps#source-ip-is-identity]]); each
+                                        while one waits, [[sandbox-egress-proxy#source-ip-is-identity]]); each
                                         ExecOutputDelta -> ToolProgress, which the tool
                                         stops at the call's character budget (the request
                                         of the shape's arguments: max_output_tokens x 4, or
@@ -1238,9 +1239,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     that waits for a child run (`Tool.result_from_children`) must be `DIRECT`.
     `tools/tool_implementations/code_mode/code_mode_tool.py:with_code_mode`
     raises otherwise. The code mode tools are `DIRECT` too. MCP functions are
-    named from `mcp__<server id>__<server>__<tool>`
-    (`MCPTool.code_mode_function_name`), converted to a Python identifier
-    that stays unique among the turn's functions. The description lists each
+    named by the tool's model name (`mcp__<server>__<tool>`, made unique in
+    the turn by `tools/tool_name.py:model_tool_names`;
+    `CodeModeFunctionName.qualified_name`), converted to a Python identifier;
+    the namespace `mcp__<integration>` groups an integration's functions. The description lists each
     namespace of deferred functions on one line with the first line of its
     description (`CodeModeFunctionName.namespace_description`, set by the
     group's owner: a fixed line for a built-in group such as `library`, the
@@ -1327,7 +1329,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     A dump from another program version (the Monty version plus the host
     interface version, `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`) stops the program with
     `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION_MESSAGE`. An approved call runs then, unless its
-    tool is gone, its function name now names another tool, or its parameters
+    tool is gone, its function name now names another tool or another
+    integration action (`CodeModeCall.integration_action_id`), or its parameters
     changed (`UNAVAILABLE_CALL_MESSAGE`); a
     rejected call raises the rejection in the program. The program's lifetime
     counts the time it ran before it parked, not the wait. A run that ends
