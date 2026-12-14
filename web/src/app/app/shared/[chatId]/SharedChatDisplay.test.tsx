@@ -31,6 +31,27 @@ jest.mock("@/app/app/services/lib", () => ({
 jest.mock("@/lib/languageModels/hooks", () => ({
   useLanguageModels: () => ({ llmProviders: [] }),
 }));
+// ReadOnlyComposer.test.tsx covers the locked composer itself.
+jest.mock("@/sections/input/ReadOnlyComposer", () => ({
+  __esModule: true,
+  default: ({
+    agent,
+    modelName,
+    children,
+  }: {
+    agent: Agent;
+    modelName: string | null;
+    children: React.ReactNode;
+  }) => (
+    <div
+      data-testid="read-only-composer"
+      data-agent-id={agent.id}
+      data-model-name={modelName ?? ""}
+    >
+      {children}
+    </div>
+  ),
+}));
 jest.mock("@/providers/AppBackgroundProvider", () => ({
   useAppBackground: () => ({ hasBackground: false }),
 }));
@@ -226,7 +247,10 @@ function SharedChatInWorkspace({ children }: { children: ReactNode }) {
 function renderSharedChat(chatSession: BackendChatSession) {
   render(
     <SharedChatInWorkspace>
-      <SharedChatDisplay chatSession={chatSession} persona={{} as Agent} />
+      <SharedChatDisplay
+        chatSession={chatSession}
+        persona={{ id: 7 } as Agent}
+      />
     </SharedChatInWorkspace>
   );
 }
@@ -393,14 +417,24 @@ test("a shared chat's title sits in the page header after Shared", async () => {
 });
 
 test("a shared chat's input bar is locked and offers a new session", async () => {
-  renderSharedChat(sharedChat());
+  const chat = sharedChat();
+  renderSharedChat({
+    ...chat,
+    current_alternate_model: "model-1",
+    messages: chat.messages.map((m) =>
+      m.message_type === "assistant"
+        ? { ...m, model_display_name: "model-2" }
+        : m
+    ),
+  });
 
   expect(
     await screen.findByRole("button", { name: "Start New Session" })
   ).toBeEnabled();
-  // The muted input bar under the notice takes no input
-  expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  // The chat's own composer, locked, for the shared chat's agent and model
+  const composer = screen.getByTestId("read-only-composer");
+  expect(composer).toHaveAttribute("data-agent-id", "7");
+  expect(composer).toHaveAttribute("data-model-name", "model-2");
 });
 
 test("every message of a shared chat shows its time, and no feedback", async () => {

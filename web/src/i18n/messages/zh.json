@@ -13674,6 +13674,9 @@
       "inputBar": {
         "startSessionButton": {
           "label": "开始新会话"
+        },
+        "locked": {
+          "tooltip": "只有此聊天的所有者可以发送消息。"
         }
       },
       "newChatButton": {
@@ -13682,6 +13685,11 @@
       "notFound": {
         "description": "未找到指定 ID 的共享对话。",
         "title": "未找到共享对话"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "只有此聊天的所有者可以更改模型。"
+        }
       }
     },
     "welcome": {

@@ -13674,6 +13674,9 @@
       "inputBar": {
         "startSessionButton": {
           "label": "새 세션 시작"
+        },
+        "locked": {
+          "tooltip": "이 채팅의 소유자만 메시지를 보낼 수 있습니다."
         }
       },
       "newChatButton": {
@@ -13682,6 +13685,11 @@
       "notFound": {
         "description": "지정한 ID의 공유 채팅을 찾을 수 없습니다.",
         "title": "공유 채팅을 찾을 수 없음"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "이 채팅의 소유자만 모델을 변경할 수 있습니다."
+        }
       }
     },
     "welcome": {

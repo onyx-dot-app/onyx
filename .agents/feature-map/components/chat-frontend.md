@@ -579,20 +579,26 @@
   confirmation; a failure still shows a toast. A share link opens a
   read-only copy. The page needs a session, so a visitor with none goes to
   sign-in.
-- **A user reads a shared chat** (`app/app/shared/[chatId]/SharedChatDisplay.tsx`).
-  The app chrome's header shows `Shared / {chat title}`, with the share date
-  and owner at its end on a wide screen: the page portals `TitleCrumbs`
+- **A user reads a shared chat**
+  (`app/app/shared/[chatId]/SharedChatDisplay.tsx`). The app chrome's header
+  shows `Shared / {chat title}`, with the share date and owner at its end on a
+  wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
-  header's `headerTitleSlot` (`layouts/chromes/AppWorkspace.tsx`). The input
-  bar is `BaseInputBar`, disabled and `inert` under Start New Session. It is
-  not `AppInputBar`: that composer reads the open chat's store entry, drafts
-  and the shared attachment list, which the kept chat page owns, and a second
-  one clears its attachments. The message list is `sections/chat/ChatUI.tsx`,
-  the same component as `/app`: the page passes a `ChatViewSource` (its
-  messages, tree and chat state from `useSharedChatSession`) in place of the
-  chat store, and no owner actions. The page wraps itself in
-  `SharedChatContext` (`lib/chat/sharedChat.ts`), read by
-  `lib/chat/hooks.ts:useIsSharedChat`. Under it `MessageToolbar` hides
+  header's `headerTitleSlot` (`layouts/chromes/AppWorkspace.tsx`). The
+  composer is `sections/input/ReadOnlyComposer.tsx`: the `/app` model row
+  (`MultiModelSelector`, `disabled`, showing the latest answer's model or the
+  chat's) and `AppInputBar`, under Start New Session. Its model and tool state
+  are its own, so the kept chat page's stay as they were. A `disabled`
+  `AppInputBar` shows the bar under a mask, makes its contents `inert`, hides
+  the key hints, and does not read or write the shared attachment list or the
+  chat's draft, so it leaves the kept chat page's composer as it was. `/app`
+  passes `disabled` while the composer is locked (no provider, onboarding, the
+  playground's read-only week). The message list is
+  `sections/chat/ChatUI.tsx`, the same component as `/app`: the page passes a
+  `ChatViewSource` (its messages, tree and chat state from
+  `useSharedChatSession`) in place of the chat store, and no owner actions.
+  The page wraps itself in `SharedChatContext` (`lib/chat/sharedChat.ts`),
+  read by `lib/chat/hooks.ts:useIsSharedChat`. Under it `MessageToolbar` hides
   feedback and regenerate and shows the answer's own model, `HumanMessage`
   hides edit and its version switch, `AgentMessage` hides its version switch,
   `MultiModelResponseView` is read-only (equal-width panels, no pick),

@@ -13674,6 +13674,9 @@
       "inputBar": {
         "startSessionButton": {
           "label": "新しいセッションを開始"
+        },
+        "locked": {
+          "tooltip": "このチャットの所有者だけがメッセージを送信できます。"
         }
       },
       "newChatButton": {
@@ -13682,6 +13685,11 @@
       "notFound": {
         "description": "指定された ID の共有チャットが見つかりませんでした。",
         "title": "共有チャットが見つかりません"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "このチャットの所有者だけがモデルを変更できます。"
+        }
       }
     },
     "welcome": {

@@ -29,7 +29,7 @@ import { Agent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import useOnMount from "@/hooks/useOnMount";
-import BaseInputBar from "@/sections/input/BaseInputBar";
+import ReadOnlyComposer from "@/sections/input/ReadOnlyComposer";
 import TitleCrumbs from "@/layouts/chromes/TitleCrumbs";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import {
@@ -289,7 +289,18 @@ export default function SharedChatDisplay({
                   </ChatScrollContainer>
                 </Section>
               }
-              composer={<SharedChatInputBar />}
+              composer={
+                <SharedChatComposer
+                  persona={persona}
+                  modelName={
+                    source.messages.findLast(
+                      (message) => message.type === "assistant"
+                    )?.modelDisplayName ??
+                    chatSession.current_alternate_model ??
+                    null
+                  }
+                />
+              }
             />
           </Section>
         </PublishedFilesPanelContext.Provider>
@@ -354,27 +365,23 @@ function SharedChatTitle({ chatSession }: SharedChatTitleProps) {
   );
 }
 
+interface SharedChatComposerProps {
+  persona: Agent;
+  /** The latest answer's model, or the chat's. */
+  modelName: string | null;
+}
+
 /**
- * The chat input's shell, muted and locked: only the owner writes in a shared
- * chat.
+ * The chat's composer, locked: only the owner writes in a shared chat. The
+ * viewer can start a session of their own.
  */
-function SharedChatInputBar() {
+function SharedChatComposer({ persona, modelName }: SharedChatComposerProps) {
   const t = useTranslations("chat.sharedChat.inputBar");
-  const tInput = useTranslations("chat.input");
   const appPosition = useAppPosition();
   return (
-    <div className="relative w-full">
-      <div inert aria-hidden>
-        <BaseInputBar
-          onSubmit={() => false}
-          isRunning={false}
-          disabled
-          placeholder={tInput("appInputBar.input.placeholder")}
-        />
-      </div>
-      <div className="absolute inset-0 rounded-16 backdrop-blur-xs bg-background-neutral-00/50" />
-      <div className="absolute inset-0">
-        <Section flexDirection="row" gap={2} padding={2} wrap>
+    <ReadOnlyComposer agent={persona} modelName={modelName}>
+      <Section flexDirection="row" gap={2} padding={2} wrap>
+        <Section width="fit" height="fit" className="pointer-events-auto">
           <Button
             prominence="secondary"
             icon={SvgEditBig}
@@ -383,7 +390,7 @@ function SharedChatInputBar() {
             {t("startSessionButton.label")}
           </Button>
         </Section>
-      </div>
-    </div>
+      </Section>
+    </ReadOnlyComposer>
   );
 }

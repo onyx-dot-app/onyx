@@ -13674,6 +13674,9 @@
       "inputBar": {
         "startSessionButton": {
           "label": "Iniciar nueva sesión"
+        },
+        "locked": {
+          "tooltip": "Solo el propietario de este chat puede enviar mensajes."
         }
       },
       "newChatButton": {
@@ -13682,6 +13685,11 @@
       "notFound": {
         "description": "No se encontró un chat compartido con el ID especificado.",
         "title": "Chat compartido no encontrado"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "Solo el propietario de este chat puede cambiar los modelos."
+        }
       }
     },
     "welcome": {
