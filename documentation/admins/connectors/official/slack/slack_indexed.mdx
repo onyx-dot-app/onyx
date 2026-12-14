@@ -103,8 +103,13 @@ The connector is available in all editions.
 ## Document access
 
 - **Everyone in Your Organization**: All Onyx users can search the indexed channels.
-- **Specific Groups**: Only members of the selected Onyx user groups can search the indexed channels. This is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted.
-- **Sync with Slack**: Onyx mirrors Slack channel membership. Messages from public channels stay visible to all users. Messages from private channels are visible only to Onyx users whose email matches a channel member. This needs the `users:read.email` scope.
+- **Specific Groups**: Only members of the selected Onyx user groups can search the indexed channels.
+  This is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted.
+- **Sync with Slack**: Onyx mirrors Slack channel membership.
+  Messages from public channels stay visible to all users.
+  Messages from private channels are visible only to Onyx users whose email matches a channel member.
+  This needs the `users:read.email` scope. This is a paid feature: the Business and Enterprise tiers on Onyx Cloud,
+  and the Enterprise Edition when self-hosted.
 
 ## Enterprise Grid setup
 
@@ -195,7 +200,8 @@ Onyx then indexes the private channels of every workspace that the bot is deploy
   Onyx adds the bot to every private channel that **Channels** and **Channels to Exclude** allow.
   Set **Document Access** to **Sync with Slack**, so that only the members of a channel can search its messages.
   With **Everyone in Your Organization** or **Specific Groups**,
-  all users who can search the connector can read these private messages.
+  all users who can search the connector can read these private messages. **Sync with Slack** needs a paid Onyx plan.
+  See [Document access](#document-access).
 </Warning>
 
 <Steps>
@@ -242,12 +248,17 @@ oauth_config:
 
 How Onyx adds the bot:
 
-- At the start of each index attempt, Onyx lists the unarchived private channels of the bot's workspaces.
+- When an index attempt starts, Onyx lists the unarchived private channels of the bot's workspaces.
   **Channels** and **Channels to Exclude** apply to these channels.
+  An attempt that continues a failed attempt uses the channel list of the failed attempt,
+  so it does not find the private channels that were created after that list.
+  **Manage Index** → **Full Re-index** starts a new list.
 - Onyx adds the bot to a private channel when the index attempt gets to that channel.
   Slack shows the channel members that the bot was added.
-- If someone removes the bot from a private channel, Onyx adds it again in the next index attempt.
-  To stop indexing a channel, add it to **Channels to Exclude**.
+- Permission sync and pruning also list the private channels and add the bot.
+  If someone removes the bot from a private channel, Onyx adds it again in the next index attempt, permission sync,
+  or pruning run. Pruning keeps the channel's messages in the index. To stop indexing a channel,
+  add it to **Channels to Exclude**.
 - The first index attempt reads each private channel from **Index Documents After**, or from its first message.
   A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
   If Onyx adds the bot to a channel later, it does not read that channel's older messages.
@@ -258,7 +269,8 @@ How Onyx adds the bot:
   Slack rejects the token, for example, when the admin is deactivated.
   Install the app again as an active admin and paste the new user token into the credential.
 - Slack returns at most 20 private channels for each list request and limits how often Onyx can send these requests.
-  In an org with thousands of private channels, the list adds minutes to each index attempt.
+  In an org with thousands of private channels, the list adds minutes to each index attempt, permission sync,
+  and pruning run.
 
 ### Permission scoping behavior
 
