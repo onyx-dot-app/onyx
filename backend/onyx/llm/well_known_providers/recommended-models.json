@@ -1,5 +1,5 @@
 {
-  "version": "1.39",
+  "version": "1.40",
   "updated_at": "2026-12-14T00:00:00Z",
   "providers": {
     "openai": {
@@ -69,8 +69,8 @@
           "display_name": "GLM 5.4"
         },
         {
-          "name": "deepseek/deepseek-v4.1-flash-1214",
-          "display_name": "DeepSeek V4.1 Flash 1214"
+          "name": "z-ai/glm-5.3-flash",
+          "display_name": "GLM 5.3 Flash"
         },
         {
           "name": "qwen/qwen4-35b-a3b",
