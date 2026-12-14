@@ -78,6 +78,7 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
+import { useHeldValue } from "@opal/hooks";
 import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
@@ -1113,10 +1114,15 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
+  // An uncached chat has no history until its details load: the hints keep
+  // their last state through the gap, so a chat switch does not flash them.
+  const chatLoading = !toolConfiguration.optionsLoaded;
+  const hasPrevious = useHeldValue(composerHistory.hasPrevious, chatLoading);
+  const hasNext = useHeldValue(composerHistory.hasNext, chatLoading);
   const showHistoryHints =
     !editing &&
     !(queuedMessages.length > 0 && !message) &&
-    (composerHistory.hasPrevious || composerHistory.hasNext);
+    (hasPrevious || hasNext);
 
   const chatControls = (
     <div
@@ -1326,12 +1332,12 @@ const AppInputBar = React.memo(function AppInputBar({
                       {
                         keys: ["↑"],
                         label: t("appInputBar.historyHint.previous.label"),
-                        disabled: !composerHistory.hasPrevious,
+                        disabled: !hasPrevious,
                       },
                       {
                         keys: ["↓"],
                         label: t("appInputBar.historyHint.next.label"),
-                        disabled: !composerHistory.hasNext,
+                        disabled: !hasNext,
                       },
                     ]
                   : []),
@@ -1585,7 +1591,7 @@ const AppInputBar = React.memo(function AppInputBar({
           <div className="flex flex-row items-center w-full">
             <div
               ref={inputWrapperRef}
-              className="px-3 py-2 flex-1 flex h-11 overflow-hidden"
+              className="px-3 pb-2 pt-3 flex-1 flex h-11 overflow-hidden"
             >
               <div
                 ref={inputRef}
@@ -1612,7 +1618,7 @@ const AppInputBar = React.memo(function AppInputBar({
                 onInput={handleContentEditableInput}
                 onCompositionStart={handleCompositionStart}
                 onCompositionEnd={handleCompositionEnd}
-                className="p-[2px] w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                className="w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
                 tabIndex={disabled ? -1 : 0}
                 style={{
                   scrollbarWidth: "thin",

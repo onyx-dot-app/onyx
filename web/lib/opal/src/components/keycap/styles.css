@@ -15,7 +15,7 @@
   background-image: linear-gradient(
     to bottom,
     var(--background-neutral-00) 0%,
-    var(--background-tint-02) 100%
+    var(--background-tint-01) 100%
   );
   /* Browsers round a border to whole pixels, so the key's thicker bottom
      edge is an inner shadow on the 1px border. */
