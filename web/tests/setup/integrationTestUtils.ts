@@ -54,6 +54,7 @@ export function makeDetail(
       scopes: ["read"],
       additional_params: null,
       pkce: null,
+      token_endpoint_auth_method: null,
       client_id: "client-1",
       has_client_secret: true,
     },

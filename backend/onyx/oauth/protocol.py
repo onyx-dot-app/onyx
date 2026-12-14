@@ -1,10 +1,13 @@
 """Pure request construction for outgoing OAuth authorization-code flows."""
 
-from collections.abc import Mapping
+import base64
+from collections.abc import Collection, Mapping
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
 
 from pydantic import BaseModel
+
+from onyx.db.enums import OAuthTokenEndpointAuthMethod
 
 OAUTH_RESPONSE_TYPE_CODE = "code"
 OAUTH_GRANT_TYPE_AUTHORIZATION_CODE = "authorization_code"
@@ -61,6 +64,8 @@ class OAuthFlowParams(BaseModel):
     token_url: str
     client_id: str
     client_secret: str | None = None
+    # None: automatic (authenticate_token_request).
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None
     scopes: list[str] | None = None
     additional_params: dict[str, Any] | None = None
 
@@ -145,10 +150,10 @@ def build_authorization_code_token_body(
     code: str,
     redirect_uri: str,
     client_id: str | None = None,
-    client_secret: str | None = None,
     code_verifier: str | None = None,
 ) -> dict[str, str]:
-    """Build grant fields; omit client credentials supplied through HTTP Basic."""
+    """Build grant fields. ``authenticate_token_request`` adds the client
+    secret."""
     body = {
         "grant_type": OAUTH_GRANT_TYPE_AUTHORIZATION_CODE,
         "code": code,
@@ -156,8 +161,44 @@ def build_authorization_code_token_body(
     }
     if client_id is not None:
         body["client_id"] = client_id
-    if client_secret is not None:
-        body["client_secret"] = client_secret
     if code_verifier is not None:
         body["code_verifier"] = code_verifier
     return body
+
+
+def authenticate_token_request(
+    form: Mapping[str, str],
+    *,
+    configured: OAuthTokenEndpointAuthMethod | None,
+    supported: Collection[str] | None = None,
+    client_id: str | None,
+    client_secret: str | None,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The form and the headers of a token request that authenticate a
+    client whose registration names no method (RFC 6749 2.3.1). The method
+    is the admin's choice, else HTTP Basic when the server metadata lists it
+    and not the request body, else the request body. Most servers take the
+    body, so it is the choice when the metadata lists both methods or none.
+    The form carries the client ID. A client without a secret sends no
+    credentials: the form stays as it is."""
+    if not client_id or not client_secret:
+        return dict(form), {}
+    basic = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+    post = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST
+    method = configured or (
+        basic
+        if supported is not None
+        and basic.value in supported
+        and post.value not in supported
+        else post
+    )
+    if method is basic:
+        # RFC 6749 2.3.1 form-encodes the ID and the secret before Basic.
+        credentials = f"{quote(client_id, safe='')}:{quote(client_secret, safe='')}"
+        return (
+            dict(form),
+            {
+                "Authorization": f"Basic {base64.b64encode(credentials.encode()).decode()}"
+            },
+        )
+    return {**form, "client_secret": client_secret}, {}

@@ -1152,6 +1152,14 @@ class IntegrationOAuthProviderMode(str, PyEnum):
         )
 
 
+class OAuthTokenEndpointAuthMethod(str, PyEnum):
+    """How a confidential client authenticates at the token endpoint
+    (RFC 6749 2.3.1)."""
+
+    CLIENT_SECRET_BASIC = "client_secret_basic"
+    CLIENT_SECRET_POST = "client_secret_post"
+
+
 class IntegrationConnectionStatus(str, PyEnum):
     CONNECTED = "connected"
     NEEDS_RECONNECT = "needs_reconnect"

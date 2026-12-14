@@ -1,12 +1,20 @@
+import base64
+import io
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 from uuid import UUID
 
 import pytest
 import requests
+from urllib3.response import HTTPResponse
 
-from onyx.db.enums import IntegrationKind, PluginInstallationPolicy
+from onyx.auth import oauth_token_manager
+from onyx.db.enums import (
+    IntegrationKind,
+    OAuthTokenEndpointAuthMethod,
+    PluginInstallationPolicy,
+)
 from onyx.db.models import Integration, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -73,10 +81,11 @@ def _callback(
     manager: bool,
     *,
     mcp_exchange: Callable[..., None] | None = None,
-    manual_exchange: Callable[..., None] = _refused_manual_exchange,
+    manual_exchange: Callable[..., object] = _refused_manual_exchange,
     error: str | None = None,
     owner: bool = False,
     token_url: str = "https://t.example",
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
 ) -> OnyxError:
     integration = Integration(
         id=7,
@@ -94,7 +103,11 @@ def _callback(
     )
     monkeypatch.setattr(oauth, "get_integration_by_id", lambda *_: integration)
     monkeypatch.setattr(oauth, "_check_may_connect", lambda *_: False)
-    client = MagicMock(scopes=[], additional_params=None)
+    client = MagicMock(
+        scopes=[],
+        additional_params=None,
+        token_endpoint_auth_method=token_endpoint_auth_method,
+    )
     monkeypatch.setattr(oauth, "_check_settings_unchanged", lambda *_: client)
     monkeypatch.setattr(oauth, "manages_integration", lambda *_: manager)
     monkeypatch.setattr(oauth, "owns_private_integration", lambda *_: owner)
@@ -224,6 +237,34 @@ def test_every_failed_rest_token_exchange_shows_plain_words(
 
     assert error.detail == (fixer_detail if manager else member_detail)
     assert "token.internal" not in error.detail
+
+
+def test_the_rest_code_exchange_sends_the_stored_client_authentication(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refused = requests.Response()
+    refused.status_code = 401
+    refused.raw = HTTPResponse(
+        body=io.BytesIO(b'{"error": "invalid_client"}'),
+        status=401,
+        preload_content=False,
+    )
+    post = Mock(return_value=refused)
+    monkeypatch.setattr(oauth_token_manager, "validate_oauth_endpoint_url", Mock())
+    monkeypatch.setattr(oauth_token_manager.requests.Session, "post", post)
+
+    _callback(
+        monkeypatch,
+        IntegrationKind.API,
+        True,
+        manual_exchange=oauth_token_manager.exchange_oauth_code_for_token,
+        token_endpoint_auth_method=OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC,
+    )
+
+    assert post.call_args.kwargs["headers"]["Authorization"] == (
+        "Basic " + base64.b64encode(b"id:secret").decode()
+    )
+    assert "client_secret" not in post.call_args.kwargs["data"]
 
 
 @pytest.mark.parametrize("kind", [IntegrationKind.MCP, IntegrationKind.API])

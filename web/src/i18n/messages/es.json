@@ -10166,6 +10166,13 @@
           "clientSecretPlaceholder": "Agrega el secreto de cliente",
           "clientSecretSaved": "Guardado. Introduce un secreto nuevo para reemplazarlo.",
           "clientSecretError": "Añade el secreto del cliente.",
+          "clientAuthentication": {
+            "title": "Autenticación del cliente",
+            "description": "Automático envía el ID y el secreto del cliente en el cuerpo de la solicitud, salvo que el servidor indique solo HTTP Basic. Selecciona HTTP Basic si el servidor los necesita en el encabezado Authorization.",
+            "automatic": "Automático",
+            "basic": "HTTP Basic",
+            "body": "Cuerpo de la solicitud"
+          },
           "scopes": {
             "title": "Ámbitos",
             "description": "Separa los ámbitos con espacios.",

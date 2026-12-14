@@ -815,6 +815,7 @@ test("saves the sign-in settings", async () => {
         scopes: ["read", "write"],
         additional_params: null,
         pkce: null,
+        token_endpoint_auth_method: null,
         client_id: "client-1",
         client_secret: null,
       },
@@ -2255,6 +2256,7 @@ test("client credentials get a new organization token and cannot disconnect", as
       scopes: ["mcp:tools"],
       additional_params: null,
       pkce: null,
+      token_endpoint_auth_method: null,
       client_id: "client-1",
       has_client_secret: true,
     },
@@ -2582,6 +2584,7 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
         ...makeDetail().oauth_client!,
         additional_params: { audience: "api" },
         pkce: true,
+        token_endpoint_auth_method: "client_secret_basic",
       },
     }),
     [`PATCH ${URL_DETAIL}`]: makeDetail(),
@@ -2594,6 +2597,11 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
   const scopes = await view.findByRole("textbox", {
     name: copy.signIn.oauth.scopes.title,
   });
+  expect(
+    view.getByRole("combobox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  ).toHaveValue(copy.signIn.oauth.clientAuthentication.basic);
   await u.type(scopes, " write");
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
   await confirmSignInChange(u);
@@ -2603,7 +2611,42 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
         scopes: ["read", "write"],
         additional_params: { audience: "api" },
         pkce: true,
+        token_endpoint_auth_method: "client_secret_basic",
       },
+    })
+  );
+});
+
+test("a change from HTTP Basic to Automatic sends no method", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      oauth_client: {
+        ...makeDetail().oauth_client!,
+        token_endpoint_auth_method: "client_secret_basic",
+      },
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail(),
+    [URL_ACTIONS]: NO_ACTIONS,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(
+    await view.findByRole("combobox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  );
+  await u.click(
+    screen.getByRole("option", {
+      name: copy.signIn.oauth.clientAuthentication.automatic,
+    })
+  );
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      oauth_client: { token_endpoint_auth_method: null },
     })
   );
 });
@@ -2750,6 +2793,7 @@ function googleDetail(clientId: string | null) {
       scopes: null,
       additional_params: null,
       pkce: null,
+      token_endpoint_auth_method: null,
       client_id: clientId,
       has_client_secret: clientId !== null,
     },

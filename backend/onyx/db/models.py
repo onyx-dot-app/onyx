@@ -138,6 +138,7 @@ from onyx.db.enums import (
     ModelRole,
     MotionPreference,
     NotificationSeverity,
+    OAuthTokenEndpointAuthMethod,
     PatType,
     Permission,
     PermissionSyncStatus,
@@ -6776,6 +6777,18 @@ class IntegrationOAuthClient(Base):
     )
     # NULL: the provider or the MCP client decides.
     pkce: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # For a client that an admin entered. NULL: automatic, from the methods
+    # that the authorization server lists.
+    token_endpoint_auth_method: Mapped[OAuthTokenEndpointAuthMethod | None] = (
+        mapped_column(
+            Enum(
+                OAuthTokenEndpointAuthMethod,
+                native_enum=False,
+                values_callable=lambda x: [e.value for e in x],
+            ),
+            nullable=True,
+        )
+    )
     cimd_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
@@ -6812,6 +6825,11 @@ class IntegrationOAuthClient(Base):
         CheckConstraint(
             "provider_mode IN ('manual', 'discovery', 'onyx')",
             name="ck_integration_oauth_client_provider_mode",
+        ),
+        CheckConstraint(
+            "token_endpoint_auth_method IN "
+            "('client_secret_basic', 'client_secret_post')",
+            name="ck_integration_oauth_client_token_endpoint_auth_method",
         ),
     )
 

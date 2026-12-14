@@ -10166,6 +10166,13 @@
           "clientSecretPlaceholder": "Saisir le secret client",
           "clientSecretSaved": "Enregistré. Saisissez un nouveau secret pour le remplacer.",
           "clientSecretError": "Ajoutez le secret du client.",
+          "clientAuthentication": {
+            "title": "Authentification du client",
+            "description": "Automatique envoie l'ID et le secret du client dans le corps de la requête, sauf si le serveur indique uniquement HTTP Basic. Sélectionnez HTTP Basic si le serveur les exige dans l'en-tête Authorization.",
+            "automatic": "Automatique",
+            "basic": "HTTP Basic",
+            "body": "Corps de la requête"
+          },
           "scopes": {
             "title": "Portées",
             "description": "Séparez les portées par des espaces.",

@@ -313,6 +313,29 @@ issuer_changed`); the provider stops before the SDK registers
 (`OnyxOAuthClientProvider._check_entered_client_kept`). The client fingerprint
 leaves out `issuer`.
 
+**Token client authentication.** A DCR or CIMD client whose registration
+names a `token_endpoint_auth_method` uses it. An admin-entered client uses the
+**Client Authentication** setting
+(`integration_oauth_client.token_endpoint_auth_method`; NULL is Automatic).
+The select shows for manual OAuth clients and client credentials. Catalog
+clients (Onyx's own client in `ONYX` mode, and a catalog integration's own
+client in `DISCOVERY` mode) use Automatic, and `integrations/service.py:_write_oauth_client`
+stores NULL for Onyx's own and registered clients.
+`oauth/protocol.py:authenticate_token_request` owns the rule and the encoding
+for a client whose registration names no method: the setting, else HTTP Basic
+when the server metadata lists `client_secret_basic` and not
+`client_secret_post`, else `client_secret_post`. A client without a secret
+sends none. The MCP SDK path puts an explicit setting in the client info
+(`IntegrationTokenStorage._stored_client_information`), and the SDK encodes it
+as a registered method. For a client whose registration names no method
+(Automatic, or a DCR registration without a method),
+`server/features/mcp/oauth.py:OnyxOAuthContext.prepare_token_auth` calls
+`authenticate_token_request` with the server metadata at each code exchange
+and refresh. The manual code exchange
+(`auth/oauth_token_manager.py:exchange_oauth_code_for_token`), the token URL
+refresh and the client credentials grant (`integrations/connections.py`) have
+no server metadata, so Automatic sends the body.
+
 **Callback issuer check (RFC 9207).** For a `DISCOVERY` sign-in, the callback
 runs the SDK `validate_authorization_response_iss` against the metadata stored
 in the attempt (`integrations/oauth.py:_check_response_issuer`), before the

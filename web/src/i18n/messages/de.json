@@ -10166,6 +10166,13 @@
           "clientSecretPlaceholder": "Client-Secret eingeben",
           "clientSecretSaved": "Gespeichert. Geben Sie ein neues Secret ein, um es zu ersetzen.",
           "clientSecretError": "Geben Sie das Client-Secret ein.",
+          "clientAuthentication": {
+            "title": "Client-Authentifizierung",
+            "description": "Automatisch sendet die Client-ID und das Secret im Anfragetext, außer der Server gibt nur HTTP Basic an. Wählen Sie HTTP Basic, wenn der Server sie im Authorization-Header verlangt.",
+            "automatic": "Automatisch",
+            "basic": "HTTP Basic",
+            "body": "Anfragetext"
+          },
           "scopes": {
             "title": "Scopes",
             "description": "Trennen Sie Scopes durch Leerzeichen.",

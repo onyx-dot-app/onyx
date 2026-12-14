@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 from unittest.mock import Mock
@@ -8,6 +9,7 @@ import urllib3
 from urllib3.response import HTTPResponse
 
 from onyx.auth import oauth_token_manager
+from onyx.db.enums import OAuthTokenEndpointAuthMethod
 from onyx.oauth.protocol import OAuthFlowParams
 
 
@@ -70,6 +72,45 @@ def test_exchange_uses_bounded_network_timeout(monkeypatch: pytest.MonkeyPatch) 
         "https://onyx.example/callback",
     )
     assert post.call_args.kwargs["timeout"] == 30
+
+
+@pytest.mark.parametrize(
+    ("configured", "basic"),
+    [(None, False), (OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC, True)],
+    ids=["automatic", "http_basic"],
+)
+def test_exchange_follows_the_client_authentication_setting(
+    monkeypatch: pytest.MonkeyPatch,
+    configured: OAuthTokenEndpointAuthMethod | None,
+    basic: bool,
+) -> None:
+    monkeypatch.setattr(oauth_token_manager, "validate_oauth_endpoint_url", Mock())
+    post = Mock(return_value=_response(200, b'{"access_token": "token"}'))
+    monkeypatch.setattr(oauth_token_manager.requests.Session, "post", post)
+
+    oauth_token_manager.exchange_oauth_code_for_token(
+        OAuthFlowParams(
+            authorization_url="https://provider.example/auth",
+            token_url="https://provider.example/token",
+            client_id="client",
+            client_secret="secret",
+            token_endpoint_auth_method=configured,
+        ),
+        "code",
+        "https://onyx.example/callback",
+    )
+
+    data = post.call_args.kwargs["data"]
+    headers = post.call_args.kwargs["headers"]
+    assert data["client_id"] == "client"
+    if basic:
+        assert headers["Authorization"] == (
+            "Basic " + base64.b64encode(b"client:secret").decode()
+        )
+        assert "client_secret" not in data
+    else:
+        assert "Authorization" not in headers
+        assert data["client_secret"] == "secret"
 
 
 def test_exchange_rejects_token_endpoint_redirect(

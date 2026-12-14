@@ -10166,6 +10166,13 @@
           "clientSecretPlaceholder": "Add the client secret",
           "clientSecretSaved": "Saved. Enter a new secret to replace it.",
           "clientSecretError": "Add the client secret.",
+          "clientAuthentication": {
+            "title": "Client Authentication",
+            "description": "Automatic sends the client ID and secret in the request body, unless the server lists only HTTP Basic. Select HTTP Basic if the server needs them in the Authorization header.",
+            "automatic": "Automatic",
+            "basic": "HTTP Basic",
+            "body": "Request body"
+          },
           "scopes": {
             "title": "Scopes",
             "description": "Separate scopes with spaces.",

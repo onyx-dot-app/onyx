@@ -19,6 +19,7 @@ import { Permission } from "@/lib/types";
 import type {
   IntegrationAuthMethod,
   IntegrationShape,
+  OAuthTokenEndpointAuthMethod,
 } from "@/lib/integrations/types";
 import { CopyField } from "@/sections/integrations/CatalogClientFields";
 import {
@@ -31,6 +32,24 @@ import {
   type HeaderDraft,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
+
+const AUTOMATIC_CLIENT_AUTHENTICATION = "automatic";
+
+/** The client authentication choices. Automatic sends no method, so the
+ * server's metadata picks it. */
+const CLIENT_AUTHENTICATION_OPTIONS = [
+  { value: AUTOMATIC_CLIENT_AUTHENTICATION, label: "automatic", method: null },
+  {
+    value: "client_secret_basic",
+    label: "basic",
+    method: "client_secret_basic",
+  },
+  { value: "client_secret_post", label: "body", method: "client_secret_post" },
+] as const satisfies readonly {
+  value: string;
+  label: string;
+  method: OAuthTokenEndpointAuthMethod | null;
+}[];
 
 /** The sign-in options, in the order the card lists them: each sets one
  * method and who signs in. */
@@ -627,6 +646,33 @@ function SignInMethodFields({
               value={draft.clientSecret}
               disabled={disabled}
               onChange={(event) => update({ clientSecret: event.target.value })}
+            />
+          </InputVertical>
+          <InputVertical
+            title={t("oauth.clientAuthentication.title")}
+            description={t("oauth.clientAuthentication.description")}
+          >
+            <InputSingleSelect
+              placeholder={t("oauth.clientAuthentication.title")}
+              value={
+                draft.tokenEndpointAuthMethod ?? AUTOMATIC_CLIENT_AUTHENTICATION
+              }
+              defaultOption={AUTOMATIC_CLIENT_AUTHENTICATION}
+              disabled={disabled}
+              options={CLIENT_AUTHENTICATION_OPTIONS.map(
+                ({ value, label }) => ({
+                  value,
+                  title: t(`oauth.clientAuthentication.${label}`),
+                })
+              )}
+              onValueChange={(value) =>
+                update({
+                  tokenEndpointAuthMethod:
+                    CLIENT_AUTHENTICATION_OPTIONS.find(
+                      (option) => option.value === value
+                    )?.method ?? null,
+                })
+              }
             />
           </InputVertical>
         </>
