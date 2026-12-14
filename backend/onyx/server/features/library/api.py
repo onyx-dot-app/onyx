@@ -151,13 +151,9 @@ def _file_detail(
 ) -> LibraryFileDetail:
     with _library_errors():
         file = require_library_file(db_session, user_id, file_id)
-    folder = (
-        None
-        if file.folder_id is None
-        else db_session.get(LibraryFolder, file.folder_id)
-    )
-    if folder is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+        folder = require_library_folder(
+            db_session, user_id, file.folder_id or library_root_id(user_id)
+        )
     return LibraryFileDetail(
         file=_file_snapshot_of(db_session, file_id),
         breadcrumb=_breadcrumb(db_session, folder),

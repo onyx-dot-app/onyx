@@ -226,9 +226,6 @@ def test_the_library_routes_are_owner_only() -> None:
     assert (moved["folder_id"], moved["name"]) == (folder["id"], "roadmap.md")
     detail = _get(owner, f"/library/files/{file_id}").json()
     assert [crumb["name"] for crumb in detail["breadcrumb"]] == ["My Library", "Plans"]
-    assert (
-        _send(owner, "PATCH", f"/library/files/{file_id}", {"name": "x.txt"})
-    ).status_code == 400
 
 
 def test_a_chat_delete_keeps_its_files() -> None:
@@ -425,18 +422,6 @@ def test_a_delete_is_permanent() -> None:
     assert not _stored(republished.file_id)
     root = _get(owner, "/library/root").json()
     assert (root["folder_count"], root["file_count"]) == (0, 0)
-
-    # The Trash routes are gone.
-    assert _get(owner, "/library/trash").status_code in (404, 405)
-    for method, path in (
-        ("POST", "/library/trash"),
-        ("DELETE", "/library/trash"),
-        ("POST", "/library/trash/restore"),
-    ):
-        assert (_send(owner, method, path, _items("file", file_id))).status_code in (
-            404,
-            405,
-        )
 
 
 def test_a_rename_keeps_the_extension() -> None:
@@ -859,34 +844,14 @@ def test_edit_in_chat_opens_the_users_newest_chat_with_the_file() -> None:
     assert latest() == str(made_in)
 
 
-def test_the_recent_files_filter_by_source_and_type() -> None:
-    owner = _user()
-    made = _publish(_chat(owner), "notes.md")
-    sheet = _upload(owner, "data.csv", b"a\n").json()
-    other = _upload(owner, "archive.zip", b"x").json()
-
-    def listed(**params: str) -> list[str]:
-        query = "&".join(f"{key}={value}" for key, value in params.items())
-        page = _get(owner, f"/library/recent?{query}")
-        assert page.status_code == 200, page.text
-        return [item["id"] for item in page.json()["items"]]
-
-    assert listed(source="CHAT") == [str(made.artifact_id)]
-    assert listed(source="UPLOAD") == [other["id"], sheet["id"]]
-    assert listed(category="sheet") == [sheet["id"]]
-    assert listed(category="report") == [str(made.artifact_id)]
-    assert listed(category="other") == [other["id"]]
-    assert listed(source="CHAT", category="sheet") == []
-    assert _get(owner, "/library/recent?category=video").status_code == 422
-
-
-def test_the_recent_files_filter_by_the_chat_that_wrote_them() -> None:
+def test_the_recent_files_filter_by_source_type_and_chat() -> None:
     """A chat's files are those it made and those it wrote a version of."""
     owner = _user()
     chat, other_chat = _chat(owner), _chat(owner)
-    made = _publish(chat, "made.md")
+    made = _publish(chat, "notes.md")
     edited = _publish(other_chat, "edited.md")
-    _publish(other_chat, "theirs.md")
+    sheet = _upload(owner, "data.csv", b"a\n").json()
+    other = _upload(owner, "archive.zip", b"x").json()
     assert edited.artifact_id is not None
     save_chat_artifact(
         b"v2\n",
@@ -899,11 +864,19 @@ def test_the_recent_files_filter_by_the_chat_that_wrote_them() -> None:
         writer_chat_session_id=chat,
     )
 
-    page = _get(owner, f"/library/recent?chat_id={chat}")
-    assert page.status_code == 200, page.text
-    assert [item["id"] for item in page.json()["items"]] == [
-        str(edited.artifact_id),
-        str(made.artifact_id),
-    ]
-    stranger = _get(_user(), f"/library/recent?chat_id={chat}")
-    assert stranger.json()["items"] == []
+    def listed(user: DATestUser = owner, **params: object) -> list[str]:
+        query = "&".join(f"{key}={value}" for key, value in params.items())
+        page = _get(user, f"/library/recent?{query}")
+        assert page.status_code == 200, page.text
+        return [item["id"] for item in page.json()["items"]]
+
+    made_id, edited_id = str(made.artifact_id), str(edited.artifact_id)
+    assert listed(source="CHAT") == [edited_id, made_id]
+    assert listed(source="UPLOAD") == [other["id"], sheet["id"]]
+    assert listed(category="sheet") == [sheet["id"]]
+    assert listed(category="report") == [edited_id, made_id]
+    assert listed(category="other") == [other["id"]]
+    assert listed(source="CHAT", category="sheet") == []
+    assert listed(chat_id=chat) == [edited_id, made_id]
+    assert listed(_user(), chat_id=chat) == []
+    assert _get(owner, "/library/recent?category=video").status_code == 422

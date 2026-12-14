@@ -201,23 +201,29 @@ def library_file_owned_by(user_id: UUID) -> ColumnElement[bool]:
     )
 
 
+def get_library_file(db_session: Session, file_id: UUID) -> ChatArtifact | None:
+    """The file, whoever owns it; the caller checks access."""
+    return db_session.get(ChatArtifact, file_id)
+
+
 def can_read_version(
     db_session: Session,
     user: User,
     file: ChatArtifact,
-    version: ChatArtifactVersion,
+    written_by_chat: UUID | None,
 ) -> bool:
-    """Whether the user may open the version: they own the file, or a chat
-    that they can read wrote it and the chat's owner owns the file.
-    `chat_version_readable` is the same rule in SQL."""
+    """Whether the user may open a version of the file that the chat
+    `written_by_chat` wrote: they own the file, or they can read that chat
+    and the chat's owner owns the file. `chat_version_readable` is the same
+    rule in SQL."""
     if owns_library_item(user.id, file):
         return True
-    if version.chat_session_id is None or not user_can_read_chat_session(
-        db_session, version.chat_session_id, user.id
+    if written_by_chat is None or not user_can_read_chat_session(
+        db_session, written_by_chat, user.id
     ):
         return False
     chat_owner_id = db_session.scalar(
-        select(ChatSession.user_id).where(ChatSession.id == version.chat_session_id)
+        select(ChatSession.user_id).where(ChatSession.id == written_by_chat)
     )
     return chat_owner_id is not None and owns_library_item(chat_owner_id, file)
 

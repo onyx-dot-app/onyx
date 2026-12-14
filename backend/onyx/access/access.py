@@ -273,8 +273,7 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     JSONB scan in `get_document_ids_from_file_connector_config`):
 
     - A Library file's version or thumbnail (`CHAT_ARTIFACT_FILE_ORIGINS`),
-      decided first and only by `can_read_version`: a user with a role on
-      the file, or a reader of the chat that wrote the version when the
+      decided first and only by `can_read_version`: the file's owner, or a reader of the chat that wrote the version when the
       chat's owner owns the file. A message that lists the
       file gives no access, so a shared chat's readers do not open versions
       that other chats wrote.
@@ -294,7 +293,9 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     owner = get_chat_output_file_owner(db_session, file_id)
     if owner is not None and owner.origin in CHAT_ARTIFACT_FILE_ORIGINS:
         found = get_library_version_of_file(db_session, file_id)
-        return found is not None and can_read_version(db_session, user, *found)
+        return found is not None and can_read_version(
+            db_session, user, found[0], found[1].chat_session_id
+        )
 
     if user_owns_user_file(db_session, file_id, user.id):
         return True

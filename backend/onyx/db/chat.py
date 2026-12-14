@@ -1133,49 +1133,28 @@ def save_chat_artifact(
     writer_user_id: UUID | None = None,
     content_sha256: str | None = None,
 ) -> PublishedFile:
-    """Save a file that the model published as the next version of the
-    Library file `target`: the root chat's file at a VM path, or an existing
-    file, whose path stays, and which `rename` gives the name `name`. An
-    ArtifactUpload is a new uploaded file, placed as a new file at a path is;
-    a save by its ID adds versions to it as to any file.
-
-    A new file at a path goes into its chat owner's My Library, or into
-    their folder `folder_id`, under a free name
+    """Save `content` as the next version of the Library file `target`: the
+    root chat's file at a VM path, an existing file (which `rename` gives the
+    name `name`), or a new upload. A new file goes into its owner's folder
+    `folder_id`, by default My Library, under a free name
     (db/library.py:lock_folder_for_new_file); a row that old code left
-    unplaced at that path is placed the same way. With `expected_version`,
-    the save raises ArtifactVersionConflict, and keeps nothing, unless that
-    is the file's newest available version (`newest_available_version`) when
-    the save holds the file's row lock; the new version is still the highest
-    number plus one. A file that is gone raises ArtifactNotFound, and a
-    deleted or foreign `folder_id` raises LibraryNotFound. The caller checks
-    that the writer owns an existing file. Only a new or unplaced file takes
-    the folder lock; a placed file at the path only locks its row. A `rename` to a name that another file of its folder has
-    raises LibraryNameTaken. KeptTitle.NEWEST takes the title of that newest
-    available version.
+    unplaced at the path is placed the same way. The caller checks that the
+    writer owns an existing file.
 
-    The version records the chat that wrote it, `writer_chat_session_id` (by
-    default the target chat for a save at a path), its creator
-    (`writer_user_id`, by default that chat's owner) and its SHA-256
-    (`content_sha256` when the caller has it). A shared
-    chat's readers open the versions that chat wrote
-    (db/library.py:can_read_version). `thumbnail` is a JPEG of the file's
-    first page, and `preview_pdf` the PDF of a PowerPoint or Word file,
-    which its preview serves. A row without a version is a deleted one: a
-    save at its path replaces it with a new file and deletes its document
-    from the search index after the commit, and a save by its ID raises
-    ArtifactNotFound. A thumbnail or a preview that fails to save is left
-    out. A lost compare deletes the uploaded file with its record
-    (file_store.record_uploaded_object). `name` is the file's name; the
-    result has the file's name, which a rename or a name clash sets. The
-    file becomes PENDING for the search index; the caller sends its indexing
-    task after this returns
-    (indexing/chat_artifact_index.py:send_chat_artifact_index_tasks).
+    With `expected_version`, the save raises ArtifactVersionConflict and keeps
+    nothing unless that is the newest available version under the file's row
+    lock. A file that is gone, or a row without a version (what an
+    interrupted delete leaves), raises ArtifactNotFound for a save by id; a
+    save at the path replaces such a row with a new file. A foreign or
+    deleted `folder_id` raises LibraryNotFound, and a rename onto a taken
+    name LibraryNameTaken.
 
-    A saved version is never deleted, except with its whole file
-    (db/library.py:delete_chat_artifact), so a version number is never
-    reused: an agent's checkout and a compare-and-swap name a version by
-    its number, and a reused number would merge against another text and
-    lose a change (library/commit.py)."""
+    The version records the chat that wrote it (`writer_chat_session_id`, by
+    default the target chat), its creator (`writer_user_id`, by default that
+    chat's owner) and its SHA-256. A thumbnail or preview that fails to save
+    is left out. The file becomes PENDING; the caller sends its indexing task.
+    Versions are never deleted except with their whole file, so a version
+    number always names one text (library/commit.py relies on it)."""
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
     file_store = get_default_file_store()

@@ -176,11 +176,9 @@ from onyx.db.incognito import (
 )
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import list_chat_task_link_settings
-from onyx.db.library import can_read_version, owns_library_item
+from onyx.db.library import can_read_version, get_library_file, owns_library_item
 from onyx.db.models import (
     ApprovalRequest,
-    ChatArtifact,
-    ChatArtifactVersion,
     ChatMessage,
     ChatSessionSharedStatus,
     FileRecord,
@@ -1389,36 +1387,27 @@ def get_chat_artifact(
     explicit version gets that version (`file_only` when that chat is
     another one), all by `can_read_version`. 404 otherwise; the web opens
     an artifact link with it."""
-    file = db_session.get(ChatArtifact, artifact_id)
+    file = get_library_file(db_session, artifact_id)
     if file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
-    access: ChatArtifactAccess
+    access: ChatArtifactAccess = "owner"
     found: tuple[PublishedFileView, UUID | None] | None = None
     if owns_library_item(user.id, file):
-        access = "owner"
         found = get_chat_artifact_file(db_session, artifact_id, version)
-    else:
-        if version is None:
-            access = "chat_reader"
-            if file.chat_session_id is not None:
-                found = get_chat_artifact_file(
-                    db_session, artifact_id, None, written_by_chat=file.chat_session_id
-                )
-        else:
-            found = get_chat_artifact_file(db_session, artifact_id, version)
-            written_by = None if found is None else found[1]
-            access = (
-                "chat_reader" if written_by == file.chat_session_id else "file_only"
-            )
-        read_version = (
-            None
-            if found is None or found[0].version is None
-            else db_session.get(ChatArtifactVersion, (artifact_id, found[0].version))
+    elif version is not None or file.chat_session_id is not None:
+        found = get_chat_artifact_file(
+            db_session,
+            artifact_id,
+            version,
+            written_by_chat=file.chat_session_id if version is None else None,
         )
-        if read_version is None or not can_read_version(
-            db_session, user, file, read_version
-        ):
+        if found is not None and not can_read_version(db_session, user, file, found[1]):
             found = None
+        access = (
+            "chat_reader"
+            if found is not None and found[1] == file.chat_session_id
+            else "file_only"
+        )
     if found is None:
         # The same 404, so callers cannot probe for artifacts of others.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")

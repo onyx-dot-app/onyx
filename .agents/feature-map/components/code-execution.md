@@ -328,18 +328,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the same set and shell. LibraryManageLibraryTool and ArtifactTool
                                         carry ARTIFACTS_DELETE_APPROVAL (no integration,
                                         `onyx:artifacts.delete`, one key for both families;
-                                        it always asks, as a delete cannot be undone), and
-                                        LibraryCreateLibraryFileTool and
-                                        LibraryReplaceLibraryFileTool carry
-                                        LIBRARY_PUBLISH_APPROVAL; each card names its action
-                                        (artifact_operations.library_approval_details:
-                                        `onyx:library.widen`, the delete, or
-                                        `onyx:library.publish`); a turn whose
-                                        ApprovalMode is RUN_WITHOUT_ASKING (evals) builds
-                                        the sandbox tools with no scope, the browser tools
-                                        included, except that the Library tools keep theirs:
-                                        the run store runs a built-in action that does not
-                                        always ask and refuses `onyx:library.widen`. A
+                                        it always asks, as a delete cannot be undone); a
+                                        turn whose ApprovalMode is RUN_WITHOUT_ASKING
+                                        (evals) builds the sandbox tools with no scope, the
+                                        browser tools included, except that the Library
+                                        tools keep the delete's, which the run store
+                                        refuses. A
                                         program's call that waited gets its approval
                                         request's ID (ToolInvocation.approval_id), as the
                                         request belongs to the program's call
@@ -537,12 +531,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         library/commit.commit_version (saved, merged,
                                         unchanged or conflict; a file that does not
                                         merge and has a newer version is stale, a per-
-                                        file result). A file that the user can no
-                                        longer edit (EDIT checked under the row lock)
-                                        is forbidden, one deleted during the call is
-                                        deleted: per-file results (Refused). A
-                                        folder_id that the user cannot edit is the
-                                        uniform not found before any save. Phase 3, after the last Stop
+                                        file result). A file, or a new file's folder,
+                                        deleted during the call is deleted: a per-file
+                                        result (Refused). A folder_id of another user is
+                                        the uniform not found before any save. Phase 3, after the last Stop
                                         check: merged, conflict or matched-head text is
                                         written back to the VM copy only while the copy
                                         still has the bytes the publish read (sha256 re-
@@ -807,9 +799,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         move_library_folder__no_commit (the artifact
                                         tool's target_folder_id). rename and delete
                                         also take a folder target: rename runs
-                                        rename_library_folder__no_commit (EDIT) and
-                                        delete runs delete_owned_library_items
-                                        (OWNER); the card counts the folder's files
+                                        rename_library_folder__no_commit and
+                                        delete runs delete_owned_library_items;
+                                        the card counts the folder's files
                                         (_manage_folder). A row
                                         without a version (a delete that stopped after
                                         its last file): a publish at its path replaces

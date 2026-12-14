@@ -72,6 +72,7 @@ def _commit(
     chat: UUID,
     user: User,
     name: str = "plan.md",
+    preview_pdf: bytes | None = None,
 ) -> Saved | Merged | Unchanged | Conflict | Stale:
     assert file.artifact_id is not None
     return commit_version(
@@ -84,6 +85,7 @@ def _commit(
         chat_session_id=chat,
         user_id=user.id,
         reason=None,
+        preview_pdf=preview_pdf,
     )
 
 
@@ -173,46 +175,12 @@ def test_a_binary_file_with_a_newer_version_is_stale(
     assert (stale.head_version, stale.base_version) == (2, 1)
 
 
-def test_a_lost_compare_merges_again_with_the_old_head_as_base(
-    db_session: Session, user: User
-) -> None:
-    """Another chat saves between this commit's read and its save; the
-    commit merges again and keeps both changes."""
-    chat = _chat(db_session, user, "Race")
-    v1 = _new_file(chat, "plan.md", BASE.encode())
-    real_save = chat_db.save_chat_artifact
-    calls = 0
-
-    def save_after_a_rival(content: bytes, **kwargs: Any) -> PublishedFile:
-        nonlocal calls
-        calls += 1
-        if calls == 1:
-            # The rival commits first, from v1.
-            real_save(
-                _edit(BASE, 10, "rival").encode(),
-                name="plan.md",
-                mime_type="text/markdown",
-                title=None,
-                thumbnail=None,
-                preview_pdf=None,
-                target=ArtifactAtPath(
-                    chat_session_id=chat,
-                    path=f"{session_workspace(chat)}/plan.md",
-                ),
-            )
-        return real_save(content, **kwargs)
-
-    with patch.object(commit, "save_chat_artifact", save_after_a_rival):
-        result = _commit(v1, 1, _edit(BASE, 2, "mine"), chat, user)
-    assert calls == 2
-    assert isinstance(result, Merged)
-    assert result.file.version == 3 and result.merged_with == [2]
-    assert result.write_back == _edit(_edit(BASE, 10, "rival"), 2, "mine")
-
-
-def _rival_saves_first(chat: UUID, every_time: bool) -> tuple[Any, list[int]]:
-    """A save_chat_artifact that lets another chat save a version first, on
-    the first call or on every call, and counts the calls."""
+def _rival_saves_first(
+    chat: UUID, every_time: bool, text: str | None = None
+) -> tuple[Any, list[int]]:
+    """A save_chat_artifact that lets another chat save a version (`text`,
+    by default "rival <n>") first, on the first call or on every call, and
+    counts the calls."""
     real_save = chat_db.save_chat_artifact
     calls: list[int] = []
 
@@ -220,7 +188,7 @@ def _rival_saves_first(chat: UUID, every_time: bool) -> tuple[Any, list[int]]:
         calls.append(len(calls) + 1)
         if every_time or len(calls) == 1:
             real_save(
-                f"rival {len(calls)}\n".encode(),
+                (text or f"rival {len(calls)}\n").encode(),
                 name="plan.md",
                 mime_type="text/markdown",
                 title=None,
@@ -234,6 +202,22 @@ def _rival_saves_first(chat: UUID, every_time: bool) -> tuple[Any, list[int]]:
         return real_save(content, **kwargs)
 
     return save, calls
+
+
+def test_a_lost_compare_merges_again_with_the_old_head_as_base(
+    db_session: Session, user: User
+) -> None:
+    """Another chat saves between this commit's read and its save; the
+    commit merges again and keeps both changes."""
+    chat = _chat(db_session, user, "Race")
+    v1 = _new_file(chat, "plan.md", BASE.encode())
+    save, calls = _rival_saves_first(chat, False, _edit(BASE, 10, "rival"))
+    with patch.object(commit, "save_chat_artifact", save):
+        result = _commit(v1, 1, _edit(BASE, 2, "mine"), chat, user)
+    assert len(calls) == 2
+    assert isinstance(result, Merged)
+    assert result.file.version == 3 and result.merged_with == [2]
+    assert result.write_back == _edit(_edit(BASE, 10, "rival"), 2, "mine")
 
 
 def test_a_commit_that_loses_every_compare_is_busy_and_saves_nothing(
@@ -271,19 +255,7 @@ def test_a_forced_save_that_lost_a_compare_keeps_its_preview(
     preview = b"%PDF-1.4 the preview"
     save, calls = _rival_saves_first(chat, every_time=False)
     with patch.object(commit, "save_chat_artifact", save):
-        assert v1.artifact_id is not None
-        result = commit_version(
-            v1.artifact_id,
-            None,
-            b"mine\n",
-            name="plan.md",
-            mime_type="text/markdown",
-            title=KeptTitle.NEWEST,
-            chat_session_id=chat,
-            user_id=user.id,
-            reason=None,
-            preview_pdf=preview,
-        )
+        result = _commit(v1, None, "mine\n", chat, user, preview_pdf=preview)
     assert len(calls) == 2
     assert isinstance(result, Saved) and result.file.version == 3
     db_session.expire_all()

@@ -26,34 +26,17 @@
   approval every time (`onyx:artifacts.delete` always asks, with no Approve
   for this chat, and is refused in a scheduled run or a run without
   asking), and its card says that it cannot be undone (for a folder, how
-  many files go with it, or that it is empty). The agent renames (EDIT) and deletes (OWNER)
+  many files go with it, or that it is empty). The agent renames and deletes
   folders through the same functions (`artifact_operations._manage_folder`).
 - **Agent references.** A bare Library file id given where the tools take a
   version file ID reads the newest version (`_published_file`). A publish
   that makes a new file while a checkout of the chat points at a VM path
   that is gone adds a hint to publish to the old file's url
   (`_add_moved_hints`); the old checkout row stays.
-- **Agent writes that others can read ask first**
-  (`artifact_operations.library_approval_details`, from the
-  `library_grant` rows; none exist until sharing ships, so nothing asks
-  yet). An agent move, or a new file published into a folder, that lets
-  principals read it who could not before (`db/library.py:widened_access`;
-  VM content is the user's only) asks with `onyx:library.widen`. Its card
-  names the new readers ("Visible to 12 more people and Anyone at Acme")
-  and keeps them under `_approved_readers`, a key the card does not show;
-  the write rechecks them under its lock (`lock_folder_for_new_file`,
-  `move_library_file__no_commit`, `move_library_folder__no_commit`) and
-  refuses more. It always asks and is refused where nobody can answer (a
-  scheduled run, a run without asking). A new version, `update` or
-  `restore_version` of a file that others can read asks with
-  `onyx:library.publish`, which a chat grant can cover and a scheduled run
-  parks on. One card lists every write of a call and names the strictest
-  action (widen, then publish, then delete), so an approved delete covers
-  no shared write. `create_folder` never asks.
 - **Shared chats.** A reader of a shared chat opens only the versions that
   chat wrote, only in files of the chat owner's drive, and nothing once the
-  chat or the file is deleted. Library sharing is separate from chat
-  sharing.
+  chat or the file is deleted. There is no Library sharing yet; it comes
+  back later with its UI.
 - **Any other user** gets the same 404 for an item as for a missing one.
 - **User delete** purges the user's drive with its stored files.
 - **The rail tab** shows when chats get sandbox tools
@@ -97,15 +80,12 @@
 - Owns the drive: `library_folder`, the placement and provenance
   columns of `chat_artifact` and `chat_artifact_version`, the
   `library_checkout` rows (a chat's VM copy and the version it is based
-  on), and the empty `library_grant`, `library_view` and
-  `library_admin_action` tables, which later features fill.
-- Owns the role rule (`has_library_role` with READ, EDIT or OWNER; today
-  only the drive's owner has a role) with its SQL twin
-  (`file_has_library_role`), and the version rule (`can_read_version`, in
-  SQL `chat_version_readable`), which `/chat/file`, `/chat/artifacts/{id}`
-  and the chat's published-files list apply. Each caller names the role it
-  needs: READ to open, list and read, EDIT to change, OWNER to delete and
-  set Searchable.
+  on).
+- Owns the ownership rule (`owns_library_item`, in SQL
+  `library_file_owned_by`: only the drive's owner, or the creator of an
+  unplaced file, reaches an item) and the version rule (`can_read_version`,
+  in SQL `chat_version_readable`), which `/chat/file`, `/chat/artifacts/{id}`
+  and the chat's published-files list apply.
 - Owns placement of new files, the adopt step that places rows old code
   inserted, and the delete.
 - Owns the three-way line merge and the read-merge-save loop that commits
@@ -116,7 +96,7 @@
   the chat delete; [[file-store-and-user-files]] owns the blobs and the file
   route; [[chat-frontend]] owns the Library page.
 - Not yet built, planned for the sidebar: Shared with me (with Library
-  sharing, `library_grant`), Chats with files (the chats that made the
+  sharing), Chats with files (the chats that made the
   user's files), Pinned files (a pin flag) and storage use (with a quota).
   With Spaces, the sidebar's top lists My Library and each Space.
 
@@ -142,7 +122,7 @@
   new file locks only its folder.
 - **Folder paths.** A folder's `ancestor_ids` lists its ancestors, root
   first. A move rewrites the arrays of the subtree in one statement
-  (`_rebase_descendants`); its slice needs an explicit upper bound, because
+  (`move_library_folder__no_commit`); its slice needs an explicit upper bound, because
   an open `[n:]` slice compiles to `[n:NULL]`, which is NULL.
 - **Listings** of a folder and the recent files are keyset pages
   (`next_cursor`). A folder page gives every folder before the first file.
@@ -166,10 +146,10 @@
   error for the agent). A save that races a delete finds no row and raises
   `ArtifactNotFound` (the publish's per-file `deleted` result); a republish
   at the VM path makes a new file.
-- **Permission at save.** `save_chat_artifact` checks EDIT for the acting
-  user (`writer_user_id`, else the writing chat's owner) under the file's
-  row lock and raises `LibraryForbidden` (the publish's per-file
-  `forbidden` result). A refused save deletes the blobs that it stored.
+- **Ownership at save.** The callers of `save_chat_artifact` check that
+  the writer owns an existing file; a file never changes drives. A new file
+  whose folder is deleted during a publish gets the per-file `deleted`
+  result.
 - **Search.** A file may have a document only when it is placed and
   searchable along with every folder above it
   (`db/library.py:file_is_searchable`). The document ACL is the drive owner's
@@ -191,7 +171,8 @@
    `LibraryIndexChanges` lists the documents to delete and the files to send;
    the caller acts on it after its commit.
 5. `nullable-placement` **`folder_id`, `root_id` and `name` stay nullable.**
-   Old code inserts rows without them during a rollout; adopt places them.
+   Old code inserts rows without them during a rolling deploy, and the
+   migration leaves rows with a clashing name unplaced; adopt places them.
 
 ## Dependencies
 

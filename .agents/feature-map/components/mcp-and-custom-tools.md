@@ -75,8 +75,7 @@
   always asks (`integrations/policy.py:always_asks`: an app's other-request
   action, and the built-in actions of
   `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task,
-  an agent's update that turns a paused task on, an agent's Library write
-  that lets more people read an item, `onyx:library.widen`, and an agent's
+  an agent's update that turns a paused task on, and an agent's
   permanent Library delete, `onyx:artifacts.delete`)
   has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an

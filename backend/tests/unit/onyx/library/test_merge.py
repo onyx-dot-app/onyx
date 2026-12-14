@@ -46,30 +46,79 @@ def _conflict(base: str, head: str, yours: str) -> MergeConflict:
 
 
 BASE = "one\ntwo\nthree\nfour\nfive\n"
+_BOM = "\ufeff"
+_JSON = '[\n  {\n    "id": 1\n  },\n  {\n    "id": 2\n  },\n  {\n    "id": 3\n  }\n]\n'
+_LOG = "- entry 1\n- entry 2\n"
+_BOUNDARY_HEAD = "one\nTWO\nTHREE\nfour\nfive\n"
+_BEFORE = "one\nnew\ntwo\nthree\nfour\nfive\n"
 
 
-def test_one_sided_change_returns_that_side() -> None:
-    edited = "one\nTWO\nthree\nfour\nfive\nsix\n"
-    assert _clean(BASE, edited, BASE) == edited
-    assert _clean(BASE, BASE, edited) == edited
-    assert _clean(BASE, BASE, BASE) == BASE
-
-
-def test_identical_changes_apply_once() -> None:
-    edited = "one\nTWO\nthree\nfive\nsix\n"
-    assert _clean(BASE, edited, edited) == edited
-
-
-def test_disjoint_edits_both_apply() -> None:
-    head = "ONE\ntwo\nthree\nfour\nfive\n"
-    yours = "one\ntwo\nthree\nfour\nFIVE\n"
-    assert _clean(BASE, head, yours) == "ONE\ntwo\nthree\nfour\nFIVE\n"
-
-
-def test_adjacent_edits_both_apply() -> None:
-    head = "one\nTWO\nthree\nfour\nfive\n"
-    yours = "one\ntwo\nTHREE\nfour\nfive\n"
-    assert _clean(BASE, head, yours) == "one\nTWO\nTHREE\nfour\nfive\n"
+@pytest.mark.parametrize(
+    ("base", "head", "yours", "merged"),
+    [
+        # One side changes, or both make the same change.
+        (BASE, "one\nTWO\nthree\n", BASE, "one\nTWO\nthree\n"),
+        (BASE, BASE, "one\nTWO\nthree\n", "one\nTWO\nthree\n"),
+        (BASE, BASE, BASE, BASE),
+        (BASE, "one\nTWO\nfive\n", "one\nTWO\nfive\n", "one\nTWO\nfive\n"),
+        # Disjoint and adjacent edits both apply.
+        (
+            BASE,
+            "ONE\n" + BASE[4:],
+            BASE[:-5] + "FIVE\n",
+            "ONE\ntwo\nthree\nfour\nFIVE\n",
+        ),
+        (
+            BASE,
+            "one\nTWO\nthree\nfour\nfive\n",
+            "one\ntwo\nTHREE\nfour\nfive\n",
+            "one\nTWO\nTHREE\nfour\nfive\n",
+        ),
+        # An insert at the edge of the other side's change applies.
+        (BASE, _BOUNDARY_HEAD, _BEFORE, "one\nnew\nTWO\nTHREE\nfour\nfive\n"),
+        (BASE, _BEFORE, _BOUNDARY_HEAD, "one\nnew\nTWO\nTHREE\nfour\nfive\n"),
+        (
+            BASE,
+            _BOUNDARY_HEAD,
+            "one\ntwo\nthree\nnew\nfour\nfive\n",
+            "one\nTWO\nTHREE\nnew\nfour\nfive\n",
+        ),
+        # Inserts at one point apply head first; appends land in order.
+        ("a\nb\n", "a\nh\nb\n", "a\ny\nb\n", "a\nh\ny\nb\n"),
+        ("a\nb\n", "a\ny\nb\n", "a\nh\nb\n", "a\ny\nh\nb\n"),
+        (
+            _LOG,
+            _LOG + "- 3 A\n",
+            _LOG + "- 3 B\n- 4 B\n",
+            _LOG + "- 3 A\n- 3 B\n- 4 B\n",
+        ),
+        # A missing final newline is its own flag.
+        ("a\nb\nc", "a\nb\nc", "a\nb\nc", "a\nb\nc"),
+        ("a\nb\nc", "A\nb\nc", "a\nb\nC", "A\nb\nC"),
+        ("a\nb\nc", "a\nb\nc\n", "a\nb\nc", "a\nb\nc\n"),
+        ("a\nb\nc", "a\nb\nc", "a\nb\nc\nd", "a\nb\nc\nd"),
+        ("a", "a\nh", "a\ny", "a\nh\ny"),
+        ("a\n", "a\nh", "a\ny\n", "a\nh\ny"),
+        ("", "h", "y", "h\ny"),
+        # Line endings and the BOM follow head; a lone CR ends a line, a form
+        # feed does not.
+        ("one\ntwo\n", "ONE\r\ntwo\r\n", "one\nTWO\n", "ONE\r\nTWO\r\n"),
+        (_BOM + "a\nb\nc\n", _BOM + "A\nb\nc\n", "a\nb\nC\n", _BOM + "A\nb\nC\n"),
+        ("a\nb\nc\n", "A\nb\nc\n", _BOM + "a\nb\nC\n", "A\nb\nC\n"),
+        ("a\rb\rc\rd\re\r", "A\rb\rc\rd\re\r", "a\rb\rc\rd\rE\r", "A\rb\rc\rd\rE\r"),
+        ("a\x0cb\nc", "a\x0cb\nc", "a\x0cb\nC", "a\x0cb\nC"),
+        # Repeated lines align (difflib would misalign them).
+        ("1,a\n1,a\n3,c\n", "1,a\n3,c\n", "9,z\n1,a\n3,c\n", "9,z\n3,c\n"),
+        (
+            _JSON,
+            _JSON.replace('    "id": 1\n', '    "id": 1,\n    "tag": "x"\n'),
+            _JSON.replace('  {\n    "id": 2\n  },\n', ""),
+            '[\n  {\n    "id": 1,\n    "tag": "x"\n  },\n  {\n    "id": 3\n  }\n]\n',
+        ),
+    ],
+)
+def test_clean_merges(base: str, head: str, yours: str, merged: str) -> None:
+    assert _clean(base, head, yours) == merged
 
 
 def test_overlapping_edits_conflict() -> None:
@@ -77,141 +126,25 @@ def test_overlapping_edits_conflict() -> None:
     yours = "one\ntwo\nyours three\nyours four\nfive\n"
     result = _conflict(BASE, head, yours)
     assert result.text == (
-        "one\n"
-        "<<<<<<< library v14\n"
-        "head two\n"
-        "head three\n"
-        "four\n"
-        "=======\n"
-        "two\n"
-        "yours three\n"
-        "yours four\n"
-        ">>>>>>> your copy\n"
-        "five\n"
+        "one\n<<<<<<< library v14\nhead two\nhead three\nfour\n=======\n"
+        "two\nyours three\nyours four\n>>>>>>> your copy\nfive\n"
     )
-    assert len(result.regions) == 1
-    region = result.regions[0]
+    [region] = result.regions
     assert region.both_rewrote
     lines = result.text.splitlines()
     assert lines[region.start_line - 1] == "<<<<<<< library v14"
     assert lines[region.end_line - 1] == ">>>>>>> your copy"
     assert marked_regions(result.text, new_file=False) == 1
-
-
-def test_delete_versus_edit_conflicts() -> None:
-    head = "one\nthree\nfour\nfive\n"
-    yours = "one\nTWO\nthree\nfour\nfive\n"
-    result = _conflict(BASE, head, yours)
-    assert result.text == (
+    # A delete against an edit conflicts; an insert inside the other side's
+    # change conflicts without both sides rewriting.
+    deleted = _conflict(BASE, "one\nthree\nfour\nfive\n", "one\nTWO\n" + BASE[8:])
+    assert deleted.text == (
         "one\n<<<<<<< library v14\n=======\nTWO\n>>>>>>> your copy\nthree\nfour\nfive\n"
     )
-    assert result.regions[0].both_rewrote
-
-
-def test_insert_inside_other_change_conflicts() -> None:
-    head = "one\nfive\n"
-    yours = "one\ntwo\nnew\nthree\nfour\nfive\n"
-    result = _conflict(BASE, head, yours)
-    assert [r.both_rewrote for r in result.regions] == [False]
-
-
-def test_insert_at_boundary_of_other_change_applies() -> None:
-    head = "one\nTWO\nTHREE\nfour\nfive\n"
-    before = "one\nnew\ntwo\nthree\nfour\nfive\n"
-    after = "one\ntwo\nthree\nnew\nfour\nfive\n"
-    assert _clean(BASE, head, before) == "one\nnew\nTWO\nTHREE\nfour\nfive\n"
-    assert _clean(BASE, head, after) == "one\nTWO\nTHREE\nnew\nfour\nfive\n"
-    assert _clean(BASE, before, head) == "one\nnew\nTWO\nTHREE\nfour\nfive\n"
-
-
-def test_same_point_inserts_apply_head_first() -> None:
-    head = "one\ntwo\nfrom head\nthree\nfour\nfive\n"
-    yours = "one\ntwo\nfrom yours\nthree\nfour\nfive\n"
-    assert _clean(BASE, head, yours) == (
-        "one\ntwo\nfrom head\nfrom yours\nthree\nfour\nfive\n"
-    )
-    assert _clean(BASE, yours, head) == (
-        "one\ntwo\nfrom yours\nfrom head\nthree\nfour\nfive\n"
-    )
-
-
-def test_appends_at_end_from_both_sides_land_in_order() -> None:
-    log = "- entry 1\n- entry 2\n"
-    head = log + "- entry 3 (chat A)\n"
-    yours = log + "- entry 3 (chat B)\n- entry 4 (chat B)\n"
-    assert _clean(log, head, yours) == (
-        log + "- entry 3 (chat A)\n- entry 3 (chat B)\n- entry 4 (chat B)\n"
-    )
-
-
-def test_no_trailing_newline_round_trips() -> None:
-    base = "a\nb\nc"
-    assert _clean(base, base, base) == base
-    assert _clean(base, "A\nb\nc", base) == "A\nb\nc"
-    assert _clean(base, "A\nb\nc", "a\nb\nC") == "A\nb\nC"
-    assert _clean(base, "a\nb\nc\n", base) == "a\nb\nc\n"
-    assert _clean(base, base, "a\nb\nc\nd") == "a\nb\nc\nd"
-
-
-def test_no_trailing_newline_appends_from_both_sides() -> None:
-    assert _clean("a", "a\nh", "a\ny") == "a\nh\ny"
-    assert _clean("a\n", "a\nh", "a\ny\n") == "a\nh\ny"
-    assert _clean("", "h", "y") == "h\ny"
-
-
-def test_crlf_head_with_lf_yours_keeps_crlf() -> None:
-    base = "one\ntwo\nthree\n"
-    head = "ONE\r\ntwo\r\nthree\r\n"
-    yours = "one\ntwo\nTHREE\n"
-    assert _clean(base, head, yours) == "ONE\r\ntwo\r\nTHREE\r\n"
-
-
-def test_crlf_conflict_markers_use_crlf() -> None:
-    base = "a\r\nb\r\n"
-    result = _conflict(base, "a\r\nX\r\n", "a\r\nY\r\n")
-    assert result.text.count("\r\n") == len(result.text.splitlines())
-    assert marked_regions(result.text, new_file=False) == 1
-
-
-def test_bom_follows_head() -> None:
-    bom = "﻿"
-    base = "a\nb\nc\n"
-    assert _clean(bom + base, bom + "A\nb\nc\n", "a\nb\nC\n") == bom + "A\nb\nC\n"
-    assert _clean(base, "A\nb\nc\n", bom + "a\nb\nC\n") == "A\nb\nC\n"
-
-
-def test_repeated_csv_rows_align() -> None:
-    # The two lines that start at index 0 match in both diffs. difflib aligns
-    # head's deletion to the second "1,a" row, which overlaps yours' edit.
-    base = "1,a\n1,a\n3,c\n"
-    head = "1,a\n3,c\n"
-    yours = "9,z\n1,a\n3,c\n"
-    assert _clean(base, head, yours) == "9,z\n3,c\n"
-
-
-def test_repeated_json_braces_align() -> None:
-    base = (
-        '[\n  {\n    "id": 1\n  },\n  {\n    "id": 2\n  },\n  {\n    "id": 3\n  }\n]\n'
-    )
-    head = base.replace('    "id": 1\n', '    "id": 1,\n    "tag": "x"\n')
-    yours = base.replace('  {\n    "id": 2\n  },\n', "")
-    assert _clean(base, head, yours) == (
-        '[\n  {\n    "id": 1,\n    "tag": "x"\n  },\n  {\n    "id": 3\n  }\n]\n'
-    )
-
-
-def test_cr_only_lines_merge_as_lines_and_keep_their_ending() -> None:
-    base = "a\rb\rc\rd\re\r"
-    head = "A\rb\rc\rd\re\r"
-    yours = "a\rb\rc\rd\rE\r"
-    assert _clean(base, head, yours) == "A\rb\rc\rd\rE\r"
-    assert unified_diff(base, head, "x", "y").count("\n-") == 1
-
-
-def test_form_feed_is_not_a_line_break() -> None:
-    base = "a\x0cb\nc"
-    assert _clean(base, base, "a\x0cb\nC") == "a\x0cb\nC"
-    assert unified_diff(base, base, "x", "y") == ""
+    inserted = _conflict(BASE, "one\nfive\n", "one\ntwo\nnew\nthree\nfour\nfive\n")
+    assert [r.both_rewrote for r in inserted.regions] == [False]
+    crlf = _conflict("a\r\nb\r\n", "a\r\nX\r\n", "a\r\nY\r\n")
+    assert crlf.text.count("\r\n") == len(crlf.text.splitlines())
 
 
 def test_unified_diff() -> None:
@@ -220,6 +153,8 @@ def test_unified_diff() -> None:
     assert "-b\n" in diff
     assert "+c\n\\ No newline at end of file\n" in diff
     assert unified_diff("a\n", "a\n", "x", "y") == ""
+    assert unified_diff("a\rb\r", "A\rb\r", "x", "y").count("\n-") == 1
+    assert unified_diff("a\x0cb\nc", "a\x0cb\nc", "x", "y") == ""
 
 
 def _random_edit(rnd: random.Random, lines: list[str], tag: str, parity: int) -> str:
