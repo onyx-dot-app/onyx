@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "Chats compartilhados são somente leitura."
-        },
         "startSessionButton": {
           "label": "Iniciar nova sessão"
         }

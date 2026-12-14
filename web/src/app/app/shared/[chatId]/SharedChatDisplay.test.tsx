@@ -387,12 +387,11 @@ test("a shared chat's title sits in the page header after Shared", async () => {
   expect(within(header).getByText("by Ada")).toBeVisible();
 });
 
-test("a shared chat's input bar is locked and says why", async () => {
+test("a shared chat's input bar is locked and offers a new session", async () => {
   renderSharedChat(sharedChat());
 
-  expect(await screen.findByText("Shared chats are read-only.")).toBeVisible();
   expect(
-    screen.getByRole("button", { name: "Start New Session" })
+    await screen.findByRole("button", { name: "Start New Session" })
   ).toBeEnabled();
   // The muted input bar under the notice takes no input
   expect(screen.queryByRole("textbox")).toBeNull();

@@ -487,8 +487,8 @@ function SharedChatTitle({ chatSession }: SharedChatTitleProps) {
 }
 
 /**
- * The chat input's shell, muted and locked under a notice: only the owner
- * writes in a shared chat.
+ * The chat input's shell, muted and locked: only the owner writes in a shared
+ * chat.
  */
 function SharedChatInputBar() {
   const t = useTranslations("chat.sharedChat.inputBar");
@@ -507,9 +507,6 @@ function SharedChatInputBar() {
       <div className="absolute inset-0 rounded-16 backdrop-blur-xs bg-background-neutral-00/50" />
       <div className="absolute inset-0">
         <Section flexDirection="row" gap={2} padding={2} wrap>
-          <Text font="secondary-body" color="text-03">
-            {t("readOnly.text")}
-          </Text>
           <Button
             prominence="secondary"
             icon={SvgEditBig}

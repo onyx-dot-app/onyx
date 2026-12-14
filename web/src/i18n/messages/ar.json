@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "المحادثات المشتركة للقراءة فقط."
-        },
         "startSessionButton": {
           "label": "بدء جلسة جديدة"
         }

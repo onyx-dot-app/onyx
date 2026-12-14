@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "Les chats partagés sont en lecture seule."
-        },
         "startSessionButton": {
           "label": "Démarrer une nouvelle session"
         }

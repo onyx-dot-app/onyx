@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "Shared chats are read-only."
-        },
         "startSessionButton": {
           "label": "Start New Session"
         }

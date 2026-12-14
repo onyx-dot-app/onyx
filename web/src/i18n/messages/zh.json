@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "共享聊天为只读。"
-        },
         "startSessionButton": {
           "label": "开始新会话"
         }

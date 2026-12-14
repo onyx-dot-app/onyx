@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "共有チャットは閲覧専用です。"
-        },
         "startSessionButton": {
           "label": "新しいセッションを開始"
         }

@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "공유된 채팅은 읽기 전용입니다."
-        },
         "startSessionButton": {
           "label": "새 세션 시작"
         }

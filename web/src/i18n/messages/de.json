@@ -13672,9 +13672,6 @@
         }
       },
       "inputBar": {
-        "readOnly": {
-          "text": "Geteilte Chats sind schreibgeschützt."
-        },
         "startSessionButton": {
           "label": "Neue Sitzung starten"
         }
