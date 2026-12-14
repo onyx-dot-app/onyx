@@ -771,7 +771,7 @@ class MCPTool(Tool):
                     message=f"Authentication failed for the {self._name} tool "
                     f"from {self._integration_name}. Reconnect "
                     f"{self._integration_name} in Customize > Integrations. "
-                    f"Original error: {e}",
+                    f"Original error: {server_message(e) or e}",
                     status_code=status_code,
                     is_auth_error=True,
                 )
