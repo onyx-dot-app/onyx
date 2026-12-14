@@ -186,9 +186,9 @@ Onyx then indexes the private channels of every workspace that the bot is deploy
 
 <Steps>
   <Step title="Get permission to manage private channels">
-    Onyx finds private channels with the account of the Org Admin who installs the app. By default,
-    only the Org Primary Owner can manage private channels.
-    The Primary Owner can give this permission to Org Owners and Org Admins.
+    Onyx finds private channels with the account of the Org Admin who installs the app.
+    That admin needs the **Channel Management** role, with access to public and private channels. By default,
+    only the Org Primary Owner has this permission. The Primary Owner can give it to Org Owners and Org Admins.
     See [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454).
   </Step>
 
@@ -268,7 +268,8 @@ This table applies when **Document Access** is set to **Sync with Slack**.
 
     - **Sign in as Org Admin**: The user token must start with `xoxp-`, have both admin scopes, and come from an install on the whole org. The bot token and the user token must come from the same Grid org.
     - **Search private channels**: The admin cannot manage private channels.
-    Ask the Org Primary Owner to give Org Admins this permission, or install the app as the Primary Owner.
+    Give the admin the **Channel Management** role with access to private channels,
+    or install the app as the Org Primary Owner.
   </Accordion>
 
   <Accordion title="A user from another workspace can search a workspace's public-channel content">
