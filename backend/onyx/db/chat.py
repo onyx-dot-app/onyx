@@ -29,6 +29,7 @@ from sqlalchemy import (
     tuple_,
     update,
 )
+from sqlalchemy import Sequence as DbSequence
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.orm import Session, aliased, joinedload, load_only, selectinload
@@ -3166,9 +3167,7 @@ def reserve_stream_id(db_session: Session) -> int:
     continues a suspended response. It comes from the message ID sequence, so
     it never equals another stream's ID, which is a message ID."""
     stream_id = db_session.scalar(
-        select(
-            func.nextval(func.pg_get_serial_sequence(ChatMessage.__tablename__, "id"))
-        )
+        select(DbSequence(f"{ChatMessage.__tablename__}_id_seq").next_value())
     )
     if stream_id is None:
         raise RuntimeError("The message ID sequence returned no value")
