@@ -167,7 +167,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const hintId = useId();
   const descriptionId = useId();
   // In the store, not the card: the dock swaps the card out and back, and a
-  // send that is still running must keep Submit off.
+  // send that is still running must keep Submit off and show its error.
   const submitting = useToolRequestUi((state) =>
     state.submittingQuestions.has(request.question_request_id)
   );
@@ -175,7 +175,13 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     useToolRequestUi
       .getState()
       .setQuestionSubmitting(request.question_request_id, value);
-  const [error, setError] = useState<string | null>(null);
+  const error = useToolRequestUi(
+    (state) => state.questionErrors.get(request.question_request_id) ?? null
+  );
+  const setError = (value: string | null) =>
+    useToolRequestUi
+      .getState()
+      .setQuestionError(request.question_request_id, value);
 
   const choiceOf = (item: ToolQuestion) => choices.get(item.id) ?? NO_CHOICE;
   const setChoice = (item: ToolQuestion, choice: Choice) =>
