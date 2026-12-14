@@ -115,28 +115,28 @@ test("right-click opens the row menu", async () => {
     await screen.findByRole("menuitem", { name: "Rename" })
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("menuitem", { name: "Regenerate title" })
+    screen.getByRole("menuitem", { name: "Regenerate Title" })
   ).toBeInTheDocument();
 });
 
-test("Mark as unread marks the session, then reads Mark as read", async () => {
+test("Mark as Unread marks the session, then reads Mark as Read", async () => {
   openContextMenu();
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Mark as unread" })
+    await screen.findByRole("menuitem", { name: "Mark as Unread" })
   );
   expect(useUnseenRuns.getState().unseen.get("chat-1")).toBe("done");
 
   fireEvent.contextMenu(screen.getByTestId("ChatButton"));
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Mark as read" })
+    await screen.findByRole("menuitem", { name: "Mark as Read" })
   );
   expect(useUnseenRuns.getState().unseen.has("chat-1")).toBe(false);
 });
 
-test("Regenerate title asks the server for a new name", async () => {
+test("Regenerate Title asks the server for a new name", async () => {
   openContextMenu();
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Regenerate title" })
+    await screen.findByRole("menuitem", { name: "Regenerate Title" })
   );
   await waitFor(() =>
     expect(mockRename).toHaveBeenCalledWith("chat-1", null, true)
@@ -225,7 +225,7 @@ test("a press on a row requests its chat at once", async () => {
   expect(mockPrefetchChatPage).toHaveBeenCalledWith("chat-1");
 });
 
-test("Regenerate title in a project also refreshes the projects", async () => {
+test("Regenerate Title in a project also refreshes the projects", async () => {
   mockFetchProjects.mockResolvedValue(undefined);
   render(
     <ChatButton
@@ -243,7 +243,7 @@ test("Regenerate title in a project also refreshes the projects", async () => {
   );
   fireEvent.contextMenu(screen.getByTestId("ChatButton"));
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Regenerate title" })
+    await screen.findByRole("menuitem", { name: "Regenerate Title" })
   );
   await waitFor(() => expect(mockFetchProjects).toHaveBeenCalled());
 });
