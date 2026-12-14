@@ -106,11 +106,13 @@ function Waveform({
       if (timestamp - lastPush < 50) return;
       lastPush = timestamp;
       const level = readLevel();
-      if ((level !== null) !== live) {
-        live = level !== null;
-        setIsSpeakingLive(live);
-      }
+      // A stop releases the tap before the card's exit ends: the bars then
+      // keep their last heights, never the animation again.
       if (level === null) return;
+      if (!live) {
+        live = true;
+        setIsSpeakingLive(true);
+      }
       const levels = speakingLevelsRef.current;
       levels.push(isMutedRef.current ? 0 : level);
       // Unmounted bars leave null slots behind; only mounted ones count.
