@@ -12,6 +12,7 @@ from onyx.tools.tool_implementations.open_url.onyx_web_crawler import (
     OnyxWebCrawler,
 )
 from onyx.tools.tool_implementations.open_url.tavily import TavilyExtractClient
+from onyx.tools.tool_implementations.open_url.tinyfish import TinyFishFetchClient
 from onyx.tools.tool_implementations.web_search.clients.brave_client import BraveClient
 from onyx.tools.tool_implementations.web_search.clients.exa_client import ExaClient
 from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import (
@@ -31,6 +32,9 @@ from onyx.tools.tool_implementations.web_search.clients.serper_client import (
 )
 from onyx.tools.tool_implementations.web_search.clients.tavily_client import (
     TavilyClient,
+)
+from onyx.tools.tool_implementations.web_search.clients.tinyfish_client import (
+    TinyFishSearchClient,
 )
 from onyx.tools.tool_implementations.web_search.models import (
     DEFAULT_MAX_RESULTS,
@@ -149,6 +153,19 @@ def build_search_provider_from_config(
             mode=config.get("mode"),
             location=config.get("location"),
         )
+    if provider_type == WebSearchProviderType.TINYFISH:
+        return TinyFishSearchClient(
+            api_key=api_key,
+            num_results=num_results,
+            timeout_seconds=_parse_positive_int_config(
+                raw_value=config.get("timeout_seconds"),
+                default=30,
+                provider_name="TinyFish",
+                config_key="timeout_seconds",
+            ),
+            location=config.get("location"),
+            language=config.get("language"),
+        )
     if provider_type == WebSearchProviderType.GOOGLE_PSE:
         search_engine_id = (
             config.get("search_engine_id")
@@ -215,6 +232,13 @@ def build_content_provider_from_config(
 
     if provider_type == WebContentProviderType.TAVILY:
         return TavilyExtractClient(api_key=api_key)
+
+    if provider_type == WebContentProviderType.TINYFISH:
+        if config.timeout_seconds is None:
+            return TinyFishFetchClient(api_key=api_key)
+        return TinyFishFetchClient(
+            api_key=api_key, timeout_seconds=config.timeout_seconds
+        )
 
 
 def get_default_provider() -> WebSearchProvider | None:

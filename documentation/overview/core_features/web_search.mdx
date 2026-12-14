@@ -40,6 +40,7 @@ Connect one search engine. Pricing is set by each provider.
 | Google PSE | Google | Official Google results. Needs an API key and a Programmable Search Engine ID. |
 | SearXNG | SearXNG | Self-hosted metasearch. Point Onyx at your SearXNG base URL to keep searches private. |
 | Tavily | Tavily AI | Search API built for LLM agents. |
+| TinyFish | TinyFish Search API | One API key also powers the TinyFish web crawler. |
 | Firecrawl | [Firecrawl.dev](https://www.firecrawl.dev/search?utm_source=onyx&utm_medium=integration) | One API key also powers the Firecrawl web crawler. The API base URL can point to a self-hosted Firecrawl. |
 
 ### Web Crawlers
@@ -52,5 +53,6 @@ Search engines return only short snippets. A crawler fetches the full page so an
 | Firecrawl | Yes, API key and base URL | Better performance and edge-case handling. |
 | Exa | Yes, API key | Fetches page content through Exa. Good for teams already using Exa as their search engine. |
 | Tavily | Yes, API key | Fetches page content through Tavily. |
+| TinyFish | Yes, API key | Loads each page in a browser, so it can read pages that need JavaScript. |
 
 For setup details, see the [admin configuration guide](/admins/actions/web_search).

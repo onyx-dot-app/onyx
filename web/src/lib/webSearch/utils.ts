@@ -7,6 +7,7 @@ import {
   SvgSearXNG,
   SvgSerper,
   SvgTavily,
+  SvgTinyFish,
 } from "@opal/logos";
 import { markdown } from "@opal/utils";
 import type {
@@ -74,6 +75,12 @@ export const SEARCH_PROVIDER_DETAILS: Record<
     apiKeyUrl: "https://platform.parallel.ai",
     logo: SvgParallel,
   },
+  tinyfish: {
+    label: "TinyFish",
+    subtitle: "TinyFish Search API",
+    apiKeyUrl: "https://agent.tinyfish.ai/api-keys",
+    logo: SvgTinyFish,
+  },
 };
 
 export const SEARCH_PROVIDER_ORDER = Object.keys(
@@ -135,6 +142,7 @@ const SEARCH_PROVIDER_CAPABILITIES: Record<
     requiredConfigKeys: ["base_url"],
   },
   parallel: { requiresApiKey: true, requiredConfigKeys: [] },
+  tinyfish: { requiresApiKey: true, requiredConfigKeys: [] },
 };
 
 const DEFAULT_SEARCH_CAPABILITIES: SearchProviderCapabilities = {
@@ -249,6 +257,11 @@ export const CONTENT_PROVIDER_DETAILS: Record<string, ContentProviderDetail> = {
     label: "Tavily",
     subtitleKey: "contentProviders.tavily.subtitle",
     logo: SvgTavily,
+  },
+  tinyfish: {
+    label: "TinyFish",
+    subtitleKey: "contentProviders.tinyfish.subtitle",
+    logo: SvgTinyFish,
   },
 };
 

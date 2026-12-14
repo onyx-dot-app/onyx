@@ -39,6 +39,7 @@ def test_search_to_content_sync_skips_unrecognized_url() -> None:
 def test_search_to_content_sync_ignores_other_providers() -> None:
     assert _synced_content_config(WebContentProviderType.TAVILY, None) is None
     assert _synced_content_config(WebContentProviderType.EXA, None) is None
+    assert _synced_content_config(WebContentProviderType.TINYFISH, None) is None
 
 
 def test_content_to_search_sync_seeds_cloud_search_url_by_default() -> None:
@@ -68,3 +69,4 @@ def test_content_to_search_sync_skips_unrecognized_url() -> None:
 def test_content_to_search_sync_ignores_other_providers() -> None:
     assert _synced_search_config(WebSearchProviderType.TAVILY, None) is None
     assert _synced_search_config(WebSearchProviderType.EXA, None) is None
+    assert _synced_search_config(WebSearchProviderType.TINYFISH, None) is None

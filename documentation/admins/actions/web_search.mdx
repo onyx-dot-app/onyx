@@ -26,7 +26,7 @@ The web search action does not appear in chat until an admin connects a search e
 
     <img className="rounded-image" src="/assets/admins/actions/web_search/search_engines.webp" alt="Search Engine providers"/>
 
-    <Tabs tabs={["Exa", "Serper", "Brave", "Google PSE", "SearXNG", "Tavily", "Firecrawl", "Parallel"]}>
+    <Tabs tabs={["Exa", "Serper", "Brave", "Google PSE", "SearXNG", "Tavily", "Firecrawl", "Parallel", "TinyFish"]}>
       <Tab title="Exa">
         Create an API key in the [Exa dashboard](https://dashboard.exa.ai/api-keys)
         and paste it in the **API Key** field.
@@ -82,6 +82,16 @@ The web search action does not appear in chat until an admin connects a search e
         the result snippets. Parallel does not support the `site:` operator,
         so Onyx changes a `site:` filter into a domain filter.
       </Tab>
+
+      <Tab title="TinyFish">
+        Create an API key in the [TinyFish dashboard](https://agent.tinyfish.ai/api-keys)
+        and paste it in the **API Key** field.
+
+        TinyFish does not support the `site:` operator, so Onyx changes a `site:` filter into a domain filter.
+        A filter on a path, for example `site:reddit.com/r/python`, filters on the domain only.
+
+        Onyx also saves this key for the TinyFish web crawler, so you only need to select it there.
+      </Tab>
     </Tabs>
   </Step>
 
@@ -90,7 +100,7 @@ The web search action does not appear in chat until an admin connects a search e
 
     <img className="rounded-image" src="/assets/admins/actions/web_search/crawlers.webp" alt="Web Crawler providers"/>
 
-    <Tabs tabs={["Onyx Web Crawler", "Firecrawl", "Exa", "Tavily"]}>
+    <Tabs tabs={["Onyx Web Crawler", "Firecrawl", "Exa", "Tavily", "TinyFish"]}>
       <Tab title="Onyx Web Crawler">
         **(Recommended)** The built-in crawler. It is selected by default and needs no setup.
         It works for most pages but can be less reliable on complex sites.
@@ -111,6 +121,13 @@ The web search action does not appear in chat until an admin connects a search e
       <Tab title="Tavily">
         Click **Connect** and paste your Tavily API key in the **API Key** field.
         If you entered a Tavily key for the search engine, Onyx already filled it in.
+      </Tab>
+
+      <Tab title="TinyFish">
+        Click **Connect** and paste your TinyFish API key in the **API Key** field.
+        If you entered a TinyFish key for the search engine, Onyx already filled it in.
+
+        TinyFish loads each page in a browser, so it can read pages that show their content with JavaScript.
       </Tab>
     </Tabs>
   </Step>
