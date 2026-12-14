@@ -40,6 +40,10 @@ def _flagged(source: str) -> list[int]:
         'text("SELECT id FROM document WHERE id = %s" % doc_id)',
         'text("SELECT id FROM DOCUMENT")',
         'text("WITH recent AS (SELECT id FROM document) SELECT id FROM recent")',
+        'text("WITH document AS (SELECT id FROM document) SELECT id FROM document")',
+        'query = "SELECT id FROM {}".format(Document.__tablename__)\ns.execute(text(query))',
+        'query = "SELECT id FROM %s" % Document.__tablename__\ns.execute(text(query))',
+        'query = "SELECT id FROM %s.%s" % (schema, Document.__tablename__)\ns.execute(text(query))',
         "text(\"SELECT 'x' AS label FROM document\")",
         'query = "SELECT id FROM document"\n\ndef f(s):\n    s.execute(text(query))',
     ],
@@ -73,7 +77,7 @@ def test_text_table_or_sequence_name_is_flagged(source: str) -> None:
         "text('SELECT id FROM \"DOCUMENT\"')",
         "text(\"SELECT 'FROM document' AS label\")",
         'text("SELECT 1 -- FROM document\\n")',
-        'text("WITH document AS (SELECT 1 AS id) SELECT id FROM document")',
+        'query = "SELECT id FROM document"\n\ndef run(s, query):\n    s.execute(text(query))',
         # A local name in another function does not leak into this one.
         'def a():\n    query = "rows FROM document"\n    return query\n\n'
         'def b(s):\n    query = "SELECT 1"\n    s.execute(text(query))',

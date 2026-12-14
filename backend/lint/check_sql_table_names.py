@@ -23,8 +23,7 @@ flags three shapes:
 
 It follows a raw SQL argument through string concatenation, `%`, `.format()`
 and a name assigned a string in the same scope or at module level. Table
-references in SQL string literals and comments, and references to a CTE of the
-same name, pass. Postgres folds an unquoted name to lower case, so the check
+references in SQL string literals and comments pass. Postgres folds an unquoted name to lower case, so the check
 does too. It does not follow a table
 name through a variable. A name qualified with a schema (`public.x`,
 `{schema}.x`) passes.
@@ -81,9 +80,6 @@ _RELATION_LITERAL = re.compile(
 _REGCLASS_CAST = re.compile(r"'([^'.]+)'\s*::\s*regclass", re.IGNORECASE)
 # String literals and comments, which name no table.
 _SQL_NON_CODE = re.compile(r"'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/", re.DOTALL)
-_CTE_NAME = re.compile(
-    _IDENT + r"\s+AS\s+(?:NOT\s+)?(?:MATERIALIZED\s+)?\(", re.IGNORECASE
-)
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
 
 _FIX = (
@@ -132,8 +128,13 @@ def _is_model_table_name(node: ast.AST) -> bool:
 
 
 def _string_assignments(scope: ast.AST) -> dict[str, list[ast.expr]]:
-    """Values assigned to each name in one scope, not in the scopes it nests."""
-    assigned: dict[str, list[ast.expr]] = {}
+    """Values assigned to each name in one scope, not in the scopes it nests.
+    A parameter has no known value, and hides an outer name."""
+    assigned: dict[str, list[ast.expr]] = (
+        {arg.arg: [] for arg in ast.walk(scope.args) if isinstance(arg, ast.arg)}
+        if isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda)
+        else {}
+    )
     pending = list(ast.iter_child_nodes(scope))
     while pending:
         node = pending.pop()
@@ -150,6 +151,13 @@ def _string_assignments(scope: ast.AST) -> dict[str, list[ast.expr]]:
             if isinstance(target, ast.Name):
                 assigned.setdefault(target.id, []).append(value)
     return assigned
+
+
+def _with_model_table(texts: list[str], values: list[ast.expr]) -> list[str]:
+    """Mark the texts when a model table name fills a placeholder."""
+    if any(map(_is_model_table_name, values)):
+        return [text + _MODEL_TABLE for text in texts]
+    return texts
 
 
 def _sql_texts(
@@ -177,13 +185,15 @@ def _sql_texts(
         rights = _sql_texts(node.right, assigned, seen) or [_EXPR]
         return [left + right for left in lefts for right in rights]
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
-        return _sql_texts(node.left, assigned, seen)
+        values = node.right.elts if isinstance(node.right, ast.Tuple) else [node.right]
+        return _with_model_table(_sql_texts(node.left, assigned, seen), values)
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "format"
     ):
-        return _sql_texts(node.func.value, assigned, seen)
+        values = [*node.args, *(keyword.value for keyword in node.keywords)]
+        return _with_model_table(_sql_texts(node.func.value, assigned, seen), values)
     if isinstance(node, ast.Name) and node.id not in seen:
         return [
             text
@@ -205,11 +215,10 @@ def _raw_sql_problems(sql: str, tables: frozenset[str]) -> list[str]:
         else []
     )
     code = _SQL_NON_CODE.sub(" ", sql)
-    ctes = {_identifier(match) for match in _CTE_NAME.finditer(code)}
     problems += [
         _FIX_TABLE.format(name=name)
         for name in map(_identifier, _TABLE_REFERENCE.finditer(code))
-        if name in tables and name not in ctes
+        if name in tables
     ]
     problems += [
         _FIX_RELATION.format(function=match.group(1), name=match.group(2))
