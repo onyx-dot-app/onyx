@@ -100,8 +100,11 @@ interface VoiceModeContextType {
     handler: ((muted: boolean) => void) | null
   ) => void;
   /** Register the playing manual read-aloud's stop, so `stopReadAloud` can
-   *  reach it; it unregisters with `null` when it stops. */
-  registerManualTTSStopHandler: (handler: (() => void) | null) => void;
+   *  reach it. A new read-aloud first stops the one registered before it. */
+  registerManualTTSStopHandler: (handler: () => void) => void;
+  /** Unregister a read-aloud's stop when it stops; a newer read-aloud's
+   *  stop stays. */
+  unregisterManualTTSStopHandler: (handler: () => void) => void;
   /** Stops every read-aloud: voice mode's and a message's manual one. */
   stopReadAloud: () => void;
 }
@@ -1023,12 +1026,16 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
 
   const isAudioSyncActive = autoPlayback && (isTTSPlaying || isTTSLoading);
 
-  const registerManualTTSStopHandler = useCallback(
-    (handler: (() => void) | null) => {
-      manualTTSStopHandlerRef.current = handler;
-    },
-    []
-  );
+  const registerManualTTSStopHandler = useCallback((handler: () => void) => {
+    const previous = manualTTSStopHandlerRef.current;
+    manualTTSStopHandlerRef.current = handler;
+    // Each message's button has its own player: one read-aloud at a time.
+    if (previous && previous !== handler) previous();
+  }, []);
+  const unregisterManualTTSStopHandler = useCallback((handler: () => void) => {
+    if (manualTTSStopHandlerRef.current === handler)
+      manualTTSStopHandlerRef.current = null;
+  }, []);
   const stopReadAloud = useCallback(() => {
     stopTTS({ manual: true });
     manualTTSStopHandlerRef.current?.();
@@ -1056,6 +1063,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         setManualTTSPlaying: setIsManualTTSPlaying,
         registerManualTTSMuteHandler,
         registerManualTTSStopHandler,
+        unregisterManualTTSStopHandler,
         stopReadAloud,
       }}
     >

@@ -24,7 +24,12 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
     isTTSMuted,
     registerManualTTSMuteHandler,
     registerManualTTSStopHandler,
+    unregisterManualTTSStopHandler,
   } = useVoiceMode();
+  // One identity for this player's stop, so the shared stop knows whose it
+  // holds.
+  const stopRef = useRef<() => void>(() => {});
+  const [stopHandler] = useState(() => () => stopRef.current());
 
   useEffect(() => {
     registerManualTTSMuteHandler((muted) => {
@@ -44,8 +49,9 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
       suppressPlayerErrorsRef.current = true;
       playerRef.current?.stop();
       playerRef.current = null;
+      unregisterManualTTSStopHandler(stopHandler);
     },
-    []
+    [unregisterManualTTSStopHandler, stopHandler]
   );
 
   const stop = useCallback(() => {
@@ -55,11 +61,14 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
       playerRef.current = null;
     }
     setManualTTSPlaying(false);
-    registerManualTTSStopHandler(null);
+    unregisterManualTTSStopHandler(stopHandler);
     setError(null);
     setIsPlaying(false);
     setIsLoading(false);
-  }, [setManualTTSPlaying, registerManualTTSStopHandler]);
+  }, [setManualTTSPlaying, unregisterManualTTSStopHandler, stopHandler]);
+  useEffect(() => {
+    stopRef.current = stop;
+  }, [stop]);
 
   const pause = useCallback(() => {
     stop();
@@ -98,7 +107,7 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
         playerRef.current = player;
         player.setMuted(isTTSMuted);
         // The composer's read-aloud card stops this playback.
-        registerManualTTSStopHandler(stop);
+        registerManualTTSStopHandler(stopHandler);
 
         await player.speak(cleanedText, voice, speed);
         setIsLoading(false);
@@ -114,7 +123,13 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
         setManualTTSPlaying(false);
       }
     },
-    [isTTSMuted, setManualTTSPlaying, registerManualTTSStopHandler, stop]
+    [
+      isTTSMuted,
+      setManualTTSPlaying,
+      registerManualTTSStopHandler,
+      stopHandler,
+      stop,
+    ]
   );
 
   return {
