@@ -1100,17 +1100,19 @@ const AppInputBar = React.memo(function AppInputBar({
             controlsLoading && "invisible"
           )}
         >
-          {activeAgent && (
-            // Keyed, so switching agents starts clean rather than carrying
-            // the previous agent's open panel and search term across.
-            <ToolsPopover
-              key={activeAgent.id}
-              agent={activeAgent}
-              toolConfiguration={toolConfiguration}
-              disabled={disabled}
-              onPickIntegration={appendIntegrationMention}
-            />
-          )}
+          {/* An anonymous user has no actions of their own to manage. */}
+          {activeAgent &&
+            !user?.is_anonymous_user && (
+              // Keyed, so switching agents starts clean rather than carrying
+              // the previous agent's open panel and search term across.
+              <ToolsPopover
+                key={activeAgent.id}
+                agent={activeAgent}
+                toolConfiguration={toolConfiguration}
+                disabled={disabled}
+                onPickIntegration={appendIntegrationMention}
+              />
+            )}
           {onToggleTabReading && (
             <SelectButton
               disabled={disabled}

@@ -16,6 +16,7 @@ import {
   SPEC_MAX_SIZE_KB,
   specTextTooLarge,
 } from "@/sections/integrations/detectApi";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface GraphQLFieldsProps {
   draft: GraphQLConfig;
@@ -63,9 +64,7 @@ export default function GraphQLFields({
       const view = await introspectGraphQL(draft.endpoint_url);
       if (setSchema(view.graphql_schema)) toast.success(t("introspect.done"));
     } catch (error) {
-      onImportErrorChange(
-        error instanceof Error ? error.message : t("introspect.failed")
-      );
+      onImportErrorChange(fetchErrorDetail(error) ?? t("introspect.failed"));
     } finally {
       onLoadingChange(false);
     }

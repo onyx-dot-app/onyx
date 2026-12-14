@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   EndpointLinesField,
   parseEndpointLine,
+  readEndpointLine,
   serializeEndpointRow,
 } from "@/sections/integrations/RestEndpointFields";
 import messages from "@/i18n/messages/en.json";
@@ -291,4 +292,28 @@ describe("EndpointLinesField", () => {
       screen.getByRole("textbox", { name: "Name for endpoint 2" })
     ).toHaveValue("B");
   });
+});
+
+describe("readEndpointLine", () => {
+  it.each([
+    [
+      "GET /chat/sessions?project_id&page_size List chat sessions",
+      { method: "GET", path: "/chat/sessions", summary: "List chat sessions" },
+    ],
+    [
+      "DELETE /pets/{petId} Delete a pet",
+      { method: "DELETE", path: "/pets/{petId}", summary: "Delete a pet" },
+    ],
+    ["POST /pets ", { method: "POST", path: "/pets", summary: "" }],
+    ["post /pets?a", { method: "POST", path: "/pets", summary: "" }],
+  ])("reads %j", (line, parsed) => {
+    expect(readEndpointLine(line)).toEqual(parsed);
+  });
+
+  it.each(["", "List pets", "GET pets List pets"])(
+    "gives null for %j",
+    (line) => {
+      expect(readEndpointLine(line)).toBeNull();
+    }
+  );
 });

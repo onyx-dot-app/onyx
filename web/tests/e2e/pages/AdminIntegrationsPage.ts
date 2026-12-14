@@ -2,7 +2,7 @@ import { type Locator, type Page, expect } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 /** The rows of the Add menu on an integrations list. */
-export type AddIntegrationKind = "MCP server" | "Custom API";
+export type AddIntegrationKind = "Browse apps" | "MCP server" | "Custom API";
 
 /** The integrations at /admin/integrations and the add form, a page of its
  * own. */
@@ -49,10 +49,13 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** Opens the add form from a row of the Add menu. */
+  /** Opens the add form from a row of the Add menu. Each row's name is its
+   * title, then its description. */
   async openAdd(kind: AddIntegrationKind): Promise<void> {
     await this.addButton.click();
-    await this.page.getByRole("menuitem", { name: kind, exact: true }).click();
+    await this.page
+      .getByRole("menuitem", { name: new RegExp(`^${kind}`) })
+      .click();
     await expect(this.page).toHaveURL(/\/integrations\/new(?:\?.*)?$/);
   }
 
@@ -63,7 +66,8 @@ export class AdminIntegrationsPage {
     await expect(this.page).not.toHaveURL(/\/integrations\/new/);
   }
 
-  /** Step 1 to step 2: Onyx checks the URL, then shows the sign-in. */
+  /** Screen 1 to the review: Onyx checks the URL, then shows what it found,
+   * the name and the sign-in. */
   async continueAdd(): Promise<void> {
     await this.addForm
       .getByRole("button", { name: "Continue", exact: true })
@@ -73,11 +77,12 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** Fills step 1 of an MCP server and waits for the server check. */
+  /** Fills screen 1 of an MCP server, waits for the server check, then
+   * names the server on the review. */
   async fillMcpServer(details: { name: string; url: string }): Promise<void> {
-    await this.nameInput.fill(details.name);
     await this.serverUrlInput.fill(details.url);
     await this.continueAdd();
+    await this.nameInput.fill(details.name);
   }
 
   /** Uploads a spec file in step 1 of a custom API. */
@@ -96,18 +101,29 @@ export class AdminIntegrationsPage {
     await expect(this.addForm.getByText(`Spec: ${fileName}`)).toBeVisible();
   }
 
-  /** Adds a custom REST API by its base URL, filling structured endpoint rows. */
+  /** Adds a custom REST API by a base URL that Onyx cannot reach, filling
+   * structured endpoint rows. */
   async fillCustomApi(details: {
     name: string;
     baseUrl: string;
     endpoints: string[];
   }): Promise<void> {
-    await this.nameInput.fill(details.name);
     await this.apiUrlInput.fill(details.baseUrl);
-    await this.continueAdd();
+    await this.addForm
+      .getByRole("button", { name: "Continue", exact: true })
+      .click();
     await expect(
-      this.addForm.getByText("REST API with no spec.", { exact: false })
+      this.addForm.getByText("Onyx cannot reach this URL. Check it.", {
+        exact: true,
+      })
     ).toBeVisible();
+    await this.addForm
+      .getByRole("button", { name: "Add the endpoints by hand", exact: true })
+      .click();
+    await expect(
+      this.addForm.getByText(/Add the endpoints below\.$/)
+    ).toBeVisible();
+    await this.nameInput.fill(details.name);
     for (let i = 0; i < details.endpoints.length; i++) {
       const line = details.endpoints[i];
       const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);
@@ -140,25 +156,29 @@ export class AdminIntegrationsPage {
         .getByRole("textbox", { name: `Name for endpoint ${n}`, exact: true })
         .fill(name);
     }
+    // A custom API starts on one key for everyone.
+    await this.selectSignIn("No sign-in");
   }
 
-  /** Fills step 1 of a custom API with a URL, a spec file or both, and
-   * waits for the kind of API that Onyx found, for example
-   * "REST API, 2 endpoints". */
+  /** Fills screen 1 of a custom API with a URL, a spec file or both, waits
+   * for the kind of API that Onyx found, for example "REST API, 2
+   * endpoints", and names the API on the review. */
   async fillDetectedApi(details: {
     name: string;
     url?: string;
     spec?: { fileName: string; text: string };
     detected: string;
   }): Promise<void> {
-    await this.nameInput.fill(details.name);
     if (details.url) await this.apiUrlInput.fill(details.url);
     if (details.spec)
       await this.uploadSpec(details.spec.fileName, details.spec.text);
     await this.continueAdd();
     await expect(
-      this.addForm.getByText(details.detected, { exact: true })
+      this.addForm.getByText(details.detected, { exact: true }).first()
     ).toBeVisible();
+    await this.nameInput.fill(details.name);
+    // A custom API starts on one key for everyone.
+    await this.selectSignIn("No sign-in");
   }
 
   /** Opens the setup page of a catalog entry from the Needs setup control
@@ -172,33 +192,25 @@ export class AdminIntegrationsPage {
     await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?catalog=/);
   }
 
-  /** Opens the Advanced section of step 2 when it is closed. */
-  async openAdvanced(): Promise<void> {
+  /** Opens More options on the review when it is closed. */
+  async openMoreOptions(): Promise<void> {
     const toggle = this.addForm.getByRole("button", {
-      name: /^(Expand|Fold) Advanced$/,
+      name: /^(Expand|Fold) More Options$/,
     });
     if ((await toggle.getAttribute("aria-expanded")) !== "true")
       await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
   }
 
-  /** Picks the sign-in in the add modal, or in `scope` when given. In the
-   * modal, the method is under Advanced. */
+  /** Picks a sign-in radio card on the review, or in `scope` when given.
+   * The fields of the card show below it. */
   async selectSignIn(
-    mode: string,
-    method?: string,
+    option: string,
     scope: Locator = this.addForm
   ): Promise<void> {
-    await scope
-      .getByRole("combobox", { name: "Sign-in Mode", exact: true })
-      .click();
-    await this.page.getByRole("option", { name: mode, exact: true }).click();
-    if (!method) return;
-    if (scope === this.addForm) await this.openAdvanced();
-    await scope
-      .getByRole("combobox", { name: "Sign-in Method", exact: true })
-      .click();
-    await this.page.getByRole("option", { name: method, exact: true }).click();
+    const card = scope.getByRole("radio", { name: option, exact: true });
+    await card.click();
+    await expect(card).toHaveAttribute("aria-checked", "true");
   }
 
   /**
@@ -213,9 +225,23 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** Fills a manual OAuth client and keeps the discovered endpoint URLs. */
+  /** Fills the key of "API key, one key for everyone" on the review. Add
+   * saves it with the integration. */
+  async fillSharedKey(value: string): Promise<void> {
+    await this.addForm.getByLabel("API Key", { exact: true }).fill(value);
+  }
+
+  /** Fills a manual OAuth client and keeps the discovered endpoint URLs.
+   * Personal setup keeps the client fields under a closed Advanced section. */
   async fillOAuthClient(clientId: string, clientSecret: string): Promise<void> {
-    await this.openAdvanced();
+    const advanced = this.addForm.getByRole("button", {
+      name: /^(Expand|Fold) Advanced$/,
+    });
+    if (
+      (await advanced.count()) > 0 &&
+      (await advanced.getAttribute("aria-expanded")) !== "true"
+    )
+      await advanced.click();
     await this.addForm
       .getByRole("combobox", { name: "OAuth Client", exact: true })
       .click();
@@ -235,12 +261,13 @@ export class AdminIntegrationsPage {
   async addOpenApiApp(schema: string, name: string): Promise<number> {
     await this.goto();
     await this.openAdd("Custom API");
-    await this.nameInput.fill(name);
     await this.uploadSpec("openapi.json", schema);
     await this.continueAdd();
     await expect(
-      this.addForm.getByText(/^REST API, \d+ endpoints?$/)
+      this.addForm.getByText(/^REST API, \d+ endpoints?$/).first()
     ).toBeVisible();
+    await this.nameInput.fill(name);
+    await this.selectSignIn("No sign-in");
     return this.submit();
   }
 
@@ -340,7 +367,7 @@ export class AdminIntegrationsPage {
   /** Sets the access of an integration for everyone from the list. */
   async setAccess(
     name: string,
-    access: "Off" | "Available" | "Required"
+    access: "Not available" | "Available" | "Required"
   ): Promise<void> {
     await this.find(name);
     const select = this.accessSetting(name);

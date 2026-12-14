@@ -14,6 +14,14 @@ export interface ErrorResponseBody {
   limit_type?: string;
   /** The limit policy that refused the request, such as "playground". */
   policy?: string;
+  /** The HTTP status of the URL that an OpenAPI import found no spec at. */
+  answer_status?: number;
+  /** A GraphQL endpoint that refuses introspection with no sign-in. */
+  needs_key?: boolean;
+  /** A GraphQL endpoint that answers introspection with a GraphQL error. */
+  graphql_error?: boolean;
+  /** Onyx's network rules stopped the spec fetch; the detail says which. */
+  blocked?: boolean;
 }
 
 export class FetchError extends Error {
@@ -78,6 +86,14 @@ export function fetchErrorDetail(error: unknown): string | null {
   if (!(error instanceof FetchError)) return null;
   const detail: unknown = error.info?.detail;
   return typeof detail === "string" && detail !== "" ? detail : null;
+}
+
+/** The service refused the key or sign-in that the request sent. */
+export function isCredentialRefusal(error: unknown): boolean {
+  return (
+    error instanceof FetchError &&
+    error.info?.error_code === "CREDENTIAL_INVALID"
+  );
 }
 
 /**
