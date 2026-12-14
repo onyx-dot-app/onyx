@@ -5288,6 +5288,60 @@ def _kept_files(db_session: Session, file_ids: Sequence[str]) -> list[str]:
 _DELETED = "Not saved: {} was deleted. Publish again to save your copy as a new file."
 
 
+@pytest.mark.usefixtures("node")
+def test_a_publish_into_a_strangers_or_a_deleted_folder_makes_no_file(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+    make_test_user: MakeTestUser,
+) -> None:
+    """Another user's folder is the uniform not found before any save. When
+    the caller's own folder is deleted after that check, only the new file is
+    refused; the version saved onto another file stays."""
+    stranger = make_test_user("artifact_tools_folder_stranger")
+    calling = _chat(db_session, stranger, "Today")
+    theirs = library_db.create_library_folder__no_commit(
+        db_session, user.id, None, "Shared"
+    )
+    mine = library_db.create_library_folder__no_commit(
+        db_session, stranger.id, None, "Mine"
+    )
+    db_session.commit()
+    draft = _artifact_id(_publish(calling, "draft.md", b"draft\n"))
+    ref = _ref(db_session, stranger, calling)
+    tool = LibraryCreateLibraryFileTool(_turn(stranger, calling))
+    sandbox.write_file(ref, "draft.md", b"draft, edited\n")
+    sandbox.write_file(ref, "new.md", b"new")
+    uploaded = _spy_on_stored_files(monkeypatch)
+    result = _call(tool, {"files": ["draft.md", "new.md"], "folder_id": str(theirs.id)})
+    assert (result.is_error, result.content) == (True, "Folder not found")
+    assert _version_texts(db_session, draft) == ["draft\n"]
+    assert uploaded == []
+
+    real_check = artifact_operations.require_library_folder
+
+    def check_then_delete(*args: Any, **kwargs: Any) -> LibraryFolder:
+        checked = real_check(*args, **kwargs)
+        items = [LibraryItemRef(kind=LibraryItemKind.FOLDER, id=mine.id)]
+        assert delete_owned_library_items(stranger.id, items).failed_ids == []
+        return checked
+
+    monkeypatch.setattr(
+        artifact_operations, "require_library_folder", check_then_delete
+    )
+    saved, refused = _published(
+        _call(tool, {"files": ["draft.md", "new.md"], "folder_id": str(mine.id)})
+    )
+    assert (saved["status"], saved["version_number"]) == ("saved", 2)
+    assert (refused["status"], refused["message"]) == (
+        "deleted",
+        "Not saved: the folder of new.md was deleted. "
+        "Publish again to save your copy in My Library.",
+    )
+    assert _version_texts(db_session, draft) == ["draft\n", "draft, edited\n"]
+
+
 @pytest.mark.usefixtures("sandbox")
 def test_a_file_deleted_during_a_publish_is_deleted_per_file(
     monkeypatch: pytest.MonkeyPatch,
