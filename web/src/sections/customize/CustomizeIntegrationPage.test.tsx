@@ -285,7 +285,7 @@ test("Overview of a custom integration with no description shows its kind and ho
   expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
 });
 
-test("Overview of a catalog integration lists the products that are on, not the catalog's", async () => {
+test("Overview of a catalog integration names no product and no server", async () => {
   const product = {
     url: "https://mcp.example.com/mcp",
     default_on: true,
@@ -324,8 +324,8 @@ test("Overview of a catalog integration lists the products that are on, not the 
     }
   );
 
-  expect(await screen.findByText(copy.overview.products)).toBeVisible();
-  expect(screen.getByText("Gmail")).toBeVisible();
+  expect(await screen.findByText(copy.overview.type)).toBeVisible();
+  expect(screen.queryByText("Gmail")).not.toBeInTheDocument();
   expect(screen.queryByText(/Google Drive/)).not.toBeInTheDocument();
   expect(screen.queryByText(copy.overview.url)).not.toBeInTheDocument();
 });

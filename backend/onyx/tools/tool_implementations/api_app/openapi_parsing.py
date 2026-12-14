@@ -113,8 +113,9 @@ class MethodSpec(BaseModel):
     @property
     def display_name(self) -> str:
         """The name an admin sees: the operation summary, or the original
-        operationId."""
-        return self.spec.get("summary") or self.raw_name
+        operationId. A summary is often a sentence; its period is not part of
+        the name."""
+        return (self.spec.get("summary") or "").removesuffix(".") or self.raw_name
 
     def get_request_body_schema(self) -> dict[str, Any]:
         content = self.spec.get("requestBody", {}).get("content", {})

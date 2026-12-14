@@ -18,10 +18,6 @@ export class CatalogSetupPage {
     ).toBeVisible();
   }
 
-  product(name: string): Locator {
-    return this.form.getByRole("checkbox", { name, exact: true });
-  }
-
   async fillClient(clientId: string, clientSecret: string): Promise<void> {
     await this.form
       .getByRole("textbox", { name: "Client ID", exact: true })

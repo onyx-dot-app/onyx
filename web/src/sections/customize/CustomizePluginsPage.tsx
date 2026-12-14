@@ -215,6 +215,8 @@ export default function CustomizePluginsPage() {
             innerPadding={1}
             title={t("plugins.loadFailed")}
           />
+        ) : entries.length === 0 ? (
+          emptyState
         ) : (
           <AdminSkillsTable
             skills={entries.map((entry) => entry.skill)}

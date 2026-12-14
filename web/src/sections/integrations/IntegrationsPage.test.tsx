@@ -455,11 +455,8 @@ test.each([
   expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
   expect(!!screen.queryByLabelText(catalogCopy.client.id)).toBe(!onyxClient);
   expect(!!screen.queryByText(catalogCopy.ownClient.title)).toBe(onyxClient);
-  for (const product of ["Gmail", "Docs"]) {
-    const checkbox = screen.getByRole("checkbox", { name: product });
-    expect(checkbox).toBeChecked();
-    expect(checkbox).toBeEnabled();
-  }
+  // The setup shows the app as one integration, with no product to pick.
+  expect(screen.queryByRole("checkbox", { name: "Gmail" })).toBeNull();
 });
 
 test.each([
@@ -473,9 +470,17 @@ test.each([
       "",
       "/admin/integrations/new?catalog=google_workspace"
     );
+    const [gmail, docs] = GOOGLE_ENTRY.products;
     const fetchMock = mockList({
       "/api/integrations/catalog": [
-        { ...GOOGLE_ENTRY, onyx_client_available: true },
+        {
+          ...GOOGLE_ENTRY,
+          onyx_client_available: true,
+          products: [
+            { ...gmail!, default_on: false },
+            { ...docs!, allowed: false, reason: "needs_own_client" },
+          ],
+        },
       ],
       "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
     });
@@ -506,6 +511,13 @@ test.each([
         oauth_client: {
           provider_mode: providerMode,
           client_id: ownApp ? "own-id" : null,
+        },
+        // Each product that the client can serve is on.
+        config: {
+          products: [
+            { key: "gmail", enabled: true },
+            { key: "docs", enabled: ownApp },
+          ],
         },
       })
     );
@@ -688,6 +700,9 @@ test("filters by kind and by search", async () => {
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
 
   await user.click(filter);
+  await user.click(screen.getByRole("option", { name: copy.filters.onyx }));
+  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
+  await user.click(filter);
   await user.click(screen.getByRole("option", { name: copy.filters.all }));
   await user.type(screen.getByRole("searchbox", { name: copy.search }), "week");
   expect(screen.getByText("Reports API")).toBeInTheDocument();
@@ -800,6 +815,24 @@ test("lists the servers that organization plugins need", async () => {
   ).toBeInTheDocument();
 });
 
+test("the Requested servers show while the catalog of an empty list still loads", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/requested": [AIRTABLE],
+    "/api/integrations/catalog": () => new Promise(() => {}),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+
+  await user.click(
+    await screen.findByRole("button", { name: `${copy.requested.title} (1)` })
+  );
+
+  expect(
+    await screen.findByRole("row", { name: "Set up airtable" })
+  ).toBeInTheDocument();
+});
+
 test("a requested server opens the setup page of its catalog entry, or else the add form", async () => {
   mockList({
     "/api/admin/integrations/requested": [
@@ -883,10 +916,9 @@ test("Select all and Delete removes every selected integration", async () => {
   render(<IntegrationsPage />);
 
   await screen.findByText("Linear");
-  const moreActions = screen.getByRole("button", {
-    name: messages.skills.bulk.moreActions,
-  });
-  expect(moreActions).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: messages.skills.bulk.moreActions })
+  ).not.toBeInTheDocument();
 
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
@@ -1039,7 +1071,46 @@ test("a failed catalog keeps the integrations and offers Retry", async () => {
   expect(screen.queryByText(catalogCopy.loadFailed)).not.toBeInTheDocument();
 });
 
-test("a search clears the selection", async () => {
+test("with no integrations, a failed catalog still shows its error and Retry", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Response(JSON.stringify({ detail: "boom" }), { status: 500 }),
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(catalogCopy.loadFailed)).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: catalogCopy.retry })
+  ).toBeInTheDocument();
+});
+
+test("with no integrations, the empty state waits for the catalog", async () => {
+  let releaseCatalog: (value: unknown) => void = () => {};
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Promise((resolve) => {
+        releaseCatalog = resolve;
+      }),
+  });
+  render(<IntegrationsPage />);
+
+  await waitFor(() =>
+    expect(
+      (global.fetch as jest.Mock).mock.calls.some(
+        ([input]) => String(input) === "/api/integrations/catalog"
+      )
+    ).toBe(true)
+  );
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+
+  releaseCatalog([NOTION_ENTRY]);
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+});
+
+test("a search or filter keeps only the selected rows that stay visible", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
   render(<IntegrationsPage />);
@@ -1047,12 +1118,23 @@ test("a search clears the selection", async () => {
   await screen.findByText("Linear");
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
-  await user.type(
-    screen.getByRole("searchbox", { name: copy.search }),
-    "Linear"
-  );
+  const search = screen.getByRole("searchbox", { name: copy.search });
+  await user.type(search, "Linear");
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+  // A row that was hidden does not come back selected.
+  await user.clear(search);
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+});
 
-  expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+test("with no integrations, the empty state replaces the table and offers Add", async () => {
+  mockList({ "/api/admin/integrations": [] });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: copy.add.label })).toHaveLength(
+    2
+  );
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────

@@ -7,17 +7,10 @@ import {
   Button,
   Card,
   Collapsible,
-  InputCheckbox,
   InputSingleSelect,
   Text,
 } from "@opal/components";
-import {
-  Content,
-  InputHorizontal,
-  InputVertical,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { InputVertical, toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -77,11 +70,12 @@ interface CatalogSetupFormProps {
   entry: CatalogIntegrationView;
 }
 
-/** The name, the products, the vendor console steps, the OAuth client and the access
+/** The name, the vendor console steps, the OAuth client and the access
  * of one entry. On a deployment with Onyx's own client, the client is under
  * Advanced; without it, an entry that needs a client asks for one. */
 function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
+  const addCopy = useTranslations("admin.integrations.add");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
@@ -91,14 +85,6 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const [name, setName] = useState(entry.name);
   const [ownClient, setOwnClient] = useState(() => ownClientRequired(entry));
   const [client, setClient] = useState<Record<string, string>>({});
-  const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(
-      entry.products.map((product) => [
-        product.key,
-        product.default_on && product.allowed,
-      ])
-    )
-  );
   const [access, setAccess] = useState<IntegrationAvailability>("available");
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -106,8 +92,10 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const clientId = client.client_id?.trim() ?? "";
   const missingClient = ownClient && !clientId;
   const onyxClient = entry.onyx_client_available && !ownClient;
-  const noProduct = !entry.products.some(
-    (product) => enabled[product.key] && productAllowed(product, ownClient)
+  // The UI shows an app as one integration: each product that the client
+  // can serve is on.
+  const noProduct = !entry.products.some((product) =>
+    productAllowed(product, ownClient)
   );
 
   async function submit() {
@@ -137,8 +125,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
           transport: "STREAMABLE_HTTP",
           products: entry.products.map((product) => ({
             key: product.key,
-            enabled:
-              !!enabled[product.key] && productAllowed(product, ownClient),
+            enabled: productAllowed(product, ownClient),
           })),
         },
       });
@@ -182,51 +169,12 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
           disabled={busy}
         />
       </Card>
-      {entry.products.length > 1 && (
-        <Card padding={4}>
-          <Section gap={3} alignItems="stretch" height="auto">
-            <Content
-              font="main-ui-action"
-              title={t("products.title")}
-              description={t("products.description")}
-            />
-            {entry.products.map((product) => (
-              <InputHorizontal
-                key={product.key}
-                withLabel
-                center
-                title={product.name}
-                description={
-                  productAllowed(product, ownClient)
-                    ? undefined
-                    : (stateCopy.productReason(product.reason ?? null) ??
-                      undefined)
-                }
-                disabled={busy || !productAllowed(product, ownClient)}
-              >
-                <InputCheckbox
-                  aria-label={product.name}
-                  checked={
-                    !!enabled[product.key] && productAllowed(product, ownClient)
-                  }
-                  onCheckedChange={(checked) =>
-                    setEnabled((current) => ({
-                      ...current,
-                      [product.key]: checked,
-                    }))
-                  }
-                />
-              </InputHorizontal>
-            ))}
-            {showErrors && noProduct && (
-              <Text as="p" font="secondary-body" color="status-error-05">
-                {t("products.required")}
-              </Text>
-            )}
-          </Section>
-        </Card>
-      )}
       {ownClientRequired(entry) && <Card padding={4}>{clientFields}</Card>}
+      {showErrors && noProduct && (
+        <Text as="p" font="secondary-body" color="status-error-05">
+          {stateCopy.productReason("needs_own_client") ?? ""}
+        </Text>
+      )}
       {isGlobalHolder && (
         <Card padding={4}>
           <InputVertical
@@ -278,7 +226,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
                   disabled={busy}
                   onClick={() => navigation.go(ADMIN_ROUTES.INTEGRATIONS.path)}
                 >
-                  {t("cancel")}
+                  {addCopy("back")}
                 </Button>
               }
               submit={

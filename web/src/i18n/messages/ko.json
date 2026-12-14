@@ -9991,7 +9991,7 @@
     },
     "integrations": {
       "title": "연동",
-      "description": "MCP 서버와 앱을 설정합니다.",
+      "description": "MCP 서버와 API를 연결하여 채팅과 에이전트가 해당 작업을 사용할 수 있게 합니다.",
       "search": "연동 검색",
       "open": "{name} 열기",
       "loadFailed": "연동을 불러올 수 없습니다.",
@@ -10144,7 +10144,8 @@
         "mcp": "MCP 서버",
         "api": "앱",
         "label": "유형으로 필터링",
-        "all": "모든 유형"
+        "all": "모든 유형",
+        "onyx": "Onyx 제공"
       },
       "columns": {
         "name": "이름",
@@ -10375,11 +10376,6 @@
         "retry": "다시 시도",
         "notFound": "Onyx 카탈로그에 이 항목이 없습니다.",
         "cannotSetUp": "Onyx 카탈로그에서 연동을 설정할 수 없습니다.",
-        "products": {
-          "title": "제품",
-          "description": "켜는 각 제품의 도구를 채팅에서 사용할 수 있습니다.",
-          "required": "제품을 하나 이상 켜세요."
-        },
         "steps": {
           "title": "OAuth 앱 만들기",
           "description": "공급업체 콘솔에서 이 단계를 수행한 다음 클라이언트를 입력하세요.",
@@ -10403,7 +10399,6 @@
           "title": "자체 OAuth 앱 사용",
           "description": "조직의 OAuth 앱으로 로그인합니다. 더 많은 액세스가 필요한 제품을 사용할 수 있게 됩니다."
         },
-        "cancel": "취소",
         "submit": "설정",
         "submitting": "설정 중...",
         "created": "{name} 설정이 완료되었습니다.",
@@ -10412,7 +10407,7 @@
     },
     "plugins": {
       "title": "플러그인",
-      "description": "Claude Code 및 Codex 플러그인을 업로드하고 GitHub에서 마켓플레이스를 동기화합니다. 플러그인은 스킬 묶음이며, 해당 스킬에 필요한 통합을 나열합니다."
+      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다."
     },
     "serviceStatus": {
       "page": {
@@ -16676,7 +16671,8 @@
         "refreshFailed": "{name}이(가) 업데이트되었지만 스킬 목록을 새로고침할 수 없습니다.",
         "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요.",
         "pluginInstalled": "{name} 플러그인을 설치했습니다"
-      }
+      },
+      "description": "어시스턴트에게 작업을 가르치는 스킬을 만들고 업로드하며, 사용할 수 있는 사람을 선택하세요."
     },
     "sections": {
       "bundlePicker": {
@@ -16729,7 +16725,6 @@
       "private": "{count, plural, =1 {나만 이 스킬에 액세스할 수 있습니다.} other {나만 이 스킬들에 액세스할 수 있습니다.}}"
     },
     "bulk": {
-      "adminDescription": "조직 전체의 스킬과 액세스를 관리합니다.",
       "selected": "{count, plural, one {#개 선택됨} other {#개 선택됨}}",
       "share": "공유",
       "delete": "제거",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "유형",
         "signIn": "로그인",
-        "url": "서버 URL",
-        "products": "제품"
+        "url": "서버 URL"
       },
       "usedBy": {
         "title": "{count, plural, other {플러그인 #개}}에서 사용 중",

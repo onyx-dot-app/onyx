@@ -9991,7 +9991,7 @@
     },
     "integrations": {
       "title": "集成",
-      "description": "设置 MCP 服务器和应用。",
+      "description": "连接 MCP 服务器和 API，让聊天和智能体可以使用它们的操作。",
       "search": "搜索集成",
       "open": "打开 {name}",
       "loadFailed": "无法加载集成。",
@@ -10144,7 +10144,8 @@
         "mcp": "MCP 服务器",
         "api": "应用",
         "label": "按类型筛选",
-        "all": "所有类型"
+        "all": "所有类型",
+        "onyx": "Onyx 提供"
       },
       "columns": {
         "name": "名称",
@@ -10375,11 +10376,6 @@
         "retry": "重试",
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
-        "products": {
-          "title": "产品",
-          "description": "聊天可以使用你开启的每个产品的工具。",
-          "required": "请至少开启一个产品。"
-        },
         "steps": {
           "title": "创建 OAuth 应用",
           "description": "在供应商控制台中完成这些步骤，然后输入客户端。",
@@ -10403,7 +10399,6 @@
           "title": "使用你自己的 OAuth 应用",
           "description": "使用组织的 OAuth 应用登录。需要更多访问权限的产品随即可用。"
         },
-        "cancel": "取消",
         "submit": "设置",
         "submitting": "正在设置...",
         "created": "{name} 已设置。",
@@ -10412,7 +10407,7 @@
     },
     "plugins": {
       "title": "插件",
-      "description": "上传 Claude Code 和 Codex 插件，并从 GitHub 同步市场。插件是一组技能，并列出这些技能需要的集成。"
+      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。"
     },
     "serviceStatus": {
       "page": {
@@ -16676,7 +16671,8 @@
         "refreshFailed": "{name} 已更新，但技能列表无法刷新。",
         "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。",
         "pluginInstalled": "已安装 {name} 插件"
-      }
+      },
+      "description": "创建并上传教助手完成任务的技能，并选择谁可以使用它们。"
     },
     "sections": {
       "bundlePicker": {
@@ -16729,7 +16725,6 @@
       "private": "{count, plural, =1 {只有你可以访问此技能。} other {只有你可以访问这些技能。}}"
     },
     "bulk": {
-      "adminDescription": "管理整个组织的技能和访问权限。",
       "selected": "{count, plural, one {已选择 # 项} other {已选择 # 项}}",
       "share": "分享",
       "delete": "卸载",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "类型",
         "signIn": "登录",
-        "url": "服务器 URL",
-        "products": "产品"
+        "url": "服务器 URL"
       },
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",

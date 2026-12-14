@@ -9991,7 +9991,7 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Set up MCP servers and apps.",
+      "description": "Connect MCP servers and APIs so that chat and agents can use their actions.",
       "search": "Search integrations",
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
@@ -10144,7 +10144,8 @@
         "mcp": "MCP servers",
         "api": "Apps",
         "label": "Filter by type",
-        "all": "All types"
+        "all": "All types",
+        "onyx": "Onyx-provided"
       },
       "columns": {
         "name": "Name",
@@ -10375,11 +10376,6 @@
         "retry": "Retry",
         "notFound": "The Onyx catalog has no such entry.",
         "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
-        "products": {
-          "title": "Products",
-          "description": "Chat can use the tools of each product that you turn on.",
-          "required": "Turn on at least one product."
-        },
         "steps": {
           "title": "Create the OAuth App",
           "description": "Do these steps in the vendor's console, then enter the client.",
@@ -10403,7 +10399,6 @@
           "title": "Use Your Own OAuth App",
           "description": "Sign in with an OAuth app of your organization. Products that need more access then become available."
         },
-        "cancel": "Cancel",
         "submit": "Set up",
         "submitting": "Setting up...",
         "created": "{name} is set up.",
@@ -10412,7 +10407,7 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Upload Claude Code and Codex plugins, and sync marketplaces from GitHub. A plugin is a set of skills, and it lists the integrations that those skills need."
+      "description": "Upload plugins, or sync them from GitHub marketplaces. A plugin adds skills, and it can need integrations."
     },
     "serviceStatus": {
       "page": {
@@ -16676,7 +16671,8 @@
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
         "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
         "pluginInstalled": "Installed the {name} plugin"
-      }
+      },
+      "description": "Create and upload skills that teach the assistant a task, and choose who can use them."
     },
     "sections": {
       "bundlePicker": {
@@ -16729,7 +16725,6 @@
       "private": "{count, plural, one {Only you can access this skill.} other {Only you can access these skills.}}"
     },
     "bulk": {
-      "adminDescription": "Manage skills and access across your organization.",
       "selected": "{count, plural, one {# selected} other {# selected}}",
       "share": "Share",
       "delete": "Uninstall",
@@ -17499,8 +17494,7 @@
       "overview": {
         "type": "Type",
         "signIn": "Sign-in",
-        "url": "Server URL",
-        "products": "Products"
+        "url": "Server URL"
       },
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",

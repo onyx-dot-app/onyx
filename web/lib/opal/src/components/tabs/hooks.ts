@@ -42,7 +42,8 @@ export interface IndicatorStyle {
  */
 export function useTabIndicator(
   listRef: React.RefObject<HTMLElement | null>,
-  originRef: React.RefObject<HTMLElement | null>
+  originRef: React.RefObject<HTMLElement | null>,
+  activeValue?: string
 ): { style: IndicatorStyle; measured: boolean } {
   const [style, setStyle] = useState<IndicatorStyle>({
     left: 0,
@@ -107,7 +108,9 @@ export function useTabIndicator(
       mutationObserver.disconnect();
       resizeObserver.disconnect();
     };
-  }, [listRef, originRef]);
+    // The observers can miss a selection made in the same commit that
+    // mounts the tabs, so each new selection measures again.
+  }, [listRef, originRef, activeValue]);
 
   return { style, measured };
 }

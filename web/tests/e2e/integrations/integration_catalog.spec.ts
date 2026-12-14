@@ -122,9 +122,6 @@ test.describe("Integration catalog @exclusive", () => {
     await integrations.openCatalogSetup(ENTRY);
     const setup = new CatalogSetupPage(page);
     await setup.expectLoaded(ENTRY);
-    // Each product is on by default.
-    await expect(setup.product("Gmail")).toBeChecked();
-    await expect(setup.product("Drive")).toBeChecked();
     await expectScreenshot(page, {
       name: "integration-catalog-admin-setup-page",
       fullPage: true,

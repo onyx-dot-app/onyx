@@ -62,13 +62,6 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
     You can also click **Set up** on the app's card under **From Onyx** in **Customize → Integrations**.
   </Step>
 
-  <Step title="Select the products">
-    For an app with more than one product, such as Google Workspace, select the products under **Products**.
-    Each product that Onyx's OAuth client serves is on by default. With your own OAuth app,
-    you can also turn on the other products. Chat can use the tools of each product that is on.
-    Turn on at least one product.
-  </Step>
-
   <Step title="Create the OAuth app in the vendor's console">
     For an app that needs an OAuth app of your own, the **Create the OAuth App** section lists the steps.
     Click **Open** next to a step to open that page of the vendor's console.
@@ -126,7 +119,7 @@ each user must connect again.
       </Step>
 
       <Step title="Enable the services">
-        Enable the MCP service and the API of each product that you turn on.
+        Enable the MCP service and the API of each product.
         The setup page shows a `gcloud services enable` command for all products.
         Copy it from **Command to enable the APIs**, and replace `PROJECT_ID` with your project ID.
         You can also enable each service in the API Library.
@@ -213,15 +206,12 @@ each user must connect again.
   </Accordion>
 </AccordionGroup>
 
-### Server URLs
+## Products
 
-Under **Advanced → Server URLs** on the setup page, each product shows the URL of its MCP server.
-Change a URL only to use another server of the same vendor.
-
-## Turn products on or off
-
-On the **Configuration** tab of an app, turn each product on or off under **Products**, then click **Save**.
-A product that is off gives no tools to Chat. When a product that you turn on needs more access than a user gave,
+Onyx shows an app as one integration. Chat can use the tools of all the products of the app. With the OAuth app of Onyx,
+Onyx turns on only the products that the OAuth app of Onyx serves. With your own OAuth app,
+Onyx turns on all the products. When you change the OAuth app on the **Configuration** tab,
+Onyx turns the products on or off again. When a product that Onyx turns on needs more access than a user gave,
 the user sees **Connect again to give more access.** and must connect again.
 
 ## User sign-in
@@ -306,9 +296,9 @@ and deletes its connections and action policies. You can then set up the app aga
     and that the MCP service and the API of each product are enabled in the project.
   </Accordion>
 
-  <Accordion title="A product shows Needs your own OAuth app">
-    The OAuth app of Onyx does not serve the product. Turn on **Use Your Own OAuth App** under **Advanced**,
-    or turn the product off. See [Onyx Cloud](#onyx-cloud).
+  <Accordion title="The setup shows Needs your own OAuth app">
+    The OAuth app of Onyx does not serve a product of the app. Turn on **Use Your Own OAuth App** under **Advanced**.
+    See [Onyx Cloud](#onyx-cloud).
   </Accordion>
 
   <Accordion title="An app does not appear to users">

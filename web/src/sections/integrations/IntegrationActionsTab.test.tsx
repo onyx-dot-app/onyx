@@ -64,7 +64,7 @@ function ActionsRevalidator() {
   return null;
 }
 
-test("groups actions with an unknown read-only state apart from write actions", async () => {
+test("groups actions with an unknown read-only state apart from write actions and hides a description that repeats the name", async () => {
   mockFetch({
     [URL_ACTIONS]: {
       default_policy: null,
@@ -74,8 +74,16 @@ test("groups actions with an unknown read-only state apart from write actions", 
           id: 4,
           key: "read_wiki",
           display_name: "Read wiki",
+          description: "Read wiki.",
           read_only: null,
           default_policy: "ask",
+        }),
+        makeAction({
+          id: 5,
+          key: "list_orders",
+          display_name: "List orders.",
+          description: "List orders.",
+          read_only: true,
         }),
       ],
     },
@@ -91,9 +99,12 @@ test("groups actions with an unknown read-only state apart from write actions", 
   ).toBeInTheDocument();
   expect(screen.getByText("Write Actions")).toBeInTheDocument();
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
+  expect(screen.getByText("Read wiki")).toBeInTheDocument();
+  expect(screen.queryByText("Read wiki.")).not.toBeInTheDocument();
+  expect(screen.getAllByText("List orders.")).toHaveLength(1);
 });
 
-test("an app lists the tools of each product under the product's name", async () => {
+test("an app lists its tools in one list, with no product name", async () => {
   mockFetch({
     [URL_ACTIONS]: {
       default_policy: null,
@@ -149,12 +160,142 @@ test("an app lists the tools of each product under the product's name", async ()
       onOpenConfiguration={jest.fn()}
     />
   );
-  expect(await screen.findByText("Gmail")).toBeInTheDocument();
-  expect(screen.getByText("Drive")).toBeInTheDocument();
+  expect(await screen.findByText("Read-Only Actions")).toBeInTheDocument();
+  expect(screen.getByText("Write Actions")).toBeInTheDocument();
   expect(screen.getByText("2 actions")).toBeInTheDocument();
   expect(screen.getByText("1 action")).toBeInTheDocument();
-  expect(screen.queryByText("Read-Only Actions")).not.toBeInTheDocument();
-  expect(screen.queryByText("Calendar")).not.toBeInTheDocument();
+  for (const product of ["Gmail", "Drive", "Calendar"])
+    expect(screen.queryByText(product)).not.toBeInTheDocument();
+});
+
+test("an action name that two products share shows its product", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "Search",
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "search",
+          display_name: "Search",
+          mcp_server_id: 12,
+        }),
+        makeAction({
+          id: 3,
+          key: "list",
+          display_name: "List",
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            {
+              key: "gmail",
+              name: "Gmail",
+              url: "https://gmail.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 11,
+              allowed: true,
+              reason: null,
+            },
+            {
+              key: "drive",
+              name: "Drive",
+              url: "https://drive.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 12,
+              allowed: true,
+              reason: null,
+            },
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("Search (Gmail)")).toBeInTheDocument();
+  expect(screen.getByText("Search (Drive)")).toBeInTheDocument();
+  expect(screen.getByText("List")).toBeInTheDocument();
+});
+
+test("the action search matches the product in a shown name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "Search",
+          description: null,
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "search",
+          display_name: "Search",
+          description: null,
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            {
+              key: "gmail",
+              name: "Gmail",
+              url: "https://gmail.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 11,
+              allowed: true,
+              reason: null,
+            },
+            {
+              key: "drive",
+              name: "Drive",
+              url: "https://drive.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 12,
+              allowed: true,
+              reason: null,
+            },
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  await screen.findByText("Search (Gmail)");
+  await u.type(screen.getByLabelText(copy.search), "gmail");
+  expect(screen.getByText("Search (Gmail)")).toBeInTheDocument();
+  expect(screen.queryByText("Search (Drive)")).not.toBeInTheDocument();
 });
 
 test("shows the default row, then read-only and write actions with their counts", async () => {

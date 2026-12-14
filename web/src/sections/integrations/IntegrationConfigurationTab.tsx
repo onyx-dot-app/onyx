@@ -79,7 +79,6 @@ export default function IntegrationConfigurationTab({
   integration,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
-  const productsCopy = useTranslations("admin.integrations.catalog.products");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const refresh = useRefreshIntegration(integration.id);
@@ -93,8 +92,6 @@ export default function IntegrationConfigurationTab({
       ? integration.config.server_url
       : ""
   );
-  // The products of a catalog integration that the admin turned on or off.
-  const [products, setProducts] = useState<Record<string, boolean>>({});
   const savedRest =
     integration.config.shape === "openapi"
       ? restDraftFrom(integration.config)
@@ -145,8 +142,12 @@ export default function IntegrationConfigurationTab({
         product,
       ownClient
     );
-  const productOn = (product: CatalogProductView) =>
-    (products[product.key] ?? product.enabled) && allowed(product);
+  const savedOwnClient =
+    (!!entry && ownClientRequired(entry)) ||
+    signInDraftFromDetail(integration).providerMode !== "onyx";
+  // The UI shows an app as one integration: each product that the client can
+  // serve is on. A save also turns on one that an older setup left off.
+  const productOn = allowed;
   const missingClientId =
     catalogSignIn &&
     !!entry?.needs_oauth_client &&
@@ -219,7 +220,10 @@ export default function IntegrationConfigurationTab({
   const nameChanged = name.trim() !== integration.name;
   const dirty =
     nameChanged ||
-    nextConfig() !== undefined ||
+    // Products that an older setup left off do not block leaving the page.
+    (catalogKey === null
+      ? nextConfig() !== undefined
+      : ownClient !== savedOwnClient) ||
     signInChanged ||
     alwaysAllow !== integration.users_can_save_always_allow;
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
@@ -252,7 +256,6 @@ export default function IntegrationConfigurationTab({
       if (saved.config.shape === "openapi")
         setRest(restDraftFrom(saved.config));
       if (saved.config.shape === "graphql") setGraphql(saved.config);
-      setProducts({});
       toast.success(t("saved"));
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
@@ -339,100 +342,55 @@ export default function IntegrationConfigurationTab({
           disabled={disabled}
         />
       </Card>
-      <Card padding={4}>
-        <Section gap={4} alignItems="stretch" height="auto">
-          <Content
-            font="main-ui-action"
-            title={
-              catalogKey !== null
-                ? productsCopy("title")
-                : t("connection.title")
-            }
-            description={
-              catalogKey !== null ? productsCopy("description") : undefined
-            }
-          />
-          {integration.config.shape === "mcp_server" && catalogKey !== null ? (
-            <>
-              {integration.config.products.map((product) => (
-                <InputHorizontal
-                  key={product.key}
-                  withLabel
-                  center
-                  title={product.name}
-                  description={
-                    stateCopy.productReason(
-                      !allowed(product)
-                        ? "needs_own_client"
-                        : product.reason === "needs_own_client"
-                          ? null
-                          : (product.reason ?? null)
-                    ) ?? undefined
-                  }
-                  disabled={disabled || !allowed(product)}
-                >
-                  <InputCheckbox
-                    aria-label={product.name}
-                    checked={productOn(product)}
-                    onCheckedChange={(checked) =>
-                      setProducts((current) => ({
-                        ...current,
-                        [product.key]: checked,
-                      }))
-                    }
-                  />
-                </InputHorizontal>
-              ))}
-              {showErrors && nextConfig() === null && (
-                <Text as="p" font="secondary-body" color="status-error-05">
-                  {productsCopy("required")}
-                </Text>
-              )}
-            </>
-          ) : integration.config.shape === "mcp_server" ? (
-            <InputVertical
-              title={t("connection.serverUrl")}
-              error={
-                showErrors && !normalizedUrl(serverUrl)
-                  ? t("connection.serverUrlError")
-                  : undefined
-              }
-            >
-              <InputTypeIn
-                aria-label={t("connection.serverUrl")}
-                value={serverUrl}
-                variant={disabled ? "disabled" : "primary"}
-                onChange={(event) => setServerUrl(event.target.value)}
+      {catalogKey === null && (
+        <Card padding={4}>
+          <Section gap={4} alignItems="stretch" height="auto">
+            <Content font="main-ui-action" title={t("connection.title")} />
+            {integration.config.shape === "mcp_server" ? (
+              <InputVertical
+                title={t("connection.serverUrl")}
+                error={
+                  showErrors && !normalizedUrl(serverUrl)
+                    ? t("connection.serverUrlError")
+                    : undefined
+                }
+              >
+                <InputTypeIn
+                  aria-label={t("connection.serverUrl")}
+                  value={serverUrl}
+                  variant={disabled ? "disabled" : "primary"}
+                  onChange={(event) => setServerUrl(event.target.value)}
+                />
+              </InputVertical>
+            ) : graphql ? (
+              <GraphQLFields
+                draft={graphql}
+                onChange={setGraphql}
+                showErrors={showErrors}
+                disabled={disabled || loadingSchema}
+                onLoadingChange={setLoadingSchema}
+                importError={importError}
+                onImportErrorChange={setImportError}
               />
-            </InputVertical>
-          ) : graphql ? (
-            <GraphQLFields
-              draft={graphql}
-              onChange={setGraphql}
-              showErrors={showErrors}
-              disabled={disabled || loadingSchema}
-              onLoadingChange={setLoadingSchema}
-              importError={importError}
-              onImportErrorChange={setImportError}
-            />
-          ) : (
-            <RestEndpointFields
-              draft={rest}
-              onChange={(next) => {
-                setRest(next);
-                setLineErrors([]);
-              }}
-              lineErrors={lineErrors}
-              showErrors={showErrors}
-              endpointsRequired={endpointsRequired}
-              disabled={disabled || loadingSchema}
-              onImportingChange={setLoadingSchema}
-              importError={importError}
-              onImportErrorChange={setImportError}
-            />
-          )}
-        </Section>
-      </Card>
+            ) : (
+              <RestEndpointFields
+                draft={rest}
+                onChange={(next) => {
+                  setRest(next);
+                  setLineErrors([]);
+                }}
+                lineErrors={lineErrors}
+                showErrors={showErrors}
+                endpointsRequired={endpointsRequired}
+                disabled={disabled || loadingSchema}
+                onImportingChange={setLoadingSchema}
+                importError={importError}
+                onImportErrorChange={setImportError}
+              />
+            )}
+          </Section>
+        </Card>
+      )}
       <Card padding={4}>
         <Section gap={4} alignItems="stretch" height="auto">
           <Content
@@ -495,6 +453,11 @@ export default function IntegrationConfigurationTab({
               missingClientId={showErrors && missingClientId}
               hasClientSecret={signIn.hasClientSecret}
             />
+          )}
+          {catalogKey !== null && showErrors && nextConfig() === null && (
+            <Text as="p" font="secondary-body" color="status-error-05">
+              {stateCopy.productReason("needs_own_client") ?? ""}
+            </Text>
           )}
           <InputHorizontal
             withLabel
