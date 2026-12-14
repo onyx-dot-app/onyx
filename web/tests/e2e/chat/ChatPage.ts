@@ -1235,7 +1235,10 @@ export class ChatPage {
   }
 
   async selectPreviousHumanMessage(index = 0): Promise<void> {
-    await this.humanMessage(index)
+    // The message's actions show, and take clicks, only while it is hovered.
+    const message = this.humanMessage(index);
+    await message.hover();
+    await message
       .getByTestId("MessageSwitcher/container")
       .getByRole("button")
       .first()
