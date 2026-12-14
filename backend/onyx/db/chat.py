@@ -2960,7 +2960,8 @@ def update_chat_session_updated_at_timestamp(
 ) -> None:
     """
     Set a chat session's `time_updated` to now: its last activity, by which the
-    sidebar orders chats. A new user message calls it; nothing else moves it.
+    sidebar orders chats. A new user message, sent or queued, calls it; nothing
+    else moves it.
     """
 
     # Direct SQL update to avoid loading the entire object if it's not already loaded
