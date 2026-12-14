@@ -21,7 +21,14 @@ interface ToolbarProps {
  * On a narrow page the items wrap to new lines. */
 function Toolbar({ search, filters = [], summary, actions }: ToolbarProps) {
   return (
-    <Section flexDirection="row" alignItems="center" height="auto" gap={2} wrap>
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      alignItems="center"
+      height="auto"
+      gap={2}
+      wrap
+    >
       <Section height="auto" alignItems="stretch" basis={18}>
         {search}
       </Section>

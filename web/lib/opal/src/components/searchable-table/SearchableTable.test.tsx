@@ -84,6 +84,8 @@ test("the search starts the bar, then the filters in one row, then the summary a
   expect(end).toContainElement(screen.getByText("2 selected"));
   expect(end).toContainElement(screen.getByRole("button", { name: "Act" }));
   expect(bar.children).toHaveLength(4);
+  // A wrapped line starts at the left edge, as the first line does.
+  expect(bar).toHaveClass("justify-start");
 });
 
 test("selecting rows does not move the search or the filters", () => {
