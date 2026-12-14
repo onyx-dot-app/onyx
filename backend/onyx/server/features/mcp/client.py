@@ -394,6 +394,10 @@ def _handshake_rejected(
     )
 
 
+# 4xx answers that a retry can pass: a timeout, a conflict, too early and
+# a rate limit.
+_PASSING_CLIENT_ERRORS = frozenset({408, 409, 425, 429})
+
 # The SDK raises this for an HTTP error answer that has no JSON-RPC error body.
 _HTTP_ERROR_STAND_IN = "Server returned an error response"
 
@@ -404,9 +408,9 @@ def _transport_error(
     """The transport failure behind an SDK MCPError: the HTTP error answer to
     the last JSON-RPC POST, or a timeout. A JSON-RPC error that the server
     sent with a 4xx answer stays, except for 401 and 403, which mean the
-    server refused the credential, and 429, which asks the client to wait.
-    A 5xx answer always gives its status: the server failed, whatever its
-    body says."""
+    server refused the credential, and a 4xx that a retry can pass, such as
+    429. A 5xx answer always gives its status: the server failed, whatever
+    its body says."""
     mcp_error = next(
         (item for item in _chained_errors(error) if isinstance(item, MCPError)), None
     )
@@ -414,7 +418,8 @@ def _transport_error(
         return None
     response = last_rpc_response[0] if last_rpc_response else None
     if response is not None and (
-        response.status_code in (401, 403, 429)
+        response.status_code in (401, 403)
+        or response.status_code in _PASSING_CLIENT_ERRORS
         or response.status_code >= 500
         or (response.status_code >= 400 and mcp_error.message == _HTTP_ERROR_STAND_IN)
     ):
@@ -567,9 +572,9 @@ def server_message(error: BaseException) -> str | None:
     for current in _chained_errors(error):
         text: str | None = None
         if isinstance(current, HTTPStatusError):
-            text = extract_field_from_www_auth(
-                current.response, "error_description"
-            ) or _error_body_message(current.response)
+            text = (
+                extract_field_from_www_auth(current.response, "error_description") or ""
+            ).strip() or _error_body_message(current.response)
         elif isinstance(current, MCPError) and _is_server_rpc_error(current):
             text = current.message
         line = " ".join((text or "").split())
@@ -580,9 +585,6 @@ def server_message(error: BaseException) -> str | None:
     return None
 
 
-# 4xx answers that a retry can pass: a timeout, a conflict, too early and
-# a rate limit.
-_PASSING_CLIENT_ERRORS = frozenset({408, 409, 425, 429})
 # JSON-RPC reserves these codes for the server's own errors, which are often
 # passing, such as an overload or a lost session.
 _SERVER_ERROR_CODES = range(-32099, -31999)

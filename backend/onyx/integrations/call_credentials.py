@@ -28,6 +28,7 @@ from onyx.integrations.connection_models import (
     SIGN_IN_REJECTED_REASON,
     ConnectionState,
     access_token_fingerprint,
+    parse_scopes,
     read_connection,
     read_connection_secret,
     secret_fingerprint,
@@ -267,7 +268,7 @@ def scope_step_up(
     requested = (
         mcp_sign_in_scopes(server_urls, onyx_entry) if discovery else stored_scopes
     )
-    if set(requested) <= granted:
+    if set(parse_scopes(requested) or []) <= granted:
         return False
     return mark_credential_rejected(
         credentials,

@@ -34,6 +34,7 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_connection import (
     delete_connection__no_commit,
+    get_connection,
     get_oauth_client,
     upsert_connection__no_commit,
 )
@@ -47,7 +48,9 @@ from onyx.integrations.connection_models import (
     IntegrationOAuthAttemptPayload,
     IntegrationOAuthCallbackResult,
     parse_scopes,
+    read_connection_secret,
     read_oauth_client,
+    secret_fingerprint,
 )
 from onyx.integrations.connections import (
     integration_catalog_entry,
@@ -549,6 +552,12 @@ def _check_mcp_sign_in(
     sign-in, the connection is deleted and the sign-in fails with the
     server's reason. A server that does not answer, fails with a 5xx or
     limits requests keeps the sign-in."""
+    connection = get_connection(db_session, integration.id, owner_id)
+    checked = (
+        secret_fingerprint(read_connection_secret(connection))
+        if connection is not None
+        else None
+    )
     try:
         fetch_and_save_unloaded_mcp_actions(integration, user, db_session)
     except OnyxError as error:
@@ -563,7 +572,15 @@ def _check_mcp_sign_in(
                 error.detail,
             )
             return
-        delete_connection__no_commit(db_session, integration.id, owner_id)
+        # A newer sign-in can have replaced the refused one meanwhile.
+        connection = get_connection(
+            db_session, integration.id, owner_id, for_update=True
+        )
+        if (
+            connection is not None
+            and secret_fingerprint(read_connection_secret(connection)) == checked
+        ):
+            delete_connection__no_commit(db_session, integration.id, owner_id)
         db_session.commit()
         name = integration.name
         detail = f"{name} refused the sign-in. " + (

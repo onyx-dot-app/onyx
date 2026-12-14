@@ -686,6 +686,20 @@ def _refusing_server(
             True,
         ),
         (429, {"message": "Slow down"}, None, "Slow down", False),
+        (
+            408,
+            {"error": {"code": -32600, "message": "Request timeout"}},
+            None,
+            "Request timeout",
+            False,
+        ),
+        (
+            401,
+            {"message": "The app is not installed"},
+            {"WWW-Authenticate": 'Bearer error_description=" "'},
+            "The app is not installed",
+            True,
+        ),
         (403, {"error": "access_denied"}, None, None, True),
         (
             503,

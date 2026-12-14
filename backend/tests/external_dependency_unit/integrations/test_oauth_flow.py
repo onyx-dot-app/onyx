@@ -31,7 +31,11 @@ from onyx.db.enums import (
 from onyx.db.integration import (
     list_mcp_servers,
 )
-from onyx.db.integration_connection import get_connection, get_oauth_client
+from onyx.db.integration_connection import (
+    get_connection,
+    get_oauth_client,
+    upsert_connection__no_commit,
+)
 from onyx.db.models import Integration, MCPServer, User, UserIntegrationPreference
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -329,7 +333,9 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
     assert connection.granted_scopes == ["read", "write"]
 
 
-def _new_mcp_oauth_integration(db_session: Session) -> Integration:
+def _new_mcp_oauth_integration(
+    db_session: Session, scopes: list[str] | None = None
+) -> Integration:
     """An OAuth MCP integration with no action yet."""
     integration, _ = make_mcp_integration(
         db_session,
@@ -338,7 +344,7 @@ def _new_mcp_oauth_integration(db_session: Session) -> Integration:
         oauth_client=new_oauth_client(
             IntegrationOAuthProviderMode.MANUAL,
             client_id="mcp-client",
-            scopes=["read", "write"],
+            scopes=scopes or ["read", "write"],
         ),
         tools=(),
     )
@@ -459,6 +465,41 @@ def test_an_mcp_sign_in_keeps_the_connection_when_the_server_can_pass_later(
     assert get_connection(db_session, integration.id, user.id) is not None
 
 
+def test_a_refusal_keeps_a_newer_sign_in(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration = _new_mcp_oauth_integration(db_session)
+    user = make_test_user("oauth_mcp_newer_sign_in")
+
+    def newer_sign_in_then_refusal(*_args: Any) -> MCPToolListing:
+        with get_session_with_current_tenant() as other_session:
+            upsert_connection__no_commit(
+                other_session,
+                integration_id=integration.id,
+                user_id=user.id,
+                secret={"access_token": "newer-access", "token_type": "Bearer"},
+                expires_at=None,
+                granted_scopes=None,
+            )
+            other_session.commit()
+        raise MCPError(code=-32600, message=_SLACK_REFUSAL)
+
+    with pytest.raises(OnyxError):
+        _sign_in_to_mcp(
+            db_session,
+            integration,
+            user,
+            {"access_token": "mcp-access", "token_type": "Bearer"},
+            newer_sign_in_then_refusal,
+        )
+
+    db_session.rollback()
+    connection = get_connection(db_session, integration.id, user.id)
+    assert connection is not None
+    assert read_connection_secret(connection).access_token == "newer-access"
+
+
 def _first_server_refuses(server_url: str, *_args: Any) -> MCPToolListing:
     if "second" in server_url:
         raise httpx2.ConnectError("down")
@@ -517,12 +558,19 @@ def test_an_mcp_sign_in_saves_comma_separated_scopes_one_by_one(
     assert connection.granted_scopes == ["read", "write"]
 
 
+@pytest.mark.parametrize(
+    ("requested", "granted"),
+    [(["read", "write"], ["read,write"]), (["read,write"], ["read", "write"])],
+)
 def test_a_saved_comma_scope_row_covers_its_scopes(
     db_session: Session,
     make_test_user: MakeTestUser,
+    requested: list[str],
+    granted: list[str],
 ) -> None:
-    """A saved row can hold one comma-separated scope string."""
-    integration = _new_mcp_oauth_integration(db_session)
+    """A saved row or a client's scope list can hold one comma-separated
+    scope string."""
+    integration = _new_mcp_oauth_integration(db_session, requested)
     user = make_test_user("oauth_mcp_saved_comma_scopes")
     _sign_in_to_mcp(
         db_session,
@@ -533,7 +581,7 @@ def test_a_saved_comma_scope_row_covers_its_scopes(
     )
     connection = get_connection(db_session, integration.id, user.id)
     assert connection is not None
-    connection.granted_scopes = ["read,write"]
+    connection.granted_scopes = granted
     db_session.commit()
 
     credentials = resolve_call_credentials(integration, user, db_session)
