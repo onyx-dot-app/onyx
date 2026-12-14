@@ -422,9 +422,7 @@ it("hides an unavailable action and keeps its stored setting", async () => {
     }),
   ];
   await renderLoaded({ taskId: "task-1" });
-  expect(
-    screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")
-  ).toBeInTheDocument();
+  expect(screen.getByText("1 allow · 0 ask · 0 blocked")).toBeInTheDocument();
   await openSettings(user);
   expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
   await user.click(
