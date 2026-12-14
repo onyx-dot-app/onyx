@@ -66,7 +66,7 @@ export default function AlwaysAllowList({
 
   // A choice shows at once, over the choices still saving, and goes back if
   // its save fails; the other rows stay usable while it saves.
-  async function save(choices: Record<number, EffectivePolicy>) {
+  async function save(choices: Record<number, PolicyValue>) {
     try {
       await mutate(saveMemberActionPolicies(integrationId, choices), {
         optimisticData: (_committed, shown = loaded) => ({
@@ -105,7 +105,7 @@ export default function AlwaysAllowList({
         ] as const)
       : ([{ id: "other", actions: runnable }] as const);
 
-  function setAll(value: EffectivePolicy) {
+  function setAll(value: PolicyValue) {
     void save(
       Object.fromEntries(
         runnable
@@ -196,7 +196,7 @@ export default function AlwaysAllowList({
 interface ActionRowProps {
   action: MemberAction;
   disabledValues: EffectivePolicy[];
-  onChange: (value: EffectivePolicy) => void;
+  onChange: (value: PolicyValue) => void;
 }
 
 function ActionRow({ action, disabledValues, onChange }: ActionRowProps) {
