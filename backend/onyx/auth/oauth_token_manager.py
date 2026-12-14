@@ -4,6 +4,7 @@ import time
 from typing import Any
 
 import requests
+import urllib3
 
 from onyx.oauth.protocol import (
     OAuthFlowParams,
@@ -98,9 +99,10 @@ def _post_oauth_token_request(token_url: str, data: dict[str, str]) -> dict[str,
                 max_bytes=MAX_TOKEN_RESPONSE_BYTES,
                 deadline_seconds=30,
             )
-        except BodyReadError as error:
+        except (BodyReadError, urllib3.exceptions.HTTPError) as error:
+            # A dropped connection or broken encoding is a failed request too.
             raise requests.RequestException(
-                f"the token response could not be read ({error})"
+                f"the token response could not be read ({type(error).__name__})"
             ) from error
         finally:
             response.close()

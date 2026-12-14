@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 import requests
+import urllib3
 from urllib3.response import HTTPResponse
 
 from onyx.auth import oauth_token_manager
@@ -129,3 +130,33 @@ def test_exchange_stops_reading_a_token_answer_over_the_limit(
             "https://onyx.example/callback",
         )
     assert read <= 2 * oauth_token_manager.MAX_TOKEN_RESPONSE_BYTES
+
+
+def test_exchange_turns_a_dropped_token_answer_into_a_failed_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A token server that closes the connection mid-answer fails the request
+    like any other network error, so the sign-in shows its normal message."""
+    monkeypatch.setattr(oauth_token_manager, "validate_oauth_endpoint_url", Mock())
+
+    class _Dropped(io.BytesIO):
+        def read(self, size: int | None = -1) -> bytes:  # noqa: ARG002
+            raise urllib3.exceptions.ProtocolError("connection broken")
+
+        read1 = read
+
+    response = _response(200)
+    response.raw = HTTPResponse(body=_Dropped(), status=200, preload_content=False)
+    monkeypatch.setattr(
+        oauth_token_manager.requests.Session, "post", Mock(return_value=response)
+    )
+    with pytest.raises(requests.RequestException):
+        oauth_token_manager.exchange_oauth_code_for_token(
+            OAuthFlowParams(
+                authorization_url="https://provider.example/auth",
+                token_url="https://provider.example/token",
+                client_id="client",
+            ),
+            "code",
+            "https://onyx.example/callback",
+        )
