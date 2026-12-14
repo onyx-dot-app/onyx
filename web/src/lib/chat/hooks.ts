@@ -281,7 +281,7 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
         if (request.kind === "approval") {
           const note: StepNote = {
             kind: "approval",
-            requestId: request.requestId,
+            requestIds: request.requestIds,
             state: request.state,
             owner: !viewerDecides,
           };
