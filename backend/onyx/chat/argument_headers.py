@@ -12,10 +12,12 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.integration_policy import list_chat_task_links
+from onyx.db.integration_policy import (
+    list_chat_task_link_settings,
+    list_persona_link_settings,
+)
 from onyx.db.models import ChatSession
 from onyx.integrations.models import ActionSettings
-from onyx.integrations.policy import parse_action_settings, persona_link_settings
 from onyx.skills.hook_runtime import active_plugin_hooks
 from onyx.skills.models import PRESET_HOOK
 from onyx.tools.argument_overrides import template_header_names
@@ -26,11 +28,10 @@ def _agent_header_names(db_session: Session, chat_session: ChatSession) -> set[s
     read, and of its task's links in the chat of a scheduled run."""
     links: list[ActionSettings] = []
     if chat_session.persona_id is not None:
-        links += persona_link_settings(db_session, chat_session.persona_id).values()
-    links += [
-        parse_action_settings(link.action_settings)
-        for link in list_chat_task_links(db_session, chat_session.id) or []
-    ]
+        links += list_persona_link_settings(
+            db_session, chat_session.persona_id
+        ).values()
+    links += (list_chat_task_link_settings(db_session, chat_session.id) or {}).values()
     return {
         name
         for settings in links

@@ -89,7 +89,9 @@ export class RequiredIntegrationGate {
     name: string,
     fields: Record<string, string>
   ): Promise<void> {
-    await this.row(name).getByRole("button").click();
+    await this.row(name)
+      .getByRole("button", { name: `Connect ${name}`, exact: true })
+      .click();
     await new IntegrationCredentialsDialog(this.page).submit(fields);
   }
 

@@ -79,7 +79,7 @@ def test_mcp_call_meta_has_the_chats_files_when_the_server_wants_them(
         link_persona(
             persona.id,
             connected_mcp_server.integration_id,
-            only_actions(["echo_meta"]),
+            only_actions(connected_mcp_server.integration_id, ["echo_meta"]),
         )
         chat_session = ChatSessionManager.create(
             persona_id=persona.id, user_performing_action=admin_user

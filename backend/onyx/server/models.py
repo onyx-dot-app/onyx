@@ -196,3 +196,11 @@ class PlaygroundCaps(BaseModel):
     connector_file_mb: int | None = None
     mcp_servers: CapUsage | None = None
     custom_apis: CapUsage | None = None
+
+
+class TrialDates(BaseModel):
+    """A playground trial's end, and the end of the read-only week after it,
+    when the tenant's data is deleted. None when not known."""
+
+    end: datetime.datetime | None = None
+    delete_at: datetime.datetime | None = None

@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SvgChevronDown, SvgChevronRight } from "@opal/icons";
 import { Button, CopyButton, Text } from "@opal/components";
-import { richNodes } from "@opal/utils";
+import { Section } from "@opal/layouts";
 import { getErrorIcon, getErrorTitle } from "./errorHelpers";
 import {
   PLAYGROUND_LIMIT_POLICY,
   RateLimitDetails,
   RATE_LIMITED_ERROR_CODE,
 } from "@/app/app/types";
-import { CONTACT_SALES_URL } from "@/lib/constants";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { salesHandoffParts } from "@/lib/playground-sales/utils";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 import { useTranslations } from "next-intl";
 
 const COUNTDOWN_TICK_MS = 1_000;
@@ -77,6 +79,11 @@ function RateLimitBanner({
   // A playground limit shows no countdown: its sentence says when it opens
   // again, and the only countdown on the playground is the trial's days left.
   const playground = details.policy === PLAYGROUND_LIMIT_POLICY;
+  const handoff = useSalesHandoff("chat-limit");
+  const playgroundLine = salesHandoffParts(
+    t("rateLimitBanner.playground.text"),
+    handoff
+  );
   const resetMs = useMemo(
     () =>
       playground
@@ -136,22 +143,16 @@ function RateLimitBanner({
             <span>{t("rateLimitBanner.otherModels.text")}</span>
           )}
           {playground && (
-            <Text as="p" font="secondary-body" color="inherit">
-              {richNodes(
-                t.rich("rateLimitBanner.playground.text", {
-                  link: (chunks) => (
-                    <a
-                      href={CONTACT_SALES_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline"
-                    >
-                      {chunks}
-                    </a>
-                  ),
-                })
+            <>
+              <Text as="p" font="secondary-body" color="inherit">
+                {playgroundLine.text}
+              </Text>
+              {playgroundLine.action && (
+                <Section alignItems="start" height="auto">
+                  <SalesActionButton action={playgroundLine.action} size="sm" />
+                </Section>
               )}
-            </Text>
+            </>
           )}
           {resetLine && (
             <span className="text-xs text-muted-foreground">{resetLine}</span>

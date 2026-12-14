@@ -8,7 +8,7 @@ from mcp.types import Tool as MCPDefinition
 from pydantic import JsonValue, TypeAdapter
 
 from onyx.integrations.kinds.mcp_server import mcp_action_specs
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.models import CallCredentials, McpEndpoint
 from onyx.llm.models import ToolCall, ToolResultMessage
 from onyx.tools.models import CustomToolCallSummary
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
@@ -31,7 +31,15 @@ def sample_release_desk() -> ReleaseDesk:
     definitions = TypeAdapter(list[MCPDefinition]).validate_json(
         Path(__file__).with_name("release_desk_tools.json").read_bytes()
     )
-    actions = mcp_action_specs(definitions)
+    actions = mcp_action_specs(
+        definitions,
+        McpEndpoint(
+            mcp_server_id=0,
+            name=SERVER_NAME,
+            url="https://release-desk.invalid/mcp",
+            transport=None,
+        ),
+    )
     credentials = CallCredentials(
         integration_id=INTEGRATION_ID,
         auth_method=None,
@@ -41,11 +49,14 @@ def sample_release_desk() -> ReleaseDesk:
     )
     tools = tuple(
         MCPTool(
+            mcp_server_id=0,
             integration_id=INTEGRATION_ID,
             integration_name=SERVER_NAME,
             namespace_description=SERVER_DESCRIPTION,
+            server_name=SERVER_NAME,
             server_url="https://release-desk.invalid/mcp",
             transport=None,
+            action_id=action_id,
             tool_name=action.key,
             tool_description=action.description or "",
             tool_definition=action.input_schema or {},
@@ -53,7 +64,7 @@ def sample_release_desk() -> ReleaseDesk:
             acting_user_id=None,
             credentials=credentials,
         )
-        for action in actions
+        for action_id, action in enumerate(actions, start=1)
     )
     tool = next(t for t in tools if t.code_mode_function_name.name == "get_release")
     call = ToolCall(

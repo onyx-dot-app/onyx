@@ -18,6 +18,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    PlaygroundLimitValidationError,
     UnexpectedValidationError,
 )
 from onyx.connectors.interfaces import (
@@ -430,7 +431,7 @@ class WebConnector(LoadConnector, SlimConnector):
             self.to_visit_list = extract_urls_from_sitemap(_ensure_valid_url(base_url))
             pages = len(set(self.to_visit_list))
             if SITEMAP_PAGE_LIMIT is not None and pages > SITEMAP_PAGE_LIMIT:
-                raise ConnectorValidationError(
+                raise PlaygroundLimitValidationError(
                     sitemap_too_large_message(pages, SITEMAP_PAGE_LIMIT)
                 )
 

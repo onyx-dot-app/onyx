@@ -12,7 +12,6 @@ function integration(
     id,
     name,
     kind: "mcp",
-    app_type: null,
     status: { state, reason: null },
     actions: [],
     enabled,

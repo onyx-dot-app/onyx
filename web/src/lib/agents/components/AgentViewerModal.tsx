@@ -104,7 +104,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
   const hasActions = integrations.length > 0;
   const usableIds = new Set(
     (memberIntegrations ?? [])
-      .filter((integration) => integration.access.state !== "no_access")
+      .filter((integration) => integration.access.reason !== "no_access")
       .map((integration) => integration.id)
   );
   const defaultModel = getDisplayName(agent, llmProviders ?? []);

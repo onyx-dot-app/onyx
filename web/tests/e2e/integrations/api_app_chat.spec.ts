@@ -12,6 +12,7 @@ import {
   ticketsOpenApiSpec,
 } from "@tests/e2e/utils/apiAppUpstream";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 
@@ -45,7 +46,6 @@ test.describe("REST app actions in chat @code-mode", () => {
     try {
       const admin = new OnyxApiClient(context.request);
       const created = await admin.createIntegration({
-        for_organization: true,
         name: appName,
         description: "Ticket API (e2e)",
         auth_mode: "individual",
@@ -108,7 +108,7 @@ test.describe("REST app actions in chat @code-mode", () => {
         mockLlmToolCallReply([
           {
             id: callId,
-            name: `custom__${integrationId}__${operationId}`,
+            name: qualifiedMcpToolName(appName, operationId),
             arguments: args(nonce),
           },
         ]),
@@ -126,7 +126,7 @@ test.describe("REST app actions in chat @code-mode", () => {
     const detail = new CustomizeIntegrationPage(page);
     await detail.openApp();
     await detail.goto(integrationId!);
-    await detail.expectInstalled(appName, false);
+    await detail.expectConnected(appName, false);
     await detail.connectWithCredentials(appName, { "API Key": MEMBER_KEY });
   });
 
