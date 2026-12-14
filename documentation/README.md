@@ -24,8 +24,8 @@ Changes on `main` ship with the next release.
 A docs fix for a release must land on its `release/vX.Y` branch. To publish it before the next tag,
 run the Docs Publish workflow with "Docs hotfix" set. Then every version takes its docs from its release branch.
 
-`scripts/combine_versions.py` builds the multi-version site. In each older copy,
-it adds the `/vX.Y` prefix to root-relative links and assets that exist in that version.
-It also points each API page at that version's OpenAPI spec. Write links to the root path, as usual.
+Write links to the root path.
+The publish step points the links and API pages of each older version at that version's copy.
+Older versions update when the next latest release or a manual run publishes the docs.
 
 See `AGENTS.md` for writing rules and checks.

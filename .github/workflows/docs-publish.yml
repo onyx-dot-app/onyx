@@ -55,10 +55,8 @@ jobs:
             exit 1
           fi
           # The newest tag of each minor since v5.0, the first release with docs in this repo.
-          matrix="$(awk -F. '{print $1"."$2" "$0}' <<<"$stable" \
-            | awk '{tag[$1]=$2} END {for (m in tag) print m, tag[m]}' \
-            | sort -V \
-            | awk '{split(substr($1, 2), v, "."); if (v[1] >= 5) print}' \
+          matrix="$(sort -rV <<<"$stable" \
+            | awk -F. 'substr($1, 2) + 0 >= 5 && !seen[$1"."$2]++ {print $1"."$2, $0}' \
             | jq -Rnc --arg from_branch "$FROM_BRANCH" '[inputs | split(" ") | {
                 version: .[0],
                 tag: .[1],
@@ -73,7 +71,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      fail-fast: true
       matrix:
         include: ${{ fromJSON(needs.versions.outputs.matrix) }}
     steps:
@@ -110,7 +107,7 @@ jobs:
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v4
         with:
-          name: docs-${{ matrix.version }}
+          name: ${{ matrix.version }}
           path: documentation/
           include-hidden-files: true
           retention-days: 1
@@ -137,23 +134,28 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
         with:
-          pattern: docs-v*
+          pattern: v*
           path: ${{ runner.temp }}/versions
 
       - name: Combine the versions
-        env:
-          VERSIONS: ${{ runner.temp }}/versions
         run: |
-          for dir in "$VERSIONS"/docs-v*; do
-            mv "$dir" "$VERSIONS/${dir##*/docs-}"
-          done
-          python3 documentation/scripts/combine_versions.py "$VERSIONS" "$RUNNER_TEMP/site"
+          python3 documentation/scripts/combine_versions.py "$RUNNER_TEMP/versions" "$RUNNER_TEMP/site"
           rm -rf documentation
           mv "$RUNNER_TEMP/site" documentation
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - name: Validate the combined site
+        working-directory: ./documentation
+        run: |
+          npm install --global mint@4.2.1159
+          mint validate
+          mint broken-links
 
       - name: Push docs/live
         env:
           TAG: ${{ needs.versions.outputs.latest }}
+          MATRIX: ${{ needs.versions.outputs.matrix }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -168,13 +170,10 @@ jobs:
           if git rev-parse -q --verify origin/docs/live >/dev/null; then
             parent=(-p origin/docs/live)
           fi
-          shopt -s nullglob
-          older=(documentation/v*.*/)
-          older=("${older[@]#documentation/}")
-          versions="${older[*]%/}"
+          versions="$(jq -r 'map(.version) | join(", ")' <<<"$MATRIX")"
           commit="$(git -c user.name="onyx-docs-publish[bot]" \
             -c user.email="onyx-docs-publish[bot]@users.noreply.github.com" \
-            commit-tree "$tree" "${parent[@]}" -m "docs: publish $TAG at the root, with older versions: ${versions:-none}")"
+            commit-tree "$tree" "${parent[@]}" -m "docs: publish $TAG (versions: $versions)")"
           gh auth setup-git
           git push "https://github.com/${REPO}.git" "$commit:refs/heads/docs/live"
 

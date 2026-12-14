@@ -33,10 +33,6 @@ OPENAPI_FRONTMATTER = re.compile(
 )
 
 
-def version_key(name: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in name[1:].split("."))
-
-
 def site_paths(root: Path) -> frozenset[str]:
     """Every path a root-relative link can name in this tree: files, and pages without suffix."""
     files = [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
@@ -56,32 +52,24 @@ def prefix_root_refs(text: str, folder: str, paths: frozenset[str]) -> str:
     )
 
 
-def qualify_openapi(text: str, spec: str) -> str:
-    """With one spec per version, each API page must name the spec it documents."""
-    return OPENAPI_FRONTMATTER.sub(lambda m: f"{m.group(1)}/{spec} ", text)
-
-
 def prefix_navigation(node: Any, folder: str) -> Any:
     if isinstance(node, list):
         return [prefix_navigation(item, folder) for item in node]
     if not isinstance(node, dict):
         return node
-    result: dict[str, Any] = {}
-    for key, value in node.items():
-        if key in ("pages", "openapi", "root"):
-            result[key] = (
-                f"{folder}/{value}"
-                if isinstance(value, str)
-                else [
-                    f"{folder}/{v}"
-                    if isinstance(v, str)
-                    else prefix_navigation(v, folder)
-                    for v in value
-                ]
-            )
-        else:
-            result[key] = prefix_navigation(value, folder)
-    return result
+    return {
+        key: (
+            [
+                f"{folder}/{v}"
+                if isinstance(v, str) and "://" not in v
+                else prefix_navigation(v, folder)
+                for v in value
+            ]
+            if key == "pages"
+            else prefix_navigation(value, folder)
+        )
+        for key, value in node.items()
+    }
 
 
 def version_navigation(
@@ -90,7 +78,7 @@ def version_navigation(
     navigation = {k: v for k, v in docs_json["navigation"].items() if k != "global"}
     if folder:
         navigation = prefix_navigation(navigation, folder)
-    return {"version": version, "basePath": folder, **navigation}
+    return {"version": version, **navigation}
 
 
 def combined_docs_json(docs_jsons: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -118,7 +106,9 @@ def rewrite_version(root: Path, folder: str) -> None:
     for path in root.rglob("*"):
         if path.suffix in TEXT_SUFFIXES and path.is_file():
             text = path.read_text(encoding="utf-8")
-            new_text = qualify_openapi(prefix_root_refs(text, folder, paths), spec)
+            new_text = OPENAPI_FRONTMATTER.sub(
+                lambda m: f"{m.group(1)}/{spec} ", prefix_root_refs(text, folder, paths)
+            )
             if new_text != text:
                 path.write_text(new_text, encoding="utf-8")
 
@@ -130,7 +120,7 @@ def combine(versions_dir: Path, out_dir: Path) -> list[str]:
             for p in versions_dir.iterdir()
             if p.is_dir() and VERSION_DIR.match(p.name)
         ),
-        key=version_key,
+        key=lambda name: tuple(int(part) for part in name[1:].split(".")),
         reverse=True,
     )
     if not versions:
