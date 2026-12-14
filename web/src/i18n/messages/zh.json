@@ -179,13 +179,16 @@
     },
     "policyToggle": {
       "always": {
-        "label": "允许"
+        "label": "允许",
+        "description": "允许：Onyx 直接运行操作，不询问你。"
       },
       "ask": {
-        "label": "询问"
+        "label": "询问",
+        "description": "询问：Onyx 在每次调用前询问你。"
       },
       "deny": {
-        "label": "已阻止"
+        "label": "已阻止",
+        "description": "已阻止：Onyx 从不运行该操作。"
       }
     },
     "switchList": {
@@ -9988,11 +9991,13 @@
     },
     "integrations": {
       "title": "集成",
-      "description": "设置 MCP 服务器和应用。",
+      "description": "连接 MCP 服务器和 API，让聊天和智能体可以使用它们的操作。",
       "search": "搜索集成",
       "open": "打开 {name}",
       "loadFailed": "无法加载集成。",
       "add": {
+        "personal": "{share, select, yes {只有您可以使用。您可以稍后共享。} other {只有您可以使用。}}",
+        "personalDescription": "{flow, select, mcp_server {通过 URL 连接远程 MCP 服务器。} other {连接 REST 或 GraphQL API。Onyx 会从 URL 或规范中找到端点。}}{share, select, yes {只有您可以使用。您可以稍后共享。} other {只有您可以使用。}}",
         "label": "添加",
         "created": "已添加 {name}。",
         "createFailed": "无法添加集成。",
@@ -10014,9 +10019,11 @@
           "probe": {
             "public": "找到 {count, plural, one {# 个工具} other {# 个工具}}。该服务器无需登录。",
             "oauth": "该服务器使用 OAuth 登录。",
+            "oauthNoAnswer": "该服务器使用 OAuth 登录，但其登录服务器没有响应。请输入客户端详细信息，或稍后重试。",
             "authUnknown": "该服务器需要登录。请添加 API 密钥请求头或 OAuth。",
             "unreachable": "Onyx 无法访问此服务器。请检查 URL。",
-            "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。"
+            "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。",
+            "forbiddenCannotAdd": "只有管理员可以检查此服务器。您无法添加集成。请联系您的管理员。"
           },
           "transport": {
             "title": "传输方式",
@@ -10042,7 +10049,9 @@
           "baseUrl": {
             "title": "基础 URL",
             "placeholder": "https://api.example.com",
-            "required": "请添加基础 URL。"
+            "required": "请添加基础 URL。",
+            "guessed": "Onyx 推测了此 URL。请检查。",
+            "variable": "将 {variable} 替换为实际值。"
           },
           "endpoints": {
             "title": "端点",
@@ -10050,6 +10059,7 @@
             "placeholder": "GET /tickets?status&limit 列出工单",
             "required": "请至少添加一个端点。",
             "lineError": "第 {line} 行（{text}）：{message}",
+            "selectRequired": "请至少选择一个端点。",
             "methodLabel": "方法",
             "pathLabel": "路径",
             "nameLabel": "操作名称",
@@ -10074,7 +10084,10 @@
             "title": "架构",
             "description": "粘贴 GraphQL SDL 架构、上传 .graphql 文件，或从端点加载。每个查询和变更都会成为一个操作。",
             "upload": "上传 .graphql 文件",
-            "required": "请添加架构。"
+            "required": "请添加架构。",
+            "needsKey": "Onyx 需要密钥才能读取架构。请上传架构，或现在添加一个密钥来读取它。",
+            "needsSharedKey": "Onyx 需要密钥才能读取架构。请上传架构，或选择“{option}”来读取它。",
+            "needsOwnKey": "Onyx 需要密钥才能读取架构。请上传架构，或添加你的 API 密钥来读取它。"
           },
           "introspect": {
             "submit": "从端点加载",
@@ -10084,7 +10097,9 @@
         },
         "menu": {
           "mcpServer": "MCP 服务器",
-          "customApi": "自定义 API"
+          "customApi": "自定义 API",
+          "browse": "浏览应用",
+          "browseDescription": "设置 Onyx 已支持的应用，例如 GitHub 或 Slack。"
         },
         "modal": {
           "mcp_server": {
@@ -10118,30 +10133,41 @@
         },
         "detected": {
           "openapi": "REST API，{count, plural, other {# 个端点}}",
-          "openapiSkipped": "REST API，{count, plural, other {# 个端点}}。已跳过 {skipped} 个。",
           "skippedTitle": "已跳过的端点",
           "rest": "没有规范的 REST API。请在下方添加端点。",
-          "restUnreachable": "Onyx 无法访问该 URL：{detail} 你仍然可以将其添加为没有规范的 REST API。请在下方添加端点。",
+          "restUnreachable": "Onyx 无法访问此 URL。请在下方添加端点。",
+            "restBlocked": "{detail} 请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
-          "graphql": "GraphQL API，{queries, plural, other {# 个查询}}和{mutations, plural, other {# 个变更}}"
+          "notFound": "Onyx 在此 URL 未找到 API。请检查。",
+          "addByHand": "手动添加端点",
+          "unreachable": "Onyx 无法访问此 URL。请检查。",
+          "restNotFound": "Onyx 在此 URL 未找到 API 规范。请在下方添加端点。",
+          "tryAgain": "重试",
+          "graphql": "GraphQL API，{queries, plural, other {# 个查询}}和{mutations, plural, other {# 个变更}}",
+          "graphqlNeedsKey": "这似乎是需要密钥的 GraphQL API。请添加密钥，或上传架构。",
+          "skipped": "已跳过 {count} 个"
         },
         "continue": "继续",
-        "back": "返回",
         "detecting": "正在检查 URL…",
-        "advanced": "高级",
+        "locked": "请先输入 URL，然后选择“继续”。",
+        "advanced": "更多选项",
         "useExisting": {
           "title": "您已有 {name}",
           "description": "将其用于此服务器，而不是添加新集成。",
           "action": "使用 {name}",
           "done": "插件现在对此服务器使用 {name}。",
           "failed": "无法关联 {name}。"
-        }
+        },
+        "foundTitle": "Onyx 的发现",
+        "useCatalogTitle": "{name} 在“浏览应用”中",
+        "useCatalogDescription": "请在其应用页面中设置。该页面显示供应商步骤、重定向 URI 和正确的登录方式。"
       },
       "filters": {
         "mcp": "MCP 服务器",
         "api": "应用",
         "label": "按类型筛选",
-        "all": "所有类型"
+        "all": "所有类型",
+        "onyx": "Onyx 提供"
       },
       "columns": {
         "name": "名称",
@@ -10160,20 +10186,8 @@
       },
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
       "signIn": {
-        "mode": {
-          "title": "登录模式",
-          "description": "选择由谁登录该服务。",
-          "none": "无需登录",
-          "shared": "组织共用一个账户",
-          "individual": "每个用户各自登录"
-        },
         "method": {
-          "title": "登录方式",
-          "oauth2": "OAuth",
-          "apiKey": "API 密钥",
-          "onyxLogin": "Onyx 登录",
-          "managed": "由 Onyx 管理",
-          "clientCredentials": "客户端凭据（机器对机器）"
+          "title": "登录方式"
         },
         "header": {
           "name": {
@@ -10195,12 +10209,15 @@
           "providerMode": {
             "title": "OAuth 客户端",
             "manual": "输入客户端详细信息",
-            "discovery": "自动注册客户端"
+            "discovery": "自动注册客户端",
+            "unsupported": "登录服务器不允许 Onyx 注册客户端。请输入客户端详细信息。",
+            "noAnswer": "登录服务器没有响应，因此 Onyx 无法注册客户端。请输入客户端详细信息。"
           },
           "authorizationUrl": "授权 URL",
           "tokenUrl": "令牌 URL",
           "urlPlaceholder": "https://",
           "urlError": "请输入有效的 URL。",
+          "httpsError": "请使用 https URL。",
           "clientId": "客户端 ID",
           "clientIdPlaceholder": "添加客户端 ID",
           "clientIdError": "请添加客户端 ID。",
@@ -10216,7 +10233,20 @@
         },
         "clientCredentials": {
           "description": "Onyx 使用客户端 ID 和密钥从令牌 URL 获取自己的访问令牌，并在过期前续订。无需任何人登录。"
-        }
+        },
+        "sendAsTitle": "发送方式",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization（无前缀）} header {自定义标头} other {自定义标头模板}}",
+        "keyTitle": "API 密钥",
+        "keyRequired": "请添加密钥。",
+        "optionTitle": "{option, select, none {无需登录} api_shared {API 密钥，所有人共用一个密钥} api_individual {API 密钥，每位用户添加自己的密钥} oauth_individual {OAuth，每位用户登录} oauth_shared {OAuth，组织共用一个帐户} machine {OAuth，机器对机器} onyx_login {Onyx 登录} other {}}",
+        "optionDescription": "{option, select, none {Onyx 不带凭据调用该服务。} api_shared {你现在粘贴一个密钥。所有人都使用它。} api_individual {每位用户在连接时输入密钥。} oauth_individual {每位用户连接自己的帐户。} oauth_shared {你登录一次。所有人都使用该帐户。} machine {Onyx 使用客户端 ID 和密钥获取自己的令牌。} onyx_login {Onyx 发送每位用户的 Onyx 登录。} other {}}",
+        "detected": "已检测",
+        "keyRefused": "服务拒绝了此密钥。请检查后重试。",
+        "personalOptionTitle": "{option, select, none {无需登录} api_individual {你的 API 密钥} oauth_individual {使用 OAuth 登录} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {现在粘贴你自己的密钥。Onyx 只为你使用它。} oauth_individual {添加后，你用自己的账户登录。} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {先保存，然后用您的密钥连接。} oauth_individual {先保存，然后用您的账户登录。} other {}}",
+        "personalKeyTitle": "API 密钥",
+        "advanced": "高级"
       },
       "detail": {
         "title": "集成",
@@ -10231,7 +10261,6 @@
           "readOnly": "您可以查看此集成，但无法更改。",
           "signIn": "登录",
           "createdBy": "添加者",
-          "needsSetup": "需要设置",
           "delete": {
             "label": "删除",
             "confirmTitle": "删除 {name}？",
@@ -10256,12 +10285,25 @@
           "connection": {
             "title": "连接",
             "serverUrl": "服务器 URL",
-            "serverUrlError": "请输入有效的服务器 URL。"
+            "serverUrlError": "请输入有效的服务器 URL。",
+            "confirm": {
+              "title": "更改地址?",
+              "description": "{who, select, organization {您必须重新连接 {name} 的组织帐户。} other {每个用户必须重新连接 {name} 才能使用它。}}",
+              "submit": "更改地址"
+            }
           },
           "signIn": {
-            "title": "登录",
             "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",
-            "clientCredentialsDescription": "保存登录设置的更改后，Onyx 会获取新的令牌。用户无需连接。"
+            "clientCredentialsDescription": "保存登录设置的更改后，Onyx 会获取新的令牌。用户无需连接。",
+            "ownDescription": "如果你更改登录方式、客户端、URL 或范围，你必须重新连接。",
+            "ownSavedConnect": "{method, select, api_key {已保存。现在请用您的密钥连接。} other {已保存。现在请用您的账户登录。}}",
+            "confirm": {
+              "title": "更改登录方式？",
+              "description": "每位用户都必须重新连接 {name} 后才能使用它。",
+              "submit": "更改登录方式",
+              "ownDescription": "Onyx 会断开您的 {name} 账户。保存后请重新连接。",
+              "ownNoSignIn": "Onyx 会删除您保存的密钥或登录。然后它会在不登录的情况下调用 {name}。"
+            }
           },
           "alwaysAllow": {
             "title": "用户可保存“始终允许”",
@@ -10269,7 +10311,7 @@
           },
           "save": "保存",
           "saving": "正在保存…",
-          "saved": "已保存配置。",
+          "saved": "{part, select, name {已保存名称。} other {已保存配置。}}",
           "saveFailed": "无法保存配置。",
           "organization": {
             "title": "组织连接",
@@ -10280,8 +10322,14 @@
             "disconnected": "已断开组织账户。",
             "failed": "无法更改组织连接。",
             "newToken": "获取新令牌",
-            "requiredNoDisconnect": "无法断开必需集成的组织账号。请先更改其访问权限。"
-          }
+            "requiredNoDisconnect": "无法断开必需集成的组织账号。请先更改其访问权限。",
+            "confirmDisconnect": {
+              "title": "断开组织账户？",
+              "description": "在你重新连接该账户之前，每位成员都将无法访问 {name}。"
+            },
+            "reconnect": "重新连接"
+          },
+          "saveLabel": "{card, select, name {保存名称} connection {保存连接} signIn {保存登录方式} other {保存}}"
         },
         "actions": {
           "loadFailed": "无法加载操作。",
@@ -10312,10 +10360,21 @@
             "title": "请先连接服务器",
             "description": "MCP 服务器连接后，Onyx 才会加载其操作。",
             "open": "打开配置",
-            "individualDescription": "每个用户都需登录此服务器。请在集成页面连接你自己的账户，然后点击“刷新”。",
-            "openIntegration": "打开集成"
+            "individualTitle": "连接你的账户以查看其操作。"
           }
-        }
+        },
+        "testActionPassed": "测试调用成功。",
+        "testResult": "{outcome, select, passed {已连接。{count, plural, other {# 个操作}}已就绪。} failed {{status, select, none {测试调用失败。} other {测试调用失败，HTTP {status}。}}} not_connected {连接你的帐户以测试此集成。} other {Onyx 未找到可测试的操作。Onyx 只能测试无需输入的只读操作。}}",
+        "testRun": "测试",
+        "myAccount": {
+          "connect": "连接我的账户",
+          "disconnect": "断开我的账户"
+        },
+        "testRefused": "{method, select, api_key {{name} 拒绝了该密钥。请重新连接。} other {{name} 拒绝了登录。请重新连接。}}",
+        "testForbidden": "{method, select, api_key {{name} 拒绝了此请求。该密钥可能没有此请求的权限。} other {{name} 拒绝了此请求。该登录可能没有此请求的权限。}}",
+        "testOrganizationFirst": "请先连接组织账户。",
+        "testRunLabel": "测试 {name} 的连接",
+        "testActionLabel": "测试 {action}"
       },
       "groupAccess": {
         "saved": "已保存 {name} 的群组设置。",
@@ -10347,22 +10406,26 @@
         "select": "{name} 的访问权限",
         "saved": "已保存 {name} 的访问权限。",
         "saveFailed": "无法保存访问权限。",
-        "off": "成员无法连接它。只有获得它的组和用户才能使用。",
+        "off": "除非组设置或用户授权给予访问权限，否则成员无法连接它。",
         "available": "成员可以连接。",
         "required": "每位成员必须先连接才能使用聊天。",
         "needsSetup": "设置完成后，您可以授予更多访问权限。",
-        "inherit": "与所有人相同",
-        "inheritDescription": "该组使用所有人的访问权限。",
-        "everyone": "所有人",
+        "inherit": "与组织相同",
+        "inheritDescription": "该组使用组织的设置。",
+        "everyone": "组织",
         "users": {
           "title": "用户",
-          "description": "无论所有人的访问设置如何，这些用户都可以连接该集成。",
+          "description": "无论组织设置如何，这些用户都可以连接它。",
           "empty": "没有用户。",
           "remove": "移除 {name}",
           "add": "添加用户"
         },
         "save": "保存",
-        "saving": "正在保存..."
+        "saving": "正在保存...",
+        "audience": {
+          "off": "只有你可以连接它。你可以稍后为组和用户授予访问权限。",
+          "available": "每位成员都可以连接它。"
+        }
       },
       "catalog": {
         "setUp": "设置",
@@ -10372,11 +10435,8 @@
         "retry": "重试",
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
-        "products": {
-          "title": "产品",
-          "description": "聊天可以使用你开启的每个产品的工具。",
-          "required": "请至少开启一个产品。"
-        },
+        "askAdmin": "{name} 需要由管理员注册的 OAuth 应用。请让管理员进行设置。",
+        "ownSignIn": "Onyx 会在新标签页中打开 {name}。您使用自己的 {name} 帐户登录并批准访问。",
         "steps": {
           "title": "创建 OAuth 应用",
           "description": "在供应商控制台中完成这些步骤，然后输入客户端。",
@@ -10391,25 +10451,28 @@
           "secret": "客户端密钥",
           "required": "请输入客户端 ID。"
         },
-        "access": {
-          "title": "访问权限",
-          "description": "组织中可以连接此集成的人员。"
-        },
-        "advanced": "高级",
         "ownClient": {
           "title": "使用你自己的 OAuth 应用",
           "description": "使用组织的 OAuth 应用登录。需要更多访问权限的产品随即可用。"
         },
-        "cancel": "取消",
         "submit": "设置",
         "submitting": "正在设置...",
         "created": "{name} 已设置。",
-        "createFailed": "无法设置 {name}。"
+        "createFailed": "无法设置 {name}。",
+        "category": "{category, select, all {全部} productivity {效率} development {开发} communication {沟通} sales {销售} other {其他}}",
+        "added": "已添加",
+        "refused": {
+          "title": "{name} 需要管理员",
+          "inAdminTitle": "在管理面板中设置 {name}",
+          "inAdmin": "你可以在管理面板中为组织设置 {name}。然后在这里连接它。",
+          "back": "返回",
+          "openAdmin": "打开管理面板"
+        }
       }
     },
     "plugins": {
       "title": "插件",
-      "description": "上传 Claude Code 和 Codex 插件，并从 GitHub 同步市场。插件是一组技能，并列出这些技能需要的集成。"
+      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。"
     },
     "serviceStatus": {
       "page": {
@@ -16673,7 +16736,8 @@
         "refreshFailed": "{name} 已更新，但技能列表无法刷新。",
         "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。",
         "pluginInstalled": "已安装 {name} 插件"
-      }
+      },
+      "description": "创建并上传教助手完成任务的技能，并选择谁可以使用它们。"
     },
     "sections": {
       "bundlePicker": {
@@ -16726,7 +16790,6 @@
       "private": "{count, plural, =1 {只有你可以访问此技能。} other {只有你可以访问这些技能。}}"
     },
     "bulk": {
-      "adminDescription": "管理整个组织的技能和访问权限。",
       "selected": "{count, plural, one {已选择 # 项} other {已选择 # 项}}",
       "share": "分享",
       "delete": "卸载",
@@ -16950,7 +17013,7 @@
       },
       "credentials": {
         "title": "连接 {name}",
-        "description": "输入你的凭据。只有你会使用它们。",
+        "description": "{fields, select, api_key {输入你的 API 密钥。只有你会使用它。} other {输入你的凭据。只有你会使用它们。}}",
         "required": "请填写此值。",
         "failed": "无法保存你的凭据。请重试。",
         "submit": {
@@ -17324,17 +17387,22 @@
         "label": "共享账号",
         "tooltip": "使用共享账号，可以执行该账号有权执行的操作"
       },
-      "individual": {
-        "label": "你自己的账号",
-        "tooltip": "每位成员使用自己的账号登录，只能执行该成员有权执行的操作"
+      "none": "无需登录",
+      "yourKey": {
+        "label": "你的密钥",
+        "tooltip": "Onyx 使用你自己的密钥调用该服务，因此只能执行你的密钥允许的操作"
       },
-      "none": "无需登录"
+      "yourAccount": {
+        "label": "你的账户",
+        "tooltip": "Onyx 使用你自己的账户调用该服务，因此只能执行你能执行的操作"
+      }
     },
     "state": {
       "member": "{state, select, not_available {不可用} not_connected {未连接} connected {已连接} other {未知}}",
-      "admin": "{state, select, needs_setup {需要设置} off {关闭} available {可用} required {必需} other {未知}}",
+      "admin": "{state, select, needs_setup {需要设置} needs_reconnect {需要重新连接} off {不可用} available {可用} required {必需} other {未知}}",
       "memberReason": "{reason, select, not_set_up {请让管理员进行设置。} no_access {请向管理员申请访问权限。} organization_not_connected {请让管理员修复。} sign_in_expired {你的登录已过期。} sign_in_revoked {你的登录已被撤销。} sign_in_settings_changed {登录设置已更改。} needs_more_access {请重新连接以授予更多访问权限。} onyx_login_unavailable {此集成使用你的单点登录。请退出 Onyx，然后使用 SSO 重新登录以使用它。} not_supported {Onyx 无法使用此服务器。} product_off {此插件使用的一个产品已关闭。} other {}}",
-      "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} other {}}"
+      "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} other {}}",
+      "reconnectReason": "{method, select, api_key {服务拒绝了该密钥。请重新连接。} other {服务拒绝了登录。请重新连接。}}"
     }
   },
   "customize": {
@@ -17386,6 +17454,7 @@
     "integrations": {
       "title": "集成",
       "loadFailed": "无法加载你的集成。",
+      "cannotAdd": "您无法添加集成。请联系您的管理员。",
       "empty": {
         "title": "还没有集成",
         "description": "请让管理员添加集成。",
@@ -17496,8 +17565,7 @@
       "overview": {
         "type": "类型",
         "signIn": "登录",
-        "url": "服务器 URL",
-        "products": "产品"
+        "url": "服务器 URL"
       },
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",
@@ -17505,8 +17573,11 @@
       },
       "tabs": {
         "overview": "概览",
-        "actions": "操作"
-      }
+        "actions": "操作",
+        "configuration": "配置"
+      },
+      "configurationLoadFailed": "无法加载配置。",
+      "lockedNote": "{reason, select, permission {您现在无法添加集成，因此只有管理员可以更改此集成。} manager {此集成已提供给其他用户。请在管理面板中更改它。} other {管理员共享了此集成，因此只有管理员可以更改它。}}"
     },
     "pluginPage": {
       "tabs": {

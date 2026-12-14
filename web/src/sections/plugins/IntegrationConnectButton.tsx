@@ -1,32 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, IconTooltip, Text, type ButtonProps } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
+import { SvgPlus, SvgSettings, SvgUnplug, SvgXCircle } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
-import { useSWRConfig } from "swr";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { connectStep } from "@/lib/integrations/connect";
 import {
-  connectStep,
-  connectWithOAuth,
-  RedirectRefusedError,
-} from "@/lib/integrations/connect";
-import {
-  deleteUserConnection,
-  setIntegrationEnabled,
-  startUserOAuth,
-} from "@/lib/integrations/svc";
+  useIntegrationConnect,
+  useIntegrationDisconnect,
+  type IntegrationConnectOptions,
+} from "@/lib/integrations/hooks";
 import type {
   CatalogIntegrationView,
   MemberIntegration,
 } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
-import { SWR_KEYS } from "@/lib/swr-keys";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
@@ -43,118 +37,34 @@ type ConnectTarget =
   | { integration: MemberIntegration; entry?: never }
   | { entry: CatalogEntryTarget; integration?: never };
 
-interface ConnectOptions {
-  /** Where the OAuth callback returns when no waiting tab closes it. */
-  returnPath: string;
-  onConnected?: () => void;
-  /** Called when a connect attempt fails or is abandoned. The attempt stays
-   * busy until a returned promise settles. */
-  onConnectFailed?: () => void | Promise<void>;
-  /** Called before a blocked popup moves the sign-in to this tab. Returns
-   * false to stay on the page. */
-  onRedirect?: () => boolean | void;
-}
-
-/** Connect: the user's own sign-in when the integration needs one (OAuth in
- * a new tab, or the API key form), which also turns it on for the user;
- * else it turns the integration on. A turn-on that leaves the integration
- * not connected takes the failed path with the server's reason. Render `dialog`, and put `focusRef` on the element around the
- * button that calls `connect`; focus returns to it when the form closes. */
-export function useIntegrationConnect(
-  integration: MemberIntegration | undefined,
-  { returnPath, onConnected, onConnectFailed, onRedirect }: ConnectOptions
-) {
+/** "Used by" in place of Disconnect, while an installed plugin needs the
+ * integration. */
+export function UsedByText({ plugins }: { plugins: string[] }) {
   const t = useTranslations("plugins.member.connection");
-  const stateCopy = useIntegrationStateCopy();
-  const { mutate } = useSWRConfig();
-  const [busy, setBusy] = useState(false);
-  const [credentialsOpen, setCredentialsOpen] = useState(false);
-  const focusRef = useRef<HTMLSpanElement>(null);
-  const name = integration?.name ?? "";
-
-  async function refresh() {
-    await mutate(SWR_KEYS.integrations);
-  }
-
-  async function connected() {
-    toast.success(t("connected", { name }));
-    await refresh();
-    onConnected?.();
-  }
-
-  async function failed() {
-    await onConnectFailed?.();
-    await refresh();
-  }
-
-  async function connect() {
-    const step = integration && connectStep(integration);
-    if (!integration || !step) return;
-    setBusy(true);
-    try {
-      if (step === "turn_on") {
-        const updated = await setIntegrationEnabled(integration.id, true);
-        if (updated.access.state === "connected") await connected();
-        else {
-          toast.error(stateCopy.memberReason(updated.access) ?? t("failed"));
-          await failed();
-        }
-      } else if (integration.auth_method === "api_key") {
-        setCredentialsOpen(true);
-      } else {
-        // The sign-in tab opens inside the click, so a popup blocker does
-        // not stop it.
-        const result = await connectWithOAuth(
-          (path) => startUserOAuth(integration.id, path),
-          returnPath,
-          onRedirect
-        );
-        if (result === "connected") await connected();
-      }
-    } catch (error) {
-      if (error instanceof RedirectRefusedError)
-        toast.error(t("redirectRefused", { name }));
-      else if (!isSilentOAuthOutcome(error))
-        toast.error(
-          oauthFailureDetail(error)?.description ??
-            (error instanceof Error && error.message
-              ? error.message
-              : t("failed"))
-        );
-      await failed();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return {
-    busy,
-    connect: () => void connect(),
-    focusRef,
-    dialog: credentialsOpen && integration && (
-      <IntegrationCredentialsModal
-        integration={integration}
-        onClose={() => {
-          setCredentialsOpen(false);
-          setBusy(true);
-          void failed().finally(() => {
-            setBusy(false);
-            window.requestAnimationFrame(() =>
-              focusRef.current?.querySelector("button")?.focus()
-            );
-          });
-        }}
-        onConnected={() => {
-          setCredentialsOpen(false);
-          void connected();
-        }}
+  const format = useFormatter();
+  const names = format.list(plugins);
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="end"
+      alignItems="center"
+      width="auto"
+      height="auto"
+      gap={0.25}
+    >
+      <Text font="secondary-body" color="text-03" wordWrap="whitespace-nowrap">
+        {t("usedBy", { plugins: names })}
+      </Text>
+      <IconTooltip
+        tooltip={t("usedByTooltip", { plugins: names })}
+        aria-label={t("usedByTooltip", { plugins: names })}
       />
-    ),
-  };
+    </Section>
+  );
 }
 
 type IntegrationConnectButtonProps = ConnectTarget &
-  ConnectOptions & {
+  IntegrationConnectOptions & {
     /** Show Disconnect for a connected integration that is not Required. */
     allowDisconnect?: boolean;
     /** Show nothing, not the reason line, when only an admin can help: the
@@ -162,10 +72,13 @@ type IntegrationConnectButtonProps = ConnectTarget &
     hideReason?: boolean;
     /** Size of each button. Default: "md". */
     size?: ContainerSizeVariants;
+    /** In a page header: the header's default button size, and a neutral
+     * Disconnect beside the red Delete. */
+    header?: boolean;
     /** Prominence of Connect. Default: "secondary". */
     prominence?: ButtonProps["prominence"];
-    /** Connect and Disconnect as icons with the label in a tooltip, as the
-     * install and remove actions of the Skills and Plugins cards. */
+    /** Connect as an icon with the label in a tooltip, as the install
+     * action of the Skills and Plugins cards. */
     iconOnly?: boolean;
   };
 
@@ -178,45 +91,35 @@ type IntegrationConnectButtonProps = ConnectTarget &
 export default function IntegrationConnectButton({
   allowDisconnect = false,
   hideReason = false,
-  size = "md",
+  size: sizeProp = "md",
+  header = false,
   prominence = "secondary",
   iconOnly = false,
   ...props
 }: IntegrationConnectButtonProps) {
+  const size = header ? undefined : sizeProp;
   const t = useTranslations("plugins.member.connection");
-  const format = useFormatter();
   const setUpCopy = useTranslations("admin.integrations.catalog");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const { returnPath, onConnected, onConnectFailed, onRedirect } = props;
   const { integration } = props;
-  const { busy, connect, focusRef, dialog } = useIntegrationConnect(
+  const { busy, connect, focusRef, credentials } = useIntegrationConnect(
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
-  const { mutate } = useSWRConfig();
-  const [disconnecting, setDisconnecting] = useState(false);
-  // The server turns the integration off for the user and deletes the
-  // user's own sign-in.
-  async function disconnect() {
-    if (!integration) return;
-    setDisconnecting(true);
-    try {
-      await deleteUserConnection(integration.id);
-      toast.success(t("disconnected", { name: integration.name }));
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("disconnectFailed")
-      );
-    } finally {
-      await mutate(SWR_KEYS.integrations);
-      setDisconnecting(false);
-    }
-  }
+  const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
+  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : setUpCatalogEntryHref(props.entry.key);
+    : // A member sets up their own integration in Customize.
+      setUpCatalogEntryHref(
+        props.entry.key,
+        manageAuthority.isGlobalHolder || manageAuthority.isScopedManager
+          ? "admin"
+          : "customize"
+      );
   const setUpButton = (
     <Button
       size={size}
@@ -232,7 +135,7 @@ export default function IntegrationConnectButton({
     </Button>
   );
 
-  // A catalog entry gives nobody anything until a manager sets it up.
+  // A catalog entry gives nobody anything until someone sets it up.
   if (!integration) {
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
@@ -254,46 +157,22 @@ export default function IntegrationConnectButton({
     if (!allowDisconnect || access.required) return null;
     // An installed plugin that needs the integration keeps it connected:
     // Disconnect comes back once no installed plugin needs it.
-    if (integration.used_by_plugins.length > 0) {
-      const plugins = format.list(integration.used_by_plugins);
-      return (
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          width="auto"
-          height="auto"
-          gap={0.25}
-        >
-          <Text
-            font="secondary-body"
-            color="text-03"
-            wordWrap="whitespace-nowrap"
-          >
-            {t("usedBy", { plugins })}
-          </Text>
-          <IconTooltip
-            tooltip={t("usedByTooltip", { plugins })}
-            aria-label={t("usedByTooltip", { plugins })}
-          />
-        </Section>
-      );
-    }
+    if (integration.used_by_plugins.length > 0)
+      return <UsedByText plugins={integration.used_by_plugins} />;
     return (
       <Button
         size={size}
-        variant="danger"
-        prominence={iconOnly ? "tertiary" : "secondary"}
-        icon={disconnecting ? IconLoader : SvgXCircle}
+        variant={header ? "default" : "danger"}
+        prominence="secondary"
+        icon={disconnecting ? IconLoader : header ? SvgUnplug : SvgXCircle}
         disabled={disconnecting}
         aria-label={t("disconnect.ariaLabel", { name })}
-        tooltip={iconOnly ? t("disconnect.ariaLabel", { name }) : undefined}
         onClick={(event) => {
           event.stopPropagation();
-          void disconnect();
+          disconnect();
         }}
       >
-        {iconOnly ? undefined : t("disconnect.label")}
+        {t("disconnect.label")}
       </Button>
     );
   }
@@ -315,7 +194,7 @@ export default function IntegrationConnectButton({
           {iconOnly ? undefined : t("connect.label")}
         </Button>
       </span>
-      {dialog}
+      {credentials && <IntegrationCredentialsModal {...credentials} />}
     </>
   );
 }

@@ -192,8 +192,8 @@
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
   stay selected while they are still in the list. Admin Skills filters by exact group. Admin Plugins filters by
-  status, and its search also matches group names. Search and filter changes
-  clear selection. The bulk Share dialog loads users and groups only while it
+  status, and its search also matches group names. A search or filter
+  change keeps the selected rows that stay visible. The bulk Share dialog loads users and groups only while it
   is open.
   `SkillResponse.group_summaries` lists the `plugin__user_group` rows (group,
   permission or none, setting) to a caller who may edit the skill, and to a
@@ -1485,7 +1485,12 @@ publishes.
     `web/src/lib/marketplaces/` (`web/src/lib/marketplaces/hooks.ts` reads the list again every 3 s
     while a marketplace syncs, and refreshes the skill lists when a sync
     changes plugins).
-
+24. `create-plugins-gate` **Each new plugin or skill needs `create:plugins`.**
+    `db/plugin.py:create_plugin__no_commit` checks it, so upload, editor, bundles
+    and chat authoring refuse; so do personal marketplace add, sync and
+    `create_synced_plugin__no_commit`. A new version needs no token. The token
+    of the request must allow it too (`auth/permissions.py:request_token_allows`).
+    Without the token, Manage marketplaces hides Add and Sync now.
 ---
 
 ## Decisions
