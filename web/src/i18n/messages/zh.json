@@ -13144,9 +13144,6 @@
         "cancelButton": {
           "label": "取消"
         },
-        "copyLinkButton": {
-          "label": "复制链接"
-        },
         "createLinkButton": {
           "label": "创建共享链接"
         },
@@ -13157,9 +13154,8 @@
           "message": "发生错误"
         },
         "header": {
-          "description": "此对话中现有和之后的所有消息都将被共享。",
-          "sharedTitle": "对话已共享",
-          "title": "共享此对话"
+          "description": "私密聊天仅你可见。共享后，组织内任何拥有链接的人都可以阅读它，包括你之后添加的每条消息。他们无法回复。",
+          "title": "共享聊天"
         },
         "linkInput": {
           "copyTooltip": "复制链接"

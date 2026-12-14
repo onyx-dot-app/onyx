@@ -13144,9 +13144,6 @@
         "cancelButton": {
           "label": "キャンセル"
         },
-        "copyLinkButton": {
-          "label": "リンクをコピー"
-        },
         "createLinkButton": {
           "label": "共有リンクを作成"
         },
@@ -13157,9 +13154,8 @@
           "message": "エラーが発生しました"
         },
         "header": {
-          "description": "このチャットの既存および今後のすべてのメッセージが共有されます。",
-          "sharedTitle": "チャットを共有しました",
-          "title": "このチャットを共有"
+          "description": "非公開のチャットはあなただけのものです。共有すると、リンクを持つ組織内の誰でも、後から追加するメッセージも含めて読むことができます。返信はできません。",
+          "title": "チャットを共有"
         },
         "linkInput": {
           "copyTooltip": "リンクをコピー"
