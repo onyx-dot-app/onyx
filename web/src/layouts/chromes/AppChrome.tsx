@@ -442,11 +442,12 @@ function Footer() {
           // To fix this, `AppPage.tsx` uses animated spacer divs around `AppInputBar` to
           // give the shadow breathing room. However, that extra space adds visible gap
           // between the input and the Footer. To compensate, we remove the Footer's top
-          // padding when `appPosition.isChat()`.
+          // padding on a chat page, the user's own or a shared one: both
+          // render `ChatShell`.
           //
           // There is a corresponding note inside `AppInputBar.tsx` and `AppPage.tsx`
           // explaining this. Please refer to those notes as well.
-          appPosition.isChat() ? "pb-2" : "py-2"
+          appPosition.isChattable() ? "pb-2" : "py-2"
         )}
       >
         <Text

@@ -31,6 +31,9 @@ jest.mock("@/app/app/services/lib", () => ({
 jest.mock("@/lib/languageModels/hooks", () => ({
   useLanguageModels: () => ({ llmProviders: [] }),
 }));
+jest.mock("@/providers/AppBackgroundProvider", () => ({
+  useAppBackground: () => ({ hasBackground: false }),
+}));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({ linkToNewSession: () => ({}) }),
 }));

@@ -13,14 +13,14 @@ import { humanReadableFormat } from "@opal/time";
 import { BackendChatSession } from "@/app/app/types";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
-import { cn } from "@opal/utils";
-import { CHAT_COLUMN_ROW, CHAT_GUTTER } from "@/lib/chat/layout";
+import { CHAT_COLUMN_ROW } from "@/lib/chat/layout";
 import ChatUI, { type ChatViewSource } from "@/sections/chat/ChatUI";
+import ChatShell, { ChatComposerSpacer } from "@/sections/chat/ChatShell";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import { IllustrationContent, RootLayout, Section } from "@opal/layouts";
 import SvgNotFound from "@opal/illustrations/not-found";
-import { Button, Presence, Text } from "@opal/components";
-import { SvgChevronDown, SvgEditBig } from "@opal/icons";
+import { Button, Text } from "@opal/components";
+import { SvgEditBig } from "@opal/icons";
 import ChatScrollContainer, {
   type ChatScrollContainerHandle,
 } from "@/lib/chatScroll/components/ChatScrollContainer";
@@ -107,7 +107,6 @@ export default function SharedChatDisplay({
   // The view scrolls as the owner's does: it follows a running answer (per
   // the viewer's setting) and offers a jump to the latest.
   const { user } = useUser();
-  const tApp = useTranslations("chat.app");
   const scrollRef = useRef<ChatScrollContainerHandle>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const chat = useMemo(() => {
@@ -250,63 +249,48 @@ export default function SharedChatDisplay({
             />
           </RootLayout.RightPanel>
 
-          <Section
-            justifyContent="start"
-            alignItems="stretch"
-            gap={0}
-            className="overflow-hidden"
-          >
-            <ChatScrollContainer
-              ref={scrollRef}
-              // The shared view keeps its place apart from the owner's view
-              // of the same chat.
-              sessionId={`shared:${chatSession.chat_session_id}`}
-              autoScroll={user?.preferences?.auto_scroll !== false}
-              isStreaming={isStreaming}
-              onScrollButtonVisibilityChange={setShowScrollButton}
-            >
-              {isMounted ? (
-                <ChatUI
-                  activeAgent={persona}
-                  source={source}
-                  llmProviders={llmProviders}
-                  setPresentingDocument={presentDocument}
-                />
-              ) : (
-                <Section
-                  justifyContent="start"
-                  height="auto"
-                  gap={0}
-                  padding={4}
-                  className="flex-1 min-h-0"
-                >
-                  <ChatHistoryLoader className={CHAT_COLUMN_ROW} />
+          <Section justifyContent="start" gap={0} className="overflow-hidden">
+            <ChatShell
+              inChat
+              jumpToLatest={{
+                show: showScrollButton,
+                onClick: () => scrollRef.current?.scrollToBottom(),
+              }}
+              top={
+                <Section justifyContent="start" gap={0}>
+                  <ChatScrollContainer
+                    ref={scrollRef}
+                    // The shared view keeps its place apart from the owner's
+                    // view of the same chat.
+                    sessionId={`shared:${chatSession.chat_session_id}`}
+                    autoScroll={user?.preferences?.auto_scroll !== false}
+                    isStreaming={isStreaming}
+                    onScrollButtonVisibilityChange={setShowScrollButton}
+                    footer={<ChatComposerSpacer />}
+                  >
+                    {isMounted ? (
+                      <ChatUI
+                        activeAgent={persona}
+                        source={source}
+                        llmProviders={llmProviders}
+                        setPresentingDocument={presentDocument}
+                      />
+                    ) : (
+                      <Section
+                        justifyContent="start"
+                        height="auto"
+                        gap={0}
+                        padding={4}
+                        className="flex-1 min-h-0"
+                      >
+                        <ChatHistoryLoader className={CHAT_COLUMN_ROW} />
+                      </Section>
+                    )}
+                  </ChatScrollContainer>
                 </Section>
-              )}
-            </ChatScrollContainer>
-
-            <Section
-              height="auto"
-              gap={0}
-              padding={[0, 0, 4, 0]}
-              className={cn("relative", CHAT_GUTTER)}
-            >
-              <div className="absolute -top-11 self-center">
-                <Presence show={showScrollButton} width="fit">
-                  <Button
-                    icon={SvgChevronDown}
-                    onClick={() => scrollRef.current?.scrollToBottom()}
-                    aria-label={tApp("scrollToBottomButton.label")}
-                    prominence="secondary"
-                    size="sm"
-                    rounding="full"
-                  />
-                </Presence>
-              </div>
-              <div className={CHAT_COLUMN_ROW}>
-                <SharedChatInputBar />
-              </div>
-            </Section>
+              }
+              composer={<SharedChatInputBar />}
+            />
           </Section>
         </PublishedFilesPanelContext.Provider>
       </SourcesSelectionContext.Provider>
