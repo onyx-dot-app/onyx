@@ -475,12 +475,6 @@ def integrations_given_to_others(
     )
 
 
-def is_given_to_others(integration_id: int, user_id: UUID, db_session: Session) -> bool:
-    """The integration has a grant to a user other than ``user_id``, or a
-    setting for a group."""
-    return bool(integrations_given_to_others([integration_id], user_id, db_session))
-
-
 def is_member_private(integration: Integration, db_session: Session) -> bool:
     """Off, and added by a user who is not an action manager, and given to
     nobody outside that user's scope. No admin checked its server URL, so its
