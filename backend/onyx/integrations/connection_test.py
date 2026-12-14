@@ -258,6 +258,8 @@ def check_api_key_fields(
 
 def _not_testable(actions: list[IntegrationAction], action_id: int) -> str:
     action = next((a for a in actions if a.id == action_id), None)
+    if action is not None and not action.available:
+        return "This action is not available now."
     if action is not None and action.read_only is not True:
         return "Onyx can test only read-only actions."
     return "Onyx can test only actions that need no input."

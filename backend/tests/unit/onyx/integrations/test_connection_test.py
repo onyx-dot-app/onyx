@@ -229,20 +229,25 @@ def _patch_api_test(
 
 
 @pytest.mark.parametrize(
-    ("read_only", "message"),
+    ("read_only", "available", "path", "message"),
     [
-        (True, "Onyx can test only actions that need no input."),
-        (False, "Onyx can test only read-only actions."),
+        (True, True, "/pets/{id}", "Onyx can test only actions that need no input."),
+        (False, True, "/pets/{id}", "Onyx can test only read-only actions."),
+        (True, False, "/pets", "This action is not available now."),
     ],
 )
 def test_an_action_that_cannot_be_tested_says_why(
-    monkeypatch: pytest.MonkeyPatch, read_only: bool, message: str
+    monkeypatch: pytest.MonkeyPatch,
+    read_only: bool,
+    available: bool,
+    path: str,
+    message: str,
 ) -> None:
     action = IntegrationAction(
-        id=2, key="get", read_only=read_only, path_template="/pets/{id}"
+        id=2, key="get", read_only=read_only, path_template=path, available=available
     )
     spec = IntegrationActionSpec.model_construct(
-        key="get", read_only=read_only, input_schema={}, path_template="/pets/{id}"
+        key="get", read_only=read_only, input_schema={}, path_template=path
     )
     _patch_api_test(monkeypatch, [action], [spec])
 
@@ -263,8 +268,10 @@ def test_a_graphql_error_shows_its_message_and_the_count_skips_other_requests(
     The test shows the first message, not the status and the raw answer. The
     count is the one the add flow showed, without "Any other request"."""
     actions = [
-        IntegrationAction(id=1, key="query.tickets", read_only=True),
-        IntegrationAction(id=2, key=OTHER_REQUEST_ACTION_KEY, read_only=None),
+        IntegrationAction(id=1, key="query.tickets", read_only=True, available=True),
+        IntegrationAction(
+            id=2, key=OTHER_REQUEST_ACTION_KEY, read_only=None, available=True
+        ),
     ]
     answer = {"errors": [{"message": "Cannot query\n field 'tickets'."}]}
     tool = MagicMock()
