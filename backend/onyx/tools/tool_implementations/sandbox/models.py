@@ -299,7 +299,6 @@ class PublishedFiles(BaseModel):
 
 ARTIFACTS_LIST_MAX_LIMIT = 50
 ARTIFACTS_LIST_DEFAULT_LIMIT = 25
-# library_list: the most child folders of a first page.
 ARTIFACTS_LIST_MAX_FOLDERS = 50
 # The longest library_search query, and the longest name, path and chat
 # title that a page keeps; a version's title is at most
@@ -480,7 +479,6 @@ class LibraryListArguments(BaseModel):
     )
 
 
-# The version that an agent's copy of a Library file is based on.
 BASE_VERSION_DESCRIPTION = (
     "The version your file is based on; newer versions merge in. Not needed "
     "for a file you copied into the VM in this chat."
@@ -564,11 +562,8 @@ class ListedArtifact(BaseModel):
     chat_id: UUID | None
     chat_title: str | None
     path: str
-    # True for a file that the user uploaded.
-    # a changed copy as a new file.
     uploaded: Annotated[bool | None, OMITTED_WHEN_NONE] = None
     url: str
-    # The Library folder, and its path from My Library ("My Library/Reports");
     # None until the file is placed.
     folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
     folder_path: Annotated[str | None, OMITTED_WHEN_NONE] = None
@@ -600,11 +595,9 @@ def shown_artifact(artifact: ListedArtifact) -> ListedArtifact:
 
 
 class ListedFolder(BaseModel):
-    """A Library folder in a library_list page."""
-
     folder_id: UUID
     name: str
-    # Its path from My Library, such as "My Library/Reports/Q3".
+    # Such as "My Library/Reports/Q3".
     path: str
 
 
@@ -613,11 +606,9 @@ class ArtifactList(BaseModel):
 
     files: list[ListedArtifact]
     next_cursor: str | None
-    # On a first page: the listed folder (by default My Library), and its
-    # child folders by name, at most ARTIFACTS_LIST_MAX_FOLDERS.
+    # On a first page: the listed folder and its child folders.
     folder: Annotated[ListedFolder | None, OMITTED_WHEN_NONE] = None
     folders: Annotated[list[ListedFolder] | None, OMITTED_WHEN_NONE] = None
-    # More child folders exist than `folders` shows.
     more_folders: Annotated[bool | None, OMITTED_WHEN_NONE] = None
 
 
@@ -658,9 +649,8 @@ class ArtifactFileReference(BaseModel):
 
 def parse_file_reference(text: str) -> ArtifactFileReference:
     """The published file version that `text` names: the url of an artifact
-    or of one of its versions, or else a version's file ID. The lookup
-    (artifact_operations._published_file) reads a file ID that no version
-    has as a Library file id."""
+    or of one of its versions, or else a version's file ID (or a Library
+    file id, which the lookup also accepts)."""
     try:
         artifact_id, version = parse_artifact_url(text)
     except ValueError:
@@ -756,9 +746,6 @@ class LibraryFileTarget(ArtifactFileReference):
 
 
 class LibraryFolderTarget(BaseModel):
-    """The folder that a move, a rename or a delete acts on, with everything
-    in it."""
-
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["folder"]
@@ -901,13 +888,10 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # A delete's: the file and all its versions are deleted.
     deleted: Annotated[bool | None, OMITTED_WHEN_NONE] = None
-    # A create_folder's folder, the folder that a move moved into, or the
-    # folder that a rename or a delete acted on.
+    # A new folder, a move's destination, or a renamed or deleted folder.
     folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
     folder_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # A move of a folder: the folder it moved.
     moved_folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
 
 
@@ -1232,23 +1216,14 @@ LibraryRequest = (
 )
 
 
-# What a publish did with one file:
-# - saved: the file is the new version.
-# - merged: newer versions merged into the file, and the merge is the new
-#   version.
-# - unchanged: nothing to save.
-# - conflict: not saved; the file holds conflict markers.
-# - stale: not saved; a file that does not merge has a newer version.
-# - deleted: not saved; the file, or a new file's folder, was deleted during
-#   the publish.
+# What a publish did with one file (library/models.py: Saved ... Refused).
 PublishStatus = Literal["saved", "merged", "unchanged", "conflict", "stale", "deleted"]
 
 
 class PublishedArtifact(BaseModel):
     """What a publish did with one file. `version_number` is the new
-    version, or the newest one when nothing was saved. A deleted file has no
-    version, file_id or url (nor library_file_id when
-    it is a new file)."""
+    version, or the newest one when nothing was saved; a deleted file has
+    none."""
 
     status: PublishStatus = "saved"
     message: Annotated[str | None, OMITTED_WHEN_NONE] = None
@@ -1257,8 +1232,6 @@ class PublishedArtifact(BaseModel):
     version_number: Annotated[int | None, OMITTED_WHEN_NONE]
     file_name: str
     title: str | None
-    # Your copy, relative to the working directory; for a version that an
-    # operation copied, published_display_path of the file's path.
     path: str
     url: Annotated[str | None, OMITTED_WHEN_NONE]
 

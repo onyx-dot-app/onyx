@@ -743,8 +743,8 @@ class FileWrites:
 
 
 class _LinkedWrite(NamedTuple):
-    """The file and version that a linked file's write puts at its path,
-    for its checkout, and the version that the write replaces, if any."""
+    """The version that a linked file's write puts at its path, for its
+    checkout, and the version that it replaces, if any."""
 
     file_id: UUID
     version: int
@@ -775,23 +775,19 @@ class TurnFileCopies:
         if linked_files and user_id is None:
             raise ValueError("Linked files need the user who reads them")
         self._user_id = user_id
-        # By path in the working directory; a name that two files share is
-        # the first's.
+        # By path; a name that two files share is the first's.
         self._linked: dict[str, RecordedFileMention] = {}
         for linked in linked_files:
             self._linked.setdefault(safe_file_name([linked.name]), linked)
-        # By path: the linked files whose writes are queued or run. An
-        # intake does not plan them again.
+        # Linked files whose writes are queued or run, which no intake plans
+        # again.
         self._linked_writes: dict[str, _LinkedWrite] = {}
         self._lock = threading.Lock()
-        # The turn's copy budget that is left. Intakes never overlap, so only
-        # the running one uses it.
+        # Intakes never overlap, so only the running one uses the budget.
         self._budget = MAX_TURN_BYTES
-        # Paths that offer_linked linked, which no intake planned yet; an
-        # offer intake starts once the first intake ended.
+        # Paths that offer_linked linked and no intake took yet.
         self._offered: list[str] = []
-        self._first_intake_done = False
-        self._offer_queued = False
+        self._intake_running = True
         self._vm_chat_files: dict[str, str] = {}
         for chat_file in vm_chat_files:
             path = session_relative_path(ref.session_id, chat_file.path)
@@ -812,109 +808,45 @@ class TurnFileCopies:
             generation,
         )
         self.status = CopyStatus([*self._vm_chat_files, *self._linked])
-        intake = [self._intake]
-        self._pool.intake.want(ref.sandbox_id, lambda: intake.pop() if intake else None)
+        self._queue_intake(None)
 
     def offer_linked(self, files: Sequence[RecordedFileMention]) -> None:
-        """Link more Library files while the turn runs, as a message sent
-        into the running response does. A file that the chat links already
-        gets its newest version again, by the Linked files rule; a file
-        whose name another linked file has is left out."""
-        paths: list[str] = []
+        """Link more Library files while the turn runs. A file that the chat
+        links already gets its newest version again; a file whose name
+        another linked file has is left out."""
         with self._lock:
-            for linked in files:
-                path = safe_file_name([linked.name])
-                known = self._linked.setdefault(path, linked)
-                if known.library_file_id == linked.library_file_id:
-                    paths.append(path)
+            paths = [
+                path
+                for linked in files
+                if self._linked.setdefault(
+                    path := safe_file_name([linked.name]), linked
+                ).library_file_id
+                == linked.library_file_id
+            ]
             self._offered.extend(paths)
-            start = (
-                bool(self._offered)
-                and self._first_intake_done
-                and not self._offer_queued
-            )
-            if start:
-                self._offer_queued = True
+            start = bool(paths) and not self._intake_running
+            self._intake_running = self._intake_running or start
         self.status.update((path, CopyState.COPYING, None) for path in paths)
         if start:
-            self._queue_offer_intake()
+            self._queue_intake(self._offered)
 
-    def _queue_offer_intake(self) -> None:
-        intake = [self._offer_intake]
-        self._pool.intake.want(
-            self._ref.sandbox_id, lambda: intake.pop() if intake else None
-        )
+    def _queue_intake(self, offered: list[str] | None) -> None:
+        """Queue an intake: the turn's first (None), or one of the offered
+        paths that wait when it runs."""
 
-    def _intake_ended(self, *, first: bool) -> None:
-        """Start the next offer intake when offers wait, so that intakes
-        never overlap."""
-        with self._lock:
-            if first:
-                self._first_intake_done = True
-            else:
-                self._offer_queued = False
-            start = bool(self._offered) and not self._offer_queued
-            if start:
-                self._offer_queued = True
-        if start:
-            self._queue_offer_intake()
-
-    def _offer_intake(self) -> None:
-        with self._lock:
-            paths = list(dict.fromkeys(self._offered))
-            self._offered.clear()
-        try:
-            if self._superseded() or self._pool.stopped.is_set():
-                self.status.update(
-                    (path, CopyState.FAILED, _SUPERSEDED.reason) for path in paths
-                )
-            else:
-                self._take_offered(paths)
-        except Exception:
-            logger.exception(
-                "sandbox_linked_offer_failed session=%s", self._ref.session_id
-            )
-            self.status.update(
-                (path, CopyState.FAILED, _ERROR.reason) for path in paths
-            )
-        finally:
-            self._intake_ended(first=False)
-
-    def _take_offered(self, paths: Sequence[str]) -> None:
-        """List the working directory and queue the offered files' writes."""
-        ref = self._ref
-        try:
-            files = self._sandbox.session_files(ref)
-        except Exception:
-            logger.warning(
-                "sandbox_file_copy_no_vm sandbox=%s", ref.sandbox_id, exc_info=True
-            )
-            self.status.update(
-                (path, CopyState.FAILED, _NO_START.reason) for path in paths
-            )
-            return
-        entries: dict[str, FileEntry] | None
-        try:
-            listing = files.list_files("", max_entries=MAX_LISTED)
-            entries = {entry.path: entry for entry in listing.entries}
-        except Exception as error:
-            if no_response(error):
-                self.status.update(
-                    (path, CopyState.FAILED, NO_RESPONSE.reason) for path in paths
-                )
+        def run() -> None:
+            if offered is None:
+                self._intake(None)
                 return
-            logger.warning(
-                "sandbox_file_listing_failed sandbox=%s path=",
-                ref.sandbox_id,
-                exc_info=True,
-            )
-            entries = None
-        changes: list[tuple[str, CopyState, str | None]] = []
-        writes: list[FileWrite] = []
-        self._take_linked(entries, paths, _max_file_bytes(), changes, writes)
-        self.status.update(changes)
-        if writes:
-            FileWrites(ref, self._pool, files, writes, self._superseded, self._written)
+            with self._lock:
+                paths = list(dict.fromkeys(offered))
+                offered.clear()
+            self._intake(paths)
+
+        tasks = [run]
+        self._pool.intake.want(
+            self._ref.sandbox_id, lambda: tasks.pop() if tasks else None
+        )
 
     def _written(self, files: Sequence[FileWrite], failure: CopyFailure | None) -> None:
         with self._lock:
@@ -929,20 +861,16 @@ class TurnFileCopies:
             self.status.update(
                 ((file.path, CopyState.DONE, None) for file in files), written=True
             )
-        elif failure == EXISTS:
-            # Only a linked file's write keeps a file that appeared.
-            self.status.update(
-                (file.path, CopyState.NOT_COPIED, "another file is at the path")
-                for file in files
-            )
-        elif failure == CHANGED:
-            # Only a linked file's write replaces a version that it names.
+        elif failure in (EXISTS, CHANGED):
+            # Only a linked file's write keeps a file that appeared or changed.
             self.status.update(
                 (
                     file.path,
                     CopyState.NOT_COPIED,
                     _changed_copy(linked[file.path])
-                    if file.path in linked
+                    if failure == CHANGED and file.path in linked
+                    else "another file is at the path"
+                    if failure == EXISTS
                     else CHANGED.reason,
                 )
                 for file in files
@@ -953,8 +881,6 @@ class TurnFileCopies:
             )
 
     def _check_out(self, path: str, written: _LinkedWrite) -> None:
-        """Record the version that a linked file's write put at `path`, so
-        that a publish of the path adds a version."""
         try:
             upsert_library_checkout(
                 self._ref.session_id,
@@ -975,146 +901,114 @@ class TurnFileCopies:
         changes: list[tuple[str, CopyState, str | None]],
         writes: list[FileWrite],
     ) -> None:
-        """Add the state of each linked file at `paths` to `changes` and its
-        write, within the limits and the turn's budget that is left, to
-        `writes`. A file whose write is queued or runs keeps its state."""
+        """Plan the linked files at `paths` whose writes are not queued yet
+        (the Linked files rule), within the limits and the turn's budget.
+        The lookups come first, in one session; the VM hash reads after."""
         with self._lock:
-            planned = {
+            linked = {
                 path: self._linked[path]
                 for path in paths
                 if path in self._linked and path not in self._linked_writes
             }
-        for path, state, reason, write, written in self._plan_linked(entries, planned):
-            if write is not None and write.size > min(max_file_bytes, MAX_TURN_BYTES):
-                state, reason = (
-                    CopyState.NOT_COPIED,
-                    f"{_size_text(write.size)}, over the copy limit of one file",
-                )
-            elif write is not None and write.size > self._budget:
-                state = CopyState.NOT_COPIED
+        if not linked or self._user_id is None:
+            return
+        session_id = self._ref.session_id
+
+        def queue(write: FileWrite, written: _LinkedWrite) -> None:
+            if write.size > min(max_file_bytes, MAX_TURN_BYTES):
+                reason = f"{_size_text(write.size)}, over the copy limit of one file"
+            elif write.size > self._budget:
                 reason = "over the copy limit of one turn; copying next turn"
-            elif write is not None and written is not None:
+            else:
                 self._budget -= write.size
                 with self._lock:
-                    self._linked_writes[path] = written
+                    self._linked_writes[write.path] = written
                 writes.append(write)
-            changes.append((path, state, reason))
+                changes.append((write.path, CopyState.COPYING, None))
+                return
+            changes.append((write.path, CopyState.NOT_COPIED, reason))
 
-    def _plan_linked(
-        self,
-        entries: Mapping[str, FileEntry] | None,
-        linked_files: Mapping[str, RecordedFileMention],
-    ) -> list[tuple[str, CopyState, str | None, FileWrite | None, _LinkedWrite | None]]:
-        """The state of each file of `linked_files` (by path), and its write
-        and checkout if it needs one (the Linked files rule). The lookups
-        come first, in one session; the hash reads of the VM come after
-        it."""
-        if not linked_files or self._user_id is None:
-            return []
-        ref = self._ref
-        workspace = session_workspace(ref.session_id)
-        planned: list[
-            tuple[str, CopyState, str | None, FileWrite | None, _LinkedWrite | None]
-        ] = []
         # Copies of an older version, to replace when they still hold it.
-        older: list[tuple[str, FileEntry, FileWrite, UUID, LibraryVersionRef, int]] = []
+        older: list[tuple[FileEntry, FileWrite, LibraryVersionRef, _LinkedWrite]] = []
         with get_session_with_current_tenant() as db_session:
             checkouts = {
                 checkout.vm_path: checkout
-                for checkout in get_library_checkouts(db_session, ref.session_id)
+                for checkout in get_library_checkouts(db_session, session_id)
             }
-            for path, linked in linked_files.items():
-                vm_path = posixpath.join(workspace, path)
-                file_id = linked.library_file_id
+            for path, mention in linked.items():
+                vm_path = posixpath.join(session_workspace(session_id), path)
+                file_id = mention.library_file_id
                 checkout = checkouts.get(vm_path)
                 file = get_user_published_file(
                     db_session, self._user_id, artifact_id=file_id
                 )
+                entry = None if entries is None else entries.get(path)
+                base: LibraryVersionRef | None = None
                 if file is None:
                     if checkout is not None and checkout.file_id == file_id:
                         delete_library_checkout__no_commit(
-                            db_session, ref.session_id, vm_path
+                            db_session, session_id, vm_path
                         )
                         db_session.commit()
-                    planned.append(
-                        (
-                            path,
-                            CopyState.NOT_COPIED,
-                            "no longer in your Library",
-                            None,
-                            None,
-                        )
+                    changes.append(
+                        (path, CopyState.NOT_COPIED, "no longer in your Library")
                     )
                     continue
-                newest = file.version_number
                 write = FileWrite(path, file.file_id, file.file_size_bytes)
-                entry = None if entries is None else entries.get(path)
                 if entry is None:
                     # Missing, or unknown: never replace a file there.
-                    planned.append(
-                        (
-                            path,
-                            CopyState.COPYING,
-                            None,
-                            write._replace(overwrite=False),
-                            _LinkedWrite(file_id, newest),
+                    queue(
+                        write._replace(overwrite=False),
+                        _LinkedWrite(file_id, file.version_number),
+                    )
+                elif (
+                    entry.type is not FileType.REGULAR
+                    or (
+                        checkout.file_id
+                        if checkout is not None
+                        else get_chat_file_at_path(db_session, session_id, vm_path)
+                    )
+                    != file_id
+                ):
+                    changes.append(
+                        (path, CopyState.NOT_COPIED, "another file is at the path")
+                    )
+                elif (
+                    checkout is not None
+                    and checkout.base_version < file.version_number
+                    and (
+                        base := get_library_version_ref(
+                            db_session, file_id, checkout.base_version
                         )
                     )
-                    continue
-                ours = (
-                    checkout.file_id == file_id
-                    if checkout is not None
-                    else get_chat_file_at_path(db_session, ref.session_id, vm_path)
-                    == file_id
-                )
-                if entry.type is not FileType.REGULAR or not ours:
-                    planned.append(
+                    is not None
+                ):
+                    older.append(
                         (
-                            path,
-                            CopyState.NOT_COPIED,
-                            "another file is at the path",
-                            None,
-                            None,
+                            entry,
+                            write,
+                            base,
+                            _LinkedWrite(file_id, file.version_number, base.version),
                         )
                     )
-                    continue
-                base = (
-                    None
-                    if checkout is None or checkout.base_version >= newest
-                    else get_library_version_ref(
-                        db_session, file_id, checkout.base_version
-                    )
-                )
-                if base is None:
+                else:
                     # Newest already, or the chat's own publish, which merges
                     # against what the chat wrote.
-                    planned.append((path, CopyState.DONE, None, None, None))
-                    continue
-                older.append((path, entry, write, file_id, base, newest))
-        for path, entry, write, file_id, base, newest in older:
-            written = _LinkedWrite(file_id, newest, base.version)
+                    changes.append((path, CopyState.DONE, None))
+        for entry, write, base, written in older:
             held = version_sha(base)
-            if self._holds(path, entry, held):
-                # The daemon checks the hash again just before the rename,
-                # so an edit made after this read stays.
-                planned.append(
-                    (
-                        path,
-                        CopyState.COPYING,
-                        None,
-                        write._replace(replace_sha256=held),
-                        written,
-                    )
-                )
+            if self._holds(write.path, entry, held):
+                # The daemon checks the hash again just before the rename, so
+                # an edit made after this read stays.
+                queue(write._replace(replace_sha256=held), written)
             else:
-                planned.append(
-                    (path, CopyState.NOT_COPIED, _changed_copy(written), None, None)
+                changes.append(
+                    (write.path, CopyState.NOT_COPIED, _changed_copy(written))
                 )
-        return planned
 
     def _holds(self, path: str, entry: FileEntry, held: str) -> bool:
-        """Whether the VM file at `path` has the hash `held`. A read that
-        fails counts as changed, so the copy stays."""
+        """Whether the VM file at `path` has the hash `held`; a failed read
+        counts as changed, so the copy stays."""
         try:
             data = self._sandbox.read_file(self._ref, path, max_bytes=entry.size + 1)
             return sha256(data) == held
@@ -1124,20 +1018,58 @@ class TurnFileCopies:
             )
             return False
 
-    def _intake(self) -> None:
+    def _intake(self, offered: list[str] | None) -> None:
         try:
             # Before the session setup, the listing and the size lookups.
             if self._superseded() or self._pool.stopped.is_set():
-                self.status.settle(_SUPERSEDED.reason)
-            else:
+                self._fail(offered, _SUPERSEDED.reason)
+            elif offered is None:
                 self._take_in()
+            else:
+                self._take_offered(offered)
         except Exception:
             logger.exception(
                 "sandbox_file_copies_failed session=%s", self._ref.session_id
             )
-            self.status.settle(_ERROR.reason)
+            self._fail(offered, _ERROR.reason)
         finally:
-            self._intake_ended(first=True)
+            with self._lock:
+                self._intake_running = bool(self._offered)
+                start = self._intake_running
+            if start:
+                self._queue_intake(self._offered)
+
+    def _fail(self, offered: list[str] | None, reason: str) -> None:
+        """Fail the offered files, or every file still copying."""
+        if offered is None:
+            self.status.settle(reason)
+        else:
+            self.status.update((path, CopyState.FAILED, reason) for path in offered)
+
+    def _take_offered(self, paths: list[str]) -> None:
+        """List the working directory and queue the offered files' writes."""
+        try:
+            files = self._sandbox.session_files(self._ref)
+        except Exception:
+            logger.warning(
+                "sandbox_file_copy_no_vm sandbox=%s",
+                self._ref.sandbox_id,
+                exc_info=True,
+            )
+            self._fail(paths, _NO_START.reason)
+            return
+        listing = _list_chat_dirs(files, self._ref.sandbox_id)
+        if listing is None:
+            self._fail(paths, NO_RESPONSE.reason)
+            return
+        changes: list[tuple[str, CopyState, str | None]] = []
+        writes: list[FileWrite] = []
+        self._take_linked(listing.entries, paths, _max_file_bytes(), changes, writes)
+        self.status.update(changes)
+        if writes:
+            FileWrites(
+                self._ref, self._pool, files, writes, self._superseded, self._written
+            )
 
     def _take_in(self) -> None:
         """List the files, classify them, clean up, and queue the writes."""

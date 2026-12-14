@@ -172,7 +172,6 @@ class SandboxTurn:
                 )
                 with self._lock:
                     self.file_copies = copies
-                    # Files that `link` added while the copy started.
                     since = self._linked_files[len(linked) :]
                 if since:
                     copies.offer_linked(since)

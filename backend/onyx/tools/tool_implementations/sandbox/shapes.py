@@ -234,7 +234,6 @@ SHELL_SHAPES_BY_NAME: Mapping[str, ShellShape] = {
 SHELL_TOOL_NAMES = frozenset(SHELL_SHAPES_BY_NAME)
 
 
-# The arguments that each action of the artifact tool takes.
 ArtifactAction = Literal[
     "publish", "list", "read", "delete", "rename", "restore", "create_folder", "move"
 ]

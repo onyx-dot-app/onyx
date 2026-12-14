@@ -27,7 +27,7 @@
   for this chat, and is refused in a scheduled run or a run without
   asking), and its card says that it cannot be undone (for a folder, how
   many files go with it, or that it is empty). The agent renames and deletes
-  folders through the same functions (`artifact_operations._manage_folder`).
+  folders through the same functions (`artifact_operations._manage_one`).
 - **Agent references.** A bare Library file id given where the tools take a
   version file ID reads the newest version (`_published_file`). A publish
   that makes a new file while a checkout of the chat points at a VM path

@@ -802,7 +802,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         rename_library_folder__no_commit and
                                         delete runs delete_owned_library_items;
                                         the card counts the folder's files
-                                        (_manage_folder). A row
+                                        (_manage_one). A row
                                         without a version (a delete that stopped after
                                         its last file): a publish at its path replaces
                                         the row with a new artifact and removes the
