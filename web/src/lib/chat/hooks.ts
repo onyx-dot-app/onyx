@@ -1729,9 +1729,17 @@ export function useSubagentTranscript(
   };
 }
 
+/** A sent user message that Up and Down recall. */
+export interface ComposerHistoryEntry extends ComposedMessage {
+  /** The message's node in the chat's tree. */
+  nodeId: number;
+}
+
 interface UseComposerHistoryOptions {
+  /** The composer's chat; another chat starts from its newest message. */
+  scope: string;
   /** The chat's sent user messages, oldest first. */
-  history: readonly ComposedMessage[];
+  history: readonly ComposerHistoryEntry[];
   /** What the composer holds now. */
   composed: ComposedMessage;
   /** Replaces what the composer holds. */
@@ -1751,6 +1759,7 @@ interface UseComposerHistoryOptions {
  * returns to the edited text. A send starts over from the newest message.
  */
 export function useComposerHistory({
+  scope,
   history,
   composed,
   setMessage,
@@ -1759,11 +1768,25 @@ export function useComposerHistory({
   // The shown message's place in `history`; null while the draft shows.
   const [index, setIndex] = useState<number | null>(null);
   const [draft, setDraft] = useState<ComposedMessage | null>(null);
-  const [historyLength, setHistoryLength] = useState(history.length);
-  if (history.length !== historyLength) {
-    setHistoryLength(history.length);
+  const newest = history.at(-1)?.nodeId ?? null;
+  const [seen, setSeen] = useState({
+    scope,
+    newest,
+    length: history.length,
+  });
+  if (seen.scope !== scope || seen.newest !== newest) {
+    // Another chat, a send or another version of the chat.
+    setSeen({ scope, newest, length: history.length });
     setIndex(null);
     setDraft(null);
+  } else if (seen.length !== history.length) {
+    // Older messages loaded before the first: the shown message moves.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      const moved = index + history.length - seen.length;
+      setIndex(moved >= 0 ? moved : null);
+      if (moved < 0) setDraft(null);
+    }
   }
 
   function showPrevious(element: HTMLElement): boolean {
@@ -1800,6 +1823,9 @@ export function useComposerHistory({
     hasPrevious: history.length > 0 && (index === null || index > 0),
     /** Whether a recalled message shows, so Down goes on toward the draft. */
     hasNext: index !== null,
+    /** What the user was typing before the first Up, while a recalled
+     *  message shows; null while the draft shows. */
+    heldDraft: index === null ? null : draft,
     /** The user changed the composer's text: what it holds is the draft now,
      *  and the next Up starts from the newest message again. */
     markEdited(): void {

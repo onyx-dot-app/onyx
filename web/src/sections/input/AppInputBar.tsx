@@ -2,7 +2,7 @@
 
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
-import { useNavigation } from "@opal/navigation";
+import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import React, {
@@ -279,14 +279,16 @@ const AppInputBar = React.memo(function AppInputBar({
     stopTTS({ manual: true });
     stopGenerating();
   };
+  // A kept chat page stays mounted, hidden, while another page shows.
+  const pageShown = useKeptPageShown();
   useEffect(() => {
-    if (!canStopGeneration) return;
+    if (!canStopGeneration || !pageShown) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (shouldStopOnEscape(event, inputRef.current)) stopOnEscape.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canStopGeneration]);
+  }, [canStopGeneration, pageShown]);
   // Typing during an edit's withdrawal would collide with the returned text.
   const [editWithdrawalSession, setEditWithdrawalSession] = useState<
     string | null
@@ -387,8 +389,9 @@ const AppInputBar = React.memo(function AppInputBar({
     [insertMentionTile]
   );
   // A pick from the Integrations menu goes after the text, as `/name `.
+  // Returns whether the mention went in.
   const appendIntegrationMention = useCallback(
-    (integration: MemberIntegration) => {
+    (integration: MemberIntegration): boolean => {
       const mention: Mention = {
         type: "integration",
         integration_id: integration.id,
@@ -399,8 +402,9 @@ const AppInputBar = React.memo(function AppInputBar({
         !picked.has(mentionKey(mention)) &&
         picked.size >= MAX_MENTIONS_PER_MESSAGE
       )
-        return;
+        return false;
       appendMentionTile(mention);
+      return true;
     },
     [mentions, appendMentionTile]
   );
@@ -609,27 +613,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles,
   ]);
 
-  useEffect(() => {
-    if (
-      !chatDraftLoaded ||
-      !draftSeededRef.current ||
-      draftGeneration !== getChatDraftGeneration()
-    )
-      return;
-    if (skipNextDraftSaveRef.current) {
-      skipNextDraftSaveRef.current = false;
-      return;
-    }
-    saveChatDraft(toStoredChatDraft(composed, currentMessageFiles, editing));
-  }, [
-    composed,
-    currentMessageFiles,
-    chatDraftLoaded,
-    draftGeneration,
-    saveChatDraft,
-    editing,
-  ]);
-
   const handleRecordingChange = useCallback((nextIsRecording: boolean) => {
     isRecordingRef.current = nextIsRecording;
     setIsRecording(nextIsRecording);
@@ -695,17 +678,43 @@ const AppInputBar = React.memo(function AppInputBar({
       messageHistory
         .filter((entry) => entry.type === "user")
         .map((entry) => ({
+          nodeId: entry.nodeId,
           message: entry.message,
           mentions: entry.mentions ?? [],
         })),
     [messageHistory]
   );
   const composerHistory = useComposerHistory({
+    scope: editorScope,
     history: sentQuestions,
     composed,
     setMessage,
     inputRef,
   });
+  // A recalled message is not the draft: the draft stays what the user
+  // typed before the first Up.
+  const draftToSave = composerHistory.heldDraft ?? composed;
+
+  useEffect(() => {
+    if (
+      !chatDraftLoaded ||
+      !draftSeededRef.current ||
+      draftGeneration !== getChatDraftGeneration()
+    )
+      return;
+    if (skipNextDraftSaveRef.current) {
+      skipNextDraftSaveRef.current = false;
+      return;
+    }
+    saveChatDraft(toStoredChatDraft(draftToSave, currentMessageFiles, editing));
+  }, [
+    draftToSave,
+    currentMessageFiles,
+    chatDraftLoaded,
+    draftGeneration,
+    saveChatDraft,
+    editing,
+  ]);
   const editedMessageId = editing?.messageId;
   const editedMessageShown = useMemo(() => {
     if (editedMessageId === undefined || !messageTree) return true;
@@ -1162,7 +1171,11 @@ const AppInputBar = React.memo(function AppInputBar({
               agent={activeAgent}
               toolConfiguration={toolConfiguration}
               disabled={disabled}
-              onPickIntegration={appendIntegrationMention}
+              onPickIntegration={(integration) => {
+                // The tile goes in without an input event.
+                if (appendIntegrationMention(integration))
+                  composerHistory.markEdited();
+              }}
             />
           )}
           {onToggleTabReading && (
