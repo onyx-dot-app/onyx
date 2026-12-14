@@ -454,6 +454,10 @@ interface ToolRequestUiState {
     questionRequestId: string,
     submitting: boolean
   ) => void;
+  /** The error of each question request's last failed send, so a card that
+   *  the dock swaps out and back still shows it. */
+  questionErrors: ReadonlyMap<string, string>;
+  setQuestionError: (questionRequestId: string, error: string | null) => void;
 }
 
 export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
@@ -470,6 +474,22 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
       if (submitting) next.add(questionRequestId);
       else next.delete(questionRequestId);
       return { submittingQuestions: next };
+    }),
+  questionErrors: new Map(),
+  setQuestionError: (questionRequestId, error) =>
+    set((state) => {
+      if (error !== null) {
+        return {
+          questionErrors: new Map(state.questionErrors).set(
+            questionRequestId,
+            error
+          ),
+        };
+      }
+      const questionErrors = withoutKeys(state.questionErrors, [
+        questionRequestId,
+      ]);
+      return questionErrors ? { questionErrors } : {};
     }),
   saveQuestionDraft: (questionRequestId, draft) =>
     set((state) => ({
@@ -488,6 +508,9 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
       questionDrafts:
         withoutKeys(state.questionDrafts, [questionRequestId]) ??
         state.questionDrafts,
+      questionErrors:
+        withoutKeys(state.questionErrors, [questionRequestId]) ??
+        state.questionErrors,
     })),
   forgetStatuses: (requestIds) =>
     set((state) => {
@@ -498,6 +521,8 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
       if (localAnswers) update.localAnswers = localAnswers;
       const questionDrafts = withoutKeys(state.questionDrafts, requestIds);
       if (questionDrafts) update.questionDrafts = questionDrafts;
+      const questionErrors = withoutKeys(state.questionErrors, requestIds);
+      if (questionErrors) update.questionErrors = questionErrors;
       return update;
     }),
   nudgeRequest: (requestId) => {
