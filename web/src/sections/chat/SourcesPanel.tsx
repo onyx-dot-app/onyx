@@ -172,11 +172,22 @@ function useSources() {
   };
 }
 
-/** The Sources button's state and actions for one answer. */
+/** The Sources button's state and actions for one answer. It reads only the
+ * selected answer and whether the panel shows: a button that read the
+ * message tree would render again on each streamed packet of another answer. */
 export function useSourcesToggle(nodeId: number) {
-  const sources = useSources();
-  const shown = sources.nodeId === nodeId && sources.shown;
-  const { dispatch, selectNode } = sources;
+  const selection = useContext(SourcesSelectionContext);
+  const storeNodeId = useSelectedNodeForDocDisplay();
+  const storeShown = useSourcesShown();
+  const selectedNodeId = selection ? selection.nodeId : storeNodeId;
+  const panelShown = selection ? showsSources(selection.panel) : storeShown;
+  const shown = selectedNodeId === nodeId && panelShown;
+  const dispatch =
+    selection?.dispatch ??
+    useChatSessionStore.getState().updateCurrentRightPanel;
+  const selectNode =
+    selection?.selectNode ??
+    useChatSessionStore.getState().updateCurrentSelectedNodeForDocDisplay;
   return {
     shown,
     toggle: () => {

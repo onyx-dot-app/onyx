@@ -972,7 +972,8 @@ export async function followSharedChat(
   let liveTree: Map<number, Message> | null = null;
   // The last stream read, and whether it ended: a stop on each row, or a 404.
   let read: { streamId: number; ended: boolean } | null = null;
-  while (!signal.aborted && page.is_processing) {
+  // A page can name a stream that started after its `is_processing` read
+  while (!signal.aborted && (page.is_processing || page.current_stream)) {
     const stream = page.current_stream ?? null;
     const sameStream = stream !== null && read?.streamId === stream.stream_id;
     const { messageTree, replayStream } = prepareSavedChat(
@@ -1036,7 +1037,7 @@ export async function followSharedChat(
     if (signal.aborted) return;
     // The live rows stay until the page holds the end of their stream.
     if (
-      !page.is_processing ||
+      !(page.is_processing || page.current_stream) ||
       page.current_stream?.stream_id !== read?.streamId
     )
       liveTree = null;

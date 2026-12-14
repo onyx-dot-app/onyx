@@ -584,8 +584,8 @@
   and owner at its end on a wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
   header's `headerTitleSlot` (`layouts/chromes/AppWorkspace.tsx`). The input
-  bar is `BaseInputBar`, disabled and `inert` under a "Shared chats are
-  read-only." notice with Start New Session. It is not `AppInputBar`: that
+  bar is `BaseInputBar`, disabled and `inert` under a mask, with Start New
+  Session over it. It is not `AppInputBar`: that
   composer reads the open chat's store entry, drafts and the shared attachment
   list, which the kept chat page owns, and a second one clears its
   attachments. Messages get the same display props as `ChatUI` (times,
