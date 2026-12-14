@@ -58,9 +58,11 @@ channels that the bot must be added to before the crawl reads them.
 **Org Admin adds.** With an Org Admin token, the first step of an attempt
 searches the private channels of the bot's Grid workspaces
 (`admin.conversations.search`) and runs them through `filter_channels` with the
-listed channels. `connectors/slack/connector.py:SlackConnector._move_to_next_channel`
+listed channels (`connectors/slack/connector.py:SlackConnector._channels_in_scope`).
+`connectors/slack/connector.py:SlackConnector._move_to_next_channel`
 adds the bot (`admin.conversations.invite`) when the crawl gets to a channel.
-The token gets its own rate-limit keys in Redis.
+The slim listing does the same search and adds. The token gets its own
+rate-limit keys in Redis.
 
 **Channel filter.** `filter_channels` applies includes, then excludes. An exact
 entry matches a channel id or name. A regex matches the name only.
@@ -79,7 +81,9 @@ response body, so a failed check shows them as Error Details.
 2. `exact-includes-validated` **Exact include entries are validated, other
    entries are not.** An unknown exact include entry raises in
    `connectors/slack/connector.py:_validate_channels_exist`. A regex include that matches nothing and an
-   unknown exclude entry are ignored.
+   unknown exclude entry are ignored. When an Org Admin token is set but its
+   search did not complete, an unknown exact entry is only logged: it can name
+   a private channel that the search did not get to.
    `connectors/slack/connector.py:channel_in_scope`, used by `reindex`,
    skips the include check.
 3. `slim-ignores-start` **The slim listing ignores `start`.** A thread whose root is older than the
@@ -104,6 +108,13 @@ response body, so a failed check shows them as Error Details.
    (`SLACK_CONNECTION_ERRORS`) stops the adds for the attempt; neither raises,
    so a checkpoint cannot loop on one channel. A channel that Onyx adds after the
    first full index is read only from the attempt's window.
+8. `slim-lists-org-admin-channels` **The slim listing lists the channels that
+   the crawl indexes.** Pruning reads it, so a channel that it misses loses its
+   documents. With an Org Admin token it adds the bot to the private channels
+   that the bot is not in, so a channel that someone removed the bot from keeps
+   its documents. An Org Admin error after which a retry can succeed (a
+   connection error, `ratelimited`, a Slack server error) raises there. A
+   rejected token or a refused add leaves out what the crawl also leaves out.
 7. `channel-and-access-move-together` **A channel and its access change
    together.** `SlackConnector._move_to_next_channel` reads the next channel's
    access before it sets the channel, so a failed read cannot pair a private

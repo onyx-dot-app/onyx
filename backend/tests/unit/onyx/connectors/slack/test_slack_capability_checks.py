@@ -710,6 +710,62 @@ def test_private_channel_listing_on_grid_scans_the_next_workspaces() -> None:
     ]
 
 
+def test_grid_workspace_lookup_follows_the_cursor_past_an_empty_page() -> None:
+    """Verifies that a workspace on a later ``auth.teams.list`` page is
+    scanned: an empty page can still point to a next page."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = tracked_pages(
+        [
+            SlackTeamsPage(teams=[]),
+            SlackTeamsPage(teams=[{"id": "T2"}]),
+        ],
+        [],
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        channels = (
+            [{"id": "G2", "name": "secret"}] if kwargs.get("team_id") == "T2" else []
+        )
+        return iter([SlackChannelsPage(channels=channels)])
+
+    gateway.list_channels.side_effect = list_channels
+
+    output = _run("slack_private_channel_listing", _context(gateway))
+
+    assert output is not None
+    assert output.summary == "Found private channel #secret"
+
+
+def test_message_history_on_grid_samples_the_next_workspaces() -> None:
+    """Verifies that the public message sample scans the same Grid workspaces
+    as the listing check when the first workspace has no public channel."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1"}, {"id": "T2"}])
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        channels = (
+            [{"id": "C2", "name": "later", "is_member": True}]
+            if kwargs.get("team_id") == "T2"
+            else []
+        )
+        return iter([SlackChannelsPage(channels=channels)])
+
+    gateway.list_channels.side_effect = list_channels
+    gateway.fetch_channel_history.side_effect = page_side_effect(
+        SlackHistoryPage(messages=[])
+    )
+
+    output = _run("slack_message_history_read", _context(gateway))
+
+    assert output is not None
+    assert output.summary == "Read #later; it has no messages"
+    gateway.fetch_channel_history.assert_called_once_with(
+        variant=SlackChannelVariant.PUBLIC, channel_id="C2", limit=1
+    )
+
+
 def test_user_profile_read_without_users_is_inconclusive() -> None:
     """Verifies an empty user page cannot pass: no profile was read."""
     gateway = autospec_gateway()

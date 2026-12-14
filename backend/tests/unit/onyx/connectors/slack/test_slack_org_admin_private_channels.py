@@ -1,7 +1,11 @@
 """With an Org Admin token, the crawl adds the bot to the private channels in
 scope that it is not in, then reads them as it reads any channel. A channel
 that Slack refuses is skipped, and a rejected token stops the adds for the
-attempt. Without the token, the crawl does not change."""
+attempt. Without the token, the crawl does not change.
+
+The slim listing, which pruning reads, lists the same channels. An Org Admin
+error that a retry can fix stops it, so pruning never reads a listing that
+misses a channel."""
 
 from collections.abc import Iterator
 from typing import Any
@@ -11,10 +15,16 @@ from urllib.error import URLError
 import pytest
 
 from onyx.access.models import ExternalAccess
-from onyx.connectors.models import ConnectorFailure, Document, HierarchyNode
+from onyx.connectors.models import (
+    ConnectorFailure,
+    Document,
+    HierarchyNode,
+    SlimDocument,
+)
 from onyx.connectors.slack.connector import (
     SlackCheckpoint,
     SlackConnector,
+    _OrgAdminState,
     _WorkspaceMetadata,
 )
 from onyx.connectors.slack.source_operations import (
@@ -28,6 +38,7 @@ from onyx.connectors.slack.source_operations import (
 )
 
 _BOT_USER_ID = "UBOT"
+_USABLE_ORG_ADMIN = _OrgAdminState(configured=True, bot_user_id=_BOT_USER_ID)
 _END = 2_000_000_000.0
 
 _Yielded = Document | ConnectorFailure | HierarchyNode
@@ -79,7 +90,7 @@ def _gateway(
 
 def _connector(
     gateway: MagicMock,
-    org_admin_bot_user_id: str | None = _BOT_USER_ID,
+    org_admin: _OrgAdminState = _USABLE_ORG_ADMIN,
     team_ids: list[str] | None = None,
     **config: Any,
 ) -> SlackConnector:
@@ -90,7 +101,7 @@ def _connector(
         url="https://acme.slack.com",
         is_grid=True,
         team_ids=["T1"] if team_ids is None else team_ids,
-        org_admin_bot_user_id=org_admin_bot_user_id,
+        org_admin=org_admin,
     )
     return connector
 
@@ -272,7 +283,7 @@ def test_without_an_org_admin_token_the_crawl_reads_only_the_bots_channels() -> 
         private=[_channel("G1", "known", is_private=True)],
         org_private=[{"id": "G2", "name": "secret"}],
     )
-    connector = _connector(gateway, org_admin_bot_user_id=None)
+    connector = _connector(gateway, org_admin=_OrgAdminState())
 
     checkpoint = _crawl(connector)
 
@@ -321,6 +332,138 @@ def test_a_failed_search_keeps_the_channels_listed_before_the_error(
 
     assert checkpoint.channel_ids == ["C1", "G2"]
     assert checkpoint.channels_to_join == ["G2"]
+
+
+def _one_message_per_channel(gateway: MagicMock) -> None:
+    gateway.fetch_channel_history.side_effect = lambda **_kwargs: iter(
+        [SlackHistoryPage(messages=[{"user": "U1", "text": "hi", "ts": "1.5"}])]
+    )
+
+
+def _slim_doc_ids(connector: SlackConnector) -> list[str]:
+    return [
+        item.id
+        for batch in connector.retrieve_all_slim_docs_perm_sync()
+        for item in batch
+        if isinstance(item, SlimDocument)
+    ]
+
+
+def test_the_slim_listing_adds_the_bot_to_private_channels_it_is_not_in() -> None:
+    """A private channel that someone removed the bot from is listed again, so
+    pruning keeps its documents."""
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}, {"id": "G3", "name": "hidden"}],
+    )
+    _one_message_per_channel(gateway)
+    connector = _connector(gateway, exclude_channels=["hidden"])
+
+    assert _slim_doc_ids(connector) == ["C1__1.5", "G2__1.5"]
+    gateway.add_user_to_org_channel.assert_called_once_with(
+        channel_id="G2", user_id=_BOT_USER_ID
+    )
+
+
+_RETRY_LATER_ERRORS = [
+    _slack_error("ratelimited"),
+    _slack_error("internal_error"),
+    URLError("Slack is unreachable"),
+    TimeoutError("The read operation timed out"),
+]
+
+
+@pytest.mark.parametrize("error", _RETRY_LATER_ERRORS)
+def test_a_search_error_that_a_retry_can_fix_stops_the_slim_listing(
+    error: Exception,
+) -> None:
+    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
+
+    def search(**_kwargs: Any) -> Iterator[SlackOrgChannelsPage]:
+        yield SlackOrgChannelsPage(conversations=[{"id": "G2", "name": "secret"}])
+        raise error
+
+    gateway.search_org_private_channels.side_effect = search
+
+    with pytest.raises(type(error)):
+        _slim_doc_ids(_connector(gateway))
+
+
+@pytest.mark.parametrize("error", _RETRY_LATER_ERRORS)
+def test_an_add_error_that_a_retry_can_fix_stops_the_slim_listing(
+    error: Exception,
+) -> None:
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    gateway.add_user_to_org_channel.side_effect = error
+
+    with pytest.raises(type(error)):
+        _slim_doc_ids(_connector(gateway))
+
+
+def test_an_unreachable_admin_sign_in_stops_the_slim_listing() -> None:
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    connector = _connector(
+        gateway, org_admin=_OrgAdminState(configured=True, unreachable=True)
+    )
+
+    with pytest.raises(ConnectionError):
+        _slim_doc_ids(connector)
+
+
+@pytest.mark.parametrize(
+    "error", [_slack_error("restricted_action"), _slack_error("token_revoked")]
+)
+def test_a_refused_add_leaves_the_channel_out_of_the_slim_listing(
+    error: SlackApiError,
+) -> None:
+    """The crawl cannot read the channel either."""
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    _one_message_per_channel(gateway)
+    gateway.add_user_to_org_channel.side_effect = error
+
+    assert _slim_doc_ids(_connector(gateway)) == ["C1__1.5"]
+
+
+@pytest.mark.parametrize(
+    ("org_admin", "search_error"),
+    [
+        pytest.param(_OrgAdminState(configured=True), None, id="unusable_token"),
+        pytest.param(_USABLE_ORG_ADMIN, _slack_error("not_allowed"), id="refused"),
+    ],
+)
+def test_an_incomplete_search_does_not_fail_an_exact_channel_selection(
+    org_admin: _OrgAdminState, search_error: SlackApiError | None
+) -> None:
+    """The selected private channel can exist. The crawl reads the selected
+    channels that the bot can read, and logs the other entry."""
+    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
+    if search_error is not None:
+        gateway.search_org_private_channels.side_effect = search_error
+    connector = _connector(gateway, org_admin=org_admin, channels=["general", "secret"])
+
+    assert _crawl(connector).channel_ids == ["C1"]
+    assert _slim_doc_ids(connector) == []
+
+
+def test_a_complete_search_still_fails_an_unknown_exact_channel() -> None:
+    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
+    connector = _connector(gateway, channels=["general", "typo"])
+
+    with pytest.raises(ValueError, match="typo"):
+        _crawl(connector)
 
 
 def test_a_failed_access_read_keeps_each_channel_with_its_own_access() -> None:
@@ -383,7 +526,9 @@ class TestWorkspaceMetadata:
     bot's org."""
 
     @staticmethod
-    def _resolve(admin_auth: SlackAuthTestResponse | Exception | None) -> str | None:
+    def _resolve(
+        admin_auth: SlackAuthTestResponse | Exception | None,
+    ) -> _OrgAdminState:
         gateway = MagicMock(spec=SlackSourceOperations)
         gateway.check_auth.return_value = SlackAuthTestResponse(
             ok=True, url="https://acme.slack.com", enterprise_id="E1", user_id="UBOT"
@@ -394,24 +539,33 @@ class TestWorkspaceMetadata:
         else:
             gateway.check_org_admin_auth.return_value = admin_auth
         metadata = SlackConnector()._resolve_workspace_metadata(gateway)
-        return metadata.org_admin_bot_user_id
+        return metadata.org_admin
 
     def test_same_org(self) -> None:
         assert (
-            self._resolve(SlackAuthTestResponse(ok=True, enterprise_id="E1")) == "UBOT"
+            self._resolve(SlackAuthTestResponse(ok=True, enterprise_id="E1"))
+            == _USABLE_ORG_ADMIN
         )
 
     def test_other_org(self) -> None:
-        assert self._resolve(SlackAuthTestResponse(ok=True, enterprise_id="E2")) is None
+        assert self._resolve(
+            SlackAuthTestResponse(ok=True, enterprise_id="E2")
+        ) == _OrgAdminState(configured=True)
 
     def test_rejected_token(self) -> None:
-        assert self._resolve(_slack_error("invalid_auth")) is None
+        assert self._resolve(_slack_error("invalid_auth")) == _OrgAdminState(
+            configured=True
+        )
 
     def test_unreachable_slack(self) -> None:
-        assert self._resolve(URLError("Slack is unreachable")) is None
+        assert self._resolve(URLError("Slack is unreachable")) == _OrgAdminState(
+            configured=True, unreachable=True
+        )
 
     def test_slack_times_out(self) -> None:
-        assert self._resolve(TimeoutError("The read operation timed out")) is None
+        assert self._resolve(
+            TimeoutError("The read operation timed out")
+        ) == _OrgAdminState(configured=True, unreachable=True)
 
     def test_no_token(self) -> None:
-        assert self._resolve(None) is None
+        assert self._resolve(None) == _OrgAdminState()

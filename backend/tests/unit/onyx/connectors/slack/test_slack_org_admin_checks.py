@@ -39,6 +39,7 @@ from tests.unit.onyx.connectors.slack.slack_check_helpers import (
     autospec_gateway,
     page_side_effect,
     slack_error,
+    tracked_pages,
 )
 
 _AUTH_CHECK_ID = "slack_org_admin_token_auth"
@@ -357,6 +358,36 @@ class TestChannelChecksWithOrgAdmin:
         assert isinstance(finding, OptionsFinding)
         assert [o.value for o in finding.options] == ["C1"]
 
+    def test_selected_channels_that_the_bot_lists_need_no_search(self) -> None:
+        gateway = self._gateway()
+        context = _context(gateway, connector_specific_config={"channels": ["general"]})
+
+        output = _run("slack_configured_channels_visible", context)
+
+        gateway.search_org_private_channels.assert_not_called()
+        assert output is not None
+        assert output.summary == "All 1 selected channel found"
+
+    def test_the_search_stops_when_it_finds_every_missing_channel(self) -> None:
+        gateway = self._gateway()
+        first = SlackOrgChannelsPage(
+            conversations=[{"id": "G2", "name": "secret"}], next_cursor="next"
+        )
+        consumed: list[SlackOrgChannelsPage] = []
+        gateway.search_org_private_channels.side_effect = tracked_pages(
+            [first, SlackOrgChannelsPage(conversations=[{"id": "G3", "name": "b"}])],
+            consumed,
+        )
+        context = _context(
+            gateway, connector_specific_config={"channels": ["general", "secret"]}
+        )
+
+        output = _run("slack_configured_channels_visible", context)
+
+        assert output is not None
+        assert output.summary == "All 2 selected channels found"
+        assert consumed == [first]
+
     @staticmethod
     def _search_fails_after_first_page(
         gateway: MagicMock, error: Callable[[], Exception]
@@ -420,3 +451,51 @@ class TestChannelChecksWithOrgAdmin:
         (finding,) = output.findings
         assert isinstance(finding, OptionsFinding)
         assert [o.value for o in finding.options] == ["C1"]
+
+
+class TestPrivateHistoryWithOrgAdmin:
+    """Indexing adds the bot to private channels and then reads them. With no
+    private channel to read, the check reads the bot's scopes."""
+
+    _CHECK_ID = "slack_private_message_history_read"
+
+    @staticmethod
+    def _gateway(granted_scopes: list[str] | None) -> MagicMock:
+        gateway = _org_gateway()
+        gateway.check_auth.return_value = auth_response(
+            enterprise_id="E1", granted_scopes=granted_scopes
+        )
+        gateway.list_channels.side_effect = page_side_effect(
+            SlackChannelsPage(channels=[])
+        )
+        return gateway
+
+    def test_a_bot_without_groups_history_fails(self) -> None:
+        context = _context(self._gateway(["groups:read"]))
+
+        with pytest.raises(InsufficientPermissionsError, match="groups:history"):
+            _run(self._CHECK_ID, context)
+
+    def test_a_bot_with_groups_history_passes_with_a_caveat(self) -> None:
+        context = _context(self._gateway(["groups:read", "groups:history"]))
+
+        output = _run(self._CHECK_ID, context)
+
+        assert output is not None
+        assert output.summary == "Has the groups:history scope"
+        assert len(output.advisories) == 1
+
+    def test_no_scope_header_is_inconclusive(self) -> None:
+        context = _context(self._gateway(None))
+
+        with pytest.raises(InconclusiveValidationError, match="groups:history"):
+            _run(self._CHECK_ID, context)
+
+    def test_a_bot_token_credential_has_nothing_to_check(self) -> None:
+        context = _context(
+            self._gateway(["groups:read"]),
+            credential_json={"slack_bot_token": "xoxb-test-token"},
+        )
+
+        with pytest.raises(NothingToCheckError):
+            _run(self._CHECK_ID, context)
