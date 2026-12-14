@@ -33,6 +33,8 @@ from onyx.db.integration import (
     lock_integration__no_commit,
 )
 from onyx.db.integration_connection import (
+    delete_connection__no_commit,
+    get_connection,
     get_oauth_client,
     upsert_connection__no_commit,
 )
@@ -45,7 +47,10 @@ from onyx.integrations.connection_models import (
     IntegrationMCPAttempt,
     IntegrationOAuthAttemptPayload,
     IntegrationOAuthCallbackResult,
+    parse_scopes,
+    read_connection_secret,
     read_oauth_client,
+    secret_fingerprint,
 )
 from onyx.integrations.connections import (
     integration_catalog_entry,
@@ -59,13 +64,18 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.integrations.models import McpEndpoint, McpServerConfig
-from onyx.integrations.service import manages_integration, owns_private_integration
+from onyx.integrations.service import (
+    fetch_and_save_unloaded_mcp_actions,
+    manages_integration,
+    owns_private_integration,
+)
 from onyx.oauth.authorization_attempt import (
     AuthorizationAttemptStore,
     canonical_json_fingerprint,
     generate_authorization_state,
 )
 from onyx.oauth.protocol import OAuthFlowParams, build_authorization_url
+from onyx.server.features.mcp.client import is_server_refusal, server_message
 from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
 from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
@@ -521,7 +531,9 @@ def complete_integration_oauth(
             failed.cause,
         )
         raise _sign_in_failed(integration, failed, user, db_session) from failed
-    if integration.kind is not IntegrationKind.MCP:
+    if integration.kind is IntegrationKind.MCP:
+        _check_mcp_sign_in(integration, owner_id, user, db_session)
+    else:
         if owner_id is not None:
             set_member_on__no_commit(owner_id, integration, True, db_session)
         db_session.commit()
@@ -530,6 +542,56 @@ def complete_integration_oauth(
         for_organization=for_organization,
         return_path=payload.return_path,
     )
+
+
+def _check_mcp_sign_in(
+    integration: Integration, owner_id: UUID | None, user: User, db_session: Session
+) -> None:
+    """Ask the MCP servers for their tools with the new sign-in, and load
+    the actions of a server that has none. When every server refuses the
+    sign-in, the connection is deleted and the sign-in fails with the
+    server's reason. A server that does not answer, fails with a 5xx or
+    limits requests keeps the sign-in."""
+    connection = get_connection(db_session, integration.id, owner_id)
+    checked = (
+        secret_fingerprint(read_connection_secret(connection))
+        if connection is not None
+        else None
+    )
+    try:
+        fetch_and_save_unloaded_mcp_actions(integration, user, db_session)
+    except OnyxError as error:
+        db_session.rollback()
+        if not (
+            error.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+            or is_server_refusal(error)
+        ):
+            logger.info(
+                "Integration %s: no actions after the sign-in: %s",
+                integration.id,
+                error.detail,
+            )
+            return
+        # A newer sign-in can have replaced the refused one meanwhile.
+        connection = get_connection(
+            db_session, integration.id, owner_id, for_update=True
+        )
+        if (
+            connection is not None
+            and secret_fingerprint(read_connection_secret(connection)) == checked
+        ):
+            delete_connection__no_commit(db_session, integration.id, owner_id)
+        db_session.commit()
+        name = integration.name
+        detail = f"{name} refused the sign-in. " + (
+            f"Fix the setup of {name}, then connect again."
+            if _can_fix_sign_in(user, integration, db_session)
+            else f"Ask your admin to fix the setup of {name}."
+        )
+        reason = server_message(error)
+        if reason is not None:
+            detail += f" Error from {name}: {reason}"
+        raise OnyxError(error.error_code, detail) from error
 
 
 def _can_fix_sign_in(user: User, integration: Integration, db_session: Session) -> bool:
@@ -727,7 +789,7 @@ def _complete_manual(
             if isinstance(expires_at, (int, float))
             else None
         ),
-        granted_scopes=scope.split() if isinstance(scope, str) and scope else None,
+        granted_scopes=parse_scopes(scope),
     )
 
 

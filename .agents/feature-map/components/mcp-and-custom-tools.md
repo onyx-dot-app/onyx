@@ -19,7 +19,15 @@
   Onyx login token. A server with no sign-in is asked for its tools before
   Onyx saves anything; if the server cannot be reached, the admin sees the
   error and nothing is saved. A server with a sign-in is saved with no
-  actions, and the admin refreshes the actions after the sign-in. A URL that SSRF protection blocks fails with a hint that names the
+  actions, and the admin refreshes the actions after the sign-in. When a
+  server refuses a tool list or a connection test with a reason (a JSON-RPC
+  error, a JSON error body or a WWW-Authenticate `error_description`), the
+  error shows that reason as plain text of at most 300 characters
+  (`server/features/mcp/client.py:server_message`, added by
+  `integrations/service.py:_reaching`); with no reason it says "Could not
+  reach" the server. An OAuth sign-in that the server refuses does not
+  connect: the callback page shows the reason and tells an admin to fix the
+  setup, or a member to ask the admin. A URL that SSRF protection blocks fails with a hint that names the
   SSRF Protection level that allows it, or says that no level does.
   The admin can turn on `sends_chat_file_ids` (API only for now). Then each
   tool call in a chat carries the chat session ID and the chat's files in the
@@ -272,6 +280,9 @@ only: when the next sign-in would ask for a scope that the connection was not
 granted, the connection goes to Needs reconnect (the token-fingerprint guard
 of `mark_credential_rejected`); otherwise the call fails with an error that the
 OAuth client or the admin does not allow the permission, and nothing loops.
+The granted scopes of a token answer, and of a saved connection, go through
+`integrations/connection_models.py:parse_scopes`, which splits on spaces and
+commas: Slack sends a comma list.
 
 **OAuth client registration.** With `KNOWN_PROVIDER` mode, the admin supplies
 the client ID and endpoints. With `AUTO_DISCOVERY`, the client registers in
@@ -859,11 +870,18 @@ because it is the user's only way to make an agent's Allow ask again.
   settings stay. Which listing deletes an action is in
   [[#sync-upserts-by-key]]. A sign-in to a server that has no available action
   also loads the actions
-  (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
-  callback, a member's key, the organization key, and the add of a catalog app
+  (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): a
+  member's key, the organization key, and the add of a catalog app
   or of a member's own integration, which gets no connection test after Add.
-  That listing only adds
-  and updates. Until then the chat offers such a server's connect tool unless
+  The OAuth callback always lists the tools with the new sign-in
+  (`backend/onyx/integrations/oauth.py:_check_mcp_sign_in`). When every
+  server refuses it (`server/features/mcp/client.py:is_server_refusal`: a 4xx
+  other than 408, 409, 425 and 429, or a JSON-RPC error of the server other
+  than an internal or server error, -32603 and -32000 to -32099), the
+  callback deletes the connection and the sign-in fails with the server's
+  reason; no answer, a timeout, a 5xx or a 429 keeps the sign-in.
+  These listings only add
+  and update. Until then the chat offers such a server's connect tool unless
   its default policy is Blocked. No code reads MCP
   `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the

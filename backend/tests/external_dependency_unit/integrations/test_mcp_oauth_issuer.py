@@ -210,12 +210,15 @@ def _start(integration: Integration, user: User, db_session: Session) -> dict:
 def _callback(user: User, db_session: Session, params: dict[str, str]) -> None:
     request = Request({"type": "http"})
     request.state.token_scopes = [Permission.MANAGE_ACTIONS]
-    oauth_callback(
-        request,
-        IntegrationOAuthCallbackRequest.model_validate(params),
-        user,
-        db_session,
-    )
+    # The fake MCP server refuses every token; these tests check the sign-in,
+    # not the tool list that follows it.
+    with patch("onyx.integrations.oauth.fetch_and_save_unloaded_mcp_actions"):
+        oauth_callback(
+            request,
+            IntegrationOAuthCallbackRequest.model_validate(params),
+            user,
+            db_session,
+        )
 
 
 def _sign_in(integration: Integration, user: User, db_session: Session) -> dict:

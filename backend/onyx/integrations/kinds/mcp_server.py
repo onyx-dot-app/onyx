@@ -64,6 +64,7 @@ from onyx.server.features.mcp.client import (
     discover_mcp_tools,
     has_auth_rejection_response,
     has_unauthorized_response,
+    is_server_refusal,
 )
 from onyx.server.features.mcp.models import MCPToolListing, OnyxChatMeta
 from onyx.server.features.mcp.oauth import (
@@ -231,7 +232,18 @@ def prepare_mcp_actions_fetch(
                 )
         errors = [result for result in results if isinstance(result, Exception)]
         if endpoints and len(errors) == len(endpoints):
-            error = errors[0]
+            # Only a refusal by every server is a refusal of the integration.
+            error = next(
+                (
+                    failure
+                    for failure in errors
+                    if not is_server_refusal(failure)
+                    and not isinstance(
+                        failure, (MCPInsufficientScope, MCPReauthenticationRequired)
+                    )
+                ),
+                errors[0],
+            )
             if credentials is None:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
