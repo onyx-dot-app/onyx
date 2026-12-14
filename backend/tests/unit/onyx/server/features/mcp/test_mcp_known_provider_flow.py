@@ -204,6 +204,7 @@ def test_completion_uses_configured_provider_context_and_sdk_exchange(
             _server(),
             _client_information(),
             "authorization-code",
+            admin_entered_client=True,
         )
     )
 
