@@ -24,6 +24,7 @@ import {
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import {
+  useChatSessionStore,
   useCurrentChatState,
   useCurrentMessageHistory,
   useCurrentMessageTree,
@@ -31,6 +32,7 @@ import {
   useLoadingError,
   useUncaughtError,
 } from "@/app/app/stores/useChatSessionStore";
+import { useChatSessionStatus, useWaitingToolRequests } from "@/lib/chat/hooks";
 import WindowedRow, {
   ESTIMATED_ROW_HEIGHT_PX,
 } from "@/lib/chatScroll/components/WindowedRow";
@@ -112,11 +114,24 @@ const ChatUI = React.memo(function ChatUI({
   wideChat,
   onEditMessage,
 }: ChatUIProps) {
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  const { data: sessionStatus } = useChatSessionStatus(currentSessionId);
+  const waitingToolRequests = useWaitingToolRequests();
   const messages = useCurrentMessageHistory();
   const messageTree = useCurrentMessageTree();
   const error = useUncaughtError();
   const loadError = useLoadingError();
   const chatState = useCurrentChatState();
+  const turnInProgress =
+    chatState !== "input" ||
+    waitingToolRequests.length > 0 ||
+    Boolean(
+      sessionStatus?.has_active_subagents ||
+      sessionStatus?.has_startable_input ||
+      sessionStatus?.is_processing
+    );
   const hasOlderMessages = useHasOlderMessages();
   const scrollContainer = useOptionalScrollContainer();
   const scrollContainerRef = scrollContainer?.scrollContainerRef;
@@ -331,6 +346,8 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "assistant" || message.type === "error") {
       const previousMessage = i !== 0 ? messages[i - 1] : null;
       const continued = messages[i + 1]?.type === "agent_results";
+      const isLatest = i === messages.length - 1;
+      const pendingFooter = isLatest && turnInProgress;
 
       if (previousMessage?.type === "user" && multiModelResponses) {
         return null;
@@ -373,10 +390,16 @@ const ChatUI = React.memo(function ChatUI({
               processingDurationSeconds={message.processingDurationSeconds}
               // A failed response's time sits in the error's toolbar, under
               // the error.
-              timeSent={message.type === "error" ? undefined : message.timeSent}
-              hideFooter={message.type === "error" || continued}
+              timeSent={
+                message.type === "error" || pendingFooter
+                  ? undefined
+                  : message.timeSent
+              }
+              hideFooter={
+                message.type === "error" || continued || pendingFooter
+              }
               followedByNotice={message.type === "error"}
-              alwaysShowFooter={i === messages.length - 1}
+              alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
             />
           )}
