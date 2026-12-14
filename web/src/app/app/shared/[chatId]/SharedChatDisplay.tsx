@@ -31,6 +31,7 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import useOnMount from "@/hooks/useOnMount";
 import ReadOnlyComposer from "@/sections/input/ReadOnlyComposer";
+import { messageRowId } from "@/lib/chat/rowIds";
 import TitleCrumbs from "@/layouts/chromes/TitleCrumbs";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import {
@@ -204,6 +205,12 @@ export default function SharedChatDisplay({
       dispatchRightPanel({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
   };
 
+  // The latest question's row, as the owner's page anchors its view
+  const anchorMessage = source.messages.at(-2) ?? source.messages[0];
+  const anchorSelector = anchorMessage
+    ? `#${messageRowId(anchorMessage)}`
+    : undefined;
+
   if (source.messages.length === 0) {
     return (
       <Section gap={0}>
@@ -277,6 +284,9 @@ export default function SharedChatDisplay({
                     // The shared view keeps its place apart from the owner's
                     // view of the same chat.
                     sessionId={`shared:${chatSession.chat_session_id}`}
+                    // The chat opens at its latest turn whatever the
+                    // viewer's auto-scroll setting, as the owner's does.
+                    anchorSelector={anchorSelector}
                     autoScroll={user?.preferences?.auto_scroll !== false}
                     isStreaming={isStreaming}
                     onScrollButtonVisibilityChange={setShowScrollButton}
@@ -286,6 +296,7 @@ export default function SharedChatDisplay({
                       <ChatUI
                         activeAgent={persona}
                         source={source}
+                        anchorNodeId={anchorMessage?.nodeId}
                         llmProviders={llmProviders}
                         setPresentingDocument={presentDocument}
                       />
