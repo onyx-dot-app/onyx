@@ -6,7 +6,6 @@ backend/tests/daily/conftest.py 1
 backend/tests/external_dependency_unit/auth/test_default_password_lockdown.py 2
 backend/tests/external_dependency_unit/auth/test_permission_projection_contract.py 32
 backend/tests/external_dependency_unit/auth/test_scoped_permissions.py 18
-backend/tests/external_dependency_unit/craft/test_skill_authoring_drafts.py 1
 backend/tests/external_dependency_unit/db/test_agent_analytics_access.py 1
 backend/tests/external_dependency_unit/db/test_agent_sharing_permissions.py 3
 backend/tests/external_dependency_unit/db/test_cc_pair_manage_roles.py 3

@@ -2,7 +2,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, event
+from sqlalchemy import delete, event, select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import GrantSource, Permission
@@ -35,6 +35,24 @@ def grant_through_group(
     db_session.flush()
     db_session.refresh(user, ["effective_permissions", "is_group_manager"])
     return group
+
+
+def manage_default_groups(db_session: Session, user: User) -> None:
+    """Make ``user`` a manager of its default groups, flush, and reload the user's
+    permissions. The user then passes the manager route gate, but manages no
+    group in scope: default groups never count as managed."""
+    db_session.execute(
+        update(User__UserGroup)
+        .where(
+            User__UserGroup.user_id == user.id,
+            User__UserGroup.user_group_id.in_(
+                select(UserGroup.id).where(UserGroup.is_default.is_(True))
+            ),
+        )
+        .values(is_manager=True)
+    )
+    db_session.flush()
+    db_session.refresh(user, ["effective_permissions", "is_group_manager"])
 
 
 @contextmanager

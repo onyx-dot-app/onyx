@@ -54,10 +54,7 @@ from onyx.tools.models import (
 from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integrations.conftest import add_connection
-from tests.external_dependency_unit.permission_grants import (
-    delete_grant_group,
-    grant_through_group,
-)
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 _SEND = "onyx.tools.tool_implementations.http_request.ssrf_safe_request"
 _SPEC_GET = "onyx.integrations.service.ssrf_safe_get"
@@ -141,16 +138,11 @@ def member(make_test_user: MakeTestUser) -> User:
 
 
 @pytest.fixture
-def scoped(
-    make_test_user: MakeTestUser, db_session: Session
-) -> Generator[User, None, None]:
+def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("paths-scoped")
-    group = grant_through_group(db_session, user, [], is_manager=True)
+    manage_default_groups(db_session, user)
     db_session.commit()
-    yield user
-    db_session.rollback()
-    delete_grant_group(db_session, group.id)
-    db_session.commit()
+    return user
 
 
 def _tools(db_session: Session, user: User, integration_id: int) -> dict[str, Tool]:

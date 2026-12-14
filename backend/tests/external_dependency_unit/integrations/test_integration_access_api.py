@@ -73,10 +73,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     link_persona,
 )
-from tests.external_dependency_unit.permission_grants import (
-    delete_grant_group,
-    grant_through_group,
-)
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 NOT_AVAILABLE_POLICY = PluginInstallationPolicy.NOT_AVAILABLE
 
@@ -96,16 +93,11 @@ def admin(make_test_user: MakeTestUser) -> User:
 
 
 @pytest.fixture
-def scoped(
-    make_test_user: MakeTestUser, db_session: Session
-) -> Generator[User, None, None]:
+def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("u15-scoped")
-    group = grant_through_group(db_session, user, [], is_manager=True)
+    manage_default_groups(db_session, user)
     db_session.commit()
-    yield user
-    db_session.rollback()
-    delete_grant_group(db_session, group.id)
-    db_session.commit()
+    return user
 
 
 @pytest.fixture

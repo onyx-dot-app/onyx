@@ -340,7 +340,9 @@ def fetch_user_group_member_emails(
             select(id_col, email_col)
             .join(User__UserGroup, User__UserGroup.user_id == id_col)
             .where(User__UserGroup.user_group_id == user_group_id)
-        ).tuples()
+        )
+        .tuples()
+        .all()
     )
 
 

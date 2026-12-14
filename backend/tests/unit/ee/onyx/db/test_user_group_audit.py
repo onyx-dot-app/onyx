@@ -29,7 +29,7 @@ def _make_db_session(
     db_session = MagicMock()
     db_session.scalar.return_value = group
     # The member roster is read as (id, email) rows.
-    db_session.execute.return_value.tuples.return_value = [
+    db_session.execute.return_value.tuples.return_value.all.return_value = [
         (uid, f"{uid}@example.com") for uid in existing_user_ids
     ]
     # No users are removed in these cases, so the removed-users lookup is empty.
