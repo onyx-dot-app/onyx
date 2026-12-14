@@ -136,7 +136,7 @@ export default function IntegrationsPage() {
   );
   // One table: every integration, then each catalog entry that the
   // organization has no shared integration of yet, as Needs setup. A
-  // private one does not count. Browse apps sets up an entry again.
+  // private one does not count. Browse the directory sets up an entry again.
   const sharedKeys = new Set(
     (data ?? [])
       .filter((integration) => integration.state !== "off")

@@ -35,7 +35,14 @@ test("renders the bar slots above the rows and reports each typed search", async
   expect(onChange).toHaveBeenLastCalledWith("b");
 });
 
-test("the summary starts the bar, then the search fills it, then the filters", () => {
+/** The row of the bar: the parent of the search field's box. */
+function barOf(search: HTMLElement): HTMLElement {
+  const bar = search.closest('[style*="flex-basis: 18rem"]')?.parentElement;
+  if (!bar) throw new Error("No bar");
+  return bar;
+}
+
+test("the search starts the bar, then the filters in one row, then the summary and the actions at the end", () => {
   render(
     <SearchableTable
       items={ROWS}
@@ -43,51 +50,67 @@ test("the summary starts the bar, then the search fills it, then the filters", (
       getRowId={(row) => row.id}
       search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
       summary={<span>2 selected</span>}
-      filters={<button type="button">Filter</button>}
+      filters={[
+        <button key="source" type="button">
+          Source
+        </button>,
+        false,
+        <button key="group" type="button">
+          Group
+        </button>,
+      ]}
+      actions={<button type="button">Act</button>}
     />
   );
 
   const search = screen.getByRole("searchbox", { name: "Search rows" });
-  const summary = screen.getByText("2 selected");
-  const follows = (first: Element, second: Element) =>
-    Boolean(
-      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
-    );
-  expect(follows(summary, search)).toBe(true);
-  expect(follows(search, screen.getByRole("button", { name: "Filter" }))).toBe(
-    true
-  );
-  expect(search.closest('[style*="flex-grow: 1"]')).not.toBeNull();
+  const bar = barOf(search);
+  const [first, source, group, end] = Array.from(bar.children);
+  expect(first).toContainElement(search);
+  // Each filter has its own box, side by side in the bar's row.
+  for (const [box, name] of [
+    [source, "Source"],
+    [group, "Group"],
+  ] as const) {
+    expect(box).toHaveStyle({ width: "12rem" });
+    expect(box).toContainElement(screen.getByRole("button", { name }));
+  }
+  expect(end).toContainElement(screen.getByText("2 selected"));
+  expect(end).toContainElement(screen.getByRole("button", { name: "Act" }));
+  expect(bar.children).toHaveLength(4);
 });
 
-test("an empty summary keeps its box, so the search does not move", () => {
-  const { rerender } = render(
+test("selecting rows does not move the search or the filters", () => {
+  const bar = (summary: boolean) => (
     <SearchableTable
       items={ROWS}
       columns={COLUMNS}
       getRowId={(row) => row.id}
       search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
-      summary={false}
+      filters={<button type="button">Filter</button>}
+      summary={summary && <span>2 selected</span>}
+      actions={summary && <button type="button">Act</button>}
     />
   );
-  const bar = screen
-    .getByRole("searchbox", { name: "Search rows" })
-    .closest('[style*="flex-grow: 1"]')?.parentElement;
-  const box = bar?.firstElementChild;
-  expect(box).toHaveStyle({ minWidth: "6rem" });
-  expect(box).toBeEmptyDOMElement();
+  const { rerender } = render(bar(false));
+  const row = barOf(screen.getByRole("searchbox", { name: "Search rows" }));
+  const before = Array.from(row.children);
+  const end = before[2];
+  expect(before).toHaveLength(3);
+  expect(end).toBeEmptyDOMElement();
 
-  rerender(
-    <SearchableTable
-      items={ROWS}
-      columns={COLUMNS}
-      getRowId={(row) => row.id}
-      search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
-      summary={<span>2 selected</span>}
-    />
+  rerender(bar(true));
+  const after = Array.from(row.children);
+  // The same boxes, in the same places, with the same styles: the count and
+  // the actions fill the box at the end.
+  expect(after).toEqual(before);
+  after.forEach((box, index) =>
+    expect(box.getAttribute("style")).toBe(before[index]?.getAttribute("style"))
   );
-  expect(bar?.firstElementChild).toBe(box);
-  expect(box).toContainElement(screen.getByText("2 selected"));
+  expect(end).toContainElement(screen.getByText("2 selected"));
+  expect(after[0]).toContainElement(
+    screen.getByRole("searchbox", { name: "Search rows" })
+  );
 });
 
 test("a read-only search does not report typing", async () => {

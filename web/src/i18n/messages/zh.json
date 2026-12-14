@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "MCP 服务器",
           "customApi": "自定义 API",
-          "browse": "浏览应用",
+          "browse": "浏览目录",
           "browseDescription": "设置 Onyx 已支持的应用，例如 GitHub 或 Slack。"
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "已跳过的端点",
           "rest": "没有规范的 REST API。请在下方添加端点。",
           "restUnreachable": "Onyx 无法访问此 URL。请在下方添加端点。",
-            "restBlocked": "{detail} 请在下方添加端点。",
+          "restBlocked": "{detail} 请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
           "notFound": "Onyx 在此 URL 未找到 API。请检查。",
           "addByHand": "手动添加端点",
@@ -10100,7 +10100,7 @@
           "failed": "无法关联 {name}。"
         },
         "foundTitle": "Onyx 的发现",
-        "useCatalogTitle": "{name} 在“浏览应用”中",
+        "useCatalogTitle": "{name} 在目录中",
         "useCatalogDescription": "请在其应用页面中设置。该页面显示供应商步骤、重定向 URI 和正确的登录方式。"
       },
       "filters": {
@@ -10408,6 +10408,13 @@
           "inAdmin": "你可以在管理面板中为组织设置 {name}。然后在这里连接它。",
           "back": "返回",
           "openAdmin": "打开管理面板"
+        },
+        "products": {
+          "title": "应用",
+          "description": "选择要添加的应用。",
+          "summary": "{count, plural, other {# 个应用}}",
+          "required": "请至少选择一个应用。",
+          "needsAdminClient": "需要由管理员注册的 OAuth 应用。"
         }
       }
     },

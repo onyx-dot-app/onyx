@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
+import { Children, isValidElement, type ReactNode, type Ref } from "react";
 import InputTypeIn from "@opal/components/inputs/texts/input-type-in/components";
 import { Table } from "@opal/components/table/components";
 import { Divider } from "@opal/components/divider/components";
@@ -19,21 +19,23 @@ export interface SearchableTableSearch {
 
 export type SearchableTableProps<TData> = DataTableProps<TData> & {
   search: SearchableTableSearch;
-  /** At the start of the bar, such as the count of the selected rows. When
-   * it is set, even to `false`, the bar keeps a box for it. */
+  /** At the end of the bar, before the actions, such as the count of the
+   * selected rows. */
   summary?: ReactNode;
-  /** After the search field, such as a filter button or select. */
+  /** After the search field, each in its own box in the same row, such as
+   * selects. Pass several filters as an array. */
   filters?: ReactNode;
   /** At the end of the bar, such as the actions of a selection. */
   actions?: ReactNode;
 };
 
 /**
- * A `Table` with its own header bar, set off by a divider: a box for a
- * summary at the start; a quiet search field that fills the bar; then the
- * filters and the actions at the end; then the table and its footer. The
- * caller filters
- * `items` by `search.value` (or passes `query` to filter data columns).
+ * A `Table` with its own header bar, set off by a divider: a quiet search
+ * field at the start; the filters in a row after it; the summary and the
+ * actions at the end; then the table and its footer. The summary and the
+ * actions take the free space at the end, so the search and the filters do
+ * not move when they show. The caller filters `items` by `search.value` (or
+ * passes `query` to filter data columns).
  */
 export function SearchableTable<TData>({
   search,
@@ -56,23 +58,8 @@ export function SearchableTable<TData>({
         padding={1}
         wrap
       >
-        {/* The summary has a box even when it is empty, so the search does
-            not move when rows are selected. */}
-        {summary !== undefined && (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="center"
-            width="auto"
-            height="auto"
-            padding={1}
-            minWidth={6}
-          >
-            {summary}
-          </Section>
-        )}
-        {/* On a narrow bar the filters and actions wrap below the search. */}
-        <Section alignItems="stretch" height="auto" grow={1} basis={12}>
+        {/* On a narrow bar the filters and the end wrap below the search. */}
+        <Section alignItems="stretch" width="auto" height="auto" basis={18}>
           <InputTypeIn
             ref={searchRef}
             variant="internal"
@@ -84,12 +71,28 @@ export function SearchableTable<TData>({
             onChange={(event) => onChange(event.target.value)}
           />
         </Section>
-        {filters && (
-          <Section width={12} height="auto" shrink={false}>
-            {filters}
+        {Children.toArray(filters).map((filter, index) => (
+          <Section
+            key={isValidElement(filter) ? (filter.key ?? index) : index}
+            width={12}
+            height="auto"
+            shrink={false}
+          >
+            {filter}
           </Section>
-        )}
-        {actions}
+        ))}
+        <Section
+          flexDirection="row"
+          justifyContent="end"
+          alignItems="center"
+          width="auto"
+          height="auto"
+          gap={1}
+          grow={1}
+        >
+          {summary}
+          {actions}
+        </Section>
       </Section>
       <Divider paddingParallel={0} paddingPerpendicular={0} />
       <Table {...tableProps} />

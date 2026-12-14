@@ -2819,7 +2819,7 @@ test("a catalog integration on Onyx's own client switches to the organization's 
   });
 });
 
-test("a save turns on a product that an older setup left off", async () => {
+test("a sign-in save keeps an app off that the admin left off", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: googleDetail("own-id"),
     [`PATCH ${URL_DETAIL}`]: googleDetail("own-id"),
@@ -2831,14 +2831,14 @@ test("a save turns on a product that an older setup left off", async () => {
   open("configuration");
   const view = await inPanel();
 
-  await u.click(await view.findByRole("button", { name: "Save the sign-in" }));
-
-  await confirmSignInChange(u);
+  await u.type(
+    await view.findByLabelText(copy.catalog.client.secret),
+    "secret-2"
+  );
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
 
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(1));
-  expect(patchBodies(fetchMock)[0]).toMatchObject({
-    config: { products: [{ key: "chat", enabled: true }] },
-  });
+  expect(patchBodies(fetchMock)[0]).not.toHaveProperty("config");
 });
 
 test("a catalog integration that goes back to Onyx's own client turns off the products that the client cannot use", async () => {

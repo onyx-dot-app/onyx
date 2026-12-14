@@ -155,9 +155,11 @@ export default function IntegrationConfigurationTab({
         product,
       ownClient
     );
-  // The UI shows an app as one integration: each product that the client can
-  // serve is on. A save also turns on one that an older setup left off.
-  const productOn = allowed;
+  // A product stays as the admin chose at setup while the client can serve
+  // it. A product that was off because the saved client could not serve it
+  // comes on with a client that can.
+  const productOn = (product: CatalogProductView) =>
+    allowed(product) && (product.enabled || !product.allowed);
   const missingClientId =
     catalogSignIn &&
     !!entry?.needs_oauth_client &&

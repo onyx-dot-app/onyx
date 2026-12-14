@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "MCP 서버",
           "customApi": "사용자 지정 API",
-          "browse": "앱 둘러보기",
+          "browse": "디렉터리 둘러보기",
           "browseDescription": "GitHub나 Slack처럼 Onyx가 아는 앱을 설정합니다."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "건너뛴 엔드포인트",
           "rest": "사양이 없는 REST API입니다. 아래에 엔드포인트를 추가하세요.",
           "restUnreachable": "Onyx가 이 URL에 연결할 수 없습니다. 아래에 엔드포인트를 추가하세요.",
-            "restBlocked": "{detail} 아래에 엔드포인트를 추가하세요.",
+          "restBlocked": "{detail} 아래에 엔드포인트를 추가하세요.",
           "restTooLarge": "Onyx가 URL의 사양을 확인할 수 없습니다: {detail} 사양이 없는 REST API로 추가하거나 더 작은 사양 파일을 업로드할 수 있습니다. 아래에 엔드포인트를 추가하세요.",
           "notFound": "Onyx가 이 URL에서 API를 찾지 못했습니다. URL을 확인하세요.",
           "addByHand": "엔드포인트 직접 추가",
@@ -10100,7 +10100,7 @@
           "failed": "{name}을(를) 연결하지 못했습니다."
         },
         "foundTitle": "Onyx가 찾은 항목",
-        "useCatalogTitle": "{name}은(는) 앱 둘러보기에 있습니다",
+        "useCatalogTitle": "{name}은(는) 디렉터리에 있습니다",
         "useCatalogDescription": "앱 페이지에서 설정하세요. 해당 페이지에 공급업체 단계, 리디렉션 URI, 올바른 로그인 방법이 표시됩니다."
       },
       "filters": {
@@ -10408,6 +10408,13 @@
           "inAdmin": "관리자 패널에서 조직용으로 {name}을(를) 설정할 수 있습니다. 그런 다음 여기에서 연결하세요.",
           "back": "뒤로",
           "openAdmin": "관리자 패널 열기"
+        },
+        "products": {
+          "title": "앱",
+          "description": "추가할 앱을 선택합니다.",
+          "summary": "{count, plural, other {앱 #개}}",
+          "required": "앱을 하나 이상 선택하세요.",
+          "needsAdminClient": "관리자가 등록한 OAuth 앱이 필요합니다."
         }
       }
     },

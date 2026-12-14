@@ -10039,7 +10039,7 @@
         "menu": {
           "mcpServer": "Servidor MCP",
           "customApi": "API personalizada",
-          "browse": "Explorar apps",
+          "browse": "Explorar o diretório",
           "browseDescription": "Configure um app que o Onyx conhece, como GitHub ou Slack."
         },
         "modal": {
@@ -10077,7 +10077,7 @@
           "skippedTitle": "Endpoints ignorados",
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
           "restUnreachable": "O Onyx não consegue acessar esta URL. Adicione os endpoints abaixo.",
-            "restBlocked": "{detail} Adicione os endpoints abaixo.",
+          "restBlocked": "{detail} Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
           "notFound": "O Onyx não encontrou nenhuma API nesta URL. Verifique-a.",
           "addByHand": "Adicionar os endpoints manualmente",
@@ -10100,7 +10100,7 @@
           "failed": "Não foi possível vincular {name}."
         },
         "foundTitle": "O que o Onyx encontrou",
-        "useCatalogTitle": "{name} está em Explorar apps",
+        "useCatalogTitle": "{name} está no diretório",
         "useCatalogDescription": "Configure-o pela página do app. Essa página mostra os passos do fornecedor, o URI de redirecionamento e o login correto."
       },
       "filters": {
@@ -10408,6 +10408,13 @@
           "inAdmin": "Você pode configurar {name} para a organização no painel de administração. Depois, conecte-o aqui.",
           "back": "Voltar",
           "openAdmin": "Abrir Painel de Administração"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Selecione os apps a adicionar.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Selecione pelo menos um app.",
+          "needsAdminClient": "Precisa de um app OAuth que um administrador registra."
         }
       }
     },
