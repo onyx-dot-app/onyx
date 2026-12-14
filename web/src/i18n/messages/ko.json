@@ -17533,7 +17533,8 @@
       "addDescription": "설명 추가",
       "save": "저장",
       "saving": "저장 중…",
-      "cancel": "취소"
+      "cancel": "취소",
+      "edit": "편집"
     },
     "skillPage": {
       "title": "스킬",
@@ -17543,7 +17544,6 @@
       "ownerOrganization": "조직에서 만듦",
       "share": "공유",
       "menu": "더 보기",
-      "edit": "편집",
       "loadFailed": "이 스킬을 사용할 수 없습니다.",
       "tabs": {
         "overview": "개요",

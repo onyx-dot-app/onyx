@@ -35,11 +35,15 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isScopedManager: false,
   }),
 }));
+let mockIsAdmin = false;
 jest.mock("@/providers/UserProvider", () => ({
-  useUser: () => ({ user: { email: "me@example.com" } }),
+  useUser: () => ({ user: { email: "me@example.com" }, isAdmin: mockIsAdmin }),
 }));
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockIsAdmin = false;
+});
 
 function integrationNeed(
   name: string,
@@ -1000,4 +1004,64 @@ test("a plugin shows the name that picks each of its skills in chat", async () =
     await screen.findByText("In chat: @onyx:deep-research:run · Research.")
   ).toBeInTheDocument();
   expect(screen.getByText("Draft.")).toBeInTheDocument();
+});
+
+describe("Edit, to the plugin's admin page", () => {
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    kind: "plugin",
+    user_permission: "EDITOR",
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
+  });
+
+  function open(path: string) {
+    window.history.replaceState(null, "", path);
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+      [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    });
+    render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+  }
+
+  test("an admin opens it from the menu", async () => {
+    mockIsAdmin = true;
+    open(`/app/customize/plugins/${PLUGIN_ID}`);
+    await setupUser().click(
+      await screen.findByRole("button", { name: "More actions" })
+    );
+    expect(
+      await screen.findByRole("menuitem", {
+        name: messages.customize.detail.edit,
+      })
+    ).toHaveAttribute("href", `/admin/plugins/${PLUGIN_ID}`);
+  });
+
+  test("a user who is not an admin does not get it", async () => {
+    // An editor or the owner, without the admin panel.
+    open(`/app/customize/plugins/${PLUGIN_ID}`);
+    await setupUser().click(
+      await screen.findByRole("button", { name: "More actions" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Upload New Version" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: messages.customize.detail.edit })
+    ).not.toBeInTheDocument();
+  });
+
+  test("the admin panel's own page does not offer it", async () => {
+    mockIsAdmin = true;
+    open(`/admin/plugins/${PLUGIN_ID}`);
+    await setupUser().click(
+      await screen.findByRole("button", { name: "More actions" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Upload New Version" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: messages.customize.detail.edit })
+    ).not.toBeInTheDocument();
+  });
 });

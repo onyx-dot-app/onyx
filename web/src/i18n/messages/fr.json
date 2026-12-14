@@ -17533,7 +17533,8 @@
       "addDescription": "Ajouter une description",
       "save": "Enregistrer",
       "saving": "Enregistrement…",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "edit": "Modifier"
     },
     "skillPage": {
       "title": "Compétence",
@@ -17543,7 +17544,6 @@
       "ownerOrganization": "par votre organisation",
       "share": "Partager",
       "menu": "Plus",
-      "edit": "Modifier",
       "loadFailed": "Cette compétence ne vous est pas disponible.",
       "tabs": {
         "overview": "Aperçu",

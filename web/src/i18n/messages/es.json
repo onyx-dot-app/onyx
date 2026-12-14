@@ -17533,7 +17533,8 @@
       "addDescription": "Añadir descripción",
       "save": "Guardar",
       "saving": "Guardando…",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "edit": "Editar"
     },
     "skillPage": {
       "title": "Habilidad",
@@ -17543,7 +17544,6 @@
       "ownerOrganization": "por tu organización",
       "share": "Compartir",
       "menu": "Más",
-      "edit": "Editar",
       "loadFailed": "Esta habilidad no está disponible para ti.",
       "tabs": {
         "overview": "Resumen",

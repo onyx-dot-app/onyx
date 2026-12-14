@@ -667,7 +667,7 @@ test("each action offers Allow, Ask and Blocked", async () => {
   );
 });
 
-test("a manager's integration has Disconnect as its button and no menu", async () => {
+test("a manager's integration has Disconnect as its button and Edit in its menu, to the admin page", async () => {
   open(
     makeMemberIntegration({
       status: connected,
@@ -681,11 +681,64 @@ test("a manager's integration has Disconnect as its button and no menu", async (
   expect(
     await screen.findByRole("button", { name: "Disconnect Linear" })
   ).toBeVisible();
-  // Members share nothing and publish nothing, so the page has no menu.
+  await user().click(
+    screen.getByRole("button", {
+      name: messages.admin.integrations.detail.overview.menu,
+    })
+  );
   expect(
-    screen.queryByRole("button", { name: "More actions for Linear" })
-  ).not.toBeInTheDocument();
+    await screen.findByRole("menuitem", {
+      name: messages.customize.detail.edit,
+    })
+  ).toHaveAttribute("href", "/admin/integrations/1");
 });
+
+test.each([
+  ["a member", false],
+  // The owner changes a private integration here, on the member routes.
+  ["the owner of a private integration", true],
+])(
+  "the page of %s who does not manage the integration has no menu",
+  async (_, privateToYou) => {
+    open(
+      makeMemberIntegration({
+        created_by_you: privateToYou,
+        private_to_you: privateToYou,
+        access: makeAccess({ can_manage: false }),
+      })
+    );
+    await screen.findAllByText("Linear");
+    expect(
+      screen.queryByRole("button", {
+        name: messages.admin.integrations.detail.overview.menu,
+      })
+    ).not.toBeInTheDocument();
+  }
+);
+
+test("a manager who owns a private integration gets Delete and Edit", async () => {
+  mockGlobalHolder = true;
+  open(
+    makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: true,
+      access: makeAccess({ can_manage: true }),
+    }),
+    { "/api/admin/integrations": [] }
+  );
+  expect(await screen.findByRole("button", { name: "Delete" })).toBeVisible();
+  await user().click(
+    screen.getByRole("button", {
+      name: messages.admin.integrations.detail.overview.menu,
+    })
+  );
+  expect(
+    await screen.findByRole("menuitem", {
+      name: messages.customize.detail.edit,
+    })
+  ).toHaveAttribute("href", "/admin/integrations/1");
+});
+
 test("Disconnect sends one request that turns the integration off and removes the user's sign-in", async () => {
   const fetchMock = open(
     makeMemberIntegration({

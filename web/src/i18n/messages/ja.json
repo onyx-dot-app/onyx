@@ -17533,7 +17533,8 @@
       "addDescription": "説明を追加",
       "save": "保存",
       "saving": "保存中…",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "edit": "編集"
     },
     "skillPage": {
       "title": "スキル",
@@ -17543,7 +17544,6 @@
       "ownerOrganization": "組織が作成",
       "share": "共有",
       "menu": "その他",
-      "edit": "編集",
       "loadFailed": "このスキルは利用できません。",
       "tabs": {
         "overview": "概要",
