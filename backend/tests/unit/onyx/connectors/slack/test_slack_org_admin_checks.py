@@ -2,6 +2,7 @@
 org's private channels, and the private channels that the channel checks add
 to what the bot can index."""
 
+from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -9,6 +10,7 @@ import pytest
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.models import (
+    MAX_FINDING_OPTIONS,
     CapabilityCheckContext,
     CheckOutput,
     OptionsFinding,
@@ -301,9 +303,73 @@ class TestChannelChecksWithOrgAdmin:
         (finding,) = output.findings
         assert isinstance(finding, OptionsFinding)
         assert [(o.value, o.detail) for o in finding.options] == [
-            ("C1", "Acme"),
             ("G2", "Private"),
+            ("C1", "Acme"),
         ]
+
+    def test_public_channels_do_not_push_the_private_channels_out(self) -> None:
+        gateway = self._gateway()
+        gateway.list_channels.side_effect = page_side_effect(
+            SlackChannelsPage(
+                channels=[
+                    {"id": f"C{i}", "name": f"public-{i}"}
+                    for i in range(MAX_FINDING_OPTIONS + 5)
+                ]
+            )
+        )
+
+        output = _run("slack_readable_channel_listing", _context(gateway))
+
+        assert output is not None
+        (finding,) = output.findings
+        assert isinstance(finding, OptionsFinding)
+        assert finding.truncated
+        assert "G2" in [o.value for o in finding.options]
+
+    def test_an_admin_token_from_another_org_adds_no_private_channel(self) -> None:
+        gateway = self._gateway()
+        gateway.check_org_admin_auth.return_value = _admin_auth(enterprise_id="E2")
+
+        output = _run("slack_readable_channel_listing", _context(gateway))
+
+        gateway.search_org_private_channels.assert_not_called()
+        assert output is not None
+        (finding,) = output.findings
+        assert isinstance(finding, OptionsFinding)
+        assert [o.value for o in finding.options] == ["C1"]
+
+    @staticmethod
+    def _search_fails_after_first_page(gateway: MagicMock) -> None:
+        def pages(**kwargs: Any) -> Iterator[SlackOrgChannelsPage]:
+            del kwargs
+            yield SlackOrgChannelsPage(
+                conversations=[{"id": "G2", "name": "secret"}], next_cursor="next"
+            )
+            raise slack_error("ratelimited")
+
+        gateway.search_org_private_channels.side_effect = pages
+
+    def test_a_search_error_keeps_the_selected_channels_found_before_it(
+        self,
+    ) -> None:
+        gateway = self._gateway()
+        self._search_fails_after_first_page(gateway)
+        context = _context(gateway, connector_specific_config={"channels": ["secret"]})
+
+        output = _run("slack_configured_channels_visible", context)
+
+        assert output is not None
+        assert output.summary == "All 1 selected channel found"
+
+    def test_a_search_error_leaves_the_missing_channels_unverified(self) -> None:
+        gateway = self._gateway()
+        self._search_fails_after_first_page(gateway)
+        context = _context(
+            gateway, connector_specific_config={"channels": ["secret", "later"]}
+        )
+
+        with pytest.raises(InconclusiveValidationError, match="later"):
+            _run("slack_configured_channels_visible", context)
 
     def test_a_failed_search_keeps_the_public_channels(self) -> None:
         gateway = self._gateway()

@@ -40,9 +40,9 @@ from onyx.connectors.exceptions import (
     RateLimitedValidationError,
 )
 from onyx.connectors.slack.capability_checks import (
-    _CHANNEL_SCAN_BOUND,
     _CHANNEL_SCAN_PAGE_LIMIT,
     _CHANNEL_SCAN_PAGE_SIZE,
+    _SCAN_SCOPE,
     build_slack_doc_permission_sync_checks,
     build_slack_indexing_checks,
 )
@@ -320,7 +320,7 @@ def test_private_channel_search_stops_at_the_bound() -> None:
     assert len(consumed) == _CHANNEL_SCAN_PAGE_LIMIT
     (message,) = _advisory_messages(output)
     assert "no private channel" in message
-    assert f"among the {_CHANNEL_SCAN_BOUND} scanned" in message
+    assert _SCAN_SCOPE in message
 
 
 def test_private_history_finds_a_private_channel_on_a_later_page() -> None:
@@ -679,6 +679,35 @@ def test_channel_checks_on_grid_pass_team_id(check_id: str) -> None:
     _run(check_id, _context(gateway))
 
     assert gateway.list_channels.call_args.kwargs["team_id"] == "T1"
+
+
+def test_private_channel_listing_on_grid_scans_the_next_workspaces() -> None:
+    """Verifies that the bot's private channel in a later Grid workspace is
+    found when the first workspace has none."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1"}, {"id": "T2"}])
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        channels = (
+            [{"id": "G2", "name": "secret"}] if kwargs.get("team_id") == "T2" else []
+        )
+        return iter([SlackChannelsPage(channels=channels)])
+
+    gateway.list_channels.side_effect = list_channels
+
+    output = _run("slack_private_channel_listing", _context(gateway))
+
+    assert output is not None
+    assert output.summary is not None
+    assert "secret" in output.summary
+    assert [
+        call.kwargs["team_id"] for call in gateway.list_channels.call_args_list
+    ] == [
+        "T1",
+        "T2",
+    ]
 
 
 def test_user_profile_read_without_users_is_inconclusive() -> None:

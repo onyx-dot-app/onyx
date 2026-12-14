@@ -339,6 +339,15 @@ def make_delay_key(prefix: str) -> str:
     return f"{prefix}:delay"
 
 
+# Errors that mean a request did not reach Slack, or its answer was cut off. The
+# client raises them once its connection retries run out.
+SLACK_CONNECTION_ERRORS: tuple[type[Exception], ...] = (
+    URLError,
+    ConnectionError,
+    IncompleteRead,
+)
+
+
 def _connection_error_retry_handler(
     max_retry_count: int,
 ) -> ConnectionErrorRetryHandler:

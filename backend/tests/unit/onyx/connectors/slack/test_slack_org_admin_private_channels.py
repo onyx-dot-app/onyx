@@ -5,10 +5,12 @@ attempt. Without the token, the crawl does not change."""
 
 from collections.abc import Iterator
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+from urllib.error import URLError
 
 import pytest
 
+from onyx.access.models import ExternalAccess
 from onyx.connectors.models import ConnectorFailure, Document, HierarchyNode
 from onyx.connectors.slack.connector import (
     SlackCheckpoint,
@@ -207,13 +209,19 @@ def test_a_channel_slack_refuses_is_skipped_and_the_crawl_goes_on() -> None:
     assert not checkpoint.has_more
 
 
-def test_a_rejected_admin_token_stops_the_adds_for_the_attempt() -> None:
+@pytest.mark.parametrize(
+    "error",
+    [_slack_error("token_revoked"), URLError("Slack is unreachable")],
+)
+def test_a_rejected_admin_token_stops_the_adds_for_the_attempt(
+    error: Exception,
+) -> None:
     gateway = _gateway(
         public=[_channel("C1", "general")],
         private=[],
         org_private=[{"id": "G2", "name": "a"}, {"id": "G3", "name": "b"}],
     )
-    gateway.add_user_to_org_channel.side_effect = _slack_error("token_revoked")
+    gateway.add_user_to_org_channel.side_effect = error
     connector = _connector(gateway)
 
     checkpoint = _crawl(connector)
@@ -285,12 +293,18 @@ def test_without_a_listed_workspace_the_search_does_not_cover_the_whole_org() ->
     assert checkpoint.channel_ids == ["C1"]
 
 
-def test_a_failed_search_keeps_the_channels_listed_before_the_error() -> None:
+@pytest.mark.parametrize(
+    "error",
+    [_slack_error("ratelimited"), URLError("Slack is unreachable")],
+)
+def test_a_failed_search_keeps_the_channels_listed_before_the_error(
+    error: Exception,
+) -> None:
     gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
 
     def search(**_kwargs: Any) -> Iterator[SlackOrgChannelsPage]:
         yield SlackOrgChannelsPage(conversations=[{"id": "G2", "name": "secret"}])
-        raise _slack_error("ratelimited")
+        raise error
 
     gateway.search_org_private_channels.side_effect = search
     connector = _connector(gateway)
@@ -299,6 +313,48 @@ def test_a_failed_search_keeps_the_channels_listed_before_the_error() -> None:
 
     assert checkpoint.channel_ids == ["C1", "G2"]
     assert checkpoint.channels_to_join == ["G2"]
+
+
+def test_a_failed_access_read_keeps_each_channel_with_its_own_access() -> None:
+    """If reading the next channel's access fails, the checkpoint keeps the
+    channel before it with that channel's access. It never pairs the private
+    channel with the public channel's access."""
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    public_access = ExternalAccess(
+        external_user_emails=set(), external_user_group_ids=set(), is_public=True
+    )
+
+    def channel_access(channel: dict[str, Any], **_kwargs: Any) -> ExternalAccess:
+        if channel["id"] == "G2":
+            raise _slack_error("ratelimited")
+        return public_access
+
+    connector = _connector(gateway)
+    with patch(
+        "onyx.connectors.slack.connector.get_channel_access",
+        side_effect=channel_access,
+    ):
+        checkpoint = connector.build_dummy_checkpoint()
+        for _ in range(2):
+            generator = connector.load_from_checkpoint_with_perm_sync(
+                0, _END, checkpoint
+            )
+            yielded: list[_Yielded] = []
+            while True:
+                try:
+                    yielded.append(next(generator))
+                except StopIteration as stop:
+                    checkpoint = stop.value
+                    break
+
+    assert any(isinstance(item, ConnectorFailure) for item in yielded)
+    assert checkpoint.current_channel is not None
+    assert checkpoint.current_channel["id"] == "C1"
+    assert checkpoint.current_channel_access == public_access
 
 
 def test_a_checkpoint_stored_before_the_field_resumes() -> None:
@@ -342,6 +398,9 @@ class TestWorkspaceMetadata:
 
     def test_rejected_token(self) -> None:
         assert self._resolve(_slack_error("invalid_auth")) is None
+
+    def test_unreachable_slack(self) -> None:
+        assert self._resolve(URLError("Slack is unreachable")) is None
 
     def test_no_token(self) -> None:
         assert self._resolve(None) is None

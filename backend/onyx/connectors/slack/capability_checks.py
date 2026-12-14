@@ -34,10 +34,8 @@ checks do not apply to a bot-only credential.
 """
 
 from collections.abc import Iterator
-from http.client import IncompleteRead
-from itertools import islice
+from itertools import chain, islice
 from typing import Any, NoReturn
-from urllib.error import URLError
 
 from pydantic import BaseModel
 
@@ -86,6 +84,7 @@ from onyx.connectors.slack.models import (
 )
 from onyx.connectors.slack.source_operations import (
     SLACK_AUTH_METHOD_KEY,
+    SLACK_CONNECTION_ERRORS,
     SlackApiError,
     SlackAuthMethod,
     SlackAuthTestResponse,
@@ -137,6 +136,18 @@ _CHANNEL_SCAN_PAGE_LIMIT = 2
 _CHANNEL_SCAN_BOUND = _CHANNEL_SCAN_PAGE_SIZE * _CHANNEL_SCAN_PAGE_LIMIT
 
 _TEAM_COUNT_PAGE_LIMIT = 5
+
+# On Grid, the bounded search scans this many workspaces in turn, so a bot that
+# is in a private channel of a later workspace only is still found.
+_GRID_SCAN_TEAM_LIMIT = 5
+_SCAN_SCOPE = (
+    f"the first {_CHANNEL_SCAN_BOUND} channels of each workspace scanned "
+    f"(up to {_GRID_SCAN_TEAM_LIMIT} workspaces)"
+)
+
+# The picker lists up to this many private channels before the public ones, so
+# an org with many public channels still shows its private channels.
+_PRIVATE_OPTION_RESERVE = 200
 
 _NOT_ON_GRID_MESSAGE = "The workspace is not on Enterprise Grid."
 
@@ -381,8 +392,10 @@ def _no_grid_workspaces_error() -> InconclusiveValidationError:
     )
 
 
-def _first_grid_team(slack_client: SlackSourceOperations) -> GridTeam | None:
-    """The first workspace of an Enterprise Grid org, None off-Grid.
+def _grid_teams(
+    slack_client: SlackSourceOperations, limit: int
+) -> list[GridTeam] | None:
+    """The first ``limit`` workspaces of an Enterprise Grid org, None off-Grid.
 
     On Grid org installs ``users.list`` and ``conversations.list`` require a
     ``team_id``, so the user and channel checks call this to mirror the
@@ -391,13 +404,21 @@ def _first_grid_team(slack_client: SlackSourceOperations) -> GridTeam | None:
     if not _auth_test(slack_client).enterprise_id:
         return None
     try:
-        teams_page: SlackTeamsPage = next(slack_client.list_teams(limit=1))
+        teams_page: SlackTeamsPage = next(slack_client.list_teams(limit=limit))
     except SlackApiError as e:
         _raise_for_slack_api_error(e, denied=_GRID_DENIED, denied_row=_GRID_DENIED_ROW)
     if not teams_page.teams:
         raise _no_grid_workspaces_error()
-    team = teams_page.teams[0]
-    return GridTeam(id=str(team["id"]), name=team.get("name"))
+    return [
+        GridTeam(id=str(team["id"]), name=team.get("name"))
+        for team in teams_page.teams[:limit]
+    ]
+
+
+def _first_grid_team(slack_client: SlackSourceOperations) -> GridTeam | None:
+    """The first workspace of an Enterprise Grid org, None off-Grid."""
+    teams = _grid_teams(slack_client, limit=1)
+    return teams[0] if teams else None
 
 
 def _find_channel(
@@ -408,17 +429,21 @@ def _find_channel(
     """Returns the first channel of the variant that the bot sees, None when
     the bounded search finds none. Raises ``SlackApiError`` for the caller to
     map."""
-    team = _first_grid_team(slack_client)
-    pages = slack_client.list_channels(
-        variant=variant,
-        channel_types=[f"{variant.value}_channel"],
-        exclude_archived=exclude_archived,
-        team_id=team.id if team else None,
-        limit=_CHANNEL_SCAN_PAGE_SIZE,
+    teams = _grid_teams(slack_client, limit=_GRID_SCAN_TEAM_LIMIT)
+    team_ids: list[str | None] = (
+        [team.id for team in teams] if teams is not None else [None]
     )
-    for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
-        if page.channels:
-            return page.channels[0]
+    for team_id in team_ids:
+        pages = slack_client.list_channels(
+            variant=variant,
+            channel_types=[f"{variant.value}_channel"],
+            exclude_archived=exclude_archived,
+            team_id=team_id,
+            limit=_CHANNEL_SCAN_PAGE_SIZE,
+        )
+        for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
+            if page.channels:
+                return page.channels[0]
     return None
 
 
@@ -458,8 +483,7 @@ def _first_private_channel(
         )
     if channel is None:
         raise NothingToCheckError(
-            "The check found no private channel for the bot in the first "
-            f"{_CHANNEL_SCAN_BOUND} channels that Slack scanned.",
+            f"The check found no private channel for the bot in {_SCAN_SCOPE}.",
             summary="Bot is in no private channel",
             description=f"{nothing_to_test}\n{_how_bot_gets_in(context)}",
         )
@@ -482,14 +506,14 @@ def _no_private_channel_output(context: CapabilityCheckContext) -> CheckOutput:
         return _caveat_output(
             "Bot is in no private channel yet",
             "Private channel listing works, but the bot is in no private channel "
-            f"among the {_CHANNEL_SCAN_BOUND} scanned. Onyx adds the bot to the "
-            "private channels in scope when it indexes.",
+            f"in {_SCAN_SCOPE}. Onyx adds the bot to the private channels in scope "
+            "when it indexes.",
         )
     return _caveat_output(
         "Bot is in no private channel",
         "Private channel listing works, but the bot is in no private channel "
-        f"among the {_CHANNEL_SCAN_BOUND} scanned. The bot sees a private channel "
-        "only after someone invites it.",
+        f"in {_SCAN_SCOPE}. The bot sees a private channel only after someone "
+        "invites it.",
     )
 
 
@@ -520,9 +544,16 @@ def _org_private_channels(
     slack_client: SlackSourceOperations, team_ids: list[str]
 ) -> Iterator[dict[str, Any]]:
     """Every unarchived private channel of the ``team_ids`` workspaces, from
-    the Org Admin token. Yields nothing without the token or a workspace: a
-    search without workspaces covers the whole org."""
-    if not team_ids or slack_client.check_org_admin_auth() is None:
+    the Org Admin token. Yields nothing without the token or a workspace (a
+    search without workspaces covers the whole org), or when the token is from
+    another Enterprise org than the bot, as indexing does."""
+    if not team_ids:
+        return
+    admin_auth = slack_client.check_org_admin_auth()
+    if (
+        admin_auth is None
+        or admin_auth.enterprise_id != _auth_test(slack_client).enterprise_id
+    ):
         return
     for page in slack_client.search_org_private_channels(team_ids=team_ids):
         yield from page.conversations
@@ -655,7 +686,7 @@ class _TokenAuthCheck(_SlackCheck):
             )
         try:
             auth = _auth_test(_slack_client(context))
-        except (URLError, ConnectionError, IncompleteRead) as e:
+        except SLACK_CONNECTION_ERRORS as e:
             raise UnreachableValidationError(
                 f"Onyx cannot connect to Slack: {e}",
                 summary="Cannot reach Slack",
@@ -720,7 +751,7 @@ class _OrgAdminTokenAuthCheck(_SlackCheck):
         slack_client = _slack_client(context)
         try:
             admin_auth = _org_admin_auth(slack_client)
-        except (URLError, ConnectionError, IncompleteRead) as e:
+        except SLACK_CONNECTION_ERRORS as e:
             raise UnreachableValidationError(
                 f"Onyx cannot connect to Slack: {e}",
                 summary="Cannot reach Slack",
@@ -1433,19 +1464,18 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
                 ),
             )
         visible_channels = channel_keys(all_channels)
+        search_failed = False
         if org_admin_token(context.credential_json) is not None:
-            # Indexing adds the bot to these, so they are in scope too. A failed
-            # search leaves them out; the Org Admin rows report why.
+            # Indexing adds the bot to these, so they are in scope too.
             try:
-                visible_channels |= {
-                    key
-                    for channel in _org_private_channels(
-                        slack_client, _bot_team_ids(slack_client)
+                for channel in _org_private_channels(
+                    slack_client, _bot_team_ids(slack_client)
+                ):
+                    visible_channels.update(
+                        key for key in (channel.get("id"), channel.get("name")) if key
                     )
-                    for key in (channel.get("id"), channel.get("name"))
-                    if key
-                }
             except SlackApiError as e:
+                search_failed = True
                 logger.warning(
                     "Org Admin channel search failed in the configured channels "
                     "check: %s",
@@ -1456,13 +1486,25 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
             return CheckOutput(
                 summary=f"All {counted(len(configured), 'selected channel', 'selected channels')} found"
             )
+        names = ", ".join(missing)
+        if search_failed:
+            # The channels can be among the private channels that the search
+            # did not get to.
+            raise InconclusiveValidationError(
+                "The Org Admin search for private channels stopped before it "
+                f"finished, so these configured channels are not verified: {missing}.",
+                summary="Selected channels not verified",
+                description=(
+                    "The private channel search stopped before it finished.\n"
+                    f"Not verified: {names}. The Org Admin rows show why."
+                ),
+            )
         message = (
             f"Configured channels are not visible to the bot: {missing}. Each may "
             "be a typo, an archived channel, or a private channel the bot has not "
             "been invited to (private channels also require the `groups:read` "
             "scope to be listed)."
         )
-        names = ", ".join(missing)
         if len(missing) == len(configured):
             raise ConnectorValidationError(
                 message,
@@ -1504,6 +1546,27 @@ def _grid_workspaces(slack_client: SlackSourceOperations) -> dict[str, str | Non
 _PRIVATE_CHANNEL_DETAIL = "Private"
 
 
+def _iter_org_private_channels(
+    slack_client: SlackSourceOperations, team_ids: list[str]
+) -> Iterator[_ListedChannel]:
+    """The private channels of ``team_ids`` from the Org Admin token, as listed
+    channels. A failed search ends the listing: the Org Admin rows report the
+    cause, and the list keeps the other channels."""
+    try:
+        for channel in _org_private_channels(slack_client, team_ids):
+            if not channel.get("id"):
+                continue
+            yield _ListedChannel(
+                channel={**channel, "name": channel.get("name") or channel["id"]},
+                workspace=_PRIVATE_CHANNEL_DETAIL,
+            )
+    except SlackApiError as e:
+        logger.warning(
+            "Org Admin channel search failed in the channel listing: %s",
+            _error_slug(e),
+        )
+
+
 def _iter_readable_channels(
     slack_client: SlackSourceOperations, include_org_private: bool
 ) -> Iterator[_ListedChannel]:
@@ -1511,46 +1574,40 @@ def _iter_readable_channels(
     lists each workspace in turn, as the connector does. A channel shared into
     several workspaces is listed once, by id.
 
-    With ``include_org_private``, then every unarchived private channel of
-    those workspaces, from the Org Admin token: indexing adds the bot to them."""
+    With ``include_org_private``, also every unarchived private channel of
+    those workspaces, from the Org Admin token: indexing adds the bot to them.
+    Up to ``_PRIVATE_OPTION_RESERVE`` of them come first, so that the options
+    limit does not cut all of them off in an org with many public channels."""
     workspaces: dict[str | None, str | None] = (
         {**_grid_workspaces(slack_client)}
         if _auth_test(slack_client).enterprise_id
         else {None: None}
     )
-    seen_ids: set[str] = set()
-    for team_id, workspace in workspaces.items():
-        for page in slack_client.list_channels(
-            variant=SlackChannelVariant.PUBLIC,
-            channel_types=["public_channel"],
-            exclude_archived=True,
-            team_id=team_id,
-        ):
-            for channel in page.channels:
-                if channel["id"] in seen_ids:
-                    continue
-                seen_ids.add(channel["id"])
-                yield _ListedChannel(channel=channel, workspace=workspace)
-    if not include_org_private:
-        return
-    try:
-        for channel in _org_private_channels(
+    private: Iterator[_ListedChannel] = (
+        _iter_org_private_channels(
             slack_client, [team_id for team_id in workspaces if team_id]
-        ):
-            if not channel.get("id") or channel["id"] in seen_ids:
-                continue
-            seen_ids.add(channel["id"])
-            yield _ListedChannel(
-                channel={**channel, "name": channel.get("name") or channel["id"]},
-                workspace=_PRIVATE_CHANNEL_DETAIL,
-            )
-    except SlackApiError as e:
-        # The Org Admin rows report the cause; the list keeps the public
-        # channels.
-        logger.warning(
-            "Org Admin channel search failed in the channel listing: %s",
-            _error_slug(e),
         )
+        if include_org_private
+        else iter(())
+    )
+
+    def public() -> Iterator[_ListedChannel]:
+        for team_id, workspace in workspaces.items():
+            for page in slack_client.list_channels(
+                variant=SlackChannelVariant.PUBLIC,
+                channel_types=["public_channel"],
+                exclude_archived=True,
+                team_id=team_id,
+            ):
+                for channel in page.channels:
+                    yield _ListedChannel(channel=channel, workspace=workspace)
+
+    seen_ids: set[str] = set()
+    for listed in chain(islice(private, _PRIVATE_OPTION_RESERVE), public(), private):
+        if listed.channel["id"] in seen_ids:
+            continue
+        seen_ids.add(listed.channel["id"])
+        yield listed
 
 
 class _ReadableChannelListingCheck(_SlackCheck):

@@ -100,8 +100,14 @@ response body, so a failed check shows them as Error Details.
    `connectors/slack/source_operations.py:org_admin_token` returns it only for
    the `org_admin` method or a credential with no method. The search always
    names the bot's workspaces: a search without `team_ids` covers the whole org.
-   A refused add skips the channel, and a rejected token stops the adds for the
-   attempt; neither raises, so a checkpoint cannot loop on one channel.
+   A refused add skips the channel, and a rejected token or a connection error
+   (`SLACK_CONNECTION_ERRORS`) stops the adds for the attempt; neither raises,
+   so a checkpoint cannot loop on one channel. A channel that Onyx adds after the
+   first full index is read only from the attempt's window.
+7. `channel-and-access-move-together` **A channel and its access change
+   together.** `SlackConnector._move_to_next_channel` reads the next channel's
+   access before it sets the channel, so a failed read cannot pair a private
+   channel with the access of the channel before it.
 
 ---
 

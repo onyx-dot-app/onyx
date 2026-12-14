@@ -54,6 +54,7 @@ from onyx.connectors.models import (
 from onyx.connectors.slack.access import get_channel_access
 from onyx.connectors.slack.models import ChannelType, MessageType, ThreadType
 from onyx.connectors.slack.source_operations import (
+    SLACK_CONNECTION_ERRORS,
     SlackApiError,
     SlackAuthTestResponse,
     SlackChannelVariant,
@@ -1283,6 +1284,13 @@ class SlackConnector(
                 e.response.get("error", ""),
             )
             return None
+        except SLACK_CONNECTION_ERRORS as e:
+            logger.error(
+                "Cannot reach Slack with the Org Admin token (%r). Onyx does not "
+                "add the bot to private channels in this attempt.",
+                e,
+            )
+            return None
         if admin_auth is None:
             return None
         if admin_auth.enterprise_id != bot_auth.enterprise_id:
@@ -1354,12 +1362,14 @@ class SlackConnector(
                         continue
                     known_ids.add(channel_id)
                     to_join.append(_org_channel_stub(conversation))
-        except SlackApiError as e:
+        except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
             logger.error(
                 "Cannot list private channels with the Org Admin token (%s). "
                 "Onyx adds the bot only to the %s private channels listed before "
                 "the error.",
-                e.response.get("error", ""),
+                e.response.get("error", "")
+                if isinstance(e, SlackApiError)
+                else repr(e),
                 len(to_join),
             )
         logger.info("Private channels that the bot is not in: %s", len(to_join))
@@ -1395,6 +1405,15 @@ class SlackConnector(
                     channel_id,
                     error,
                 )
+            return False
+        except SLACK_CONNECTION_ERRORS as e:
+            # Every later add would wait out the same retries.
+            logger.error(
+                "Cannot reach Slack with the Org Admin token (%r). Onyx stops "
+                "adding the bot to private channels for this attempt.",
+                e,
+            )
+            self._org_admin_adds_stopped = True
             return False
         logger.info("Added the bot to private channel %s", channel_id)
         return True
@@ -1436,7 +1455,9 @@ class SlackConnector(
             if channel is None:
                 checkpoint.channel_completion_map[channel_id] = str(end)
                 continue
-            checkpoint.current_channel = channel
+            # The access is read first: if the read fails, the checkpoint keeps
+            # the previous channel with its own access, and never pairs this
+            # channel with the access of another one.
             if include_permissions:
                 checkpoint.current_channel_access = get_channel_access(
                     slack_client=slack_client,
@@ -1444,6 +1465,7 @@ class SlackConnector(
                     user_cache=self.user_cache,
                     team_id_to_user_emails=self.grid_team_id_to_user_emails,
                 )
+            checkpoint.current_channel = channel
             return
         checkpoint.current_channel = None
 
