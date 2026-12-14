@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -80,7 +81,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         f"#!{sys.executable}\n"
         "import json, os, sys\n"
         "from pathlib import Path\n"
-        "Path(os.environ['CHECKED_FILES']).write_text(json.dumps(sys.argv[3:]))\n"
+        "with Path(os.environ['CHECKED_FILES']).open('a') as log:\n"
+        "    log.write(json.dumps({'cwd': os.getcwd(), 'files': sys.argv[3:]}) + '\\n')\n"
         "if os.environ.get('REWRITE'):\n"
         "    Path(sys.argv[3]).write_text('formatted\\n')\n"
         "sys.exit(int(os.environ.get('CHECK_EXIT', '0')))\n"
@@ -91,13 +93,55 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repo
 
 
-def _checked(repo: Path) -> set[str]:
+def _prek_runs(repo: Path) -> list[dict[str, Any]]:
     path = repo.parent / "checked.json"
-    return set(json.loads(path.read_text())) if path.exists() else set()
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def _start(repo: Path) -> None:
-    assert _run(repo, "UserPromptSubmit").returncode == 0
+def _checked(repo: Path) -> set[str]:
+    return {path for run in _prek_runs(repo) for path in run["files"]}
+
+
+def _checked_checkouts(repo: Path) -> set[Path]:
+    return {Path(run["cwd"]).resolve() for run in _prek_runs(repo)}
+
+
+def _tool_edit(
+    repo: Path,
+    session: str,
+    name: str,
+    tool: str = "Edit",
+    cwd: Path | None = None,
+    write: bool = True,
+) -> None:
+    """Write `repo / name` as an edit tool does, after its PreToolUse.
+
+    `cwd` is the checkout the session started in; by default, `repo`.
+    """
+    tool_input = {
+        "Edit": {"file_path": str(repo / name)},
+        "NotebookEdit": {"notebook_path": str(repo / name)},
+        "apply_patch": {
+            "command": f"*** Begin Patch\n*** Update File: {repo / name}\n*** End Patch"
+        },
+    }[tool]
+    result = _run(cwd or repo, "PreToolUse", session=session, tool_input=tool_input)
+    assert result.returncode == 0, result.stderr
+    if write:
+        (repo / name).write_text(f"edited by {session}\n")
+
+
+def _start(repo: Path, session: str = "test") -> None:
+    """Start a turn whose edit tools write in `repo`.
+
+    The stop checks only checkouts that the turn's edit tools changed. The tool
+    edit here names a file that no step creates, so the checked files are the
+    ones the test changes.
+    """
+    assert _run(repo, "UserPromptSubmit", session=session).returncode == 0
+    _tool_edit(repo, session, "never-written.txt", write=False)
 
 
 def _stop(repo: Path) -> None:
@@ -490,31 +534,19 @@ def test_turn_start_records_files_with_unusual_names(repo: Path) -> None:
     assert content == "dirty before the turn"
 
 
-def _tool_edit(repo: Path, session: str, name: str, codex: bool = False) -> None:
-    """Write a file as an edit tool of `session` does, with its PostToolUse."""
-    (repo / name).write_text(f"edited by {session}\n")
-    tool_input = (
-        {"command": f"*** Begin Patch\n*** Update File: {name}\n*** End Patch"}
-        if codex
-        else {"file_path": str(repo / name)}
-    )
-    result = _run(repo, "PostToolUse", session=session, tool_input=tool_input)
-    assert result.returncode == 0, result.stderr
-
-
-@pytest.mark.parametrize("codex", [False, True])
-def test_other_sessions_tool_edits_are_skipped(repo: Path, codex: bool) -> None:
-    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+@pytest.mark.parametrize("tool", ["Edit", "NotebookEdit", "apply_patch"])
+def test_other_sessions_tool_edits_are_skipped(repo: Path, tool: str) -> None:
+    _start(repo, "other")
     _start(repo)
-    _tool_edit(repo, "other", "theirs.txt", codex)
-    _tool_edit(repo, "test", "mine.txt", codex)
+    _tool_edit(repo, "other", "theirs.txt", tool)
+    _tool_edit(repo, "test", "mine.txt", tool)
     (repo / "shell.txt").write_text("written by a shell command")
     _stop(repo)
     assert _checked(repo) == {"mine.txt", "shell.txt"}
 
 
 def test_file_both_sessions_edit_is_checked(repo: Path) -> None:
-    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    _start(repo, "other")
     _start(repo)
     _tool_edit(repo, "other", "shared.txt")
     _tool_edit(repo, "test", "shared.txt")
@@ -523,7 +555,7 @@ def test_file_both_sessions_edit_is_checked(repo: Path) -> None:
 
 
 def test_other_sessions_edits_before_the_turn_do_not_skip(repo: Path) -> None:
-    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    _start(repo, "other")
     _tool_edit(repo, "other", "file.txt")
     _start(repo)
     (repo / "file.txt").write_text("edited by a shell command in this turn")
@@ -531,9 +563,91 @@ def test_other_sessions_edits_before_the_turn_do_not_skip(repo: Path) -> None:
     assert _checked(repo) == {"file.txt"}
 
 
-def test_a_new_turn_clears_the_sessions_edits(repo: Path) -> None:
-    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
-    _tool_edit(repo, "other", "old.txt")
-    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+def test_other_sessions_new_turn_keeps_its_edits(repo: Path) -> None:
+    _start(repo, "other")
+    _start(repo)
+    _tool_edit(repo, "other", "theirs.txt")
+    _start(repo, "other")
+    _stop(repo)
+    assert _checked(repo) == set()
+
+
+def test_a_new_turn_drops_edits_older_than_a_day(repo: Path) -> None:
+    _start(repo, "other")
     edits = repo / ".git" / "agent-turns" / "other.edits"
-    assert not edits.exists()
+    edits.write_text(f"1.0\told.txt\n{time.time()}\tnew.txt\n")
+    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    assert [line.split("\t")[1] for line in edits.read_text().splitlines()] == [
+        "new.txt"
+    ]
+
+
+def test_turn_without_tool_edits_checks_nothing(repo: Path) -> None:
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    (repo / "base.txt").write_text("another session edited this")
+    _stop(repo)
+    assert _prek_runs(repo) == []
+
+
+@pytest.mark.parametrize("tool", ["Edit", "apply_patch"])
+def test_worktree_edits_are_checked_in_the_worktree(repo: Path, tool: str) -> None:
+    worktree = repo.parent / "worktree"
+    _git(repo, "worktree", "add", "-qb", "work", str(worktree))
+    (worktree / "dirty.txt").write_text("dirty before the turn")
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    (repo / "base.txt").write_text("another session edited the main checkout")
+    _tool_edit(worktree, "test", "tool.txt", tool, cwd=repo)
+    (worktree / "shell.txt").write_text("written by a shell command")
+    _commit(worktree, "committed.txt")
+    _stop(repo)
+    assert _checked_checkouts(repo) == {worktree.resolve()}
+    assert _checked(repo) == {"tool.txt", "shell.txt", "committed.txt"}
+
+
+def test_each_edited_checkout_is_checked(repo: Path) -> None:
+    worktree = repo.parent / "worktree"
+    _git(repo, "worktree", "add", "-qb", "work", str(worktree))
+    _start(repo)
+    _tool_edit(repo, "test", "main.txt")
+    _tool_edit(worktree, "test", "work.txt", cwd=repo)
+    _stop(repo)
+    assert _checked_checkouts(repo) == {repo.resolve(), worktree.resolve()}
+    assert _checked(repo) == {"main.txt", "work.txt"}
+
+
+def test_failures_name_the_checkout_when_several_are_checked(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worktree = repo.parent / "worktree"
+    _git(repo, "worktree", "add", "-qb", "work", str(worktree))
+    _start(repo)
+    _tool_edit(repo, "test", "main.txt")
+    _tool_edit(worktree, "test", "work.txt", cwd=repo)
+    monkeypatch.setenv("CHECK_EXIT", "1")
+    result = _run(repo, "Stop")
+    assert result.returncode == 2
+    assert f"In {worktree.resolve()}:" in result.stderr
+    assert f"In {repo.resolve()}:" in result.stderr
+
+
+def test_edits_in_another_repository_are_ignored(repo: Path, tmp_path: Path) -> None:
+    other = tmp_path / "other-repo"
+    other.mkdir()
+    _git(other, "init", "-qb", "main")
+    _commit(other, "base.txt")
+    _start(repo)
+    _tool_edit(other, "test", "elsewhere.txt", cwd=repo)
+    _stop(repo)
+    assert _checked_checkouts(repo) == set()
+    assert not (other / ".git" / "agent-turns").exists()
+
+
+def test_a_previous_turns_worktree_is_not_checked(repo: Path) -> None:
+    worktree = repo.parent / "worktree"
+    _git(repo, "worktree", "add", "-qb", "work", str(worktree))
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    _tool_edit(worktree, "test", "old.txt", cwd=repo)
+    _start(repo)
+    (worktree / "later.txt").write_text("another session's file")
+    _stop(repo)
+    assert _checked_checkouts(repo) == set()

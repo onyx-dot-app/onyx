@@ -67,7 +67,9 @@
             "statusMessage": "Check the edited web files for Opal migrations"
           }
         ]
-      },
+      }
+    ],
+    "PreToolUse": [
       {
         "matcher": "Edit|MultiEdit|Write|NotebookEdit",
         "hooks": [
@@ -75,7 +77,7 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/pre_commit_on_stop.py\"",
             "timeout": 30,
-            "statusMessage": "Record the files this session edits"
+            "statusMessage": "Record the files this turn edits"
           }
         ]
       }

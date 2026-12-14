@@ -21,7 +21,7 @@ from typing import Any
 _PATCH_FILE_LINE = re.compile(
     r"^\*\*\* (Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.MULTILINE
 )
-_PATH_KEYS = ("file_path", "path", "target_file", "filePath")
+_PATH_KEYS = ("file_path", "notebook_path", "path", "target_file", "filePath")
 
 
 def read_payload(raw: str) -> dict[str, Any]:
