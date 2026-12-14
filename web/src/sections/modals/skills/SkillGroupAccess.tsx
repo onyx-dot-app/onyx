@@ -18,7 +18,6 @@ import {
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
 import { usePolicyOptions } from "@/lib/skills/hooks";
-import type { RichStr } from "@opal/types";
 
 interface SkillGroupAccessProps {
   rows: GroupAccessRow[];
@@ -27,10 +26,14 @@ interface SkillGroupAccessProps {
   company: SkillInstallationPolicy | null;
   groups: MinimalUserGroupSnapshot[];
   disabled?: boolean;
+  /** The groups whose rows the user can read but not change or remove. */
+  readOnlyGroupIds?: ReadonlySet<number>;
   onChoice: (groupId: number, choice: PolicyChoice) => void;
   onAdd: (group: MinimalUserGroupSnapshot) => void;
   onRemove: (groupId: number) => void;
-  requiredDescription?: string | RichStr;
+  /** The choices of a group, with the "no own setting" choice first. A
+   * skill uses its install setting choices. */
+  options?: SelectOption[];
 }
 
 /** Claude's "Group access": one row for each group and its setting. A group
@@ -40,19 +43,17 @@ export default function SkillGroupAccess({
   company,
   groups,
   disabled = false,
+  readOnlyGroupIds,
   onChoice,
   onAdd,
   onRemove,
-  requiredDescription,
+  options: givenOptions,
 }: SkillGroupAccessProps) {
   const t = useTranslations("skills.modals.share.groupAccess");
-  const options = usePolicyOptions({
+  const skillOptions = usePolicyOptions({
     inherit: { scope: "group", policy: company },
-  }).map((option) =>
-    option.value === "REQUIRED" && requiredDescription
-      ? { ...option, description: requiredDescription }
-      : option
-  );
+  });
+  const options = givenOptions ?? skillOptions;
   // A group with a share cannot be Not available.
   const sharedOptions = options.filter(
     (option) => option.value !== "NOT_AVAILABLE"
@@ -94,24 +95,27 @@ export default function SkillGroupAccess({
       />
       {rows.length > 0 && (
         <Section gap={1} height="auto" alignItems="stretch">
-          {rows.map((row) => (
-            <GroupPolicyRow
-              key={row.group_id}
-              name={row.group_name}
-              description={
-                row.permission === null ? t("settingOnly") : t("shared")
-              }
-              value={row.choice}
-              options={row.permission === null ? options : sharedOptions}
-              disabled={disabled}
-              onChange={(choice) => onChoice(row.group_id, choice)}
-              onRemove={
-                row.permission === null
-                  ? () => onRemove(row.group_id)
-                  : undefined
-              }
-            />
-          ))}
+          {rows.map((row) => {
+            const readOnly = readOnlyGroupIds?.has(row.group_id) ?? false;
+            return (
+              <GroupPolicyRow
+                key={row.group_id}
+                name={row.group_name}
+                description={
+                  row.permission === null ? t("settingOnly") : t("shared")
+                }
+                value={row.choice}
+                options={row.permission === null ? options : sharedOptions}
+                disabled={disabled || readOnly}
+                onChange={(choice) => onChoice(row.group_id, choice)}
+                onRemove={
+                  row.permission === null && !readOnly
+                    ? () => onRemove(row.group_id)
+                    : undefined
+                }
+              />
+            );
+          })}
         </Section>
       )}
     </Section>

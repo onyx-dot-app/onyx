@@ -1751,32 +1751,34 @@ describe("useChatController", () => {
     const postAnswersMock = postQuestionAnswers as unknown as Mock<
       typeof postQuestionAnswers
     >;
-    const questionRequest = {
-      placement: { turn_index: 0 },
-      obj: {
-        type: PacketType.TOOL_QUESTION_REQUEST,
-        question_request_id: "q1",
-        tool_call_id: "c1",
-        questions: [
-          {
-            id: "scope",
-            header: "Scope",
-            question: "Which scope?",
-            options: [
-              { label: "Small", description: "One file." },
-              { label: "Large", description: "The whole app." },
-            ],
-          },
-        ],
-      },
-    } as StreamEvent;
+    const askScope = (questionRequestId: string) =>
+      ({
+        placement: { turn_index: 0 },
+        obj: {
+          type: PacketType.TOOL_QUESTION_REQUEST,
+          question_request_id: questionRequestId,
+          tool_call_id: `c-${questionRequestId}`,
+          questions: [
+            {
+              id: "scope",
+              header: "Scope",
+              question: "Which scope?",
+              options: [
+                { label: "Small", description: "One file." },
+                { label: "Large", description: "The whole app." },
+              ],
+            },
+          ],
+        },
+      }) as StreamEvent;
+    const questionRequest = askScope("q1");
     const continuation = { stream_id: 40, response_ids: [11] };
 
-    async function pausedOnQuestion() {
+    async function pausedOnQuestion(...moreQuestions: StreamEvent[]) {
       useChatSessionStore.getState().ensureSession("s1");
       useChatSessionStore.setState({ currentSessionId: "s1" });
       streamMock.mockReturnValueOnce(
-        scripted([idInfo, questionRequest, pausedStop]),
+        scripted([idInfo, questionRequest, ...moreQuestions, pausedStop]),
       );
       const rendered = renderHook(() => useChatController("s1"), { wrapper });
       await act(async () => {
@@ -1797,6 +1799,7 @@ describe("useChatController", () => {
       expect(result.current.answersQuestions).toBe(true);
       postAnswersMock.mockResolvedValue({
         question_request_id: "q1",
+        answered_question_request_ids: ["q1"],
         continuation,
       });
       const onAccepted = jest.fn();
@@ -1823,6 +1826,25 @@ describe("useChatController", () => {
         "Question",
         "",
       ]);
+    });
+
+    it("shows as answered only the questions that the server answered", async () => {
+      const { result } = await pausedOnQuestion(askScope("q2"));
+      postAnswersMock.mockResolvedValue({
+        question_request_id: "q1",
+        answered_question_request_ids: ["q1"],
+        continuation,
+      });
+
+      await act(async () => {
+        await result.current.submit("Small");
+      });
+
+      expect(postAnswersMock).toHaveBeenCalledWith("q1", { message: "Small" });
+      expect([...useToolQuestionUi.getState().localStatuses.keys()]).toEqual([
+        "q1",
+      ]);
+      expect(result.current.answersQuestions).toBe(true);
     });
 
     it("keeps the draft when an approval of the response still waits", async () => {
@@ -1863,7 +1885,7 @@ describe("useChatController", () => {
     });
 
     it("keeps the draft and reloads when the question no longer waits", async () => {
-      const { result } = await pausedOnQuestion();
+      const { result } = await pausedOnQuestion(askScope("q2"));
       postAnswersMock.mockRejectedValue(new ApiError({ status: 409 }));
       const onAccepted = jest.fn();
 
@@ -1875,6 +1897,7 @@ describe("useChatController", () => {
       expect(
         useToolQuestionUi.getState().localStatuses.get("q1")?.outcome,
       ).toBe("cancelled");
+      expect(useToolQuestionUi.getState().localStatuses.has("q2")).toBe(false);
       expect(jest.mocked(followUserAnswer).mock.calls[0]?.slice(0, 2)).toEqual([
         "s1",
         null,

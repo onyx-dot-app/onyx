@@ -20,6 +20,7 @@ def create_question_request__no_commit(
     chat_message_id: int,
     tool_call_id: str,
     questions: list[dict[str, JsonValue]],
+    elicitation: dict[str, JsonValue] | None = None,
 ) -> None:
     db_session.execute(
         insert(QuestionRequest).values(
@@ -28,6 +29,9 @@ def create_question_request__no_commit(
             chat_message_id=chat_message_id,
             tool_call_id=tool_call_id,
             questions=sanitize_json_like(questions),
+            elicitation=sanitize_json_like(elicitation)
+            if elicitation is not None
+            else None,
         )
     )
 
@@ -57,8 +61,9 @@ def resolve_question_requests__no_commit(
     message: str | None = None,
 ) -> list[UUID]:
     """End the given requests, or the responses' requests, that still wait:
-    answered from the card or by a typed message, or CANCELLED when nothing
-    waits for them anymore. Returns the IDs that ended here."""
+    answered from the card or by a typed message, DECLINED on the card of an
+    MCP server's form, or CANCELLED when nothing waits for them anymore.
+    Returns the IDs that ended here."""
     return list(
         db_session.scalars(
             update(QuestionRequest)

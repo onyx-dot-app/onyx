@@ -102,6 +102,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     SavedCodeCell,
 )
 from onyx.tools.tool_implementations.question.models import (
+    SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
 )
@@ -112,6 +113,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 )
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tools.tool_name import model_tool_name
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -177,14 +179,23 @@ def skill_message_id(message_id: str, version_id: UUID, path: str) -> str:
 def _integration_message(
     message_id: str, mention: RecordedIntegrationMention
 ) -> UserMessage:
-    prefixes = (
-        [f"mcp__{mention.integration_id}__", f"app__{mention.integration_id}__"]
-        if mention.kind == IntegrationKind.MCP
-        else [f"app__{mention.integration_id}__", f"custom__{mention.integration_id}__"]
+    # A tool name starts with its MCP server's or its app's name; a server
+    # of a catalog integration has its product's name. The code mode
+    # namespace of an MCP integration's tools is the integration's.
+    servers = (
+        mention.server_names
+        if mention.kind == IntegrationKind.MCP and mention.server_names
+        else [mention.name]
     )
     content = MENTIONED_INTEGRATION_PROMPT.format(
         name=mention.name,
-        prefixes=" or ".join(f"`{prefix}`" for prefix in prefixes),
+        prefixes=" or ".join(f"`{model_tool_name(server, '')}`" for server in servers),
+        namespace=(
+            " In code mode, they are in the namespace "
+            f"`{model_tool_name(mention.name, '').removesuffix('__')}`."
+            if mention.kind == IntegrationKind.MCP
+            else ""
+        ),
     )
     return UserMessage(
         id=f"{message_id}:integration:{mention.integration_id}",
@@ -485,6 +496,9 @@ class ResponseAncestry(BaseModel):
     parent_response_id: int | None
     # For a child run, the agent's previous run; it can belong to a later turn.
     previous_response_id: int | None = None
+    # A run with a result row works in the background: its invoker does not
+    # wait for it.
+    delivers_result: bool
 
 
 class AgentResultState(BaseModel):
@@ -1226,6 +1240,9 @@ class ToolReplayData(BaseModel):
 
     tool_id: int | None
     search_docs: list[SearchDoc] = Field(default_factory=list)
+    # The stored kind of the integration of a result saved before results
+    # carried `integration_kind`.
+    integration_kind: IntegrationKind | None = None
 
 
 class SavedToolApproval(BaseModel):
@@ -1236,7 +1253,10 @@ class SavedToolApproval(BaseModel):
     id: UUID
     chat_message_id: int
     tool_call_id: str
-    action_id: str
+    # The integration action, or the built-in action, that the request asks
+    # to run; both None once the action is deleted.
+    integration_action_id: int | None = None
+    builtin_action: str | None = None
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
@@ -1248,9 +1268,10 @@ class SavedToolApproval(BaseModel):
     decided_at: datetime | None
     # The Auto Approve Model's reason for an AUTO_MODEL approval.
     decision_reason: str | None = None
-    # The kind of the request's integration. None for a built-in action and
-    # after the integration is deleted.
+    # The kind of the request's integration and the key of its action. None
+    # for a built-in action and after the action is deleted.
     integration_kind: IntegrationKind | None = None
+    action_key: str | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
     # The program's call that waits for the request, from the code cells of a
@@ -1258,6 +1279,9 @@ class SavedToolApproval(BaseModel):
     # that names the call, so the replay shows this call with the request, as
     # the live stream did. None for any other request.
     waiting_call: CodeModeCall | None = None
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
 
 
 class SavedToolQuestion(BaseModel):
@@ -1271,18 +1295,16 @@ class SavedToolQuestion(BaseModel):
     questions: list[ToolQuestion]
     answers: list[ToolQuestionAnswer] | None
     message: str | None
+    elicitation: SavedElicitation | None = None
     outcome: QuestionOutcome | None
     answered_via: QuestionAnsweredVia | None
     created_at: datetime
     resolved_at: datetime | None
-
-
-class AgentToolApproval(BaseModel):
-    """A background agent's approval request, shown at the root response's
-    call that started the agent."""
-
-    approval: SavedToolApproval
-    agent_name: str
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
+    # The program's call that waits for the question, as on SavedToolApproval.
+    waiting_call: CodeModeCall | None = None
 
 
 class ChatApprovals(BaseModel):
@@ -1294,8 +1316,8 @@ class ChatApprovals(BaseModel):
     requests: dict[int, list[SavedToolApproval]] = Field(default_factory=dict)
     agent_names: dict[int, str] = Field(default_factory=dict)
     started_runs: dict[int, list[tuple[int, str]]] = Field(default_factory=dict)
-    # The questions of the responses, by response, in the order they were
-    # asked. Only root responses ask.
+    # The questions of the responses and of the runs that they started, by
+    # response, in the order they were asked.
     questions: dict[int, list[SavedToolQuestion]] = Field(default_factory=dict)
 
 
@@ -1306,9 +1328,12 @@ class ResponseReplayData(BaseModel):
     tools: dict[tuple[str, str], ToolReplayData]
     documents: dict[str, SearchDoc]
     # The approval requests of an ended or suspended response, in the order
-    # they were made, by response run ID and tool call ID.
+    # they were made, by response run ID and tool call ID, and those of the
+    # background agents that its calls started, by the starting call.
     approvals: dict[tuple[str, str], list[SavedToolApproval]]
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = Field(
+    # The questions of an ended or suspended response, in the order they were
+    # asked, by response run ID and tool call ID, and those of the background
+    # agents that its calls started, by the starting call.
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )
-    questions: dict[tuple[str, str], SavedToolQuestion] = Field(default_factory=dict)
