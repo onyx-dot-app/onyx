@@ -243,6 +243,23 @@ class ImageResolverTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
                 self.assertEqual("grype ran" in result.stderr, passes)
 
+    def test_the_stable_chrome_check_accepts_a_newer_pin_after_upstream_rollback(
+        self,
+    ) -> None:
+        for installed, stable, passes in (
+            ("160.0.8195.19", "159.0.8154.59", True),
+            ("159.0.8154.59", "159.0.8154.59", True),
+            ("159.0.8154.100", "159.0.8154.59", True),
+            ("159.0.8154.9", "159.0.8154.59", False),
+            ("not-a-version", "159.0.8154.59", False),
+        ):
+            with self.subTest(installed=installed, stable=stable):
+                result = audit_browser(
+                    installed, SANDBOX_BROWSER, "--require-stable", stable=stable
+                )
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+                self.assertEqual("grype ran" in result.stderr, passes)
+
     def test_only_allowlisted_critical_findings_pass(self) -> None:
         critical: dict[str, object] = grype_match(
             "CVE-2026-1", "Critical", related="GHSA-1"
