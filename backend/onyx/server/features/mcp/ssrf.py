@@ -10,6 +10,7 @@ registration, and token request — connects only to an allowed address.
 from collections.abc import AsyncIterator
 
 import httpx2
+from mcp.shared._httpx_utils import McpHttpClientFactory
 
 from onyx.auth.oauth_token_manager import validate_oauth_endpoint_url
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -141,6 +142,24 @@ def mcp_ssrf_httpx_client_factory(
         timeout=timeout
         or httpx2.Timeout(_MCP_DEFAULT_TIMEOUT, read=_MCP_DEFAULT_SSE_READ_TIMEOUT),
     )
+
+
+def bounded_mcp_ssrf_httpx_client_factory(
+    budget: ResponseBudget,
+) -> McpHttpClientFactory:
+    """``mcp_ssrf_httpx_client_factory`` with each client attached to
+    ``budget``, for the MCP SDK's ``httpx_client_factory``."""
+
+    def factory(
+        headers: dict[str, str] | None = None,
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+    ) -> httpx2.AsyncClient:
+        return budget.attach(
+            mcp_ssrf_httpx_client_factory(headers=headers, timeout=timeout, auth=auth)
+        )
+
+    return factory
 
 
 def mcp_oauth_challenge_httpx_client_factory(

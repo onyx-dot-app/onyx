@@ -11,7 +11,12 @@ from onyx.oauth.protocol import (
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import mount_ssrf_guard, validate_outbound_http_url
+from onyx.utils.url import (
+    BodyReadError,
+    mount_ssrf_guard,
+    read_bounded_body,
+    validate_outbound_http_url,
+)
 
 
 def validate_oauth_endpoint_url(url: str, *, resolve_dns: bool = True) -> None:
@@ -34,6 +39,9 @@ def validate_oauth_endpoint_url(url: str, *, resolve_dns: bool = True) -> None:
 
 
 logger = setup_logger()
+
+# A token answer is a few KB; the token URL can be the server of a member.
+MAX_TOKEN_RESPONSE_BYTES = 1024 * 1024
 
 
 def exchange_oauth_code_for_token(
@@ -69,7 +77,22 @@ def _post_oauth_token_request(token_url: str, data: dict[str, str]) -> dict[str,
             headers={"Accept": "application/json"},
             timeout=30,
             allow_redirects=False,
+            stream=True,
         )
+        # The token URL can be the server of a member: read a bounded body.
+        try:
+            body = read_bounded_body(
+                response,
+                max_bytes=MAX_TOKEN_RESPONSE_BYTES,
+                deadline_seconds=30,
+            )
+        except BodyReadError as error:
+            raise requests.RequestException(
+                f"the token response could not be read ({error})"
+            ) from error
+        finally:
+            response.close()
+    response._content = body.content
     response.raise_for_status()
     if 300 <= response.status_code < 400:
         raise ValueError("OAuth token endpoint must not redirect")

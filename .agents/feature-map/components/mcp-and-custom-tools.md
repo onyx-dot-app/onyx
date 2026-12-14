@@ -152,7 +152,10 @@ OpenAPI kind     -> one RestTool per offered operation (mcp__<app name>__<operat
 5 MB of response bodies, tool discovery reads at most 16 MB, and all of
 them ask for no compression on each request and refuse a compressed body
 (`server/features/mcp/ssrf.py:ResponseBudget`). Sign-in uses the one flow in
-`integrations/oauth.py`. Only an action manager connects the organization
+`integrations/oauth.py`. Its discovery (the probe, metadata and client
+registration) shares one 5 MB limit (`server/features/mcp/oauth_flow.py:run_oauth_discovery`),
+and each token answer is read up to 1 MB (`auth/oauth_token_manager.py:MAX_TOKEN_RESPONSE_BYTES`),
+because a member can sign in to a server of their own. Only an action manager connects the organization
 account (`integrations/oauth.py:_check_may_connect`); the creator of a private
 integration cannot.
 

@@ -64,7 +64,7 @@ def test_a_token_response_over_the_limit_is_refused_while_it_streams(
 
     async def large() -> AsyncIterator[bytes]:
         nonlocal sent_chunks
-        for _ in range(4 * connections._MAX_TOKEN_RESPONSE_BYTES // len(chunk)):
+        for _ in range(4 * connections.MAX_TOKEN_RESPONSE_BYTES // len(chunk)):
             sent_chunks += 1
             yield chunk
 
@@ -84,6 +84,4 @@ def test_a_token_response_over_the_limit_is_refused_while_it_streams(
 
     with pytest.raises(ResponseTooLarge):
         connections._send_token_request(request, mcp=mcp)
-    assert sent_chunks * len(chunk) <= connections._MAX_TOKEN_RESPONSE_BYTES + len(
-        chunk
-    )
+    assert sent_chunks * len(chunk) <= connections.MAX_TOKEN_RESPONSE_BYTES + len(chunk)

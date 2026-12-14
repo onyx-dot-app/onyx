@@ -678,6 +678,7 @@ async def connect_mcp_client(
     connection_headers: dict[str, str] | None = None,
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
+    httpx_client_factory: McpHttpClientFactory | None = None,
 ) -> None:
     """Open a connection and negotiate a protocol version, then close it."""
     await call_mcp_client_function_async(
@@ -686,6 +687,7 @@ async def connect_mcp_client(
         connection_headers,
         transport,
         auth,
+        httpx_client_factory=httpx_client_factory,
     )
 
 

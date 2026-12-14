@@ -13,7 +13,10 @@ from onyx.auth.oauth_refresher import (
     onyx_login_refresh_lock_name,
     refresh_oauth_account_sync,
 )
-from onyx.auth.oauth_token_manager import validate_oauth_endpoint_url
+from onyx.auth.oauth_token_manager import (
+    MAX_TOKEN_RESPONSE_BYTES,
+    validate_oauth_endpoint_url,
+)
 from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -95,7 +98,10 @@ from onyx.server.features.mcp.oauth import (
     oauth_token_from_secret,
 )
 from onyx.server.features.mcp.oauth_discovery import discover_servers_scopes
-from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import (
+    ResponseBudget,
+    mcp_ssrf_httpx_client_factory,
+)
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
@@ -113,7 +119,6 @@ logger = setup_logger()
 REFRESH_SKEW = timedelta(seconds=120)
 # The lock must outlast one token POST plus a few writes.
 _TOKEN_REQUEST_TIMEOUT_S = 30.0
-_MAX_TOKEN_RESPONSE_BYTES = 1024 * 1024
 _REFRESH_LOCK_WAIT_S = _TOKEN_REQUEST_TIMEOUT_S + 5.0
 _REFRESH_LOCK_LEASE_S = 60.0
 _LOGIN_REFRESH_WINDOW_S = 300
@@ -738,7 +743,7 @@ def _send_token_request(
     request: httpx.Request | httpx2.Request, *, mcp: bool
 ) -> httpx2.Response:
     """POST to a token endpoint through the SSRF guard, and read at most
-    ``_MAX_TOKEN_RESPONSE_BYTES`` of the answer: a member can set the token
+    ``MAX_TOKEN_RESPONSE_BYTES`` of the answer: a member can set the token
     URL. An MCP token endpoint goes through the client of the MCP SDK, so a
     refresh trusts the same certificates and follows the same redirects as
     the sign-in. Another token endpoint must be https and gets no redirects."""
@@ -766,7 +771,7 @@ def _send_token_request(
     )
 
     async def _send() -> httpx2.Response:
-        async with ResponseBudget(_MAX_TOKEN_RESPONSE_BYTES).attach(client) as bounded:
+        async with ResponseBudget(MAX_TOKEN_RESPONSE_BYTES).attach(client) as bounded:
             response = await bounded.send(sent)
             await response.aread()
             return response

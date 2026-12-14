@@ -321,6 +321,40 @@ def test_authorization_code_exchange_accepts_form_encoded_token_response(
     assert storage.tokens == tokens
 
 
+def test_a_token_answer_over_the_limit_is_refused_while_it_streams(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A member can sign in to a server of their own, so Onyx stops reading a
+    large token answer at the limit."""
+    chunk = b"x" * 64 * 1024
+    sent = 0
+
+    async def large() -> Any:
+        nonlocal sent
+        for _ in range(4 * oauth.MAX_TOKEN_RESPONSE_BYTES // len(chunk)):
+            sent += len(chunk)
+            yield chunk
+
+    monkeypatch.setattr(
+        oauth,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(
+                lambda _request: httpx2.Response(200, content=large())
+            )
+        ),
+    )
+    storage = _RecordingAuthorizationStorage()
+
+    with pytest.raises(oauth.TokenExchangeFailed):
+        asyncio.run(
+            _provider(storage).complete_authorization_code_exchange(
+                "auth-code", "v" * 128
+            )
+        )
+    assert sent <= oauth.MAX_TOKEN_RESPONSE_BYTES + len(chunk)
+
+
 def test_failed_token_exchange_does_not_persist_authorization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

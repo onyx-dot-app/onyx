@@ -27,6 +27,7 @@ from mcp.shared.auth import (
 from pydantic import AnyHttpUrl, AnyUrl, ValidationError
 from sqlalchemy.orm import Session
 
+from onyx.auth.oauth_token_manager import MAX_TOKEN_RESPONSE_BYTES
 from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.cache.locks import async_cache_shared_lock
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -87,6 +88,7 @@ from onyx.server.features.mcp.models import (
     MCPServerConnection,
 )
 from onyx.server.features.mcp.ssrf import (
+    ResponseBudget,
     mcp_ssrf_httpx_client_factory,
 )
 from onyx.utils.logger import setup_logger
@@ -703,10 +705,13 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             token_request = _with_form_field(token_request, "resource", resource)
 
         try:
-            async with mcp_ssrf_httpx_client_factory(
-                timeout=httpx2.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
+            async with ResponseBudget(MAX_TOKEN_RESPONSE_BYTES).attach(
+                mcp_ssrf_httpx_client_factory(
+                    timeout=httpx2.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
+                )
             ) as client:
                 response = await client.send(token_request)
+                await response.aread()
         except (SSRFException, ValueError) as error:
             raise TokenExchangeFailed("the token URL is not allowed") from error
         except httpx2.HTTPError as error:
