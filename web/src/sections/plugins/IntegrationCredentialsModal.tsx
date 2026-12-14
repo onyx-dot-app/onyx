@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { BasicModalFooter, Button, Modal } from "@opal/components";
-import { toast } from "@opal/layouts";
 import { SvgKey } from "@opal/icons";
+import { InputErrorText } from "@opal/layouts";
 import { saveUserConnection } from "@/lib/integrations/svc";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
@@ -25,6 +25,9 @@ export default function IntegrationCredentialsModal({
   const [values, setValues] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The service refused the values, shown under the last field, or alone
+  // with no field, so the dialog stays open over the page.
+  const [refused, setRefused] = useState<string | null>(null);
   const fields = integration.credential_fields;
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -34,6 +37,7 @@ export default function IntegrationCredentialsModal({
       return;
     }
     setBusy(true);
+    setRefused(null);
     try {
       const status = await saveUserConnection(
         integration.id,
@@ -42,12 +46,12 @@ export default function IntegrationCredentialsModal({
         )
       );
       if (status.state !== "connected") {
-        toast.error(status.reason ?? t("failed"));
+        setRefused(status.reason ?? t("failed"));
         return;
       }
       onConnected();
     } catch (error) {
-      toast.error(fetchErrorDetail(error) ?? t("failed"));
+      setRefused(fetchErrorDetail(error) ?? t("failed"));
     } finally {
       setBusy(false);
     }
@@ -92,14 +96,22 @@ export default function IntegrationCredentialsModal({
           <CredentialFieldInputs
             fields={fields}
             values={values}
-            onChange={setValues}
+            onChange={(next) => {
+              setValues(next);
+              setRefused(null);
+            }}
             disabled={busy}
             error={(field) =>
               showErrors && !values[field.key]?.trim()
                 ? t("required")
-                : undefined
+                : field === fields[fields.length - 1]
+                  ? (refused ?? undefined)
+                  : undefined
             }
           />
+          {fields.length === 0 && refused !== null && (
+            <InputErrorText type="error">{refused}</InputErrorText>
+          )}
         </Modal.Body>
         <Modal.Footer>
           <BasicModalFooter

@@ -29,10 +29,12 @@ import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
+import { FetchError } from "@/lib/fetcher";
 
 const copy = messages.admin.integrations;
 const add = copy.add;
 let mockGlobalHolder = true;
+let mockManager = true;
 
 /** The MCP setup step loads the catalog to suggest a known server. */
 function mockFetch(routes: Parameters<typeof mockFetchRoutes>[0]) {
@@ -49,7 +51,7 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: mockGlobalHolder,
-    isScopedManager: !mockGlobalHolder,
+    isScopedManager: mockManager && !mockGlobalHolder,
   }),
 }));
 jest.mock("@/lib/mcp/svc", () => ({
@@ -99,6 +101,7 @@ beforeEach(() => {
   mockFetch({});
   mockCaps = {};
   mockGlobalHolder = true;
+  mockManager = true;
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -190,6 +193,7 @@ describe("MCP server", () => {
           key: "linear",
           name: "Linear",
           can_set_up: true,
+          can_set_up_personally: true,
           products: [{ url: "https://mcp.linear.app/mcp" }],
         },
       ],
@@ -235,6 +239,176 @@ describe("MCP server", () => {
     ).toHaveValue("https://mcp.linear.app/mcp?workspace=acme");
     expect(
       screen.queryByText(add.useCatalogTitle.replace("{name}", "Linear"))
+    ).toBeNull();
+  });
+
+  test.each([
+    ["a member who is no manager", false, "Only you can use it."],
+    ["an admin", true, "Only you can use it. You can share it later."],
+  ])(
+    "%s on Customize adds their own integration and signs in, through the member routes",
+    async (_, admin, personal) => {
+      mockGlobalHolder = mockManager = admin;
+      mockProbe.mockResolvedValue(OAUTH_PROBE);
+      const tab = {
+        closed: false,
+        close: jest.fn(),
+        location: { href: "" },
+        sessionStorage: { setItem: jest.fn() },
+      };
+      const opened = jest
+        .spyOn(window, "open")
+        .mockImplementation(() => tab as never);
+      const fetchMock = mockFetch({
+        "POST /api/integrations": makeDetail({ id: 14 }),
+        "/api/integrations": [],
+        "/api/action-policies/integration/14": {
+          users_can_save_always_allow: false,
+          actions: [],
+        },
+        "POST /api/integrations/14/oauth/start": {
+          authorization_url: "https://mcp.example.com/authorize",
+        },
+      });
+      const { user } = open({ kind: "mcp_server" }, "customize");
+      await fillConnect(
+        user,
+        "Docs",
+        add.mcp.url.title,
+        "https://mcp.example.com/mcp"
+      );
+      await screen.findByText(add.mcp.probe.oauth);
+      // The page description says what to enter, then who can use it.
+      expect(
+        screen.getByText(`${add.modal.mcp_server.description} ${personal}`)
+      ).toBeVisible();
+      // Only the user's own sign-in: organization credentials are set up in
+      // the Admin panel, also by an admin.
+      expect(
+        screen.getAllByRole("radio").map((radio) => radio.ariaLabel)
+      ).toEqual(["No sign-in", "Your API key", "Sign in with OAuth"]);
+      expect(screen.queryByText(copy.access.title)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: "Sign in with OAuth" })
+      ).toHaveAttribute("aria-checked", "true");
+      await submit(user);
+      await waitFor(() =>
+        expect(
+          requestBody(fetchMock, "POST", "/api/integrations/14/oauth/start")
+        ).toEqual({
+          organization: false,
+          return_path: "/app/customize/integrations/14",
+        })
+      );
+      expect(opened).toHaveBeenCalledWith("about:blank", "_blank");
+      const body = requestBody(fetchMock, "POST", "/api/integrations");
+      expect(body).toMatchObject({
+        name: "Docs",
+        auth_mode: "individual",
+        auth_method: "oauth2",
+      });
+      expect(body).not.toHaveProperty("state");
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes("/api/admin")
+        )
+      ).toBe(false);
+    }
+  );
+
+  test("on Customize, the user's own key is saved with the add as their connection", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockProbe.mockResolvedValue({
+      kind: "auth_unknown",
+      transport: "STREAMABLE_HTTP",
+    });
+    const fetchMock = mockFetch({
+      "POST /api/integrations": makeDetail({ id: 14 }),
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    // A server that asks for a key: the user's own key.
+    const key = await screen.findByRole("radio", { name: "Your API key" });
+    expect(key).toHaveAttribute("aria-checked", "true");
+    await user.type(
+      screen.getByLabelText(copy.signIn.personalKeyTitle),
+      "my-key"
+    );
+    await submit(user);
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "POST", "/api/integrations")).toMatchObject(
+        {
+          auth_mode: "individual",
+          auth_method: "api_key",
+          user_fields: { api_key: "my-key" },
+          organization_fields: null,
+        }
+      )
+    );
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/14")
+    );
+  });
+
+  test("on Customize, a refused personal key shows under the key field", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockProbe.mockResolvedValue({
+      kind: "auth_unknown",
+      transport: "STREAMABLE_HTTP",
+    });
+    mockFetch({
+      "POST /api/integrations": new Response(
+        JSON.stringify({
+          detail: "Docs refused the key. Check it and try again.",
+          error_code: "CREDENTIAL_INVALID",
+        }),
+        { status: 400 }
+      ),
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await screen.findByRole("radio", { name: "Your API key" });
+    await user.type(
+      screen.getByLabelText(copy.signIn.personalKeyTitle),
+      "wrong"
+    );
+    await submit(user);
+
+    expect(await screen.findByText(copy.signIn.keyRefused)).toBeVisible();
+    expect(
+      screen.queryByText("Docs refused the key. Check it and try again.")
+    ).not.toBeInTheDocument();
+  });
+
+  test("on Customize, the OAuth client details wait under Advanced", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({ "/api/integrations": [] });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await screen.findByRole("radio", { name: "Sign in with OAuth" });
+    expect(screen.getByText(copy.signIn.advanced)).toBeVisible();
+    expect(
+      screen.queryByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
     ).toBeNull();
   });
 
@@ -684,7 +858,7 @@ describe("MCP server", () => {
 describe("Custom API", () => {
   test("a spec URL imports the spec and resolves a relative server", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "/api/v3",
@@ -730,7 +904,7 @@ describe("Custom API", () => {
     const skipped =
       "POST /pets/{petId}/photo: the body is application/octet-stream, and only application/json is supported";
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
@@ -764,7 +938,7 @@ describe("Custom API", () => {
 
   test("shows each endpoint as its summary over the method and path", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
@@ -799,7 +973,7 @@ describe("Custom API", () => {
     const skipped =
       "POST /pets/{petId}/photo: the body is application/octet-stream, and only application/json is supported";
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
@@ -843,7 +1017,7 @@ describe("Custom API", () => {
     "an uploaded spec with %s takes the URL as its base URL",
     async (_case, specBaseUrl, url) => {
       const fetchMock = mockFetch({
-        "POST /api/admin/integrations/openapi-import": {
+        "POST /api/integrations/openapi": {
           shape: "openapi",
           openapi_document: "{}",
           base_url: specBaseUrl,
@@ -884,7 +1058,7 @@ describe("Custom API", () => {
 
   test("the same URL checked again keeps an edited base URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "",
@@ -924,7 +1098,7 @@ describe("Custom API", () => {
 
   test("a bad URL typed after an uploaded spec shows the URL error", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://prod.example.com",
@@ -957,7 +1131,7 @@ describe("Custom API", () => {
 
   test("a spec with several servers asks which base URL to call", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "",
@@ -1000,7 +1174,7 @@ describe("Custom API", () => {
 
   test("a server variable with no default asks for the base URL", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://api.example.com/{version}",
@@ -1022,7 +1196,7 @@ describe("Custom API", () => {
 
   test("a server that is not http(s) asks for the base URL", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "ftp://files.example.com/api",
@@ -1048,7 +1222,7 @@ describe("Custom API", () => {
 
   test("a spec that Onyx cannot add shows its error at the URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({
             error_code: "VALIDATION_ERROR",
@@ -1086,8 +1260,8 @@ describe("Custom API", () => {
 
   test("a URL with no spec and no GraphQL is a REST base URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () => failure(400),
       "POST /api/admin/integrations": makeDetail({ id: 14 }),
       "/api/admin/integrations": [],
     });
@@ -1140,6 +1314,7 @@ describe("Custom API", () => {
           oauth_client: null,
           state: "available",
           organization_fields: null,
+          user_fields: null,
           config: {
             shape: "openapi",
             openapi_document: null,
@@ -1157,7 +1332,7 @@ describe("Custom API", () => {
   test("a URL that Onyx cannot reach stays on the URL, with endpoints by hand second", async () => {
     const detail = "Onyx could not connect to the spec URL.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
           status: 502,
         }),
@@ -1213,14 +1388,14 @@ describe("Custom API", () => {
     const detail = "The URL timed out.";
     let reachable = false;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         reachable
           ? failure(400)
           : new Response(
               JSON.stringify({ error_code: "BAD_GATEWAY", detail }),
               { status: 502 }
             ),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://billing.example.com/graphql",
         graphql_schema: "type Query { invoices: Int }",
@@ -1254,7 +1429,7 @@ describe("Custom API", () => {
   test("the same URL checked again after a warning keeps the endpoints", async () => {
     const detail = "The URL timed out.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
           status: 502,
         }),
@@ -1297,7 +1472,7 @@ describe("Custom API", () => {
   test("a URL whose answer is over the spec size limit warns and is a REST base URL", async () => {
     const detail = "The spec is larger than 5 MB.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({ error_code: "PAYLOAD_TOO_LARGE", detail }),
           { status: 413 }
@@ -1325,8 +1500,8 @@ describe("Custom API", () => {
   test("an endpoint whose introspection fails is a REST base URL with no warning", async () => {
     const detail = "The URL did not answer in time.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(JSON.stringify({ error_code: "BAD_GATEWAY", detail }), {
           status: 502,
         }),
@@ -1366,7 +1541,7 @@ describe("Custom API", () => {
       i % 2 ? `${key} Add` : `${key}?q Read`
     );
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         ...largeSpec(keys, lines),
         description: "The Onyx API.",
         detected_sign_in: {
@@ -1421,7 +1596,7 @@ describe("Custom API", () => {
   test("a large spec with no endpoint selected asks for one on Add", async () => {
     const keys = Array.from({ length: 31 }, (_, i) => `POST /items/${i}`);
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": largeSpec(keys),
+      "POST /api/integrations/openapi": largeSpec(keys),
       "POST /api/admin/integrations": makeDetail({ id: 16 }),
       "/api/admin/integrations": [],
     });
@@ -1444,7 +1619,7 @@ describe("Custom API", () => {
     const keys = Array.from({ length: 31 }, (_, i) => `GET /items/${i}`);
     let finish: (value: Response) => void = () => {};
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": largeSpec(keys),
+      "POST /api/integrations/openapi": largeSpec(keys),
       "POST /api/admin/integrations": () =>
         new Promise<Response>((resolve) => {
           finish = resolve;
@@ -1471,7 +1646,7 @@ describe("Custom API", () => {
 
   test("a new URL checks again and starts the setup over", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "https://pets.example.com",
@@ -1512,8 +1687,8 @@ describe("Custom API", () => {
 
   test("a failed check is an error, not a REST base URL", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(500),
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () => failure(500),
     });
     const { user } = open({ kind: "api" });
     await fillConnect(
@@ -1534,8 +1709,8 @@ describe("Custom API", () => {
   test("a schema over the size limit shows the size error", async () => {
     const detail = "The schema is larger than 5 MB. Upload a smaller SDL file.";
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(JSON.stringify({ detail }), { status: 413 }),
     });
     const { user } = open({ kind: "api" });
@@ -1648,8 +1823,8 @@ type Mutation { ticketClose(id: ID!): Ticket }
 type Ticket { id: ID! title: String! }
 extend type Query { closedTickets: [Ticket!]! }`;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1692,8 +1867,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
     const depth = 500_000;
     const schema = `type Query { a${"(".repeat(depth)}${")".repeat(depth)}: Int b: Int }`;
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1714,8 +1889,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
   test("a GraphQL schema with a long name and no colon counts at once", async () => {
     const schema = `type Query { a: Int b: Int ${"x".repeat(100_000)} }`;
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1743,8 +1918,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
       `"${'\\"'.repeat(100_000)}`,
     ].join("\n");
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: schema,
@@ -1764,8 +1939,8 @@ extend type Query { closedTickets: [Ticket!]! }`;
 
   test("a schema block without a mutation root counts no mutations", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": {
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": {
         shape: "graphql",
         endpoint_url: "https://api.example.com/graphql",
         graphql_schema: `schema { query: Root }
@@ -1788,7 +1963,7 @@ type Ticket { id: ID! }`,
 
   test("a base URL that Onyx guessed is flagged until it is edited", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "",
@@ -1817,7 +1992,7 @@ type Ticket { id: ID! }`,
 
   test("a server variable left in the base URL asks for a real value", async () => {
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": {
+      "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
         base_url: "http://127.0.0.1:{port}/var2",
@@ -1846,7 +2021,7 @@ type Ticket { id: ID! }`,
 
   test("a spec file URL over the size limit does not become the base URL", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({
             error_code: "PAYLOAD_TOO_LARGE",
@@ -1869,7 +2044,7 @@ type Ticket { id: ID! }`,
 
   test("a URL that answers 404 asks to fix it, with endpoints by hand second", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({
             error_code: "INVALID_INPUT",
@@ -1878,7 +2053,7 @@ type Ticket { id: ID! }`,
           }),
           { status: 400 }
         ),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+      "POST /api/integrations/graphql": () => failure(400),
     });
     const { user } = open({ kind: "api" });
     await connect(
@@ -1909,7 +2084,7 @@ type Ticket { id: ID! }`,
     const detail =
       "Onyx cannot fetch the spec: Access to hostname 'billing.internal' is not allowed.";
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
+      "POST /api/integrations/openapi": () =>
         new Response(
           JSON.stringify({ error_code: "BAD_GATEWAY", detail, blocked: true }),
           { status: 502 }
@@ -1934,8 +2109,8 @@ type Ticket { id: ID! }`,
       "The API answered with an error: Ticket service unavailable.";
     let answers = 0;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         ++answers === 1
           ? new Response(
               JSON.stringify({
@@ -1976,10 +2151,8 @@ type Ticket { id: ID! }`,
   function mockGraphqlError(schema = "type Query { tickets: Int }") {
     let answers = 0;
     return mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": (
-        init?: RequestInit
-      ) =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": (init?: RequestInit) =>
         ++answers === 1
           ? new Response(
               JSON.stringify({
@@ -2001,10 +2174,7 @@ type Ticket { id: ID! }`,
 
   function introspections(fetchMock: jest.SpyInstance): unknown[] {
     return fetchMock.mock.calls
-      .filter(
-        ([input]) =>
-          String(input) === "/api/admin/integrations/graphql-introspect"
-      )
+      .filter(([input]) => String(input) === "/api/integrations/graphql")
       .map(([, init]) => JSON.parse(String(init?.body)));
   }
 
@@ -2196,8 +2366,8 @@ type Ticket { id: ID! }`,
 
   test("a GraphQL API that needs a key says why Add needs a schema when each user adds a key", async () => {
     mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(
           JSON.stringify({
             error_code: "INVALID_INPUT",
@@ -2236,13 +2406,47 @@ type Ticket { id: ID! }`,
     ).not.toBeInTheDocument();
   });
 
+  test("on Customize, a GraphQL API that needs a key asks for the user's own key, not one key now", async () => {
+    mockGlobalHolder = mockManager = false;
+    mockFetch({
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
+        new Response(
+          JSON.stringify({
+            error_code: "INVALID_INPUT",
+            detail: add.detected.graphqlNeedsKey,
+            needs_key: true,
+          }),
+          { status: 400 }
+        ),
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "api" }, "customize");
+    await fillConnect(
+      user,
+      "GitHub",
+      add.api.url.title,
+      "https://api.example.com/graphql"
+    );
+    await screen.findByText(add.detected.graphqlNeedsKey);
+    await user.click(screen.getByRole("radio", { name: "No sign-in" }));
+    await submit(user);
+
+    expect(
+      await screen.findByText(add.graphql.schema.needsOwnKey)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(add.graphql.schema.needsKey)
+    ).not.toBeInTheDocument();
+  });
+
   test("a GraphQL API that needs a key loads its schema with the key on Add", async () => {
     const endpoint = "https://api.example.com/graphql";
     const schema = "type Query { viewer: String }";
     let introspections = 0;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         ++introspections === 1
           ? new Response(
               JSON.stringify({
@@ -2284,8 +2488,7 @@ type Ticket { id: ID! }`,
       })
     );
     const withKey = fetchMock.mock.calls.filter(
-      ([input]) =>
-        String(input) === "/api/admin/integrations/graphql-introspect"
+      ([input]) => String(input) === "/api/integrations/graphql"
     )[1];
     expect(JSON.parse(String(withKey?.[1]?.body))).toEqual({
       endpoint_url: endpoint,
@@ -2298,8 +2501,8 @@ type Ticket { id: ID! }`,
     const refusal = "The endpoint refused the key. Check the key.";
     let introspections = 0;
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () => failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () =>
+      "POST /api/integrations/openapi": () => failure(400),
+      "POST /api/integrations/graphql": () =>
         new Response(
           JSON.stringify(
             ++introspections === 1
@@ -2441,9 +2644,8 @@ describe("Review screen", () => {
       server_name: "Docs Server",
     });
     const fetchMock = mockFetch({
-      "POST /api/admin/integrations/openapi-import": () =>
-        spec ? SPEC : failure(400),
-      "POST /api/admin/integrations/graphql-introspect": () => failure(400),
+      "POST /api/integrations/openapi": () => (spec ? SPEC : failure(400)),
+      "POST /api/integrations/graphql": () => failure(400),
       "POST /api/admin/integrations": makeDetail({ id: 21 }),
       "/api/admin/integrations": [],
     });
@@ -2859,6 +3061,21 @@ describe("MCP sign-in from the probe", () => {
     });
   });
 });
+
+test.each([
+  ["a user who can add", true, add.mcp.probe.forbidden],
+  ["a user who cannot add", false, add.mcp.probe.forbiddenCannotAdd],
+])(
+  "a server that only an admin can check tells %s whether they can still add it",
+  async (_, canAdd, message) => {
+    mockGlobalHolder = canAdd;
+    mockManager = canAdd;
+    mockProbe.mockRejectedValue(new FetchError("Forbidden", 403, null));
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://vendor.example.com/mcp");
+    expect(await screen.findByText(message)).toBeVisible();
+  }
+);
 
 describe("OAuth client of an MCP server", () => {
   const NO_REGISTRATION = {

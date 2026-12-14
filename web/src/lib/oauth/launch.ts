@@ -1,6 +1,6 @@
 import * as yup from "yup";
-import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 import { fetchErrorDetail } from "@/lib/fetcher";
+import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 
 export type OAuthLaunchFailure =
   | "popup_blocked"

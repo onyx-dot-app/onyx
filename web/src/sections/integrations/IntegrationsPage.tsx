@@ -134,14 +134,21 @@ export default function IntegrationsPage() {
   const selected = integrations.filter((row) =>
     selectedIds.has(String(row.id))
   );
-  // One table: every integration, then each catalog entry as Needs setup.
-  // An organization can set up one entry many times, so an entry stays.
+  // One table: every integration, then each catalog entry that the
+  // organization has no shared integration of yet, as Needs setup. A
+  // private one does not count. Browse apps sets up an entry again.
+  const sharedKeys = new Set(
+    (data ?? [])
+      .filter((integration) => integration.state !== "off")
+      .map((integration) => integration.catalog_key)
+  );
   const rows: Row[] = [
     ...integrations.map((integration) => ({ integration })),
     ...(catalog.data ?? [])
       .filter(
         (entry) =>
           entry.can_set_up &&
+          !sharedKeys.has(entry.key) &&
           kind !== "api" &&
           `${entry.name} ${entry.description}`
             .toLocaleLowerCase()

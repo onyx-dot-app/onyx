@@ -8,7 +8,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { toast, type ToastAction } from "@opal/layouts";
 import { SvgPlus, SvgSettings } from "@opal/icons";
@@ -25,6 +25,10 @@ import {
   testIntegrationConnection,
   updateIntegration,
 } from "@/lib/integrations/svc";
+import {
+  oauthFailureMessage,
+  opensOAuthInSystemBrowser,
+} from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import { withChatAccess } from "@/lib/integrations/chat";
@@ -34,7 +38,8 @@ import {
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { oauthFailureMessage } from "@/lib/oauth/launch";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { needUnmet } from "@/lib/plugins/needs";
 import {
   INTEGRATION_STATE_REASONS,
@@ -88,19 +93,36 @@ export function useRefreshIntegrationLists(
 }
 
 /** Refreshes each cache that a change to one integration can change: the
- * lists of `useRefreshIntegrationLists` and its admin detail. */
+ * lists of `useRefreshIntegrationLists`, its admin detail and its member
+ * configuration. */
 export function useRefreshIntegration(id: number): () => Promise<void> {
   const { mutate } = useSWRConfig();
   const refreshLists = useRefreshIntegrationLists();
   return useCallback(async () => {
-    await Promise.all([refreshLists(), mutate(SWR_KEYS.adminIntegration(id))]);
+    await Promise.all([
+      refreshLists(),
+      mutate(SWR_KEYS.adminIntegration(id)),
+      mutate(SWR_KEYS.integrationConfiguration(id)),
+    ]);
   }, [refreshLists, mutate, id]);
 }
 
+/** The settings of the user's own private integration, through the member
+ * route. Null skips the fetch. */
+export function useOwnIntegrationConfiguration(id: number | null) {
+  return useSWR<AdminIntegrationDetail, Error>(
+    id === null ? null : SWR_KEYS.integrationConfiguration(id),
+    errorHandlingFetcher,
+    { onErrorRetry: skipRetryOnAuthError }
+  );
+}
+
 /** Saves the description of an integration and reports the result. A failed
- * save throws again, so the editor can stay open with its draft. */
+ * save throws again, so the editor can stay open with its draft. `own`: the
+ * member route, for the user's own private integration. */
 export function useSaveIntegrationDescription(
-  id: number
+  id: number,
+  own = false
 ): (description: string | null) => Promise<void> {
   const t = useTranslations("admin.integrations.detail.overview");
   const { mutate } = useSWRConfig();
@@ -109,7 +131,7 @@ export function useSaveIntegrationDescription(
   return async function saveDescription(description) {
     let saved: AdminIntegrationDetail;
     try {
-      saved = await updateIntegration(id, { description });
+      saved = await updateIntegration(id, { description }, own);
     } catch (error) {
       toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
       throw error;
@@ -143,6 +165,44 @@ export function useSaveIntegrationDescription(
     ]);
     toast.success(t("descriptionSaved"));
     await refreshIntegration();
+  };
+}
+
+/** Signs the user in to their own new integration, in the tab that the Add
+ * click opened. The sign-in goes on in that tab while the page goes to the
+ * integration, and the lists and actions refresh when it ends. Without a
+ * tab, it continues in this tab and resolves "redirected". */
+export function useSignInToOwnIntegration(): (
+  created: { id: number; name: string },
+  returnPath: string,
+  popup: Window | null
+) => Promise<"redirected" | "continue"> {
+  const t = useTranslations("plugins.member.connection");
+  const { mutate } = useSWRConfig();
+  const refreshIntegrationLists = useRefreshIntegrationLists();
+  return async function signIn(created, returnPath, popup) {
+    const signedIn = connectWithOAuth(
+      (path) => startUserOAuth(created.id, path),
+      returnPath,
+      undefined,
+      popup
+    ).catch((error: unknown) => {
+      const message = oauthFailureMessage(error, t("failed"));
+      if (message) toast.error(message);
+      return null;
+    });
+    void signedIn.then(async (result) => {
+      if (result === "connected")
+        toast.success(t("connected", { name: created.name }));
+      // The integration's page opened before the sign-in ended, so its
+      // actions are from before the connection.
+      await Promise.all([
+        refreshIntegrationLists(),
+        mutate(SWR_KEYS.integrationActionPolicies(created.id)),
+      ]);
+    });
+    if (popup || opensOAuthInSystemBrowser()) return "continue";
+    return (await signedIn) === "redirected" ? "redirected" : "continue";
   };
 }
 
@@ -309,6 +369,18 @@ export function useConnectionTest(
   return { running, run };
 }
 
+/** Whether the user can change or delete an integration on the member
+ * routes: their own private integration, with create:integrations outright.
+ * Customize changes only these, for a manager too. */
+export function useOwnsPrivateIntegration(
+  integration: Pick<MemberIntegration, "private_to_you"> | undefined
+): boolean {
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  return !!integration?.private_to_you && canCreate;
+}
+
 export function useMemberIntegrations() {
   return useSWR<MemberIntegration[], Error>(
     SWR_KEYS.integrations,
@@ -472,6 +544,19 @@ export interface CredentialsPrompt {
   onConnected: () => void;
 }
 
+/** Refreshes the member list and the user's actions of one integration: a
+ * connect or disconnect changes both, and the detail page shows its Actions
+ * tab from the actions. */
+function useRefreshMemberIntegration(): (id: number) => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return async (id) => {
+    await Promise.all([
+      mutate(SWR_KEYS.integrations),
+      mutate(SWR_KEYS.integrationActionPolicies(id)),
+    ]);
+  };
+}
+
 /** Connect: the user's own sign-in when the integration needs one (OAuth in
  * a new tab, or the API key form), which also turns it on for the user;
  * else it turns the integration on. A turn-on that leaves the integration
@@ -490,14 +575,14 @@ export function useIntegrationConnect(
 ) {
   const t = useTranslations("plugins.member.connection");
   const memberReason = useMemberReason();
-  const { mutate } = useSWRConfig();
+  const refreshIntegration = useRefreshMemberIntegration();
   const [busy, setBusy] = useState(false);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const focusRef = useRef<HTMLSpanElement>(null);
   const name = integration?.name ?? "";
 
   async function refresh() {
-    await mutate(SWR_KEYS.integrations);
+    if (integration) await refreshIntegration(integration.id);
   }
 
   async function connected() {
@@ -579,13 +664,15 @@ export function useIntegrationConnect(
 
 /** Disconnect: the server turns the integration off for the user and
  * deletes the user's own sign-in. `onDisconnected` runs after a success.
- * Nothing happens while an installed plugin needs the integration. */
+ * `usedBy` lists the installed plugins that need the integration and so
+ * keep it connected. Nothing happens while one needs it. */
 export function useIntegrationDisconnect(
   integration: MemberIntegration | undefined,
   onDisconnected?: () => void | Promise<void>
 ) {
   const t = useTranslations("plugins.member.connection");
-  const { mutate } = useSWRConfig();
+  const format = useFormatter();
+  const refreshIntegration = useRefreshMemberIntegration();
   const [disconnecting, setDisconnecting] = useState(false);
   async function disconnect() {
     if (!integration || integration.used_by_plugins.length > 0) return;
@@ -597,11 +684,14 @@ export function useIntegrationDisconnect(
     } catch (error) {
       toast.error(fetchErrorDetail(error) ?? t("disconnectFailed"));
     } finally {
-      await mutate(SWR_KEYS.integrations);
+      await refreshIntegration(integration.id);
       setDisconnecting(false);
     }
   }
-  return { disconnecting, disconnect: () => void disconnect() };
+  const usedBy = integration?.used_by_plugins.length
+    ? format.list(integration.used_by_plugins)
+    : undefined;
+  return { disconnecting, disconnect: () => void disconnect(), usedBy };
 }
 
 /** Connect of the admin's own account, for a control outside the header. */

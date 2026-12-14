@@ -176,9 +176,10 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 
 **Set up** opens one of these pages:
 
-- For an app from the Onyx catalog that no integration serves, the setup page of the app. After you click **Set up**
-  on that page, Onyx opens the **Actions** tab of the new integration,
-  or its **Configuration** tab if the setup is not complete.
+- For an app from the Onyx catalog that no integration serves, the setup page of the app. If you manage integrations,
+  the page is in the Admin Panel. After you click **Set up** on that page,
+  Onyx opens the **Actions** tab of the new integration, or its **Configuration** tab if the setup is not complete.
+  Otherwise, the page is **Connect** _app_ in **Customize → Integrations**, where you click **Sign in with** _app_.
 - For an integration that needs setup, the **Configuration** tab of the integration.
 - For a URL that no integration has, the **Add** _name_ form, for example **Add Linear**,
   with the name and the URL of the MCP server filled in. After you click **Add**, Onyx opens the plugin again.
@@ -475,7 +476,50 @@ Click **Customize → Integrations**. **Discover** has these sections:
 | Section | Integrations |
 | --- | --- |
 | **From your organization** | The integrations that your admin gave to everyone, to your groups, or to you |
-| **From Onyx** | The integrations from the Onyx catalog. If you can add integrations, each app in the catalog also has a card with **Set up**, which opens the setup page of the app. You can set up one app more than once. |
+| **From Onyx** | The integrations from the Onyx catalog. If you can add integrations, each app that you can set up for yourself also has a card with **+**. Click the card or **+** to open the **Connect** _app_ page. You can set up one app more than once. |
+
+To connect an app from the catalog:
+
+<Steps>
+  <Step title="Open the Connect page">
+    On the **From Onyx** card of the app, click **+**. The **Connect** _app_ page opens, for example **Connect Linear**.
+  </Step>
+
+  <Step title="Sign in">
+    Click **Sign in with** _app_. Onyx opens the app in a new tab.
+  </Step>
+
+  <Step title="Approve access">
+    In the new tab, sign in with your own account of the app and approve access.
+  </Step>
+</Steps>
+
+Onyx adds the integration and opens its page. When you finish the sign-in, the integration shows as connected.
+If your browser blocks the new tab, the sign-in continues in the same tab and then returns to the integration.
+
+An integration that you add in **Customize → Integrations**, from the catalog or with **Add**, is private.
+Only you can use it. If you manage integrations, you can share it later in **Admin Panel → Integrations**.
+An app that needs an OAuth app of your organization does not show here. Your admin sets it up.
+If you open the setup page of such an app, the page tells you to ask an admin, with **Back**.
+If you manage integrations, the page has **Open Admin Panel**, which opens the setup of the app for your organization.
+
+When you add an integration with **Add**, the **Sign-in Method** has only your own sign-in:
+
+| Sign-in | What happens |
+| --- | --- |
+| **No sign-in** | Onyx calls the service with no credential. |
+| **Your API key** | Paste your key in the form. When you click **Add**, Onyx checks the key and saves it as your connection. If the service refuses the key, Onyx does not add the integration. |
+| **Sign in with OAuth** | When you click **Add**, Onyx opens the service in a new tab. Sign in with your own account. The OAuth client details are under **Advanced**. Most services do not need them. |
+
+One key or one account for the whole organization is set up only in **Admin Panel → Integrations**.
+
+The page of your own private integration has a **Configuration** tab. On it, you can change the name, the server URL,
+the endpoints or the schema, and your sign-in method. If you change the sign-in method, Onyx asks you to confirm,
+because it disconnects your account. Save, then connect again.
+
+If an admin shares your integration with other users, or you can no longer add integrations,
+the **Configuration** tab and **Delete** do not show. The **Overview** tab tells you why.
+Only an admin can then change the integration, in **Admin Panel → Integrations**.
 
 The sidebar lists your connected integrations under **Connected**. To search them, point to **Connected**,
 then click the search icon.
@@ -485,10 +529,11 @@ Each card shows your state and one action:
 | Card | State |
 | --- | --- |
 | **+** | Not connected. Click **+** to connect the integration. If it needs your own account, **+** also signs you in. |
-| **Connected** and the remove icon | Connected. Click the remove icon to disconnect. |
-| **Connected** and **Used by** with plugin names | Connected, and an installed plugin needs the integration. To disconnect the integration, uninstall those plugins first. |
+| A green **Connected** tag next to the name | Connected. To disconnect, click the **...** menu on the card, then click **Disconnect**. If an installed plugin needs the integration, **Disconnect** is not available. Point to it to see the plugin names, and uninstall those plugins first. |
 | **Required** | Your admin requires the integration. You cannot disconnect it. |
 | **Not available** | Only an admin can fix this. The card says what to ask your admin. |
+
+If you added a private integration, its **...** menu also has **Delete**.
 
 An integration that your admin gave only to groups that you are not in shows **Not available** and **Ask your admin for
 access.** Other integrations that your admin did not give to you do not show.
@@ -502,13 +547,15 @@ The **Actions** tab lists the actions, and shows when the integration has action
 the tab shows an error and **Retry**. Click **Integrations** in the path at the top to go back.
 
 On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account,
-so the integration can do what that account can do. **Your own account** means that you sign in with your own account,
+so the integration can do what that account can do.
+**Your key** and **Your account** mean that Onyx uses your own key or your own account,
 so the integration can do only what you can do.
 
 - **Connect** turns the integration on. If it needs your own account, **Connect** also signs you in.
   For an OAuth sign-in, sign in with the service in the new tab. If your browser blocks the new tab,
   the sign-in continues in the same tab. For an API key, enter the values that the form asks for.
-  If you cancel the sign-in, the integration stays not connected.
+  If the service refuses the key, the form stays open and shows the reason under the key. If you cancel the sign-in,
+  the integration stays not connected.
 - An integration with Onyx login uses your single sign-on. If you signed in to Onyx without single sign-on,
   or your sign-in cannot be renewed, the integration shows an error in place of **Connect**.
   Sign out of Onyx and sign in again with SSO to use it.
@@ -518,7 +565,7 @@ so the integration can do only what you can do.
 
 Sign in with the account that the agent should use. The agent acts as that account.
 
-Your admin sets the access of each integration: **Off**, **Available** or **Required**.
+Your admin sets the access of each integration: **Not available**, **Available** or **Required**.
 You cannot disconnect a **Required** integration. If a Required integration needs your own account,
 Onyx shows the **Connect your work tools** page in place of the app. Click **Connect** on that page.
 A custom agent uses each integration that it links to, if you have access and are signed in.

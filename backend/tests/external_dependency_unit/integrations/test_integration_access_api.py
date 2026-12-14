@@ -999,6 +999,26 @@ def test_the_creator_of_an_off_integration_can_use_it(
     assert _member_access(member, integration_id, db_session) is None
 
 
+def test_a_personal_add_is_private_and_on_for_an_admin(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    detail = api.create_own_integration(
+        IntegrationCreate(
+            state=IntegrationAvailability.AVAILABLE,
+            name=f"weather-{uuid4().hex[:8]}",
+            auth_mode=IntegrationAuthMode.NONE,
+            config=OpenApiConfigInput(openapi_document=json.dumps(OPENAPI_SPEC)),
+        ),
+        admin,
+        db_session,
+    )
+    created.append(detail.id)
+
+    assert _installation_policy(db_session, detail.id) is NOT_AVAILABLE_POLICY
+    assert _enabled_in_member_list(admin, detail.id, db_session) is True
+    assert _member_access(member, detail.id, db_session) is None
+
+
 def test_making_an_off_integration_available_keeps_its_users(
     db_session: Session,
     admin: User,

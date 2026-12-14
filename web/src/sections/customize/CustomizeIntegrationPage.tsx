@@ -1,14 +1,20 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { PageLoader } from "@opal/loaders";
+import { Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { integrationHref } from "@/lib/customize/paths";
+import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import {
   useMemberActionPolicies,
   useMemberIntegrations,
+  useOwnIntegrationConfiguration,
+  useOwnsPrivateIntegration,
   useSaveIntegrationDescription,
 } from "@/lib/integrations/hooks";
+import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -22,7 +28,8 @@ import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
-import { useIntegrationDescription } from "@/lib/customize/hooks";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 
 interface CustomizeIntegrationPageProps {
   integrationId: number;
@@ -52,8 +59,15 @@ export default function CustomizeIntegrationPage({
     (actions.error !== undefined && !actions.data);
 
   const requiredBadge = useRequiredBadge(integration?.access.required ?? false);
+  // Customize is personal setup: it changes and deletes only the user's own
+  // private integration, on the member routes, for a manager too.
+  const ownsPrivate = useOwnsPrivateIntegration(integration);
 
-  const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
+  const requestedTab = searchParams.get("tab");
+  const tab =
+    requestedTab === "actions" || requestedTab === "configuration"
+      ? requestedTab
+      : "overview";
   const pageHref = integrationHref(integrationId);
   return (
     <CustomizePanel
@@ -70,13 +84,26 @@ export default function CustomizeIntegrationPage({
       status={integration && <IntegrationStatus integration={integration} />}
       actions={
         integration && (
-          <IntegrationConnectButton
-            integration={integration}
-            returnPath={pageHref}
-            prominence="primary"
-            allowDisconnect
-            hideReason
-          />
+          <>
+            {ownsPrivate && (
+              <IntegrationAdminMenu
+                integration={{ ...integration, can_delete: true }}
+                own
+                placement="header"
+                onDeleted={() =>
+                  navigation.go(customizeTabHref("integrations"))
+                }
+              />
+            )}
+            <IntegrationConnectButton
+              integration={integration}
+              returnPath={pageHref}
+              prominence="primary"
+              header
+              allowDisconnect
+              hideReason
+            />
+          </>
         )
       }
       tabs={
@@ -87,8 +114,28 @@ export default function CustomizeIntegrationPage({
                 label: tabCopy("overview"),
                 // An open description draft stays across a tab change.
                 keepMounted: true,
-                content: <IntegrationOverview integration={integration} />,
+                content: (
+                  <IntegrationOverview
+                    integration={integration}
+                    ownsPrivate={ownsPrivate}
+                  />
+                ),
               },
+              ...(ownsPrivate
+                ? [
+                    {
+                      value: "configuration" as const,
+                      label: tabCopy("configuration"),
+                      // Unsaved Configuration drafts stay across a tab change.
+                      keepMounted: true,
+                      content: (
+                        <OwnIntegrationConfiguration
+                          integrationId={integration.id}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               ...(showActions
                 ? [
                     {
@@ -114,25 +161,50 @@ export default function CustomizeIntegrationPage({
   );
 }
 
+interface OwnIntegrationConfigurationProps {
+  integrationId: number;
+}
+
+/** The Configuration tab of the user's own private integration, from the
+ * member route. */
+function OwnIntegrationConfiguration({
+  integrationId,
+}: OwnIntegrationConfigurationProps) {
+  const t = useTranslations("customize.integrationPage");
+  const { data, error } = useOwnIntegrationConfiguration(integrationId);
+  if (data) return <IntegrationConfigurationTab integration={data} own />;
+  if (error)
+    return (
+      <Text as="p" font="main-ui-body" color="text-03">
+        {t("configurationLoadFailed")}
+      </Text>
+    );
+  return <PageLoader />;
+}
+
 interface IntegrationPanelProps {
   integration: MemberIntegration;
+  /** The user changes it on the member routes. */
+  ownsPrivate: boolean;
 }
 
 /** The description beside the facts, as on a skill or plugin page, then
  * the plugins that use it. */
-function IntegrationOverview({ integration }: IntegrationPanelProps) {
+function IntegrationOverview({
+  integration,
+  ownsPrivate,
+}: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
-  const describe = useIntegrationDescription();
-  const saveDescription = useSaveIntegrationDescription(integration.id);
+  const saveDescription = useSaveIntegrationDescription(integration.id, true);
 
   return (
     <>
       <DetailOverview
         description={{
-          text: describe(integration) ?? null,
-          edit: integration.access.can_manage
+          text: integration.description,
+          edit: ownsPrivate
             ? {
                 value: integration.description,
                 placeholder: overviewCopy("descriptionPlaceholder"),
@@ -146,15 +218,39 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
           },
-          !!integration.server_url && {
-            label: t("overview.url"),
-            value: integration.server_url,
-            mono: true,
-            oneLine: true,
-          },
+          // The server address is a setup detail of the person who added it.
+          integration.created_by_you &&
+            !!integration.server_url && {
+              label: t("overview.url"),
+              value: integration.server_url,
+              mono: true,
+              oneLine: true,
+            },
         ]}
       />
+      {integration.created_by_you && !ownsPrivate && (
+        <LockedNote manages={integration.access.can_manage} />
+      )}
       <UsedByPlugins integrationId={integration.id} panel="customize" />
     </>
+  );
+}
+
+interface LockedNoteProps {
+  manages: boolean;
+}
+
+/** Why the user's own integration has no Configuration tab and no Delete
+ * here: it is given to others, or the user cannot add integrations now. */
+function LockedNote({ manages }: LockedNoteProps) {
+  const t = useTranslations("customize.integrationPage");
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  const reason = !canCreate ? "permission" : manages ? "manager" : "shared";
+  return (
+    <Text as="p" font="secondary-body" color="text-03">
+      {t("lockedNote", { reason })}
+    </Text>
   );
 }

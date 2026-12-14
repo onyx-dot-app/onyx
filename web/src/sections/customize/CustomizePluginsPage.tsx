@@ -53,6 +53,7 @@ import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,
   type AdminSkillsFilters,
 } from "@/sections/skills/AdminSkillsTable";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 /** The Plugins tab is the catalog of plugins to install; the admin panel
  * lists every plugin the admin sees in one table. In both panels a plugin,
@@ -70,6 +71,7 @@ export default function CustomizePluginsPage() {
   const marketplaceList = useMarketplaces();
   const locale = useLocale();
   const { isAdmin } = useUser();
+  const canCreate = useCanCreatePlugins();
   const revalidate = useRefreshPluginLists();
   const { skills, entries } = usePluginEntries(panel);
   const [sharing, setSharing] = useState<CustomSkill | null>(null);
@@ -95,7 +97,7 @@ export default function CustomizePluginsPage() {
   const enablement = usePluginEnablement(skills.refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
-  const addMenu = (
+  const addMenu = canCreate && (
     <AddSkillMenu
       upload="plugin"
       onUploadPlugin={uploadPlugin}
@@ -140,7 +142,8 @@ export default function CustomizePluginsPage() {
   );
 
   if (openId) return <MemberPluginDetailPage key={openId} pluginId={openId} />;
-  if (creating)
+  // A saved link can open a creation view after the user lost create:plugins.
+  if (creating && canCreate)
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}
@@ -174,12 +177,14 @@ export default function CustomizePluginsPage() {
           height="auto"
           wrap
         >
-          <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
-            {t("plugins.empty.upload")}
-          </Button>
+          {canCreate && (
+            <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
+              {t("plugins.empty.upload")}
+            </Button>
+          )}
           {/* Only once the list loads empty: no flash for users who already
               have marketplaces. */}
-          {marketplaceList.marketplaces?.length === 0 && (
+          {canCreate && marketplaceList.marketplaces?.length === 0 && (
             <Button
               prominence="secondary"
               icon={SvgGitHub}
@@ -293,7 +298,7 @@ export default function CustomizePluginsPage() {
       query={query}
       onQueryChange={setQuery}
       sections={sections}
-      canCreate
+      canCreate={canCreate}
       empty={shown.length === 0}
       emptyState={emptyState}
       loading={skills.isLoading}

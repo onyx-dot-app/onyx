@@ -106,6 +106,7 @@ const NOTION_ENTRY: CatalogIntegrationView = {
   setup_steps: [],
   enable_command: null,
   can_set_up: true,
+  can_set_up_personally: true,
   products: [
     {
       key: "notion",
@@ -126,7 +127,7 @@ const AIRTABLE = {
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
-test("one table lists the integrations and the catalog entries that can be set up, with Needs setup alone", async () => {
+test("one table lists the integrations and the catalog entries that the organization has not set up, with Needs setup alone", async () => {
   mockList({
     "/api/admin/integrations": [
       { ...linear, catalog_key: "linear" },
@@ -150,14 +151,17 @@ test("one table lists the integrations and the catalog entries that can be set u
   const table = await screen.findByRole("table", { name: copy.title });
   expect(screen.getAllByRole("table")).toHaveLength(1);
   expect(within(table).queryByText("Jira")).not.toBeInTheDocument();
-  // Two integrations from one catalog entry, and the entry, which stays.
+  // Two shared integrations from one catalog entry, and no Needs setup row
+  // for that entry.
   expect(
     within(table).getByRole("row", { name: "Open Linear Support" })
   ).toBeInTheDocument();
   expect(
     within(table).getAllByRole("row", { name: "Open Linear" })
-  ).toHaveLength(2);
-  expect(within(table).getByText("Issues and projects")).toBeInTheDocument();
+  ).toHaveLength(1);
+  expect(
+    within(table).queryByText("Issues and projects")
+  ).not.toBeInTheDocument();
 
   const notion = within(
     within(table).getByRole("row", { name: "Open Notion" })
@@ -303,6 +307,7 @@ test("a user who cannot set up a catalog entry reads why and gets no setup form"
   render(<IntegrationsPage />);
 
   expect(await screen.findByText(catalogCopy.cannotSetUp)).toBeVisible();
+  expect(screen.queryByText(/failed to load/)).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", {
       name: new RegExp(`^${catalogCopy.submit}$`),
@@ -321,7 +326,7 @@ test("a setup opens the new integration on the tab that it needs", async () => {
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const submit = await screen.findByRole("button", {
     name: new RegExp(`^${catalogCopy.submit}$`),
   });
@@ -345,7 +350,7 @@ test("a setup sends the name that the admin enters, and needs a name", async () 
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
   const name = await screen.findByRole("textbox", {
     name: copy.add.name.title,
@@ -381,7 +386,7 @@ test("Enter in the name field sends the setup once, also when pressed again whil
     "/api/integrations/catalog": [NOTION_ENTRY],
     "POST /api/admin/integrations": () => new Promise<never>(() => {}),
   });
-  render(<CatalogSetupPage catalogKey="notion" />);
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
   const name = await screen.findByRole("textbox", {
     name: copy.add.name.title,
@@ -1283,4 +1288,19 @@ test("Browse apps lists the catalog by category and search, and Set up opens an 
   );
   await user.click(setUp);
   await waitFor(() => expect(window.location.search).toBe("?catalog=notion"));
+});
+
+test("a private integration from a catalog entry keeps the entry's Needs setup row", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      { ...linear, name: "Notion", catalog_key: "notion", state: "off" },
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<IntegrationsPage />);
+
+  const table = await screen.findByRole("table", { name: copy.title });
+  const rows = within(table).getAllByRole("row", { name: "Open Notion" });
+  expect(rows).toHaveLength(2);
+  expect(within(table).getByText("Pages and databases")).toBeInTheDocument();
 });

@@ -10000,6 +10000,8 @@
       "open": "打开 {name}",
       "loadFailed": "无法加载集成。",
       "add": {
+        "personal": "{share, select, yes {只有您可以使用。您可以稍后共享。} other {只有您可以使用。}}",
+        "personalDescription": "{flow, select, mcp_server {通过 URL 连接远程 MCP 服务器。} other {连接 REST 或 GraphQL API。Onyx 会从 URL 或规范中找到端点。}}{share, select, yes {只有您可以使用。您可以稍后共享。} other {只有您可以使用。}}",
         "label": "添加",
         "created": "已添加 {name}。",
         "createFailed": "无法添加集成。",
@@ -10024,7 +10026,8 @@
             "oauthNoAnswer": "该服务器使用 OAuth 登录，但其登录服务器没有响应。请输入客户端详细信息，或稍后重试。",
             "authUnknown": "该服务器需要登录。请添加 API 密钥请求头或 OAuth。",
             "unreachable": "Onyx 无法访问此服务器。请检查 URL。",
-            "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。"
+            "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。",
+            "forbiddenCannotAdd": "只有管理员可以检查此服务器。您无法添加集成。请联系您的管理员。"
           },
           "transport": {
             "title": "传输方式",
@@ -10087,7 +10090,8 @@
             "upload": "上传 .graphql 文件",
             "required": "请添加架构。",
             "needsKey": "Onyx 需要密钥才能读取架构。请上传架构，或现在添加一个密钥来读取它。",
-            "needsSharedKey": "Onyx 需要密钥才能读取架构。请上传架构，或选择“{option}”来读取它。"
+            "needsSharedKey": "Onyx 需要密钥才能读取架构。请上传架构，或选择“{option}”来读取它。",
+            "needsOwnKey": "Onyx 需要密钥才能读取架构。请上传架构，或添加你的 API 密钥来读取它。"
           },
           "introspect": {
             "submit": "从端点加载",
@@ -10241,7 +10245,12 @@
         "optionTitle": "{option, select, none {无需登录} api_shared {API 密钥，所有人共用一个密钥} api_individual {API 密钥，每位用户添加自己的密钥} oauth_individual {OAuth，每位用户登录} oauth_shared {OAuth，组织共用一个帐户} machine {OAuth，机器对机器} onyx_login {Onyx 登录} other {}}",
         "optionDescription": "{option, select, none {Onyx 不带凭据调用该服务。} api_shared {你现在粘贴一个密钥。所有人都使用它。} api_individual {每位用户在连接时输入密钥。} oauth_individual {每位用户连接自己的帐户。} oauth_shared {你登录一次。所有人都使用该帐户。} machine {Onyx 使用客户端 ID 和密钥获取自己的令牌。} onyx_login {Onyx 发送每位用户的 Onyx 登录。} other {}}",
         "detected": "已检测",
-        "keyRefused": "服务拒绝了此密钥。请检查后重试。"
+        "keyRefused": "服务拒绝了此密钥。请检查后重试。",
+        "personalOptionTitle": "{option, select, none {无需登录} api_individual {你的 API 密钥} oauth_individual {使用 OAuth 登录} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {现在粘贴你自己的密钥。Onyx 只为你使用它。} oauth_individual {添加后，你用自己的账户登录。} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {先保存，然后用您的密钥连接。} oauth_individual {先保存，然后用您的账户登录。} other {}}",
+        "personalKeyTitle": "API 密钥",
+        "advanced": "高级"
       },
       "detail": {
         "title": "集成",
@@ -10290,10 +10299,14 @@
           "signIn": {
             "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",
             "clientCredentialsDescription": "保存登录设置的更改后，Onyx 会获取新的令牌。用户无需连接。",
+            "ownDescription": "如果你更改登录方式、客户端、URL 或范围，你必须重新连接。",
+            "ownSavedConnect": "{method, select, api_key {已保存。现在请用您的密钥连接。} other {已保存。现在请用您的账户登录。}}",
             "confirm": {
               "title": "更改登录方式？",
               "description": "每位用户都必须重新连接 {name} 后才能使用它。",
-              "submit": "更改登录方式"
+              "submit": "更改登录方式",
+              "ownDescription": "Onyx 会断开您的 {name} 账户。保存后请重新连接。",
+              "ownNoSignIn": "Onyx 会删除您保存的密钥或登录。然后它会在不登录的情况下调用 {name}。"
             }
           },
           "alwaysAllow": {
@@ -10426,6 +10439,8 @@
         "retry": "重试",
         "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
+        "askAdmin": "{name} 需要由管理员注册的 OAuth 应用。请让管理员进行设置。",
+        "ownSignIn": "Onyx 会在新标签页中打开 {name}。您使用自己的 {name} 帐户登录并批准访问。",
         "steps": {
           "title": "创建 OAuth 应用",
           "description": "在供应商控制台中完成这些步骤，然后输入客户端。",
@@ -10449,7 +10464,14 @@
         "created": "{name} 已设置。",
         "createFailed": "无法设置 {name}。",
         "category": "{category, select, all {全部} productivity {效率} development {开发} communication {沟通} sales {销售} other {其他}}",
-        "added": "已添加"
+        "added": "已添加",
+        "refused": {
+          "title": "{name} 需要管理员",
+          "inAdminTitle": "在管理面板中设置 {name}",
+          "inAdmin": "你可以在管理面板中为组织设置 {name}。然后在这里连接它。",
+          "back": "返回",
+          "openAdmin": "打开管理面板"
+        }
       }
     },
     "plugins": {
@@ -17369,11 +17391,15 @@
         "label": "共享账号",
         "tooltip": "使用共享账号，可以执行该账号有权执行的操作"
       },
-      "individual": {
-        "label": "你自己的账号",
-        "tooltip": "每位成员使用自己的账号登录，只能执行该成员有权执行的操作"
+      "none": "无需登录",
+      "yourKey": {
+        "label": "你的密钥",
+        "tooltip": "Onyx 使用你自己的密钥调用该服务，因此只能执行你的密钥允许的操作"
       },
-      "none": "无需登录"
+      "yourAccount": {
+        "label": "你的账户",
+        "tooltip": "Onyx 使用你自己的账户调用该服务，因此只能执行你能执行的操作"
+      }
     },
     "state": {
       "member": "{state, select, not_available {不可用} not_connected {未连接} connected {已连接} other {未知}}",
@@ -17432,6 +17458,7 @@
     "integrations": {
       "title": "集成",
       "loadFailed": "无法加载你的集成。",
+      "cannotAdd": "您无法添加集成。请联系您的管理员。",
       "empty": {
         "title": "还没有集成",
         "description": "请让管理员添加集成。",
@@ -17550,8 +17577,11 @@
       },
       "tabs": {
         "overview": "概览",
-        "actions": "操作"
-      }
+        "actions": "操作",
+        "configuration": "配置"
+      },
+      "configurationLoadFailed": "无法加载配置。",
+      "lockedNote": "{reason, select, permission {您现在无法添加集成，因此只有管理员可以更改此集成。} manager {此集成已提供给其他用户。请在管理面板中更改它。} other {管理员共享了此集成，因此只有管理员可以更改它。}}"
     },
     "pluginPage": {
       "tabs": {

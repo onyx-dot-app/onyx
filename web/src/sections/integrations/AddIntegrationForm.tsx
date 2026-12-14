@@ -37,7 +37,10 @@ import {
   isCredentialRefusal,
 } from "@/lib/fetcher";
 import { connectWithOAuth } from "@/lib/integrations/connect";
-import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
+import {
+  useRefreshIntegrationLists,
+  useSignInToOwnIntegration,
+} from "@/lib/integrations/hooks";
 import {
   createIntegration,
   introspectGraphQL,
@@ -79,6 +82,7 @@ import {
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import IntegrationSignInCard, {
   keyFieldNames,
+  personalSignIn,
   signInOptionOf,
   type SignInOption,
 } from "@/sections/integrations/IntegrationSignInFields";
@@ -224,7 +228,7 @@ function suggestedName(found: Detection, url: string): string {
 }
 
 interface AddIntegrationFormProps {
-  /** Admin adds to either library; Customize adds to the user's own. */
+  /** Admin adds for the organization; Customize adds the user's own. */
   from: "admin" | "customize";
   start: AddIntegrationStart;
   onClose: () => void;
@@ -247,7 +251,18 @@ export default function AddIntegrationForm({
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const signInToOwn = useSignInToOwnIntegration();
+  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
+    Permission.MANAGE_ACTIONS
+  );
+  // Customize adds the user's own private integration, for a manager too.
+  const own = from === "customize";
+  // A manager shares an integration in Admin after the add.
+  const canShare = isGlobalHolder || isScopedManager;
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  const canAdd = own ? canCreate : canShare;
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
@@ -352,8 +367,11 @@ export default function AddIntegrationForm({
         : detection.shape;
   const methods: readonly IntegrationAuthMethod[] = SIGN_IN_METHODS[shape];
   const keys = keyFieldNames(signIn);
+  // The key is typed with the add: one key for everyone in Admin, the
+  // user's own key in Customize.
   const needsKeys =
-    signIn.authMode === "shared" && signIn.authMethod === "api_key";
+    signIn.authMethod === "api_key" &&
+    signIn.authMode === (own ? "individual" : "shared");
 
   function newRun(): AbortController {
     run.current?.abort();
@@ -370,11 +388,12 @@ export default function AddIntegrationForm({
     detectedFrom.current = inputs;
     setError(null);
     setDetection(next);
-    setSignIn(signInDraft);
+    const draft = own ? personalSignIn(signInDraft) : signInDraft;
+    setSignIn(draft);
     setDetected(
       next.shape === "mcp_server"
         ? mcpDetected(next.probe)
-        : signInOptionOf(signInDraft)
+        : signInOptionOf(draft)
     );
     setRegistrationUnavailable(
       next.shape === "mcp_server"
@@ -636,13 +655,13 @@ export default function AddIntegrationForm({
       setShowErrors(true);
       return;
     }
-    // One account for everyone: Add goes on to the vendor's consent, in a
-    // tab that opens in the click, before the awaits.
+    // One account for everyone, or the user's own account: Add goes on to
+    // the vendor's consent, in a tab that opens in the click, before the
+    // awaits.
     const consent =
-      from === "admin" &&
       !prefill?.returnTo &&
-      signIn.authMode === "shared" &&
-      signIn.authMethod === "oauth2";
+      signIn.authMethod === "oauth2" &&
+      signIn.authMode === (own ? "individual" : "shared");
     const popup =
       consent && !opensOAuthInSystemBrowser()
         ? window.open("about:blank", "_blank")
@@ -651,19 +670,27 @@ export default function AddIntegrationForm({
     setLineErrors([]);
     try {
       const trimmedDescription = integrationDescription.trim();
+      const typedKeys = needsKeys
+        ? Object.fromEntries(keys.map((key) => [key, keyValues[key] ?? ""]))
+        : null;
       const request: IntegrationCreate = {
         name: name.trim(),
         description: trimmedDescription || null,
         ...signInPayload(signIn),
         config: body,
         state: showAudience ? audience : undefined,
-        organization_fields: needsKeys
-          ? Object.fromEntries(keys.map((key) => [key, keyValues[key] ?? ""]))
-          : null,
+        organization_fields: own ? null : typedKeys,
+        user_fields: own ? typedKeys : null,
       };
-      const created = await createIntegration(request);
+      const created = await createIntegration(request, own);
       toast.success(t("created", { name: created.name }));
       await refreshIntegrationLists();
+      if (own && consent) {
+        const page = integrationHref(created.id);
+        if ((await signInToOwn(created, page, popup)) === "redirected") return;
+        navigation.go(page, { replace: true });
+        return;
+      }
       // Replace the add page, so Back does not open it again.
       if (prefill?.returnTo || from !== "admin") {
         navigation.go(prefill?.returnTo ?? integrationHref(created.id), {
@@ -895,9 +922,11 @@ export default function AddIntegrationForm({
   function summary(found: Detection): string {
     switch (found.shape) {
       case "mcp_server":
-        return found.probe.kind === "public"
-          ? t("mcp.probe.public", { count: found.probe.tool_count })
-          : t(`mcp.probe.${probeKey(found.probe)}`);
+        if (found.probe.kind === "public")
+          return t("mcp.probe.public", { count: found.probe.tool_count });
+        if (found.probe.kind === "forbidden" && !canAdd)
+          return t("mcp.probe.forbiddenCannotAdd");
+        return t(`mcp.probe.${probeKey(found.probe)}`);
       case "openapi":
         return t("detected.openapi", { count: found.view.endpoints.length });
       case "rest":
@@ -1026,20 +1055,22 @@ export default function AddIntegrationForm({
                     ? t("api.tooLarge")
                     : !showErrors || found.config.graphql_schema
                       ? undefined
-                      : // One key for everyone loads the schema on Add.
+                      : // The key typed with the add loads the schema on Add.
                         needsKeys && loadsWithKey
                         ? undefined
                         : !found.needsKey
                           ? t("graphql.schema.required")
-                          : // Each user's own key gives no key field here.
-                            signIn.authMode === "individual" &&
-                              signIn.authMethod === "api_key"
-                            ? t("graphql.schema.needsSharedKey", {
-                                option: signInCopy("optionTitle", {
-                                  option: "api_shared",
-                                }),
-                              })
-                            : t("graphql.schema.needsKey")
+                          : own
+                            ? t("graphql.schema.needsOwnKey")
+                            : // Each user's own key gives no key field here.
+                              signIn.authMode === "individual" &&
+                                signIn.authMethod === "api_key"
+                              ? t("graphql.schema.needsSharedKey", {
+                                  option: signInCopy("optionTitle", {
+                                    option: "api_shared",
+                                  }),
+                                })
+                              : t("graphql.schema.needsKey")
                 }
               >
                 <InputSingleUpload
@@ -1189,6 +1220,7 @@ export default function AddIntegrationForm({
             setKeyRefused(false);
           }}
           keyError={keyRefused ? signInCopy("keyRefused") : undefined}
+          personal={own}
         />
         {showAudience && (
           <AudienceCard
@@ -1228,7 +1260,10 @@ export default function AddIntegrationForm({
     );
   }
 
-  const description = t(`modal.${flow}.description`);
+  // Customize adds the user's own integration: the page says who can use it.
+  const description = own
+    ? t("personalDescription", { flow, share: canShare ? "yes" : "no" })
+    : t(`modal.${flow}.description`);
   const atCap = salesHandoffParts(
     capsT(flow === "mcp_server" ? "mcpServersTooltip" : "customApisTooltip"),
     capHandoff

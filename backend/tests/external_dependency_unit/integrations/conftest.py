@@ -1,3 +1,5 @@
+import io
+import json
 import threading
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -11,6 +13,7 @@ import pytest
 import requests
 from sqlalchemy import event
 from sqlalchemy.orm import Session
+from urllib3.response import HTTPResponse
 
 from onyx.db.enums import (
     IntegrationOAuthProviderMode,
@@ -130,11 +133,16 @@ def expect_problem(result: ResolvedConnection | ConnectionProblem) -> Connection
     return result
 
 
-def token_response(body: dict[str, Any], status: int = 200) -> MagicMock:
-    response = MagicMock(spec=requests.Response)
+def token_response(body: dict[str, Any], status: int = 200) -> requests.Response:
+    # A real response: the token request reads a bounded, streamed body.
+    response = requests.Response()
     response.status_code = status
-    response.json.return_value = body
-    response.raise_for_status.return_value = None
+    response.headers["content-type"] = "application/json"
+    response.raw = HTTPResponse(
+        body=io.BytesIO(json.dumps(body).encode()),
+        status=status,
+        preload_content=False,
+    )
     return response
 
 

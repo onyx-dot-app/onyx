@@ -53,11 +53,7 @@ async function request(
 export async function importOpenApiSpec(
   body: { openapi_document: string } | { spec_url: string }
 ): Promise<OpenApiConfigView> {
-  const res = await request(
-    `${SWR_KEYS.adminIntegrations}/openapi-import`,
-    "POST",
-    body
-  );
+  const res = await request(`${SWR_KEYS.integrations}/openapi`, "POST", body);
   return res.json();
 }
 
@@ -70,31 +66,42 @@ export async function introspectGraphQL(
     fields: Record<string, string>;
   }
 ): Promise<GraphQLConfig> {
-  const res = await request(
-    `${SWR_KEYS.adminIntegrations}/graphql-introspect`,
-    "POST",
-    { endpoint_url: endpointUrl, ...signIn }
-  );
+  const res = await request(`${SWR_KEYS.integrations}/graphql`, "POST", {
+    endpoint_url: endpointUrl,
+    ...signIn,
+  });
   return res.json();
 }
 
+/** `own`: the member route, for the user's own private integration. */
 export async function createIntegration(
-  body: IntegrationCreate
+  body: IntegrationCreate,
+  own = false
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegrations, "POST", body);
+  const url = own ? SWR_KEYS.integrations : SWR_KEYS.adminIntegrations;
+  const res = await request(url, "POST", body);
   return res.json();
 }
 
+/** `own`: the member route, for the user's own private integration. */
 export async function updateIntegration(
   id: number,
-  body: IntegrationUpdate
+  body: IntegrationUpdate,
+  own = false
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegration(id), "PATCH", body);
+  const url = own ? SWR_KEYS.integration(id) : SWR_KEYS.adminIntegration(id);
+  const res = await request(url, "PATCH", body);
   return res.json();
 }
 
-export async function deleteIntegration(id: number): Promise<void> {
-  await request(SWR_KEYS.adminIntegration(id), "DELETE");
+export async function deleteIntegration(
+  id: number,
+  own = false
+): Promise<void> {
+  const url = own
+    ? `${SWR_KEYS.integrations}/${id}`
+    : SWR_KEYS.adminIntegration(id);
+  await request(url, "DELETE");
 }
 
 export async function updateIntegrationActions(

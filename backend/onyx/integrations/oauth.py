@@ -15,6 +15,7 @@ from pydantic import AnyUrl
 from sqlalchemy.orm import Session
 
 from onyx.auth.oauth_token_manager import (
+    TokenEndpointError,
     exchange_oauth_code_for_token,
     validate_oauth_endpoint_url,
 )
@@ -58,7 +59,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.integrations.models import McpEndpoint, McpServerConfig
-from onyx.integrations.service import is_off, manages_integration
+from onyx.integrations.service import manages_integration, owns_private_integration
 from onyx.oauth.authorization_attempt import (
     AuthorizationAttemptStore,
     canonical_json_fingerprint,
@@ -532,11 +533,11 @@ def complete_integration_oauth(
 
 
 def _can_fix_sign_in(user: User, integration: Integration, db_session: Session) -> bool:
-    """A manager, or the owner of a private integration, can change the
-    sign-in settings."""
-    return manages_integration(user, integration, db_session) or (
-        integration.owner_user_id == user.id and is_off(integration)
-    )
+    """A manager changes the sign-in settings in the Admin panel, and the
+    owner of a private integration changes them in Customize."""
+    return manages_integration(
+        user, integration, db_session
+    ) or owns_private_integration(user, integration, db_session)
 
 
 def _sign_in_failed(
@@ -687,6 +688,9 @@ def _complete_manual(
             integration_oauth_redirect_uri(integration),
             code_verifier=payload.code_verifier,
         )
+    except TokenEndpointError as error:
+        oauth_error, _ = oauth_error_from_response(error.content, error.content_type)
+        raise TokenExchangeRefused(error.status_code, oauth_error) from error
     except requests.HTTPError as error:
         if error.response is None:
             raise TokenExchangeFailed("the token request failed") from error

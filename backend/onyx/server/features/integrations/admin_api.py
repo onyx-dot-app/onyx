@@ -103,12 +103,30 @@ def create_integration(
     user: User = Depends(_manager),
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
-    integration = create_integration__no_commit(user, request, db_session)
+    return create_and_commit(request, user, db_session)
+
+
+def create_and_commit(
+    request: IntegrationCreate,
+    user: User,
+    db_session: Session,
+    *,
+    personal: bool = False,
+) -> AdminIntegrationDetail:
+    integration = create_integration__no_commit(
+        user, request, db_session, personal=personal
+    )
     if request.organization_fields:
         db_session.flush()
         check_api_key_fields(integration, None, request.organization_fields, db_session)
         save_connection_fields__no_commit(
             integration, None, request.organization_fields, db_session
+        )
+    if request.user_fields:
+        db_session.flush()
+        check_api_key_fields(integration, user, request.user_fields, db_session)
+        save_connection_fields__no_commit(
+            integration, user, request.user_fields, db_session
         )
     if integration.installation_policy == PluginInstallationPolicy.REQUIRED:
         # The gate would block each user on an integration nobody can use.
@@ -119,9 +137,10 @@ def create_integration(
             "setup, then make it Required.",
         )
     db_session.commit()
-    if integration_catalog_entry(integration, db_session) is not None:
-        # No one signed in yet: the MCP servers that list their tools with
-        # no sign-in, as Google's do, give them now.
+    if personal or integration_catalog_entry(integration, db_session) is not None:
+        # A catalog app: the MCP servers that list their tools with no
+        # sign-in, as Google's do, give them now. A personal integration gets
+        # no connection test after Add, so its actions load here.
         load_unloaded_mcp_actions(integration.id, user, db_session)
     return admin_detail(user, integration, db_session)
 

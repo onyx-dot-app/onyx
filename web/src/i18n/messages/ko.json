@@ -10000,6 +10000,8 @@
       "open": "{name} 열기",
       "loadFailed": "연동을 불러올 수 없습니다.",
       "add": {
+        "personal": "{share, select, yes {본인만 사용할 수 있습니다. 나중에 공유할 수 있습니다.} other {본인만 사용할 수 있습니다.}}",
+        "personalDescription": "{flow, select, mcp_server {URL로 원격 MCP 서버를 연결합니다.} other {REST 또는 GraphQL API를 연결합니다. Onyx가 URL 또는 사양에서 엔드포인트를 찾습니다.}} {share, select, yes {본인만 사용할 수 있습니다. 나중에 공유할 수 있습니다.} other {본인만 사용할 수 있습니다.}}",
         "label": "추가",
         "created": "{name}을(를) 추가했습니다.",
         "createFailed": "연동을 추가할 수 없습니다.",
@@ -10024,7 +10026,8 @@
             "oauthNoAnswer": "서버가 OAuth 로그인을 사용하지만 로그인 서버가 응답하지 않습니다. 클라이언트 정보를 입력하거나 나중에 다시 시도하세요.",
             "authUnknown": "이 서버는 로그인이 필요합니다. API 키 헤더 또는 OAuth를 추가하세요.",
             "unreachable": "Onyx가 이 서버에 연결할 수 없습니다. URL을 확인하세요.",
-            "forbidden": "추가하기 전에 이 서버를 확인할 수 있는 사람은 관리자뿐입니다. 그래도 추가할 수 있습니다."
+            "forbidden": "추가하기 전에 이 서버를 확인할 수 있는 사람은 관리자뿐입니다. 그래도 추가할 수 있습니다.",
+            "forbiddenCannotAdd": "관리자만 이 서버를 확인할 수 있습니다. 통합을 추가할 수 없습니다. 관리자에게 문의하세요."
           },
           "transport": {
             "title": "전송 방식",
@@ -10087,7 +10090,8 @@
             "upload": ".graphql 파일 업로드",
             "required": "스키마를 추가하세요.",
             "needsKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, 지금 키 하나를 추가해 스키마를 읽으세요.",
-            "needsSharedKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, “{option}”을(를) 선택해 스키마를 읽으세요."
+            "needsSharedKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, “{option}”을(를) 선택해 스키마를 읽으세요.",
+            "needsOwnKey": "Onyx가 스키마를 읽으려면 키가 필요합니다. 스키마를 업로드하거나, 내 API 키를 추가해 스키마를 읽으세요."
           },
           "introspect": {
             "submit": "엔드포인트에서 불러오기",
@@ -10241,7 +10245,12 @@
         "optionTitle": "{option, select, none {로그인 없음} api_shared {API 키, 모두에게 하나의 키} api_individual {API 키, 각 사용자가 자신의 키 추가} oauth_individual {OAuth, 각 사용자가 로그인} oauth_shared {OAuth, 조직에 하나의 계정} machine {OAuth, 머신 간} onyx_login {Onyx 로그인} other {}}",
         "optionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_shared {지금 키 하나를 붙여넣습니다. 모두가 사용합니다.} api_individual {각 사용자가 연결할 때 키를 입력합니다.} oauth_individual {각 사용자가 자신의 계정을 연결합니다.} oauth_shared {한 번 로그인합니다. 모두가 그 계정을 사용합니다.} machine {Onyx가 클라이언트 ID와 시크릿으로 자체 토큰을 받습니다.} onyx_login {Onyx가 각 사용자의 Onyx 로그인을 보냅니다.} other {}}",
         "detected": "감지됨",
-        "keyRefused": "서비스가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요."
+        "keyRefused": "서비스가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요.",
+        "personalOptionTitle": "{option, select, none {로그인 없음} api_individual {내 API 키} oauth_individual {OAuth로 로그인} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx가 자격 증명 없이 서비스를 호출합니다.} api_individual {지금 내 키를 붙여 넣습니다. Onyx는 나를 위해서만 사용합니다.} oauth_individual {추가한 후 내 계정으로 로그인합니다.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx는 자격 증명 없이 서비스를 호출합니다.} api_individual {저장한 다음 내 키로 연결하세요.} oauth_individual {저장한 다음 내 계정으로 로그인하세요.} other {}}",
+        "personalKeyTitle": "API 키",
+        "advanced": "고급"
       },
       "detail": {
         "title": "연동",
@@ -10290,10 +10299,14 @@
           "signIn": {
             "description": "로그인 방법, 클라이언트, URL 또는 범위를 변경하면 각 사용자가 다시 연결해야 합니다.",
             "clientCredentialsDescription": "로그인 설정 변경 사항을 저장하면 Onyx가 새 토큰을 받습니다. 사용자는 연결할 필요가 없습니다.",
+            "ownDescription": "로그인 방식, 클라이언트, URL 또는 범위를 바꾸면 다시 연결해야 합니다.",
+            "ownSavedConnect": "{method, select, api_key {저장했습니다. 지금 키로 연결하세요.} other {저장했습니다. 지금 계정으로 로그인하세요.}}",
             "confirm": {
               "title": "로그인을 변경할까요?",
               "description": "각 사용자는 {name}을(를) 사용하기 전에 다시 연결해야 합니다.",
-              "submit": "로그인 변경"
+              "submit": "로그인 변경",
+              "ownDescription": "Onyx가 {name} 계정 연결을 해제합니다. 저장한 후 다시 연결하세요.",
+              "ownNoSignIn": "Onyx가 저장된 키 또는 로그인을 삭제합니다. 그런 다음 로그인 없이 {name}을(를) 호출합니다."
             }
           },
           "alwaysAllow": {
@@ -10426,6 +10439,8 @@
         "retry": "다시 시도",
         "notFound": "Onyx 카탈로그에 이 항목이 없습니다.",
         "cannotSetUp": "Onyx 카탈로그에서 연동을 설정할 수 없습니다.",
+        "askAdmin": "{name}에는 관리자가 등록하는 OAuth 앱이 필요합니다. 관리자에게 설정을 요청하세요.",
+        "ownSignIn": "Onyx가 새 탭에서 {name}을(를) 엽니다. 본인의 {name} 계정으로 로그인하고 액세스를 승인합니다.",
         "steps": {
           "title": "OAuth 앱 만들기",
           "description": "공급업체 콘솔에서 이 단계를 수행한 다음 클라이언트를 입력하세요.",
@@ -10449,7 +10464,14 @@
         "created": "{name} 설정이 완료되었습니다.",
         "createFailed": "{name}을(를) 설정할 수 없습니다.",
         "category": "{category, select, all {전체} productivity {생산성} development {개발} communication {커뮤니케이션} sales {영업} other {기타}}",
-        "added": "추가됨"
+        "added": "추가됨",
+        "refused": {
+          "title": "{name}에는 관리자가 필요합니다",
+          "inAdminTitle": "관리자 패널에서 {name} 설정",
+          "inAdmin": "관리자 패널에서 조직용으로 {name}을(를) 설정할 수 있습니다. 그런 다음 여기에서 연결하세요.",
+          "back": "뒤로",
+          "openAdmin": "관리자 패널 열기"
+        }
       }
     },
     "plugins": {
@@ -17369,11 +17391,15 @@
         "label": "공유 계정",
         "tooltip": "공유 계정을 사용하며, 해당 계정의 권한 범위 안에서 작동합니다"
       },
-      "individual": {
-        "label": "본인 계정",
-        "tooltip": "각 구성원이 자신의 계정으로 로그인하며, 해당 구성원의 권한 범위 안에서만 작동합니다"
+      "none": "로그인 필요 없음",
+      "yourKey": {
+        "label": "내 키",
+        "tooltip": "Onyx가 내 키로 서비스를 호출하므로 내 키가 허용하는 작업만 할 수 있습니다"
       },
-      "none": "로그인 필요 없음"
+      "yourAccount": {
+        "label": "내 계정",
+        "tooltip": "Onyx가 내 계정으로 서비스를 호출하므로 내가 할 수 있는 작업만 할 수 있습니다"
+      }
     },
     "state": {
       "member": "{state, select, not_available {사용할 수 없음} not_connected {연결 안 됨} connected {연결됨} other {알 수 없음}}",
@@ -17432,6 +17458,7 @@
     "integrations": {
       "title": "통합",
       "loadFailed": "통합을 불러오지 못했습니다.",
+      "cannotAdd": "통합을 추가할 수 없습니다. 관리자에게 요청하세요.",
       "empty": {
         "title": "아직 통합이 없습니다",
         "description": "관리자에게 통합 추가를 요청하세요.",
@@ -17550,8 +17577,11 @@
       },
       "tabs": {
         "overview": "개요",
-        "actions": "작업"
-      }
+        "actions": "작업",
+        "configuration": "구성"
+      },
+      "configurationLoadFailed": "구성을 불러올 수 없습니다.",
+      "lockedNote": "{reason, select, permission {지금은 통합을 추가할 수 없으므로 관리자만 이 통합을 변경할 수 있습니다.} manager {이 통합은 다른 사용자에게 제공됩니다. 관리자 패널에서 변경하세요.} other {관리자가 이 통합을 공유했으므로 관리자만 변경할 수 있습니다.}}"
     },
     "pluginPage": {
       "tabs": {

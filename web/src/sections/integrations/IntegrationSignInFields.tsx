@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
+  Collapsible,
   InputPasswordTypeIn,
   InputSingleSelect,
   InputTypeIn,
@@ -47,6 +48,23 @@ const OPTIONS = [
   mode: SignInDraft["authMode"];
 }[];
 export type SignInOption = (typeof OPTIONS)[number]["key"];
+
+/** The options of a personal integration: it signs in as its creator. One
+ * key or account for the organization is set up only in the Admin panel. */
+const PERSONAL_OPTIONS: readonly SignInOption[] = [
+  "none",
+  "api_individual",
+  "oauth_individual",
+];
+
+/** A sign-in for a personal integration: one for the organization becomes
+ * the creator's own. */
+export function personalSignIn(draft: SignInDraft): SignInDraft {
+  if (draft.authMode !== "shared") return draft;
+  return draft.authMethod === "api_key" || draft.authMethod === "oauth2"
+    ? { ...draft, authMode: "individual" }
+    : { ...draft, authMode: "none" };
+}
 
 export function signInOptionOf({
   authMode,
@@ -105,8 +123,9 @@ interface IntegrationSignInFieldsProps {
   disabled: boolean;
   /** The integration works only with a sign-in, so "none" is not offered. */
   requiresSignIn?: boolean;
-  /** The key of one key for everyone, typed with the add. Left out where
-   * the organization connection has its own card. */
+  /** The key typed with the add: one key for everyone, or the creator's own
+   * key on a personal integration. Left out where the connection has its own
+   * card. */
   keyValues?: Record<string, string>;
   onKeyValuesChange?: (values: Record<string, string>) => void;
   /** The service refused the key: shown under the first key field. */
@@ -119,6 +138,11 @@ interface IntegrationSignInFieldsProps {
   /** Why the sign-in server cannot register a client for Onyx: it has no
    * registration, or it does not answer. The automatic choice is then off. */
   registrationUnavailable?: "unsupported" | "noAnswer";
+  /** The user's own integration: only the creator's own sign-in. */
+  personal?: boolean;
+  /** A saved integration: the creator connects after the save, not with
+   * it. */
+  saved?: boolean;
 }
 
 /** The server lets only an organization-wide action manager pick Onyx
@@ -154,13 +178,33 @@ export default function IntegrationSignInCard(
       ? chosen.as
       : sendAsOf(draft);
   const selected = signInOptionOf(draft);
-  const options = OPTIONS.filter(({ method }) =>
-    method === null ? !props.requiresSignIn : methods.includes(method)
+  const options = OPTIONS.filter(
+    ({ key, method }) =>
+      (method === null ? !props.requiresSignIn : methods.includes(method)) &&
+      // A personal integration saved with another sign-in keeps showing it.
+      (!props.personal || PERSONAL_OPTIONS.includes(key) || key === selected)
   );
   function onChange(next: SignInDraft) {
     setChosen((current) => current && { as: sendAs, headers: next.headers });
     props.onChange(next);
   }
+  const copyOf = (option: SignInOption) =>
+    props.personal && PERSONAL_OPTIONS.includes(option)
+      ? {
+          title: t("personalOptionTitle", { option }),
+          description: props.saved
+            ? t("personalSavedOptionDescription", { option })
+            : t("personalOptionDescription", { option }),
+        }
+      : {
+          title: t("optionTitle", { option }),
+          description: t("optionDescription", { option }),
+        };
+  // The key is typed with the add when one key is for everyone, or when the
+  // key is the creator's own.
+  const keyWithAdd = props.personal
+    ? draft.authMode === "individual"
+    : draft.authMode === "shared";
   const update = (patch: Partial<SignInDraft>) =>
     onChange({ ...draft, ...patch });
 
@@ -205,12 +249,18 @@ export default function IntegrationSignInCard(
           />
         </InputVertical>
       )}
-      {draft.authMode === "shared" &&
+      {keyWithAdd &&
         keyValues &&
         keyFieldNames(draft).map((key, index) => (
           <InputVertical
             key={key}
-            title={key === "api_key" ? t("keyTitle") : key}
+            title={
+              key !== "api_key"
+                ? key
+                : props.personal
+                  ? t("personalKeyTitle")
+                  : t("keyTitle")
+            }
             error={
               showErrors && !keyValues[key]?.trim()
                 ? t("keyRequired")
@@ -220,7 +270,13 @@ export default function IntegrationSignInCard(
             }
           >
             <InputPasswordTypeIn
-              aria-label={key === "api_key" ? t("keyTitle") : key}
+              aria-label={
+                key !== "api_key"
+                  ? key
+                  : props.personal
+                    ? t("personalKeyTitle")
+                    : t("keyTitle")
+              }
               aria-required
               value={keyValues[key] ?? ""}
               disabled={disabled}
@@ -239,6 +295,21 @@ export default function IntegrationSignInCard(
   function fieldsOf(option: SignInOption): ReactNode {
     if (option === "none" || option === "onyx_login") return null;
     const oauth = option === "oauth_individual" || option === "oauth_shared";
+    // A catalog app with no OAuth client to enter has no fields.
+    if (oauth && props.oauthClient === null) return null;
+    // The user signs in; the client details are for the rare service that
+    // needs them, so they wait under Advanced unless they are required.
+    if (props.personal && oauth && props.oauthClient === undefined)
+      return (
+        <Section gap={4} alignItems="stretch" height="auto" padding={4}>
+          <Collapsible
+            title={t("advanced")}
+            defaultOpen={draft.providerMode === "manual"}
+          >
+            <SignInMethodFields {...props} headerTemplate={false} />
+          </Collapsible>
+        </Section>
+      );
     return (
       <Section gap={4} alignItems="stretch" height="auto" padding={4}>
         {option.startsWith("api_") && apiKeyFields}
@@ -255,6 +326,7 @@ export default function IntegrationSignInCard(
     );
   }
 
+  const selectedFields = fieldsOf(selected);
   return (
     <Card padding={4}>
       <Section
@@ -273,20 +345,20 @@ export default function IntegrationSignInCard(
             disabled={disabled}
             role="radio"
             aria-checked={option === selected}
-            aria-label={t("optionTitle", { option })}
+            aria-label={copyOf(option).title}
             onClick={() =>
               option !== selected &&
               update({ authMethod: method ?? draft.authMethod, authMode: mode })
             }
             expandable
-            expanded={option === selected && fieldsOf(option) !== null}
+            expanded={option === selected && selectedFields !== null}
             expandableContentHeight="full"
-            expandedContent={option === selected ? fieldsOf(option) : null}
+            expandedContent={option === selected ? selectedFields : null}
           >
             <Content
               font="main-ui-action"
-              title={t("optionTitle", { option })}
-              description={t("optionDescription", { option })}
+              title={copyOf(option).title}
+              description={copyOf(option).description}
               badge={
                 option === props.detected
                   ? { title: t("detected"), color: "info" }

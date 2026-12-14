@@ -4,7 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Button, IconTooltip, Text, type ButtonProps } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
+import { SvgPlus, SvgSettings, SvgUnplug, SvgXCircle } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
@@ -19,6 +19,8 @@ import type {
   MemberIntegration,
 } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
@@ -70,10 +72,13 @@ type IntegrationConnectButtonProps = ConnectTarget &
     hideReason?: boolean;
     /** Size of each button. Default: "md". */
     size?: ContainerSizeVariants;
+    /** In a page header: the header's default button size, and a neutral
+     * Disconnect beside the red Delete. */
+    header?: boolean;
     /** Prominence of Connect. Default: "secondary". */
     prominence?: ButtonProps["prominence"];
-    /** Connect and Disconnect as icons with the label in a tooltip, as the
-     * install and remove actions of the Skills and Plugins cards. */
+    /** Connect as an icon with the label in a tooltip, as the install
+     * action of the Skills and Plugins cards. */
     iconOnly?: boolean;
   };
 
@@ -86,11 +91,13 @@ type IntegrationConnectButtonProps = ConnectTarget &
 export default function IntegrationConnectButton({
   allowDisconnect = false,
   hideReason = false,
-  size = "md",
+  size: sizeProp = "md",
+  header = false,
   prominence = "secondary",
   iconOnly = false,
   ...props
 }: IntegrationConnectButtonProps) {
+  const size = header ? undefined : sizeProp;
   const t = useTranslations("plugins.member.connection");
   const setUpCopy = useTranslations("admin.integrations.catalog");
   const stateCopy = useIntegrationStateCopy();
@@ -102,10 +109,17 @@ export default function IntegrationConnectButton({
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
   const { disconnecting, disconnect } = useIntegrationDisconnect(integration);
+  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : setUpCatalogEntryHref(props.entry.key);
+    : // A member sets up their own integration in Customize.
+      setUpCatalogEntryHref(
+        props.entry.key,
+        manageAuthority.isGlobalHolder || manageAuthority.isScopedManager
+          ? "admin"
+          : "customize"
+      );
   const setUpButton = (
     <Button
       size={size}
@@ -121,7 +135,7 @@ export default function IntegrationConnectButton({
     </Button>
   );
 
-  // A catalog entry gives nobody anything until a manager sets it up.
+  // A catalog entry gives nobody anything until someone sets it up.
   if (!integration) {
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
@@ -148,18 +162,17 @@ export default function IntegrationConnectButton({
     return (
       <Button
         size={size}
-        variant="danger"
-        prominence={iconOnly ? "tertiary" : "secondary"}
-        icon={disconnecting ? IconLoader : SvgXCircle}
+        variant={header ? "default" : "danger"}
+        prominence="secondary"
+        icon={disconnecting ? IconLoader : header ? SvgUnplug : SvgXCircle}
         disabled={disconnecting}
         aria-label={t("disconnect.ariaLabel", { name })}
-        tooltip={iconOnly ? t("disconnect.ariaLabel", { name }) : undefined}
         onClick={(event) => {
           event.stopPropagation();
           disconnect();
         }}
       >
-        {iconOnly ? undefined : t("disconnect.label")}
+        {t("disconnect.label")}
       </Button>
     );
   }

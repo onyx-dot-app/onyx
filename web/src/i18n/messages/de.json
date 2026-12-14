@@ -10000,6 +10000,8 @@
       "open": "{name} öffnen",
       "loadFailed": "Die Integrationen konnten nicht geladen werden.",
       "add": {
+        "personal": "{share, select, yes {Nur Sie können es verwenden. Sie können es später freigeben.} other {Nur Sie können es verwenden.}}",
+        "personalDescription": "{flow, select, mcp_server {Verbinden Sie einen entfernten MCP-Server über seine URL.} other {Verbinden Sie eine REST- oder GraphQL-API. Onyx findet die Endpunkte über die URL oder eine Spezifikation.}} {share, select, yes {Nur Sie können es verwenden. Sie können es später freigeben.} other {Nur Sie können es verwenden.}}",
         "label": "Hinzufügen",
         "created": "{name} wurde hinzugefügt.",
         "createFailed": "Die Integration konnte nicht hinzugefügt werden.",
@@ -10024,7 +10026,8 @@
             "oauthNoAnswer": "Der Server nutzt die OAuth-Anmeldung, aber sein Anmeldeserver antwortet nicht. Geben Sie die Client-Daten ein oder versuchen Sie es später erneut.",
             "authUnknown": "Der Server benötigt eine Anmeldung. Fügen Sie einen API-Schlüssel-Header oder OAuth hinzu.",
             "unreachable": "Onyx kann diesen Server nicht erreichen. Prüfen Sie die URL.",
-            "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen."
+            "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen.",
+            "forbiddenCannotAdd": "Nur ein Admin kann diesen Server prüfen. Sie können keine Integrationen hinzufügen. Fragen Sie Ihren Admin."
           },
           "transport": {
             "title": "Transport",
@@ -10087,7 +10090,8 @@
             "upload": "Eine .graphql-Datei hochladen",
             "required": "Fügen Sie ein Schema hinzu.",
             "needsKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie jetzt einen Schlüssel hinzu, um es zu lesen.",
-            "needsSharedKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder wählen Sie „{option}“, um es zu lesen."
+            "needsSharedKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder wählen Sie „{option}“, um es zu lesen.",
+            "needsOwnKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie Ihren API-Schlüssel hinzu, um es zu lesen."
           },
           "introspect": {
             "submit": "Vom Endpunkt laden",
@@ -10241,7 +10245,12 @@
         "optionTitle": "{option, select, none {Keine Anmeldung} api_shared {API-Schlüssel, ein Schlüssel für alle} api_individual {API-Schlüssel, jeder Nutzer gibt seinen eigenen an} oauth_individual {OAuth, jeder Nutzer meldet sich an} oauth_shared {OAuth, ein Konto für die Organisation} machine {OAuth, Maschine zu Maschine} onyx_login {Onyx-Anmeldung} other {}}",
         "optionDescription": "{option, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_shared {Sie fügen jetzt einen Schlüssel ein. Alle nutzen ihn.} api_individual {Jeder Nutzer gibt beim Verbinden einen Schlüssel ein.} oauth_individual {Jeder Nutzer verbindet sein eigenes Konto.} oauth_shared {Sie melden sich einmal an. Alle nutzen dieses Konto.} machine {Onyx holt sich mit Client-ID und Secret ein eigenes Token.} onyx_login {Onyx sendet die Onyx-Anmeldung jedes Nutzers.} other {}}",
         "detected": "Erkannt",
-        "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut."
+        "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut.",
+        "personalOptionTitle": "{option, select, none {Keine Anmeldung} api_individual {Dein API-Schlüssel} oauth_individual {Mit OAuth anmelden} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx ruft den Dienst ohne Zugangsdaten auf.} api_individual {Du fügst jetzt deinen eigenen Schlüssel ein. Onyx verwendet ihn nur für dich.} oauth_individual {Du meldest dich nach dem Hinzufügen mit deinem eigenen Konto an.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_individual {Speichern Sie, dann verbinden Sie sich mit Ihrem Schlüssel.} oauth_individual {Speichern Sie, dann melden Sie sich mit Ihrem Konto an.} other {}}",
+        "personalKeyTitle": "API-Schlüssel",
+        "advanced": "Erweitert"
       },
       "detail": {
         "title": "Integration",
@@ -10290,10 +10299,14 @@
           "signIn": {
             "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",
             "clientCredentialsDescription": "Wenn Sie eine Änderung an den Anmeldeeinstellungen speichern, holt Onyx ein neues Token. Nutzer müssen sich nicht verbinden.",
+            "ownDescription": "Wenn du die Anmeldemethode, den Client, die URLs oder die Scopes änderst, musst du dich erneut verbinden.",
+            "ownSavedConnect": "{method, select, api_key {Gespeichert. Verbinden Sie sich jetzt mit Ihrem Schlüssel.} other {Gespeichert. Melden Sie sich jetzt mit Ihrem Konto an.}}",
             "confirm": {
               "title": "Anmeldung ändern?",
               "description": "Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.",
-              "submit": "Anmeldung ändern"
+              "submit": "Anmeldung ändern",
+              "ownDescription": "Onyx trennt Ihr {name}-Konto. Verbinden Sie es nach dem Speichern erneut.",
+              "ownNoSignIn": "Onyx löscht Ihren gespeicherten Schlüssel oder Ihre Anmeldung. Danach ruft Onyx {name} ohne Anmeldung auf."
             }
           },
           "alwaysAllow": {
@@ -10426,6 +10439,8 @@
         "retry": "Erneut versuchen",
         "notFound": "Der Onyx-Katalog enthält diesen Eintrag nicht.",
         "cannotSetUp": "Sie können keine Integrationen aus dem Onyx-Katalog einrichten.",
+        "askAdmin": "{name} benötigt eine OAuth-App, die ein Administrator registriert. Bitten Sie einen Administrator, es einzurichten.",
+        "ownSignIn": "Onyx öffnet {name} in einem neuen Tab. Sie melden sich mit Ihrem eigenen {name}-Konto an und erlauben den Zugriff.",
         "steps": {
           "title": "OAuth-App erstellen",
           "description": "Führen Sie diese Schritte in der Konsole des Anbieters aus und geben Sie dann den Client ein.",
@@ -10449,7 +10464,14 @@
         "created": "{name} ist eingerichtet.",
         "createFailed": "{name} konnte nicht eingerichtet werden.",
         "category": "{category, select, all {Alle} productivity {Produktivität} development {Entwicklung} communication {Kommunikation} sales {Vertrieb} other {Sonstige}}",
-        "added": "Hinzugefügt"
+        "added": "Hinzugefügt",
+        "refused": {
+          "title": "{name} braucht einen Admin",
+          "inAdminTitle": "{name} im Admin-Bereich einrichten",
+          "inAdmin": "Du kannst {name} im Admin-Bereich für die Organisation einrichten. Verbinde es dann hier.",
+          "back": "Zurück",
+          "openAdmin": "Admin-Bereich öffnen"
+        }
       }
     },
     "plugins": {
@@ -17369,11 +17391,15 @@
         "label": "Gemeinsames Konto",
         "tooltip": "Nutzt ein gemeinsames Konto und hat dessen Berechtigungen"
       },
-      "individual": {
-        "label": "Dein eigenes Konto",
-        "tooltip": "Jedes Mitglied meldet sich mit seinem eigenen Konto an und behält seine eigenen Berechtigungen"
+      "none": "Keine Anmeldung nötig",
+      "yourKey": {
+        "label": "Dein Schlüssel",
+        "tooltip": "Onyx ruft den Dienst mit deinem eigenen Schlüssel auf und kann nur tun, was dein Schlüssel erlaubt"
       },
-      "none": "Keine Anmeldung nötig"
+      "yourAccount": {
+        "label": "Dein Konto",
+        "tooltip": "Onyx ruft den Dienst mit deinem eigenen Konto auf und kann nur tun, was du tun kannst"
+      }
     },
     "state": {
       "member": "{state, select, not_available {Nicht verfügbar} not_connected {Nicht verbunden} connected {Verbunden} other {Unbekannt}}",
@@ -17432,6 +17458,7 @@
     "integrations": {
       "title": "Integrationen",
       "loadFailed": "Ihre Integrationen konnten nicht geladen werden.",
+      "cannotAdd": "Sie können keine Integrationen hinzufügen. Fragen Sie Ihren Administrator.",
       "empty": {
         "title": "Noch keine Integrationen",
         "description": "Bitten Sie Ihren Administrator, eine Integration hinzuzufügen.",
@@ -17550,8 +17577,11 @@
       },
       "tabs": {
         "overview": "Übersicht",
-        "actions": "Aktionen"
-      }
+        "actions": "Aktionen",
+        "configuration": "Konfiguration"
+      },
+      "configurationLoadFailed": "Die Konfiguration konnte nicht geladen werden.",
+      "lockedNote": "{reason, select, permission {Sie können jetzt keine Integrationen hinzufügen. Daher kann nur ein Admin diese Integration ändern.} manager {Diese Integration ist für andere Benutzer freigegeben. Ändern Sie sie im Admin-Bereich.} other {Ein Admin hat diese Integration freigegeben. Daher kann nur ein Admin sie ändern.}}"
     },
     "pluginPage": {
       "tabs": {

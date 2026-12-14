@@ -151,6 +151,9 @@ class MemberIntegration(BaseModel):
     products: list[MemberProductView] = []
     # The user added this integration.
     created_by_you: bool = False
+    # The user changes it on the member routes: the user added it, it is Off
+    # and given to nobody else, and the user has create:integrations.
+    private_to_you: bool = False
     # The names of the user's installed plugins that need this integration.
     # Only the member list and page fill it (plugin_needs.with_plugin_users).
     used_by_plugins: list[str] = []
@@ -469,8 +472,10 @@ class CatalogIntegrationView(BaseModel):
     needs_oauth_client: bool
     # Onyx's own client can sign in, so the admin can leave the client out.
     onyx_client_available: bool
-    # The caller can add integrations, so it can set up the entry.
+    # The caller can set up the entry for the organization or as their own.
     can_set_up: bool
+    # The caller can set up the entry as their own, through POST /integrations.
+    can_set_up_personally: bool
     # The redirect URI to register with the vendor's OAuth client.
     redirect_uri: str
     console_url: str | None
@@ -494,6 +499,9 @@ class IntegrationCreate(BaseModel):
     config: IntegrationConfigInput
     # The shared credential, saved with the integration in one request.
     organization_fields: dict[str, str] | None = None
+    # The creator's own credential, saved as the creator's connection in the
+    # same request, so a personal integration needs no second Connect.
+    user_fields: dict[str, str] | None = None
 
 
 class IntegrationUpdate(BaseModel):

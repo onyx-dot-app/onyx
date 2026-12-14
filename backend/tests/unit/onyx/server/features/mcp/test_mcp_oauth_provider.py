@@ -321,6 +321,40 @@ def test_authorization_code_exchange_accepts_form_encoded_token_response(
     assert storage.tokens == tokens
 
 
+def test_a_token_answer_over_the_limit_is_refused_while_it_streams(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A member can sign in to a server of their own, so Onyx stops reading a
+    large token answer at the limit."""
+    chunk = b"x" * 64 * 1024
+    sent = 0
+
+    async def large() -> Any:
+        nonlocal sent
+        for _ in range(4 * oauth.MAX_TOKEN_RESPONSE_BYTES // len(chunk)):
+            sent += len(chunk)
+            yield chunk
+
+    monkeypatch.setattr(
+        oauth,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(
+                lambda _request: httpx2.Response(200, content=large())
+            )
+        ),
+    )
+    storage = _RecordingAuthorizationStorage()
+
+    with pytest.raises(oauth.TokenExchangeFailed):
+        asyncio.run(
+            _provider(storage).complete_authorization_code_exchange(
+                "auth-code", "v" * 128
+            )
+        )
+    assert sent <= oauth.MAX_TOKEN_RESPONSE_BYTES + len(chunk)
+
+
 def test_failed_token_exchange_does_not_persist_authorization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -525,6 +559,116 @@ def test_reauthentication_says_whether_the_server_rejected_the_stored_token(
     assert error.value.rejected_token_fingerprint == (
         access_token_fingerprint("stored-token") if token_rejected else None
     )
+
+
+@pytest.mark.parametrize(
+    ("refresh_status", "server_takes_new_token", "succeeds"),
+    [
+        (200, True, True),
+        # The refresh token is dead too: the user signs in again.
+        (400, True, False),
+        # The server refuses the new token as well: one refresh only.
+        (200, False, False),
+    ],
+)
+def test_a_refused_access_token_is_refreshed_once_before_a_new_sign_in(
+    refresh_status: int, server_takes_new_token: bool, succeeds: bool
+) -> None:
+    storage = _MemoryTokenStorage()
+    # The stored expiry has not passed, so no refresh runs before the call.
+    storage.tokens = OAuthToken(
+        access_token="old-token",
+        token_type="Bearer",
+        expires_in=3600,
+        refresh_token="refresh-token",
+    )
+    provider = _provider(storage)
+    refreshes: list[str] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url == httpx2.URL(_TOKEN_URL):
+            refreshes.append(parse_qs(request.content.decode())["refresh_token"][0])
+            if refresh_status != 200:
+                return httpx2.Response(
+                    refresh_status, json={"error": "invalid_grant"}, request=request
+                )
+            return httpx2.Response(
+                200,
+                json={
+                    "access_token": "new-token",
+                    "token_type": "Bearer",
+                    "expires_in": 3600,
+                },
+                request=request,
+            )
+        if request.url.path == "/mcp" and (
+            server_takes_new_token
+            and request.headers.get("Authorization") == "Bearer new-token"
+        ):
+            return httpx2.Response(200, json={}, request=request)
+        return _authorization_required_response(request)
+
+    async def run() -> int:
+        async with httpx2.AsyncClient(
+            auth=provider, transport=httpx2.MockTransport(respond)
+        ) as client:
+            return (await client.get("https://mcp.example.com/mcp")).status_code
+
+    if succeeds:
+        assert asyncio.run(run()) == 200
+        assert storage.tokens is not None
+        assert storage.tokens.access_token == "new-token"
+    else:
+        with pytest.raises(oauth.MCPReauthenticationRequired) as error:
+            asyncio.run(run())
+        assert error.value.rejected_token_fingerprint == access_token_fingerprint(
+            "old-token" if refresh_status != 200 else "new-token"
+        )
+    assert refreshes == ["refresh-token"]
+
+
+def test_the_refresh_after_a_refused_token_follows_a_redirect_of_the_token_url() -> (
+    None
+):
+    storage = _MemoryTokenStorage()
+    storage.tokens = OAuthToken(
+        access_token="old-token",
+        token_type="Bearer",
+        expires_in=3600,
+        refresh_token="refresh-token",
+    )
+    provider = _provider(storage)
+    moved = f"{_TOKEN_URL}/"
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url == httpx2.URL(_TOKEN_URL):
+            return httpx2.Response(307, headers={"Location": moved}, request=request)
+        if request.url == httpx2.URL(moved):
+            return httpx2.Response(
+                200,
+                json={
+                    "access_token": "new-token",
+                    "token_type": "Bearer",
+                    "expires_in": 3600,
+                },
+                request=request,
+            )
+        if (
+            request.url.path == "/mcp"
+            and request.headers.get("Authorization") == "Bearer new-token"
+        ):
+            return httpx2.Response(200, json={}, request=request)
+        return _authorization_required_response(request)
+
+    async def run() -> int:
+        async with httpx2.AsyncClient(
+            auth=provider, transport=httpx2.MockTransport(respond)
+        ) as client:
+            return (await client.get("https://mcp.example.com/mcp")).status_code
+
+    assert asyncio.run(run()) == 200
+    assert storage.tokens is not None
+    assert storage.tokens.access_token == "new-token"
 
 
 def test_dynamic_registration_names_onyx_a_web_application() -> None:

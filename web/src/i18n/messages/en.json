@@ -10000,6 +10000,8 @@
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
       "add": {
+        "personal": "{share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
+        "personalDescription": "{flow, select, mcp_server {Connect a remote MCP server by its URL.} other {Connect a REST or GraphQL API. Onyx finds the endpoints from the URL or a spec.}} {share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
         "label": "Add",
         "created": "Added {name}.",
         "createFailed": "Could not add the integration.",
@@ -10024,7 +10026,8 @@
             "oauthNoAnswer": "The server uses OAuth sign-in, but its sign-in server does not answer. Enter the client details, or try again later.",
             "authUnknown": "The server needs sign-in. Add an API key header or OAuth.",
             "unreachable": "Onyx cannot reach this server. Check the URL.",
-            "forbidden": "Only an admin can check this server before it is added. You can still add it."
+            "forbidden": "Only an admin can check this server before it is added. You can still add it.",
+            "forbiddenCannotAdd": "Only an admin can check this server. You cannot add integrations. Ask your admin."
           },
           "transport": {
             "title": "Transport",
@@ -10087,7 +10090,8 @@
             "upload": "Upload a .graphql file",
             "required": "Add a schema.",
             "needsKey": "Onyx needs a key to read the schema. Upload the schema, or add one key now to read it.",
-            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it."
+            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it.",
+            "needsOwnKey": "Onyx needs a key to read the schema. Upload the schema, or add your API key to read it."
           },
           "introspect": {
             "submit": "Load from Endpoint",
@@ -10241,7 +10245,12 @@
         "optionTitle": "{option, select, none {No sign-in} api_shared {API key, one key for everyone} api_individual {API key, each user adds their own key} oauth_individual {OAuth, each user signs in} oauth_shared {OAuth, one account for the organization} machine {OAuth, machine to machine} onyx_login {Onyx login} other {}}",
         "optionDescription": "{option, select, none {Onyx calls the service with no credential.} api_shared {You paste one key now. Everyone uses it.} api_individual {Each user enters a key when they connect.} oauth_individual {Each user connects their own account.} oauth_shared {You sign in once. Everyone uses that account.} machine {Onyx gets its own token with a client ID and secret.} onyx_login {Onyx sends each user's Onyx login.} other {}}",
         "detected": "Detected",
-        "keyRefused": "The service refused this key. Check it and try again."
+        "keyRefused": "The service refused this key. Check it and try again.",
+        "personalOptionTitle": "{option, select, none {No sign-in} api_individual {Your API key} oauth_individual {Sign in with OAuth} other {}}",
+        "personalOptionDescription": "{option, select, none {Onyx calls the service with no credential.} api_individual {You paste your own key now. Onyx uses it only for you.} oauth_individual {You sign in with your own account after you add it.} other {}}",
+        "personalSavedOptionDescription": "{option, select, none {Onyx calls the service with no credential.} api_individual {Save, then connect with your key.} oauth_individual {Save, then sign in with your account.} other {}}",
+        "personalKeyTitle": "API Key",
+        "advanced": "Advanced"
       },
       "detail": {
         "title": "Integration",
@@ -10290,10 +10299,14 @@
           "signIn": {
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
             "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect.",
+            "ownDescription": "If you change the sign-in method, the client, the URLs or the scopes, you must connect again.",
+            "ownSavedConnect": "{method, select, api_key {Saved. Connect with your key now.} other {Saved. Sign in with your account now.}}",
             "confirm": {
               "title": "Change the sign-in?",
               "description": "Each user must connect {name} again before they can use it.",
-              "submit": "Change sign-in"
+              "submit": "Change sign-in",
+              "ownDescription": "Onyx disconnects your {name} account. Connect again after you save.",
+              "ownNoSignIn": "Onyx deletes your saved key or sign-in. It then calls {name} with no sign-in."
             }
           },
           "alwaysAllow": {
@@ -10426,6 +10439,8 @@
         "retry": "Retry",
         "notFound": "The Onyx catalog has no such entry.",
         "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
+        "askAdmin": "{name} needs an OAuth app that an admin registers. Ask an admin to set it up.",
+        "ownSignIn": "Onyx opens {name} in a new tab. You sign in with your own {name} account and approve access.",
         "steps": {
           "title": "Create the OAuth App",
           "description": "Do these steps in the vendor's console, then enter the client.",
@@ -10449,7 +10464,14 @@
         "created": "{name} is set up.",
         "createFailed": "Could not set up {name}.",
         "category": "{category, select, all {All} productivity {Productivity} development {Development} communication {Communication} sales {Sales} other {Other}}",
-        "added": "Added"
+        "added": "Added",
+        "refused": {
+          "title": "{name} needs an admin",
+          "inAdminTitle": "Set up {name} in the Admin panel",
+          "inAdmin": "You can set up {name} for the organization in the Admin panel. Then connect it here.",
+          "back": "Back",
+          "openAdmin": "Open Admin Panel"
+        }
       }
     },
     "plugins": {
@@ -17369,11 +17391,15 @@
         "label": "Shared account",
         "tooltip": "It uses a shared account, so it can do what that account can do"
       },
-      "individual": {
-        "label": "Your own account",
-        "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
+      "none": "No sign-in needed",
+      "yourKey": {
+        "label": "Your key",
+        "tooltip": "Onyx calls the service with your own key, so it can do only what your key can do"
       },
-      "none": "No sign-in needed"
+      "yourAccount": {
+        "label": "Your account",
+        "tooltip": "Onyx calls the service with your own account, so it can do only what you can do"
+      }
     },
     "state": {
       "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
@@ -17432,6 +17458,7 @@
     "integrations": {
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
+      "cannotAdd": "You cannot add integrations. Ask your admin.",
       "empty": {
         "title": "No integrations yet",
         "description": "Ask your admin to add an integration.",
@@ -17550,8 +17577,11 @@
       },
       "tabs": {
         "overview": "Overview",
-        "actions": "Actions"
-      }
+        "actions": "Actions",
+        "configuration": "Configuration"
+      },
+      "configurationLoadFailed": "Could not load the configuration.",
+      "lockedNote": "{reason, select, permission {You cannot add integrations now, so only an admin can change this integration.} manager {This integration is given to other users. Change it in the Admin panel.} other {An admin shared this integration, so only an admin can change it.}}"
     },
     "pluginPage": {
       "tabs": {

@@ -231,8 +231,17 @@ export class AdminIntegrationsPage {
     await this.addForm.getByLabel("API Key", { exact: true }).fill(value);
   }
 
-  /** Fills a manual OAuth client and keeps the discovered endpoint URLs. */
+  /** Fills a manual OAuth client and keeps the discovered endpoint URLs.
+   * Personal setup keeps the client fields under a closed Advanced section. */
   async fillOAuthClient(clientId: string, clientSecret: string): Promise<void> {
+    const advanced = this.addForm.getByRole("button", {
+      name: /^(Expand|Fold) Advanced$/,
+    });
+    if (
+      (await advanced.count()) > 0 &&
+      (await advanced.getAttribute("aria-expanded")) !== "true"
+    )
+      await advanced.click();
     await this.addForm
       .getByRole("combobox", { name: "OAuth Client", exact: true })
       .click();
