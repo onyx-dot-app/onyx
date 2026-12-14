@@ -39,6 +39,10 @@ func (o object) with(key string, value any) object {
 	return append(out, member{key, value})
 }
 
+func (o object) without(keys ...string) object {
+	return slices.DeleteFunc(slices.Clone(o), func(m member) bool { return slices.Contains(keys, m.Key) })
+}
+
 // MarshalJSON writes the members in order.
 func (o object) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer

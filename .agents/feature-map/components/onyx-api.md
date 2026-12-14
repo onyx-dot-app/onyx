@@ -62,12 +62,13 @@ Its neighbours own:
 **The reference pipeline.**
 
 ```
-documentation/scripts/generate.sh
+documentation/scripts/generate.sh, or ods docs generate
   -> backend/scripts/onyx_openapi_schema.py --tagged-for-docs
                                          imports onyx.main:app, which loads the EE app
        default output: tags stripped, for client generation
        tagged output: every route, tags kept
   -> backend/scripts/transform_openapi_for_docs.py
+     (ods: tools/ods/internal/docs/openapi.go:PublicOpenAPI)
                                          keeps operations tagged "public",
                                          Bearer auth only, drops tenant_id
                                          and db_session, prunes schemas
@@ -153,8 +154,9 @@ Postgres.
 5. `transform-needs-tagged-output` **Run the docs transform on the tagged
    output.** The default output of `backend/scripts/onyx_openapi_schema.py` has no
    tags, so the transform keeps nothing.
-   `backend/scripts/transform_openapi_for_docs.py:PUBLIC_TAG` repeats the string
-   `"public"` instead of importing `PUBLIC_API_TAGS`. Change both together.
+   `backend/scripts/transform_openapi_for_docs.py:PUBLIC_TAG` and
+   `tools/ods/internal/docs/openapi.go:PublicOpenAPI` repeat the string
+   `"public"` instead of importing `PUBLIC_API_TAGS`. Change all three together.
 6. `spec-from-ee-app` **The spec comes from the EE app.** Tagged EE routes appear
    in the reference. A Community deployment refuses the paid ones at runtime.
 7. `ingestion-idempotent` **Ingestion is idempotent on `document_id`.** The
