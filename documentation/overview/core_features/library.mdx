@@ -1,0 +1,176 @@
+---
+title: "Library"
+description: "Find, upload, organize, and restore the files that Onyx makes in your chats"
+icon: "folder-open"
+---
+
+The Library keeps every file that Onyx gives you in a chat, such as a document, a slide deck or a spreadsheet,
+and the files that you upload. Each file that Onyx makes keeps all its versions.
+A file stays in your Library when you delete the chat that made it,
+and when your organization's chat retention period deletes that chat.
+
+Only you can open your Library. Other users, admins included,
+can open a file only through a chat that you [share](#files-in-shared-chats) with them.
+
+Onyx makes files only in chats that have sandbox tools. See [Chat](/overview/core_features/chat#actions).
+
+## Open your Library
+
+Select **Library** in the rail at the left of the app.
+The rail shows **Library** only when chats on your deployment have sandbox tools. Without them,
+you can still open your Library at `/app/library`. The **My Library** tab shows your folders, then your files.
+Each file shows as a card with a preview of its first page, its kind, and the time of its last change.
+A file without a preview, such as an uploaded Word file, shows its type icon and its extension, for example **DOCX**.
+
+The sidebar of the Library shows **My Library** with your folders below it. Select a folder to open it,
+and select its folder icon to show or hide the folders in it. Below are the views,
+which show files from all your folders:
+
+| View           | Files                                                    |
+| -------------- | -------------------------------------------------------- |
+| **Recent**     | All your files, with the most recently changed first.    |
+| **From chats** | The files that Onyx made in your chats.                  |
+| **Uploads**    | The files that you uploaded.                             |
+| **Documents**  | PDF, Word, text, Markdown and HTML files.                |
+| **Sheets**     | Spreadsheets and CSV files.                              |
+| **Slides**     | Presentations.                                           |
+| **Images**     | Pictures.                                                |
+
+**Search** in a view finds files of that view only.
+
+In a chat, open a file in the file panel and select **Open in Library** to open the file from your Library.
+A link to a file in a chat message also opens the file from your Library.
+
+| Control        | What it does                                                                  |
+| -------------- | ----------------------------------------------------------------------------- |
+| **Search**     | Finds files in all your folders by name.                                      |
+| **Sort**       | Sorts by **Recent** (the newest change first) or by **Name**.                 |
+| **Upload files** | Uploads files into the folder that you have open. See [Upload files](#upload-files). |
+| **New folder** | Makes a folder in the folder that you have open.                              |
+| **Load more**  | Shows the next page of items when a folder or a search has more items than the page shows. |
+
+## Make a new file
+
+Under **Make something new**, select a tile: **Doc**, **Slides** or **Sheet**.
+The tiles show only when chats have sandbox tools. Onyx opens a new chat with the start of a prompt in the input.
+Finish the prompt, then send it.
+
+If you select a tile in a folder, the prompt tells Onyx to save the file in that folder. In other chats,
+Onyx saves new files at the top of **My Library**, unless you ask for a folder.
+
+When a reply saves a file, the reply shows a card for the file.
+The card says **Created** for a new file and **Edited** for a new version of a file. It also shows the kind of file and,
+for a PDF, slide deck or Word file, a preview of the first page.
+A reply that does not change a file shows no card for it. Select the card to open the file in the file panel,
+or select the download button to download it.
+
+## Upload files
+
+Select **Upload** under **Make something new**, or **Upload files** in the toolbar, then select one or more files.
+You can also drop files anywhere on the page. The files go into the folder that you have open.
+Upload size is limited by the file size limit that your admin sets for uploads.
+
+An upload is always a new file. If the folder has a file with the same name,
+Onyx adds a number to the name of the new file, for example `Report (2).docx`.
+
+An uploaded file keeps its versions as a file that Onyx makes does: when Onyx changes it in a chat,
+the change is a new version of the same file. You can rename, move, and delete an uploaded file.
+
+## Organize files and folders
+
+Open the menu of a card to use these actions:
+
+| Action              | Applies to       | What it does                                                    |
+| ------------------- | ---------------- | --------------------------------------------------------------- |
+| **Open**            | Files, folders   | Opens the file in a new chat, or opens the folder.              |
+| **Rename**          | Files, folders   | Changes the name.                                               |
+| **Move**            | Files, folders   | Moves the item into a folder that you select. A folder moves with everything in it. |
+| **Download**        | Files            | Downloads the newest version.                                   |
+| **Delete**          | Files, folders   | Deletes the item and all its versions. A folder is deleted with everything in it. |
+
+Before Onyx deletes an item, it asks you to confirm. Only you can delete the files and folders of your Library.
+
+<Warning>
+  You cannot undo a delete. Onyx does not keep a copy of a deleted file or folder.
+</Warning>
+
+You can also ask Onyx in a chat to make folders, and to move, rename, or delete files and folders.
+Onyx asks you to approve each delete, every time. For a folder, the approval shows how many files go with it.
+A scheduled task cannot delete files or folders, because nobody is there to approve the delete.
+
+## Open a file
+
+When you open a file, Onyx opens a new chat with the newest version of the file in the file panel.
+The panel covers the chat, so that the file has all the space. The bar above the file has the file's actions,
+such as **Download**, then **Edit with** and your workspace's logo, and the actions menu.
+
+If you have not used the file in a chat yet,
+**Edit with** puts the panel at the side of the empty chat and mentions the file in the input.
+The sidebar then shows your chats. Type your request after the file, then send it. The chat stays linked to the file:
+at each turn, Onyx gets the newest version of the file in its sandbox. Onyx can then read or change the file,
+and each change it saves is a new version of the same file. The chat keeps the file in its panel. On a small screen,
+the chat replaces the panel. Select the panel button to see the file again.
+
+After a chat uses the file, **Edit with** opens your newest chat that mentioned the file or changed it.
+
+## Mention a file in a chat
+
+In any chat, type **@** in the input to see your Library files. The files of the current chat come first,
+then the newest. Type part of a name to find a file, then select it. The file shows in the message as a mention.
+The chat stays linked to the file: at each turn, Onyx gets the newest version of the file.
+If you mention a file while Onyx is answering, Onyx gets it at once.
+To get the newest version of a linked file during a turn, mention it again.
+If Onyx changed its copy and the file has a newer version,
+Onyx keeps its copy and merges the newer version when it saves. You can mention up to 20 files, skills,
+and integrations in one message.
+
+The actions menu has **Details**, **Version history**, **Rename**, **Move**, and **Delete**. **Details** shows:
+
+- **Location**: the folder path of the file.
+- **Modified**, **Created**, and **Size**.
+- **Source**: **Uploaded by you** for an upload. For a file that Onyx made, **Open the chat** opens the chat
+  that made it. After that chat is deleted, it shows **A deleted chat**.
+- **Searchable**: when it is on, your chats and search can find the file. Turn it off to keep the file out of search.
+  The file stays in your Library.
+
+## Version history
+
+Each time Onyx changes a file, it saves a new version. Onyx never changes an earlier version.
+When a file has more than one version,
+open the actions menu of the file and select **Version history** to see all versions, newest first.
+
+- Select **Open** on a version to view it. The tab of the file shows the version that you see.
+  Select **View latest** in the actions menu to go back.
+- Select **Restore** on a version to save a copy of it as the newest version. The versions after it stay.
+- Select **Compare** on a version to see its changes against the newest version.
+  Compare works for text files only. When the two versions have the same text, it shows **No changes**.
+
+If a different version was saved while the file was open, the restore fails and nothing changes.
+Reload the page and try again.
+
+## Edit one file from more than one chat
+
+Many chats can change one Library file.
+When Onyx in one chat changes a text file that another chat changed after Onyx read it,
+Onyx merges the two sets of changes line by line into a new version.
+
+When both chats changed the same lines, Onyx does not save the change. The agent gets both changes, combines them,
+and saves again. After two such conflicts in a row on one file, the agent asks you how to combine the changes.
+
+Files that are not text, such as images and slide decks, do not merge.
+Text files larger than 2 MB or longer than 20,000 lines also do not merge. When such a file has a newer version,
+the agent must read the newest version and make its change again.
+
+## What happens to files when a chat or user is deleted
+
+| Event                                             | What happens to the files                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| You delete a chat                                 | The files stay in your Library with all their versions.                                    |
+| The chat retention period deletes a chat          | The files stay in your Library with all their versions.                                    |
+| An admin deletes your user                        | Onyx deletes your Library and all its files.                                               |
+| Your organization upgrades to a release with the Library | Files of chats that you deleted before the upgrade show in **My Library**, as your other files do. |
+
+## Files in shared chats
+
+When you share a chat, the people who open it can see the versions of files that this chat made.
+They cannot see other versions or your Library. After you delete the chat, they cannot open its files.
