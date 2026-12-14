@@ -500,6 +500,69 @@ def test_a_refusal_keeps_a_newer_sign_in(
     assert read_connection_secret(connection).access_token == "newer-access"
 
 
+def test_a_refusal_after_401_refresh_deletes_the_connection(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    """When a 401 during the post-sign-in listing causes the OAuth provider to
+    refresh and persist a new access token before the server refuses the
+    refreshed token too, the refused connection is still deleted."""
+    integration = _new_mcp_oauth_integration(db_session)
+    user = make_test_user("oauth_mcp_refused_after_refresh")
+    refreshes = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal refreshes
+        if "token" in str(request.url):
+            body = parse_qs(request.content.decode())
+            if body.get("grant_type") == ["refresh_token"]:
+                refreshes += 1
+                token = {
+                    "access_token": "refreshed-access",
+                    "refresh_token": "refreshed-refresh",
+                    "token_type": "Bearer",
+                }
+            else:
+                token = {
+                    "access_token": "initial-access",
+                    "refresh_token": "initial-refresh",
+                    "token_type": "Bearer",
+                }
+            return httpx2.Response(
+                200,
+                content=json.dumps(token),
+                headers={"content-type": "application/json"},
+                request=request,
+            )
+        return httpx2.Response(401, request=request)
+
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            transport=httpx2.MockTransport(handler),
+            headers=kwargs.get("headers"),
+            auth=kwargs.get("auth"),
+        )
+
+    state = _query(start_integration_oauth(integration, user, db_session))["state"]
+    with (
+        patch(
+            "onyx.server.features.mcp.oauth.mcp_ssrf_httpx_client_factory",
+            client_factory,
+        ),
+        patch(
+            "onyx.server.features.mcp.client.mcp_ssrf_httpx_client_factory",
+            client_factory,
+        ),
+        pytest.raises(OnyxError) as error,
+    ):
+        complete_integration_oauth("mcp-code", state, user, db_session)
+
+    assert refreshes == 1
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    db_session.rollback()
+    assert get_connection(db_session, integration.id, user.id) is None
+
+
 def _first_server_refuses(server_url: str, *_args: Any) -> MCPToolListing:
     if "second" in server_url:
         raise httpx2.ConnectError("down")

@@ -384,7 +384,7 @@ def _handshake_rejected(
 ) -> bool:
     """Whether the server answered the handshake with a protocol error, not
     with an auth rejection, a rate limit or a timeout."""
-    if not any(isinstance(item, MCPError) for item in _chained_errors(error)):
+    if not any(isinstance(item, MCPError) for item in chained_errors(error)):
         return False
     transport_error = _transport_error(error, last_rpc_response)
     if transport_error is None:
@@ -412,7 +412,7 @@ def _transport_error(
     429. A 5xx answer always gives its status: the server failed, whatever
     its body says."""
     mcp_error = next(
-        (item for item in _chained_errors(error) if isinstance(item, MCPError)), None
+        (item for item in chained_errors(error) if isinstance(item, MCPError)), None
     )
     if mcp_error is None:
         return None
@@ -449,7 +449,7 @@ def has_insufficient_scope_response(error: BaseException) -> bool:
     return any(
         isinstance(current, HTTPStatusError)
         and is_insufficient_scope_response(current.response)
-        for current in _chained_errors(error)
+        for current in chained_errors(error)
     )
 
 
@@ -467,7 +467,7 @@ def _has_status_response(error: BaseException, statuses: frozenset[int]) -> bool
     return any(
         isinstance(current, HTTPStatusError)
         and current.response.status_code in statuses
-        for current in _chained_errors(error)
+        for current in chained_errors(error)
     )
 
 
@@ -476,7 +476,7 @@ def http_status(error: BaseException) -> int | None:
     return next(
         (
             current.response.status_code
-            for current in _chained_errors(error)
+            for current in chained_errors(error)
             if isinstance(current, HTTPStatusError)
         ),
         None,
@@ -490,7 +490,7 @@ _UNFOLLOWED_REDIRECT = re.compile(r"^Redirect to (\S+) not followed;")
 def unfollowed_redirect(error: BaseException) -> str | None:
     """The location of a cross-origin redirect that the SDK did not follow,
     if that is why the call failed. A redirect from HTTPS to HTTP is not one."""
-    for current in _chained_errors(error):
+    for current in chained_errors(error):
         if isinstance(current, HTTPStatusError):
             location = redirect_location(current.response)
             if location is not None and not (
@@ -508,7 +508,7 @@ def is_unreachable_error(error: BaseException) -> bool:
     """Whether the server did not answer: no connection, or no answer in time."""
     return any(
         isinstance(current, (TransportError, TimeoutError))
-        for current in _chained_errors(error)
+        for current in chained_errors(error)
     )
 
 
@@ -570,7 +570,7 @@ def server_message(error: BaseException) -> str | None:
     ``error_description`` of its WWW-Authenticate challenge, the message of
     its JSON error body, or its JSON-RPC error. None when the server gave no
     reason, for example when it did not answer."""
-    for current in _chained_errors(error):
+    for current in chained_errors(error):
         text: str | None = None
         if isinstance(current, HTTPStatusError):
             text = (
@@ -606,11 +606,11 @@ def is_server_refusal(error: BaseException) -> bool:
         and _is_server_rpc_error(current)
         and current.code != INTERNAL_ERROR
         and current.code not in _SERVER_ERROR_CODES
-        for current in _chained_errors(error)
+        for current in chained_errors(error)
     )
 
 
-def _chained_errors(error: BaseException) -> Iterator[BaseException]:
+def chained_errors(error: BaseException) -> Iterator[BaseException]:
     """The error, the errors of its groups, and the errors that caused it."""
     pending = [error]
     seen: set[int] = set()

@@ -335,7 +335,7 @@ def test_a_json_rpc_error_in_a_4xx_answer_reaches_the_caller() -> None:
 
     [mcp_error] = [
         item
-        for item in client._chained_errors(error.value)
+        for item in client.chained_errors(error.value)
         if isinstance(item, MCPError)
     ]
     assert mcp_error.message == "cursor is invalid"

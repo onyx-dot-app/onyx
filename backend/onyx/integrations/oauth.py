@@ -47,6 +47,7 @@ from onyx.integrations.connection_models import (
     IntegrationMCPAttempt,
     IntegrationOAuthAttemptPayload,
     IntegrationOAuthCallbackResult,
+    access_token_fingerprint,
     parse_scopes,
     read_connection_secret,
     read_oauth_client,
@@ -75,7 +76,11 @@ from onyx.oauth.authorization_attempt import (
     generate_authorization_state,
 )
 from onyx.oauth.protocol import OAuthFlowParams, build_authorization_url
-from onyx.server.features.mcp.client import is_server_refusal, server_message
+from onyx.server.features.mcp.client import (
+    chained_errors,
+    is_server_refusal,
+    server_message,
+)
 from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
 from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
@@ -84,6 +89,8 @@ from onyx.server.features.mcp.models import MCPPendingOAuthAuthorization
 from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
+    MCPInsufficientScope,
+    MCPReauthenticationRequired,
     OnyxOAuthClientProvider,
     TokenExchangeFailed,
     TokenExchangeRefused,
@@ -573,14 +580,21 @@ def _check_mcp_sign_in(
             )
             return
         # A newer sign-in can have replaced the refused one meanwhile.
+        # A 401 during the listing can also have renewed the access token
+        # before the server refused the renewed token too.
         connection = get_connection(
             db_session, integration.id, owner_id, for_update=True
         )
-        if (
-            connection is not None
-            and secret_fingerprint(read_connection_secret(connection)) == checked
-        ):
-            delete_connection__no_commit(db_session, integration.id, owner_id)
+        if connection is not None:
+            secret = read_connection_secret(connection)
+            rejected = _rejected_token_fingerprint(error)
+            still_current = secret_fingerprint(secret) == checked or (
+                rejected is not None
+                and secret.access_token is not None
+                and access_token_fingerprint(secret.access_token) == rejected
+            )
+            if still_current:
+                delete_connection__no_commit(db_session, integration.id, owner_id)
         db_session.commit()
         name = integration.name
         detail = f"{name} refused the sign-in. " + (
@@ -592,6 +606,20 @@ def _check_mcp_sign_in(
         if reason is not None:
             detail += f" Error from {name}: {reason}"
         raise OnyxError(error.error_code, detail) from error
+
+
+def _rejected_token_fingerprint(error: BaseException) -> str | None:
+    """The access token that the MCP server rejected, which can be a token
+    that the OAuth provider renewed on a 401 before failing."""
+    for current in chained_errors(error):
+        if isinstance(current, MCPInsufficientScope) and current.token_fingerprint:
+            return current.token_fingerprint
+        if (
+            isinstance(current, MCPReauthenticationRequired)
+            and current.rejected_token_fingerprint
+        ):
+            return current.rejected_token_fingerprint
+    return None
 
 
 def _can_fix_sign_in(user: User, integration: Integration, db_session: Session) -> bool:
