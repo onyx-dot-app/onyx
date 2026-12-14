@@ -9,35 +9,12 @@ variables {
   common_rule_set_count_rules = ["SizeRestrictions_BODY"]
 }
 
-run "defaults_keep_the_query_string_limit_in_the_managed_group" {
+run "defaults_block_long_query_strings_except_on_the_oauth_callback" {
   command = plan
-
-  assert {
-    condition     = !contains([for r in aws_wafv2_web_acl.main.rule : r.name], "BlockOversizedQueryStrings")
-    error_message = "No query string rule should exist without exempt paths."
-  }
-
-  assert {
-    condition     = [for o in one(one(one([for r in aws_wafv2_web_acl.main.rule : r if r.name == "AWSManagedRulesCommonRuleSet"]).statement).managed_rule_group_statement).rule_action_override : o.name] == ["SizeRestrictions_BODY"]
-    error_message = "Only the configured subrules should be set to COUNT."
-  }
-
-  assert {
-    condition     = { for r in aws_wafv2_web_acl.main.rule : r.name => r.priority } == { BlockRequestsOutsideAllowedIPs = 1, AWSManagedRulesCommonRuleSet = 2, AWSManagedRulesKnownBadInputsRuleSet = 3, RateLimitRule = 4, APIRateLimitRule = 6, AWSManagedRulesSQLiRuleSet = 7, AWSManagedRulesAnonymousIpList = 8 }
-    error_message = "The rule priorities must not change without exempt paths."
-  }
-}
-
-run "exempt_paths_skip_only_the_query_string_limit" {
-  command = plan
-
-  variables {
-    query_string_size_exempt_paths = ["/mcp/oauth/callback"]
-  }
 
   assert {
     condition     = [for o in one(one(one([for r in aws_wafv2_web_acl.main.rule : r if r.name == "AWSManagedRulesCommonRuleSet"]).statement).managed_rule_group_statement).rule_action_override : o.name] == ["SizeRestrictions_BODY", "SizeRestrictions_QUERYSTRING"]
-    error_message = "The managed query string subrule should be set to COUNT."
+    error_message = "The managed query string subrule should only count, so the label rule can enforce it."
   }
 
   assert {
@@ -47,11 +24,29 @@ run "exempt_paths_skip_only_the_query_string_limit" {
 
   assert {
     condition     = one(one(one(one(one(one([for r in aws_wafv2_web_acl.main.rule : r if r.name == "BlockOversizedQueryStrings"]).statement).and_statement).statement[1].not_statement).statement).byte_match_statement).search_string == "/mcp/oauth/callback"
-    error_message = "The rule should skip the exempt path."
+    error_message = "The rule should skip the OAuth callback path."
   }
 
   assert {
     condition     = { for r in aws_wafv2_web_acl.main.rule : r.name => r.priority } == { BlockRequestsOutsideAllowedIPs = 1, AWSManagedRulesCommonRuleSet = 2, BlockOversizedQueryStrings = 3, AWSManagedRulesKnownBadInputsRuleSet = 4, RateLimitRule = 5, APIRateLimitRule = 7, AWSManagedRulesSQLiRuleSet = 8, AWSManagedRulesAnonymousIpList = 9 }
     error_message = "The query string rule should run right after the managed group."
+  }
+}
+
+run "a_counted_query_string_subrule_stays_counted_on_every_path" {
+  command = plan
+
+  variables {
+    common_rule_set_count_rules = ["SizeRestrictions_QUERYSTRING", "SizeRestrictions_BODY"]
+  }
+
+  assert {
+    condition     = [for o in one(one(one([for r in aws_wafv2_web_acl.main.rule : r if r.name == "AWSManagedRulesCommonRuleSet"]).statement).managed_rule_group_statement).rule_action_override : o.name] == ["SizeRestrictions_QUERYSTRING", "SizeRestrictions_BODY"]
+    error_message = "The configured subrules should be set to COUNT once each."
+  }
+
+  assert {
+    condition     = { for r in aws_wafv2_web_acl.main.rule : r.name => r.priority } == { BlockRequestsOutsideAllowedIPs = 1, AWSManagedRulesCommonRuleSet = 2, AWSManagedRulesKnownBadInputsRuleSet = 3, RateLimitRule = 4, APIRateLimitRule = 6, AWSManagedRulesSQLiRuleSet = 7, AWSManagedRulesAnonymousIpList = 8 }
+    error_message = "No label rule should block what the deployment counts."
   }
 }

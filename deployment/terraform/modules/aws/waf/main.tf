@@ -5,11 +5,12 @@ locals {
   rate_limit_exempt_enabled = length(var.rate_limit_exempt_ip_cidrs) > 0
   managed_rule_priority     = local.ip_allowlist_enabled ? 1 : 0
 
-  query_string_size_exemptions_enabled = length(var.query_string_size_exempt_paths) > 0
-  # The 2 KB limit moves out of the managed group into BlockOversizedQueryStrings,
-  # which can skip exempt paths. The rules after it shift by one priority.
-  common_rule_set_count_rules   = local.query_string_size_exemptions_enabled ? distinct(concat(var.common_rule_set_count_rules, ["SizeRestrictions_QUERYSTRING"])) : var.common_rule_set_count_rules
-  post_common_rule_set_priority = local.managed_rule_priority + (local.query_string_size_exemptions_enabled ? 1 : 0)
+  # The managed 2 KB query string limit only counts and labels. BlockOversizedQueryStrings
+  # enforces it on every path except the OAuth callback, where providers such as Google
+  # return every granted scope. A deployment that already counts the subrule keeps it counted.
+  oversized_query_string_rule_enabled = !contains(var.common_rule_set_count_rules, "SizeRestrictions_QUERYSTRING")
+  common_rule_set_count_rules         = distinct(concat(var.common_rule_set_count_rules, ["SizeRestrictions_QUERYSTRING"]))
+  post_common_rule_set_priority       = local.managed_rule_priority + (local.oversized_query_string_rule_enabled ? 1 : 0)
 }
 
 resource "aws_wafv2_ip_set" "allowed_ips" {
@@ -106,7 +107,7 @@ resource "aws_wafv2_web_acl" "main" {
   }
 
   dynamic "rule" {
-    for_each = local.query_string_size_exemptions_enabled ? [1] : []
+    for_each = local.oversized_query_string_rule_enabled ? [1] : []
     content {
       name     = "BlockOversizedQueryStrings"
       priority = 2 + local.managed_rule_priority
@@ -124,23 +125,20 @@ resource "aws_wafv2_web_acl" "main" {
             }
           }
 
-          dynamic "statement" {
-            for_each = var.query_string_size_exempt_paths
-            content {
-              not_statement {
-                statement {
-                  byte_match_statement {
-                    search_string         = statement.value
-                    positional_constraint = "EXACTLY"
+          statement {
+            not_statement {
+              statement {
+                byte_match_statement {
+                  search_string         = "/mcp/oauth/callback"
+                  positional_constraint = "EXACTLY"
 
-                    field_to_match {
-                      uri_path {}
-                    }
+                  field_to_match {
+                    uri_path {}
+                  }
 
-                    text_transformation {
-                      priority = 0
-                      type     = "NONE"
-                    }
+                  text_transformation {
+                    priority = 0
+                    type     = "NONE"
                   }
                 }
               }
