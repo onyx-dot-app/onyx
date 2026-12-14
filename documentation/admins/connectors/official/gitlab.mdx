@@ -10,7 +10,7 @@ The GitLab connector indexes one GitLab project. It indexes:
 - **Merge requests**: open and closed, with the title and description.
 - **Issues**: open and closed, including incidents, with the title and description.
 
-Each item carries its URL, state, and type as metadata. The connector does not index comments, diffs, or commits.
+Each item carries its URL, state, and type as metadata. The connector does not index Wiki pages, comments, diffs, or commits.
 
 Onyx checks GitLab for new and changed items every 30 minutes by default. You can change **Refresh Every** on the connector.
 
@@ -59,4 +59,4 @@ Permission sync is not available for GitLab. Everyone who can see the connector'
 
 ## Indexing code files
 
-Self-hosted deployments can also index the text files in the project. Set the `GITLAB_CONNECTOR_INCLUDE_CODE_FILES` environment variable to `true` and restart Onyx. See [Configuration](/deployment/configuration/configuration). The setting applies to every GitLab connector in the deployment.
+Self-hosted deployments can also index the text files in the project. Set the `GITLAB_CONNECTOR_INCLUDE_CODE_FILES` environment variable to `true` and restart Onyx. See [Configuration](/deployment/configuration/configuration). The setting applies to every GitLab connector in the deployment. It indexes files in the project's code repository only; it does not enable Wiki indexing.
