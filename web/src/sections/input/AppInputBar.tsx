@@ -96,6 +96,7 @@ import {
 import {
   Button,
   MessageCard,
+  Presence,
   SelectButton,
   Spacer,
   Text,
@@ -419,6 +420,7 @@ const AppInputBar = React.memo(function AppInputBar({
     state.phase === "searching" || state.phase === "search-results";
   const {
     stopTTS,
+    stopReadAloud,
     isTTSPlaying,
     isManualTTSPlaying,
     isTTSLoading,
@@ -1487,6 +1489,19 @@ const AppInputBar = React.memo(function AppInputBar({
           title={queue.error}
         />
       )}
+      {/* Read-aloud, above the composer at its full width. Presence plays the
+          entry and the exit; the card stays rendered through the exit. */}
+      <Presence show={isTTSActuallySpeaking} grow>
+        <div className="pb-1.5">
+          <Waveform
+            variant="speaking"
+            isActive
+            isMuted={isTTSMuted}
+            onMuteToggle={toggleTTSMute}
+            onStop={stopReadAloud}
+          />
+        </div>
+      </Presence>
       <Disabled
         disabled={disabled}
         tooltip={lockedTooltip}
@@ -1514,18 +1529,10 @@ const AppInputBar = React.memo(function AppInputBar({
           )}
         >
           {/* Voice waveform overlay (positioned outside normal flow to avoid resizing input) */}
-          {isTTSActuallySpeaking ? (
-            <div className="absolute bottom-full mb-1 start-1 z-10">
-              <Waveform
-                variant="speaking"
-                isActive={isTTSActuallySpeaking}
-                isMuted={isTTSMuted}
-                onMuteToggle={toggleTTSMute}
-              />
-            </div>
-          ) : isRecording &&
-            !isVoicePlaybackActive &&
-            !shouldShowRecordingWaveformBelow ? (
+          {!isTTSActuallySpeaking &&
+          isRecording &&
+          !isVoicePlaybackActive &&
+          !shouldShowRecordingWaveformBelow ? (
             <div className="absolute bottom-full mb-1 start-1 end-1 z-10">
               <Waveform
                 variant="recording"

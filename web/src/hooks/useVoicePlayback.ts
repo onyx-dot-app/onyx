@@ -19,8 +19,12 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
 
   const playerRef = useRef<StreamingTTSPlayer | null>(null);
   const suppressPlayerErrorsRef = useRef(false);
-  const { setManualTTSPlaying, isTTSMuted, registerManualTTSMuteHandler } =
-    useVoiceMode();
+  const {
+    setManualTTSPlaying,
+    isTTSMuted,
+    registerManualTTSMuteHandler,
+    registerManualTTSStopHandler,
+  } = useVoiceMode();
 
   useEffect(() => {
     registerManualTTSMuteHandler((muted) => {
@@ -51,10 +55,11 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
       playerRef.current = null;
     }
     setManualTTSPlaying(false);
+    registerManualTTSStopHandler(null);
     setError(null);
     setIsPlaying(false);
     setIsLoading(false);
-  }, [setManualTTSPlaying]);
+  }, [setManualTTSPlaying, registerManualTTSStopHandler]);
 
   const pause = useCallback(() => {
     stop();
@@ -92,6 +97,8 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
         });
         playerRef.current = player;
         player.setMuted(isTTSMuted);
+        // The composer's read-aloud card stops this playback.
+        registerManualTTSStopHandler(stop);
 
         await player.speak(cleanedText, voice, speed);
         setIsLoading(false);
@@ -107,7 +114,7 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
         setManualTTSPlaying(false);
       }
     },
-    [isTTSMuted, setManualTTSPlaying, stop]
+    [isTTSMuted, setManualTTSPlaying, registerManualTTSStopHandler, stop]
   );
 
   return {

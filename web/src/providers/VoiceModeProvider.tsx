@@ -98,6 +98,11 @@ interface VoiceModeContextType {
   registerManualTTSMuteHandler: (
     handler: ((muted: boolean) => void) | null
   ) => void;
+  /** Register the playing manual read-aloud's stop, so `stopReadAloud` can
+   *  reach it; it unregisters with `null` when it stops. */
+  registerManualTTSStopHandler: (handler: (() => void) | null) => void;
+  /** Stops every read-aloud: voice mode's and a message's manual one. */
+  stopReadAloud: () => void;
 }
 
 const VoiceModeContext = createContext<VoiceModeContextType | null>(null);
@@ -166,6 +171,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const manualTTSMuteHandlerRef = useRef<((muted: boolean) => void) | null>(
     null
   );
+  const manualTTSStopHandlerRef = useRef<(() => void) | null>(null);
 
   const [audioProgress, setAudioProgress] = useState(0);
   const [totalSpokenCharCount, setTotalSpokenCharCount] = useState(0);
@@ -1004,6 +1010,17 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
 
   const isAudioSyncActive = autoPlayback && (isTTSPlaying || isTTSLoading);
 
+  const registerManualTTSStopHandler = useCallback(
+    (handler: (() => void) | null) => {
+      manualTTSStopHandlerRef.current = handler;
+    },
+    []
+  );
+  const stopReadAloud = useCallback(() => {
+    stopTTS({ manual: true });
+    manualTTSStopHandlerRef.current?.();
+  }, [stopTTS]);
+
   return (
     <VoiceModeContext.Provider
       value={{
@@ -1025,6 +1042,8 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         toggleTTSMute,
         setManualTTSPlaying: setIsManualTTSPlaying,
         registerManualTTSMuteHandler,
+        registerManualTTSStopHandler,
+        stopReadAloud,
       }}
     >
       {children}

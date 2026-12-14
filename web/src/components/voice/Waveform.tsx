@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
+import { useTranslations } from "next-intl";
 import { cn } from "@opal/utils";
 import { formatElapsedTime } from "@/lib/dateUtils";
-import { Button } from "@opal/components";
+import { Button, Card, Text } from "@opal/components";
+import { Section } from "@opal/layouts";
 import {
   SvgMicrophone,
   SvgMicrophoneOff,
+  SvgStop,
   SvgVolume,
   SvgVolumeOff,
 } from "@opal/icons";
@@ -15,7 +18,9 @@ const RECORDING_BAR_COUNT = 120;
 const MIN_BAR_HEIGHT = 2;
 const MAX_BAR_HEIGHT = 16;
 
-const SPEAKING_BAR_COUNT = 28;
+// A speaking bar and its gap: 3px + 2px. The row holds as many as fit.
+const SPEAKING_BAR_PITCH = 5;
+const SPEAKING_BAR_GAP = 2;
 
 interface WaveformProps {
   /** Visual style and behavior variant */
@@ -28,6 +33,9 @@ interface WaveformProps {
   audioLevel?: number;
   /** Callback when mute button is clicked */
   onMuteToggle?: () => void;
+  /** Stops the playback: a red stop button at the end, for the speaking
+   *  variant. */
+  onStop?: () => void;
 }
 
 function Waveform({
@@ -36,7 +44,10 @@ function Waveform({
   isMuted = false,
   audioLevel = 0,
   onMuteToggle,
+  onStop,
 }: WaveformProps) {
+  const t = useTranslations("chat.messages");
+  const stopLabel = t("tts.stopButton.tooltip");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [barHeights, setBarHeights] = useState<number[]>(() =>
     Array.from({ length: RECORDING_BAR_COUNT }, () => MIN_BAR_HEIGHT)
@@ -49,13 +60,29 @@ function Waveform({
     audioLevelRef.current = audioLevel;
   }, [audioLevel]);
 
+  // The speaking bars fill the row's width, whole bars only.
+  const [speakingBarCount, setSpeakingBarCount] = useState(0);
+  const speakingRowRef = useRef<HTMLDivElement>(null);
+  const speaking = variant === "speaking";
+  useEffect(() => {
+    const element = speakingRowRef.current;
+    if (!speaking || !isActive || element === null) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect.width ?? 0;
+      setSpeakingBarCount(
+        Math.max(0, Math.floor((width + SPEAKING_BAR_GAP) / SPEAKING_BAR_PITCH))
+      );
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [speaking, isActive]);
   const speakingBars = useMemo(() => {
-    return Array.from({ length: SPEAKING_BAR_COUNT }, (_, i) => ({
+    return Array.from({ length: speakingBarCount }, (_, i) => ({
       id: i,
       baseHeight: Math.sin(i * 0.4) * 5 + 8,
       delay: i * 0.025,
     }));
-  }, []);
+  }, [speakingBarCount]);
 
   useEffect(() => {
     if (variant !== "recording") return;
@@ -119,73 +146,96 @@ function Waveform({
     return null;
   }
 
-  if (variant === "speaking") {
-    return (
-      <div className="flex items-center gap-0.5 p-1.5 bg-background-tint-00 rounded-16 shadow-box-01">
-        <div className="flex items-center p-1 bg-background-tint-00 rounded-12 max-w-[144px] min-h-[32px]">
-          <div className="flex items-center p-1">
-            <div className="flex items-center justify-center gap-[2px] h-4 w-[120px] overflow-hidden">
-              {speakingBars.map((bar) => (
-                <div
-                  key={bar.id}
-                  className={cn(
-                    "w-[3px] rounded-full",
-                    isMuted ? "bg-text-03" : "bg-theme-blue-05",
-                    !isMuted && "animate-waveform"
-                  )}
-                  style={{
-                    height: isMuted ? "2px" : `${bar.baseHeight}px`,
-                    animationDelay: isMuted ? undefined : `${bar.delay}s`,
-                  }}
-                />
-              ))}
-            </div>
+  // Both variants share one card: the bars, then the trailing controls.
+  return (
+    <Card padding={1} rounding={3} shadow="sm">
+      <Section
+        flexDirection="row"
+        alignItems="center"
+        gap={2}
+        height="fit"
+        padding={[0, 0, 0, 1.5]}
+      >
+        {speaking ? (
+          // Fills the row with whole bars, so none is cut at the ends.
+          <div
+            ref={speakingRowRef}
+            className="flex-1 min-w-0 flex items-center gap-[2px] h-4"
+          >
+            {speakingBars.map((bar) => (
+              <div
+                key={bar.id}
+                className={cn(
+                  "w-[3px] rounded-full",
+                  isMuted ? "bg-text-03" : "bg-theme-blue-05",
+                  !isMuted && "animate-waveform"
+                )}
+                style={{
+                  height: isMuted ? "2px" : `${bar.baseHeight}px`,
+                  animationDelay: isMuted ? undefined : `${bar.delay}s`,
+                }}
+              />
+            ))}
           </div>
-        </div>
-
-        <div className="w-0.5 self-stretch bg-border-02" />
-
-        {onMuteToggle && (
-          <div className="flex items-center p-1 bg-background-tint-00 rounded-12">
-            <Button
-              icon={isMuted ? SvgVolumeOff : SvgVolume}
-              onClick={onMuteToggle}
-              prominence="tertiary"
-              size="sm"
-              tooltip={isMuted ? "Unmute" : "Mute"}
-            />
+        ) : (
+          <div className="flex-1 flex items-center justify-between h-4 overflow-hidden">
+            {barHeights.map((height, i) => (
+              <div
+                key={i}
+                className="w-[1.5px] bg-text-03 rounded-full shrink-0 transition-[height] duration-75"
+                style={{ height: `${height}px` }}
+              />
+            ))}
           </div>
         )}
-      </div>
-    );
-  }
 
-  return (
-    <div className="flex items-center gap-3 px-3 py-2 bg-background-tint-00 rounded-12 min-h-[32px]">
-      <div className="flex-1 flex items-center justify-between h-4 overflow-hidden">
-        {barHeights.map((height, i) => (
-          <div
-            key={i}
-            className="w-[1.5px] bg-text-03 rounded-full shrink-0 transition-[height] duration-75"
-            style={{ height: `${height}px` }}
-          />
-        ))}
-      </div>
+        {/* The controls, 0.5rem from the bars and none between them. */}
+        <Section
+          flexDirection="row"
+          alignItems="center"
+          gap={0}
+          width="fit"
+          height="fit"
+        >
+          {!speaking && (
+            <div className="px-1">
+              <Text font="secondary-mono" color="text-03">
+                {formattedTime}
+              </Text>
+            </div>
+          )}
 
-      <span className="font-mono text-xs text-text-03 tabular-nums shrink-0">
-        {formattedTime}
-      </span>
-
-      {onMuteToggle && (
-        <Button
-          icon={isMuted ? SvgMicrophoneOff : SvgMicrophone}
-          onClick={onMuteToggle}
-          prominence="tertiary"
-          size="sm"
-          aria-label={isMuted ? "Unmute microphone" : "Mute microphone"}
-        />
-      )}
-    </div>
+          {onMuteToggle &&
+            (speaking ? (
+              <Button
+                icon={isMuted ? SvgVolumeOff : SvgVolume}
+                onClick={onMuteToggle}
+                prominence="tertiary"
+                size="sm"
+                tooltip={isMuted ? "Unmute" : "Mute"}
+              />
+            ) : (
+              <Button
+                icon={isMuted ? SvgMicrophoneOff : SvgMicrophone}
+                onClick={onMuteToggle}
+                prominence="tertiary"
+                size="sm"
+                aria-label={isMuted ? "Unmute microphone" : "Mute microphone"}
+              />
+            ))}
+          {speaking && onStop && (
+            <Button
+              icon={SvgStop}
+              onClick={onStop}
+              variant="danger"
+              prominence="tertiary"
+              size="sm"
+              tooltip={stopLabel}
+            />
+          )}
+        </Section>
+      </Section>
+    </Card>
   );
 }
 
