@@ -403,6 +403,9 @@
         "jira": {
           "description": "Gestor de issues de Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Mesas de servicio ITSM, solicitudes de clientes y tickets de soporte"
+        },
         "productboard": {
           "description": "Gestión de producto"
         },
@@ -3215,6 +3218,35 @@
             "comment_email_blacklist": {
               "label": "Lista negra de correos de comentarios",
               "description": "Suele ser útil para ignorar ciertos bots. Añade los correos de los usuarios cuyos comentarios NO deben indexarse."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurar el conector de Jira Service Management",
+          "fields": {
+            "jsm_base_url": {
+              "label": "URL de Jira Service Management",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_keys": {
+              "label": "Claves de proyecto",
+              "description": "Claves de proyecto de mesas de servicio (p. ej., IT, HR) para indexar. Se combinan con los ID de mesa de servicio si ambos están definidos; deja ambos vacíos para indexar todas las mesas de servicio accesibles."
+            },
+            "service_desk_ids": {
+              "label": "ID de mesa de servicio",
+              "description": "ID numéricos opcionales de mesas de servicio para indexar. Se combinan con las claves de proyecto si ambos están definidos; deja ambos vacíos para indexar todas las mesas de servicio accesibles."
+            },
+            "request_type_names": {
+              "label": "Nombres de tipos de solicitud",
+              "description": "Nombres opcionales de tipos de solicitud (p. ej., Get IT help, VPN Access) para filtrar las solicitudes indexadas."
+            },
+            "include_internal_comments": {
+              "label": "Incluir notas internas",
+              "description": "Indexar notas internas visibles solo para agentes además de los comentarios públicos visibles para clientes. Desactivado por defecto por seguridad."
+            },
+            "comment_email_blacklist": {
+              "label": "Lista de exclusión de correos de comentarios",
+              "description": "Direcciones de correo electrónico de usuarios o bots cuyos comentarios deben excluirse de la indexación."
             }
           }
         },

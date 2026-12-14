@@ -1202,6 +1202,67 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
   },
+  jira_service_management: {
+    description: "connectors.jira_service_management.description",
+    values: [
+      {
+        type: "text",
+        label: "connectors.jira_service_management.fields.jsm_base_url.label",
+        name: "jsm_base_url",
+        optional: false,
+        placeholder:
+          "connectors.jira_service_management.fields.jsm_base_url.placeholder",
+        subDescription: "siteUrl",
+      },
+      ATLASSIAN_SCOPED_TOKEN_FIELD,
+      {
+        type: "list",
+        label: "connectors.jira_service_management.fields.project_keys.label",
+        name: "project_keys",
+        description:
+          "connectors.jira_service_management.fields.project_keys.description",
+        optional: true,
+      },
+      {
+        type: "list",
+        label:
+          "connectors.jira_service_management.fields.service_desk_ids.label",
+        name: "service_desk_ids",
+        description:
+          "connectors.jira_service_management.fields.service_desk_ids.description",
+        optional: true,
+      },
+      {
+        type: "list",
+        label:
+          "connectors.jira_service_management.fields.request_type_names.label",
+        name: "request_type_names",
+        description:
+          "connectors.jira_service_management.fields.request_type_names.description",
+        optional: true,
+      },
+      {
+        type: "checkbox",
+        label:
+          "connectors.jira_service_management.fields.include_internal_comments.label",
+        name: "include_internal_comments",
+        description:
+          "connectors.jira_service_management.fields.include_internal_comments.description",
+        default: false,
+        optional: true,
+      },
+      {
+        type: "list",
+        label:
+          "connectors.jira_service_management.fields.comment_email_blacklist.label",
+        name: "comment_email_blacklist",
+        description:
+          "connectors.jira_service_management.fields.comment_email_blacklist.description",
+        optional: true,
+      },
+    ],
+    advanced_values: [],
+  },
   salesforce: {
     description: "connectors.salesforce.description",
     values: [
