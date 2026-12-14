@@ -621,3 +621,123 @@ def test_a_retry_sends_the_answer_and_the_request_state() -> None:
     wire = request.model_dump(by_alias=True, mode="json", exclude_none=True)
     assert wire["params"]["requestState"] == "sealed"
     assert wire["params"]["inputResponses"] == {"confirm": {"action": "decline"}}
+
+
+_SLACK_REFUSAL = (
+    "App is not enabled for Slack MCP server access. Please enable it here: "
+    "https://api.slack.com/apps/A123/app-assistant"
+)
+
+
+def _refusing_server(
+    status: int, body: dict[str, Any] | None, headers: dict[str, str] | None = None
+) -> Callable[[httpx2.Request], httpx2.Response]:
+    """A server that answers each JSON-RPC request with ``status`` and
+    ``body``; a body with an ``error`` object answers as a JSON-RPC error."""
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        if "id" not in message:
+            return httpx2.Response(202, request=request)
+        content = body
+        if body is not None and isinstance(body.get("error"), dict):
+            content = {"jsonrpc": "2.0", "id": message["id"], **body}
+        return httpx2.Response(
+            status, json=content, headers=headers or {}, request=request
+        )
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "headers", "message", "refusal"),
+    [
+        (
+            200,
+            {"error": {"code": -32600, "message": _SLACK_REFUSAL}},
+            None,
+            _SLACK_REFUSAL,
+            True,
+        ),
+        (
+            400,
+            {"error": {"code": -32602, "message": "Bad\n  request"}},
+            None,
+            "Bad request",
+            True,
+        ),
+        (
+            403,
+            {"error": "access_denied", "error_description": "The app is not installed"},
+            None,
+            "The app is not installed",
+            True,
+        ),
+        (
+            401,
+            None,
+            {
+                "WWW-Authenticate": 'Bearer error="invalid_token", '
+                'error_description="The token was revoked"'
+            },
+            "The token was revoked",
+            True,
+        ),
+        (429, {"message": "Slow down"}, None, "Slow down", False),
+        (403, {"error": "access_denied"}, None, None, True),
+        (
+            503,
+            {"error": {"code": -32600, "message": "Service unavailable"}},
+            None,
+            "Service unavailable",
+            False,
+        ),
+        (
+            200,
+            {"error": {"code": -32000, "message": "Server busy"}},
+            None,
+            "Server busy",
+            False,
+        ),
+        (
+            200,
+            {"error": {"code": -32603, "message": "Internal error"}},
+            None,
+            "Internal error",
+            False,
+        ),
+        (500, None, None, None, False),
+    ],
+)
+def test_the_reason_of_a_refusing_server_reaches_the_caller(
+    status: int,
+    body: dict[str, Any] | None,
+    headers: dict[str, str] | None,
+    message: str | None,
+    refusal: bool,
+) -> None:
+    with pytest.raises(Exception) as error:
+        asyncio.run(
+            client.call_mcp_client_function_async(
+                _list_tools,
+                "https://refusing.example.com/mcp",
+                httpx_client_factory=_mock_server_factory(
+                    _refusing_server(status, body, headers)
+                ),
+            )
+        )
+
+    assert client.server_message(error.value) == message
+    assert client.is_server_refusal(error.value) is refusal
+
+
+def test_a_long_server_reason_is_cut() -> None:
+    error = MCPError(code=-32600, message="x" * 1000)
+
+    reason = client.server_message(error)
+
+    assert reason is not None
+    assert len(reason) == client.MAX_SERVER_MESSAGE_CHARS
+    assert reason.endswith("…")

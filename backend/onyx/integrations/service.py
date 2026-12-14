@@ -227,6 +227,7 @@ from onyx.server.features.mcp.client import (
     MCPToolListIncomplete,
     discover_mcp_tools,
     http_status,
+    server_message,
     unfollowed_redirect,
 )
 from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
@@ -1105,8 +1106,13 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
     from the server and a redirect to another origin."""
     try:
         yield
-    except OnyxError:
-        raise
+    except OnyxError as error:
+        reason = server_message(error)
+        if reason is None or reason in error.detail:
+            raise
+        raise OnyxError(
+            error.error_code, f"{error.detail} Error from {name}: {reason}"
+        ) from error
     except MCPToolListIncomplete as error:
         logger.warning("Could not read the tool list of %s: %s", name, error)
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, f"{name}: {error}") from error
@@ -1125,8 +1131,12 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
             ) from error
         if log_traceback:
             logger.exception("Could not reach %s", name)
+        reason = server_message(error)
         raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY, f"Could not reach {name}."
+            OnyxErrorCode.BAD_GATEWAY,
+            f"Error from {name}: {reason}"
+            if reason is not None
+            else f"Could not reach {name}.",
         ) from error
 
 
@@ -2902,9 +2912,8 @@ def load_unloaded_mcp_actions(
 ) -> None:
     """Load the actions of the MCP servers of an integration that have no
     available action, with the sign-in that `user` just saved, so the chat
-    that asked to connect gets its tools. The listing only adds: a member's
-    server can list fewer tools than the admin's. A server that does not
-    answer keeps what it has until a refresh."""
+    that asked to connect gets its tools. A server that does not answer
+    keeps what it has until a refresh."""
     integration = get_integration_by_id(integration_id, db_session)
     if (
         integration is None
@@ -2918,10 +2927,8 @@ def load_unloaded_mcp_actions(
         <= loaded_mcp_server_ids(integration_id, db_session)
     ):
         return
-    target = _mcp_target(integration_id, db_session)
     try:
-        with _reaching(integration.name):
-            listing = fetch_mcp_actions(integration, user, db_session)
+        fetch_and_save_unloaded_mcp_actions(integration, user, db_session)
     except OnyxError as error:
         db_session.rollback()
         logger.info(
@@ -2929,7 +2936,20 @@ def load_unloaded_mcp_actions(
             integration_id,
             error.detail,
         )
-        return
+
+
+def fetch_and_save_unloaded_mcp_actions(
+    integration: Integration, user: User, db_session: Session
+) -> None:
+    """Ask the MCP servers of the integration for their tools with the
+    sign-in of `user`, and save the actions of each server that has no
+    available action. The listing only adds: a member's server can
+    list fewer tools than the admin's. Raises the error of the listing.
+    Commits `db_session`."""
+    integration_id = integration.id
+    target = _mcp_target(integration_id, db_session)
+    with _reaching(integration.name):
+        listing = fetch_mcp_actions(integration, user, db_session)
     # Discovery ran before the lock. Under it, another sign-in that loaded
     # the actions meanwhile, or a changed server, keeps what is stored.
     lock_integration__no_commit(integration_id, db_session)

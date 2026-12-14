@@ -45,6 +45,7 @@ from onyx.server.features.mcp.client import (
     has_unauthorized_response,
     http_status,
     is_unreachable_error,
+    server_message,
 )
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
@@ -792,7 +793,7 @@ class MCPTool(Tool):
                     integration_id=self._integration_id,
                     integration_kind=IntegrationKind.MCP,
                     message=f"The {self._name} tool from {self._integration_name} "
-                    f"failed with HTTP {status_code}: {e}",
+                    f"failed with HTTP {status_code}: {server_message(e) or e}",
                     status_code=status_code,
                 )
             return self._error_result(f"Tool execution failed: {e}")

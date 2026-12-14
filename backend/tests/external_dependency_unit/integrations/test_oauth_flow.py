@@ -2,7 +2,7 @@
 stores the connection. Only the remote token endpoint is mocked."""
 
 import json
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -11,6 +11,7 @@ import httpx2
 import pytest
 import requests
 from fastapi import Request
+from mcp import MCPError
 from mcp.client.auth import OAuthClientProvider
 from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata
 from pydantic import AnyHttpUrl
@@ -22,20 +23,27 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
+    MCPTransport,
     Permission,
 )
 from onyx.db.integration import (
     list_mcp_servers,
 )
 from onyx.db.integration_connection import get_connection, get_oauth_client
-from onyx.db.models import Integration, User, UserIntegrationPreference
+from onyx.db.models import Integration, MCPServer, User, UserIntegrationPreference
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.call_credentials import (
+    resolve_call_credentials,
+    scope_step_up,
+)
 from onyx.integrations.connection_models import (
     read_connection_secret,
     read_oauth_client,
 )
+from onyx.integrations.models import CallCredentials
 from onyx.integrations.oauth import (
     complete_integration_oauth,
     start_integration_oauth,
@@ -48,6 +56,7 @@ from onyx.server.features.integrations.models import (
     IntegrationOAuthCallbackRequest,
     IntegrationOAuthStartRequest,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.mcp.oauth import OAuthAuthorizationRequired
 from onyx.server.features.mcp.oauth_flow import OAuthAuthorizationRedirect
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -318,6 +327,221 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
     )
     # The token response gives no scope, so the requested scopes were granted.
     assert connection.granted_scopes == ["read", "write"]
+
+
+def _new_mcp_oauth_integration(db_session: Session) -> Integration:
+    """An OAuth MCP integration with no action yet."""
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="mcp-client",
+            scopes=["read", "write"],
+        ),
+        tools=(),
+    )
+    give_access(db_session, [integration])
+    return integration
+
+
+def _sign_in_to_mcp(
+    db_session: Session,
+    integration: Integration,
+    user: User,
+    token_answer: dict[str, Any],
+    listing: MCPToolListing | Exception | Callable[..., MCPToolListing],
+) -> None:
+    """An OAuth sign-in whose tool list gives `listing`; a function gives
+    the listing of each server URL."""
+
+    def token_handler(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            content=json.dumps(token_answer),
+            headers={"content-type": "application/json"},
+        )
+
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:  # noqa: ARG001
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(token_handler))
+
+    state = _query(start_integration_oauth(integration, user, db_session))["state"]
+    with (
+        patch(
+            "onyx.server.features.mcp.oauth.mcp_ssrf_httpx_client_factory",
+            client_factory,
+        ),
+        patch(
+            "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+            side_effect=listing if callable(listing) else [listing],
+        ),
+    ):
+        complete_integration_oauth("mcp-code", state, user, db_session)
+
+
+_SLACK_REFUSAL = "App is not enabled for Slack MCP server access."
+
+
+def _http_error(status: int) -> httpx2.HTTPStatusError:
+    request = httpx2.Request("POST", "https://mcp.example.test/mcp")
+    return httpx2.HTTPStatusError(
+        "failed", request=request, response=httpx2.Response(status, request=request)
+    )
+
+
+@pytest.mark.parametrize(
+    ("refusal", "reason"),
+    [
+        (MCPError(code=-32600, message=_SLACK_REFUSAL), _SLACK_REFUSAL),
+        (_http_error(401), None),
+    ],
+)
+@pytest.mark.parametrize("is_admin", [False, True])
+def test_an_mcp_sign_in_that_the_server_refuses_does_not_connect(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    refusal: Exception,
+    reason: str | None,
+    is_admin: bool,
+) -> None:
+    integration = _new_mcp_oauth_integration(db_session)
+    user = make_test_user("oauth_mcp_refused", is_admin=is_admin)
+    name = integration.name
+
+    with pytest.raises(OnyxError) as error:
+        _sign_in_to_mcp(
+            db_session,
+            integration,
+            user,
+            {"access_token": "mcp-access", "token_type": "Bearer"},
+            refusal,
+        )
+
+    next_step = (
+        f"Fix the setup of {name}, then connect again."
+        if is_admin
+        else f"Ask your admin to fix the setup of {name}."
+    )
+    expected = f"{name} refused the sign-in. {next_step}"
+    if reason is not None:
+        expected += f" Error from {name}: {reason}"
+    assert error.value.detail == expected
+    db_session.rollback()
+    assert get_connection(db_session, integration.id, user.id) is None
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx2.ConnectError("down"),
+        _http_error(503),
+        _http_error(429),
+        MCPError(code=-32000, message="Server busy"),
+    ],
+)
+def test_an_mcp_sign_in_keeps_the_connection_when_the_server_can_pass_later(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    failure: Exception,
+) -> None:
+    integration = _new_mcp_oauth_integration(db_session)
+    user = make_test_user("oauth_mcp_passing_failure")
+
+    _sign_in_to_mcp(
+        db_session,
+        integration,
+        user,
+        {"access_token": "mcp-access", "token_type": "Bearer"},
+        failure,
+    )
+
+    assert get_connection(db_session, integration.id, user.id) is not None
+
+
+def _first_server_refuses(server_url: str, *_args: Any) -> MCPToolListing:
+    if "second" in server_url:
+        raise httpx2.ConnectError("down")
+    raise MCPError(code=-32600, message=_SLACK_REFUSAL)
+
+
+def test_an_mcp_sign_in_that_only_one_server_refuses_keeps_the_connection(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration = _new_mcp_oauth_integration(db_session)
+    db_session.add(
+        MCPServer(
+            integration_id=integration.id,
+            owner="admin@example.com",
+            name=f"{integration.name}-second",
+            server_url="https://mcp-second.example.test/mcp",
+            transport=MCPTransport.STREAMABLE_HTTP,
+        )
+    )
+    db_session.commit()
+    user = make_test_user("oauth_mcp_one_refusal")
+
+    _sign_in_to_mcp(
+        db_session,
+        integration,
+        user,
+        {"access_token": "mcp-access", "token_type": "Bearer"},
+        _first_server_refuses,
+    )
+
+    assert get_connection(db_session, integration.id, user.id) is not None
+
+
+def test_an_mcp_sign_in_saves_comma_separated_scopes_one_by_one(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration = _new_mcp_oauth_integration(db_session)
+    user = make_test_user("oauth_mcp_comma_scopes")
+
+    _sign_in_to_mcp(
+        db_session,
+        integration,
+        user,
+        {
+            "access_token": "mcp-access",
+            "token_type": "Bearer",
+            "scope": "read,write",
+        },
+        MCPToolListing(tools=[], instructions=None),
+    )
+
+    connection = get_connection(db_session, integration.id, user.id)
+    assert connection is not None
+    assert connection.granted_scopes == ["read", "write"]
+
+
+def test_a_saved_comma_scope_row_covers_its_scopes(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    """A saved row can hold one comma-separated scope string."""
+    integration = _new_mcp_oauth_integration(db_session)
+    user = make_test_user("oauth_mcp_saved_comma_scopes")
+    _sign_in_to_mcp(
+        db_session,
+        integration,
+        user,
+        {"access_token": "mcp-access", "token_type": "Bearer"},
+        MCPToolListing(tools=[], instructions=None),
+    )
+    connection = get_connection(db_session, integration.id, user.id)
+    assert connection is not None
+    connection.granted_scopes = ["read,write"]
+    db_session.commit()
+
+    credentials = resolve_call_credentials(integration, user, db_session)
+    assert isinstance(credentials, CallCredentials)
+
+    assert not scope_step_up(credentials, rejected_token_fingerprint=None)
+    db_session.refresh(connection)
+    assert connection.status is IntegrationConnectionStatus.CONNECTED
 
 
 def test_an_mcp_sign_in_of_a_user_with_no_access_saves_no_token(

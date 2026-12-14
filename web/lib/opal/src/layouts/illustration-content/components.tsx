@@ -95,6 +95,7 @@ function IllustrationContent({
           <Text
             font={size === "lg" ? "main-content-body" : "secondary-body"}
             color="text-03"
+            wordWrap="wrap-break-word"
             as="p"
           >
             {description}

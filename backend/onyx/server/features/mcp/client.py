@@ -22,6 +22,7 @@ from httpx2 import (
     EventSource,
     HTTPStatusError,
     Response,
+    StreamError,
     Timeout,
     TransportError,
 )
@@ -37,7 +38,9 @@ from mcp.shared.exceptions import MCPError
 from mcp.shared.message import SessionMessage
 from mcp.types import (
     HEADER_MISMATCH,
+    INTERNAL_ERROR,
     INVALID_REQUEST,
+    PARSE_ERROR,
     REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
@@ -401,7 +404,9 @@ def _transport_error(
     """The transport failure behind an SDK MCPError: the HTTP error answer to
     the last JSON-RPC POST, or a timeout. A JSON-RPC error that the server
     sent with a 4xx answer stays, except for 401 and 403, which mean the
-    server refused the credential, and 429, which asks the client to wait."""
+    server refused the credential, and 429, which asks the client to wait.
+    A 5xx answer always gives its status: the server failed, whatever its
+    body says."""
     mcp_error = next(
         (item for item in _chained_errors(error) if isinstance(item, MCPError)), None
     )
@@ -410,6 +415,7 @@ def _transport_error(
     response = last_rpc_response[0] if last_rpc_response else None
     if response is not None and (
         response.status_code in (401, 403, 429)
+        or response.status_code >= 500
         or (response.status_code >= 400 and mcp_error.message == _HTTP_ERROR_STAND_IN)
     ):
         return HTTPStatusError(
@@ -497,6 +503,106 @@ def is_unreachable_error(error: BaseException) -> bool:
     """Whether the server did not answer: no connection, or no answer in time."""
     return any(
         isinstance(current, (TransportError, TimeoutError))
+        for current in _chained_errors(error)
+    )
+
+
+# A server's own text reaches the user, so it is cut to this length.
+MAX_SERVER_MESSAGE_CHARS = 300
+
+# The SDK writes these JSON-RPC errors itself when the server sent none: an
+# HTTP error with no JSON-RPC body, a lost connection or an unreadable answer.
+# A lost connection has the code -32000, which servers also use, so its
+# message tells it apart.
+_SDK_ERROR_CODES = frozenset({PARSE_ERROR, REQUEST_TIMEOUT})
+_SDK_ERROR_MESSAGE = re.compile(
+    rf"^(?:{re.escape(_HTTP_ERROR_STAND_IN)}$|Not Found$|Session terminated$"
+    r"|Connection closed$"
+    r"|Unexpected content type:|Redirect to |server answered a request with 202)"
+)
+
+
+def _is_server_rpc_error(error: BaseException) -> bool:
+    """Whether the error is a JSON-RPC error that the server sent."""
+    return (
+        isinstance(error, MCPError)
+        and error.code not in _SDK_ERROR_CODES
+        and not _SDK_ERROR_MESSAGE.match(error.message)
+    )
+
+
+def _error_body_message(response: Response) -> str | None:
+    """The message of a JSON error body that the client already read: a
+    JSON-RPC error, an OAuth ``error_description``, or a plain
+    ``message``."""
+    try:
+        body = response.json()
+    except (StreamError, ValueError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    error = body.get("error")
+    # A string "error" is an OAuth error code, not a reason.
+    rpc_message = error.get("message") if isinstance(error, dict) else None
+    return next(
+        (
+            value
+            for value in (
+                body.get("error_description"),
+                rpc_message,
+                body.get("message"),
+            )
+            if isinstance(value, str) and value.strip()
+        ),
+        None,
+    )
+
+
+def server_message(error: BaseException) -> str | None:
+    """The reason that the server gave when it refused a request, as one
+    line of plain text of at most MAX_SERVER_MESSAGE_CHARS: the
+    ``error_description`` of its WWW-Authenticate challenge, the message of
+    its JSON error body, or its JSON-RPC error. None when the server gave no
+    reason, for example when it did not answer."""
+    for current in _chained_errors(error):
+        text: str | None = None
+        if isinstance(current, HTTPStatusError):
+            text = extract_field_from_www_auth(
+                current.response, "error_description"
+            ) or _error_body_message(current.response)
+        elif isinstance(current, MCPError) and _is_server_rpc_error(current):
+            text = current.message
+        line = " ".join((text or "").split())
+        if line:
+            if len(line) <= MAX_SERVER_MESSAGE_CHARS:
+                return line
+            return line[: MAX_SERVER_MESSAGE_CHARS - 1].rstrip() + "…"
+    return None
+
+
+# 4xx answers that a retry can pass: a timeout, a conflict, too early and
+# a rate limit.
+_PASSING_CLIENT_ERRORS = frozenset({408, 409, 425, 429})
+# JSON-RPC reserves these codes for the server's own errors, which are often
+# passing, such as an overload or a lost session.
+_SERVER_ERROR_CODES = range(-32099, -31999)
+
+
+def is_server_refusal(error: BaseException) -> bool:
+    """Whether the server answered and refused the request: an HTTP 4xx
+    answer that a retry cannot pass, or a JSON-RPC error of its own that is
+    not an internal or server error. No answer, a timeout, a 5xx or a rate
+    limit can pass, so none of them is a refusal."""
+    status = http_status(error)
+    if status is not None:
+        return 400 <= status < 500 and status not in _PASSING_CLIENT_ERRORS
+    if is_unreachable_error(error):
+        return False
+    return any(
+        isinstance(current, MCPError)
+        and _is_server_rpc_error(current)
+        and current.code != INTERNAL_ERROR
+        and current.code not in _SERVER_ERROR_CODES
         for current in _chained_errors(error)
     )
 

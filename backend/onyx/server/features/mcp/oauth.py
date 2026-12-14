@@ -62,6 +62,7 @@ from onyx.integrations.connection_models import (
     access_token_fingerprint,
     connection_refresh_lock_name,
     expiry_from_expires_in,
+    parse_scopes,
     read_connection,
     read_connection_secret,
     read_oauth_client,
@@ -1150,7 +1151,7 @@ class IntegrationTokenStorage(TokenStorage):
                 tokens.expires_in, datetime.now(timezone.utc)
             ),
             granted_scopes=(
-                tokens.scope.split()
+                parse_scopes(tokens.scope)
                 if tokens.scope
                 else (
                     record.granted_scopes
