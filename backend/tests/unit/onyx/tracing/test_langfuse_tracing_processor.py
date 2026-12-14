@@ -16,6 +16,7 @@ from onyx.tracing.masking import MASKING_LENGTH
 def _make_trace(metadata: Mapping[str, Any]) -> MagicMock:
     trace = MagicMock()
     trace.trace_id = "trace-123"
+    trace.root_trace_id = None
     trace.name = "run_llm_loop"
     trace.export.return_value = {"metadata": metadata}
     return trace

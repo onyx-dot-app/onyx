@@ -40,6 +40,7 @@ from onyx.chat.mention_models import (
     RecordedSkillMention,
 )
 from onyx.chat.research_models import ResearchConfiguration
+from onyx.chat.tracing import MessageTrace
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -1113,6 +1114,7 @@ class ChatTurnSetup(BaseModel):
     schedule_tools: bool = False
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
+    message_trace: MessageTrace
     mentions: list[RecordedMention]
     user_identity: LLMUserIdentity
     responses: list[ReservedChatResponse]

@@ -84,6 +84,7 @@ from onyx.chat.run_store import (
     resume_failure,
 )
 from onyx.chat.stream_buffer import ChatStream
+from onyx.chat.tracing import message_answer_id, message_trace
 from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S
 from onyx.configs.constants import (
     DEFAULT_PERSONA_ID,
@@ -1065,6 +1066,7 @@ def prepare_chat_turn(
                 if results_turn or parent_is_history or resumed_response_id is not None
                 else response_parent_id
             )
+            answer_id = message_answer_id(chat_history)
             context_files = resolve_context_user_files(
                 persona, chat_session.project_id, user.id, db_session
             )
@@ -1354,6 +1356,12 @@ def prepare_chat_turn(
             schedule_tools=schedule_tools,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
+            # Only a turn that answers a user message starts its work.
+            message_trace=message_trace(
+                chat_session_id,
+                response_ids[0] if answer_id is None else answer_id,
+                continues=user_message_id is None,
+            ),
             auto_name=auto_name,
             mentions=mentions,
             user_identity=LLMUserIdentity(

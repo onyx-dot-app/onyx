@@ -1,8 +1,10 @@
+import dataclasses
 import datetime
 from typing import Any, Dict, Optional
 
 import braintrust
 from braintrust import NOOP_SPAN
+from braintrust.span_identifier_v4 import SpanComponentsV4
 
 from onyx.llm.cost import compute_cost_cents
 from onyx.tracing.flows import IMAGE_FLOWS
@@ -95,6 +97,13 @@ class BraintrustTracingProcessor(TracingProcessor):
                 span_attributes={"type": "task", "name": trace.name},
                 metadata=metadata,
             )
+        elif self._logger is not None and trace.root_trace_id is not None:
+            self._spans[trace.trace_id] = self._logger.start_span(
+                span_attributes={"type": "task", "name": trace.name},
+                span_id=trace.trace_id,
+                parent=self._root_span_parent(self._logger, trace.root_trace_id),
+                metadata=metadata,
+            )
         elif self._logger is not None:
             self._spans[trace.trace_id] = self._logger.start_span(
                 span_attributes={"type": "task", "name": trace.name},
@@ -109,6 +118,20 @@ class BraintrustTracingProcessor(TracingProcessor):
                 metadata=metadata,
             )
         self._span_names[trace.trace_id] = trace.name
+
+    @staticmethod
+    def _root_span_parent(logger: braintrust.Logger, root_trace_id: str) -> str:
+        """The parent slug of the root span of trace `root_trace_id`, which
+        another process may have logged. A root trace logs its span with the
+        trace ID as its span and root span ID. Braintrust links a child by
+        those IDs; the slug only needs some row ID to carry them."""
+        components = SpanComponentsV4.from_str(logger.export())
+        return dataclasses.replace(
+            components,
+            row_id=root_trace_id,
+            span_id=root_trace_id,
+            root_span_id=root_trace_id,
+        ).to_str()
 
     def on_trace_end(self, trace: Trace) -> None:
         if trace.trace_id in self._suppressed_traces:
