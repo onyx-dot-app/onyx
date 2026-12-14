@@ -132,16 +132,26 @@ function ToastCard({
               {...shared}
               rightChildren={
                 <Section flexDirection="row" gap={0}>
-                  {action && (
-                    <Button
-                      icon={action.icon}
-                      prominence="internal"
-                      size="md"
-                      tooltip={action.label}
-                      aria-label={action.label}
-                      onClick={action.onClick}
-                    />
-                  )}
+                  {action &&
+                    (action.showLabel ? (
+                      <Button
+                        icon={action.icon}
+                        prominence="tertiary"
+                        size="md"
+                        onClick={action.onClick}
+                      >
+                        {action.label}
+                      </Button>
+                    ) : (
+                      <Button
+                        icon={action.icon}
+                        prominence="internal"
+                        size="md"
+                        tooltip={action.label}
+                        aria-label={action.label}
+                        onClick={action.onClick}
+                      />
+                    ))}
                   {truncated && (
                     <Button
                       icon={ToastChevronIcon}

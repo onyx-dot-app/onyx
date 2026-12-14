@@ -97,10 +97,6 @@ SANDBOX_FIRECRACKER_ENABLED = (
 SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS = int(
     os.environ.get("SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS", "180")
 )
-# Margin a client-side wait must add over the approval window so a decision
-# landing at the wire never races the client's own timeout. The skill
-# guidance adds it to the approval window.
-SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS = 20
 SANDBOX_RESOURCE_GRACE_SECONDS = int(
     os.environ.get("SANDBOX_RESOURCE_GRACE_SECONDS", str(15 * 60))
 )

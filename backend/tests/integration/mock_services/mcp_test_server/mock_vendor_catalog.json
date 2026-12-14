@@ -5,6 +5,7 @@
       "name": "Google Workspace",
       "description": "Gmail and Drive on the mock MCP vendor.",
       "vendor": "google",
+      "category": "productivity",
       "needs_oauth_client": true,
       "products": [
         {

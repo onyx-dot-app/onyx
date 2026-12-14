@@ -29,7 +29,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import KeyedColumnElement
 from sqlalchemy.sql.selectable import Select, Subquery
 
-from onyx.db.enums import PluginInstallationPolicy
+from onyx.auth.permissions import has_permission
+from onyx.db.enums import Permission, PermissionAuthority, PluginInstallationPolicy
 from onyx.db.models import (
     Integration,
     Integration__User,
@@ -448,3 +449,46 @@ def integrations_outside_manager_scope(
             )
         )
     )
+
+
+def integrations_given_to_others(
+    integration_ids: Iterable[int], user_id: UUID, db_session: Session
+) -> set[int]:
+    """The integrations of ``integration_ids`` that have a grant to a user
+    other than ``user_id``, or a setting for a group."""
+    ids = sorted(set(integration_ids))
+    if not ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(Integration__User.integration_id)
+            .where(
+                Integration__User.integration_id.in_(ids),
+                Integration__User.user_id != user_id,
+            )
+            .union(
+                select(Integration__UserGroup.integration_id).where(
+                    Integration__UserGroup.integration_id.in_(ids)
+                )
+            )
+        )
+    )
+
+
+def is_member_private(integration: Integration, db_session: Session) -> bool:
+    """Off, and added by a user who is not an action manager, and given to
+    nobody outside that user's scope. No admin checked its server URL, so its
+    requests get the admin SSRF level."""
+    if (
+        integration.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE
+        or integration.owner_user_id is None
+    ):
+        return False
+    owner = db_session.get(User, integration.owner_user_id)
+    if (
+        owner is None
+        or has_permission(owner, Permission.MANAGE_ACTIONS)
+        is not PermissionAuthority.NONE
+    ):
+        return False
+    return not integrations_outside_manager_scope(owner, [integration.id], db_session)

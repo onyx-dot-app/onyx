@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { RichStr } from "@opal/types";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
@@ -27,6 +28,9 @@ interface PolicyEditorProps {
   items: PolicyEditorItem[];
   policies: Record<string, EffectivePolicy>;
   onChange: (policies: Record<string, EffectivePolicy>) => void;
+  showLabels?: boolean;
+  /** A control before an item's choices, such as Test. */
+  itemAction?: (item: PolicyEditorItem) => ReactNode;
 }
 
 export default function PolicyEditor({
@@ -37,6 +41,8 @@ export default function PolicyEditor({
   items,
   policies,
   onChange,
+  showLabels = false,
+  itemAction,
 }: PolicyEditorProps) {
   const copy = useTranslations("actionPolicies");
   const editorCopy = useTranslations("actions.policyEditor");
@@ -118,8 +124,10 @@ export default function PolicyEditor({
                 </Text>
               )}
             </div>
+            {itemAction?.(item)}
             <PolicyToggle
               label={item.name}
+              showLabels={showLabels}
               disabled={disabled}
               disabledValues={item.disabledPolicies}
               value={policies[item.id] ?? item.defaultPolicy}

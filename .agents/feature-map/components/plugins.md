@@ -16,8 +16,8 @@ Group or user restriction needs EE.
   Customize, with the kind filter All, MCP servers, Apps) has one table: the integrations from
   `GET /admin/integrations`, then each catalog entry that the user can set up
   (`GET /integrations/catalog`, `can_set_up`; a scoped action manager sees
-  them too), as a row with Needs setup. An organization can set up one entry
-  many times, so the entry row stays next to the integrations from it. Name (the setup
+  them too), as a row with Needs setup, unless an integration from the entry
+  is shared (state not `off`); Browse apps sets an entry up again. Name (the setup
   reason when `setup_reason` is set, else the description) with
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
   State and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
@@ -26,7 +26,8 @@ Group or user restriction needs EE.
   same `SearchableTable` as Admin Skills and Plugins: the search in the bar
   above the rows, the selected count at its start, and the `AdminBulkMenu`
   "…" with Delete, which calls `DELETE /admin/integrations/{id}` per
-  selected row, and a row the admin cannot delete has a disabled checkbox
+  selected row; the "…" shows only with a selection, which a search or filter
+  keeps for the rows that stay visible), and a row the admin cannot delete has a disabled checkbox
   whose tooltip says why; rows use `AdminNameCell`, and an integration with
   no brand logo gets its type icon tinted by
   `sections/customize/skillIcon.tsx:stableTint`). The State cell is one
@@ -34,8 +35,8 @@ Group or user restriction needs EE.
   `AdminIntegration.setup_reason` or for a catalog entry, which opens the
   Configuration tab or the entry's setup page; for a user who cannot set it up,
   the Needs setup badge; else the access select of `AdminIntegration.state`
-  (`sections/integrations/IntegrationAccessSetting.tsx`: Off, Available or
-  Required; a global action manager changes it through
+  (`sections/integrations/IntegrationAccessSetting.tsx`: Not available (the
+  state `off`), Available or Required; a global action manager changes it through
   `PUT /admin/integrations/{id}/availability`). The sort applies to the
   integrations and puts the rows that need setup first; the catalog entry
   rows follow the integrations. Integrations are deleted with
@@ -51,9 +52,11 @@ Group or user restriction needs EE.
   only; a server that any integration serves, also one that is Off, is not
   requested; a type filter and search. While `setup_reason` is set, `PUT .../availability` refuses only a change that gives more access than now, a new user grant included (`integrations/service.py:set_availability__no_commit`: `check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`).
   The "Add" menu (here and on the Customize
-  Integrations tab) has MCP server and Custom API. Onyx suggests no public MCP
-  servers; admins add those themselves. Each opens the two-step add form: a
-  name and a URL, then the detected sign-in, which posts to
+  Integrations tab) has MCP server and Custom API; the admin list also has
+  Browse apps, which opens the catalog. Onyx suggests no public MCP
+  servers; admins add those themselves. MCP server and Custom API open the
+  two-step add form: the URL only, then a review of what Onyx found with the
+  name and the detected sign-in, which posts to
   `POST /admin/integrations`. On both lists the form is a subpage under an
   Integrations > Create breadcrumb, at `/app/customize/integrations/new` or
   `/admin/integrations/new` (`?kind=api`, or the prefill of a plugin link;
@@ -62,18 +65,50 @@ Group or user restriction needs EE.
   `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
   `/admin/integrations/new?catalog=<key>`
   (`lib/customize/paths.ts:setUpCatalogEntryHref`) is the setup page of a
-  catalog entry (`sections/integrations/CatalogSetupPage.tsx`). It always
+  catalog entry (`sections/integrations/CatalogClientFields.tsx:productAllowed`). The page
+  decides who an integration is for: Admin sets up for the organization;
+  Customize (`/app/customize/integrations/new?catalog=<key>` and the Add
+  form, `AddIntegrationForm` with `from="customize"`) always adds the user's
+  own private integration, for a manager too, through `POST /integrations`.
+  The member create and update routes refuse `auth_mode` shared and
+  `organization_fields` (`server/features/integrations/api.py:_refuse_organization_sign_in`);
+  an older integration keeps a saved shared sign-in until its sign-in changes.
+  The Customize Add form offers only No sign-in, Your API key (sent as
+  `user_fields`, saved as the creator's connection in the same transaction) and
+  Sign in with OAuth (Add starts the user's OAuth in the tab that the click
+  opened, `lib/integrations/hooks.ts:useSignInToOwnIntegration`; the client
+  fields are under Advanced). An entry that the user cannot set up shows
+  `CatalogSetupRefused`: the reason, Back, and Open Admin Panel for a manager.
+  The personal setup page ("Connect <app>") has one sign-in card with the
+  logo ("Sign in with <app>"), and no product choice, name field,
+  organization OAuth, client fields, access select or More options. The
+  create turns on each product that the client allows
+  (`sections/integrations/CatalogClientFields.tsx:productAllowed`). Its description reads "Only you can use it." and
+  adds "You can share it later." for an action manager, who shares it in
+  Admin. Its button (`CatalogSetupForm.submit` with `own`) opens a
+  blank tab in the click, creates the integration with the entry's name, then
+  starts the user's OAuth in that tab (`lib/integrations/connect.ts:connectWithOAuth`
+  with `startUserOAuth`) and opens `/app/customize/integrations/<id>`. A
+  failed create closes the tab and shows the error on the page. Creation on Customize starts
+  private; sharing is a later step. An entry that needs the organization's
+  OAuth client has no `can_set_up_personally`, so Customize shows its card to
+  nobody, admins included; it shows only in Admin, Browse apps. A direct
+  Customize link reads "Ask an admin to set it up". `CatalogSuggestion` reads
+  `can_set_up_personally` on Customize and `can_set_up` in Admin. Admin always
   opens the create form for a user with `can_set_up`, also when integrations
-  from the entry exist; other users read why they cannot set it up. The form
-  has the product checklist, all on by default (a product that the client in use
-  cannot serve is off with its reason); the numbered vendor console steps with
+  from the entry exist; other users read why they cannot set it up. The UI
+  shows an app as one integration and never names its MCP servers or
+  products: the form sends each product on that the client in use can serve
+  (`productAllowed`), and the others off; the numbered vendor console steps with
   links, and the redirect URI and the enable command with copy buttons; the
   client ID and secret when the entry needs a client and Onyx has none; on cloud,
-  "Use your own OAuth app" under Advanced (off sends `oauth_client` with
-  provider mode `onyx`, on sends provider mode `discovery` with the client;
-  an entry with no client to choose sends none, and the sign-in registers
-  one); and, for a global action manager, the access select (a scoped
-  manager's integration starts Off, given to that manager). Set up posts
+  "Use your own OAuth app" in the sign-in card
+  (`web/src/sections/integrations/IntegrationSignInFields.tsx`; off sends
+  `oauth_client` with provider mode `onyx`, on sends provider mode
+  `discovery` with the client; an entry with no client to choose sends none,
+  and the sign-in registers one); and, for a global action manager, the
+  access select (a scoped manager's integration starts Off, given to that
+  manager). Set up posts
   `POST /admin/integrations`
   with `config.catalog_key` and `config.products` and opens the Actions tab. The
   admin integration page (`sections/integrations/IntegrationDetailPage.tsx`)
@@ -103,9 +138,9 @@ Group or user restriction needs EE.
   description, added by, access, switch),
   Configuration (the name, in `sections/integrations/IntegrationNameField.tsx`,
   which the add form and the catalog setup page also use; an empty name blocks
-  Save, and Save refreshes the admin and member integration lists; the products
-  of a catalog integration with their on/off checkboxes, which
-  `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
+  Save, and Save refreshes the admin and member integration lists; a catalog
+  integration has no Connection card, and a change of its client sends each
+  product on that the new client can serve, and the others off; sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes) and the organization connection (no Disconnect while the
   integration is Required for the company or a group: a line says to change
@@ -116,13 +151,12 @@ Group or user restriction needs EE.
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
   OAuth app" when Onyx has its own client; `productAllowed` in that module
-  decides which product checkboxes can be on on both pages, from the catalog
+  decides which products are on on both pages, from the catalog
   product flag, so a switch back to Onyx's client turns off the products
   that it cannot use; a server that matches the catalog with another saved
   sign-in, such as a manual OAuth client, shows the regular sign-in fields) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Ask or Blocked; a catalog integration lists
-  the tools of each product under the product: the actions whose
-  `mcp_server_id` is the product's `mcp_server_id`; the web never parses an
+  Read-only and Write actions, each Allow, Ask or Blocked, in one list
+  also for a catalog integration with many servers; the web never parses an
   action key). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   name and the sign-in fields only when they changed, because the backend replaces each
@@ -230,7 +264,7 @@ Group or user restriction needs EE.
   `canChangeOrganizationAccess` for every selected row (never a synced one).
   A row's Delete opens the same confirm for that plugin.
   Search (on both Plugins pages, one matcher in `lib/customize/plugins.ts`) also matches the names
-  of the skills in a plugin, the owner email and the shared group names, as Admin Skills did. A source pill clears the selection. A failed `GET /plugins`
+  of the skills in a plugin, the owner email and the shared group names, as Admin Skills did. A source pill keeps the selected rows that stay visible. A failed `GET /plugins`
   shows an error in place of the list; the marketplaces stay reachable.
   `/admin/plugins/[pluginId]` opens `MemberPluginDetailPage` as a subpage in place of the admin table
   (`web/src/app/admin/plugins/layout.tsx` keeps it mounted). These pages read their panel from the path
@@ -242,10 +276,15 @@ Group or user restriction needs EE.
   `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns. Every integration shows:
   Created by you holds each integration with `created_by_you`, also one from
-  the catalog; of the others, From Onyx holds the integrations with a
-  `catalog_key` (several can come from one catalog entry), and for a user
-  with `can_set_up` each entry of `GET /integrations/catalog` as a card with
-  Set up; From your organization holds the integrations whose `catalog_key`
+  the catalog, the connected ones first and each group by name
+  (`sections/customize/CustomizeIntegrationsPage.tsx:isConnected`); of the others, From Onyx holds the integrations with a
+  `catalog_key` (several can come from one catalog entry), and each entry of
+  `GET /integrations/catalog` with `can_set_up_personally` as a card, unless
+  the list has an integration of that entry that the user can use (a
+  `no_access` row does not count). The
+  whole card and its plus (`sections/customize/IntegrationAccessControls.tsx:CatalogEntryCardControl`,
+  a link named "Set up <app>") open the personal setup page in Customize, for
+  every user; From your organization holds the integrations whose `catalog_key`
   is null. Page loading and the load error come from `GET /integrations`
   only: while the catalog loads or after it fails, the list shows without
   the entry cards. Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
@@ -253,18 +292,23 @@ Group or user restriction needs EE.
   and plugin needs). Each card shows the member state that the server computes
   (`access.state`, drawn by
   `sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`):
-  the Required badge, the state, then the one member control
+  the Required badge, then the one member control
   (`sections/plugins/IntegrationConnectButton.tsx`, also on the page header,
   the chat connect card, the required gate and plugin needs): Connect (the
   plus icon of the Skills and Plugins install action) when Not connected,
-  Disconnect (their red remove icon) when Connected and not Required, else
-  the reason line. While an installed plugin of the user needs a connected
-  integration that is not Required, "Used by {plugins}" (tooltip: uninstall
-  the plugin to disconnect it) takes Disconnect's place on the Integrations
-  card and page (`MemberIntegration.used_by_plugins`, which
+  Disconnect when Connected and not Required, else the reason line. A
+  connected card shows a green Connected badge after the name and keeps
+  Disconnect in its "…" menu, as a plugin card keeps Uninstall; the menu also
+  holds Delete for the user's own private integration (`useOwnsPrivateIntegration`,
+  the detail page's rule; always the member route, for a manager too). In the page header Disconnect is a neutral button
+  of the header size beside the red Delete (`header`). While an installed
+  plugin of the user needs a connected integration that is not Required,
+  "Used by {plugins}" (tooltip: uninstall the plugin to disconnect it) takes
+  Disconnect's place on the page, and the card menu's Disconnect is disabled
+  with that tooltip (`MemberIntegration.used_by_plugins`, which
   `integrations/plugin_needs.py:with_plugin_users` fills for
   `GET /integrations` and `GET /integrations/{id}`); uninstalling the plugin
-  does not disconnect; on a card both are icons named in a tooltip (`iconOnly`);
+  does not disconnect; on a card Connect is an icon named in a tooltip (`iconOnly`);
   where a member would read "Ask your admin to set this up", a user who can set
   it up gets Set up (the integration's configuration or the entry's setup page). The copy of each state and reason code comes from
   `sections/integrations/integrationLabels.ts:useIntegrationStateCopy`, the
@@ -272,19 +316,19 @@ Group or user restriction needs EE.
   service's `message`. `onyx_login_unavailable` (an Onyx login with no
   working Onyx token) has no Connect and tells the user to sign in again with
   SSO; `memberReasonColor` shows it in the error color on cards, the page,
-  the chat connect cards, the connect modal and plugin needs. Connect (`sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`)
+  the chat connect cards, the connect modal and plugin needs. Connect (`lib/integrations/hooks.ts:useIntegrationConnect`, rendered by
+  `sections/plugins/IntegrationConnectButton.tsx`)
   is the user's own sign-in when the integration needs one
   (`lib/integrations/connect.ts:connectStep` is "sign_in": OAuth in a tab opened
   inside the click, or the API key form); the server turns the integration
   on when the sign-in completes. When the saved connection works ("turn_on",
   also for an individual sign-in), it is `PUT /integrations/{id}/enabled`,
   which refuses an individual integration whose connection does not work.
-  Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
+  Disconnect (`lib/integrations/hooks.ts:useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
   which turns it off and deletes the user's own connection. A catalog entry
   has no member state: its card shows only Set up. The member page of a
-  catalog integration names the products that are on
-  (`MemberIntegration.products`, not the catalog entry) in place of a server
-  URL. Logos of
+  catalog integration shows no server URL and no product names
+  (`MemberIntegration.products` stays in the API). Logos of
   catalog entries and of the integrations from them come from
   `sections/integrations/integrationLogo.ts:catalogLogo`.
   The integration page's status line (`IntegrationStatus`) shows the state
@@ -327,9 +371,26 @@ Group or user restriction needs EE.
   admin-blocked actions are only a count; a choice shows at once, saves in
   the order made, and goes back if its save fails) are on an Actions tab
   (`?tab=actions`) that shows when the integration has actions or the actions
-  failed to load (with Retry); the Overview tab has the
-  description beside the facts (type, sign-in, URL) and the plugins
-  that use it. The admin sets the
+  failed to load (with Retry); Connect and Disconnect revalidate
+  `integrationActionPolicies(id)` with the list, so the tab shows after the
+  first sign-in. The Overview tab has the
+  description ("No description." when empty) beside the facts (type, sign-in: "Your key" or "Your account"
+  for the user's own sign-in, `sections/customize/IntegrationAccessControls.tsx:AccessMode`, and the URL
+  only for the user who added it) and the plugins
+  that use it. The user's own private integration (`useOwnsPrivateIntegration`:
+  `private_to_you`, which the member list sets with the member routes' rule
+  `own_private_integration_ids`, and create:integrations) also has a Configuration tab
+  (`?tab=configuration`), the admin `IntegrationConfigurationTab` with `own`: it reads
+  `GET /integrations/{id}/configuration` and saves through `PATCH /integrations/{id}`
+  (both gated by `owns_private_integration`), with no Always allow switch, no
+  organization connection card and only the personal sign-in options. Only this
+  integration has a description edit and Delete on Customize, on the member routes, for a
+  manager too. A sign-in change confirms the
+  disconnect of the user's own connection (a change to No sign-in says Onyx deletes the
+  saved key or sign-in), and a save to a personal key or OAuth says to connect now. The user's own integration that is not private
+  (shared, or create:integrations removed) shows a note why (`LockedNote`). The add page
+  (`/app/customize/integrations/new`) sends a user without create:integrations to the
+  list with an error toast. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A user with manage:actions adds an
@@ -375,16 +436,38 @@ Its neighbours own:
 integrations. `web/src/lib/integrations/hooks.ts`, `web/src/lib/integrations/svc.ts`
 and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 (`sections/integrations/AddIntegrationForm.tsx`, opened by
-`sections/integrations/AddIntegrationMenu.tsx`) asks for a name and a URL, then detects the rest. An
-MCP URL goes through `POST /admin/mcp/probe` for the transport and the
-sign-in. A custom API URL or uploaded spec goes through
-`sections/integrations/detectApi.ts`: `POST /admin/integrations/openapi-import`,
-then `POST /admin/integrations/graphql-introspect`, else a REST base URL that
+`sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse apps,
+`web/src/sections/integrations/CatalogBrowsePage.tsx`) is one page in two
+steps: the URL (step 1) with Continue, and the setup (step 2) shown from the
+start in a `ReadOnlyRegion` that unlocks when a check passes. An edit of the
+URL or the spec locks step 2 again until Continue. An
+MCP URL goes through `POST /mcp/probe` for the transport and the
+sign-in. An `unreachable` probe stays on step 1 with the error under the URL.
+`sections/integrations/AddIntegrationForm.tsx:mcpDetected` marks Detected only for a public server or
+found OAuth metadata, and `mcpRegistrationUnavailable` turns off "Register a
+client automatically" when the probe shows no registration or no answer.
+Discovered http OAuth endpoints are not prefilled (`sections/integrations/signIn.ts:isHttpsUrl`; the
+server takes only https for a manual client). The sign-in of a custom API
+comes from what detection found: the scheme that an imported spec's `security`
+requirements ask for (top level, else the most common one of the operations; a
+`{}` requirement gives No sign-in; with no requirements, the first scheme that
+Onyx supports) (`integrations/openapi_endpoints.py:detected_sign_in`, read by
+`sections/integrations/signIn.ts:signInDraftFromDetected`) selects its
+sign-in, a GraphQL endpoint that refused introspection with `needs_key`
+starts at one API key for everyone, and else the API starts at No sign-in. A custom API URL or uploaded spec goes through
+`sections/integrations/detectApi.ts`: `POST /integrations/openapi`,
+then `POST /integrations/graphql`, else a REST base URL that
 takes endpoint lines (`EndpointLinesField`). Only a 400 answer means "not
 this kind": a non-2xx answer to the spec GET is a 400, so detection tries
-GraphQL next. A 502 (the URL is blocked, times out or fails to connect, or the
-GraphQL POST gives a non-2xx answer) stops detection and opens REST setup with
-a warning that holds the server's detail (`detected.restUnreachable`). A 413
+GraphQL next, after the import tries `SPEC_DISCOVERY_PATHS`. A 502 from the
+spec GET (blocked, timed out or no connection) stays on step 1 with
+`detected.unreachable`, as a 404 does with `detected.notFound`; **Add the
+endpoints by hand** (`byHand`) opens REST setup with a warning: a generic
+message for no answer (`detected.restUnreachable`), the server's detail only for
+a blocked request (`detected.restBlocked`), and `detected.restNotFound` after a
+404. An introspection 400 with `graphql_error` (a 2xx answer with a GraphQL
+`errors` list) is GraphQL with `apiError`: the message, **Try again** and the
+schema upload. A 413
 from the import of a URL (an answer over 5 MB, read before Onyx knows if it is
 a spec) also opens REST setup, with `detected.restTooLarge`. Any other failure
 (no permission, an Onyx error, a 413 for an uploaded file or a GraphQL
@@ -393,11 +476,37 @@ schema) stops detection with an error. An import
 the URL. Step 2 lists the endpoints that the import skipped, and asks for the
 base URL when the spec has no single http(s) server URL. With an upload, the entered
 URL is the base URL, prefilled for the admin to check. Step 2 shows the sign-in mode; the method, OAuth
-client, header template and transport are under Advanced. The Actions tab
+client and header template show below the sign-in choice, and only the
+transport is under More options. Add sends `organization_fields` (the shared
+key, saved in the same transaction) and opens the page with `?test=1`, which
+runs `POST /admin/integrations/{id}/test` once, after the detail loads
+(`backend/onyx/integrations/connection_test.py`). The toast comes from
+`lib/integrations/hooks.ts:useConnectionTest`: a key or sign-in that the
+service refuses (HTTP 401) reads "{name} refused the key. Connect it
+again." (or "the sign-in") with no raw answer, and the tool call marks the
+connection Needs reconnect, as in chat. A 403 reads "{name} refused this
+request. The key may not have permission for it." and marks nothing: the key
+can lack permission for that one resource
+(`backend/onyx/integrations/connection_test.py:_run_action`). The key check
+before a save (`check_api_key_fields`) also refuses only on a 401. With no
+sign-in, a 401 or 403 is a plain HTTP failure and marks nothing. A failed Test with no status shows its detail alone.
+A shared sign-in with no organization account reads "Connect the organization
+account first." with an Open Configuration action, which scrolls to and
+focuses the organization account card; an own sign-in that is missing offers
+"Connect my account" as a text action, in one line; no safe call is an info
+toast. A refused organization key or a
+refused shared key at Add shows under the key field (`lib/fetcher.ts:isCredentialRefusal`).
+An organization account in `needs_reconnect` shows Needs reconnect
+(`sections/integrations/integrationLabels.ts:adminSetupState`) in the list, the header badge and the
+Configuration card, which then has one Reconnect button. The Configuration tab has
+one card per section, each with its own Save. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
 `allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
-their order).
+their order). Each choice has a tooltip that says what it does; on a phone
+the choices show only their icons. An MCP server with an own sign-in and no
+actions yet shows "Connect your account to see its actions." with Connect my
+account (`lib/integrations/hooks.ts:useMyAccountConnection`; the header button is `sections/integrations/MyAccountButton.tsx`).
 
 **Member flow.** `web/src/sections/customize/` (the three tabs, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
@@ -450,7 +559,9 @@ opened from a need (`start.kind: "prefill"`) shows
 manages has the same brand logo as the server
 (`sections/integrations/integrationLogo.ts:serverBrandLogo`, host then name); "Use <name>" links the
 need's URL to it (`PUT /admin/integrations/{id}/server-urls`, stored in
-`integration.extra_server_urls`). `plugin_needs.need_views` matches on
+`integration.extra_server_urls`). On any MCP add, `sections/integrations/CatalogSuggestion.tsx`
+links to the catalog setup when the URL (origin, path and query; no trailing slash or fragment; the path and query keep their case) is a
+catalog product URL; the frontend does this match on the product URLs only. `plugin_needs.need_views` matches on
 `integrations/integration_catalog.py:server_identity`, which wraps
 `utils/url.py:mcp_server_match_key` (the normalized URL without the fragment
 or the `client` parameter; other query parameters stay, sorted) and gives a
@@ -508,7 +619,7 @@ It posts the response parameters (`state`, `code`, `iss`, and `error` with
 `error_description`) to `POST /integrations/oauth/callback`, reports to the
 waiting tab, and goes to `return_path` (a path of this app) or
 `/app/customize/integrations`. A provider error also goes to the backend, which
-checks the issuer before it returns the provider text. A provider error with
+checks the issuer before it maps the provider error to plain words. A provider error with
 no `state` shows only the generic cancelled text.
 
 **Default Chat at turn time.** Chat reads no tool preference row.
@@ -695,7 +806,7 @@ only the configuration of a chat that does not exist yet.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
   `connectStep` in `web/src/lib/integrations/connect.ts`, and a branch in
-  `web/src/sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`.
+  `web/src/lib/integrations/hooks.ts:useIntegrationConnect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a
   `Persona__Tool` row on the default assistant

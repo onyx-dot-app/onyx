@@ -16,21 +16,40 @@ interface PolicyToggleProps {
   /** Values that stay unavailable while the other values can change. */
   disabledValues?: readonly EffectivePolicy[];
   label?: string;
+  /** Each choice shows its name beside its icon, not only in a tooltip. */
+  showLabels?: boolean;
   onChange: (value: PolicyValue) => void;
 }
 
 export interface PolicyOption {
   value: PolicyValue;
   label: string;
+  /** What the choice does, in words for a user who does not know the term. */
+  description: string;
   icon: IconFunctionComponent;
 }
 
 export function usePolicyOptions(): PolicyOption[] {
   const t = useTranslations("actions.policyToggle");
   return [
-    { value: "allow", label: t("always.label"), icon: SvgCheckCircle },
-    { value: "ask", label: t("ask.label"), icon: SvgHelpCircle },
-    { value: "blocked", label: t("deny.label"), icon: SvgSlash },
+    {
+      value: "allow",
+      label: t("always.label"),
+      description: t("always.description"),
+      icon: SvgCheckCircle,
+    },
+    {
+      value: "ask",
+      label: t("ask.label"),
+      description: t("ask.description"),
+      icon: SvgHelpCircle,
+    },
+    {
+      value: "blocked",
+      label: t("deny.label"),
+      description: t("deny.description"),
+      icon: SvgSlash,
+    },
   ];
 }
 
@@ -40,6 +59,7 @@ export default function PolicyToggle({
   disabled = false,
   disabledValues = [],
   label,
+  showLabels = false,
 }: PolicyToggleProps) {
   const policyOptions = usePolicyOptions();
 
@@ -72,15 +92,17 @@ export default function PolicyToggle({
                 icon={option.icon}
                 disabled={disabled || disabledValues.includes(option.value)}
                 aria-pressed={value === option.value}
-                aria-label={option.label}
-                tooltip={option.label}
+                aria-label={showLabels ? undefined : option.label}
+                tooltip={option.description}
                 size="sm"
                 // No hover fill, so the chosen option's surface stays
                 // white; hover only darkens the icon.
                 prominence="internal"
                 interaction={value === option.value ? "active" : undefined}
                 onClick={() => onChange(option.value)}
-              />
+              >
+                {showLabels ? option.label : undefined}
+              </Button>
             </span>
           ))}
         </Section>

@@ -2,12 +2,11 @@
 
 Commercial Slack runs on slack.com. GovSlack, Slack's FedRAMP cloud, runs on
 slack-gov.com. One deployment uses one cloud, set by SLACK_API_URL. All Slack
-hosts (Web API, OAuth, file upload, workspace links) come from that cloud, so
+hosts (Web API, OAuth, workspace links) come from that cloud, so
 nothing can mix the two.
 """
 
 import os
-import re
 from urllib.parse import urlparse
 
 from onyx.utils.logger import setup_logger
@@ -47,10 +46,6 @@ SLACK_DOMAIN = _load_slack_domain()
 SLACK_API_URL = f"https://{SLACK_DOMAIN}/api/"
 SLACK_OAUTH_AUTHORIZE_URL = f"https://{SLACK_DOMAIN}/oauth/v2/authorize"
 SLACK_OAUTH_ACCESS_URL = f"{SLACK_API_URL}oauth.v2.access"
-SLACK_FILES_HOST = f"files.{SLACK_DOMAIN}"
-SLACK_APPS_URL = f"https://api.{SLACK_DOMAIN}/apps"
-
-_ESCAPED_DOMAIN = re.escape(SLACK_DOMAIN)
 
 
 def is_slack_host(netloc: str) -> bool:
@@ -58,14 +53,3 @@ def is_slack_host(netloc: str) -> bool:
     as a workspace host like acme.slack-gov.com."""
     host = netloc.lower().rsplit("@", 1)[-1].split(":", 1)[0]
     return host == SLACK_DOMAIN or host.endswith(f".{SLACK_DOMAIN}")
-
-
-def slack_url_pattern(path_pattern: str) -> str:
-    """An egress regex for the configured cloud's Web API, for example
-    https://slack-gov\\.com/api/.*"""
-    return f"https://{_ESCAPED_DOMAIN}{path_pattern}"
-
-
-def slack_files_url_pattern(path_pattern: str) -> str:
-    """An egress regex for the configured cloud's file-upload host."""
-    return f"https://files\\.{_ESCAPED_DOMAIN}{path_pattern}"

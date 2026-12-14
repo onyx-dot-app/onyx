@@ -413,6 +413,17 @@ def test_import_keeps_yaml_as_yaml() -> None:
     assert yaml.safe_load(view.openapi_document) == _callable_spec()
 
 
+def test_import_gives_the_title_of_the_spec() -> None:
+    spec = copy.deepcopy(_callable_spec())
+    spec["info"]["title"] = 'Bob\'s "API"'
+    # A schema with its own title comes first in the text.
+    spec["components"] = {"schemas": {"Pet": {"title": "Pet", "type": "object"}}}
+    spec = {"components": spec.pop("components"), **spec}
+
+    assert _import(json.dumps(spec)).title == 'Bob\'s "API"'
+    assert _import(yaml.safe_dump(spec, sort_keys=False)).title == 'Bob\'s "API"'
+
+
 def test_import_keeps_the_text_when_it_drops_nothing() -> None:
     document = "# Pets\n" + yaml.safe_dump(_callable_spec(), sort_keys=False)
 
@@ -645,7 +656,8 @@ def test_removing_a_line_from_a_compact_spec_near_5_mb_saves(char: str) -> None:
 def test_a_fetched_spec_with_a_query_in_its_server_url_is_refused() -> None:
     spec = _callable_spec()
     spec["servers"] = [{"url": "https://pets.example.com/api?key=1"}]
-    response = MagicMock(status_code=200, headers={})
+    url = "https://pets.example.com/openapi.json"
+    response = MagicMock(status_code=200, headers={}, url=url)
     response.raw.read1.side_effect = [json.dumps(spec).encode(), b""]
     fetch = MagicMock()
     fetch.return_value.__enter__.return_value = response
@@ -656,9 +668,7 @@ def test_a_fetched_spec_with_a_query_in_its_server_url_is_refused() -> None:
         patch("onyx.integrations.service.ssrf_safe_get", fetch),
         pytest.raises(OnyxError, match="cannot have a query") as error,
     ):
-        import_openapi_document(
-            OpenApiEndpointsRequest(spec_url="https://pets.example.com/openapi.json")
-        )
+        import_openapi_document(OpenApiEndpointsRequest(spec_url=url))
 
     assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR
 
