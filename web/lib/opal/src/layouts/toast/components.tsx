@@ -277,7 +277,7 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
               color="default"
               size={6}
             />
-            <Button prominence="secondary" size="sm" onClick={toast.clearAll}>
+            <Button prominence="secondary" size="sm" onClick={toast.closeAll}>
               {strings.toastCloseAll}
             </Button>
           </Section>

@@ -10,6 +10,7 @@ import { ChatSessionSharedStatus, type ChatSession } from "@/app/app/types";
 import { useUnseenRuns } from "@/lib/chat/runStatus";
 import ChatButton from "@/sections/sidebar/ChatButton";
 import { takeRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
+import { ChatDragProvider } from "@/lib/sidebar/chatDrag";
 
 const mockRename = jest.fn();
 const mockRefresh = jest.fn();
@@ -166,6 +167,38 @@ test("the row menu shows every item without a scroll cap", async () => {
   openContextMenu();
   await screen.findByRole("menuitem", { name: "Delete" });
   expect(screen.getByRole("menu")).not.toHaveClass("max-h-60");
+});
+
+test("a row whose move is pending disables its membership actions", async () => {
+  render(
+    <ChatDragProvider
+      value={{
+        drag: null,
+        moves: [
+          {
+            id: 1,
+            chat: chatSession,
+            from: "recents",
+            to: "project-1",
+            until: Date.now() + 3000,
+          },
+        ],
+      }}
+    >
+      <ChatButton chatSession={chatSession} />
+    </ChatDragProvider>
+  );
+  fireEvent.contextMenu(screen.getByTestId("ChatButton"));
+  expect(
+    await screen.findByRole("menuitem", { name: "Delete" })
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(
+    screen.getByRole("menuitem", { name: "Move to Project" })
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: "Rename" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
 });
 
 test("hovering a row shows no tooltip", async () => {

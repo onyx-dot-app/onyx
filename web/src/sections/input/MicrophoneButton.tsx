@@ -318,6 +318,11 @@ function MicrophoneButton({
     isAwaitingAutoPlaybackStart;
 
   const prominence = isRecording ? "primary" : "tertiary";
+  const label = isStarting
+    ? t("microphoneButton.startingRecording.ariaLabel")
+    : isRecording
+      ? t("microphoneButton.stopRecording.ariaLabel")
+      : t("microphoneButton.startRecording.ariaLabel");
 
   return (
     <Button
@@ -325,13 +330,8 @@ function MicrophoneButton({
       icon={icon}
       onClick={handleClick}
       aria-busy={isStarting}
-      aria-label={
-        isStarting
-          ? t("microphoneButton.startingRecording.ariaLabel")
-          : isRecording
-            ? t("microphoneButton.stopRecording.ariaLabel")
-            : t("microphoneButton.startRecording.ariaLabel")
-      }
+      aria-label={label}
+      tooltip={label}
       prominence={prominence}
     />
   );

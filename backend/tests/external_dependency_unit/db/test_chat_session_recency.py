@@ -1,5 +1,6 @@
 """A chat's `time_updated` is its last activity, by which the sidebar orders
-chats: a new user message, sent or queued, moves it, and a rename does not."""
+chats: a new user message, sent or queued, moves it, and a rename does not. A
+project lists its chats in the same order."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -17,7 +18,8 @@ from onyx.db.chat import (
     update_chat_session,
 )
 from onyx.db.chat_inputs import submit_human_message__no_commit
-from onyx.db.models import ChatSession
+from onyx.db.models import ChatSession, UserProject
+from onyx.db.projects import create_user_project__no_commit
 from tests.external_dependency_unit.conftest import MakeTestUser
 
 # A time well before the test, so a write that moves `time_updated` shows.
@@ -63,6 +65,52 @@ def test_rename_keeps_recency_and_a_user_message_moves_it(
         db_session=db_session,
     )
     assert _time_updated(db_session, chat.id, user.id) > _OLD
+
+
+def test_a_project_lists_its_chats_by_last_activity(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("project_chat_order")
+    project = create_user_project__no_commit("Ordered", user.id, db_session)
+    db_session.commit()
+    chats = [
+        create_chat_session(
+            db_session=db_session,
+            description=name,
+            user_id=user.id,
+            persona_id=None,
+            project_id=project.id,
+        )
+        for name in ("Oldest", "Middle", "Newest")
+    ]
+    for day, chat in enumerate(chats, start=1):
+        db_session.execute(
+            update(ChatSession)
+            .where(ChatSession.id == chat.id)
+            .values(time_updated=datetime(2020, 1, day, tzinfo=UTC))
+        )
+    db_session.commit()
+
+    root = get_or_create_root_message(
+        chat_session_id=chats[0].id, db_session=db_session
+    )
+    create_new_chat_message(
+        chat_session_id=chats[0].id,
+        parent_message=root,
+        message="Back to the oldest",
+        token_count=4,
+        message_type=MessageType.USER,
+        db_session=db_session,
+    )
+
+    db_session.expire_all()
+    listed = db_session.get(UserProject, project.id)
+    assert listed is not None
+    assert [chat.description for chat in listed.chat_sessions] == [
+        "Oldest",
+        "Newest",
+        "Middle",
+    ]
 
 
 def test_a_queued_user_message_moves_recency(

@@ -12033,13 +12033,13 @@
           "toast": "Could not auto-start microphone"
         },
         "startRecording": {
-          "ariaLabel": "Start recording"
+          "ariaLabel": "Start Recording"
         },
         "startingRecording": {
-          "ariaLabel": "Starting recording"
+          "ariaLabel": "Starting Recording"
         },
         "stopRecording": {
-          "ariaLabel": "Stop recording"
+          "ariaLabel": "Stop Recording"
         }
       },
       "pasteTilePopover": {
@@ -13103,7 +13103,7 @@
           "tooltip": "Loading..."
         },
         "playButton": {
-          "tooltip": "Read aloud"
+          "tooltip": "Read Aloud"
         },
         "playbackError": {
           "toast": "Could not play audio"
@@ -15477,7 +15477,7 @@
     },
     "toast": {
       "moreCount": "+{count} more",
-      "closeAll": "Close all"
+      "closeAll": "Close All"
     },
     "sidebar": {
       "open": "Open Sidebar",
