@@ -15,6 +15,7 @@ from pydantic import AnyUrl
 from sqlalchemy.orm import Session
 
 from onyx.auth.oauth_token_manager import (
+    TokenEndpointError,
     exchange_oauth_code_for_token,
     validate_oauth_endpoint_url,
 )
@@ -687,6 +688,9 @@ def _complete_manual(
             integration_oauth_redirect_uri(integration),
             code_verifier=payload.code_verifier,
         )
+    except TokenEndpointError as error:
+        oauth_error, _ = oauth_error_from_response(error.content, error.content_type)
+        raise TokenExchangeRefused(error.status_code, oauth_error) from error
     except requests.HTTPError as error:
         if error.response is None:
             raise TokenExchangeFailed("the token request failed") from error

@@ -1,3 +1,4 @@
+import json
 import math
 import time
 from typing import Any
@@ -65,6 +66,17 @@ def exchange_oauth_code_for_token(
     return _post_oauth_token_request(params.token_url, data)
 
 
+class TokenEndpointError(requests.HTTPError):
+    """The token endpoint answered with an error status. It keeps the bounded
+    body, since the streamed response cannot be read again."""
+
+    def __init__(self, status_code: int, content: bytes, content_type: str | None):
+        super().__init__(f"OAuth token endpoint answered HTTP {status_code}")
+        self.status_code = status_code
+        self.content = content
+        self.content_type = content_type
+
+
 def _post_oauth_token_request(token_url: str, data: dict[str, str]) -> dict[str, Any]:
     """Validate the endpoint and token response before callers persist tokens.
     The request connects only to an address the SSRF setting allows."""
@@ -92,12 +104,16 @@ def _post_oauth_token_request(token_url: str, data: dict[str, str]) -> dict[str,
             ) from error
         finally:
             response.close()
-    response._content = body.content
-    response.raise_for_status()
+    if response.status_code >= 400:
+        raise TokenEndpointError(
+            response.status_code,
+            body.content,
+            response.headers.get("content-type"),
+        )
     if 300 <= response.status_code < 400:
         raise ValueError("OAuth token endpoint must not redirect")
 
-    token_data = response.json()
+    token_data = json.loads(body.content)
     if (
         not isinstance(token_data, dict)
         or not isinstance(token_data.get("access_token"), str)
