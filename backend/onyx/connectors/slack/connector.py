@@ -1954,10 +1954,18 @@ class SlackConnector(
                 error_msg = auth_response.error or "Unknown error from Slack auth_test"
                 raise ConnectorValidationError(f"Failed Slack auth_test: {error_msg}")
 
+            # 2) Grid: an org-wide token lists channels and users one workspace
+            # at a time, so this also verifies team:read.
+            team_id: str | None = None
+            if auth_response.enterprise_id:
+                teams = next(self.slack_client.list_teams(limit=1, fast=True)).teams
+                team_id = teams[0]["id"] if teams else None
+
             test_resp = next(
                 self.slack_client.list_channels(
                     variant=SlackChannelVariant.PUBLIC,
                     channel_types=["public_channel"],
+                    team_id=team_id,
                     limit=1,
                     fast=True,
                 )
@@ -1976,17 +1984,10 @@ class SlackConnector(
                     f"Slack API returned a failure: {error_msg}"
                 )
 
-            # 3) Grid: verify team:read, and the users scopes that public-channel
-            # ACLs depend on, so a missing scope fails here instead of at index time.
-            if auth_response.enterprise_id:
-                teams_response = next(self.slack_client.list_teams(limit=1, fast=True))
-                teams = teams_response.teams
-                if teams:
-                    next(
-                        self.slack_client.list_users(
-                            team_id=teams[0]["id"], limit=1, fast=True
-                        )
-                    )
+            # 3) Grid: verify the users scopes that public-channel ACLs depend
+            # on, so a missing scope fails here instead of at index time.
+            if team_id:
+                next(self.slack_client.list_users(team_id=team_id, limit=1, fast=True))
 
             # 4) If channels are specified and regex is not enabled, verify each is accessible
             # NOTE: removed this for now since it may be too slow for large workspaces which may

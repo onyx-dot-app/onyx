@@ -227,6 +227,25 @@ class TestLazyGridResolution:
             cursor=None, limit=1, team_id="T1"
         )
 
+    def test_validation_lists_one_workspace_on_grid(self) -> None:
+        """An org-wide token gets ``missing_argument`` from
+        ``conversations.list`` without a ``team_id``."""
+        connector, _, fast_client = _connector()
+        fast_client.auth_test.return_value = _slack_response(
+            {"ok": True, "enterprise_id": "E1"}
+        )
+        fast_client.auth_teams_list.return_value = _slack_response(
+            {"teams": [{"id": "T1"}]}
+        )
+        fast_client.conversations_list.return_value = _slack_response(
+            {"ok": True, "channels": []}
+        )
+        fast_client.users_list.return_value = _slack_response({"members": []})
+
+        connector.validate_connector_settings()
+
+        assert fast_client.conversations_list.call_args.kwargs["team_id"] == "T1"
+
     def test_validation_surfaces_missing_users_scope(self) -> None:
         connector, _, fast_client = _connector()
         fast_client.auth_test.return_value = _slack_response(

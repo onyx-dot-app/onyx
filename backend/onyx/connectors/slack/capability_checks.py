@@ -384,8 +384,9 @@ def _no_grid_workspaces_error() -> InconclusiveValidationError:
 def _first_grid_team(slack_client: SlackSourceOperations) -> GridTeam | None:
     """The first workspace of an Enterprise Grid org, None off-Grid.
 
-    On Grid org installs ``users.list`` requires a ``team_id``, so user-facing
-    checks call this to mirror the production call shape.
+    On Grid org installs ``users.list`` and ``conversations.list`` require a
+    ``team_id``, so the user and channel checks call this to mirror the
+    production call shape.
     """
     if not _auth_test(slack_client).enterprise_id:
         return None
@@ -407,10 +408,12 @@ def _find_channel(
     """Returns the first channel of the variant that the bot sees, None when
     the bounded search finds none. Raises ``SlackApiError`` for the caller to
     map."""
+    team = _first_grid_team(slack_client)
     pages = slack_client.list_channels(
         variant=variant,
         channel_types=[f"{variant.value}_channel"],
         exclude_archived=exclude_archived,
+        team_id=team.id if team else None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
     for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
@@ -1100,11 +1103,13 @@ class _PrivateChannelListingCheck(_SlackCheck):
 def _public_channel_to_sample(slack_client: SlackSourceOperations) -> dict[str, Any]:
     """A public channel to read, preferring one the bot is in, from the
     bounded search."""
+    team = _first_grid_team(slack_client)
     try:
         pages = slack_client.list_channels(
             variant=SlackChannelVariant.PUBLIC,
             channel_types=["public_channel"],
             exclude_archived=True,
+            team_id=team.id if team else None,
             limit=_CHANNEL_SCAN_PAGE_SIZE,
         )
         channels: list[dict[str, Any]] = []

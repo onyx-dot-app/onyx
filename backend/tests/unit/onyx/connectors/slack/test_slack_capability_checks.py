@@ -180,6 +180,7 @@ def test_public_channel_listing_missing_scope() -> None:
         variant=SlackChannelVariant.PUBLIC,
         channel_types=["public_channel"],
         exclude_archived=None,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
 
@@ -228,6 +229,7 @@ def test_private_channel_listing_missing_scope_mentions_silent_skip() -> None:
         variant=SlackChannelVariant.PRIVATE,
         channel_types=["private_channel"],
         exclude_archived=None,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
 
@@ -344,6 +346,7 @@ def test_private_history_finds_a_private_channel_on_a_later_page() -> None:
         variant=SlackChannelVariant.PRIVATE,
         channel_types=["private_channel"],
         exclude_archived=True,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
     gateway.fetch_channel_history.assert_called_once_with(
@@ -639,6 +642,45 @@ def test_user_profile_read_on_grid_passes_team_id() -> None:
     gateway.list_users.assert_called_once_with(limit=1, team_id="T1")
 
 
+def _grid_gateway() -> MagicMock:
+    """A Grid org gateway whose ``conversations.list`` fails without a
+    ``team_id``, as Slack does for an org-wide token."""
+    gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(enterprise_id="E123")
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1"}])
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        if kwargs.get("team_id") is None:
+            raise slack_error("missing_argument")
+        return iter([SlackChannelsPage(channels=[{"id": "C1", "name": "general"}])])
+
+    gateway.list_channels.side_effect = list_channels
+    return gateway
+
+
+@pytest.mark.parametrize(
+    "check_id",
+    [
+        "slack_public_channel_listing",
+        "slack_private_channel_listing",
+        "slack_message_history_read",
+    ],
+)
+def test_channel_checks_on_grid_pass_team_id(check_id: str) -> None:
+    """Verifies the channel checks list a workspace's channels on Grid, as
+    indexing does."""
+    gateway = _grid_gateway()
+    gateway.fetch_channel_history.side_effect = page_side_effect(
+        SlackHistoryPage(messages=[])
+    )
+
+    _run(check_id, _context(gateway))
+
+    assert gateway.list_channels.call_args.kwargs["team_id"] == "T1"
+
+
 def test_user_profile_read_without_users_is_inconclusive() -> None:
     """Verifies an empty user page cannot pass: no profile was read."""
     gateway = autospec_gateway()
@@ -745,6 +787,7 @@ def test_perm_sync_channel_listing_missing_scope() -> None:
         variant=SlackChannelVariant.PUBLIC,
         channel_types=["public_channel"],
         exclude_archived=None,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
 
