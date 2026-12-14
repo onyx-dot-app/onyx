@@ -529,7 +529,7 @@
       "tool_call": true
     },
     "databricks-claude-sonnet-5-5": {
-      "attachment": false,
+      "attachment": true,
       "cost": {
         "cache_read": 0.1,
         "cache_write": 2.5,
@@ -544,7 +544,8 @@
       },
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "text"
@@ -583,6 +584,35 @@
       },
       "mode": "chat",
       "name": "DeepSeek V4.1 Flash 1017",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "databricks-deepseek-v4-1-flash-1017-fast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.014,
+        "input": 0.6,
+        "output": 2.4
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1000000,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1017 Fast",
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-17",
@@ -1076,7 +1106,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "status": "deprecated",
       "structured_output": true,
       "temperature": true,
@@ -1139,6 +1169,37 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "databricks-glm-5-4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.26,
+        "cache_write": 1.4,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM-5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2228,6 +2289,37 @@
       },
       "mode": "chat",
       "name": "Kimi K3.1 Pro",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "databricks-kimi-k3-1-pro-fast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 3.99994,
+        "input": 4,
+        "output": 20
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Kimi K3.1 Pro Fast",
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-23",

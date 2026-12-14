@@ -105,8 +105,8 @@
       "family": "seed-pro",
       "limit": {
         "context": 256000,
-        "input": 224000,
-        "output": 128000
+        "input": 229376,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -902,6 +902,36 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2026-08-03",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "Qwen/Qwen4-35B-A3B": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.06,
+        "output": 0.36
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen4 35B-A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1821,6 +1851,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-23",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1851,6 +1882,37 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-10",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "inclusionAI/Ling-3.2-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.06,
+        "input": 0.3,
+        "output": 0.9
+      },
+      "family": "ling-flash",
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ling 3.2 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-05",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1881,6 +1943,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-19",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2865,9 +2928,9 @@
     "thinkingmachines/Inkling-2-Small": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0285,
-        "input": 0.285,
-        "output": 0.95
+        "cache_read": 0.024,
+        "input": 0.24,
+        "output": 0.8
       },
       "family": "inkling-small",
       "limit": {
@@ -3095,7 +3158,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
