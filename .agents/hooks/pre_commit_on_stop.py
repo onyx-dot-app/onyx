@@ -76,6 +76,11 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout
 
 
+def _git_path(repo: Path, *args: str) -> Path:
+    """A path Git prints, without the newline that ends Git's output."""
+    return Path(_git(repo, *args).removesuffix("\n"))
+
+
 def _git_paths(repo: Path, *args: str) -> set[str]:
     # -z keeps paths with non-ASCII characters unquoted.
     return {path for path in _git(repo, *args, "-z").split("\0") if path}
@@ -126,7 +131,7 @@ def _blobs(repo: Path, files: list[str]) -> dict[str, str]:
 
 
 def _snapshot_path(repo: Path, session: str) -> Path:
-    git_dir = Path(_git(repo, "rev-parse", "--absolute-git-dir").strip())
+    git_dir = _git_path(repo, "rev-parse", "--absolute-git-dir")
     return git_dir / "agent-turns" / f"{re.sub(r'[^A-Za-z0-9_-]', '_', session)}.json"
 
 
@@ -135,12 +140,12 @@ def _edits_path(repo: Path, session: str) -> Path:
 
 
 def _toplevel(directory: Path) -> Path:
-    return Path(_git(directory, "rev-parse", "--show-toplevel").strip()).resolve()
+    return _git_path(directory, "rev-parse", "--show-toplevel").resolve()
 
 
 def _common_dir(repo: Path) -> Path:
-    return Path(
-        _git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return _git_path(
+        repo, "rev-parse", "--path-format=absolute", "--git-common-dir"
     ).resolve()
 
 
@@ -270,7 +275,10 @@ def _prune_edits(repo: Path, session: str) -> None:
         except ValueError:
             continue
     if len(kept) < len(lines):
-        log.write_text("".join(kept))
+        # Another session's stop reads the log, so it never sees a partial file.
+        pruned = log.with_suffix(".edits.tmp")
+        pruned.write_text("".join(kept))
+        pruned.replace(log)
 
 
 def _tool_edits(log: Path, since: float) -> set[str]:
@@ -302,7 +310,7 @@ def _other_sessions_edits(repo: Path, session: str, since: float) -> set[str]:
 
 
 def _head_reflog(repo: Path) -> bytes:
-    path = Path(_git(repo, "rev-parse", "--git-path", "logs/HEAD").strip())
+    path = _git_path(repo, "rev-parse", "--git-path", "logs/HEAD")
     try:
         return (repo / path).read_bytes()
     except FileNotFoundError:
@@ -397,7 +405,12 @@ def _reflog_since(reflog: bytes, since: float) -> tuple[int, str | None]:
             continue
         if stamp >= int(since):
             before = refs[0].decode()
-            return offset, None if set(before) == {"0"} else before
+            if set(before) != {"0"}:
+                return offset, before
+            # A new worktree starts at the commit it checked out; a new
+            # repository's first commit has no HEAD before it.
+            action = line.split(b"\t", 1)[-1]
+            return offset, None if action.startswith(b"commit") else refs[1].decode()
         offset += len(line)
     return offset, None
 
@@ -612,25 +625,27 @@ def _check(
     return _pre_commit_failures(repo, files, deadline), brief
 
 
-def _turn_repos(repo: Path, session: str, turn: float) -> list[Path]:
-    """The checkouts where this turn's edit tools changed a file.
+def _turn_repos(repo: Path, session: str, turn: float) -> tuple[list[Path], list[Path]]:
+    """The checkouts where this turn's edit tools changed a file, and those of
+    them that have no record of the turn's start, because recording it failed.
 
     A worktree that cannot be read, such as one whose directory was deleted, is
     skipped.
     """
     repos = []
+    unrecorded = []
     for worktree in _worktrees(repo):
         try:
+            if not _tool_edits(_edits_path(worktree, session), turn):
+                continue
             start = _read_turn_start(worktree, session)
-            if (
-                start is not None
-                and start.get("turn") == turn
-                and _tool_edits(_edits_path(worktree, session), turn)
-            ):
+            if start is not None and start.get("turn") == turn:
                 repos.append(worktree)
+            else:
+                unrecorded.append(worktree)
         except (subprocess.CalledProcessError, OSError):
             continue
-    return repos
+    return repos, unrecorded
 
 
 def main() -> int:
@@ -667,14 +682,18 @@ def main() -> int:
             if not turn.get("recheck"):
                 return 0
             _set_recheck(repo, session, False)
-        repos = _turn_repos(repo, session, turn["turn"])
+        repos, unrecorded = _turn_repos(repo, session, turn["turn"])
     except (subprocess.CalledProcessError, OSError):
         return 0
 
     deadline = started + _STOP_BUDGET_SECONDS
     failures: list[str] = []
     briefs: list[str] = []
-    errors: list[str] = []
+    errors = [
+        f"The stop hook could not record the start of this turn in {checkout}, so "
+        "it did not check it. Run prek on the files you changed there yourself."
+        for checkout in unrecorded
+    ]
     for checkout in repos:
         label = f"In {checkout}:\n" if len(repos) > 1 else ""
         if deadline - time.monotonic() < _MIN_CHECK_SECONDS:

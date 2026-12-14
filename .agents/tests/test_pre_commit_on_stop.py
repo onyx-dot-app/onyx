@@ -839,3 +839,52 @@ def test_an_error_alone_blocks_the_stop(repo: Path) -> None:
         (worktree / "unreadable.txt").chmod(0o644)
     assert result.returncode == 2
     assert "The stop hook could not check this checkout" in result.stderr
+
+
+def test_a_worktree_path_ending_in_a_space_is_found(repo: Path) -> None:
+    worktree = repo.parent / "trailing "
+    _git(repo, "worktree", "add", "-qb", "trailing", str(worktree))
+    _start(repo)
+    _tool_edit(worktree, "test", "tool.txt", cwd=repo)
+    _stop(repo)
+    assert _checked_checkouts(repo) == {worktree.resolve()}
+
+
+def test_a_worktree_without_a_turn_record_is_reported(repo: Path) -> None:
+    worktree = _worktree(repo)
+    unreadable = worktree / "unreadable.txt"
+    unreadable.write_text("dirty before the turn")
+    an_hour_ago = time.time() - 3600
+    os.utime(unreadable, (an_hour_ago, an_hour_ago))
+    unreadable.chmod(0)
+    try:
+        assert _run(repo, "UserPromptSubmit").returncode == 0
+        _tool_edit(worktree, "test", "tool.txt", cwd=repo)
+        result = _run(repo, "Stop")
+    finally:
+        unreadable.chmod(0o644)
+    assert result.returncode == 2
+    assert f"could not record the start of this turn in {worktree.resolve()}" in (
+        result.stderr
+    )
+
+
+def test_a_worktree_added_during_the_turn_keeps_its_base(repo: Path) -> None:
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    worktree = _worktree(repo)
+    checked_out = _git(worktree, "rev-parse", "HEAD")
+    _commit(worktree, "shell-commit.txt")
+    _tool_edit(worktree, "test", "tool.txt", cwd=repo)
+    git_dir = Path(_git(worktree, "rev-parse", "--absolute-git-dir"))
+    record = json.loads((git_dir / "agent-turns" / "test.json").read_text())
+    assert record["head"] == checked_out
+    _stop(repo)
+    assert _checked(repo) == {"shell-commit.txt", "tool.txt"}
+
+
+def test_pruning_replaces_the_log_without_a_partial_file(repo: Path) -> None:
+    _start(repo, "other")
+    turns = repo / ".git" / "agent-turns"
+    (turns / "other.edits").write_text(f"1.0\told.txt\n{time.time()}\tnew.txt\n")
+    assert _run(repo, "UserPromptSubmit", session="other").returncode == 0
+    assert sorted(path.name for path in turns.glob("other.edits*")) == ["other.edits"]
