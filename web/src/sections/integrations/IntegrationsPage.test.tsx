@@ -1053,6 +1053,45 @@ test("a failed catalog keeps the integrations and offers Retry", async () => {
   expect(screen.queryByText(catalogCopy.loadFailed)).not.toBeInTheDocument();
 });
 
+test("with no integrations, a failed catalog still shows its error and Retry", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Response(JSON.stringify({ detail: "boom" }), { status: 500 }),
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(catalogCopy.loadFailed)).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: catalogCopy.retry })
+  ).toBeInTheDocument();
+});
+
+test("with no integrations, the empty state waits for the catalog", async () => {
+  let releaseCatalog: (value: unknown) => void = () => {};
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Promise((resolve) => {
+        releaseCatalog = resolve;
+      }),
+  });
+  render(<IntegrationsPage />);
+
+  await waitFor(() =>
+    expect(
+      (global.fetch as jest.Mock).mock.calls.some(
+        ([input]) => String(input) === "/api/integrations/catalog"
+      )
+    ).toBe(true)
+  );
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+
+  releaseCatalog([NOTION_ENTRY]);
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+});
+
 test("a search or filter keeps only the selected rows that stay visible", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();

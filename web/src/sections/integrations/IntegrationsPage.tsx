@@ -303,10 +303,25 @@ export default function IntegrationsPage() {
           {canCreate && <AddIntegrationMenu from="admin" />}
         </>
       }
-      loading={isLoading}
+      // The empty state waits for the catalog: an entry to set up is a row.
+      loading={isLoading || (!hasAny && catalog.isLoading)}
       error={error ? t("loadFailed") : false}
     >
       {canCreate && <PlaygroundCapsNotice caps={caps} kind="integrations" />}
+      {!showRequested && catalog.error && (
+        <MessageCard
+          variant="error"
+          title={t("catalog.loadFailed")}
+          rightChildren={
+            <Button
+              prominence="secondary"
+              onClick={() => void catalog.mutate()}
+            >
+              {t("catalog.retry")}
+            </Button>
+          }
+        />
+      )}
       {showRequested ? (
         <RequestedIntegrations requested={requested} search={searchBar} />
       ) : !hasAny && !isLoading ? (
@@ -318,20 +333,6 @@ export default function IntegrationsPage() {
         />
       ) : (
         <>
-          {catalog.error && (
-            <MessageCard
-              variant="error"
-              title={t("catalog.loadFailed")}
-              rightChildren={
-                <Button
-                  prominence="secondary"
-                  onClick={() => void catalog.mutate()}
-                >
-                  {t("catalog.retry")}
-                </Button>
-              }
-            />
-          )}
           <AdminTable
             label={t("title")}
             items={rows}
