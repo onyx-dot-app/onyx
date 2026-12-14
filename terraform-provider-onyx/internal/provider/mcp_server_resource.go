@@ -72,6 +72,9 @@ func (r *mcpServerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"users and groups, so keep servers with is_public = false on this resource.",
 		MarkdownDescription: "**Deprecated:** use `onyx_integration` with `server_url`.\n\n" +
 			"An MCP server Onyx connects to, so its tools can be attached to agents.\n\n" +
+			"On every apply, `users` and `groups` replace the server's access: a user or group " +
+			"given access elsewhere, such as in the admin panel, loses it unless the " +
+			"configuration lists it.\n\n" +
 			"Only servers that need no interactive sign-in can be managed here: `NONE` and " +
 			"`API_TOKEN`. An OAuth server is refused while the plan is built, because the flow " +
 			"needs a browser round-trip that Terraform cannot perform.\n\n" +

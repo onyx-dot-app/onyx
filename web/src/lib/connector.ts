@@ -1,18 +1,9 @@
+import { fetchErrorWithDetail } from "@/lib/fetcher";
 import type {
   Connector,
   ConnectorBase,
   ConnectorSnapshot,
 } from "@/lib/connectors/types";
-async function handleResponse(
-  response: Response
-): Promise<[string | null, any]> {
-  const responseJson = await response.json();
-  if (response.ok) {
-    return [null, responseJson];
-  }
-  return [responseJson.detail, null];
-}
-
 export async function fetchConnectors(
   credential_id: number
 ): Promise<ConnectorSnapshot[]> {
@@ -25,9 +16,11 @@ export async function fetchConnectors(
   return connectors;
 }
 
+/** Creates a connector. A refused create throws a `FetchError` whose message
+ * is the server's reason. */
 export async function createConnector<T>(
   connector: ConnectorBase<T>
-): Promise<[string | null, Connector<T> | null]> {
+): Promise<Connector<T>> {
   const response = await fetch(`/api/manage/admin/connector`, {
     method: "POST",
     headers: {
@@ -35,7 +28,13 @@ export async function createConnector<T>(
     },
     body: JSON.stringify(connector),
   });
-  return handleResponse(response);
+  if (!response.ok) {
+    throw await fetchErrorWithDetail(
+      response,
+      `Unable to create connector (${response.status})`
+    );
+  }
+  return response.json();
 }
 
 export async function updateConnectorCredentialPairName(

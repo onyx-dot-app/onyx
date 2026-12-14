@@ -404,6 +404,23 @@ export interface ToolQuestionItem {
   options: ToolQuestionOption[];
   // The user can choose several options; otherwise at most one.
   multi_select: boolean;
+  // A typed field in place of options (a field of an MCP server's form).
+  input?: ToolQuestionInput | null;
+  // The user can leave the question unanswered.
+  optional?: boolean;
+  // The option labels, or the one text of `input`, that the card fills first.
+  defaults?: string[];
+  // The description of a form field, when it says more than its title (`question`).
+  description?: string | null;
+}
+
+export interface ToolQuestionInput {
+  type: "string" | "number" | "integer";
+  format?: "email" | "uri" | "date" | "date-time" | null;
+  min_length?: number | null;
+  max_length?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
 }
 
 export interface ToolQuestionAnswer {
@@ -411,6 +428,8 @@ export interface ToolQuestionAnswer {
   // The chosen options in the question's order, a note, or both.
   option_labels: string[];
   user_note?: string | null;
+  // The text of an `input` field, which goes to an MCP server as typed.
+  value?: string | null;
 }
 
 export interface ToolQuestionRequest extends BaseObj {
@@ -418,6 +437,10 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestionItem[];
+  // The subagent that asks; null or absent for the root agent's own questions.
+  agent_name?: string | null;
+  // Set on the form of an MCP server: the server that asks and its Markdown message.
+  elicitation?: { server_name: string; message: string } | null;
 }
 
 // Answered on the card (`answers`) or by a message that the user typed in the chat (`message`), or
@@ -425,7 +448,7 @@ export interface ToolQuestionRequest extends BaseObj {
 export interface ToolQuestionResolved extends BaseObj {
   type: "tool_question_resolved";
   question_request_id: string;
-  outcome: "answered" | "cancelled";
+  outcome: "answered" | "declined" | "cancelled";
   answered_via?: "card" | "message" | null;
   answers?: ToolQuestionAnswer[] | null;
   message?: string | null;

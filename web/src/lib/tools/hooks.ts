@@ -72,11 +72,11 @@ export function useAvailableTools() {
 
 type ToolConfiguration = Readonly<Record<number, ToolState>>;
 /**
- * The action keys that saved options keep for an integration, by integration
- * id. One not listed keeps each action. No control edits them; they come from
- * options another client saved and go back unchanged.
+ * The ids of the actions that saved options keep for an integration, by
+ * integration id. One not listed keeps each action. No control edits them;
+ * they come from options another client saved and go back unchanged.
  */
-type IntegrationActions = Readonly<Record<number, readonly string[]>>;
+type IntegrationActions = Readonly<Record<number, readonly number[]>>;
 
 /** Everything a chat's next message is configured with. */
 interface ChatConfiguration {
@@ -259,7 +259,8 @@ function parseTools(entries: Record<string, unknown>): ToolConfiguration {
   return configuration;
 }
 
-/** The preferred action of {@link parseConfiguration}, on an already-checked object. */
+/** The preferred action of {@link parseConfiguration}, on an already-checked
+ * object. One stored with no action id is dropped. */
 function parsePreferredAction(
   entries: Record<string, unknown>
 ): ActionPreference | null {
@@ -267,11 +268,11 @@ function parsePreferredAction(
   return isRecord(value) &&
     value.type === "action" &&
     typeof value.integration_id === "number" &&
-    typeof value.action === "string"
+    typeof value.action_id === "number"
     ? {
         type: "action",
         integration_id: value.integration_id,
-        action: value.action,
+        action_id: value.action_id,
       }
     : null;
 }
@@ -379,16 +380,16 @@ function configurationFrom(
   agentTools: readonly ToolSnapshot[]
 ): ChatConfiguration {
   const tools: Record<number, ToolState> = {};
-  const integrationActions: Record<number, string[] | null> = {};
+  const integrationActions: Record<number, number[] | null> = {};
   const allowed = options.allowed;
   if (allowed !== null) {
     for (const entry of allowed) {
       if (entry.type !== "integration") continue;
       const kept = integrationActions[entry.integration_id];
       integrationActions[entry.integration_id] =
-        entry.actions == null || kept === null
+        entry.action_ids == null || kept === null
           ? null
-          : [...new Set([...(kept ?? []), ...entry.actions])];
+          : [...new Set([...(kept ?? []), ...entry.action_ids])];
     }
     for (const tool of agentTools) {
       if (
@@ -406,7 +407,7 @@ function configurationFrom(
   }
   const filters = options.internal_search_filters;
   const rangeStart = filters?.updated_at_range?.start ?? null;
-  const limited: Record<number, readonly string[]> = {};
+  const limited: Record<number, readonly number[]> = {};
   for (const [integrationId, actions] of Object.entries(integrationActions)) {
     if (actions !== null) limited[Number(integrationId)] = actions;
   }
@@ -461,7 +462,7 @@ function allowedEntries(
         : {
             type: "integration",
             integration_id: integrationId,
-            actions: [...actions],
+            action_ids: [...actions],
           };
     }),
   ];

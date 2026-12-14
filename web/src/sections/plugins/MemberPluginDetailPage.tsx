@@ -7,7 +7,7 @@ import {
 } from "@/lib/skills/sharing";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import useSWR, { useSWRConfig } from "swr";
+import useSWR from "swr";
 import {
   Button,
   LineItemButton,
@@ -213,16 +213,17 @@ function HooksTab({ plugin }: HooksTabProps) {
 }
 
 interface IntegrationsTabProps {
+  name: string;
   plugin: PluginDetail;
   onChanged: () => void;
 }
 
-function IntegrationsTab({ plugin, onChanged }: IntegrationsTabProps) {
+function IntegrationsTab({ name, plugin, onChanged }: IntegrationsTabProps) {
   const t = useTranslations("plugins.needs");
   return (
     <Section gap={2} alignItems="stretch" height="auto">
       <Text as="p" font="secondary-body" color="text-03">
-        {t("intro")}
+        {t("intro", { name })}
       </Text>
       <PluginNeedList needs={plugin.needs} interactive onChanged={onChanged} />
     </Section>
@@ -302,17 +303,13 @@ export default function MemberPluginDetailPage({
     ? (detail.data?.plugin ?? entry?.skill.plugin ?? null)
     : null;
   const refreshLists = useRefreshPluginLists();
-  const { mutate } = useSWRConfig();
   const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
   const [sharing, setSharing] = useState(false);
   const deletion = usePluginDelete({ noun: "plugin" });
   const removeModal = useCreateModal();
   const removeCopy = useTranslations("plugins.member.detail.remove");
   const enablement = usePluginEnablement(skills.refresh, (updated) => {
-    if (isPlugin) {
-      void detail.refresh();
-      void mutate(SWR_KEYS.integrations);
-    }
+    if (isPlugin) void detail.refresh();
     if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
   });
   // An in-flight install or uninstall shows at once.
@@ -322,7 +319,7 @@ export default function MemberPluginDetailPage({
       ...entry.skill,
       enabled: enablement.enabledOf(entry.skill),
     });
-  const requiredBadge = useRequiredBadge(state);
+  const requiredBadge = useRequiredBadge(state === "required");
   const loading = !entry && (skills.isLoading || skills.isValidating);
   const skillOnlyId =
     skills.data && entry !== undefined && !isPlugin
@@ -382,6 +379,7 @@ export default function MemberPluginDetailPage({
                 label: pageCopy("tabs.integrations", { count: needCount }),
                 content: (
                   <IntegrationsTab
+                    name={skill?.name ?? ""}
                     plugin={plugin}
                     onChanged={() => {
                       void detail.refresh();

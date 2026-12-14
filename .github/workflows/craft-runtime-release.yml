@@ -11,7 +11,8 @@ name: Release Craft Runtime
 
 on:
   push:
-    tags: ["*"]
+    # promote-edge in deployment.yml moves the edge tag; it starts no build.
+    tags: ["*", "!edge"]
   workflow_dispatch:
 
 permissions:
@@ -73,7 +74,7 @@ jobs:
       id-token: write
     env:
       REGISTRY_IMAGE: onyxdotapp/craft-runtime
-      EDGE_TAG: ${{ startsWith(github.ref_name, 'nightly-latest') || github.ref_name == 'edge' }}
+      EDGE_TAG: ${{ startsWith(github.ref_name, 'nightly-latest') }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
       - name: Checkout

@@ -6,10 +6,10 @@ import {
   ConnectTarget,
   Packet,
   PacketType,
-  ToolQuestionAnswer,
   ToolQuestionRequest,
   ToolQuestionResolved,
 } from "@/app/app/services/streamingModels";
+import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 
 /** What one response's packets say about a question call. */
@@ -31,7 +31,7 @@ const QUESTION_PACKETS: ReadonlySet<string> = new Set([
 ]);
 const QUESTION_OUTCOMES: ReadonlySet<string> = new Set<
   ToolQuestionResolved["outcome"]
->(["answered", "cancelled"]);
+>(["answered", "declined", "cancelled"]);
 
 /**
  * The question calls in one response's packets and how they ended. As with
@@ -80,12 +80,23 @@ export function connectTarget(
     : null;
 }
 
+/** A timestamp as a local date-time control shows it: local time to the
+ * minute, with no time zone. Text that is not a time gives "". */
+export function localDateTime(timestamp: string): string {
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime())
+    ? ""
+    : new Date(time.getTime() - time.getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 16);
+}
+
 /** Whether a connect request's answers say that the user connected. */
 export function saysConnected(
   answers: readonly ToolQuestionAnswer[] | null | undefined
 ): boolean {
   return (answers ?? []).some((answer) =>
-    answer.option_labels.includes(CONNECTED_LABEL)
+    answer.option_labels?.includes(CONNECTED_LABEL)
   );
 }
 
@@ -96,6 +107,7 @@ export function saysConnected(
  */
 export type ToolQuestionStatus =
   | { kind: "closed" }
+  | { kind: "declined" }
   | {
       kind: "answered";
       /** The card's answers, in the order of the questions. */
