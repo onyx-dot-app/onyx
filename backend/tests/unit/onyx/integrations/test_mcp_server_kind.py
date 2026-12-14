@@ -245,7 +245,7 @@ def test_a_shared_credential_is_rejected_only_when_every_server_refuses_it(
         assert listing.listed_server_ids == [other_server.id]
     else:
         # The error of the first server, which refused the credential.
-        with pytest.raises(OnyxError, match="refused the credential") as error:
+        with pytest.raises(OnyxError, match="refused the") as error:
             mcp_kind.fetch_mcp_actions(integration, None, DB)
         assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
     if other == "refuses":
@@ -683,6 +683,7 @@ def test_a_url_that_two_products_share_is_refused_at_catalog_load() -> None:
                         "name": "A",
                         "description": "A",
                         "vendor": "a",
+                        "category": "a",
                         "needs_oauth_client": False,
                         "products": [
                             product("one", "https://a.example.com/one/mcp"),

@@ -11,6 +11,7 @@ import { unlinkIntegrationServerUrl } from "@/lib/integrations/svc";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { PanelSection } from "@/sections/customize/CustomizePanel";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface LinkedServerUrlsProps {
   integration: Pick<
@@ -37,11 +38,7 @@ export default function LinkedServerUrls({
         refreshLists(),
       ]);
     } catch (failure) {
-      toast.error(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : t("removeFailed")
-      );
+      toast.error(fetchErrorDetail(failure) ?? t("removeFailed"));
     } finally {
       setBusy(false);
     }

@@ -25,7 +25,10 @@
   /* Not a scroll container, so focus or scrollIntoView cannot scroll the
      content while the height animates. */
   @apply overflow-clip;
+  /* A clip does not reset a grid item's automatic minimum size as a scroll
+     container does, so wide content would widen the fold past its parent. */
   min-height: 0;
+  min-width: 0;
 }
 
 .opal-fold-grid,

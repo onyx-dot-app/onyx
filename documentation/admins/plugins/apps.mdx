@@ -47,26 +47,26 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
 - A user with the organization-wide **Manage Actions** permission sets up apps
   and gives each app to everyone, to groups, or to specific people.
 - A user with **Manage Actions** for some groups can set up an app for those groups.
-  Onyx adds it with the access **Off** and gives it to that user,
+  Onyx adds it with the access **Not available** and gives it to that user,
   who can give it to the groups that they manage and their members.
+- A user with the **Create Integrations** permission can set up an app for their own use.
+  They go to **Customize → Integrations** and click the app card or its **+** button. The app is private:
+  only that user gets it, and each sign-in is the user's own.
+- **Customize → Integrations** always sets up a private app for the user who adds it, also for an admin.
+  To share it later, an admin opens it in **Admin Panel → Integrations**. To set up an app for your organization,
+  use **Admin Panel → Integrations**.
+- An app that needs an OAuth app of your organization, such as Slack, does not show in **Customize → Integrations**
+  for any user. An admin sets it up in **Admin Panel → Integrations**.
 - You can set up an app of the catalog more than once. Each setup is its own integration.
 
 ## Set up an app
 
 <Steps>
   <Step title="Open the setup page">
-    Go to **Admin Panel → Integrations**.
-    Each app of the Onyx catalog has a row with **Needs setup** in the **State** column.
-    Click **Needs setup** to open the setup page of the app. The row stays after you set up the app,
-    so you can set it up again.
-    You can also click **Set up** on the app's card under **From Onyx** in **Customize → Integrations**.
-  </Step>
-
-  <Step title="Select the products">
-    For an app with more than one product, such as Google Workspace, select the products under **Products**.
-    Each product that Onyx's OAuth client serves is on by default. With your own OAuth app,
-    you can also turn on the other products. Chat can use the tools of each product that is on.
-    Turn on at least one product.
+    Go to **Admin Panel → Integrations**, click **Add**, then select **Browse apps**, and click **Set up**.
+    Each app of the Onyx catalog that the organization has not set up also has a row with **Needs setup** in the
+    **State** column. Click **Needs setup** to open the setup page of the app. After you set up the app,
+    the row goes away. To set up the app again, use **Browse apps**.
   </Step>
 
   <Step title="Create the OAuth app in the vendor's console">
@@ -88,8 +88,9 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
   <Step title="Set the access">
     Enter a **Name** for the integration. The default is the name of the app.
     Give each setup of an app a different name, so that users can tell the setups apart. Under **Access**,
-    select who in the organization can connect the app: **Required**, **Available**, or **Off**.
-    The default is **Available**. Only a user with the organization-wide **Manage Actions** permission sees **Access**.
+    select **Available** or **Not available**. **Available** lets each member connect the app.
+    **Not available** gives the app only to you. To make the app **Required**, change its access after the setup.
+    Only a user with the organization-wide **Manage Actions** permission sees **Access**.
     See [Access](/admins/plugins/overview#access).
   </Step>
 
@@ -126,7 +127,7 @@ each user must connect again.
       </Step>
 
       <Step title="Enable the services">
-        Enable the MCP service and the API of each product that you turn on.
+        Enable the MCP service and the API of each product.
         The setup page shows a `gcloud services enable` command for all products.
         Copy it from **Command to enable the APIs**, and replace `PROJECT_ID` with your project ID.
         You can also enable each service in the API Library.
@@ -213,15 +214,12 @@ each user must connect again.
   </Accordion>
 </AccordionGroup>
 
-### Server URLs
+## Products
 
-Under **Advanced → Server URLs** on the setup page, each product shows the URL of its MCP server.
-Change a URL only to use another server of the same vendor.
-
-## Turn products on or off
-
-On the **Configuration** tab of an app, turn each product on or off under **Products**, then click **Save**.
-A product that is off gives no tools to Chat. When a product that you turn on needs more access than a user gave,
+Onyx shows an app as one integration. Chat can use the tools of all the products of the app. With the OAuth app of Onyx,
+Onyx turns on only the products that the OAuth app of Onyx serves. With your own OAuth app,
+Onyx turns on all the products. When you change the OAuth app on the **Configuration** tab,
+Onyx turns the products on or off again. When a product that Onyx turns on needs more access than a user gave,
 the user sees **Connect again to give more access.** and must connect again.
 
 ## User sign-in
@@ -245,7 +243,7 @@ These apps and products need no OAuth app of your organization:
 | **Notion** | Notion | The sign-in registers Onyx with Notion |
 
 Gmail, Drive, and Chat need the Google OAuth client of your organization.
-They show **Needs your own OAuth app.** To use them, open **Advanced** on the setup page of Google Workspace,
+They show **Needs your own OAuth app.** To use them, go to the sign-in of the setup page of Google Workspace,
 turn on **Use Your Own OAuth App**, and do the [Google Workspace steps](#vendor-console-steps).
 
 Slack, GitHub, and HubSpot also need the OAuth app of your organization on Onyx Cloud.
@@ -300,7 +298,7 @@ and deletes its connections and action policies. You can then set up the app aga
   </Accordion>
 
   <Accordion title="An enabled app does not appear to users">
-    Confirm that the app's **Access** is not **Off**, or that the user's group or the user gets the app.
+    Confirm that the app's **Access** is not **Not available**, or that the user's group or the user gets the app.
     Then confirm that the user connected the app.
   </Accordion>
 
@@ -309,9 +307,9 @@ and deletes its connections and action policies. You can then set up the app aga
     and that the MCP service and the API of each product are enabled in the project.
   </Accordion>
 
-  <Accordion title="A product shows Needs your own OAuth app">
-    The OAuth app of Onyx does not serve the product. Turn on **Use Your Own OAuth App** under **Advanced**,
-    or turn the product off. See [Onyx Cloud](#onyx-cloud).
+  <Accordion title="The setup shows Needs your own OAuth app">
+    The OAuth app of Onyx does not serve a product of the app. Turn on **Use Your Own OAuth App** in the sign-in.
+    See [Onyx Cloud](#onyx-cloud).
   </Accordion>
 
   <Accordion title="An app does not appear to users">
