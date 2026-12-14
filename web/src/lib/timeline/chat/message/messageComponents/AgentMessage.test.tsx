@@ -43,7 +43,17 @@ jest.mock(
   "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard",
   () => ({
     __esModule: true,
-    default: ({ toolName }: { toolName: string }) => <p>Connect {toolName}</p>,
+    default: ({
+      toolName,
+      onConnected,
+    }: {
+      toolName: string;
+      onConnected: () => void;
+    }) => (
+      <button type="button" onClick={onConnected}>
+        Connect {toolName}
+      </button>
+    ),
   })
 );
 
@@ -872,14 +882,13 @@ test("a parked program's call waits on its step, and once decided leaves no reco
   const view = render(renderLive(packets));
   try {
     expect(
-      await screen.findByText("Waiting for your approval")
+      await screen.findByText("Waiting for your approval...")
     ).toBeInTheDocument();
     // The waiting step shows the call's name, with no verb.
     expect(screen.getByText(wholeText("Create issue"))).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/Executing/);
-    expect(
-      screen.queryByText("Waiting for your approval...")
-    ).not.toBeInTheDocument();
+    // Only the step says that it waits.
+    expect(screen.getAllByText("Waiting for your approval...")).toHaveLength(1);
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 
     // A decision this client made ends the wait before its packet arrives.
@@ -889,7 +898,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
       })
     );
     expect(
-      screen.queryByText("Waiting for your approval")
+      screen.queryByText("Waiting for your approval...")
     ).not.toBeInTheDocument();
 
     const resolved: Packet[] = [
@@ -912,7 +921,7 @@ test("a parked program's call waits on its step, and once decided leaves no reco
 });
 
 test.each([
-  ["waiting", null, "Waiting for your approval"],
+  ["waiting", null, "Waiting for your approval..."],
   ["rejected", "rejected", "Not run: rejected"],
 ] as const)(
   "a built-in tool's %s step shows the call's name from its request, not its running title",
@@ -1366,14 +1375,14 @@ test("a waiting call's step says so in place, and stays in place once approved",
   try {
     await openRun();
     expect(screen.getByText("public policy")).toBeVisible();
-    const note = screen.getAllByText("Waiting for your approval").at(-1)!;
+    const note = screen.getAllByText("Waiting for your approval...").at(-1)!;
     expect(follows(screen.getAllByText(/Close issue/)[0]!, note)).toBe(true);
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 
     view.rerender(renderLive([...waiting, resolution!]));
     await waitFor(() =>
       expect(
-        screen.queryByText("Waiting for your approval")
+        screen.queryByText("Waiting for your approval...")
       ).not.toBeInTheDocument()
     );
     expect(screen.getByText("public policy")).toBeVisible();
@@ -2459,6 +2468,63 @@ test("an auth error after an accepted user message shows its card without an ans
       bubble.compareDocumentPosition(cards[1]!) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a card connected in place goes away", async () => {
+  seedSessionAwaitingAnswer();
+  const packets: Packet[] = [
+    ...answerPackets.slice(0, 2),
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__Api7__get_user",
+        display_name: "Get user",
+        tool_id: 7,
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "mcp__Api7__get_user",
+        tool_id: 7,
+        response_type: "text",
+        error: {
+          is_auth_error: true,
+          is_unreachable: false,
+          status_code: 401,
+          message: "unauthorized",
+        },
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  const user = setupUser();
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    await user.click(
+      await screen.findByRole("button", { name: "Connect Get user" })
+    );
+    expect(
+      screen.queryByRole("button", { name: "Connect Get user" })
+    ).not.toBeInTheDocument();
   } finally {
     view.unmount();
   }

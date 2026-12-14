@@ -3,7 +3,6 @@
 import React, {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,6 +21,7 @@ import type { MemoryChange } from "@/lib/timeline/chat/renderers/memory/memorySt
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import {
+  findRunStepRow,
   RunStepOpenContext,
   type RunStepOpenState,
   useRunStepOpenState,
@@ -88,26 +88,71 @@ function distanceFromEnd(element: HTMLElement): number {
 }
 
 /**
+ * How far the list should scroll to show as much of an opened step as fits:
+ * the part hidden below, but no further than its top reaching the list's
+ * top. A step that fits shows whole; a taller one shows its top and as much
+ * of its body as the list holds.
+ */
+function fitDelta(list: HTMLElement, row: HTMLElement): number {
+  const rowBox = row.getBoundingClientRect();
+  const listBox = list.getBoundingClientRect();
+  return Math.min(rowBox.bottom - listBox.bottom, rowBox.top - listBox.top);
+}
+
+/** Scrolls the list by `fitDelta`, if the row needs it. Returns whether it
+ *  scrolled. */
+function scrollToFit(list: HTMLElement, row: HTMLElement): boolean {
+  const delta = fitDelta(list, row);
+  if (delta <= 0) return false;
+  list.scrollTop += delta;
+  return true;
+}
+
+/**
  * Keeps the step list at its end while the run works and the user is at the
  * end; opening a step or a scroll up stops that, and closing a step at the
  * end follows again. Steps open and close as folds in a `Fold.ScrollArea`,
  * which scroll the list themselves.
  */
 function useStepListScroll(
-  listRef: React.RefObject<HTMLDivElement | null>,
-  isRunning: boolean
+  isRunning: boolean,
+  initialOpenId: string | undefined
 ) {
-  // The list element, as state, so the effects below attach once it mounts.
+  // The list element, as state, so the effects below attach once it mounts
+  // and detach once it unmounts. ShadowDiv takes a ref object, so React's
+  // writes to `current` go through to the state.
   const [list, setList] = useState<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    if (listRef.current !== list) setList(listRef.current);
-  });
+  const listRef = useMemo<React.RefObject<HTMLDivElement | null>>(() => {
+    let current: HTMLDivElement | null = null;
+    return {
+      get current() {
+        return current;
+      },
+      set current(element) {
+        current = element;
+        setList(element);
+      },
+    };
+  }, []);
   const runningRef = useRef(isRunning);
   useEffect(() => {
     runningRef.current = isRunning;
   }, [isRunning]);
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
+
+  // A card that mounts with an open step (a handover) shows the latest one
+  // one time, when its list first mounts.
+  const pendingInitialIdRef = useRef(initialOpenId);
+  useEffect(() => {
+    const id = pendingInitialIdRef.current;
+    if (!list || id === undefined) return;
+    pendingInitialIdRef.current = undefined;
+    const row = findRunStepRow(list, id);
+    if (!row || !scrollToFit(list, row)) return;
+    atEndRef.current = false;
+    lastTopRef.current = list.scrollTop;
+  }, [list]);
 
   useEffect(() => {
     if (!list) return;
@@ -150,7 +195,7 @@ function useStepListScroll(
     [list]
   );
 
-  return { onScroll, onStepToggle };
+  return { listRef, onScroll, onStepToggle };
 }
 
 /**
@@ -189,13 +234,18 @@ export function RunCard<S extends RunCardStep>({
   const [initialStepIds] = useState(
     () => new Set(steps.map((step) => step.id))
   );
-  const listRef = useRef<HTMLDivElement>(null);
-  const { onScroll, onStepToggle } = useStepListScroll(listRef, isRunning);
   const { rowRef, onToggle } = useRevealOnOpen();
   const scrollContainer = useOptionalScrollContainer();
   // Kept here, so each step's open state survives a fold of the card.
   const ownOpenState = useRunStepOpenState();
   const { openIds, setOpen } = sharedOpenState ?? ownOpenState;
+  const [initialOpenId] = useState(() =>
+    isOpen ? Array.from(openIds).at(-1) : undefined
+  );
+  const { listRef, onScroll, onStepToggle } = useStepListScroll(
+    isRunning,
+    initialOpenId
+  );
   const stepOpenState = useMemo<RunStepOpenState>(
     () => ({
       openIds,
