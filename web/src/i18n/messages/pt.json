@@ -10168,8 +10168,7 @@
           "clientSecretError": "Adicione o segredo do cliente.",
           "clientAuthentication": {
             "title": "Autenticação do cliente",
-            "description": "Automático envia o ID e o segredo do cliente no corpo da solicitação, a menos que o servidor informe apenas HTTP Basic. Selecione HTTP Basic se o servidor precisar deles no cabeçalho Authorization.",
-            "automatic": "Automático",
+            "description": "Selecione HTTP Basic se o servidor precisar do ID e do segredo do cliente no cabeçalho Authorization.",
             "basic": "HTTP Basic",
             "body": "Corpo da solicitação"
           },

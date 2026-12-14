@@ -23,6 +23,7 @@ import type {
 } from "@/lib/integrations/types";
 import { CopyField } from "@/sections/integrations/CatalogClientFields";
 import {
+  DEFAULT_SIGN_IN,
   headerPlaceholders,
   isHttpsUrl,
   normalizedUrl,
@@ -33,22 +34,12 @@ import {
   type SignInDraft,
 } from "@/sections/integrations/signIn";
 
-const AUTOMATIC_CLIENT_AUTHENTICATION = "automatic";
-
-/** The client authentication choices. Automatic sends no method, so the
- * server's metadata picks it. */
 const CLIENT_AUTHENTICATION_OPTIONS = [
-  { value: AUTOMATIC_CLIENT_AUTHENTICATION, label: "automatic", method: null },
-  {
-    value: "client_secret_basic",
-    label: "basic",
-    method: "client_secret_basic",
-  },
-  { value: "client_secret_post", label: "body", method: "client_secret_post" },
+  { value: "client_secret_post", label: "body" },
+  { value: "client_secret_basic", label: "basic" },
 ] as const satisfies readonly {
-  value: string;
+  value: OAuthTokenEndpointAuthMethod;
   label: string;
-  method: OAuthTokenEndpointAuthMethod | null;
 }[];
 
 /** The sign-in options, in the order the card lists them: each sets one
@@ -654,10 +645,8 @@ function SignInMethodFields({
           >
             <InputSingleSelect
               placeholder={t("oauth.clientAuthentication.title")}
-              value={
-                draft.tokenEndpointAuthMethod ?? AUTOMATIC_CLIENT_AUTHENTICATION
-              }
-              defaultOption={AUTOMATIC_CLIENT_AUTHENTICATION}
+              value={draft.tokenEndpointAuthMethod}
+              defaultOption={DEFAULT_SIGN_IN.tokenEndpointAuthMethod}
               disabled={disabled}
               options={CLIENT_AUTHENTICATION_OPTIONS.map(
                 ({ value, label }) => ({
@@ -665,14 +654,12 @@ function SignInMethodFields({
                   title: t(`oauth.clientAuthentication.${label}`),
                 })
               )}
-              onValueChange={(value) =>
-                update({
-                  tokenEndpointAuthMethod:
-                    CLIENT_AUTHENTICATION_OPTIONS.find(
-                      (option) => option.value === value
-                    )?.method ?? null,
-                })
-              }
+              onValueChange={(value) => {
+                const method = CLIENT_AUTHENTICATION_OPTIONS.find(
+                  (option) => option.value === value
+                )?.value;
+                if (method) update({ tokenEndpointAuthMethod: method });
+              }}
             />
           </InputVertical>
         </>

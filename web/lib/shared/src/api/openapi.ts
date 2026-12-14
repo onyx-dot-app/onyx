@@ -19656,6 +19656,7 @@ export interface components {
             authorization_endpoint?: string | null;
             /** Token Endpoint */
             token_endpoint?: string | null;
+            token_endpoint_auth_method?: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
         };
         /** MCPServerAdminView */
         MCPServerAdminView: {

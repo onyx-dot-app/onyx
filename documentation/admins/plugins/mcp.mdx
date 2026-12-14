@@ -150,11 +150,12 @@ When you enter the client details,
 
 | Option | Effect |
 | --- | --- |
-| **Automatic** | Onyx sends the client ID and the secret in the body of the token request. If Onyx reads the published settings of the sign-in server and they list only HTTP Basic, Onyx uses HTTP Basic. This is the default. |
+| **Request body** | Onyx sends the client ID and the secret in the body of the token request. This is the default. |
 | **HTTP Basic** | Onyx sends the client ID and the secret in the `Authorization` header. |
-| **Request body** | Onyx sends the client ID and the secret in the body of the token request. |
 
-Select **HTTP Basic** if the provider requires it, or refuses a correct client ID and secret.
+When the check finds the published settings of the sign-in server and they list only HTTP Basic,
+Onyx selects **HTTP Basic**. Select **HTTP Basic** if the provider requires it,
+or refuses a correct client ID and secret.
 
 ## Manage tools
 

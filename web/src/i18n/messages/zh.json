@@ -10168,8 +10168,7 @@
           "clientSecretError": "请添加客户端密钥。",
           "clientAuthentication": {
             "title": "客户端身份验证",
-            "description": "“自动”会在请求正文中发送客户端 ID 和密钥，除非服务器只列出 HTTP Basic。如果服务器要求在 Authorization 标头中提供它们，请选择 HTTP Basic。",
-            "automatic": "自动",
+            "description": "如果服务器要求在 Authorization 标头中提供客户端 ID 和密钥，请选择 HTTP Basic。",
             "basic": "HTTP Basic",
             "body": "请求正文"
           },

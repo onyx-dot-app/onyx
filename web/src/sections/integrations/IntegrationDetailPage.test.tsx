@@ -793,6 +793,12 @@ test("saves the sign-in settings", async () => {
   expect(
     view.getByPlaceholderText(copy.signIn.oauth.clientSecretSaved)
   ).toBeInTheDocument();
+  // A stored client without a method shows the request body.
+  expect(
+    view.getByRole("combobox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  ).toHaveValue(copy.signIn.oauth.clientAuthentication.body);
   await u.clear(scopes);
   await u.type(scopes, "read write");
   await u.click(
@@ -815,7 +821,7 @@ test("saves the sign-in settings", async () => {
         scopes: ["read", "write"],
         additional_params: null,
         pkce: null,
-        token_endpoint_auth_method: null,
+        token_endpoint_auth_method: "client_secret_post",
         client_id: "client-1",
         client_secret: null,
       },
@@ -2617,7 +2623,7 @@ test("keeps the other headers and the OAuth options in a sign-in change", async 
   );
 });
 
-test("a change from HTTP Basic to Automatic sends no method", async () => {
+test("a change from HTTP Basic to Request body sends the request body", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
       oauth_client: {
@@ -2639,14 +2645,14 @@ test("a change from HTTP Basic to Automatic sends no method", async () => {
   );
   await u.click(
     screen.getByRole("option", {
-      name: copy.signIn.oauth.clientAuthentication.automatic,
+      name: copy.signIn.oauth.clientAuthentication.body,
     })
   );
   await u.click(view.getByRole("button", { name: "Save the sign-in" }));
   await confirmSignInChange(u);
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
-      oauth_client: { token_endpoint_auth_method: null },
+      oauth_client: { token_endpoint_auth_method: "client_secret_post" },
     })
   );
 });

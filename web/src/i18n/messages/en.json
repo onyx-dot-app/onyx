@@ -10168,8 +10168,7 @@
           "clientSecretError": "Add the client secret.",
           "clientAuthentication": {
             "title": "Client Authentication",
-            "description": "Automatic sends the client ID and secret in the request body, unless the server lists only HTTP Basic. Select HTTP Basic if the server needs them in the Authorization header.",
-            "automatic": "Automatic",
+            "description": "Select HTTP Basic if the server needs the client ID and secret in the Authorization header.",
             "basic": "HTTP Basic",
             "body": "Request body"
           },

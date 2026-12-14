@@ -10168,8 +10168,7 @@
           "clientSecretError": "クライアントシークレットを入力してください。",
           "clientAuthentication": {
             "title": "クライアント認証",
-            "description": "自動では、サーバーが HTTP Basic のみを示す場合を除き、クライアント ID とシークレットをリクエスト本文で送信します。サーバーが Authorization ヘッダーで求める場合は、HTTP Basic を選択してください。",
-            "automatic": "自動",
+            "description": "サーバーがクライアント ID とシークレットを Authorization ヘッダーで求める場合は、HTTP Basic を選択してください。",
             "basic": "HTTP Basic",
             "body": "リクエスト本文"
           },

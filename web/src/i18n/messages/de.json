@@ -10168,8 +10168,7 @@
           "clientSecretError": "Geben Sie das Client-Secret ein.",
           "clientAuthentication": {
             "title": "Client-Authentifizierung",
-            "description": "Automatisch sendet die Client-ID und das Secret im Anfragetext, außer der Server gibt nur HTTP Basic an. Wählen Sie HTTP Basic, wenn der Server sie im Authorization-Header verlangt.",
-            "automatic": "Automatisch",
+            "description": "Wählen Sie HTTP Basic, wenn der Server die Client-ID und das Secret im Authorization-Header verlangt.",
             "basic": "HTTP Basic",
             "body": "Anfragetext"
           },

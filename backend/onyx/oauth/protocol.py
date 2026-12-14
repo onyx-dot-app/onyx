@@ -166,6 +166,24 @@ def build_authorization_code_token_body(
     return body
 
 
+def token_endpoint_auth_method_for(
+    supported: Collection[str] | None,
+) -> OAuthTokenEndpointAuthMethod:
+    """The method for the token endpoint methods that a server's metadata
+    lists: HTTP Basic when the list has it and not the request body, else the
+    request body. Most servers take the body, so it is the choice when the
+    metadata lists both methods or none."""
+    basic = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+    post = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST
+    if (
+        supported is not None
+        and basic.value in supported
+        and post.value not in supported
+    ):
+        return basic
+    return post
+
+
 def authenticate_token_request(
     form: Mapping[str, str],
     *,
@@ -176,23 +194,13 @@ def authenticate_token_request(
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The form and the headers of a token request that authenticate a
     client whose registration names no method (RFC 6749 2.3.1). The method
-    is the admin's choice, else HTTP Basic when the server metadata lists it
-    and not the request body, else the request body. Most servers take the
-    body, so it is the choice when the metadata lists both methods or none.
-    The form carries the client ID. A client without a secret sends no
-    credentials: the form stays as it is."""
+    is the admin's choice, else ``token_endpoint_auth_method_for`` the
+    server metadata. The form carries the client ID. A client without a
+    secret sends no credentials: the form stays as it is."""
     if not client_id or not client_secret:
         return dict(form), {}
-    basic = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
-    post = OAuthTokenEndpointAuthMethod.CLIENT_SECRET_POST
-    method = configured or (
-        basic
-        if supported is not None
-        and basic.value in supported
-        and post.value not in supported
-        else post
-    )
-    if method is basic:
+    method = configured or token_endpoint_auth_method_for(supported)
+    if method is OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC:
         # RFC 6749 2.3.1 form-encodes the ID and the secret before Basic.
         credentials = f"{quote(client_id, safe='')}:{quote(client_secret, safe='')}"
         return (

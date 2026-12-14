@@ -10168,8 +10168,7 @@
           "clientSecretError": "أضف سرّ العميل.",
           "clientAuthentication": {
             "title": "مصادقة العميل",
-            "description": "يرسل الخيار التلقائي معرّف العميل والسر في نص الطلب، إلا إذا ذكر الخادم HTTP Basic فقط. اختر HTTP Basic إذا كان الخادم يتطلبهما في ترويسة Authorization.",
-            "automatic": "تلقائي",
+            "description": "اختر HTTP Basic إذا كان الخادم يتطلب معرّف العميل والسر في ترويسة Authorization.",
             "basic": "HTTP Basic",
             "body": "نص الطلب"
           },

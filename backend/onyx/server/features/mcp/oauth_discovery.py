@@ -19,6 +19,7 @@ from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_serv
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.oauth.protocol import token_endpoint_auth_method_for
 from onyx.server.features.mcp.client_metadata import (
     CODE_RESPONSE_TYPE,
     mcp_oauth_redirect_uri,
@@ -192,6 +193,9 @@ async def _discover_oauth_capabilities(
         supports_client_metadata=supports_client_metadata,
         authorization_endpoint=str(metadata.authorization_endpoint),
         token_endpoint=str(metadata.token_endpoint),
+        token_endpoint_auth_method=token_endpoint_auth_method_for(
+            metadata.token_endpoint_auth_methods_supported
+        ),
     )
 
 

@@ -58,8 +58,7 @@ export interface SignInDraft {
   hasClientSecret: boolean;
   additionalParams: Record<string, string> | null;
   pkce: boolean | null;
-  /** Null: automatic, from the methods that the sign-in server lists. */
-  tokenEndpointAuthMethod: OAuthTokenEndpointAuthMethod | null;
+  tokenEndpointAuthMethod: OAuthTokenEndpointAuthMethod;
 }
 
 /** Each sign-in field, so a save replaces all of the stored ones. */
@@ -92,7 +91,7 @@ export const DEFAULT_SIGN_IN: SignInDraft = {
   hasClientSecret: false,
   additionalParams: null,
   pkce: null,
-  tokenEndpointAuthMethod: null,
+  tokenEndpointAuthMethod: "client_secret_post",
 };
 
 export function signInDraftFromDetected(s: DetectedSignIn): SignInDraft {
@@ -203,7 +202,10 @@ export function signInPayload(draft: SignInDraft): SignInPayload {
             : null,
           additional_params: draft.additionalParams,
           pkce: draft.pkce,
-          token_endpoint_auth_method: draft.tokenEndpointAuthMethod,
+          // A client without the client fields follows the server's metadata.
+          token_endpoint_auth_method: usesClientFields(draft)
+            ? draft.tokenEndpointAuthMethod
+            : null,
           client_id: draft.clientId.trim() || null,
           client_secret: draft.clientSecret || null,
         }
@@ -246,6 +248,8 @@ export function signInDraftFromDetail(
     hasClientSecret: client?.has_client_secret ?? false,
     additionalParams: client?.additional_params ?? null,
     pkce: client?.pkce ?? null,
-    tokenEndpointAuthMethod: client?.token_endpoint_auth_method ?? null,
+    tokenEndpointAuthMethod:
+      client?.token_endpoint_auth_method ??
+      DEFAULT_SIGN_IN.tokenEndpointAuthMethod,
   };
 }

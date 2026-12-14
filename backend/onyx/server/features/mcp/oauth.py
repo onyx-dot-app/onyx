@@ -420,8 +420,8 @@ def _next_request_within_origin(response: httpx2.Response) -> httpx2.Request | N
 
 class OnyxOAuthContext(OAuthContext):
     """SDK OAuth context that authenticates a client whose registration
-    names no method, such as a client an admin entered with the automatic
-    setting. The SDK applies a method that the client info names."""
+    names no method, such as an entered client without a stored setting.
+    The SDK applies a method that the client info names."""
 
     def prepare_token_auth(
         self, data: dict[str, str], headers: dict[str, str] | None = None
