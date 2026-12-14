@@ -46,7 +46,7 @@ Create an API token from the connector account.
 Follow Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
 
 If you create an API token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
-Grant the token read access to the Jira Service Management Service Desk REST API (`read:servicedesk-request`).
+Grant the token read access to both the Jira Service Management Service Desk REST API (`read:servicedesk-request`) and Jira issue search (`read:jira-work`, required for project-wide issue enumeration via `/rest/api/3/search/jql`).
 Token scopes limit the token and do not replace the account access from the previous step.
 
 <Note>
