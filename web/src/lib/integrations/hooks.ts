@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { useTranslations } from "next-intl";
@@ -20,28 +19,39 @@ import {
 } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import {
+  deleteUserConnection,
+  setIntegrationEnabled,
+  startUserOAuth,
   testIntegrationConnection,
   updateIntegration,
 } from "@/lib/integrations/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import { withChatAccess } from "@/lib/integrations/chat";
-import { connectStep } from "@/lib/integrations/connect";
-import { integrationDetailHref } from "@/lib/integrations/utils";
 import {
-  useIntegrationConnect,
-  useIntegrationDisconnect,
-} from "@/sections/plugins/IntegrationConnectButton";
-import type {
-  RequestedServer,
-  AdminIntegration,
-  AdminIntegrationDetail,
-  AgentCatalogIntegration,
-  IntegrationActionsResponse,
-  CatalogIntegrationView,
-  MemberActionPolicies,
-  MemberIntegration,
+  connectStep,
+  connectWithOAuth,
+  RedirectRefusedError,
+} from "@/lib/integrations/connect";
+import { integrationDetailHref } from "@/lib/integrations/utils";
+import { oauthFailureMessage } from "@/lib/oauth/launch";
+import { needUnmet } from "@/lib/plugins/needs";
+import {
+  INTEGRATION_STATE_REASONS,
+  type IntegrationStateReason,
+  type RequestedServer,
+  type AdminIntegration,
+  type AdminIntegrationDetail,
+  type AgentCatalogIntegration,
+  type IntegrationActionsResponse,
+  type CatalogIntegrationView,
+  type MemberActionPolicies,
+  type MemberIntegration,
 } from "@/lib/integrations/types";
+import type {
+  MemberIntegrationState,
+  PluginNeedState,
+} from "@onyx-ai/shared/api";
 
 export function useAdminIntegrations(enabled = true) {
   return useSWR<AdminIntegration[], Error>(
@@ -413,6 +423,187 @@ export function useAgentChatIntegrations(
   };
 }
 
+/** One sentence on why the user is not connected, or null. Not available
+ * always says what to ask the admin. A code that this client does not know
+ * shows the service's message. */
+export function useMemberReason() {
+  const t = useTranslations("integrations.state");
+  return useCallback(
+    (access: {
+      state: MemberIntegrationState | PluginNeedState;
+      reason?: IntegrationStateReason | null;
+      message?: string | null;
+    }): string | null => {
+      if (!needUnmet(access)) return null;
+      // ICU select needs a known value; an unknown code reads as "other".
+      const reason =
+        access.reason != null &&
+        INTEGRATION_STATE_REASONS.includes(access.reason)
+          ? access.reason
+          : "other";
+      const text = t("memberReason", { reason });
+      if (text) return text;
+      if (reason === "other" && access.message) return access.message;
+      return access.state === "not_available"
+        ? t("memberReason", { reason: "not_set_up" })
+        : null;
+    },
+    [t]
+  );
+}
+
+export interface IntegrationConnectOptions {
+  /** Where the OAuth callback returns when no waiting tab closes it. */
+  returnPath: string;
+  onConnected?: () => void;
+  /** Called when a connect attempt fails or is abandoned. The attempt stays
+   * busy until a returned promise settles. */
+  onConnectFailed?: () => void | Promise<void>;
+  /** Called before a blocked popup moves the sign-in to this tab. Returns
+   * false to stay on the page. */
+  onRedirect?: () => boolean | void;
+}
+
+/** The open API key form of a connect: the props of
+ * `IntegrationCredentialsModal`. */
+export interface CredentialsPrompt {
+  integration: MemberIntegration;
+  onClose: () => void;
+  onConnected: () => void;
+}
+
+/** Connect: the user's own sign-in when the integration needs one (OAuth in
+ * a new tab, or the API key form), which also turns it on for the user;
+ * else it turns the integration on. A turn-on that leaves the integration
+ * not connected takes the failed path with the server's reason. While
+ * `credentials` is set, render `IntegrationCredentialsModal` with it, and
+ * put `focusRef` on the element around the button that calls `connect`;
+ * focus returns to it when the form closes. */
+export function useIntegrationConnect(
+  integration: MemberIntegration | undefined,
+  {
+    returnPath,
+    onConnected,
+    onConnectFailed,
+    onRedirect,
+  }: IntegrationConnectOptions
+) {
+  const t = useTranslations("plugins.member.connection");
+  const memberReason = useMemberReason();
+  const { mutate } = useSWRConfig();
+  const [busy, setBusy] = useState(false);
+  const [credentialsOpen, setCredentialsOpen] = useState(false);
+  const focusRef = useRef<HTMLSpanElement>(null);
+  const name = integration?.name ?? "";
+
+  async function refresh() {
+    await mutate(SWR_KEYS.integrations);
+  }
+
+  async function connected() {
+    toast.success(t("connected", { name }));
+    await refresh();
+    onConnected?.();
+  }
+
+  async function failed() {
+    await onConnectFailed?.();
+    await refresh();
+  }
+
+  async function connect() {
+    const step = integration && connectStep(integration);
+    if (!integration || !step) return;
+    setBusy(true);
+    try {
+      if (step === "turn_on") {
+        const updated = await setIntegrationEnabled(integration.id, true);
+        if (updated.access.state === "connected") await connected();
+        else {
+          toast.error(memberReason(updated.access) ?? t("failed"));
+          await failed();
+        }
+      } else if (integration.auth_method === "api_key") {
+        setCredentialsOpen(true);
+      } else {
+        // The sign-in tab opens inside the click, so a popup blocker does
+        // not stop it.
+        const result = await connectWithOAuth(
+          (path) => startUserOAuth(integration.id, path),
+          returnPath,
+          onRedirect
+        );
+        if (result === "connected") await connected();
+      }
+    } catch (error) {
+      if (error instanceof RedirectRefusedError)
+        toast.error(t("redirectRefused", { name }));
+      else {
+        const message = oauthFailureMessage(error, t("failed"));
+        if (message) toast.error(message);
+      }
+      await failed();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const credentials: CredentialsPrompt | null =
+    credentialsOpen && integration
+      ? {
+          integration,
+          onClose: () => {
+            setCredentialsOpen(false);
+            setBusy(true);
+            void failed().finally(() => {
+              setBusy(false);
+              window.requestAnimationFrame(() =>
+                focusRef.current?.querySelector("button")?.focus()
+              );
+            });
+          },
+          onConnected: () => {
+            setCredentialsOpen(false);
+            void connected();
+          },
+        }
+      : null;
+
+  return {
+    busy,
+    connect: () => void connect(),
+    focusRef,
+    credentials,
+  };
+}
+
+/** Disconnect: the server turns the integration off for the user and
+ * deletes the user's own sign-in. `onDisconnected` runs after a success.
+ * Nothing happens while an installed plugin needs the integration. */
+export function useIntegrationDisconnect(
+  integration: MemberIntegration | undefined,
+  onDisconnected?: () => void | Promise<void>
+) {
+  const t = useTranslations("plugins.member.connection");
+  const { mutate } = useSWRConfig();
+  const [disconnecting, setDisconnecting] = useState(false);
+  async function disconnect() {
+    if (!integration || integration.used_by_plugins.length > 0) return;
+    setDisconnecting(true);
+    try {
+      await deleteUserConnection(integration.id);
+      toast.success(t("disconnected", { name: integration.name }));
+      await onDisconnected?.();
+    } catch (error) {
+      toast.error(fetchErrorDetail(error) ?? t("disconnectFailed"));
+    } finally {
+      await mutate(SWR_KEYS.integrations);
+      setDisconnecting(false);
+    }
+  }
+  return { disconnecting, disconnect: () => void disconnect() };
+}
+
 /** Connect of the admin's own account, for a control outside the header. */
 export interface MyAccountConnect {
   busy: boolean;
@@ -437,7 +628,8 @@ export interface MyAccountConnection {
   account: MyAccountState;
   connectAction: ToastAction | undefined;
   connection: MyAccountConnect | undefined;
-  dialog: ReactNode;
+  /** The open API key form: render `IntegrationCredentialsModal` with it. */
+  credentials: CredentialsPrompt | null;
   /** Goes on the element around Connect; focus returns to it when the key
    * form closes. */
   focusRef: RefObject<HTMLSpanElement | null>;
@@ -447,7 +639,8 @@ export interface MyAccountConnection {
  * The admin's own account on an integration where each user signs in, on
  * the admin page: the same Connect and Disconnect as Customize. While the
  * admin is not connected, `connectAction` offers Connect in a toast and
- * `connection` offers it to other controls. Render `dialog` once.
+ * `connection` offers it to other controls. Render the key form of
+ * `credentials` once.
  */
 export function useMyAccountConnection(
   integrationId: number
@@ -465,7 +658,7 @@ export function useMyAccountConnection(
       mutate(SWR_KEYS.adminIntegrationActions(integrationId)),
     ]);
   }
-  const { busy, connect, focusRef, dialog } = useIntegrationConnect(
+  const { busy, connect, focusRef, credentials } = useIntegrationConnect(
     integration,
     {
       returnPath: integrationDetailHref(integrationId),
@@ -487,7 +680,7 @@ export function useMyAccountConnection(
     account: { kind: "none" },
     connectAction: undefined,
     connection: undefined,
-    dialog,
+    credentials,
     focusRef,
   };
   if (!integration || !ownSignIn) return none;
@@ -514,7 +707,7 @@ export function useMyAccountConnection(
       onClick: connect,
     },
     connection: { busy, connect },
-    dialog,
+    credentials,
     focusRef,
   };
 }

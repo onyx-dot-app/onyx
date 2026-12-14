@@ -1,36 +1,27 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, IconTooltip, Text, type ButtonProps } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
-import { useSWRConfig } from "swr";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { connectStep } from "@/lib/integrations/connect";
 import {
-  connectStep,
-  connectWithOAuth,
-  RedirectRefusedError,
-} from "@/lib/integrations/connect";
-import {
-  deleteUserConnection,
-  setIntegrationEnabled,
-  startUserOAuth,
-} from "@/lib/integrations/svc";
+  useIntegrationConnect,
+  useIntegrationDisconnect,
+  type IntegrationConnectOptions,
+} from "@/lib/integrations/hooks";
 import type {
   CatalogIntegrationView,
   MemberIntegration,
 } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { oauthFailureMessage } from "@/lib/oauth/launch";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
-import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** A catalog entry to set up. */
 export type CatalogEntryTarget = Pick<
@@ -43,113 +34,6 @@ export type CatalogEntryTarget = Pick<
 type ConnectTarget =
   | { integration: MemberIntegration; entry?: never }
   | { entry: CatalogEntryTarget; integration?: never };
-
-interface ConnectOptions {
-  /** Where the OAuth callback returns when no waiting tab closes it. */
-  returnPath: string;
-  onConnected?: () => void;
-  /** Called when a connect attempt fails or is abandoned. The attempt stays
-   * busy until a returned promise settles. */
-  onConnectFailed?: () => void | Promise<void>;
-  /** Called before a blocked popup moves the sign-in to this tab. Returns
-   * false to stay on the page. */
-  onRedirect?: () => boolean | void;
-}
-
-/** Connect: the user's own sign-in when the integration needs one (OAuth in
- * a new tab, or the API key form), which also turns it on for the user;
- * else it turns the integration on. A turn-on that leaves the integration
- * not connected takes the failed path with the server's reason. Render `dialog`, and put `focusRef` on the element around the
- * button that calls `connect`; focus returns to it when the form closes. */
-export function useIntegrationConnect(
-  integration: MemberIntegration | undefined,
-  { returnPath, onConnected, onConnectFailed, onRedirect }: ConnectOptions
-) {
-  const t = useTranslations("plugins.member.connection");
-  const stateCopy = useIntegrationStateCopy();
-  const { mutate } = useSWRConfig();
-  const [busy, setBusy] = useState(false);
-  const [credentialsOpen, setCredentialsOpen] = useState(false);
-  const focusRef = useRef<HTMLSpanElement>(null);
-  const name = integration?.name ?? "";
-
-  async function refresh() {
-    await mutate(SWR_KEYS.integrations);
-  }
-
-  async function connected() {
-    toast.success(t("connected", { name }));
-    await refresh();
-    onConnected?.();
-  }
-
-  async function failed() {
-    await onConnectFailed?.();
-    await refresh();
-  }
-
-  async function connect() {
-    const step = integration && connectStep(integration);
-    if (!integration || !step) return;
-    setBusy(true);
-    try {
-      if (step === "turn_on") {
-        const updated = await setIntegrationEnabled(integration.id, true);
-        if (updated.access.state === "connected") await connected();
-        else {
-          toast.error(stateCopy.memberReason(updated.access) ?? t("failed"));
-          await failed();
-        }
-      } else if (integration.auth_method === "api_key") {
-        setCredentialsOpen(true);
-      } else {
-        // The sign-in tab opens inside the click, so a popup blocker does
-        // not stop it.
-        const result = await connectWithOAuth(
-          (path) => startUserOAuth(integration.id, path),
-          returnPath,
-          onRedirect
-        );
-        if (result === "connected") await connected();
-      }
-    } catch (error) {
-      if (error instanceof RedirectRefusedError)
-        toast.error(t("redirectRefused", { name }));
-      else {
-        const message = oauthFailureMessage(error, t("failed"));
-        if (message) toast.error(message);
-      }
-      await failed();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return {
-    busy,
-    connect: () => void connect(),
-    focusRef,
-    dialog: credentialsOpen && integration && (
-      <IntegrationCredentialsModal
-        integration={integration}
-        onClose={() => {
-          setCredentialsOpen(false);
-          setBusy(true);
-          void failed().finally(() => {
-            setBusy(false);
-            window.requestAnimationFrame(() =>
-              focusRef.current?.querySelector("button")?.focus()
-            );
-          });
-        }}
-        onConnected={() => {
-          setCredentialsOpen(false);
-          void connected();
-        }}
-      />
-    ),
-  };
-}
 
 /** "Used by" in place of Disconnect, while an installed plugin needs the
  * integration. */
@@ -177,35 +61,8 @@ export function UsedByText({ plugins }: { plugins: string[] }) {
   );
 }
 
-/** Disconnect: the server turns the integration off for the user and
- * deletes the user's own sign-in. `onDisconnected` runs after a success.
- * Nothing happens while an installed plugin needs the integration. */
-export function useIntegrationDisconnect(
-  integration: MemberIntegration | undefined,
-  onDisconnected?: () => void | Promise<void>
-) {
-  const t = useTranslations("plugins.member.connection");
-  const { mutate } = useSWRConfig();
-  const [disconnecting, setDisconnecting] = useState(false);
-  async function disconnect() {
-    if (!integration || integration.used_by_plugins.length > 0) return;
-    setDisconnecting(true);
-    try {
-      await deleteUserConnection(integration.id);
-      toast.success(t("disconnected", { name: integration.name }));
-      await onDisconnected?.();
-    } catch (error) {
-      toast.error(fetchErrorDetail(error) ?? t("disconnectFailed"));
-    } finally {
-      await mutate(SWR_KEYS.integrations);
-      setDisconnecting(false);
-    }
-  }
-  return { disconnecting, disconnect: () => void disconnect() };
-}
-
 type IntegrationConnectButtonProps = ConnectTarget &
-  ConnectOptions & {
+  IntegrationConnectOptions & {
     /** Show Disconnect for a connected integration that is not Required. */
     allowDisconnect?: boolean;
     /** Show nothing, not the reason line, when only an admin can help: the
@@ -240,7 +97,7 @@ export default function IntegrationConnectButton({
   const navigation = useNavigation();
   const { returnPath, onConnected, onConnectFailed, onRedirect } = props;
   const { integration } = props;
-  const { busy, connect, focusRef, dialog } = useIntegrationConnect(
+  const { busy, connect, focusRef, credentials } = useIntegrationConnect(
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
@@ -324,7 +181,7 @@ export default function IntegrationConnectButton({
           {iconOnly ? undefined : t("connect.label")}
         </Button>
       </span>
-      {dialog}
+      {credentials && <IntegrationCredentialsModal {...credentials} />}
     </>
   );
 }

@@ -34,6 +34,9 @@ jest.mock("@/lib/chat/sessionReadiness", () => ({
 const mockIntegrations: { current: MemberIntegration[] } = { current: [] };
 const mockReread: { current: () => void } = { current: () => {} };
 jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
   // The card reads the list again when `mockReread` runs, as after a sign-in.
   useMemberIntegrations: () => {
     const [, reread] = jest

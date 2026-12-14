@@ -17,7 +17,7 @@ import type {
   MemberIntegrationState,
   PluginNeedState,
 } from "@onyx-ai/shared/api";
-import { needUnmet } from "@/lib/plugins/needs";
+import { useMemberReason } from "@/lib/integrations/hooks";
 
 export const INTEGRATION_SHAPE_ICONS: Record<
   IntegrationShape,
@@ -70,28 +70,13 @@ export function useKindBadge(shape: IntegrationShape): BadgeProps {
  * does not know shows the service's message instead. */
 export function useIntegrationStateCopy() {
   const t = useTranslations("integrations.state");
+  const memberReason = useMemberReason();
   // ICU select needs a known value; an unknown code reads as "other".
   const known = (reason: IntegrationStateReason | null): string =>
     reason !== null && INTEGRATION_STATE_REASONS.includes(reason)
       ? reason
       : "other";
   return useMemo(() => {
-    /** One sentence on why the user is not connected, or null. Not available
-     * always says what to ask the admin. */
-    const memberReason = (access: {
-      state: MemberIntegrationState | PluginNeedState;
-      reason?: IntegrationStateReason | null;
-      message?: string | null;
-    }): string | null => {
-      if (!needUnmet(access)) return null;
-      const reason = known(access.reason ?? null);
-      const text = t("memberReason", { reason });
-      if (text) return text;
-      if (reason === "other" && access.message) return access.message;
-      return access.state === "not_available"
-        ? t("memberReason", { reason: "not_set_up" })
-        : null;
-    };
     return {
       memberLabel: (state: PluginNeedState) => t("member", { state }),
       /** The one text color of a member state on every surface. */
@@ -159,7 +144,7 @@ export function useIntegrationStateCopy() {
           ? null
           : t("adminReason", { reason: known(reason) }) || null,
     };
-  }, [t]);
+  }, [t, memberReason]);
 }
 
 export function useIntegrationLabels() {

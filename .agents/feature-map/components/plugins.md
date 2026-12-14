@@ -277,14 +277,15 @@ Group or user restriction needs EE.
   service's `message`. `onyx_login_unavailable` (an Onyx login with no
   working Onyx token) has no Connect and tells the user to sign in again with
   SSO; `memberReasonColor` shows it in the error color on cards, the page,
-  the chat connect cards, the connect modal and plugin needs. Connect (`sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`)
+  the chat connect cards, the connect modal and plugin needs. Connect (`lib/integrations/hooks.ts:useIntegrationConnect`, rendered by
+  `sections/plugins/IntegrationConnectButton.tsx`)
   is the user's own sign-in when the integration needs one
   (`lib/integrations/connect.ts:connectStep` is "sign_in": OAuth in a tab opened
   inside the click, or the API key form); the server turns the integration
   on when the sign-in completes. When the saved connection works ("turn_on",
   also for an individual sign-in), it is `PUT /integrations/{id}/enabled`,
   which refuses an individual integration whose connection does not work.
-  Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
+  Disconnect (`lib/integrations/hooks.ts:useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
   which turns it off and deletes the user's own connection. A catalog entry
   has no member state: its card shows only Set up. The member page of a
   catalog integration shows no server URL and no product names
@@ -731,7 +732,7 @@ only the configuration of a chat that does not exist yet.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
   `connectStep` in `web/src/lib/integrations/connect.ts`, and a branch in
-  `web/src/sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`.
+  `web/src/lib/integrations/hooks.ts:useIntegrationConnect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a
   `Persona__Tool` row on the default assistant

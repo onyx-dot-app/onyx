@@ -29,6 +29,7 @@ import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
 import MyAccountButton from "@/sections/integrations/MyAccountButton";
+import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 interface IntegrationDetailPageProps {
@@ -174,7 +175,9 @@ export default function IntegrationDetailPage({
               account={myAccount.account}
               focusRef={myAccount.focusRef}
             />
-            {myAccount.dialog}
+            {myAccount.credentials && (
+              <IntegrationCredentialsModal {...myAccount.credentials} />
+            )}
             {data.can_manage && (
               <Button
                 prominence="secondary"
