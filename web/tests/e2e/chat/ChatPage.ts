@@ -132,7 +132,7 @@ export class ChatPage {
       '[data-interactive-state="empty"]'
     );
     this.shareMenuButton = page.getByTestId("share-chat-button");
-    this.shareMenu = page.getByRole("menu", { name: "Share or export" });
+    this.shareMenu = page.getByRole("menu", { name: "Share or Export" });
     this.shareDialog = new ShareChatDialog(page);
   }
 
@@ -1106,7 +1106,9 @@ export class ChatPage {
 
   async openShareModal(): Promise<void> {
     await this.openShareMenu();
-    await this.shareMenu.getByRole("menuitem", { name: "Share…" }).click();
+    await this.shareMenu
+      .getByRole("menuitem", { name: "Share", exact: true })
+      .click();
     await expect(this.shareDialog.dialog).toBeVisible();
   }
 

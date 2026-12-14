@@ -22,12 +22,18 @@ export function sharedChatLink(chatSessionId: string): string {
 export interface OpenedSharedChat {
   id: string;
   title: string;
+  /** When the chat last changed, as its row's time. */
+  timeUpdated: string;
+  /** The viewer marked it to come back to. Opening it clears the mark. */
+  unread: boolean;
 }
 
 interface OpenedSharedChatsState {
   /** In the order the viewer first opened them. */
   chats: OpenedSharedChat[];
-  remember: (chat: OpenedSharedChat) => void;
+  /** Lists a chat the viewer opened, or updates its row. It is read now. */
+  remember: (chat: Omit<OpenedSharedChat, "unread">) => void;
+  setUnread: (id: string, unread: boolean) => void;
 }
 
 /**
@@ -39,13 +45,25 @@ export const useOpenedSharedChats = create<OpenedSharedChatsState>((set) => ({
   chats: [],
   remember: (chat) =>
     set((state) => {
+      const opened = { ...chat, unread: false };
       const known = state.chats.find((other) => other.id === chat.id);
-      if (!known) return { chats: [...state.chats, chat] };
-      if (known.title === chat.title) return state;
+      if (!known) return { chats: [...state.chats, opened] };
+      if (
+        known.title === opened.title &&
+        known.timeUpdated === opened.timeUpdated &&
+        !known.unread
+      )
+        return state;
       return {
         chats: state.chats.map((other) =>
-          other.id === chat.id ? chat : other
+          other.id === chat.id ? opened : other
         ),
       };
     }),
+  setUnread: (id, unread) =>
+    set((state) => ({
+      chats: state.chats.map((chat) =>
+        chat.id === id ? { ...chat, unread } : chat
+      ),
+    })),
 }));

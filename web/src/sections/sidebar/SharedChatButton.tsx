@@ -1,0 +1,175 @@
+"use client";
+
+import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  Button,
+  Dropdown,
+  type DropdownMenuItem,
+  SidebarTab,
+  Text,
+} from "@opal/components";
+import { Hoverable } from "@opal/core";
+import { useNowMinute } from "@opal/hooks";
+import { SvgCheck, SvgMail, SvgMoreHorizontal, SvgShare } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { useKeptPageShown } from "@opal/navigation";
+import { timeAgo } from "@opal/time";
+import { copyText } from "@opal/utils";
+import { useChatExportMenu } from "@/lib/chat/hooks";
+import {
+  type OpenedSharedChat,
+  sharedChatLink,
+  useOpenedSharedChats,
+} from "@/lib/chat/sharedChat";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { noProp } from "@/lib/utils";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
+
+interface SharedChatButtonProps {
+  chat: OpenedSharedChat;
+}
+
+/**
+ * A shared chat's row in the sidebar. It reads as a chat's own row (`ChatButton`):
+ * the time at rest, the options on hover or right-click, and a mark while
+ * unread. A reader shares, marks and exports the chat; only its owner renames,
+ * moves or deletes it.
+ */
+export default function SharedChatButton({ chat }: SharedChatButtonProps) {
+  const t = useTranslations("sidebar");
+  const locale = useLocale();
+  // Re-renders each minute, so the row's time stays current.
+  const nowMinute = useNowMinute();
+  const appPosition = useAppPosition();
+  const shown = useKeptPageShown();
+  const setUnread = useOpenedSharedChats((state) => state.setUnread);
+  const { exportMenuItem } = useChatExportMenu(
+    { id: chat.id, name: chat.title },
+    true
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [contextPoint, setContextPoint] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+
+  const menuItems: DropdownMenuItem[] = [
+    {
+      kind: "action",
+      id: "share",
+      icon: SvgShare,
+      title: t("chatButton.share.label"),
+      onSelect: () => void copyText(sharedChatLink(chat.id)),
+    },
+    {
+      kind: "action",
+      id: "toggle-unread",
+      icon: chat.unread ? SvgCheck : SvgMail,
+      title: chat.unread
+        ? t("chatButton.markRead.label")
+        : t("chatButton.markUnread.label"),
+      onSelect: () => setUnread(chat.id, !chat.unread),
+    },
+    exportMenuItem,
+  ];
+
+  const unreadMarker = chat.unread ? (
+    <UnseenMarker
+      label={t("chatButton.runStatus.done.label")}
+      className="mx-2 block"
+    />
+  ) : null;
+  const hasTime = !Number.isNaN(new Date(chat.timeUpdated).getTime());
+  const timeLabel = hasTime ? (
+    <Section width="fit" height="fit" className="me-1">
+      <Text
+        as="p"
+        font="secondary-body"
+        color="text-02"
+        wordWrap="whitespace-nowrap"
+      >
+        {timeAgo(chat.timeUpdated, locale, true, nowMinute) ??
+          t("chatButton.updatedNow.label")}
+      </Text>
+    </Section>
+  ) : null;
+  const restingMarker = unreadMarker ?? timeLabel;
+  const optionsButton = (
+    <Dropdown.Trigger asChild>
+      <Button
+        icon={SvgMoreHorizontal}
+        prominence="internal"
+        size="sm"
+        interaction={menuOpen ? "hover" : "rest"}
+        aria-label={t("chatButton.options.label")}
+      />
+    </Dropdown.Trigger>
+  );
+
+  return (
+    <Dropdown
+      width={60}
+      side="right"
+      open={menuOpen && shown}
+      virtualAnchor={
+        contextPoint
+          ? {
+              getBoundingClientRect: () =>
+                new DOMRect(contextPoint.x, contextPoint.y, 0, 0),
+            }
+          : undefined
+      }
+      onOpenChange={(open) => {
+        setMenuOpen(open);
+        if (!open) setContextPoint(null);
+      }}
+    >
+      <Hoverable.Root
+        group="SharedChatButton"
+        data-testid="SharedChatButton"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setContextPoint({ x: event.clientX, y: event.clientY });
+          setMenuOpen(true);
+        }}
+        interaction={menuOpen ? "hover" : "rest"}
+      >
+        <SidebarTab
+          {...appPosition.linkToSharedChat(chat.id)}
+          selected={appPosition.sharedChat() === chat.id}
+          rightChildren={
+            <>
+              <div
+                role="presentation"
+                data-testid="SharedChatButton/options"
+                onClick={noProp()}
+              >
+                {restingMarker ? (
+                  <Hoverable.Item
+                    group="SharedChatButton"
+                    variant="replace-on-hover"
+                    resting={restingMarker}
+                  >
+                    {optionsButton}
+                  </Hoverable.Item>
+                ) : (
+                  <Hoverable.Item group="SharedChatButton">
+                    {optionsButton}
+                  </Hoverable.Item>
+                )}
+              </div>
+              <Dropdown.Data
+                label={t("chatButton.options.label")}
+                items={menuItems}
+              />
+            </>
+          }
+          rightChildrenAtRest={unreadMarker ? true : timeLabel ? "2rem" : false}
+        >
+          {chat.title}
+        </SidebarTab>
+      </Hoverable.Root>
+    </Dropdown>
+  );
+}

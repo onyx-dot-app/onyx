@@ -580,15 +580,18 @@
   read-only copy. The page needs a session, so a visitor with none goes to
   sign-in.
 - **A user reads a shared chat**
-  (`/app?sharedChatId={id}`: `/app`'s page renders `sections/chat/SharedChatLoader.tsx`,
-  which loads the chat on the server for `views/SharedAppPage.tsx`;
-  `AppChrome` hides the kept chat page for this query, and `next.config.js`
-  redirects the old `/app/shared/{id}`). The tab reads
+  (`/app?sharedChatId={id}`: `AppChrome` mounts `views/SharedAppPageLoader.tsx`
+  for this query and hides the kept chat page. The loader reads the chat on
+  the client with SWR, as links within /app only rewrite the query, and
+  renders `views/SharedAppPage.tsx`; `next.config.js` redirects the old
+  `/app/shared/{id}`). The tab reads
   `{chat title} (shared) | {app name}` (`useSharedChatDocumentTitle`). The sidebar lists the
   shared chats opened in this page load in a Shared section between Projects
   and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
   only: the server keeps no list of the chats shared with a user). Its rows
-  are links, not drop targets. The app chrome's header
+  (`sections/sidebar/SharedChatButton.tsx`) read as a chat's own row: the
+  time, a mark while unread (set by the reader, cleared on open) and a menu to
+  copy the link, mark and export. They are not drop targets. The app chrome's header
   shows `Shared / {chat title}`, with the share date and owner at its end on a
   wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the
