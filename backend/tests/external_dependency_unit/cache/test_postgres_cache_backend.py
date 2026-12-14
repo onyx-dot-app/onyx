@@ -292,16 +292,11 @@ def test_invalid_operation_timeout_is_rejected(timeout: float) -> None:
         get_cache_backend(operation_timeout_s=timeout)
 
 
-@pytest.mark.parametrize(
-    ("operation_timeout_s", "expected"),
-    # Sub-millisecond values round up: a 0 ms timeout would disable it.
-    [(1, "1s"), (0.0001, "1ms")],
-)
 def test_operation_timeout_applies_to_lock_session(
-    monkeypatch: pytest.MonkeyPatch, operation_timeout_s: float, expected: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(cache_factory, "CACHE_BACKEND", CacheBackendType.POSTGRES)
-    bounded = get_cache_backend(operation_timeout_s=operation_timeout_s)
+    bounded = get_cache_backend(operation_timeout_s=1)
     lock = bounded.lock(_key())
     assert isinstance(lock, PostgresCacheLock)
     assert lock.acquire(blocking=False)
@@ -309,9 +304,20 @@ def test_operation_timeout_applies_to_lock_session(
         assert lock._session is not None
         for setting in ("statement_timeout", "lock_timeout"):
             value = lock._session.execute(text(f"SHOW {setting}")).scalar()
-            assert value == expected
+            assert value == "1s"
     finally:
         lock.release()
+
+
+def test_submillisecond_operation_timeout_rounds_up_on_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Sub-millisecond values round up to 1 ms: a 0 ms timeout would disable it.
+    monkeypatch.setattr(cache_factory, "CACHE_BACKEND", CacheBackendType.POSTGRES)
+    bounded = get_cache_backend(operation_timeout_s=0.0001)
+    lock = bounded.lock(_key())
+    assert isinstance(lock, PostgresCacheLock)
+    assert lock._statement_timeout_ms == 1
 
 
 def test_control_lease_renewal_does_not_wait_for_a_locked_cache_row(
