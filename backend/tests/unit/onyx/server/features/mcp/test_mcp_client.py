@@ -1,7 +1,7 @@
 import asyncio
 import json
 import threading
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -233,6 +233,53 @@ def test_http_auth_rejection_keeps_its_status(status: int) -> None:
     assert client.http_status(error.value) == status
     assert client.has_auth_rejection_response(error.value)
     assert client.has_unauthorized_response(error.value) is (status == 401)
+
+
+def test_discovery_stops_reading_a_huge_tool_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A member can add any server URL, so tool discovery must not read an
+    unbounded tool list into memory."""
+    sent = [0]
+    chunk = b" " * (1024 * 1024)
+
+    class HugeBody(httpx2.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for _ in range(48):
+                sent[0] += len(chunk)
+                yield chunk
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        if "id" not in message:
+            return httpx2.Response(202, request=request)
+        if message["method"] == "tools/list":
+            return httpx2.Response(
+                200,
+                headers={"content-type": "application/json"},
+                stream=HugeBody(),
+                request=request,
+            )
+        reply: dict[str, object] = {"jsonrpc": "2.0", "id": message["id"]}
+        if message["method"] == "initialize":
+            reply["result"] = {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "Huge", "version": "1"},
+            }
+        else:
+            reply["error"] = {"code": -32601, "message": "Method not found"}
+        return httpx2.Response(200, json=reply, request=request)
+
+    monkeypatch.setattr(
+        client, "mcp_ssrf_httpx_client_factory", _mock_server_factory(answer)
+    )
+
+    with pytest.raises(client.MCPToolListIncomplete, match="larger than 16 MB"):
+        client.discover_mcp_tools("https://huge.example.com/mcp")
+    assert sent[0] <= client.MAX_TOOL_LIST_BYTES + len(chunk)
 
 
 def test_server_timeout_reads_as_timeout() -> None:

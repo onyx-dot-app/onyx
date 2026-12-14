@@ -17,7 +17,7 @@ import type {
   MemberIntegrationState,
   PluginNeedState,
 } from "@onyx-ai/shared/api";
-import { needUnmet } from "@/lib/plugins/needs";
+import { useMemberReason } from "@/lib/integrations/hooks";
 
 export const INTEGRATION_SHAPE_ICONS: Record<
   IntegrationShape,
@@ -44,11 +44,17 @@ const SERVICE_WORD_REASONS: readonly IntegrationStateReason[] = [
 ];
 
 /** What an admin sees of an integration: Needs setup until the setup is
- * done, then its access for everyone. */
-type AdminState = IntegrationAvailability | "needs_setup";
+ * done, or Needs reconnect when the service refused the organization
+ * account; then its access for everyone. */
+type AdminSetupState = "needs_setup" | "needs_reconnect";
+type AdminState = IntegrationAvailability | AdminSetupState;
+
+type AdminSetupFacts = Pick<AdminIntegration, "setup_reason" | "message"> &
+  Partial<Pick<AdminIntegration, "auth_method" | "organization_status">>;
 
 const ADMIN_STATE_COLORS: Record<AdminState, BadgeProps["color"]> = {
   needs_setup: "warning",
+  needs_reconnect: "warning",
   off: "default",
   available: "success",
   required: "info",
@@ -64,28 +70,13 @@ export function useKindBadge(shape: IntegrationShape): BadgeProps {
  * does not know shows the service's message instead. */
 export function useIntegrationStateCopy() {
   const t = useTranslations("integrations.state");
+  const memberReason = useMemberReason();
   // ICU select needs a known value; an unknown code reads as "other".
   const known = (reason: IntegrationStateReason | null): string =>
     reason !== null && INTEGRATION_STATE_REASONS.includes(reason)
       ? reason
       : "other";
   return useMemo(() => {
-    /** One sentence on why the user is not connected, or null. Not available
-     * always says what to ask the admin. */
-    const memberReason = (access: {
-      state: MemberIntegrationState | PluginNeedState;
-      reason?: IntegrationStateReason | null;
-      message?: string | null;
-    }): string | null => {
-      if (!needUnmet(access)) return null;
-      const reason = known(access.reason ?? null);
-      const text = t("memberReason", { reason });
-      if (text) return text;
-      if (reason === "other" && access.message) return access.message;
-      return access.state === "not_available"
-        ? t("memberReason", { reason: "not_set_up" })
-        : null;
-    };
     return {
       memberLabel: (state: PluginNeedState) => t("member", { state }),
       /** The one text color of a member state on every surface. */
@@ -114,11 +105,23 @@ export function useIntegrationStateCopy() {
         title: t("admin", { state }),
         color: ADMIN_STATE_COLORS[state],
       }),
+      /** The state of an integration that needs setup. */
+      adminSetupState: (
+        integration: Pick<AdminIntegration, "organization_status">
+      ): AdminSetupState =>
+        integration.organization_status?.state === "needs_reconnect"
+          ? "needs_reconnect"
+          : "needs_setup",
       /** What the setup needs, for an integration that needs setup. */
-      adminReason: (
-        integration: Pick<AdminIntegration, "setup_reason" | "message">
-      ): string | null => {
+      adminReason: (integration: AdminSetupFacts): string | null => {
         if (integration.setup_reason === null) return null;
+        // An organization key has no words of its own from the service;
+        // another sign-in keeps the service's reason, such as an expiry.
+        if (integration.organization_status?.state === "needs_reconnect")
+          return integration.auth_method === "api_key"
+            ? t("reconnectReason", { method: "api_key" })
+            : (integration.organization_status.reason ??
+                t("reconnectReason", { method: "other" }));
         const reason = known(integration.setup_reason);
         return (
           t("adminReason", { reason }) ||
@@ -141,7 +144,7 @@ export function useIntegrationStateCopy() {
           ? null
           : t("adminReason", { reason: known(reason) }) || null,
     };
-  }, [t]);
+  }, [t, memberReason]);
 }
 
 export function useIntegrationLabels() {

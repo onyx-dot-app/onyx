@@ -162,17 +162,6 @@ def admin_policy(
     return action_default_policy(action)
 
 
-def admin_blocked_actions(db_session: Session, integration_id: int) -> set[str]:
-    """The keys of the actions whose admin value (step 1) is Blocked, for the
-    text of a skill."""
-    rows = get_policy_rows(db_session, integration_id, None).admin
-    return {
-        action.key
-        for action in list_integration_actions(integration_id, db_session)
-        if admin_policy(rows, action) is EffectivePolicy.BLOCKED
-    }
-
-
 def _with_link(
     admin: EffectivePolicy, locked: bool, link: LinkValue
 ) -> EffectivePolicy:
