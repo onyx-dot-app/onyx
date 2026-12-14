@@ -154,12 +154,6 @@ export default function IntegrationActionsTab({
 
   // An unavailable action is hidden; a save leaves its setting as it is.
   const listed = data.actions.filter((action) => action.available);
-  const search = query.trim().toLocaleLowerCase();
-  const shown = listed.filter((action) =>
-    `${action.display_name} ${action.description ?? ""}`
-      .toLocaleLowerCase()
-      .includes(search)
-  );
   // Two products of one app can have actions with the same name; only those
   // names show their product.
   const productNames = new Map<number, string>(
@@ -186,6 +180,12 @@ export default function IntegrationActionsTab({
       ? `${action.display_name} (${product})`
       : action.display_name;
   }
+  const search = query.trim().toLocaleLowerCase();
+  const shown = listed.filter((action) =>
+    `${nameOf(action)} ${action.description ?? ""}`
+      .toLocaleLowerCase()
+      .includes(search)
+  );
   const readActions = shown.filter((action) => action.read_only === true);
   const writeActions = shown.filter((action) => action.read_only === false);
   const otherActions = shown.filter((action) => action.read_only === null);

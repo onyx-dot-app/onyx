@@ -234,6 +234,70 @@ test("an action name that two products share shows its product", async () => {
   expect(screen.getByText("List")).toBeInTheDocument();
 });
 
+test("the action search matches the product in a shown name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "Search",
+          description: null,
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "search",
+          display_name: "Search",
+          description: null,
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            {
+              key: "gmail",
+              name: "Gmail",
+              url: "https://gmail.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 11,
+              allowed: true,
+              reason: null,
+            },
+            {
+              key: "drive",
+              name: "Drive",
+              url: "https://drive.example.com/mcp",
+              enabled: true,
+              mcp_server_id: 12,
+              allowed: true,
+              reason: null,
+            },
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  await screen.findByText("Search (Gmail)");
+  await u.type(screen.getByLabelText(copy.search), "gmail");
+  expect(screen.getByText("Search (Gmail)")).toBeInTheDocument();
+  expect(screen.queryByText("Search (Drive)")).not.toBeInTheDocument();
+});
+
 test("shows the default row, then read-only and write actions with their counts", async () => {
   mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
   render(
