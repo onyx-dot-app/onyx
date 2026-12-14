@@ -197,7 +197,8 @@ function Waveform({
           height="fit"
         >
           {!speaking && (
-            <div className="px-1">
+            // 0.5rem from the bars: the row's gap, no padding of its own.
+            <div className="pe-1">
               <Text font="secondary-mono" color="text-03">
                 {formattedTime}
               </Text>
