@@ -3,10 +3,13 @@
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
 import { Text } from "@opal/components";
+import { SvgEdit } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
+import { integrationDetailHref } from "@/lib/integrations/utils";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import {
   useMemberActionPolicies,
   useMemberIntegrations,
@@ -42,6 +45,7 @@ export default function CustomizeIntegrationPage({
   const listCrumb = useListCrumb("integrations");
   const detailCopy = useTranslations("customize.detail");
   const tabCopy = useTranslations("customize.integrationPage.tabs");
+  const adminCopy = useTranslations("admin.integrations.detail.overview");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const { data, error, isLoading, isValidating } = useMemberIntegrations();
@@ -103,6 +107,22 @@ export default function CustomizeIntegrationPage({
               allowDisconnect
               hideReason
             />
+            {/* A manager sets access, sign-in and actions on the admin page. */}
+            {integration.access.can_manage && (
+              <MoreMenu
+                header
+                label={adminCopy("menu")}
+                items={[
+                  {
+                    kind: "action",
+                    id: "edit",
+                    icon: SvgEdit,
+                    title: detailCopy("edit"),
+                    href: integrationDetailHref(integration.id),
+                  },
+                ]}
+              />
+            )}
           </>
         )
       }

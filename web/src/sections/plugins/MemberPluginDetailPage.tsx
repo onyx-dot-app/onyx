@@ -18,7 +18,7 @@ import {
 } from "@opal/components";
 import { Section, type SettingsTrailItem } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
+import { SvgEdit, SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import { skillIcon } from "@/sections/customize/skillIcon";
@@ -54,6 +54,7 @@ import {
 import type { Skill, SkillPreview } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
+import { useUser } from "@/providers/UserProvider";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import SkillInstallButton from "@/sections/customize/SkillInstallButton";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
@@ -293,6 +294,7 @@ export default function MemberPluginDetailPage({
   const base = pluginHref(pluginId, undefined, panel);
   const listCrumb = useListCrumb("plugins");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
+  const { isAdmin } = useUser();
   const skills = useUserSkills();
   const listed = panelPluginSkills(skills.data, panel).find(
     (skill) => skill.id === pluginId
@@ -428,6 +430,18 @@ export default function MemberPluginDetailPage({
   }
 
   const menu: DropdownMenuItem[] = [
+    // Only an admin opens the admin panel's plugin pages.
+    ...(panel === "customize" && isAdmin && canEdit
+      ? [
+          {
+            kind: "action" as const,
+            id: "edit",
+            icon: SvgEdit,
+            title: detailCopy("edit"),
+            href: pluginHref(pluginId, undefined, "admin"),
+          },
+        ]
+      : []),
     // GitHub holds a synced plugin's files: an upload would make another plugin.
     ...(canEdit && isPlugin && !skill.content_locked
       ? [

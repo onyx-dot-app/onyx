@@ -17474,7 +17474,8 @@
       "addDescription": "Add description",
       "save": "Save",
       "saving": "Saving…",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "edit": "Edit"
     },
     "skillPage": {
       "title": "Skill",
@@ -17484,7 +17485,6 @@
       "ownerOrganization": "by your organization",
       "share": "Share",
       "menu": "More",
-      "edit": "Edit",
       "loadFailed": "This skill is not available to you.",
       "tabs": {
         "overview": "Overview",

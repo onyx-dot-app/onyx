@@ -17474,7 +17474,8 @@
       "addDescription": "Beschreibung hinzufügen",
       "save": "Speichern",
       "saving": "Wird gespeichert…",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "edit": "Bearbeiten"
     },
     "skillPage": {
       "title": "Skill",
@@ -17484,7 +17485,6 @@
       "ownerOrganization": "von Ihrer Organisation",
       "share": "Teilen",
       "menu": "Mehr",
-      "edit": "Bearbeiten",
       "loadFailed": "Dieser Skill ist für Sie nicht verfügbar.",
       "tabs": {
         "overview": "Übersicht",

@@ -17474,7 +17474,8 @@
       "addDescription": "إضافة وصف",
       "save": "حفظ",
       "saving": "جارٍ الحفظ…",
-      "cancel": "إلغاء"
+      "cancel": "إلغاء",
+      "edit": "تعديل"
     },
     "skillPage": {
       "title": "مهارة",
@@ -17484,7 +17485,6 @@
       "ownerOrganization": "بواسطة مؤسستك",
       "share": "مشاركة",
       "menu": "المزيد",
-      "edit": "تعديل",
       "loadFailed": "هذه المهارة غير متاحة لك.",
       "tabs": {
         "overview": "نظرة عامة",

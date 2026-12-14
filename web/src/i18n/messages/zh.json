@@ -17474,7 +17474,8 @@
       "addDescription": "添加描述",
       "save": "保存",
       "saving": "正在保存…",
-      "cancel": "取消"
+      "cancel": "取消",
+      "edit": "编辑"
     },
     "skillPage": {
       "title": "技能",
@@ -17484,7 +17485,6 @@
       "ownerOrganization": "由你的组织",
       "share": "共享",
       "menu": "更多",
-      "edit": "编辑",
       "loadFailed": "你无法使用此技能。",
       "tabs": {
         "overview": "概览",
