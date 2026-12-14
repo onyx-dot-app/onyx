@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { Components } from "react-markdown";
-import useSWRImmutable from "swr/immutable";
+import useSWR from "swr";
 import { IconLoader } from "@opal/loaders";
 import {
   CodePanel,
@@ -20,7 +20,7 @@ import {
   readUploadedFileText,
   type PreparedSkillFilesUpload,
 } from "@/lib/skills/bundleUpload";
-import type { SkillFile } from "@/lib/skills/types";
+import type { SkillFileResponse } from "@onyx-ai/shared/api";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
 import { URI_SCHEME_REGEX } from "@/lib/utils";
 import { textOf } from "@/lib/answerText/codeBlocks";
@@ -137,9 +137,7 @@ interface SavedFileViewProps {
 
 function SavedFileView({ path, url, rendered, links }: SavedFileViewProps) {
   const t = useTranslations("customize.skillPage.contents");
-  // A file loads once per page load: a version does not change, and the
-  // version a viewer runs changes rarely.
-  const { data, error } = useSWRImmutable<SkillFile, Error>(
+  const { data, error } = useSWR<SkillFileResponse, Error>(
     url,
     errorHandlingFetcher
   );

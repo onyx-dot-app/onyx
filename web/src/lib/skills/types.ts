@@ -207,17 +207,6 @@ export interface SkillFileChange {
   size: number;
 }
 
-/** One file of a version. */
-export interface SkillFile {
-  /** Null for a binary or very large file. */
-  text: string | null;
-}
-
-export interface SkillVersionFile extends SkillFile {
-  /** The published version's text at the same path, when it differs. */
-  published_text: string | null;
-}
-
 export interface SkillReviewRequest {
   skill_id: string;
   name: string | null;

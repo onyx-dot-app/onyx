@@ -96,16 +96,21 @@ describe("SkillContentsTab file view", () => {
     expect(await screen.findByText("# Notes")).toBeInTheDocument();
   });
 
-  it("reads a file of the version a user who may not edit the skill runs", async () => {
+  it("reads a file of the version a user who may not edit the skill runs, and reads it again when it opens again", async () => {
+    let text = "Old notes";
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/custom-1/file?path=notes.md") return { text };
+      throw new Error(`Unexpected fetch ${url}`);
+    });
     const user = setupUser();
     render(<Harness canEdit={false} />);
     await user.click(screen.getByRole("button", { name: "notes.md" }));
+    expect(await screen.findByText("Old notes")).toBeInTheDocument();
 
-    await waitFor(() =>
-      expect(mockFetch).toHaveBeenCalledWith(
-        "/api/plugins/custom-1/file?path=notes.md"
-      )
-    );
+    text = "New notes";
+    await user.click(screen.getByRole("button", { name: "SKILL.md" }));
+    await user.click(screen.getByRole("button", { name: "notes.md" }));
+    expect(await screen.findByText("New notes")).toBeInTheDocument();
   });
 });
 
