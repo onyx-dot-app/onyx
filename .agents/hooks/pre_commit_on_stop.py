@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Turn hooks for coding agents (Claude Code and Codex).
 
-On `UserPromptSubmit` the hook records HEAD, the HEAD reflog and every dirty file
-of the session's checkout. On `PreToolUse` of an edit tool, when the file is in
-another worktree of the same repository, it makes the same record there, before
-the edit. On `PostToolUse`, after the edit succeeds, it writes each edited file
-to a log of the session's turn in the checkout that holds the file.
+On `UserPromptSubmit` the hook names the turn in a file that every worktree of
+the repository shares, and records HEAD, the HEAD reflog and every dirty file of
+the session's checkout. On `PreToolUse` of an edit tool, when the file is in
+another worktree, it makes the same record there, before the edit. That record
+counts the commits since the turn started, from the reflog's times, and leaves
+out of the starting state the dirty files changed since the turn started, so
+shell edits made earlier in the turn are checked too. On `PostToolUse`, after the
+edit succeeds, it writes each edited file to a log of the session's turn in the
+checkout that holds the file. The session can change its working directory to
+another worktree during the turn.
 
 On `Stop` the hook checks each checkout where this turn's edit tools changed a
 file, and no other checkout. A session that starts in the main checkout and works
@@ -151,11 +156,44 @@ def _repo_of(path: Path) -> Path | None:
 
 
 def _worktrees(repo: Path) -> list[Path]:
+    # -z keeps paths with newlines whole.
     return [
-        Path(line.removeprefix("worktree ")).resolve()
-        for line in _git(repo, "worktree", "list", "--porcelain").splitlines()
-        if line.startswith("worktree ")
+        Path(field.removeprefix("worktree ")).resolve()
+        for field in _git(repo, "worktree", "list", "--porcelain", "-z").split("\0")
+        if field.startswith("worktree ")
     ]
+
+
+def _turn_path(repo: Path, session: str) -> Path:
+    """The file that names the session's turn, shared by every worktree."""
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", session)
+    return _common_dir(repo) / "agent-turns" / f"{name}.turn"
+
+
+def _read_turn(repo: Path, session: str) -> dict[str, Any] | None:
+    try:
+        turn = json.loads(_turn_path(repo, session).read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(turn, dict) or not isinstance(turn.get("turn"), (int, float)):
+        return None
+    return turn
+
+
+def _start_turn(repo: Path, session: str) -> None:
+    path = _turn_path(repo, session)
+    path.parent.mkdir(exist_ok=True)
+    started_at = time.time()
+    path.write_text(json.dumps({"turn": started_at}))
+    _record_turn_start(repo, session, started_at, mid_turn=False)
+
+
+def _set_recheck(repo: Path, session: str, recheck: bool) -> None:
+    """Mark whether the next stop of the turn runs the hooks again."""
+    turn = _read_turn(repo, session)
+    if turn is not None and turn.get("recheck", False) != recheck:
+        turn["recheck"] = recheck
+        _turn_path(repo, session).write_text(json.dumps(turn))
 
 
 def _tool_checkouts(repo: Path, payload: dict[str, Any]) -> list[tuple[Path, Path]]:
@@ -174,24 +212,22 @@ def _tool_checkouts(repo: Path, payload: dict[str, Any]) -> list[tuple[Path, Pat
 
 
 def _record_worktree_starts(repo: Path, session: str, payload: dict[str, Any]) -> None:
-    """Before an edit in another worktree, record its state for this turn once.
+    """Before an edit, record each edited worktree's state for this turn once.
 
     A lock makes parallel first edits wait for one record, so no edit lands
     before the record and becomes part of the starting state.
     """
-    anchor = _read_turn_start(repo, session)
-    if anchor is None or anchor.get("turn") is None:
+    turn = _read_turn(repo, session)
+    if turn is None:
         return
     for target in {target for target, _ in _tool_checkouts(repo, payload)}:
-        if target == repo:
-            continue
         lock_path = _snapshot_path(target, session).with_suffix(".lock")
         lock_path.parent.mkdir(exist_ok=True)
         with lock_path.open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             start = _read_turn_start(target, session)
-            if start is None or start.get("turn") != anchor["turn"]:
-                _record_turn_start(target, session, anchor["turn"])
+            if start is None or start.get("turn") != turn["turn"]:
+                _record_turn_start(target, session, turn["turn"], mid_turn=True)
 
 
 def _record_edits(repo: Path, session: str, payload: dict[str, Any]) -> None:
@@ -201,7 +237,7 @@ def _record_edits(repo: Path, session: str, payload: dict[str, Any]) -> None:
     its lines at once in append mode, so the lines of parallel tool calls do not
     mix.
     """
-    if _read_turn_start(repo, session) is None:
+    if _read_turn(repo, session) is None:
         return
     lines: dict[Path, list[str]] = {}
     for target, path in _tool_checkouts(repo, payload):
@@ -345,22 +381,62 @@ def _head(repo: Path) -> str | None:
     return result.stdout.strip() or None
 
 
-def _record_turn_start(repo: Path, session: str, turn: float | None = None) -> None:
-    """Record the checkout's state. `turn` names the turn: by default, now."""
+def _reflog_since(reflog: bytes, since: float) -> tuple[int, str | None]:
+    """The offset of the first reflog entry at or after `since`, and HEAD before it.
+
+    Reflog times have whole seconds, so an entry from the second the turn started
+    counts as part of the turn.
+    """
+    offset = 0
+    for line in reflog.splitlines(keepends=True):
+        refs = line.split(b"\t", 1)[0].split()
+        try:
+            stamp = int(refs[-2])
+        except (IndexError, ValueError):
+            offset += len(line)
+            continue
+        if stamp >= int(since):
+            before = refs[0].decode()
+            return offset, None if set(before) == {"0"} else before
+        offset += len(line)
+    return offset, None
+
+
+def _modified_since(path: Path, since: float) -> bool:
+    try:
+        return path.stat().st_mtime >= since
+    except OSError:
+        return False
+
+
+def _record_turn_start(repo: Path, session: str, turn: float, mid_turn: bool) -> None:
+    """Record the checkout's state at the start of `turn`.
+
+    A record made `mid_turn` rebuilds that state: it starts at the turn's first
+    reflog entry, and a dirty file changed since the turn started is left out, so
+    it counts as changed by the turn. A file dirty before the turn is then measured
+    from the turn's HEAD in the brief.
+    """
     snapshot = _snapshot_path(repo, session)
     snapshot.parent.mkdir(exist_ok=True)
     reflog = _head_reflog(repo)
     dirty = sorted(_dirty_files(repo))
+    head = _head(repo)
+    offset = len(reflog)
+    if mid_turn:
+        dirty = [path for path in dirty if not _modified_since(repo / path, turn)]
+        offset, before = _reflog_since(reflog, turn)
+        if offset < len(reflog):
+            head = before
     _prune_edits(repo, session)
-    started_at = time.time()
     snapshot.write_text(
         json.dumps(
             {
-                "turn": started_at if turn is None else turn,
-                "started_at": started_at,
-                "head": _head(repo),
-                "reflog_offset": len(reflog),
-                "reflog_digest": hashlib.sha256(reflog).hexdigest(),
+                "turn": turn,
+                "started_at": turn,
+                "head": head,
+                "reflog_offset": offset,
+                "reflog_digest": hashlib.sha256(reflog[:offset]).hexdigest(),
                 "files": _digests(repo, dirty),
                 # The content before the turn, so the brief skips older edits.
                 "blobs": _blobs(repo, dirty),
@@ -375,14 +451,6 @@ def _read_turn_start(repo: Path, session: str) -> dict[str, Any] | None:
     except (OSError, json.JSONDecodeError):
         return None
     return start if isinstance(start, dict) else None
-
-
-def _set_recheck(repo: Path, session: str, recheck: bool) -> None:
-    """Mark whether the next stop of the turn runs the hooks again."""
-    start = _read_turn_start(repo, session)
-    if start is not None and start.get("recheck", False) != recheck:
-        start["recheck"] = recheck
-        _snapshot_path(repo, session).write_text(json.dumps(start))
 
 
 def _turn_changes(repo: Path, session: str) -> set[str] | None:
@@ -551,14 +619,13 @@ def _turn_repos(repo: Path, session: str, turn: float) -> list[Path]:
     skipped.
     """
     repos = []
-    for worktree in [repo] + [path for path in _worktrees(repo) if path != repo]:
+    for worktree in _worktrees(repo):
         try:
             start = _read_turn_start(worktree, session)
             if (
                 start is not None
                 and start.get("turn") == turn
-                and isinstance(start.get("started_at"), (int, float))
-                and _tool_edits(_edits_path(worktree, session), start["started_at"])
+                and _tool_edits(_edits_path(worktree, session), turn)
             ):
                 repos.append(worktree)
         except (subprocess.CalledProcessError, OSError):
@@ -582,7 +649,7 @@ def main() -> int:
     try:
         repo = _toplevel(Path(payload.get("cwd") or os.getcwd()))
         if event == "UserPromptSubmit":
-            _record_turn_start(repo, session)
+            _start_turn(repo, session)
             return 0
         if event == "PreToolUse":
             _record_worktree_starts(repo, session, payload)
@@ -590,18 +657,17 @@ def main() -> int:
         if event == "PostToolUse":
             _record_edits(repo, session, payload)
             return 0
-        anchor = _read_turn_start(repo, session)
-        # A record from before the hook named turns has no `turn`.
-        if anchor is None or not isinstance(anchor.get("turn"), (int, float)):
+        turn = _read_turn(repo, session)
+        if turn is None:
             return 0
         if continued:
             # Only the stop right after a brief runs again, and only once. It
             # checks every checkout of the turn, because the brief can lead to
             # edits in any of them.
-            if not anchor.get("recheck"):
+            if not turn.get("recheck"):
                 return 0
             _set_recheck(repo, session, False)
-        repos = _turn_repos(repo, session, anchor["turn"])
+        repos = _turn_repos(repo, session, turn["turn"])
     except (subprocess.CalledProcessError, OSError):
         return 0
 
@@ -633,7 +699,7 @@ def main() -> int:
             _set_recheck(repo, session, True)
         except OSError:
             pass
-    if failures:
+    if failures or errors:
         print("\n\n".join(failures + errors + briefs), file=sys.stderr)
         return _BLOCK
     if briefs:

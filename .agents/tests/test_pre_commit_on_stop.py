@@ -793,3 +793,49 @@ def test_checkouts_past_the_time_budget_are_reported(
     stderr = capsys.readouterr().err
     for checkout in (repo, worktree):
         assert f"In {checkout.resolve()}:\nThe stop hook ran out of time" in stderr
+
+
+def test_the_turn_follows_the_session_into_a_worktree(repo: Path) -> None:
+    worktree = _worktree(repo)
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    # The session's working directory is the worktree from here on.
+    _tool_edit(worktree, "test", "tool.txt")
+    (worktree / "shell.txt").write_text("written by a shell command")
+    _stop(worktree)
+    assert _checked_checkouts(repo) == {worktree.resolve()}
+    assert _checked(repo) == {"tool.txt", "shell.txt"}
+
+
+def test_worktree_changes_before_the_first_tool_edit_are_checked(repo: Path) -> None:
+    worktree = _worktree(repo)
+    (worktree / "old-dirty.txt").write_text("dirty before the turn")
+    an_hour_ago = time.time() - 3600
+    os.utime(worktree / "old-dirty.txt", (an_hour_ago, an_hour_ago))
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    (worktree / "early.txt").write_text("written by a shell command")
+    _commit(worktree, "early-commit.txt")
+    _tool_edit(worktree, "test", "tool.txt", cwd=repo)
+    _stop(repo)
+    assert _checked(repo) == {"early.txt", "early-commit.txt", "tool.txt"}
+
+
+def test_a_worktree_path_with_a_newline_is_found(repo: Path) -> None:
+    worktree = repo.parent / "new\nline"
+    _git(repo, "worktree", "add", "-qb", "newline", str(worktree))
+    _start(repo)
+    _tool_edit(worktree, "test", "tool.txt", cwd=repo)
+    _stop(repo)
+    assert _checked_checkouts(repo) == {worktree.resolve()}
+
+
+def test_an_error_alone_blocks_the_stop(repo: Path) -> None:
+    worktree = _worktree(repo)
+    assert _run(repo, "UserPromptSubmit").returncode == 0
+    _tool_edit(worktree, "test", "unreadable.txt", cwd=repo)
+    (worktree / "unreadable.txt").chmod(0)
+    try:
+        result = _run(repo, "Stop")
+    finally:
+        (worktree / "unreadable.txt").chmod(0o644)
+    assert result.returncode == 2
+    assert "The stop hook could not check this checkout" in result.stderr
