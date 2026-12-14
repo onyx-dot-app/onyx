@@ -1,6 +1,5 @@
 "use client";
 
-import Keycap from "@/refresh-components/Keycap";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 
 import { useNavigation } from "@opal/navigation";
@@ -95,6 +94,8 @@ import {
 } from "@opal/icons";
 import {
   Button,
+  Keycap,
+  KeyHints,
   MessageCard,
   Presence,
   SelectButton,
@@ -123,7 +124,6 @@ import { useSalesHandoff } from "@/lib/playground-sales/hooks";
 import { withSalesTail } from "@/lib/playground-sales/utils";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
-import KeyHints from "@/sections/input/KeyHints";
 import { shouldStopOnEscape } from "@/lib/chat/typeToFocus";
 import { customizeTabHref } from "@/lib/customize/paths";
 
@@ -1301,17 +1301,17 @@ const AppInputBar = React.memo(function AppInputBar({
             <KeyHints
               hints={[
                 ...(canStopGeneration
-                  ? [{ glyph: "Esc", label: t("appInputBar.stopHint.label") }]
+                  ? [{ keys: ["Esc"], label: t("appInputBar.stopHint.label") }]
                   : []),
                 ...(showHistoryHints
                   ? [
                       {
-                        glyph: "↑",
+                        keys: ["↑"],
                         label: t("appInputBar.historyHint.previous.label"),
                         disabled: !composerHistory.hasPrevious,
                       },
                       {
-                        glyph: "↓",
+                        keys: ["↓"],
                         label: t("appInputBar.historyHint.next.label"),
                         disabled: !composerHistory.hasNext,
                       },

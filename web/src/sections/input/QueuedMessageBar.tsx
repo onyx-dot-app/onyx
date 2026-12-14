@@ -1,9 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import KeyHints from "@/sections/input/KeyHints";
 import { useEffect, useRef, useState } from "react";
-import { Text, Button, Presence } from "@opal/components";
+import { Text, Button, KeyHints, Presence } from "@opal/components";
 import { SvgTrash, SvgEdit, SvgArrowUp } from "@opal/icons";
 import { cn } from "@opal/utils";
 import { QueuedMessage } from "@/app/app/types";
@@ -117,7 +116,7 @@ function QueuedMessageBar({
                     <KeyHints
                       hints={[
                         {
-                          glyph: "↵",
+                          keys: ["↵"],
                           label: t(
                             onSendNow
                               ? "queuedMessageBar.sendHint.label"
@@ -125,7 +124,7 @@ function QueuedMessageBar({
                           ),
                         },
                         {
-                          glyph: "⌫",
+                          keys: ["⌫"],
                           label: t("queuedMessageBar.removeHint.label"),
                         },
                       ]}

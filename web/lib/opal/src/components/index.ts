@@ -219,6 +219,15 @@ export {
   type LogLineProps,
 } from "@opal/components/lines/log-line/components";
 
+/* Keycap */
+export {
+  Keycap,
+  KeyHints,
+  type KeycapProps,
+  type KeyHint,
+  type KeyHintsProps,
+} from "@opal/components/keycap/components";
+
 /* Divider */
 export {
   Divider,
