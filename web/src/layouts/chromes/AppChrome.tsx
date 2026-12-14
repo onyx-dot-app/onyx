@@ -8,7 +8,7 @@ import {
   RootLayoutRightPanelSlotContext,
   Section,
 } from "@opal/layouts";
-import { cn, markdown } from "@opal/utils";
+import { cn, copyText, markdown } from "@opal/utils";
 import { INTERACTIVE_SELECTOR } from "@/lib/utils";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import { useTheme } from "next-themes";
@@ -25,7 +25,6 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
 import {
   Button,
-  CopyButton,
   Dropdown,
   SelectButton,
   Text,
@@ -37,6 +36,7 @@ import {
   SvgBubbleText,
   SvgEyeOff,
   SvgSearchMenu,
+  SvgLink,
   SvgShare,
   SvgSidebar,
   SvgX,
@@ -59,7 +59,7 @@ import {
   useUrlQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { sharedChatLink } from "@/lib/chat/sharedChat";
+import { sharedChatLink, useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
 import ChromeHeaderEnd, {
@@ -212,6 +212,15 @@ function Header({ titleSlotRef }: HeaderProps) {
   ]);
 
   const sharedChatId = appPosition.sharedChat();
+  const sharedChatTitle = useOpenedSharedChats(
+    (state) => state.chats.find((chat) => chat.id === sharedChatId)?.title
+  );
+  const { exportItems: sharedExportItems } = useChatExportMenu(
+    sharedChatId === null
+      ? null
+      : { id: sharedChatId, name: sharedChatTitle ?? "" },
+    true
+  );
 
   return (
     <>
@@ -373,15 +382,34 @@ function Header({ titleSlotRef }: HeaderProps) {
                 </FrostedDiv>
               )}
               {sharedChatId !== null && (
-                // A reader passes the link on; only the owner changes who
-                // can open it.
+                // The owner's menu, for a reader: they pass the link on, as
+                // only the owner changes who can open the chat.
                 <FrostedDiv className="flex shrink flex-row items-center">
-                  <CopyButton
-                    idleIcon={SvgShare}
-                    getCopyText={() => sharedChatLink(sharedChatId)}
-                    tooltip={t("sharedChat.copyLink.tooltip")}
-                    data-testid="share-chat-button"
-                  />
+                  <Dropdown width={60} align="end">
+                    <Dropdown.Trigger asChild>
+                      <Button
+                        icon={SvgShare}
+                        prominence="tertiary"
+                        aria-label={t("shareMenu.label")}
+                        tooltip={t("shareMenu.label")}
+                        data-testid="share-chat-button"
+                      />
+                    </Dropdown.Trigger>
+                    <Dropdown.Data
+                      label={t("shareMenu.label")}
+                      items={[
+                        {
+                          kind: "action",
+                          id: "copy-link",
+                          icon: SvgLink,
+                          title: t("sharedChat.copyLink.label"),
+                          onSelect: () =>
+                            void copyText(sharedChatLink(sharedChatId)),
+                        },
+                        ...sharedExportItems,
+                      ]}
+                    />
+                  </Dropdown>
                 </FrostedDiv>
               )}
               {appPosition.isChat() &&

@@ -11773,7 +11773,7 @@
       },
       "sharedChat": {
         "copyLink": {
-          "tooltip": "共有リンクをコピー"
+          "label": "リンクをコピー"
         }
       }
     },

@@ -8,7 +8,6 @@ import {
 import { copyText } from "@opal/utils";
 import { SvgAlertTriangle, SvgCheck, SvgCopy } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
-import type { IconFunctionComponent } from "@opal/types";
 
 type CopyState = "idle" | "copied" | "error";
 
@@ -23,9 +22,6 @@ export type CopyButtonProps = DistributiveOmit<
 > & {
   /** Optional label. When provided, renders a text button. When omitted, renders icon-only. */
   children?: string;
-  /** The icon at rest, when the copy is of one known thing, such as a share
-   *  link. The copied and error icons stay. */
-  idleIcon?: IconFunctionComponent;
 } & (
     | {
         getCopyText: () => string;
@@ -42,8 +38,8 @@ export type CopyButtonProps = DistributiveOmit<
 /**
  * Button that copies text to the clipboard on click.
  *
- * The icon is `SvgCopy` or `idleIcon` (idle), `SvgCheck` (copied), or
- * `SvgAlertTriangle` (error).
+ * The icon is always `SvgCopy` (idle), `SvgCheck` (copied), or
+ * `SvgAlertTriangle` (error) — callers cannot override it.
  *
  * When `children` is provided, the button renders with a text label.
  * When omitted, it renders as an icon-only button with a default "Copy"
@@ -55,7 +51,6 @@ export function CopyButton({
   getCopyContent,
   tooltip,
   children,
-  idleIcon = SvgCopy,
   prominence = "tertiary",
   ...buttonProps
 }: CopyButtonProps) {
@@ -96,7 +91,7 @@ export function CopyButton({
       case "error":
         return SvgAlertTriangle;
       default:
-        return idleIcon;
+        return SvgCopy;
     }
   }
 

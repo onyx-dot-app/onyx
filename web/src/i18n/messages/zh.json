@@ -11773,7 +11773,7 @@
       },
       "sharedChat": {
         "copyLink": {
-          "tooltip": "复制共享链接"
+          "label": "复制链接"
         }
       }
     },

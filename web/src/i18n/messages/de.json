@@ -11773,7 +11773,7 @@
       },
       "sharedChat": {
         "copyLink": {
-          "tooltip": "Freigabelink kopieren"
+          "label": "Link kopieren"
         }
       }
     },

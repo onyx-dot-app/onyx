@@ -1409,7 +1409,9 @@ interface ChatExportOption {
  * Without a session the rows do nothing.
  */
 export function useChatExportMenu(
-  chatSession: ChatSession | null
+  chatSession: Pick<ChatSession, "id" | "name"> | null,
+  // The chat is someone else's, shared: its shared copy is exported.
+  shared = false
 ): ChatExportMenu {
   const t = useTranslations("chat.export");
 
@@ -1419,7 +1421,8 @@ export function useChatExportMenu(
       await exportChatSession(
         chatSession.id,
         chatSession.name || UNNAMED_CHAT,
-        format
+        format,
+        shared
       );
     } catch (error) {
       console.error("Failed to export chat:", error);
