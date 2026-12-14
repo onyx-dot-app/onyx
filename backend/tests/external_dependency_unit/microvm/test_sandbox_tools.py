@@ -14,7 +14,7 @@ from collections.abc import Callable, Generator, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from typing import Any
-from unittest.mock import ANY, MagicMock, call, patch
+from unittest.mock import ANY, MagicMock, call
 from uuid import UUID, uuid4
 
 import pytest
@@ -76,7 +76,6 @@ from onyx.db.enums import (
     ApprovalDecision,
     ChatSessionSharedStatus,
     IncognitoRecordMode,
-    PluginInstallationPolicy,
     SandboxStatus,
     UserFileStatus,
 )
@@ -106,7 +105,6 @@ from onyx.db.search_settings import get_current_search_settings
 from onyx.db.skill import delete_skill
 from onyx.db.tools import get_builtin_tool
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.agent import DeepResearchFeature
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -283,13 +281,11 @@ from tests.external_dependency_unit.code_mode_helpers import (
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import make_chat_custom_skill
-from tests.external_dependency_unit.db.test_chat_tool_options import (
-    ResearchCapableModel,
-)
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_mcp_integration,
+    stored_action_id,
 )
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
@@ -312,7 +308,7 @@ from tests.external_dependency_unit.mock_search_provider import (
     use_mock_web_provider,
 )
 from tests.unit.onyx.agents.fakes import ScriptedLLM
-from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
+from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, FakeTool
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -332,7 +328,6 @@ class SandboxTools(BaseModel):
     ref: HarnessSandboxRef
     exec_command: ExecCommandTool
     write_stdin: WriteStdinTool
-    # The shell of the Claude shape.
     bash: ExecCommandTool
     bash_write_stdin: WriteStdinTool
     apply_patch: ApplyPatchTool
@@ -387,7 +382,6 @@ def user(
 ) -> Generator[User, None, None]:
     user = make_test_user("sandbox_tools")
     yield user
-    # A turn's last calls and saves run on their own threads.
     assert chat_turn_work.wait_idle(timeout=30)
     _forget_sandboxes(db_session, tenant_cache, user.id)
 
@@ -396,7 +390,6 @@ def user(
 def make_tools(db_session: Session, user: User) -> MakeTools:
     def make(chat_session_id: UUID | None = None) -> SandboxTools:
         session_id = chat_session_id or uuid4()
-        # A turn of each shell shape, on the same sandbox session.
         turn, claude_turn = (
             SandboxTurn(
                 tenant_id=TENANT_ID,
@@ -478,9 +471,6 @@ def _wait_until(condition: Callable[[], bool]) -> None:
     while not condition():
         assert time.monotonic() < deadline, "the condition did not hold in time"
         time.sleep(0.05)
-
-
-# The chat flow
 
 
 class SandboxChat(BaseModel):
@@ -708,18 +698,19 @@ def test_a_program_call_whose_saved_output_is_cut_is_marked_truncated(
 
 
 @pytest.fixture
-def gated_integration(db_session: Session) -> Generator[int, None, None]:
+def gated_integration(
+    db_session: Session, chat: SandboxChat
+) -> Generator[tuple[int, int], None, None]:
+    """The integration id and the id of its `ACTION`."""
     integration, _ = make_mcp_integration(
         db_session,
         server_url="https://example.com/mcp",
         name=f"sandbox_gate_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
     integration_id = integration.id
-    yield integration_id
+    yield integration_id, stored_action_id(db_session, integration_id, ACTION)
     assert chat_turn_work.wait_idle(timeout=30)
     delete_integrations(db_session, [integration_id])
 
@@ -730,11 +721,11 @@ def test_a_turn_that_parks_for_approval_and_its_resumed_root_each_end_the_turn(
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     chat: SandboxChat,
-    gated_integration: int,
+    gated_integration: tuple[int, int],
 ) -> None:
     ended = _ended_turns(monkeypatch, sandbox)
     sent: list[str] = []
-    gated = _gated(gated_integration, sent)
+    gated = _gated(*gated_integration, sent)
     real_construct_tools = construct_tools
 
     def with_gated_tool(**kwargs: Any) -> list[Tool]:
@@ -864,7 +855,6 @@ def test_a_stop_kills_the_command_that_its_call_waits_on(
     join = _stop_when(chat, streamed.is_set)
     llm = ChatLLM(
         [
-            # Its call returns while the command runs.
             tool_step(
                 EXEC_COMMAND_TOOL_NAME, "earlier", {"cmd": "cat", "yield_time_ms": 250}
             ),
@@ -894,7 +884,6 @@ def test_a_stop_kills_the_command_that_its_call_waits_on(
     assert result is not None and result.completion == sandboxd_pb2.CANCELED
     assert _running(node, ref, "say partial") == []
     assert len(_running(node, ref, "cat")) == 1
-    # The turn ends once the stopped call's thread has returned.
     _wait_until(lambda: ended == [ref])
 
 
@@ -968,7 +957,6 @@ def test_a_stop_during_a_program_patch_ends_the_turn_after_its_write(
         """The run's tool call and the program's driver have returned, and
         the run's events are delivered; the nested apply_patch call still
         writes."""
-        # A foreground start returns once the run has ended.
         if not roots:
             return False
         names = [thread.name for thread in threading.enumerate()]
@@ -1123,9 +1111,6 @@ def test_an_anonymous_turn_offers_no_sandbox(
         delete_chat_session(anonymous.id, chat_session_id, db_session, hard_delete=True)
 
 
-# The tools
-
-
 @pytest.mark.usefixtures("sandbox", "node")
 def test_a_running_command_takes_input_polls_and_stops_through_write_stdin(
     monkeypatch: pytest.MonkeyPatch, make_tools: MakeTools
@@ -1177,7 +1162,6 @@ def test_the_live_output_of_a_call_stops_at_its_character_budget(
     assert streamed == "a" * 79 + "é"
     details = result.details
     assert isinstance(details, SandboxExecResult)
-    # The card shows that the cut left output out.
     assert details.truncated
     assert details.output == (
         "a" * 40
@@ -1332,7 +1316,6 @@ def test_a_stopped_call_keeps_its_command_reachable_only_when_the_kill_fails(
         # The daemon has no such command, so its record goes.
         assert records == {}
         return
-    # The command still runs, and write_stdin still reaches it.
     [session_id] = records
     node.agent.cancel_error = None
     polled, _ = _run(tools.write_stdin, {"session_id": session_id, "chars": "\u0003"})
@@ -1382,7 +1365,6 @@ def test_a_patch_adds_updates_moves_and_deletes_files(
     agent.files[_key(ref, "real/target.txt")] = b"t\n"
     agent.links[_key(ref, "link.txt")] = "real/target.txt"
     agent.links[_key(ref, "out.txt")] = "/etc/hosts"
-    # Deletes read no content: binary and large files go too.
     agent.files[_key(ref, "image.bin")] = b"\xff\xfe\x00"
     agent.files[_key(ref, "big.log")] = b"x" * (
         sandbox_tools.FILE_TOOL_MAX_FILE_BYTES + 1
@@ -1462,20 +1444,17 @@ def test_a_patch_adds_updates_moves_and_deletes_files(
             "No such file or directory",
         ),
         (
-            # Two spellings of one new file.
             "*** Begin Patch\n*** Add File: new.txt\n+n\n"
             "*** Delete File: ./new.txt\n*** End Patch",
             "apply_patch verification failed: multiple operations target new.txt",
         ),
         (
-            # Two paths of one existing file: through a directory link.
             "*** Begin Patch\n*** Add File: new.txt\n+n\n"
             "*** Update File: here/keep.py\n@@\n-a\n+A\n"
             "*** Delete File: keep.py\n*** End Patch",
             "apply_patch verification failed: multiple operations target keep.py",
         ),
         (
-            # Two paths of one new file: its directory through a link.
             "*** Begin Patch\n*** Add File: dir/new.txt\n+n\n"
             "*** Add File: alias/new.txt\n+n\n*** End Patch",
             "apply_patch verification failed: multiple operations target alias/new.txt",
@@ -1501,7 +1480,6 @@ def test_a_patch_adds_updates_moves_and_deletes_files(
             "/etc/hosts; edit that path instead",
         ),
         (
-            # A link on the way out of the session directory.
             "*** Begin Patch\n*** Add File: new.txt\n+n\n"
             "*** Add File: uploads/new.txt\n+u\n*** End Patch",
             "apply_patch verification failed: uploads/new.txt goes through a "
@@ -1559,7 +1537,6 @@ def test_a_patch_that_fails_verification_changes_nothing(
     node.agent.links[_key(ref, "loop")] = "loop2"
     node.agent.links[_key(ref, "loop2")] = "loop"
     links = dict(node.agent.links)
-    # What os.Root reports through those links (its rules have Go tests).
     keep, directory = tools.turn.sandbox.stat_files(ref, ["keep.py", "dir"])
     assert keep.identity is not None and directory.identity is not None
     node.agent.path_stats.update(
@@ -1676,9 +1653,6 @@ def test_a_failed_write_names_the_files_already_changed(
     )
 
 
-# The file tools of Claude models
-
-
 class NamedChatLLM(ChatLLM):
     """A scripted chat model with a model name and deployment alias."""
 
@@ -1706,7 +1680,6 @@ class NamedChatLLM(ChatLLM):
 @pytest.mark.parametrize(
     ("model_name", "deployment_name", "claude"),
     [
-        # A gateway alias whose deployment is a Claude model.
         ("team-default", "anthropic/claude-opus-4-5", True),
         ("gpt-5.1", None, False),
     ],
@@ -1728,7 +1701,6 @@ def test_claude_models_get_edit_and_write_and_others_apply_patch(
     assert offered & (file_tools | {ApplyPatchTool.NAME}) == (
         file_tools if claude else {ApplyPatchTool.NAME}
     )
-    # The file tools say that the user sees each change as a diff.
     descriptions = {
         tool["function"]["name"]: tool["function"]["description"]
         for tool in request.get("tools") or []
@@ -1748,7 +1720,9 @@ def test_claude_models_get_edit_and_write_and_others_apply_patch(
 def test_the_browser_setting_turns_the_browser_tools_off(
     monkeypatch: pytest.MonkeyPatch, chat: SandboxChat
 ) -> None:
-    monkeypatch.setattr(process_message, "load_browser_enabled", lambda: False)
+    monkeypatch.setattr(
+        process_message, "load_browser_enabled", lambda **_kwargs: False
+    )
     llm = NamedChatLLM([Delta(content="Ready.")], model_name="gpt-5.1")
     chat.send(llm)
 
@@ -1811,7 +1785,6 @@ def test_edit_and_write_calls_render_patch_cards_live_and_on_replay(
             files=[ApplyPatchFileChange(path="a.py", change="update")]
         ),
         packets.SectionEnd(),
-        # The end packet tells the overwrite from a new file.
         packets.ApplyPatchStart(patch=added.format("y = 3"), tool_name=WriteTool.NAME),
         packets.ApplyPatchEnd(
             files=[ApplyPatchFileChange(path="a.py", change="update")]
@@ -2015,9 +1988,6 @@ def test_a_failed_edit_or_write_changes_nothing(
     assert node.agent.links == {_key(ref, "link.txt"): "keep.py"}
 
 
-# The turn
-
-
 @pytest.mark.parametrize("code_mode", [False, True])
 @pytest.mark.usefixtures("node")
 def test_a_subagent_that_ends_during_a_root_call_leaves_the_turn_to_the_root(
@@ -2126,7 +2096,6 @@ def test_each_end_of_a_used_turn_ends_it(
     tools.turn.end()
     assert not busy()
 
-    # A later run's call renews the turn, and that run's end ends it again.
     assert not _run(tools.apply_patch, {"input": ADD_A})[0].is_error
     assert busy()
     tools.turn.end()
@@ -2161,9 +2130,6 @@ def test_a_call_renews_the_turn_before_it_runs_and_a_renewal_error_does_not_fail
     assert order == ["renew", "stat"]
 
 
-# Availability
-
-
 @pytest.mark.usefixtures("node")
 @pytest.mark.parametrize("enabled", [True, False])
 def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
@@ -2174,12 +2140,12 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
     enabled: bool,
 ) -> None:
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: enabled)
-    built: list[tuple[Agent, ChatFeature | DeepResearchFeature]] = []
+    built: list[tuple[Agent, ChatFeature]] = []
     create_chat_agent = execution.create_chat_agent
 
     def recorded_create_chat_agent(
         *args: Any, **kwargs: Any
-    ) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+    ) -> tuple[Agent, ChatFeature]:
         created = create_chat_agent(*args, **kwargs)
         built.append(created)
         return created
@@ -2223,44 +2189,6 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
             assert agent.on_drained is None
 
 
-@pytest.mark.usefixtures("node", "sandbox")
-def test_a_deep_research_turn_offers_no_sandbox(
-    db_session: Session, user: User
-) -> None:
-    chat_session_id = create_chat_session(
-        db_session, "research", user.id, persona_id=DEFAULT_PERSONA_ID
-    ).id
-    with (
-        patch(
-            "onyx.chat.process_message.get_llm_for_persona",
-            return_value=ResearchCapableModel(),
-        ),
-        patch("onyx.chat.process_message.check_llm_cost_limit_for_provider"),
-    ):
-        setup = process_message.prepare_chat_turn(
-            SendMessageRequest(
-                message="Research the market",
-                chat_session_id=chat_session_id,
-                deep_research=True,
-            ),
-            user,
-            llm_overrides=None,
-        )
-    try:
-        assert not setup.sandbox_tools
-        agent, feature = execution.create_chat_agent(
-            setup, user, 0, CancellationSignal(), False, with_subagents=False
-        )
-    finally:
-        setup.admission.release()
-    assert isinstance(feature, DeepResearchFeature)
-    assert not {tool.name for tool in feature.application_tools} & SANDBOX_NAMES
-    assert agent.on_drained is None
-
-
-# The Sandbox row
-
-
 def test_concurrent_first_calls_create_one_terminated_sandbox_row(
     db_session: Session, tenant_cache: CacheBackend, make_test_user: MakeTestUser
 ) -> None:
@@ -2271,7 +2199,6 @@ def test_concurrent_first_calls_create_one_terminated_sandbox_row(
             return get_or_create_sandbox(session, user.id).id
 
     try:
-        # Each worker gets the caller's context: the tenant of its sessions.
         with ThreadPoolExecutor(max_workers=8) as pool:
             calls = [pool.submit(copy_context().run, get_or_create) for _ in range(8)]
             ids = {call.result(timeout=30) for call in calls}
@@ -2363,7 +2290,6 @@ def test_a_chat_delete_purges_the_session_directory_hard_or_soft(
 
     monkeypatch.setattr(sandbox, "purge_session", recorded_purge_session)
     delete_all_chat_sessions(user=user)
-    # Teardown deletes the records that the purge thread still writes.
     _wait_for_purges()
     assert _files(node, refs["bulk"]) == {}
     assert purged == [refs["bulk"].session_id]
@@ -2393,9 +2319,6 @@ def test_a_bulk_delete_keeps_a_chat_created_while_it_runs(
     db_session.expire_all()
     assert db_session.get(ChatSession, first) is None
     assert db_session.get(ChatSession, created[0]) is not None
-
-
-# library_create_library_file
 
 
 def _published_records(db_session: Session, chat_session_id: UUID) -> list[FileRecord]:
@@ -2444,7 +2367,6 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
 ) -> None:
     ref = chat.ref(db_session)
     sandbox.write_file(ref, "out/report.csv", b"a,b\n1,2\n")
-    # A file in the Onyx directory outside the working directory.
     chart = f"{ONYX_VM_FILES_ROOT}/chart.svg"
     node.agent.files[(str(ref.sandbox_id), "", chart)] = b"<svg/>"
     report = f"{session_workspace(chat.chat_session_id)}/out/report.csv"
@@ -2458,7 +2380,6 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
                     "description": "The report and its chart.",
                 },
             ),
-            # Publishing a path again adds a version of its artifact.
             tool_step(
                 LibraryCreateLibraryFileTool.NAME,
                 "again",
@@ -2501,7 +2422,6 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
     ]
     [replayed] = chat.replayed(db_session)
     assert _sandbox_packets(replayed) == live
-    # The model gets each file's version and link.
     assert [
         (file.file_id, file.version_number, file.path, file.url)
         for file in ArtifactPublished.model_validate_json(
@@ -2526,7 +2446,6 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
         assert record.file_origin == FileOrigin.CHAT_ARTIFACT
         assert record.display_name == file.name
         assert record.file_metadata is None
-        # The chat's file list and access read the artifact and its version.
         version = db_session.get_one(
             ChatArtifactVersion, (file.artifact_id, file.version)
         )
@@ -2586,7 +2505,6 @@ def test_everyone_who_can_read_the_chat_can_download_a_published_file(
         ).status_code
 
     try:
-        # No response saved the file yet: the artifact alone gives access.
         assert download(user) == 200
         with pytest.raises(OnyxError):
             download(other)
@@ -2646,7 +2564,6 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
     sandbox.write_file(tools.ref, "out/q3.deck.pptx", b"deck")
     sandbox.write_file(tools.ref, "memo.docx", b"memo")
     sandbox.write_file(tools.ref, "notes.md", b"# Notes\n")
-    # A file in the Onyx directory outside the working directory.
     chart = f"{ONYX_VM_FILES_ROOT}/chart.pdf"
     node.agent.files[(str(tools.ref.sandbox_id), "", chart)] = b"%PDF-1.7 chart"
 
@@ -2717,8 +2634,6 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
         assert store.read_file(preview_id).read() == b"%PDF-" + source
         assert not user_can_access_chat_file(preview_id, user, db_session)
 
-    # Office files convert to a PDF in a scratch directory of their own,
-    # which the render deletes.
     commands = [
         execution
         for execution in node.agent.executions[str(tools.ref.sandbox_id)].values()
@@ -2996,7 +2911,6 @@ def test_a_publish_that_fails_on_one_file_publishes_none(
             db_session, "published", user.id, persona_id=DEFAULT_PERSONA_ID
         ).id
     )
-    # It renders, to a thumbnail and a preview PDF.
     first = f"{uuid4().hex}.pptx"
     sandbox.write_file(tools.ref, first, b"deck")
     sandbox.write_file(tools.ref, "out/a.txt", b"a")
@@ -3168,7 +3082,6 @@ def test_a_paged_chat_load_lists_the_latest_version_of_each_artifact(
             for obj in _sandbox_packets(parts)
             if isinstance(obj, packets.PublishFilesEnd)
         ]
-        # The path to show is relative to the chat's working directory.
         assert [file.display_path for file in live_end.files] == ["report.md"]
 
         db_session.expire_all()
@@ -3235,7 +3148,6 @@ def test_a_program_publishes_files_that_belong_to_the_message(
     )
     chat.send(llm, code_mode=True)
 
-    # The program gets the publish result as a dict.
     assert "{'files': [{'library_file_id': " in last_tool_text(llm, "code")
     [cell] = saved_cells(db_session, chat.chat_session_id)
     [call] = cell.calls
@@ -3440,11 +3352,11 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     chat: SandboxChat,
-    gated_integration: int,
+    gated_integration: tuple[int, int],
     resume: bool,
 ) -> None:
     sandbox.write_file(chat.ref(db_session), "report.md", b"# Report\n")
-    gated = _gated(gated_integration, [])
+    gated = _gated(*gated_integration, [])
     real_construct_tools = construct_tools
 
     def with_gated_tool(**kwargs: Any) -> list[Tool]:
@@ -3531,14 +3443,17 @@ def test_a_publish_of_too_many_files_publishes_none(
     assert _published_records(db_session, tools.ref.session_id) == []
 
 
-# Large tool results
-
-
-def _offer_mcp_tool(
-    monkeypatch: pytest.MonkeyPatch, name: str, text: Callable[[str], str]
-) -> None:
-    """Add to the turn's tools an MCP tool whose result for a call is
-    `text(call_id)`, in the shape of MCPTool's results."""
+def _offer_result_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    text: Callable[[str], str],
+    *,
+    builtin: bool = False,
+) -> str:
+    """Add to the turn's tools a tool whose result for a call is
+    `text(call_id)`, in the shape of MCPTool's results: an MCP tool, or with
+    `builtin` a tool that the model calls by `name` itself. Returns the name
+    that the model calls the tool by."""
 
     def run(invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
         value: dict[str, JsonValue] = {"tool_result": text(invocation.call_id)}
@@ -3549,12 +3464,18 @@ def _offer_mcp_tool(
             ),
         )
 
-    tool = FakeMCPTool(name, run, {"type": "object", "properties": {}})
+    parameters: dict[str, JsonValue] = {"type": "object", "properties": {}}
+    tool: Tool = (
+        FakeTool(name, run, parameters=parameters)
+        if builtin
+        else FakeMCPTool(name, run, parameters)
+    )
     real_construct_tools = construct_tools
     monkeypatch.setattr(
         "onyx.chat.execution.construct_tools",
         lambda **kwargs: [*real_construct_tools(**kwargs), tool],
     )
+    return tool.name
 
 
 def _calls_step(name: str, call_ids: Sequence[str]) -> Delta:
@@ -3610,7 +3531,6 @@ def _spills(node: RunningFakeAgent, ref: HarnessSandboxRef) -> dict[str, bytes]:
 
 def _note(path: str, size: int, body: str, *, code_mode: bool = False) -> str:
     """The model's note of a spilled result."""
-    # In code mode the shell is a function of programs.
     read_with = (
         "tools.exec_command in execute_code programs" if code_mode else "exec_command"
     )
@@ -3634,8 +3554,8 @@ def test_a_large_mcp_result_spills_to_the_vm_and_the_history_keeps_the_preview(
     node: RunningFakeAgent,
     chat: SandboxChat,
 ) -> None:
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     parts = chat.send(llm)
 
     full = json.dumps({"tool_result": _big("big")})
@@ -3663,7 +3583,6 @@ def test_a_large_mcp_result_spills_to_the_vm_and_the_history_keeps_the_preview(
     assert isinstance(saved.details, CustomToolCallSummary)
     assert saved.details.tool_result is None
     assert saved.details.spilled == SpilledOutput(head=full[:2000], tail=full[-1000:])
-    # The card shows the preview with a note, not the model's instructions.
     live = _custom_tool_deltas(parts)
     assert [delta.data for delta in live] == [
         f"{full[:2000]}\n\n[{SPILLED_OUTPUT_NOTE}]\n\n{full[-1000:]}"
@@ -3683,9 +3602,9 @@ def test_results_after_the_step_budget_is_used_up_spill(
     def text(call_id: str) -> str:
         return call_id + "x" * 45_000
 
-    _offer_mcp_tool(monkeypatch, "fetch_page", text)
+    fetch_page = _offer_result_tool(monkeypatch, "fetch_page", text)
     call_ids = [f"page{index}" for index in range(5)]
-    llm = ChatLLM([_calls_step("fetch_page", call_ids), Delta(content="Done.")])
+    llm = ChatLLM([_calls_step(fetch_page, call_ids), Delta(content="Done.")])
     chat.send(llm)
 
     shown = {call_id: last_tool_text(llm, call_id) for call_id in call_ids}
@@ -3714,8 +3633,8 @@ def test_a_large_result_that_the_vm_cannot_take_keeps_its_head_and_tail(
     node.agent.write_failures[ANY_PATH] = WriteFailure(
         SandboxDaemonErrorReason.INTERNAL
     )
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     chat.send(llm)
 
     full = json.dumps({"tool_result": _big("big")})
@@ -3743,7 +3662,7 @@ def test_a_large_citeable_tool_result_stays_whole(
     chat: SandboxChat,
     name: str,
 ) -> None:
-    _offer_mcp_tool(monkeypatch, name, _big)
+    _offer_result_tool(monkeypatch, name, _big, builtin=True)
     llm = ChatLLM([tool_step(name, "found", {}), Delta(content="Done.")])
     chat.send(llm)
 
@@ -3786,7 +3705,6 @@ def test_a_cell_over_its_output_limit_saves_its_output_to_the_vm(
     [saved] = saved_cells(db_session, chat.chat_session_id)
     assert (saved.stdout, saved.result, saved.error) == ("", None, None)
     assert saved.spilled == SpilledOutput(head=output[:2000], tail=output[-1000:])
-    # The card shows the head and the tail with a note, live and on replay.
     card = f"{output[:2000]}\n\n[{SPILLED_OUTPUT_NOTE}]\n\n{output[-1000:]}"
     [live] = final_deltas(parts)
     assert (live.stdout, live.result) == (card, None)
@@ -3897,8 +3815,6 @@ def test_a_cell_that_closes_after_a_large_observation_spills_both_records(
     assert b"row 5700\n" in amended_data
     [closing] = amended
     [saved] = _saved_results(db_session, chat.chat_session_id)
-    # The closing record follows the observation as the model got it, and
-    # ends with the note of its own file.
     observed = last_tool_text(llm, "start")
     assert f'<persisted-output path="{path}" ' in observed
     assert closing.content.startswith(f"{observed}\n\n")
@@ -3914,9 +3830,6 @@ def test_a_cell_that_closes_after_a_large_observation_spills_both_records(
     follow_up = ChatLLM([Delta(content="It ran.")])
     chat.send(follow_up, code_mode=True)
     assert last_tool_text(follow_up, "start") == closing.content
-
-
-# The file copy status line
 
 
 def _scripted_status(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -3991,15 +3904,12 @@ def test_the_file_status_follows_a_spilled_exec_result(
     )
     parts = chat.send(llm)
 
-    # The model gets the exec result with the spill note, then the status
-    # line.
     shown = last_tool_text(llm, "seq")
     assert "<persisted-output path=" in shown
     assert given == ["[files] Copying: attachments/0.txt."]
     assert shown.endswith(f"</persisted-output>\n\n{given[0]}")
     [saved] = _saved_results(db_session, chat.chat_session_id)
     assert saved.content == shown
-    # The card shows the spilled output, not the status.
     assert _exec_end(parts).output == _card(_seq(20_000))
 
 
@@ -4038,9 +3948,6 @@ def test_a_closed_cell_keeps_one_file_status_line(
         apply_amendments(run, amendments)
 
     monkeypatch.setattr(Run, "_apply_amendments", captured)
-    # The cell's sandbox call starts the copy. The cell yields its
-    # observation, runs on, and the end of the response closes it with an
-    # amendment that starts from the recorded observation.
     program = (
         "await tools.exec_command(cmd='echo hi')\n"
         "print('started')\nyield_control()\nawait asyncio.sleep(60)\n"
@@ -4135,8 +4042,8 @@ def test_a_chat_without_a_sandbox_keeps_a_large_result_whole(
     chat: SandboxChat,
 ) -> None:
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     chat.send(llm)
 
     value = {"tool_result": _big("big")}
@@ -4205,7 +4112,6 @@ def test_parallel_cells_over_their_limit_spill_in_one_step_past_the_budget(
             [tool_step(EXEC_COMMAND_TOOL_NAME, "echo", {"cmd": "echo hi"})],
             id="after_a_command",
         ),
-        # The spill alone sets up no session on the VM.
         pytest.param([], id="spill_only"),
     ],
 )
@@ -4218,7 +4124,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     steps: list[Delta],
 ) -> None:
     monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
             user=user,
@@ -4232,7 +4138,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     for chat in chats:
         chat.send(
             ChatLLM(
-                [*steps, tool_step("fetch_report", "big", {}), Delta(content="Done.")]
+                [*steps, tool_step(fetch_report, "big", {}), Delta(content="Done.")]
             )
         )
     ref = chats[0].ref(db_session)
@@ -4258,7 +4164,7 @@ def test_the_oldest_spilled_results_of_any_chat_go_past_the_vm_limit(
 ) -> None:
     # Two results of about 60,000 bytes do not fit.
     monkeypatch.setattr(spill, "TOOL_RESULTS_MAX_BYTES", 100_000)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
             user=user,
@@ -4276,9 +4182,7 @@ def test_the_oldest_spilled_results_of_any_chat_go_past_the_vm_limit(
         return [path for path in _spills(node, ref) if path.startswith(prefix)]
 
     for chat in chats:
-        chat.send(
-            ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
-        )
+        chat.send(ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")]))
         # Eviction runs after the write returns.
         _wait_until(lambda: sum(map(len, _spills(node, ref).values())) <= 100_000)
 
@@ -4360,7 +4264,6 @@ def test_the_model_gets_its_cut_of_large_command_output_and_the_file_the_rest(
     assert saved.content == shown
     assert isinstance(saved.details, SandboxExecResult)
     assert saved.details.output == ""
-    # The card's output is cut either way.
     assert saved.details.truncated
     assert saved.details.spilled == SpilledOutput(head=full[:2000], tail=full[-1000:])
     live = _exec_end(parts)
@@ -4376,7 +4279,6 @@ def test_command_output_that_its_cut_barely_shortens_still_spills(
     chat: SandboxChat,
 ) -> None:
     output = _seq(20_000)
-    # The largest budget, in tokens of 4 characters, that cuts the output.
     max_tokens = (len(output) - 1) // 4
     max_chars = max_tokens * 4
     llm = ChatLLM(
@@ -4498,9 +4400,6 @@ def test_a_program_that_prints_a_mebibyte_of_command_output_spills_its_cell(
     assert len(shown) < 42_000
 
 
-# Chat files in attachments/
-
-# A 1x1 PNG.
 _PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
@@ -4606,7 +4505,6 @@ def test_a_late_upload_gets_its_path_in_its_message_and_reaches_the_vm(
     ref = chat.ref(db_session)
     _wait_until(lambda: _attachments(node, ref) == {first_path: b"first report"})
 
-    # Later in the chat: a file with the same name, and an image.
     late = attach("report.txt", b"late report")
     late_path = f"attachments/{_vm_name(late['id'], 'report.txt')}"
     image = attach("chart.png", _PNG, ChatFileType.IMAGE)
@@ -4627,7 +4525,6 @@ def test_a_late_upload_gets_its_path_in_its_message_and_reaches_the_vm(
     # The earlier file is in place, so it is not copied again.
     assert node.agent.write_paths.count(first_path) == 1
 
-    # Each message names its files' paths.
     texts = _user_texts(llm)
     assert (
         f"File: report.txt\nIn the VM: {first_path}\nfirst report\nEnd of File"
@@ -4780,7 +4677,6 @@ def test_a_turn_without_a_sandbox_call_copies_nothing(
     chat.send(ChatLLM([Delta(content="Hi.")]), file_descriptors=[attach("a.txt", b"a")])
     assert chat_turn_work.wait_idle(timeout=30)
     assert str(chat.ref(db_session).sandbox_id) not in node.agent.vms
-    # The turn holds its copy generation from its start.
     assert (
         get_cache_backend(tenant_id=TENANT_ID).get(
             copy_generation_key(chat.chat_session_id)
@@ -4873,7 +4769,6 @@ def test_a_hosted_agent_run_copies_the_chat_files(
     [path] = copied
     del node.agent.files[(str(ref.sandbox_id), str(ref.session_id), path)]
 
-    # A message for the idle worker, which an agent host runs.
     spawn = db_session.scalars(
         select(ToolCallRecord).where(
             ToolCallRecord.chat_session_id == chat.chat_session_id,
@@ -4957,9 +4852,6 @@ def test_a_change_to_an_attachment_says_that_it_is_not_saved(
 
     assert changed("attachments/a.txt").endswith(f"\n\n{ATTACHMENTS_NOT_SAVED_NOTE}")
     assert ATTACHMENTS_NOT_SAVED_NOTE not in changed("notes.txt")
-
-
-# open_url
 
 
 def _web_page(index: int, chars: int) -> MockWebContent:
@@ -5082,7 +4974,6 @@ def test_open_url_spills_whole_pages_and_the_model_keeps_excerpts_and_citations(
         node.agent.write_failures[ANY_PATH] = WriteFailure(
             SandboxDaemonErrorReason.INTERNAL
         )
-    # Each page is over its 15,000-character excerpt.
     pages = [_web_page(index, 40_000) for index in range(1, MAX_URLS_PER_CALL + 1)]
     whole = [page.content for page in pages]
     # The answer cites a page whose middle only the file holds.
@@ -5100,8 +4991,6 @@ def test_open_url_spills_whole_pages_and_the_model_keeps_excerpts_and_citations(
         return
     document_ids = [WEB_SEARCH_PREFIX + page.url for page in pages]
     [(path, data)] = _spills(node, chat.ref(db_session)).items()
-    # The file holds each whole page, one for each line, with its citation
-    # number.
     assert _file_pages(data) == [
         SearchResult(document=number, title=page.title, url=page.url, content=text)
         for number, (page, text) in enumerate(zip(pages, whole, strict=True), start=1)
@@ -5125,7 +5014,6 @@ def test_open_url_spills_whole_pages_and_the_model_keeps_excerpts_and_citations(
         "The pages above are excerpts. The file holds each page whole, one JSON "
         f"object for each line; cite a page by its number:\n{listing}",
     )
-    # The citation resolves, and the card's highlights are the excerpts.
     [saved] = [
         result
         for result in _saved_results(db_session, chat.chat_session_id)
@@ -5250,8 +5138,6 @@ def test_a_page_past_the_call_limit_keeps_the_excerpt_that_the_model_got(
             for page in saved
         ]
         shown, note = last_tool_text(llm, "open").split("\n\n<persisted-output ")
-        # The fourth page holds the excerpt that the model got, and the note
-        # names every page.
         assert saved[3] == SearchResults.model_validate_json(shown).results[3]
         assert "\n4. [4] " in note
     # Two pages whole, the third cut at the limit after its snippet, so
@@ -5547,7 +5433,6 @@ def test_an_indexed_document_spills_whole(
     node: RunningFakeAgent,
     chat: SandboxChat,
 ) -> None:
-    # Over the 150,000 characters that the model gets of one call.
     url = "https://wiki.example.com/guide"
     text = "i" * 200_000
     _index_document(monkeypatch, url, text)
@@ -5661,7 +5546,6 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
         for bundle_id in delete_skill(plugin, db_session):
             delete_bundle_blob(get_default_file_store(), bundle_id)
         db_session.commit()
-    # A skill goes in its folder: the name with ":" replaced by "--".
     assert [name for _, name in node.agent.skill_installs] == ["onyx--pptx", custom]
     files = {path for _, _, path in node.agent.files}
     assert f"{CHAT_SKILLS_PATH}/onyx--pptx/scripts/lint.py" in files

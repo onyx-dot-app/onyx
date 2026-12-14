@@ -5,10 +5,6 @@ import { useState } from "react";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgUser } from "@opal/icons";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type IconContainerSize =
   | "secondary"
   | "main-ui"
@@ -73,10 +69,6 @@ type IconContainerProps = IconContainerContentProps & {
    */
   type?: IconContainerType;
 };
-
-// ---------------------------------------------------------------------------
-// IconContainer
-// ---------------------------------------------------------------------------
 
 /**
  * Fixed-size icon slot (Figma Icon Container): a bare glyph, or the round

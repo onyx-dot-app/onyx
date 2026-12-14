@@ -3,7 +3,8 @@ import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { IntegrationCredentialsDialog } from "@tests/e2e/pages/IntegrationCredentialsDialog";
 
 /** One integration of a member at /app/customize/integrations/[id]: the
- * header's Install or Uninstall, the "..." menu, then the actions. */
+ * header's Connect or Disconnect, the "..." menu, then the Overview and
+ * Actions tabs. */
 export class CustomizeIntegrationPage {
   readonly page: Page;
   readonly credentials: IntegrationCredentialsDialog;
@@ -24,37 +25,37 @@ export class CustomizeIntegrationPage {
     await this.expectLoaded();
   }
 
-  /** Waits for the integration: Advanced shows only once it loaded, not
-   * beside the fallback heading of the loading page. */
+  /** Waits for the integration: the Overview's Sign-in fact shows only once
+   * it loaded, not beside the fallback heading of the loading page. */
   async expectLoaded(): Promise<void> {
     await expect(
       this.page
         .locator("[data-main-container]")
-        .getByRole("button", { name: "Advanced", exact: true })
+        .getByText("Sign-in", { exact: true })
     ).toBeVisible();
   }
 
-  /** Install also signs in: it opens the sign-in when one is needed. */
-  installButton(integration: string): Locator {
+  /** Connect also signs in: it opens the sign-in when one is needed. */
+  connectButton(integration: string): Locator {
     return this.page.getByRole("button", {
-      name: `Install ${integration}`,
+      name: `Connect ${integration}`,
       exact: true,
     });
   }
 
-  uninstallButton(integration: string): Locator {
+  disconnectButton(integration: string): Locator {
     return this.page.getByRole("button", {
-      name: `Uninstall ${integration}`,
+      name: `Disconnect ${integration}`,
       exact: true,
     });
   }
 
-  /** Clicks Install in the page header. */
+  /** Clicks Connect in the page header. */
   async startConnect(integration: string): Promise<void> {
-    await this.installButton(integration).click();
+    await this.connectButton(integration).click();
   }
 
-  /** Clicks Install on an OAuth integration and returns the provider's
+  /** Clicks Connect on an OAuth integration and returns the provider's
    * sign-in tab that Onyx opens. */
   async startOAuthConnect(integration: string): Promise<Page> {
     const tab = this.page.context().waitForEvent("page");
@@ -62,21 +63,21 @@ export class CustomizeIntegrationPage {
     return tab;
   }
 
-  /** An installed integration that the user can use has Uninstall; one to
-   * install or sign in to has Install. */
-  async expectInstalled(
+  /** A connected integration has Disconnect; one that is not connected has
+   * Connect. */
+  async expectConnected(
     integration: string,
-    installed: boolean
+    connected: boolean
   ): Promise<void> {
     await expect(
-      installed
-        ? this.uninstallButton(integration)
-        : this.installButton(integration)
+      connected
+        ? this.disconnectButton(integration)
+        : this.connectButton(integration)
     ).toBeVisible();
     await expect(
-      installed
-        ? this.installButton(integration)
-        : this.uninstallButton(integration)
+      connected
+        ? this.connectButton(integration)
+        : this.disconnectButton(integration)
     ).toHaveCount(0);
   }
 
@@ -86,39 +87,44 @@ export class CustomizeIntegrationPage {
     await expect(this.page.getByText(text, { exact: true })).toBeVisible();
   }
 
-  /** Installs with the API key form: fills each field by label and saves. */
+  /** Connects with the API key form: fills each field by label and saves. */
   async connectWithCredentials(
     integration: string,
     fields: Record<string, string>
   ): Promise<void> {
     await this.startConnect(integration);
     await this.credentials.submit(fields);
-    await this.expectInstalled(integration, true);
+    await this.expectConnected(integration, true);
   }
 
-  /** Installs an integration that needs no sign-in, or uninstalls one. */
-  async setEnabled(integration: string, enabled: boolean): Promise<void> {
+  /** Connects an integration that needs no sign-in, or disconnects one. */
+  async setConnected(integration: string, connected: boolean): Promise<void> {
+    // Connect turns the integration on; Disconnect deletes the connection,
+    // which also turns it off.
     const response = this.page.waitForResponse(
       (candidate) =>
-        /\/api\/integrations\/\d+\/enabled$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
+        new RegExp(
+          `/api/integrations/\\d+/${connected ? "enabled" : "connection"}$`
+        ).test(new URL(candidate.url()).pathname) &&
+        candidate.request().method() === (connected ? "PUT" : "DELETE")
     );
     await (
-      enabled
-        ? this.installButton(integration)
-        : this.uninstallButton(integration)
+      connected
+        ? this.connectButton(integration)
+        : this.disconnectButton(integration)
     ).click();
     expect((await response).ok()).toBeTruthy();
-    await this.expectInstalled(integration, enabled);
+    await this.expectConnected(integration, connected);
   }
 
-  /** Uninstalls; it also removes the user's own sign-in. */
-  async uninstall(integration: string): Promise<void> {
-    await this.setEnabled(integration, false);
+  /** Opens the Actions tab, which shows once the integration has actions. */
+  async openActionsTab(): Promise<void> {
+    const tab = this.page.getByRole("tab", { name: "Actions", exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
   }
 
-  /** The Allow, Ask and Blocked choice of one action. */
+  /** The Allow, Ask and Blocked choice of one action, on the Actions tab. */
   actionChoice(action: string): Locator {
     return this.page.getByRole("group", {
       name: `How ${action} runs`,
@@ -128,6 +134,7 @@ export class CustomizeIntegrationPage {
 
   /** Saves Allow, or back to Ask, as the user's choice of one action. */
   async setAlwaysAllow(action: string, allow: boolean): Promise<void> {
+    await this.openActionsTab();
     const button = this.actionChoice(action).getByRole("button", {
       name: allow ? "Allow" : "Ask",
       exact: true,
@@ -143,32 +150,5 @@ export class CustomizeIntegrationPage {
     await button.click();
     expect((await response).ok()).toBeTruthy();
     await expect(button).toHaveAttribute("aria-pressed", "true");
-  }
-
-  /** Opens "Share" from the "..." menu and adds one person by email. */
-  async shareWith(integration: string, email: string): Promise<void> {
-    await this.page
-      .getByRole("button", { name: `More actions for ${integration}` })
-      .click();
-    await this.page
-      .getByRole("menuitem", { name: "Share", exact: true })
-      .click();
-    const dialog = this.page.getByRole("dialog", {
-      name: `Share ${integration}`,
-    });
-    await expect(dialog).toBeVisible();
-    await dialog
-      .getByPlaceholder("Add users, groups, and accounts")
-      .fill(email);
-    await this.page.getByRole("option", { name: email }).click();
-    const response = this.page.waitForResponse(
-      (candidate) =>
-        /\/api\/integrations\/\d+\/access$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
-    );
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await response).ok()).toBeTruthy();
-    await expect(dialog).toBeHidden();
   }
 }

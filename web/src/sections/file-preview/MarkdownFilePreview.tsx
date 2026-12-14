@@ -8,7 +8,7 @@ import rehypeKatex from "rehype-katex";
 import { rehypeDirection } from "@/lib/rehypeDirection";
 import { transformLinkUri, URI_SCHEME_REGEX } from "@/lib/utils";
 import "katex/dist/katex.min.css";
-import "@/lib/timeline/chat/message/custom-code-styles.css";
+import "@/lib/answerText/styles.css";
 import { AnswerCodeBlock, InlineCode } from "@/lib/answerText/codeBlocks";
 
 const REHYPE_PLUGINS: PluggableList = [rehypeKatex, rehypeDirection];

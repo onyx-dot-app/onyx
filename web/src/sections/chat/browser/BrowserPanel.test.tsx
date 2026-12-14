@@ -325,7 +325,6 @@ test("an upload that ends after its file chooser closed does not answer", async 
     new File(["a"], "a.txt")
   );
   await waitFor(() => expect(uploadBrowserFiles).toHaveBeenCalled());
-  // The page gives up on the chooser and asks again
   act(() => {
     socket().receive({ type: "fileChooserClosed", id: "f1" });
     socket().receive({ type: "fileChooser", id: "f2", multiple: false });
@@ -806,7 +805,6 @@ test("a page switch forgets the old page's clicks, held buttons, keys and touch"
     { action: "down", clickCount: 1 },
     { action: "up" },
   ]);
-  // A held button, a held key and a finger on page A
   const input = screen.getByRole("textbox", { name: "Browser page" });
   act(() => input.focus());
   fireEvent.keyDown(input, { key: "a", code: "KeyA" });
@@ -828,7 +826,6 @@ test("a touch that starts outside the page clicks nothing", async () => {
   const { container } = await renderPanel();
   openControlled();
   act(() => socket().receive({ type: "viewport", width: 400, height: 200 }));
-  // A 400x200 frame in a 400x300 canvas leaves 50px bands above and below
   const canvas = await paintFrame(container);
   const touch = { pointerId: 1, pointerType: "touch", isPrimary: true };
   fireEvent.pointerDown(canvas, { ...touch, clientX: 200, clientY: 46 });

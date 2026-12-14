@@ -25,7 +25,6 @@ HUNK_HEADER_MARKERS = (ADD_FILE_MARKER, DELETE_FILE_MARKER, UPDATE_FILE_MARKER)
 _HEREDOC_OPENERS = ("<<EOF", "<<'EOF'", '<<"EOF"')
 _SOURCE_LINE_ENDING = re.compile(r"\r\n|\r|\n")
 _DEFAULT_LINE_ENDING = "\n"
-# Typographic punctuation folded to ASCII in the most lenient seek pass.
 _PUNCTUATION_TO_ASCII = str.maketrans(
     {
         **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
@@ -47,18 +46,15 @@ _SEEK_PASSES: tuple[Callable[[str], str], ...] = (
 # Largest input of a file tool call (a patch, the strings of an edit, or the
 # contents of a write), in UTF-8 bytes.
 FILE_TOOL_MAX_INPUT_BYTES = 1 << 20
-# Largest file that the file tools read to update it, and that an edit makes.
 FILE_TOOL_MAX_FILE_BYTES = 10 << 20
 # Largest total of updated file contents that one patch holds before it
 # writes: the server keeps them in memory.
 APPLY_PATCH_MAX_STAGED_BYTES = 32 << 20
-# Most lines of a file that an update reads.
 MAX_UPDATE_LINES = 500_000
 # Most source lines that the searches of one patch read (all hunks, all
 # passes): a patch of many hunks must not hold an API thread.
 MAX_SEEK_LINES = 50_000_000
 
-# (start index in the source lines, number of source lines replaced, new lines)
 Replacement = tuple[int, int, list[str]]
 
 
@@ -293,7 +289,6 @@ def parse_patch(text: str) -> list[PatchHunk]:
     )
     error = _envelope_error(lines)
     if error is not None:
-        # Lenient: a heredoc wrapper around the envelope.
         if not (
             len(lines) >= 4
             and lines[0] in _HEREDOC_OPENERS
@@ -304,7 +299,6 @@ def parse_patch(text: str) -> list[PatchHunk]:
         inner_error = _envelope_error(lines)
         if inner_error is not None:
             raise inner_error
-    # lines[0] is `*** Begin Patch` and lines[-1] is `*** End Patch`.
     end_index = len(lines) - 1
     hunks: list[PatchHunk] = []
     index = 1
@@ -377,27 +371,55 @@ def _seek_sequence(
     search_start = max(len(lines) - len(pattern), start) if eof else start
     for normalize in _SEEK_PASSES:
         budget.spend(len(lines) - search_start)
-        wanted = [normalize(line) for line in pattern]
-        # fallback[i]: the longest proper prefix of wanted[: i + 1] that is
-        # also its suffix.
-        fallback = [0] * len(wanted)
-        matched = 0
-        for index in range(1, len(wanted)):
-            while matched and wanted[index] != wanted[matched]:
-                matched = fallback[matched - 1]
-            if wanted[index] == wanted[matched]:
-                matched += 1
-            fallback[index] = matched
-        matched = 0
-        for index in range(search_start, len(lines)):
-            line = normalize(lines[index])
-            while matched and line != wanted[matched]:
-                matched = fallback[matched - 1]
-            if line == wanted[matched]:
-                matched += 1
-                if matched == len(wanted):
-                    return index - len(wanted) + 1
+        found = next(_pattern_starts(lines, pattern, search_start, normalize), None)
+        if found is not None:
+            return found
     return None
+
+
+def _matches_elsewhere(
+    lines: list[str], pattern: list[str], start: int, found: int, budget: SeekBudget
+) -> bool:
+    """Whether a pass of `_seek_sequence` also finds `pattern` at an index
+    >= `start` other than `found`."""
+    for normalize in _SEEK_PASSES:
+        budget.spend(len(lines) - start)
+        if any(
+            index != found
+            for index in _pattern_starts(lines, pattern, start, normalize)
+        ):
+            return True
+    return False
+
+
+def _pattern_starts(
+    lines: list[str],
+    pattern: list[str],
+    start: int,
+    normalize: Callable[[str], str],
+) -> Iterator[int]:
+    """Each index >= `start` where the non-empty `pattern` occurs in `lines`
+    under `normalize`, overlaps included. A Knuth-Morris-Pratt scan: linear in
+    the lines it reads, whatever repeats."""
+    wanted = [normalize(line) for line in pattern]
+    fallback = [0] * len(wanted)
+    matched = 0
+    for index in range(1, len(wanted)):
+        while matched and wanted[index] != wanted[matched]:
+            matched = fallback[matched - 1]
+        if wanted[index] == wanted[matched]:
+            matched += 1
+        fallback[index] = matched
+    matched = 0
+    for index in range(start, len(lines)):
+        line = normalize(lines[index])
+        while matched and line != wanted[matched]:
+            matched = fallback[matched - 1]
+        if line == wanted[matched]:
+            matched += 1
+            if matched == len(wanted):
+                yield index - len(wanted) + 1
+                matched = fallback[matched - 1]
 
 
 def _compute_replacements(
@@ -405,6 +427,7 @@ def _compute_replacements(
     path: str,
     chunks: list[UpdateChunk],
     budget: SeekBudget,
+    unique: bool,
 ) -> list[Replacement]:
     replacements: list[Replacement] = []
     line_index = 0
@@ -416,6 +439,22 @@ def _compute_replacements(
             if context_index is None:
                 raise PatchError(
                     f"Failed to find context '{chunk.change_context}' in {path}"
+                )
+            if (
+                unique
+                and not chunk.old_lines
+                and not chunk.is_end_of_file
+                and _matches_elsewhere(
+                    original_lines,
+                    [chunk.change_context],
+                    line_index,
+                    context_index,
+                    budget,
+                )
+            ):
+                raise PatchError(
+                    f"Context '{chunk.change_context}' matches more than one "
+                    f"place in {path}; add context lines to the hunk"
                 )
             line_index = context_index + 1
 
@@ -447,6 +486,16 @@ def _compute_replacements(
             raise PatchError(
                 f"Failed to find expected lines in {path}:\n"
                 + "\n".join(chunk.old_lines)
+            )
+        if (
+            unique
+            and pattern
+            and not chunk.is_end_of_file
+            and _matches_elsewhere(original_lines, pattern, line_index, found, budget)
+        ):
+            raise PatchError(
+                f"Expected lines match more than one place in {path}; add context "
+                "lines or an @@ heading:\n" + "\n".join(chunk.old_lines)
             )
 
         # Keep matched context lines from the source so their exact text and
@@ -482,9 +531,15 @@ def update_contents(
     original: str,
     chunks: list[UpdateChunk],
     budget: SeekBudget | None = None,
+    *,
+    unique: bool = False,
 ) -> str:
     """Apply update chunks to `original`. `path` appears only in error messages.
     `budget` spans the files of one patch (default: a new one).
+
+    Each chunk changes the first match after the chunk before it, as Codex's
+    apply_patch does. With `unique`, a chunk whose lines also match later
+    fails instead, so a change cannot land in the wrong one of two places.
 
     Unchanged lines keep their line endings. New lines use the first line ending
     in the file (LF if none), and every line of the result ends with one.
@@ -509,7 +564,11 @@ def update_contents(
     )
 
     replacements = _compute_replacements(
-        [text for text, _ in source_lines], path, chunks, budget or SeekBudget()
+        [text for text, _ in source_lines],
+        path,
+        chunks,
+        budget or SeekBudget(),
+        unique,
     )
 
     output: list[str] = []
@@ -594,7 +653,6 @@ def edit_text(original: str | None, old: str, new: str, replace_all: bool) -> st
 
     def matches() -> Iterator[tuple[int, int]]:
         """The span in `original` of each match, left to right, without overlaps."""
-        # The index in `text` of each CRLF.
         crlf_indexes = (
             crlf.start() - crlfs_before
             for crlfs_before, crlf in enumerate(re.finditer("\r\n", original))

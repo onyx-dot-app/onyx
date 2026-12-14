@@ -19,6 +19,7 @@ from onyx.db.enums import (
 )
 from onyx.db.models import ActionApproval, ChatSession
 from onyx.utils.logger import setup_logger
+from onyx.utils.postgres_sanitization import sanitize_string
 
 logger = setup_logger()
 
@@ -45,6 +46,7 @@ def insert_action_approval(
     integration_id: int | None = None,
     decision: ApprovalDecision | None = None,
     decided_via: ApprovalDecidedVia | None = None,
+    decision_reason: str | None = None,
     chat_session_id: UUID,
     command_id: UUID,
 ) -> ActionApproval:
@@ -78,6 +80,9 @@ def insert_action_approval(
         decision=decision,
         decided_at=datetime.now(timezone.utc) if decision is not None else None,
         decided_via=decided_via,
+        decision_reason=(
+            sanitize_string(decision_reason) if decision_reason is not None else None
+        ),
     )
     db_session.add(row)
     db_session.flush()

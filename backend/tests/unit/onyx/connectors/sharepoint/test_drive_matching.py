@@ -314,8 +314,6 @@ def test_resolve_drive_personal_prefers_type_over_name_collision() -> None:
     """A uniquely-typed primary drive wins even if another library reuses a name."""
     # Localized primary drive name so resolution must rely on driveType.
     primary = _drive("Mon lecteur OneDrive", drive_type="business")
-    # An extra library that happens to carry a fallback OneDrive name but is not
-    # the user's primary drive.
     extra_library = _drive("OneDrive", drive_type="documentLibrary")
 
     result = _resolve_personal([extra_library, primary])
@@ -333,7 +331,6 @@ def test_resolve_drive_personal_ambiguous_raises() -> None:
         _resolve_personal([first, second])
 
 
-# SharePoint strips "&" from the library URL, so "R&D Library" lives at "RD Library".
 _STRIPPED_URL_DRIVE = _drive("R&D Library", url_name="RD Library")
 _DOCUMENTS_SITE = SiteDescriptor(
     url="https://example.sharepoint.com/sites/sample",

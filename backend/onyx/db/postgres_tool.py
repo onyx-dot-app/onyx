@@ -11,7 +11,7 @@ own access-control mechanism (document ACL, hierarchy versioned filter,
 chat ownership).
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -25,33 +25,32 @@ from sqlalchemy import (
     String,
     and_,
     cast,
-    distinct,
     exists,
     false,
     func,
+    literal,
     or_,
     select,
     true,
+    union,
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import Result
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.sql.expression import CTE
+from sqlalchemy.sql.expression import CTE, Subquery
 
-from onyx.configs.constants import DocumentSource, MessageType
+from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import TimeRange
 from onyx.db.document_access import (
-    apply_resolved_document_access_filter,
+    apply_document_access_branches,
     resolve_document_access_pairs,
+    resolved_document_access_branches,
 )
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, HierarchyNodeType
 from onyx.db.hierarchy import escape_like_pattern, hierarchy_node_own_document_id
 from onyx.db.models import (
-    ChatMessage,
-    ChatMessage__SearchDoc,
-    ChatSession,
     Connector,
     ConnectorCredentialPair,
     Document,
@@ -60,7 +59,6 @@ from onyx.db.models import (
     DocumentSet,
     DocumentSet__ConnectorCredentialPair,
     HierarchyNode,
-    SearchDoc,
 )
 from onyx.db.models import Tag as TagRow
 from onyx.db.postgres_tool_models import (
@@ -268,6 +266,12 @@ def _date_range_filter(
 def _document_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
     """The knowledge clause ANDed with the request filters, except source
     types: those limit the pairs that grant access (`document_source_types`)."""
+    return and_(true(), *_document_scope_clauses(scope))
+
+
+def _document_scope_clauses(scope: DocumentScope) -> list[ColumnElement[bool]]:
+    """The conditions of `_document_scope_filter`; empty when the scope does
+    not filter documents."""
     clauses: list[ColumnElement[bool]] = []
     if scope.restricts_knowledge:
         clauses.append(_document_knowledge_filter(scope, _scope_subtree(scope)))
@@ -311,7 +315,7 @@ def _document_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
                 )
             )
         )
-    return and_(true(), *clauses)
+    return clauses
 
 
 def _hierarchy_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
@@ -352,6 +356,32 @@ def document_source_types(
     return [source for source in source_type if source in scope_sources]
 
 
+def _document_access_branches(
+    db_session: Session,
+    user_email: str | None,
+    external_group_ids: list[str],
+    *,
+    user_id: UUID | None,
+    prior_emails: list[str] | None,
+    source_type: list[DocumentSource] | None,
+    scope: DocumentScope | None,
+) -> list[ColumnElement[bool]]:
+    """`resolved_document_access_branches` for the user and the requested
+    sources."""
+    with _timeouts_as_tool_errors():
+        pairs = resolve_document_access_pairs(
+            db_session, user_id, document_source_types(source_type, scope)
+        )
+        return resolved_document_access_branches(
+            db_session,
+            pairs,
+            user_email,
+            external_group_ids,
+            user_id=user_id,
+            prior_emails=prior_emails,
+        )
+
+
 def _apply_document_filters(
     db_session: Session,
     stmt: Select,
@@ -369,15 +399,17 @@ def _apply_document_filters(
     scope: DocumentScope | None,
     ensure_connector_join: bool = False,
     document_ids: list[str] | None = None,
+    access: ColumnElement[bool] | None = None,
 ) -> Select:
     """Apply the document ACL plus the allowlisted filters.
 
     The ACL is `apply_document_access_filter`'s, with the granting pairs
     resolved first (`resolve_document_access_pairs`), so the planner sees each
-    pair's real size. A document in multiple cc_pairs yields duplicate rows,
-    so callers must dedupe (`GROUP BY` / `count(distinct ...)`). `hidden`
-    documents are excluded here — admins hid them from search, and this tool
-    must not be a bypass.
+    pair's real size. `access` replaces it with a clause built from
+    `_document_access_branches`. A document in multiple cc_pairs yields
+    duplicate rows, so callers must dedupe (`GROUP BY` / `DISTINCT` /
+    `UNION`). `hidden` documents are excluded here — admins hid them from
+    search, and this tool must not be a bypass.
 
     Date filters compare against `doc_updated_at` (source-updated time), so
     documents with an unknown source timestamp fall out of any date range.
@@ -387,20 +419,21 @@ def _apply_document_filters(
     for a doc id shared across cc_pairs of *different* sources — practically
     nonexistent, since doc ids embed source-specific URLs/ids.
     """
-    with _timeouts_as_tool_errors():
-        pairs = resolve_document_access_pairs(
-            db_session, user_id, document_source_types(source_type, scope)
+    if access is None:
+        branches = _document_access_branches(
+            db_session,
+            user_email,
+            external_group_ids,
+            user_id=user_id,
+            prior_emails=prior_emails,
+            source_type=source_type,
+            scope=scope,
         )
-    stmt = apply_resolved_document_access_filter(
-        db_session,
-        stmt,
-        pairs,
-        user_email,
-        external_group_ids,
-        user_id=user_id,
-        prior_emails=prior_emails,
+    else:
+        branches = [access]
+    stmt = apply_document_access_branches(stmt, branches).where(
+        Document.hidden.is_(False)
     )
-    stmt = stmt.where(Document.hidden.is_(False))
 
     if ensure_connector_join:
         stmt = stmt.join(
@@ -678,10 +711,9 @@ def _count_documents_stmt(
     parent_hierarchy_node_id: list[int] | None,
     scope: DocumentScope | None,
 ) -> Select:
-    stmt = select(func.count(distinct(Document.id))).select_from(Document)
-    return _apply_document_filters(
+    rows = _distinct_accessible_document_rows(
         db_session,
-        stmt,
+        lambda: select(_document_id_key()).select_from(Document),
         user_email,
         external_group_ids,
         user_id=user_id,
@@ -694,6 +726,90 @@ def _count_documents_stmt(
         parent_hierarchy_node_id=parent_hierarchy_node_id,
         scope=scope,
     )
+    if rows is None:
+        return select(literal(0))
+    return select(func.count()).select_from(rows)
+
+
+def _document_id_key() -> ColumnElement[str]:
+    """`Document.id` for removing duplicate rows. Byte order ("C") sorts
+    much faster than the database's text collation and gives the same
+    equality."""
+    return Document.id.collate("C").label("id")
+
+
+def _distinct_accessible_document_rows(
+    db_session: Session,
+    make_rows: Callable[[], Select],
+    user_email: str | None,
+    external_group_ids: list[str],
+    *,
+    user_id: UUID | None,
+    prior_emails: list[str] | None,
+    source_type: list[DocumentSource] | None,
+    title_contains: list[str] | None,
+    updated_after: datetime | None,
+    updated_before: datetime | None,
+    owned_by: list[str] | None,
+    parent_hierarchy_node_id: list[int] | None,
+    scope: DocumentScope | None,
+    ensure_connector_join: bool = False,
+) -> Subquery | None:
+    """The rows of `make_rows()` for the accessible documents that match the
+    filters, without duplicates; None when no pair grants the user anything.
+    The rows must include `_document_id_key()`.
+
+    Without a document filter, each access branch is its own SELECT under
+    UNION, so the ACL branch checks the document ACL before it joins the pair
+    table. With a document filter, one scan that applies it is faster."""
+    branches = _document_access_branches(
+        db_session,
+        user_email,
+        external_group_ids,
+        user_id=user_id,
+        prior_emails=prior_emails,
+        source_type=source_type,
+        scope=scope,
+    )
+    filters_documents = any(
+        value is not None
+        for value in (
+            title_contains,
+            updated_after,
+            updated_before,
+            owned_by,
+            parent_hierarchy_node_id,
+        )
+    ) or (scope is not None and bool(_document_scope_clauses(scope)))
+    # The scope's knowledge clause counts as a document filter, so its CTE,
+    # whose name must be unique in a statement, never reaches two branches.
+    if filters_documents and len(branches) > 1:
+        branches = [or_(*branches)]
+    selects = [
+        _apply_document_filters(
+            db_session,
+            make_rows(),
+            user_email,
+            external_group_ids,
+            user_id=user_id,
+            prior_emails=prior_emails,
+            source_type=source_type,
+            title_contains=title_contains,
+            updated_after=updated_after,
+            updated_before=updated_before,
+            owned_by=owned_by,
+            parent_hierarchy_node_id=parent_hierarchy_node_id,
+            scope=scope,
+            ensure_connector_join=ensure_connector_join,
+            access=branch,
+        )
+        for branch in branches
+    ]
+    if not selects:
+        return None
+    if len(selects) == 1:
+        return selects[0].distinct().subquery()
+    return union(*selects).subquery()
 
 
 def count_documents_for_tool(
@@ -803,24 +919,26 @@ def count_documents_grouped_for_tool(
     Returns at most `POSTGRES_TOOL_MAX_LIMIT + 1` groups, so a caller can tell
     that the list was cut off.
     """
-    count_col = func.count(distinct(Document.id)).label("count")
 
-    group_col: InstrumentedAttribute[DocumentSource] | ColumnElement[str]
-    if group_by == DocumentGroupBy.SOURCE:
-        group_col = Connector.source
-        stmt = select(group_col, count_col).select_from(Document)
-    else:
+    def group_rows() -> Select:
+        if group_by == DocumentGroupBy.SOURCE:
+            return select(
+                Connector.source.label("group_key"), _document_id_key()
+            ).select_from(Document)
         # Implicit-lateral set-returning function: unnest may reference the
         # document row it's joined against.
         owner_tv = (
             func.unnest(Document.primary_owners).table_valued("owner").render_derived()
         )
-        group_col = owner_tv.c.owner
-        stmt = select(group_col, count_col).select_from(Document).join(owner_tv, true())
+        return (
+            select(owner_tv.c.owner.label("group_key"), _document_id_key())
+            .select_from(Document)
+            .join(owner_tv, true())
+        )
 
-    stmt = _apply_document_filters(
+    rows = _distinct_accessible_document_rows(
         db_session,
-        stmt,
+        group_rows,
         user_email,
         external_group_ids,
         user_id=user_id,
@@ -834,19 +952,23 @@ def count_documents_grouped_for_tool(
         scope=scope,
         ensure_connector_join=group_by == DocumentGroupBy.SOURCE,
     )
+    if rows is None:
+        return []
+    count_col = func.count().label("count")
     stmt = (
-        stmt.group_by(group_col)
-        .order_by(count_col.desc(), group_col.asc())
+        select(rows.c.group_key, count_col)
+        .group_by(rows.c.group_key)
+        .order_by(count_col.desc(), rows.c.group_key.asc())
         .limit(POSTGRES_TOOL_MAX_LIMIT + 1)
     )
 
-    rows = _execute_with_timeout(db_session, stmt).all()
+    result = _execute_with_timeout(db_session, stmt).all()
     return [
         GroupCount(
             group=group.value if isinstance(group, DocumentSource) else str(group),
             count=count,
         )
-        for group, count in rows
+        for group, count in result
     ]
 
 
@@ -1008,359 +1130,3 @@ def count_hierarchy_nodes_for_tool(
         node_type=node_type,
         scope=scope,
     )
-
-
-# ============================= ChatSession =============================
-
-
-def _month_label(column: InstrumentedAttribute[datetime]) -> ColumnElement[str]:
-    return func.to_char(column, "YYYY-MM")
-
-
-def _owned_history_session(user_id: UUID | None) -> ColumnElement[bool]:
-    """Sessions the user sees in their own chat history: owned, not
-    soft-deleted, not incognito, and not a subagent's child session."""
-    return and_(
-        ChatSession.user_id == user_id,
-        ChatSession.deleted.is_(False),
-        ChatSession.incognito_record_mode.is_(None),
-        ChatSession.spawned_by_message_id.is_(None),
-    )
-
-
-def _apply_chat_session_filters(
-    stmt: Select,
-    user_id: UUID | None,
-    *,
-    description_contains: list[str] | None,
-    created_after: datetime | None,
-    created_before: datetime | None,
-    exclude_chat_session_id: UUID | None,
-) -> Select:
-    """Chat history is ownership-scoped: only the owner's sessions qualify.
-
-    `user_id` None means an auth-disabled deployment where sessions are stored
-    with NULL user_id (`==` renders IS NULL). OnyxBot (Slack) sessions are
-    included deliberately — they are still the user's own history. `exclude_chat_session_id` drops the
-    in-flight conversation, which would otherwise top-hit any search about
-    itself (the user's question is persisted before the tool runs).
-    """
-    stmt = stmt.where(_owned_history_session(user_id))
-    if description_contains is not None:
-        stmt = stmt.where(
-            _ilike_contains(ChatSession.description, description_contains)
-        )
-    if created_after is not None:
-        stmt = stmt.where(ChatSession.time_created >= created_after)
-    if created_before is not None:
-        stmt = stmt.where(ChatSession.time_created < created_before)
-    if exclude_chat_session_id is not None:
-        stmt = stmt.where(ChatSession.id != exclude_chat_session_id)
-    return stmt
-
-
-def query_chat_sessions_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    *,
-    description_contains: list[str] | None = None,
-    created_after: datetime | None = None,
-    created_before: datetime | None = None,
-    exclude_chat_session_id: UUID | None = None,
-    limit: int = POSTGRES_TOOL_DEFAULT_LIMIT,
-) -> list[ChatSession]:
-    """The user's chat sessions matching the filters, newest first, capped."""
-    stmt = select(ChatSession)
-    stmt = _apply_chat_session_filters(
-        stmt,
-        user_id,
-        description_contains=description_contains,
-        created_after=created_after,
-        created_before=created_before,
-        exclude_chat_session_id=exclude_chat_session_id,
-    )
-    stmt = stmt.order_by(ChatSession.time_created.desc(), ChatSession.id.desc()).limit(
-        _clamp_limit(limit)
-    )
-    return list(_execute_with_timeout(db_session, stmt).scalars().all())
-
-
-def count_chat_sessions_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    *,
-    description_contains: list[str] | None = None,
-    created_after: datetime | None = None,
-    created_before: datetime | None = None,
-    exclude_chat_session_id: UUID | None = None,
-) -> int:
-    """Exact count of the user's chat sessions matching the filters."""
-    stmt = select(func.count()).select_from(ChatSession)
-    stmt = _apply_chat_session_filters(
-        stmt,
-        user_id,
-        description_contains=description_contains,
-        created_after=created_after,
-        created_before=created_before,
-        exclude_chat_session_id=exclude_chat_session_id,
-    )
-    return _execute_with_timeout(db_session, stmt).scalar_one()
-
-
-def count_chat_sessions_by_month_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    *,
-    description_contains: list[str] | None = None,
-    created_after: datetime | None = None,
-    created_before: datetime | None = None,
-    exclude_chat_session_id: UUID | None = None,
-) -> list[GroupCount]:
-    """Per-month (YYYY-MM of creation) counts of matching sessions, newest first."""
-    month_col = _month_label(ChatSession.time_created).label("month")
-    count_col = func.count().label("count")
-    stmt = select(month_col, count_col).select_from(ChatSession)
-    stmt = _apply_chat_session_filters(
-        stmt,
-        user_id,
-        description_contains=description_contains,
-        created_after=created_after,
-        created_before=created_before,
-        exclude_chat_session_id=exclude_chat_session_id,
-    )
-    stmt = stmt.group_by(month_col).order_by(month_col.desc())
-    rows = _execute_with_timeout(db_session, stmt).all()
-    return [GroupCount(group=month, count=count) for month, count in rows]
-
-
-# ============================= ChatMessage =============================
-
-
-def _apply_chat_message_filters(
-    stmt: Select,
-    user_id: UUID | None,
-    *,
-    chat_session_id: list[UUID] | None,
-    content_contains: list[str] | None,
-    message_type: MessageType | None,
-    sent_after: datetime | None,
-    sent_before: datetime | None,
-    exclude_chat_session_id: UUID | None,
-) -> Select:
-    """Ownership is enforced by joining through the message's session (same
-    semantics as `_apply_chat_session_filters`).
-
-    Only USER/ASSISTANT messages with non-empty content qualify: the first
-    message of every session is an empty root node, and SYSTEM /
-    TOOL_CALL_RESPONSE rows are plumbing, not conversation. Edited-away tree
-    branches may still surface — acceptable; they were real messages.
-    """
-    stmt = stmt.join(ChatSession, ChatMessage.chat_session_id == ChatSession.id).where(
-        _owned_history_session(user_id),
-        ChatMessage.message_type.in_([MessageType.USER, MessageType.ASSISTANT]),
-        ChatMessage.message != "",
-    )
-    if chat_session_id is not None:
-        stmt = stmt.where(ChatMessage.chat_session_id.in_(chat_session_id))
-    if content_contains is not None:
-        stmt = stmt.where(_ilike_contains(ChatMessage.message, content_contains))
-    if message_type is not None:
-        stmt = stmt.where(ChatMessage.message_type == message_type)
-    if sent_after is not None:
-        stmt = stmt.where(ChatMessage.time_sent >= sent_after)
-    if sent_before is not None:
-        stmt = stmt.where(ChatMessage.time_sent < sent_before)
-    if exclude_chat_session_id is not None:
-        stmt = stmt.where(ChatMessage.chat_session_id != exclude_chat_session_id)
-    return stmt
-
-
-def query_chat_messages_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    *,
-    chat_session_id: list[UUID] | None = None,
-    content_contains: list[str] | None = None,
-    message_type: MessageType | None = None,
-    sent_after: datetime | None = None,
-    sent_before: datetime | None = None,
-    exclude_chat_session_id: UUID | None = None,
-    limit: int = POSTGRES_TOOL_DEFAULT_LIMIT,
-) -> list[ChatMessage]:
-    """The user's chat messages matching the filters, newest first, capped."""
-    stmt = select(ChatMessage)
-    stmt = _apply_chat_message_filters(
-        stmt,
-        user_id,
-        chat_session_id=chat_session_id,
-        content_contains=content_contains,
-        message_type=message_type,
-        sent_after=sent_after,
-        sent_before=sent_before,
-        exclude_chat_session_id=exclude_chat_session_id,
-    )
-    stmt = stmt.order_by(ChatMessage.time_sent.desc(), ChatMessage.id.desc()).limit(
-        _clamp_limit(limit)
-    )
-    return list(_execute_with_timeout(db_session, stmt).scalars().all())
-
-
-def count_chat_messages_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    *,
-    chat_session_id: list[UUID] | None = None,
-    content_contains: list[str] | None = None,
-    message_type: MessageType | None = None,
-    sent_after: datetime | None = None,
-    sent_before: datetime | None = None,
-    exclude_chat_session_id: UUID | None = None,
-) -> int:
-    """Exact count of the user's chat messages matching the filters."""
-    stmt = select(func.count()).select_from(ChatMessage)
-    stmt = _apply_chat_message_filters(
-        stmt,
-        user_id,
-        chat_session_id=chat_session_id,
-        content_contains=content_contains,
-        message_type=message_type,
-        sent_after=sent_after,
-        sent_before=sent_before,
-        exclude_chat_session_id=exclude_chat_session_id,
-    )
-    return _execute_with_timeout(db_session, stmt).scalar_one()
-
-
-def count_chat_messages_by_month_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    *,
-    chat_session_id: list[UUID] | None = None,
-    content_contains: list[str] | None = None,
-    message_type: MessageType | None = None,
-    sent_after: datetime | None = None,
-    sent_before: datetime | None = None,
-    exclude_chat_session_id: UUID | None = None,
-) -> list[GroupCount]:
-    """Per-month (YYYY-MM sent) counts of matching messages, newest first."""
-    month_col = _month_label(ChatMessage.time_sent).label("month")
-    count_col = func.count().label("count")
-    stmt = select(month_col, count_col).select_from(ChatMessage)
-    stmt = _apply_chat_message_filters(
-        stmt,
-        user_id,
-        chat_session_id=chat_session_id,
-        content_contains=content_contains,
-        message_type=message_type,
-        sent_after=sent_after,
-        sent_before=sent_before,
-        exclude_chat_session_id=exclude_chat_session_id,
-    )
-    stmt = stmt.group_by(month_col).order_by(month_col.desc())
-    rows = _execute_with_timeout(db_session, stmt).all()
-    return [GroupCount(group=month, count=count) for month, count in rows]
-
-
-# ============================== SearchDoc ==============================
-
-
-def _get_owned_chat_message(
-    db_session: Session,
-    user_id: UUID | None,
-    chat_message_id: int,
-) -> ChatMessage | None:
-    """The message, only if it belongs to one of the user's history sessions."""
-    stmt = (
-        select(ChatMessage)
-        .join(ChatSession, ChatMessage.chat_session_id == ChatSession.id)
-        .where(
-            ChatMessage.id == chat_message_id,
-            _owned_history_session(user_id),
-        )
-    )
-    return _execute_with_timeout(db_session, stmt).scalar_one_or_none()
-
-
-def _cited_search_doc_ids(message: ChatMessage) -> list[int]:
-    """SearchDoc ids actually cited by the message, in citation-number order.
-
-    `citations` maps citation number -> SearchDoc id; JSONB round-trips the
-    integer keys as strings.
-    """
-    citations = message.citations or {}
-    return [
-        int(search_doc_id)
-        for _, search_doc_id in sorted(citations.items(), key=lambda kv: int(kv[0]))
-    ]
-
-
-def query_search_docs_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    chat_message_id: int,
-    *,
-    cited_only: bool = True,
-    limit: int = POSTGRES_TOOL_DEFAULT_LIMIT,
-) -> list[SearchDoc]:
-    """SearchDoc snapshots for a past message the user owns.
-
-    A SearchDoc is a point-in-time retrieval snapshot with no ACL columns of
-    its own — access is scoped purely by ownership of the message, never by
-    re-checking the live Document's ACL (the user already saw this content).
-
-    `cited_only` (default) returns the docs the answer actually cited, in
-    citation order; `cited_only=False` widens to everything retrieved for the
-    message. Returns empty if the message isn't the user's.
-    """
-    message = _get_owned_chat_message(db_session, user_id, chat_message_id)
-    if message is None:
-        return []
-
-    if cited_only:
-        ordered_ids = _cited_search_doc_ids(message)[: _clamp_limit(limit)]
-        if not ordered_ids:
-            return []
-        docs = (
-            _execute_with_timeout(
-                db_session, select(SearchDoc).where(SearchDoc.id.in_(ordered_ids))
-            )
-            .scalars()
-            .all()
-        )
-        docs_by_id = {doc.id: doc for doc in docs}
-        return [docs_by_id[i] for i in ordered_ids if i in docs_by_id]
-
-    stmt = (
-        select(SearchDoc)
-        .join(
-            ChatMessage__SearchDoc,
-            ChatMessage__SearchDoc.search_doc_id == SearchDoc.id,
-        )
-        .where(ChatMessage__SearchDoc.chat_message_id == chat_message_id)
-        .order_by(SearchDoc.id)
-        .limit(_clamp_limit(limit))
-    )
-    return list(_execute_with_timeout(db_session, stmt).scalars().all())
-
-
-def count_search_docs_for_tool(
-    db_session: Session,
-    user_id: UUID | None,
-    chat_message_id: int,
-    *,
-    cited_only: bool = True,
-) -> int:
-    """Count of cited (default) or retrieved SearchDocs for a message the user owns."""
-    message = _get_owned_chat_message(db_session, user_id, chat_message_id)
-    if message is None:
-        return 0
-
-    if cited_only:
-        return len(_cited_search_doc_ids(message))
-
-    stmt = (
-        select(func.count())
-        .select_from(ChatMessage__SearchDoc)
-        .where(ChatMessage__SearchDoc.chat_message_id == chat_message_id)
-    )
-    return _execute_with_timeout(db_session, stmt).scalar_one()

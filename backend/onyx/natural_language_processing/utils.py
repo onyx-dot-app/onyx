@@ -48,7 +48,6 @@ class TiktokenTokenizer(BaseTokenizer):
             self.encoder = tiktoken.encoding_for_model(model_name)
 
     def encode(self, string: str) -> list[int]:
-        # this ignores special tokens that the model is trained on, see encode_ordinary for details
         return self.encoder.encode_ordinary(string)
 
     def tokenize(self, string: str) -> list[str]:
@@ -101,7 +100,6 @@ class HuggingFaceTokenizer(BaseTokenizer):
             )
 
     def encode(self, string: str) -> list[int]:
-        # this returns no special tokens
         return self._safer_encode(string).ids
 
     def tokenize(self, string: str) -> list[str]:
@@ -170,7 +168,6 @@ def _try_initialize_tokenizer(
                     tiktoken_error,
                 )
     else:
-        # If no provider specified, try HuggingFaceTokenizer
         try:
             tokenizer = HuggingFaceTokenizer(model_name)
             logger.info("Initialized HuggingFaceTokenizer for: %s", model_name)
@@ -182,7 +179,6 @@ def _try_initialize_tokenizer(
                 hf_error,
             )
 
-    # If both initializations fail, return None
     return None
 
 
@@ -214,7 +210,6 @@ def get_tokenizer(
     return _check_tokenizer_cache(provider_type, model_name)
 
 
-# Max characters per encode() call.
 _ENCODE_CHUNK_SIZE = 500_000
 
 

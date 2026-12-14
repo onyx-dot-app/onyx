@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import {
+  InputSingleSelect,
   SearchableTable,
   Text,
   type BadgeProps,
@@ -39,6 +40,9 @@ interface AdminNameCellProps {
   title: string | RichStr;
   description?: string | RichStr;
   badge?: BadgeProps | BadgeProps[];
+  /** Show a cut description in full in a tooltip. Turn it off where the
+   * row opens a page with the full text. @default true */
+  descriptionOverflowTooltip?: boolean;
 }
 
 /** The name cell of an admin table: the icon centred on the title and
@@ -48,21 +52,64 @@ export function AdminNameCell({
   title,
   description,
   badge,
+  descriptionOverflowTooltip = true,
 }: AdminNameCellProps) {
   return (
     <Section flexDirection="row" alignItems="center" gap={0.75} height="auto">
       <div className="shrink-0">
         <Icon size={20} />
       </div>
-      <div className="min-w-0 flex-1">
+      {/* No width of its own: a long description cannot widen the table, so
+          the one-line clamp cuts it and the row's "…" stays on screen. */}
+      <div className="w-0 min-w-0 flex-1">
         <Content
           title={title}
           description={description}
           badge={badge}
           titleMaxLines={1}
           descriptionMaxLines={1}
+          descriptionOverflowTooltip={descriptionOverflowTooltip}
         />
       </div>
     </Section>
   );
 }
+
+interface AdminSourceFilterProps {
+  /** The filter's accessible name, such as "Filter by source". */
+  label: string;
+  /** The option that shows every row, such as "All sources". */
+  allLabel: string;
+  /** The chosen value, or null for all. */
+  value: string | null;
+  /** The values the rows can have, in order. */
+  options: { value: string; title: string }[];
+  onChange: (value: string | null) => void;
+  disabled?: boolean;
+}
+
+/** A single-value filter of an admin table, beside its group filter. */
+export function AdminSourceFilter({
+  label,
+  allLabel,
+  value,
+  options,
+  onChange,
+  disabled,
+}: AdminSourceFilterProps) {
+  return (
+    <InputSingleSelect
+      aria-label={label}
+      placeholder={allLabel}
+      value={value ?? ALL}
+      defaultOption={ALL}
+      disabled={disabled}
+      // It only filters the rows shown, so a read-only page keeps it.
+      readingAid
+      options={[{ value: ALL, title: allLabel }, ...options]}
+      onValueChange={(next) => onChange(next === ALL ? null : next)}
+    />
+  );
+}
+
+const ALL = "all";

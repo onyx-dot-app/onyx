@@ -127,8 +127,6 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	return req, nil
 }
 
-// doJSON sends a JSON request and decodes the JSON response into result
-// (skipped when result is nil). Non-2xx responses return an *APIError.
 func (c *Client) doJSON(ctx context.Context, method, path string, reqBody any, result any) error {
 	var body io.Reader
 	if reqBody != nil {

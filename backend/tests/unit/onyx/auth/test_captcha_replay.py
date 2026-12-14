@@ -55,7 +55,6 @@ async def test_reserve_token_fails_open_on_redis_error() -> None:
         "get_shared_cache_backend",
         MagicMock(side_effect=RuntimeError("redis down")),
     ):
-        # No exception raised — replay protection is gracefully skipped.
         await _reserve_token_or_raise("any-token")
 
 
@@ -64,7 +63,6 @@ def test_replay_cache_key_is_sha256_prefixed() -> None:
     key = _replay_cache_key("raw-value")
     assert key.startswith("captcha:replay:")
     assert "raw-value" not in key
-    # Length = prefix + 64 hex chars.
     assert len(key) == len("captcha:replay:") + 64
 
 
@@ -94,7 +92,6 @@ async def test_reservation_released_when_google_unreachable() -> None:
         with pytest.raises(CaptchaVerificationError, match="service unavailable"):
             await verify_captcha_token("valid-token", CaptchaAction.SIGNUP)
 
-    # The reservation was claimed and then released.
     fake_redis.set_if_absent.assert_called_once()
     fake_redis.delete.assert_called_once()
 

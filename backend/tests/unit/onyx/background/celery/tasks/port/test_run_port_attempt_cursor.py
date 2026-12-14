@@ -51,7 +51,6 @@ def _patched(copy_result: tuple[int, bool], attempt: MagicMock) -> Any:
         ),
         "get_current_search_settings": MagicMock(return_value=MagicMock()),
         "get_secondary_search_settings": MagicMock(return_value=None),
-        # Startup target-validation guard: the attempt's settings is still the port target.
         "port_target_settings_id": MagicMock(return_value=attempt.search_settings_id),
         "mark_port_in_progress": MagicMock(return_value=True),
         "request_port_cancel": MagicMock(),
@@ -86,7 +85,6 @@ def test_cursor_not_advanced_when_batch_aborts() -> None:
 
 
 def test_cursor_advanced_when_batch_completes() -> None:
-    # Positive control: a fully-ported batch advances the cursor to its last id.
     attempt = _make_attempt()
     patches = _patched((5, False), attempt)
 

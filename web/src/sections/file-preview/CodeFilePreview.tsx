@@ -2,10 +2,7 @@
 
 import { useMemo } from "react";
 import { cn } from "@opal/utils";
-import {
-  MAX_HIGHLIGHTED_CHARACTERS,
-  useHighlightedLines,
-} from "@/lib/codeHighlight/hooks";
+import { useHighlightedLines } from "@/lib/codeHighlight/hooks";
 import { indentJson } from "@/lib/filePreview/indentJson";
 
 interface CodeFilePreviewProps {
@@ -26,10 +23,9 @@ export function CodeFilePreview({ text, language }: CodeFilePreviewProps) {
     () => (language === "json" ? indentJson(text) : text),
     [text, language]
   );
-  const highlight = !plaintext && shown.length <= MAX_HIGHLIGHTED_CHARACTERS;
   const highlightedLines = useHighlightedLines(
     shown,
-    highlight ? language : undefined
+    plaintext ? undefined : language
   );
   const lineNumbers = useMemo(
     () =>
@@ -64,9 +60,11 @@ export function CodeFilePreview({ text, language }: CodeFilePreviewProps) {
           plaintext ? "whitespace-pre-wrap wrap-break-word" : "whitespace-pre"
         )}
       >
-        {highlightedLines ? (
+        {highlightedLines?.source === shown ? (
           <code
-            dangerouslySetInnerHTML={{ __html: highlightedLines.join("\n") }}
+            dangerouslySetInnerHTML={{
+              __html: highlightedLines.lines.join("\n"),
+            }}
           />
         ) : (
           <code>{shown}</code>

@@ -47,7 +47,6 @@ PRIVATE = ChannelRef(
     team_id=TEAM_ID, id="19:private", display_name="Leads", membership_type="private"
 )
 TEAM_GROUP = f"team-members:{TEAM_ID}"
-# What a checkpoint saved by an older version holds: a channel with no type.
 UNTYPED = ChannelRef(team_id=TEAM_ID, id=CHANNEL_ID, display_name="General")
 CHANNEL_TYPE_URL = f"teams/{TEAM_ID}/channels/{CHANNEL_ID}?$select=membershipType"
 
@@ -203,7 +202,6 @@ def test_members_without_an_email_are_named_a_batch_at_a_time_once_a_run(
     for _ in range(2):
         assert _emails(client, directory) == list(known.values())
 
-    # Two listings of the same three members: two batches, asked for once.
     assert [body["ids"] for _, body in client.posted] == [["u1", "u2"], ["u3"]]
     assert not [url for url in _requested(client) if url.startswith("users/")]
 
@@ -474,7 +472,6 @@ def test_a_refused_channel_costs_its_own_group_and_the_listing_goes_on(
 
 
 def _refused_channel_listing(status: int) -> ClientRequestException:
-    # The SDK lists channels and raises its own error type, not an HTTPError.
     resp = response(status, {})
     resp.content = b""
     return ClientRequestException(response=resp)

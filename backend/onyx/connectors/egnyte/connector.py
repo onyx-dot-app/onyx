@@ -76,8 +76,6 @@ from onyx.utils.retry_wrapper import request_with_retries
 logger = setup_logger()
 
 _DOCUMENT_ID_PREFIX = "egnyte-"
-# Entries per folder listing page, and the checkpoint unit: one page of one
-# folder per load_from_checkpoint call.
 FOLDER_PAGE_SIZE = 200
 # Each page re-reads the last tenth of the previous one, which absorbs that
 # many deletions between two requests without skipping a live entry.
@@ -185,7 +183,6 @@ def _build_document(
         semantic_identifier=file.name,
         metadata=metadata,
         doc_updated_at=_parse_last_modified(file.last_modified),
-        # Egnyte gives a username, the closest it has to an email.
         primary_owners=(
             [BasicExpertInfo(email=file.uploaded_by)] if file.uploaded_by else None
         ),
@@ -212,7 +209,6 @@ def _reindex_failure(
 class EgnyteCheckpoint(ConnectorCheckpoint):
     # Folder paths left to walk, breadth first. None until the walk starts.
     todo: list[str] | None = None
-    # The folder being paged and the offset of its next page.
     current_path: str | None = None
     offset: int = 0
     # Entry paths of the page before, so the overlap is not yielded twice.
@@ -301,7 +297,6 @@ class EgnyteConnector(
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
         validate_domain(oauth_kwargs.egnyte_domain)
 
-        # Exchange code for token
         url = f"https://{oauth_kwargs.egnyte_domain}.egnyte.com/puboauth/token"
         redirect_uri = get_oauth_callback_uri(base_domain, "egnyte")
 
@@ -374,7 +369,6 @@ class EgnyteConnector(
     ) -> HierarchyNode:
         return HierarchyNode(
             raw_node_id=folder.folder_id,
-            # The configured folder is the top of this connector's tree.
             raw_parent_id=(
                 None if same_path(folder.path, self.folder_path) else folder.parent_id
             ),
@@ -684,7 +678,6 @@ class EgnyteConnector(
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
         if include_permissions and self._directory is None:
             self._directory = load_directory(self.ops)
-        # Folders and their nodes are shared by many failed files.
         folders: dict[str, tuple[EgnyteFolder, ExternalAccess | None]] = {}
         yielded_folder_ids: set[str] = set()
         for failure in errors:

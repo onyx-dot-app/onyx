@@ -91,7 +91,6 @@ def test_delete_user_cleans_up_join_tables(
 
     delete_user_from_db(user, db_session)
 
-    # Join tables should be deleted (not updated)
     for model in [DocumentSet__User, Persona__User, User__UserGroup, SamlAccount]:
         chain = query_chains[model]
         chain.filter.return_value.delete.assert_called_once()

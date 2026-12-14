@@ -60,7 +60,6 @@ func (in *installer) runLogs(ctx context.Context, l LogOptions) error {
 	cmd := in.compose.Command(in.deploymentDir(), stopFallbackEnv(), in.composeFileNames(true), args...)
 	cmd.Stdout, cmd.Stderr = in.deps.IOS.Out, in.deps.IOS.ErrOut
 	if _, err := in.deps.Runner.Run(ctx, cmd); err != nil {
-		// Ctrl-C is how a --follow ends, not a failure to report.
 		if ctx.Err() != nil {
 			return nil
 		}

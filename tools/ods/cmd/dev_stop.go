@@ -34,7 +34,6 @@ func runDevStop() error {
 		return fatalErrorf("Failed to find git root: %w", err)
 	}
 
-	// Find the container by the devcontainer label
 	out, err := exec.Command(
 		"docker", "ps", "-q",
 		"--filter", "label=devcontainer.local_folder="+root,

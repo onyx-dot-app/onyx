@@ -8,7 +8,9 @@ import { Button } from "@opal/components";
 import {
   InputContainer,
   InputTitleLine,
+  type InputSizeVariants,
 } from "@opal/components/inputs/container";
+import { InputLoader } from "@opal/components/inputs/loading";
 import { useOpalStrings } from "@opal/strings";
 import type { InputVariants, RichStr, WithoutStyles } from "@opal/types";
 import {
@@ -28,10 +30,15 @@ function clearNativeInput(input: HTMLInputElement) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export interface InputTypeInProps extends WithoutStyles<
-  Omit<React.InputHTMLAttributes<HTMLInputElement>, "disabled" | "readOnly">
-> {
+export type InputTypeInProps = WithoutStyles<
+  Omit<
+    React.InputHTMLAttributes<HTMLInputElement>,
+    "disabled" | "readOnly" | "size"
+  >
+> & {
   ref?: React.Ref<HTMLInputElement>;
+  /** Height and text size; see {@link InputSizeVariants}. Default `"lg"`. */
+  size?: InputSizeVariants;
   variant?: InputVariants;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
@@ -47,6 +54,17 @@ export interface InputTypeInProps extends WithoutStyles<
   /** Show the clear (×) button when the field has a value. */
   clearButton?: boolean;
   /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
+  /**
+   * Keeps the field on in a readable read-only region, for a field that only
+   * finds or filters what is shown. A search field (`icon="search"`) is one.
+   */
+  readingAid?: boolean;
+
+  /**
    * Read-only regardless of `variant`, for a field that is only a trigger
    * (a select's button trigger). `variant="readOnly"` implies it.
    */
@@ -56,7 +74,7 @@ export interface InputTypeInProps extends WithoutStyles<
    * even when focus moves into the list.
    */
   open?: boolean;
-}
+};
 
 /**
  * A styled text input with support for a leading icon,
@@ -93,11 +111,14 @@ export interface InputTypeInProps extends WithoutStyles<
 export default function InputTypeIn({
   ref,
   variant: variantProp = "primary",
+  size = "lg",
   tooltip,
   leftChildren,
   icon: Icon,
+  readingAid,
   rightChildren,
   clearButton = false,
+  loading = false,
   readOnly = false,
   open = false,
   value,
@@ -107,7 +128,10 @@ export default function InputTypeIn({
   ...props
 }: InputTypeInProps) {
   const strings = useOpalStrings();
-  const variant: InputVariants = useInputDisabled(false)
+  const variant: InputVariants = useInputDisabled(
+    false,
+    readingAid || Icon === "search"
+  )
     ? "disabled"
     : variantProp;
   const disabled = variant === "disabled";
@@ -117,7 +141,9 @@ export default function InputTypeIn({
     <InputTooltip tooltip={tooltip}>
       <InputContainer
         variant={variant}
+        size={size}
         open={open}
+        aria-busy={loading || undefined}
         focusTarget={(root) => root.querySelector("input")}
         onKeyDown={(e) => {
           // Escape on a control beside the field (the clear button, a reveal
@@ -131,6 +157,7 @@ export default function InputTypeIn({
         <InputTitleLine
           icon={Icon === "search" ? SvgSearch : Icon}
           iconMuted={Icon === "search"}
+          size={size}
         >
           {leftChildren}
 
@@ -152,6 +179,9 @@ export default function InputTypeIn({
           />
         </InputTitleLine>
 
+        {/* At the trailing end, before the field's own controls. */}
+        {loading && <InputLoader />}
+
         {clearButton && !rightChildren && !disabled && !isReadOnly && (
           <div className={cn(value === "" && "invisible")}>
             <Button
@@ -171,7 +201,7 @@ export default function InputTypeIn({
               }}
               type="button"
               prominence="tertiary"
-              size="sm"
+              size={size === "md" ? "2xs" : "sm"}
               tooltip={strings.clear}
             />
           </div>

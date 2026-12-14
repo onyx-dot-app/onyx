@@ -70,7 +70,6 @@ LIBRARY_ROUTES: dict[str, dict[str, Any]] = {
         "id": FOLDER_ID,
         "parentReference": {"driveId": DRIVE, "siteId": None},
     },
-    # Literal on purpose: the drive resource answers with a capital P.
     DRIVE_URL: {
         "sharePointIds": {"listId": LIST_ID, "siteUrl": SITE_URL},
     },
@@ -141,7 +140,6 @@ def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(files_module, "iter_drive_items_paged", iter_items)
     monkeypatch.setattr(files_module, "extract_drive_item_content", extract)
     monkeypatch.setattr(files_module, "get_sharepoint_external_access", access)
-    # A ClientContext double that builds a distinct context per call.
     monkeypatch.setattr(
         files_module, "ClientContext", MagicMock(side_effect=lambda _: MagicMock())
     )
@@ -495,7 +493,6 @@ def test_the_group_sync_lists_the_channels_once_for_members_and_sites(
 
     assert len(list(teams_connector.channel_member_groups())) == 1
     assert list(teams_connector.channel_site_urls()) == [SITE_URL]
-    # Both listings walk the same channels, and a tenant can hold thousands.
     assert list_teams.call_count == 1
     assert list_channels.call_count == 1
 
@@ -690,7 +687,6 @@ def test_a_team_that_refuses_its_channel_listing_is_left_out_of_the_sites(
         if team.id == "team-gone":
             resp = response(404, {})
             resp.content = b""
-            # The SDK lists channels and raises its own error type.
             raise ClientRequestException(response=resp)
         return [general]
 
@@ -857,8 +853,6 @@ def test_the_site_comes_from_the_drive_not_the_files_folder(
 
     items = walk_channel(connector(client, include_attachments=True))
 
-    # The files folder of LIBRARY_ROUTES carries no site id, as a live tenant's
-    # does, and the file still indexes with SharePoint REST on the drive's site.
     assert file_document_id("item-1") in _document_ids(items)
     assert library["sites"] == [SITE_URL]
 

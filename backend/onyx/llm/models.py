@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -42,8 +43,6 @@ class ReasoningEffort(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
-    # Supported by OpenAI and Anthropic adaptive-thinking models (Claude >= 4.7).
-    # Other provider mappings clamp it to their highest supported effort.
     XHIGH = "xhigh"
 
 
@@ -69,7 +68,6 @@ def parse_user_selectable_reasoning_effort(value: str) -> ReasoningEffort:
     return effort
 
 
-# AUTO has no rank: it defers a choice rather than naming an amount.
 _REASONING_EFFORT_RANK: dict[ReasoningEffort, int] = {
     ReasoningEffort.OFF: 0,
     ReasoningEffort.LOW: 1,
@@ -124,8 +122,6 @@ def resolve_reasoning_effort(
     return effort
 
 
-# Content part structures for multimodal messages
-# The classes in this mirror the OpenAI Chat Completions message types and work well with routers like LiteLLM
 class TextContentPart(BaseModel):
     type: Literal["text"] = "text"
     text: str
@@ -142,6 +138,9 @@ class ImageContentPart(BaseModel):
     type: Literal["image_url"] = "image_url"
     image_url: ImageUrlDetail
     cache_control: dict[str, JsonValue] | None = None
+    # The text that replaces the image when the provider rejects image input
+    # (`without_fallback_images`). Never sent.
+    fallback_text: str | None = Field(default=None, exclude=True)
 
 
 ContentPart = TextContentPart | ImageContentPart
@@ -306,6 +305,9 @@ class ToolResultMessage(ToolResultFields):
     role: Literal[MessageRole.TOOL_RESULT] = MessageRole.TOOL_RESULT
     tool_call_id: str
     tool_name: str
+    # Content after `content` in one model request, such as the images that
+    # the call returned. Prompt assembly sets it, so history never keeps it.
+    model_parts: list[ContentPart] | None = Field(default=None, exclude=True)
 
 
 Message = Annotated[
@@ -318,6 +320,52 @@ def content_text(content: str | list[ContentPart]) -> str:
     if isinstance(content, str):
         return content
     return "".join(part.text for part in content if isinstance(part, TextContentPart))
+
+
+def _parts_without_fallback_images(parts: list[ContentPart]) -> list[ContentPart]:
+    return [
+        TextContentPart(text=part.fallback_text)
+        if isinstance(part, ImageContentPart) and part.fallback_text is not None
+        else part
+        for part in parts
+    ]
+
+
+def _has_fallback_image(parts: list[ContentPart]) -> bool:
+    return any(
+        isinstance(part, ImageContentPart) and part.fallback_text is not None
+        for part in parts
+    )
+
+
+def without_fallback_images(messages: Sequence["Message"]) -> list["Message"] | None:
+    """The messages with each image that has a fallback text replaced by that
+    text, or None when no image has one."""
+    result: list[Message] = []
+    changed = False
+    for message in messages:
+        if (
+            isinstance(message, UserMessage)
+            and not isinstance(message.content, str)
+            and _has_fallback_image(message.content)
+        ):
+            message = message.model_copy(
+                update={"content": _parts_without_fallback_images(message.content)}
+            )
+            changed = True
+        elif (
+            isinstance(message, ToolResultMessage)
+            and message.model_parts
+            and _has_fallback_image(message.model_parts)
+        ):
+            message = message.model_copy(
+                update={
+                    "model_parts": _parts_without_fallback_images(message.model_parts)
+                }
+            )
+            changed = True
+        result.append(message)
+    return result if changed else None
 
 
 class ToolDefinition(BaseModel):
@@ -346,8 +394,6 @@ class GenerationRequest(BaseModel):
     tools: list[ToolDefinition] = Field(default_factory=list)
     allowed_tool_names: frozenset[str] | None = None
     options: GenerationOptions = Field(default_factory=GenerationOptions)
-    # Tool call IDs that the conversation uses outside `messages`, such as calls
-    # that compaction left out. New calls get other IDs.
     reserved_tool_call_ids: frozenset[str] = frozenset()
 
 
@@ -519,3 +565,12 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
         if not isinstance(content, TextContent):
             raise ValueError("Text update targets non-text content")
         content.text += event.text
+
+
+class VoiceCatalogModel(BaseModel):
+    """A speech-to-text or text-to-speech model a provider type offers."""
+
+    name: str
+    display_name: str
+    direction: Literal["stt", "tts"]
+    recommended: bool = False

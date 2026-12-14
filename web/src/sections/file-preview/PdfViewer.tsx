@@ -34,7 +34,6 @@ import { PDF_DOCUMENT_OPTIONS } from "@/lib/filePreview/pdfjs";
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
-// The thumbnail column's starting width
 const THUMBNAIL_COLUMN_WIDTH = 144;
 
 type Zoom = "width" | "page" | number;
@@ -43,12 +42,10 @@ interface PdfThumbnailProps {
   page: number;
   // The box's width, which the page draws at; 0 until measured
   width: number;
-  // Measures the box, on one thumbnail of the column
   observeBox?: (box: HTMLDivElement | null) => void;
   // Width over height, until the page loads its own: the first page's
   defaultAspectRatio: number;
   active: boolean;
-  // The thumbnail column, which scrolls
   column: RefObject<HTMLDivElement | null>;
   onSelect: (page: number) => void;
 }
@@ -78,14 +75,12 @@ const PdfThumbnail = memo(function PdfThumbnail({
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
 
   useEffect(() => {
-    // A hidden column reports every thumbnail out of view
     if (!near && column.current?.checkVisibility()) setDrawn(false);
   }, [near, column]);
 
   useEffect(() => {
     if (!active) return;
     ref.current?.scrollIntoView({ block: "nearest" });
-    // Focus follows the arrow keys in the column
     if (column.current?.contains(document.activeElement))
       ref.current?.focus({ preventScroll: true });
   }, [active, column]);
@@ -117,7 +112,6 @@ const PdfThumbnail = memo(function PdfThumbnail({
               renderTextLayer={false}
               renderAnnotationLayer={false}
               onLoadSuccess={(loaded) => {
-                // The viewport applies the page's rotation
                 const viewport = loaded.getViewport({ scale: 1 });
                 setAspectRatio(viewport.width / viewport.height);
               }}
@@ -136,7 +130,6 @@ const PdfThumbnail = memo(function PdfThumbnail({
 
 interface PdfViewerProps {
   blob: Blob;
-  // The file is password-protected or broken
   onError: () => void;
 }
 
@@ -156,7 +149,6 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState({ width: 612, height: 792 });
   const [zoom, setZoom] = useState<Zoom>("width");
-  // Destructured: the compiler reads an object holding a ref callback as a ref
   const {
     observePreview,
     previewWidth,
@@ -344,7 +336,6 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
                 ref={thumbnailColumn}
                 role="toolbar"
                 aria-orientation="vertical"
-                // Not a tab stop: its current page is
                 tabIndex={-1}
                 className="h-full overflow-y-auto overscroll-contain p-2"
                 aria-label={t("pdf.thumbnails.label")}

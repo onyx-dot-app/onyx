@@ -14,22 +14,12 @@ from onyx.document_index.opensearch.constants import DEFAULT_MAX_CHUNK_SIZE
 from onyx.indexing.models import DocMetadataAwareIndexChunk
 from shared_configs.model_server_models import Embedding
 
-# NOTE: "Document" in the naming convention is used to refer to the entire
-# document as represented in Onyx. What is actually stored in the index is the
-# document chunks. By the terminology of most search engines / vector databases,
-# the individual objects stored are called documents, but in this case it refers
-# to a chunk.
-
-
 __all__ = [
-    # Main interfaces - these are what you should inherit from
     "DocumentIndex",
-    # Data models - used in method signatures
     "DocumentInsertionRecord",
     "DocumentSectionRequest",
     "IndexingMetadata",
     "MetadataUpdateRequest",
-    # Capability mixins - for custom compositions or type checking
     "SchemaVerifiable",
     "Indexable",
     "Deletable",
@@ -113,7 +103,6 @@ class ContentMatchKey(BaseModel):
     model_config = {"frozen": True}
 
     document_id: str
-    # The ordering date, to the second. None sorts last in either direction.
     date: datetime | None
 
 
@@ -147,7 +136,6 @@ class DocumentSectionRequest(BaseModel):
     document_id: str
     min_chunk_ind: int | None = None
     max_chunk_ind: int | None = None
-    # A given document can have multiple chunking strategies.
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE
 
     @model_validator(mode="after")
@@ -200,7 +188,6 @@ class MetadataUpdateRequest(BaseModel):
     # documents still using the legacy chunk ID system it may not be. Any chunk
     # count value < 0 should represent an unknown chunk count.
     doc_id_to_chunk_cnt: dict[str, int]
-    # For the ones that are None, there is no update required to that field.
     access: DocumentAccess | None = None
     # An empty set clears the field.
     cc_pair_ids: set[int] | None = None

@@ -51,7 +51,6 @@ def test_microsoft_urls_map_to_the_mock_prefixes() -> None:
         f"{_MOCK_URL}/graph/v1.0/drives/b!x/root/delta?$top=200&token=a%2Bb"
     )
     assert login == f"{_MOCK_URL}/login/tenant-id/oauth2/v2.0/token"
-    # The encoded slashes stay encoded.
     assert sharepoint == (
         f"{_MOCK_URL}/sharepoint/onyxmock.sharepoint.com/sites/site1/_api/Web/"
         "getFileByServerRelativeUrl('%2Fsites%2Fsite1%2FSitePages%2FHome.aspx')"
@@ -68,7 +67,6 @@ def test_the_patches_end_with_the_block() -> None:
     with point_onyx_at_mock(_MOCK_URL):
         assert requests.Session.send is not send
         assert socket.getaddrinfo is not getaddrinfo
-        # A SharePoint host resolves with no lookup.
         resolved = socket.getaddrinfo("no-such-tenant.sharepoint.com", 443)
         assert resolved
 
@@ -99,7 +97,6 @@ def test_site_url_validation_passes_for_a_mock_site(
 ) -> None:
     """The outbound URL guard resolves the site host. The mock tenant has no
     DNS record, so the patch answers the lookup."""
-    # The strict level makes the guard refuse a host that does not resolve.
     settings = outbound_http.get_security_settings().model_copy(
         update={"ssrf_protection_level": SSRFProtectionLevel.VALIDATE_ALL}
     )

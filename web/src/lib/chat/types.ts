@@ -1,18 +1,26 @@
 import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
-import type { ToolQuestionAnswer } from "@/app/app/services/streamingModels";
 import type { ProjectFile } from "@/lib/projects/types";
+import type { IntegrationKind } from "@/lib/integrations/types";
 
-/** A chat skill the user picked with `@`, by name. */
+/** A chat skill the user picked with `/`, by name. */
 export interface SkillMention {
   type: "skill";
   name: string;
 }
 
-/** What the user tagged in a message with `@`. Mirrors `Mention` in
+/** An integration of the agent the user picked with `/`. The server reads
+ * only `integration_id`; `name` is the `/name` text in the message. */
+export interface IntegrationMention {
+  type: "integration";
+  integration_id: number;
+  name: string;
+}
+
+/** What the user tagged in a message with `/`. Mirrors `Mention` in
  * `backend/onyx/chat/mention_models.py`: each kind is one member of the union
- * on `type`, and skills are the only kind. */
-export type Mention = SkillMention;
+ * on `type`. */
+export type Mention = SkillMention | IntegrationMention;
 
 /** The most distinct mentions one message can send. Mirrors
  * `MAX_MENTIONS_PER_MESSAGE` in `backend/onyx/chat/mention_models.py`. */
@@ -26,12 +34,20 @@ export interface RecordedSkillMention extends SkillMention {
   path: string;
 }
 
+/** A picked integration with its name and kind when its question was
+ * accepted. */
+export interface RecordedIntegrationMention extends IntegrationMention {
+  kind: IntegrationKind;
+  /** The names of its MCP servers, which start the names of its tools. */
+  server_names: string[];
+}
+
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`
  * in `backend/onyx/chat/mention_models.py`. */
-export type RecordedMention = RecordedSkillMention;
+export type RecordedMention = RecordedSkillMention | RecordedIntegrationMention;
 
 /** A mention as a question holds it: one per picked tile, with `index`, where
- * its `@name` starts in the message. A mention known only from the server,
+ * its `/name` starts in the message. A mention known only from the server,
  * such as a recorded or queued one, has no `index`. The server gets each
  * mention once, without `index` (`lib/chat/mentions.ts:requestMentions`). */
 export type ComposedMention = Mention & { index?: number };
@@ -40,8 +56,8 @@ export type ComposedMention = Mention & { index?: number };
 export type PlacedMention = Mention & { index: number };
 
 /** A question as the user wrote it: its text and what the user tagged in it.
- * Mentions come only from the `@` menu; the text holds an `@name` for each,
- * and plain `@name` text mentions nothing. */
+ * Mentions come only from the `/` menu; the text holds an `/name` for each,
+ * and plain `/name` text mentions nothing. */
 export interface ComposedMessage {
   message: string;
   mentions: ComposedMention[];
@@ -62,7 +78,6 @@ export interface MessageEdit extends ComposedMessage {
 
 /** Composer choices that a queued or interrupting message's turn starts with. */
 export interface PendingTurnSettings {
-  deepResearch: boolean;
   /** Null uses the chat's saved model. */
   llmOverride: LLMOverride | null;
 }
@@ -72,7 +87,6 @@ export interface PendingChatMessage {
   message: string;
   delivery: "send" | "queue" | "interrupt";
   target_response_id: number | null;
-  deep_research: boolean;
   llm_override: LLMOverride | null;
   mentions: Mention[];
 }
@@ -144,10 +158,9 @@ export interface ChatSessionQueue {
   busy: boolean;
   needsResponseSelection: boolean;
   /**
-   * A queued or interrupting message's turn starts as Deep Research when
-   * `deepResearch` is set, with `llmOverride` as its model and the SKILL.md
-   * files of its mentioned skills after its question. A `send` gives its
-   * mentions to the running response.
+   * A queued or interrupting message's turn has `llmOverride` as its model
+   * and the SKILL.md files of its mentioned skills after its question. A
+   * `send` gives its mentions to the running response.
    */
   submit: (
     composed: ComposedMessage,
@@ -156,19 +169,6 @@ export interface ChatSessionQueue {
   ) => Promise<boolean>;
   withdraw: (id: string) => Promise<PendingChatMessage | null>;
   interrupt: (id: string) => Promise<void>;
-}
-
-/** The card's answers to a question request's questions, or text that the
- * user typed in the chat instead, which answers every question of the
- * response that waits. */
-export type QuestionAnswersBody =
-  | { answers: ToolQuestionAnswer[] }
-  | { message: string };
-
-export interface QuestionAnswersResponse {
-  question_request_id: string;
-  /** The stream that continues the response, when it runs. */
-  continuation: ChatStream | null;
 }
 
 export interface ApprovalDecisionResponse {

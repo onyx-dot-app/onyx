@@ -44,8 +44,6 @@ next-env.d.ts
 /test-results
 /output/
 
-# generated clients ... in particular, the API to the Onyx backend itself!
-/src/lib/generated
 .jest-cache
 
 # Generated from the installed PDF.js package before dev and production builds.

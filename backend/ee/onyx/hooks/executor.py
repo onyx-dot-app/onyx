@@ -80,11 +80,6 @@ logger = setup_logger()
 T = TypeVar("T", bound=BaseModel)
 
 
-# ---------------------------------------------------------------------------
-# Private helpers
-# ---------------------------------------------------------------------------
-
-
 def _lookup_hook(
     db_session: Session,
     hook_point: HookPoint,
@@ -148,11 +143,6 @@ def _persist_result(
                 reachable_session.commit()
         except Exception:
             logger.warning("Failed to update is_reachable for hook_id=%s", hook_id)
-
-
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
 
 
 def _execute_hook_inner(

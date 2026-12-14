@@ -55,17 +55,14 @@ import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 
 export type { Project, ProjectFile } from "@/lib/projects/types";
 
-// Helper to generate unique temp IDs
 const generateTempId = () => {
   try {
     return `temp_${crypto.randomUUID()}`;
   } catch {
-    // Extremely unlikely fallback
     return `temp_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
   }
 };
 
-// Create optimistic file from File object
 const createOptimisticFile = (
   file: File,
   projectId: number | null = null
@@ -134,12 +131,17 @@ interface ProjectsProviderProps {
 
 export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const t = useTranslations("chat");
-  // Use SWR hook for projects list - no more SSR initial data
   const { projects, refreshProjects } = useProjects();
   // Uploads made in an incognito chat are tied to its session so the server
   // deletes them at teardown. Optional: falls back to disabled when no
   // IncognitoProvider is mounted above.
+  // Read through a ref: the position is a new object on each URL change, and
+  // as a dependency it would change this context for every consumer.
   const appPosition = useAppPosition();
+  const appPositionRef = useRef(appPosition);
+  useEffect(() => {
+    appPositionRef.current = appPosition;
+  });
   const incognitoCtx = useIncognitoOptional();
   const incognitoUploadsEnabled = incognitoCtx?.incognitoEnabled ?? false;
   const incognitoSessionId = incognitoUploadsEnabled
@@ -157,13 +159,22 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const currentProjectId = currentProjectIdRaw
     ? Number.parseInt(currentProjectIdRaw)
     : null;
-  const [currentMessageFiles, setCurrentMessageFiles] = useState<ProjectFile[]>(
-    []
-  );
+  const [currentMessageFiles, setMessageFiles] = useState<ProjectFile[]>([]);
+  // An empty list over an empty list is no change. A new array would render
+  // every reader of this context again, such as each chat row of the sidebar
+  // on each chat switch.
+  const setCurrentMessageFiles: Dispatch<SetStateAction<ProjectFile[]>> =
+    useCallback(
+      (next) =>
+        setMessageFiles((previous) => {
+          const files = typeof next === "function" ? next(previous) : next;
+          return previous.length === 0 && files.length === 0 ? previous : files;
+        }),
+      []
+    );
   const currentMessageFilesRef = useRef<ProjectFile[]>([]);
   const pollIntervalRef = useRef<number | null>(null);
   const isPollingRef = useRef<boolean>(false);
-  // A poll asked for while one runs, such as for a file attached again.
   const pollAgainRef = useRef<boolean>(false);
   // Cancelled uploads still being unlinked and deleted. The status poll does
   // not refresh while one runs: its list could still hold the file, and the
@@ -199,11 +210,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     onError: (err) =>
       console.error("[ProjectsContext] recent files fetch failed:", err),
   });
-  // Track whether allRecentFiles has been seeded from the initial server fetch.
-  // Subsequent updates come through the merge effect below, not a full reset.
   const hasInitializedAllRecentFilesRef = useRef(false);
 
-  // Use SWR's mutate to refresh projects - returns the new data
   const fetchProjects = useCallback(async (): Promise<Project[]> => {
     try {
       const result = await refreshProjects();
@@ -213,7 +221,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     }
   }, [refreshProjects]);
 
-  // Load full details for current project
   const refreshCurrentProjectDetails = useCallback(async () => {
     if (currentProjectId) {
       setIsLoadingProjectDetails(true);
@@ -254,8 +261,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     async (name: string): Promise<Project> => {
       try {
         const project: Project = await svcCreateProject(name);
-        // Navigate to the newly created project's page
-        appPosition.openProject(project.id);
+        appPositionRef.current.openProject(project.id);
         // Refresh list to keep order consistent with backend
         await fetchProjects();
         return project;
@@ -265,12 +271,11 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         throw err;
       }
     },
-    [fetchProjects, appPosition]
+    [fetchProjects]
   );
 
   const renameProject = useCallback(
     async (projectId: number, name: string): Promise<Project> => {
-      // Optimistically update project details UI if this is the current project
       if (currentProjectId === projectId) {
         setCurrentProjectDetails((prev) =>
           prev ? { ...prev, project: { ...prev.project, name } } : prev
@@ -279,14 +284,12 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
       try {
         const updated = await svcRenameProject(projectId, name);
-        // Refresh to get canonical state from server (SWR handles projects list)
         await fetchProjects();
         if (currentProjectId === projectId) {
           await refreshCurrentProjectDetails();
         }
         return updated;
       } catch (err) {
-        // Refresh to restore on failure
         await fetchProjects();
         if (currentProjectId === projectId) {
           await refreshCurrentProjectDetails();
@@ -307,10 +310,10 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         setCurrentProjectDetails(null);
         setAllCurrentProjectFiles([]);
         projectToUploadFilesMapRef.current.delete(projectId);
-        appPosition.openNewSession();
+        appPositionRef.current.openNewSession();
       }
     },
-    [fetchProjects, currentProjectId, projectToUploadFilesMapRef, appPosition]
+    [fetchProjects, currentProjectId, projectToUploadFilesMapRef]
   );
 
   const getRecentFiles = useCallback(async (): Promise<ProjectFile[]> => {
@@ -330,23 +333,19 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
   const removeOptimisticFilesByTempIds = useCallback(
     (optimisticTempIds: Set<string>, projectId?: number | null) => {
-      // Remove from recent optimistic list
       setAllRecentFiles((prev) =>
         prev.filter((f) => !f.temp_id || !optimisticTempIds.has(f.temp_id))
       );
 
-      // Remove from current message files if present
       setCurrentMessageFiles((prev) =>
         prev.filter((f) => !f.temp_id || !optimisticTempIds.has(f.temp_id))
       );
 
-      // Remove from project optimistic list
       if (projectId) {
         setAllCurrentProjectFiles((prev) =>
           prev.filter((f) => !f.temp_id || !optimisticTempIds.has(f.temp_id))
         );
 
-        // Clear the tracked optimistic files for this project
         let projectIdToFiles: ProjectFile[] =
           projectToUploadFilesMapRef.current.get(projectId) || [];
         projectIdToFiles = projectIdToFiles.filter(
@@ -430,7 +429,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             );
             return;
           }
-          // A file the user removed while its batch uploaded is deleted again.
           const cancelledTempIds = new Set(
             tempIds.filter((tempId) => upload.isCancelled(tempId))
           );
@@ -514,7 +512,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
               })
             );
 
-            // A file that the server did not return was rejected.
             const failedTempIds = tempIds.filter(
               (tempId) =>
                 !tempIdToUploadedFileMap.has(tempId) &&
@@ -535,7 +532,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           onSuccess?.({ ...uploaded, user_files: uploadedFiles });
         })
         .catch((err: unknown) => {
-          // Roll back optimistic inserts on failure
           const optimisticTempIds = new Set(
             optimisticFiles
               .map((f) => f.temp_id)
@@ -585,7 +581,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         incognitoSessionId
       );
       const uploadedFiles = uploaded.user_files || [];
-      // Track these uploaded file IDs for targeted polling
       if (uploadedFiles.length > 0) {
         setTrackedUploadIds((prev) => {
           const next = new Set(prev);
@@ -669,19 +664,24 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     }
   }, [recentFilesData]);
 
+  // Both effects keep a list that does not change: a new, equal list would
+  // render every reader of this context again.
   useEffect(() => {
-    setAllRecentFiles((prev) =>
-      prev.map((f) => {
+    setAllRecentFiles((prev) => {
+      let changed = false;
+      const next = prev.map((f) => {
         const newFile = recentFiles.find((f2) => f2.id === f.id);
-        return newFile ? { ...f, ...newFile } : f;
-      })
-    );
+        if (!newFile || newFile === f) return f;
+        changed = true;
+        return { ...f, ...newFile };
+      });
+      return changed ? next : prev;
+    });
   }, [recentFiles]);
 
-  // Clear project details when switching projects to show skeleton
   useEffect(() => {
     setCurrentProjectDetails(null);
-    setAllCurrentProjectFiles([]);
+    setAllCurrentProjectFiles((prev) => (prev.length === 0 ? prev : []));
   }, [currentProjectId]);
 
   useEffect(() => {
@@ -761,7 +761,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           setLastFailedFiles(newlyFailedLocal);
         }
 
-        // Update currentProjectDetails.files with latest statuses
         setCurrentProjectDetails((prev) => {
           if (!prev || !prev.files || prev.files.length === 0) return prev;
           let changed = false;
@@ -784,7 +783,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             : prev;
         });
 
-        // Update recent files list inline as well
         setRecentFiles((prev) => {
           if (prev.length === 0) return prev;
           let changed = false;
@@ -806,7 +804,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           return changed ? Array.from(map.values()) : prev;
         });
 
-        // Remove completed/skipped/failed from tracking
         const finishedIds = new Set<string>();
         const newlyFailed: ProjectFile[] = [];
         for (const f of statuses) {
@@ -818,8 +815,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             newlyFailed.push(f);
           }
         }
-        // Requested ids the server no longer reports are deleted files: stop
-        // tracking them.
         for (const id of ids) {
           if (!statusById.has(id)) {
             finishedIds.add(id);
@@ -840,7 +835,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           return new Set(Array.from(prev).filter((id) => !finishedIds.has(id)));
         });
 
-        // If all tracked uploads finished (completed or failed), do a single refresh
         if (remaining.size === 0 && pendingCleanupsRef.current === 0) {
           if (currentProjectId) {
             await refreshCurrentProjectDetails();
@@ -857,7 +851,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     };
 
     if (shouldPoll && pollIntervalRef.current === null) {
-      // Kick once immediately, then start interval
       poll();
       pollIntervalRef.current = window.setInterval(poll, 3000);
     }

@@ -25,11 +25,9 @@ export interface PluginBulkActions {
   selectedIds: ReadonlySet<string>;
   select: (ids: ReadonlySet<string>) => void;
   busy: boolean;
-  /** Clears the selection and the failure report, as a filter change must. */
-  reset: () => void;
   /** Opens the delete confirm for exactly these skills. */
   confirmDelete: (items: CustomSkill[]) => void;
-  /** The count and bulk buttons for the toolbar, or nothing with no selection. */
+  /** The bulk menu for the toolbar, or nothing with no selection. */
   toolbarActions: ReactNode;
   /** The report of the skills the last bulk action could not change. */
   failures: ReactNode;
@@ -45,7 +43,6 @@ export function usePluginBulkActions({
 }: PluginBulkActionsOptions): PluginBulkActions {
   const bulkCopy = useTranslations("skills.bulk");
   const pluginNounCopy = useTranslations("plugins.bulk");
-  // The strings that name the rows say "plugin" or "skill".
   const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
   const {
     selectedIds,
@@ -63,7 +60,6 @@ export function usePluginBulkActions({
     deleteModal,
     confirmDelete,
     run,
-    reset,
   } = usePluginBulkSelection({ items, enablement, noun });
 
   // A sync can remove every selected plugin; Share has nothing left to save.
@@ -72,10 +68,10 @@ export function usePluginBulkActions({
     if (nothingSelected) setSharingOpen(false);
   }, [nothingSelected, setSharingOpen]);
 
-  const toolbarActions = (
+  const toolbarActions = selectedItems.length > 0 && (
     <MoreMenu
       label={bulkCopy("moreActions")}
-      disabled={locked || selectedItems.length === 0}
+      disabled={locked}
       items={[
         {
           kind: "action",
@@ -189,7 +185,6 @@ export function usePluginBulkActions({
     selectedIds,
     select,
     busy,
-    reset,
     confirmDelete,
     toolbarActions,
     failures: failureReport,

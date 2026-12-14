@@ -29,10 +29,6 @@ from onyx.hooks.models import HookValidateResponse, HookValidateStatus
 from onyx.server.security.models import SecuritySettings, SSRFProtectionLevel
 from onyx.server.security.store import _build_env_defaults
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _URL = "https://example.com/hook"
 _API_KEY = "secret"
 _TIMEOUT = 5.0
@@ -61,16 +57,9 @@ def _default_ssrf_level(monkeypatch: pytest.MonkeyPatch) -> None:
     _set_level(monkeypatch, SSRFProtectionLevel.VALIDATE_ALL)
 
 
-# ---------------------------------------------------------------------------
-# _check_ssrf_safety
-# ---------------------------------------------------------------------------
-
-
 class TestCheckSsrfSafety:
     def _call(self, url: str) -> None:
         _check_ssrf_safety(url)
-
-    # --- scheme checks ---
 
     def test_https_is_allowed(self) -> None:
         with patch("onyx.utils.url.socket.getaddrinfo") as mock_dns:
@@ -85,8 +74,6 @@ class TestCheckSsrfSafety:
             self._call(url)
         assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
         assert "https" in (exc_info.value.detail or "").lower()
-
-    # --- private IP blocklist ---
 
     @pytest.mark.parametrize(
         "ip",
@@ -129,8 +116,6 @@ class TestCheckSsrfSafety:
         ):
             self._call("https://no-such-host.example.com/hook")
         assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
-
-    # --- SSRF protection level ---
 
     def test_allow_private_network_allows_private_ip(
         self, monkeypatch: pytest.MonkeyPatch
@@ -177,11 +162,6 @@ class TestCheckSsrfSafety:
         with pytest.raises(OnyxError) as exc_info:
             self._call("http://10.0.0.5/hook")
         assert "https" in (exc_info.value.detail or "").lower()
-
-
-# ---------------------------------------------------------------------------
-# _validate_endpoint
-# ---------------------------------------------------------------------------
 
 
 class TestValidateEndpoint:
@@ -253,7 +233,6 @@ class TestValidateEndpoint:
     def test_connect_error_returns_cannot_connect(
         self, mock_client_cls: MagicMock
     ) -> None:
-        # Covers DNS failures, TLS errors, and other connection-level errors.
         mock_client_cls.return_value.__enter__.return_value.post.side_effect = (
             httpx.ConnectError("name resolution failed")
         )
@@ -283,11 +262,6 @@ class TestValidateEndpoint:
         self._call(api_key=None)
         _, kwargs = mock_post.call_args
         assert "Authorization" not in kwargs["headers"]
-
-
-# ---------------------------------------------------------------------------
-# _raise_for_validation_failure
-# ---------------------------------------------------------------------------
 
 
 class TestRaiseForValidationFailure:
@@ -325,11 +299,6 @@ class TestRaiseForValidationFailure:
         with pytest.raises(OnyxError) as exc_info:
             _raise_for_validation_failure(validation)
         assert exc_info.value.detail == "Endpoint validation failed: raw error"
-
-
-# ---------------------------------------------------------------------------
-# HookValidateStatus enum string values (API contract)
-# ---------------------------------------------------------------------------
 
 
 class TestHookValidateStatusValues:

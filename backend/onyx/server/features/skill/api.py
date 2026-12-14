@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable
 from typing import Annotated, NamedTuple
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,7 @@ from onyx.auth.permissions import (
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.models import Plugin, Skill, User
+from onyx.db.models import Plugin, User
 from onyx.db.plugin import (
     ORGANIZATION_LIBRARY_ID,
     check_sharing_allowed,
@@ -71,13 +71,16 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.file_store.serving import build_content_disposition
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
-    integrations_for_needs,
-    need_views,
+    can_add_own_integrations,
+    can_set_up_integrations,
+    member_need_views,
     needs_of_versions,
     turn_on_needed_integrations__no_commit,
 )
+from onyx.integrations.service import list_member_integrations
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.skill.models import (
     GitHubImportedSkill,
@@ -102,9 +105,11 @@ from onyx.server.features.skill.models import (
     SkillPreviewResponse,
     SkillPublishRequest,
     SkillResponse,
+    SkillReviewDenyRequest,
     SkillReviewRequestResponse,
     SkillShareRequest,
     SkillsList,
+    SkillVersionFileResponse,
     SkillVersionPreviewResponse,
     SkillVersionResponse,
     SkillVersionRestoreRequest,
@@ -116,6 +121,8 @@ from onyx.server.features.skill.response_helpers import (
     skill_response_for_user,
     skills_list_response_for_user,
 )
+from onyx.server.settings.store import load_settings
+from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -124,18 +131,23 @@ from onyx.skills.bundle import (
     check_skill_md_size,
     compute_bundle_manifest,
     compute_bundle_sha256,
+    diff_file_manifests,
     inspect_custom_bundle,
     normalize_custom_bundle,
     open_bundle_zip,
     read_bundle_file,
     read_custom_bundle_instructions,
+    read_stored_bundle_text,
     rewrite_custom_bundle_skill_md,
     strip_skill_md_frontmatter,
     update_custom_bundle_files,
 )
 from onyx.skills.content import (
+    read_builtin_skill_instructions,
     read_skill_bundle_blob,
+    read_version_bundle,
     read_version_contents,
+    read_version_manifest,
     read_versions_skill_md,
 )
 from onyx.skills.ingest import (
@@ -150,6 +162,7 @@ from onyx.skills.metadata import parse_skill_document
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     ChatSkill,
+    FileChange,
     PluginBundle,
     PluginManifest,
     SkillBundleFile,
@@ -188,6 +201,8 @@ def _import_skill_bundles(
     """Store each bundle and create its skill in its own savepoint, then
     commit once. A rejected skill drops its blob and lands in not_imported; a
     failed commit drops every blob."""
+    # Read before the commit, so a failed read imports nothing.
+    publishing_policy = load_settings(raise_on_error=True).plugin_publishing
     file_store = get_default_file_store()
     created: list[Plugin] = []
     bundle_file_ids: list[str] = []
@@ -218,7 +233,6 @@ def _import_skill_bundles(
             created.append(skill)
         db_session.commit()
     except Exception:
-        # Nothing references the stored blobs once the import fails.
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
@@ -226,7 +240,11 @@ def _import_skill_bundles(
         imported=[
             GitHubImportedSkill(
                 skill=skill_response_for_user(
-                    skill, user, db_session, include_share_details=True
+                    skill,
+                    user,
+                    db_session,
+                    include_share_details=True,
+                    publishing_policy=publishing_policy,
                 )
             )
             for skill in created
@@ -350,8 +368,8 @@ def list_chat_skills_for_current_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
-    """The skills that the user's chat agents get, for the `@` picker. Built-ins
-    are in it when the deployment has chat VMs."""
+    """The skills that the user's chat agents get, for the `/` picker. The
+    built-ins that need the sandbox are in it when the deployment has chat VMs."""
     return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
 
 
@@ -513,8 +531,15 @@ def read_plugin_skill_for_current_user(
     db_session: Session = Depends(get_session),
 ) -> PluginSkillInstructions:
     """The SKILL.md instructions of one skill in the plugin version the user
-    runs."""
+    runs, or of one skill of a built-in plugin."""
     skill = fetch_skill(plugin_id, user=user, db_session=db_session)
+    if isinstance(skill, BuiltInSkillDefinition) and skill.is_plugin:
+        # Only a path the plugin lists is read from disk.
+        if all(entry.path != path for entry in skill.skills):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "This skill could not be read.")
+        return PluginSkillInstructions(
+            instructions_markdown=read_builtin_skill_instructions(skill, path)
+        )
     if not isinstance(skill, Plugin):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     version_id = get_version_user_runs(skill.id, user.id, db_session)
@@ -606,7 +631,6 @@ def _bound_upload_target(
     if plugin is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
     refuse_if_synced(plugin)
-    # Save as new and ownership transfer rename the plugin, not its plugin.json.
     version_id = plugin.current_version_id
     manifest = (
         get_versions_manifests([version_id], db_session).get(version_id)
@@ -707,7 +731,13 @@ def inspect_plugin_upload(
             )
             for skill in plugin_bundle.skills
         ],
-        needs=need_views(plugin_bundle.needs, integrations_for_needs(user, db_session)),
+        needs=member_need_views(
+            plugin_bundle.needs,
+            list_member_integrations(user, db_session, each_integration=True),
+            can_set_up_integrations(user),
+            can_add_own_integrations(user),
+        ),
+        hooks=plugin_bundle.hooks,
         warnings=plugin_bundle.warnings,
         target=target,
         will_enable=(
@@ -932,16 +962,14 @@ def list_custom_skill_versions(
             created_at=version.created_at,
             created_by_email=version.created_by_email,
             is_current=is_current,
-            review_status=(
-                "published" if is_published else "pending" if is_pending else "draft"
-            ),
+            review_status=review_status,
             manifest_version=(
                 PluginManifest.model_validate(version.manifest).version
                 if version.manifest is not None
                 else None
             ),
         )
-        for version, is_current, is_published, is_pending in list_plugin_versions(
+        for version, is_current, review_status in list_plugin_versions(
             skill.id, db_session
         )
     ]
@@ -976,6 +1004,76 @@ def preview_custom_skill_version(
         description=stored.description or "",
         instructions_markdown=contents.instructions_markdown,
         files=contents.files,
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/changes")
+def diff_custom_skill_version(
+    plugin_id: UUID,
+    version_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[FileChange]:
+    """The files a version adds, removes or modifies from the published one."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    get_plugin_version(skill.id, version_id, db_session)
+    if skill.published_version_id is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "The skill has no published version.")
+    return diff_file_manifests(
+        read_version_manifest(skill.published_version_id, db_session),
+        read_version_manifest(version_id, db_session),
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/file")
+def read_custom_skill_version_file(
+    plugin_id: UUID,
+    version_id: UUID,
+    path: str,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SkillVersionFileResponse:
+    """The text of one file of a version, and the published version's text
+    at the same path when it differs, for the client to diff."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    get_plugin_version(skill.id, version_id, db_session)
+
+    def text(version: UUID) -> str | None:
+        return read_stored_bundle_text(read_version_bundle(version, db_session), path)
+
+    new = text(version_id)
+    published_id = skill.published_version_id
+    old = None
+    if new is not None and published_id not in (None, version_id):
+        try:
+            old = text(published_id)
+        except OnyxError as exc:
+            if exc.error_code != OnyxErrorCode.NOT_FOUND:
+                raise
+    return SkillVersionFileResponse(
+        text=new, published_text=old if old != new else None
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/bundle")
+def download_custom_skill_version(
+    plugin_id: UUID,
+    version_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> Response:
+    """The stored ZIP of one version, for the owners and editors who see its
+    versions."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    version = get_plugin_version(skill.id, version_id, db_session)
+    return Response(
+        content=read_version_bundle(version_id, db_session),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": build_content_disposition(
+                "attachment", f"{skill.name}-v{version.version_number}.zip"
+            )
+        },
     )
 
 
@@ -1014,7 +1112,7 @@ def _restore_plugin_version(
 ) -> SkillEditableDetailResponse:
     file_store = get_default_file_store()
     bundle = read_plugin_bundle(
-        read_skill_bundle_blob(bundle_file_id, plugin.name, file_store)
+        read_skill_bundle_blob(bundle_file_id, plugin.name, file_store), stored=True
     )
     with stored_plugin_bundle(bundle, file_store) as content:
         version = restore_plugin_version__no_commit(
@@ -1059,7 +1157,7 @@ def approve_skill_review(
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    approve_skill_review__no_commit(skill, version_id, db_session)
+    approve_skill_review__no_commit(skill, version_id, user, db_session)
     db_session.commit()
     db_session.expire(skill)
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
@@ -1069,13 +1167,20 @@ def approve_skill_review(
 def deny_skill_review(
     plugin_id: UUID,
     version_id: UUID,
+    request: SkillReviewDenyRequest | None = None,
     user: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    deny_skill_review__no_commit(skill, version_id, db_session)
+    deny_skill_review__no_commit(
+        skill,
+        version_id,
+        user,
+        request.reason if request is not None else None,
+        db_session,
+    )
     db_session.commit()
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
 
@@ -1098,7 +1203,6 @@ def replace_current_user_skill_bundle(
         expected_name=_skill_name(skill, db_session),
         public_name=skill.name,
     ) as ingested:
-        # An upload always adds a version, also for the same zip.
         replace_skill_bundle(
             skill=skill,
             ingested=ingested,
@@ -1247,7 +1351,6 @@ def patch_current_user_skill(
         raise
 
     if file_store is not None and new_bundle_file_id is not None and not files_changed:
-        # Nothing references the bundle of an unchanged save.
         delete_bundle_blob(file_store, new_bundle_file_id)
 
     db_session.expire(skill)
@@ -1315,7 +1418,7 @@ def transfer_current_user_skill_ownership(
     visible = fetch_skill(plugin_id, user=user, db_session=db_session)
     if visible is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-    if isinstance(visible, Skill):
+    if isinstance(visible, BuiltInSkillDefinition):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Skill '{visible.name}' is a built-in and cannot change ownership.",

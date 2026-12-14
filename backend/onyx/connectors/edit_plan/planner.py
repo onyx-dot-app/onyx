@@ -323,7 +323,6 @@ def _indexing_start_steps(
     new_start = proposed.indexing_start
     if old_start == new_start:
         return [], []
-    # No start means no floor, the earliest start there is.
     if old_start is None or (new_start is not None and new_start > old_start):
         # A prune lists only the documents from the indexing start, so it
         # removes the older ones.
@@ -543,8 +542,6 @@ def _changed_settings(current: PairState, proposed: ProposedPairState) -> list[s
 
 
 def _fetched_config_changed(field_changes: list[ConfigFieldChange]) -> bool:
-    # A cosmetic change, or one with no effect (e.g. reordered items, defaults
-    # written out), does not change what a run fetches.
     return any(change.field_class != FieldClass.COSMETIC for change in field_changes)
 
 

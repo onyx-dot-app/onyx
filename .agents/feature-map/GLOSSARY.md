@@ -17,8 +17,9 @@ owns the rules.
 | Onyx | Danswer | Some identifiers and comments say Danswer. It is the same product. |
 | Craft (retired) | `craft` | The retired coding-agent product. Its sandbox code is in `backend/onyx/server/features/sandbox/`, and its scheduled tasks run as chats. No `/build` API route remains. |
 | Action | `Tool` | Some UI text calls tools "Actions". The code calls them Tools. |
-| Plugin | MCP server, OpenAPI `Tool`, or external app | The UI word for all three. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
+| Plugin | MCP server or API app (OpenAPI or GraphQL) | The UI word for both. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
 | Free plan | `Tier.COMMUNITY` | The web UI shows the Community tier as the Free plan. |
+| Enabled model (selected model) | `ModelConfiguration.is_enabled` | The admin enabled the model on its provider, so model pickers show it; each picker also filters by capability. The API still accepts and echoes the old name `is_visible`. See [[llm-providers]]. |
 | Workspace | the tenant | The tenant-wide scope, as in workspace setting, workspace default and workspace policy. An admin sets it. Not the per-chat session workspace in a sandbox. See [[multi-tenancy]] and [[craft-sandboxes]]. |
 
 ## The collisions
@@ -35,9 +36,9 @@ owns the rules.
   or an MCP tool. The column that is set tells them apart: `in_code_tool_id`,
   `openapi_schema` or `mcp_server_id`. See [[tools-framework]].
 - `backend/onyx/agents/tools.py:AgentTool` is the tool the shared runtime runs.
-  A chat `Tool` becomes one through `Tool.bind`. The control tools of the
-  research agents, such as `generate_report`, are
-  `AgentTool` objects only, with no `Tool` class and no table row. See
+  A chat `Tool` becomes one through `Tool.bind`. Saved deep research
+  responses hold calls of control tools, such as `generate_report`, that no
+  `Tool` class or table row defines (`chat/renderer.py:HIDDEN_TOOLS`). See
   [[tools-framework]].
 
 **"Turn"** means two things.
@@ -56,15 +57,15 @@ owns the rules.
   See [[chat-persistence]].
 
 **"Agent"** means three things: a `Persona`; an `agents/runtime.py:Agent` of
-the shared runtime, which runs a feature such as `ChatFeature`,
-`DeepResearchFeature` or `ResearchFeature` ([[agent-runtime]]); or the AI
+the shared runtime, which runs a feature such as `ChatFeature`
+([[agent-runtime]]); or the AI
 assistant in general.
 
 **"Flow"** means two things.
 - `LLMModelFlowType` (`backend/onyx/db/enums.py`) and the `LLMModelFlow`
-  table (`backend/onyx/db/models.py:LLMModelFlow`): a model capability or a
-  per-task model designation, such as CHAT, VISION or CHAT_NAMING. See
-  [[llm-providers]].
+  table (`backend/onyx/db/models.py:LLMModelFlow`): a model capability, such
+  as CHAT or VISION. `ModelRole` names a job, such as CHAT or CHAT_NAMING, and
+  the `model_role` table assigns one model to each role. See [[llm-providers]].
 - `LLMFlow` (`backend/onyx/tracing/flows.py`): the tag on a tracing span that says
   what an LLM call was for. See [[observability]].
 
@@ -90,8 +91,10 @@ assistant in general.
   See [[billing]].
 - `gated_tenants`: the cloud set of tenants whose subscription lapsed. See
   [[billing]].
-- `GatedApp`: the action-policy identity of one external app or one MCP
-  server. It has nothing to do with billing. See [[craft-external-apps]].
+- `GatedApp`: an old table that holds rows for MCP servers of earlier
+  releases; a new server gets none. No runtime code reads it; the `gated_app_id` columns of the approval rows still reference
+  it. Action policies are `IntegrationActionPolicy` rows, by integration, MCP
+  server, action and user scope. It has nothing to do with billing.
 
 **"Public" (API)** means two unrelated things. `PUBLIC_API_TAGS` marks a route that
 is documented for integrators; it still needs authentication. `PUBLIC_ENDPOINT_SPECS`
@@ -107,13 +110,19 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
 
 **"Approval"** exists twice, and both read the same action policy.
 - Sandbox proxy: `ActionApproval` rows (`action_approval`) that the sandbox proxy writes and waits on
-  (`SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`). Rows of retired Craft sessions stay stored. See [[craft-external-apps]].
+  (`SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`). Rows of retired Craft sessions stay stored. See [[sandbox-egress-proxy]].
 - Chat: `ApprovalRequest` rows (`approval_request`) for paused MCP, OpenAPI and
   built-in tool calls (a built-in action has no integration and an `onyx:` key), with no
   deadline; the response is saved while they wait. "Approve for this chat" is
   scoped to a chat session. See [[mcp-and-custom-tools#chat-approval-durable-wait]].
   The root agent's questions (`QuestionRequest`, "tool question") wait the
   same way.
+
+**"Auto"** means four things.
+- Auto mode: a router model picks the chat model ([[llm-providers]]).
+- `ChatApprovalMode.AUTO` (`ToolOptions.chat_auto`): the Auto approval mode of a chat (the other mode is Manual, stored as `default`). It is not a saved action policy: `IntegrationActionPolicyValue` and `LinkValue` have no Auto, and migration `19193600e40c` turned each saved Auto into Ask. In that mode an Ask becomes the run-time value `EffectivePolicy.AUTO`, unless the Ask is the locked admin or link value: the Auto Approve Model decides each call, safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy asks the same model for a request of a chat VM command in that mode ([[sandbox-egress-proxy]]).
+- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that decides an Ask in a chat in the Auto mode. With none set, the composer has no approvals menu and each chat is Manual ([[llm-providers]]).
+- `DefaultAppMode.AUTO`: the user's default app mode, chat or search.
 
 **"Sandbox"** means three things.
 - Code mode's sandbox: Monty worker processes that run code mode programs
@@ -142,7 +151,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Section (`InferenceSection`) | Adjacent chunks from one document, joined again. The unit the LLM reads. See [[internal-search]]. |
 | Lane | One parallel retrieval job inside `SearchTool.search`. Lanes fuse with weighted RRF. See [[internal-search]]. |
 | Expansion | Two meanings. **Query expansion** rewrites one query into several. **Section expansion** pulls the chunks around a selected section. |
-| Selection | The stage that picks which retrieved sections to expand: one LLM call, or a decision-model rerank when a decision model is set ([[internal-search#decision-path-gate]]). Onyx uses it instead of a cross-encoder. |
+| Selection | The stage that picks which retrieved sections to expand: one LLM call. Onyx uses it instead of a cross-encoder. |
 | Content provider | The web-search backend that fetches page content for `open_url`. It is separate from the search provider that returns result lists. See [[web-search]]. |
 
 ## Ingestion vocabulary
@@ -200,7 +209,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Term | Meaning |
 |---|---|
 | Timeline entry | One item on the shared timeline rail (`web/src/lib/timeline/types.ts:TimelineEntry`): a chat packet group. It is not a step or a section. See [[chat-frontend]]. |
-| Step / cycle | One model generation and the tool calls it requests. A chat response has up to `MAX_LLM_CYCLES` of them (default 30; when code mode applies, `CODE_MODE_MAX_LLM_CYCLES`, a safety cap of 100 or `MAX_LLM_CYCLES` when higher); the last one offers no tools, so the model must answer. See [[agent-runtime]] and [[core-chat-loop]]. |
+| Step / cycle | One model generation and the tool calls it requests. A chat response has up to `MAX_LLM_CYCLES` of them (default 100 in both modes); the last one offers no tools, so the model must answer. See [[agent-runtime]] and [[core-chat-loop]]. |
 | Cell / observation (code mode) | A cell is one running code mode program; it can outlive the tool call that started it, but not its response. An observation is one run or wait call on a cell (`execute_code`, then `wait`, or `poll` for Claude models): it reports what the cell did in one time window and saves one `CodeModeExecutionResult` (`cell_id`, `observation` 0, 1, ...). See [[code-execution]]. |
 | Run | One execution of an agent on the shared runtime (`agents/runtime.py:Run`). Its `RunState` records the input, steps, outcome and child runs. In a session that keeps content, a chat response's root run ID is its assistant `ChatMessage` ID. A content-free incognito run uses generated IDs. See [[agent-runtime#run-id-is-message-id]]. |
 | Stream ID | The key that the processing fence, the stop fence and the stream buffer share. See [[core-chat-loop]]. |
@@ -214,8 +223,8 @@ mobile code checks for it. See [[streaming-protocol]].
 | Active branch | The chain of `latest_child_message_id` pointers from a session's root message. See [[chat-persistence]]. |
 | Reserved message | An assistant `ChatMessage` row created with placeholder text before streaming starts. See [[chat-persistence]]. |
 | Incognito and record mode | `IncognitoRecordMode` is fixed on a session and decides what the database keeps. See [[chat-persistence]]. |
-| Child session | A `ChatSession` with `spawned_by_message_id` set. Research and background subagents get one in a session that keeps content. See [[chat-persistence]]. |
-| Not wired | A part of the shared runtime that no product path reaches: explicit suspension (`Run.suspend`). Suspension on `ChildRunWait`, on chat tool approvals and on tool questions is live, and so are checkpoint handoff and resume: a run whose waits are all on people parks and resumes on any pod ([[mcp-and-custom-tools#chat-approval-durable-wait]]). See [[agent-runtime#wire-module]]. |
+| Child session | A `ChatSession` with `spawned_by_message_id` set. Background subagents get one in a session that keeps content. The research agents of saved deep research responses have one too. See [[chat-persistence]]. |
+| Not wired | A part of the shared runtime that no product path reaches: explicit suspension (`Run.suspend`), and a tool that waits for a foreground child (`ChildRunWait`). Suspension on chat tool approvals and on tool questions is live, and so are checkpoint handoff and resume: a run whose waits are all on people parks and resumes on any pod ([[mcp-and-custom-tools#chat-approval-durable-wait]]). See [[agent-runtime#wire-module]]. |
 | Tool question | A question that the root chat agent's question tool asks the user (`QuestionRequest`, `question_request`), not the user's chat message, which code also calls a question. Its run waits like an approval. See [[tools-framework]]. |
 | `use_memories` vs `enable_memory_tool` | `use_memories` controls whether memories reach the prompt. `enable_memory_tool` controls whether the memory tool can write them. See [[chat-preferences]]. |
 | Decision model | A model that answers typed predicate, choice or score questions with probabilities, not through LiteLLM. See [[llm-providers]]. |
@@ -237,8 +246,8 @@ mobile code checks for it. See [[streaming-protocol]].
 
 | Term | Meaning |
 |---|---|
-| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each catalog action or MCP tool. Chat applies it to MCP tools too. See [[craft-external-apps]]. |
-| Workspace policy, personal choice, task choice | The three policy layers. See [[craft-external-apps]]. |
-| `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. A preset sends it with the chat tool `app__<id>__request`; a REST or GraphQL app has no chat tool for it. See [[craft-external-apps]]. |
+| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each API action or MCP tool (`SavedPolicy` refuses `auto`). Chat applies it to MCP tools too. Auto is a chat approval mode, not a policy. See [[sandbox-egress-proxy]]. |
+| Workspace policy, personal choice, task choice | The three policy layers. See [[sandbox-egress-proxy]]. |
+| `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. No chat tool sends it. See [[sandbox-egress-proxy]]. |
 | Sandbox sleep | Snapshot, then remove the pod. See [[craft-sandboxes]]. |
 | Built-in skill and custom skill | A built-in skill's files are on disk. A custom skill is a plugin whose version holds one uploaded skill. See [[skills]]. |

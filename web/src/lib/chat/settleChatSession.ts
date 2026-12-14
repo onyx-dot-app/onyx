@@ -14,13 +14,17 @@ import { type ChatLoad, startChatLoad } from "@/lib/chat/publishedFiles";
 import type { ChatHistoryPage } from "@/lib/chat/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 import {
-  openBrowserInChat,
   useChatSessionStore,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
 import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
-import { asksUser, readWaitingToolRequests } from "@/lib/chat/toolApprovals";
+import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
+import {
+  asksUser,
+  NO_LOCAL_DECISIONS,
+  readWaitingToolRequests,
+} from "@/lib/chat/toolApprovals";
 import {
   CHAT_STATUS_POLL_MS,
   fetchSettledChatSession,
@@ -253,8 +257,6 @@ export function refreshChatSession(
   const existing = refreshingSessions.get(sessionId);
   if (existing?.controller === controller && existing.reader === reader)
     return existing.refresh;
-  // A send or a reader, such as a continuation, that starts during the
-  // fetch owns the session.
   const ownsRefresh = () => {
     const current = useChatSessionStore.getState().sessions.get(sessionId);
     return (
@@ -280,7 +282,7 @@ export function refreshChatSession(
         // older reply outside it that still shows one was resolved
         // elsewhere: it is read again from the page that ends at it.
         const stale = new Set(
-          readWaitingToolRequests(current.messageTree)
+          readWaitingToolRequests(current.messageTree, NO_LOCAL_DECISIONS)
             .map(({ response }) => response)
             .filter((response) => !copies.has(response.nodeId))
         );
@@ -480,7 +482,6 @@ export async function settleChatSession({
       await refreshChatSession(sessionId, errorMessage);
       return;
     }
-    // The saved history brings the chat's published files with it.
     let historyLoaded = false;
     if (refreshHistory || mode === "recovery") {
       const chatLoad = startChatLoad(
@@ -545,8 +546,6 @@ export async function settleChatSession({
         const messageTree = new Map(latest.messageTree);
         let closed = false;
         for (const response of candidates) {
-          // The saved copy decides: a replay that failed can have emptied
-          // the local answer.
           const copy = saved.get(response.nodeId);
           if (
             copy &&
@@ -685,7 +684,6 @@ export function followChatStream(
     session.messageTree,
     stream
   );
-  // A new reader promise ends the ownership of a settlement that still runs.
   store.updateSessionData(sessionId, {
     chatState: "streaming",
     sendAcknowledged: Promise.resolve(stream),
@@ -731,7 +729,6 @@ export async function followChatSession({
   if (!responses || !claimStreamReader(stream)) {
     return;
   }
-  // Each answer of a multi-model turn has its model index in the packets.
   const multiModel = responses.length > 1;
   let resolveReaderFinished: () => void = () => {};
   const readerFinished = new Promise<void>((resolve) => {
@@ -852,7 +849,7 @@ export async function followChatSession({
       // A live browser_open start shows the Browser tab; a replayed one
       // does not
       if (!restoring && isBrowserOpenStart(packet.obj))
-        openBrowserInChat(sessionId);
+        void openAgentBrowser(sessionId);
       const recipient = packetRecipient(packet, responses.length);
       if (recipient === "all")
         for (const output of accumulated) output.push(packet);

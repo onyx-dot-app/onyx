@@ -6,54 +6,56 @@ icon: "image"
 
 The Image Generation action lets your Agents create images from text prompts.
 The model can also edit an image the user attached, or one it generated earlier in the conversation,
-instead of generating a new one from scratch. Once an admin connects an image model and sets it as the default,
+instead of generating a new one from scratch. Once an admin selects an image model and sets it as the default,
 any chat model in Onyx can invoke the action.
 
 ## Supported Models
 
-Image models come from the LLM providers you have already connected. Onyx does not ask for an API key again.
-The Image Generation page lists each connected provider that has image models, and the models it serves.
-
-**Available Models** has two tabs. The **Recommended** tab opens by default.
-It shows the image models in the Onyx model catalog that the vendor has not retired, for example GPT Image,
-Gemini image (Nano Banana), Imagen, and the Bedrock image models. Open the **All** tab to see every model on a provider,
-for example a new model or a model name that a gateway such as LiteLLM Proxy or OpenRouter defines.
+Image models come from the LLM providers that you connected on the [AI
+Providers](/admins/ai_models/overview#ai-providers) page (**Admin Panel → AI Providers**).
+Onyx does not ask for an API key again. The settings of each provider list its recommended image models,
+for example GPT Image, Gemini image (Nano Banana), Imagen, and the Bedrock image models.
 
 <Note>
-  Only public LLM providers without agent restrictions can serve image generation,
-  because the action is available to all users and agents.
-  If you make a linked LLM provider private or restrict it to agents, Onyx disconnects its image models.
+  The default image model follows the access of its LLM provider.
+  If you make that provider private or restrict it to agents,
+  only the users and agents that can use the provider can generate images.
 </Note>
 
 ## Configuration
 
 <Steps>
   <Step title="Connect an LLM Provider">
-    Connect the provider on the [AI Models](/admins/ai_models/overview) page if it is not connected yet.
+    Connect the provider on the **AI Providers** page if it is not connected yet.
     Image generation uses the credentials of that provider. When you rotate the provider key,
     image generation uses the new key.
   </Step>
 
-  <Step title="Connect a Model">
-    Open **Admin Panel → Image Generation**. Under **Available Models**, click **Connect** on a model.
-    The model moves to **Connected Models**. If no default model is set, the model becomes the default.
-
-    <img className="rounded-image" src="/assets/admins/actions/image_generation_overview.webp" alt="Image Generation page in the Onyx Admin Panel"/>
-
-    Image models that you connected with their own credentials in an earlier Onyx version stay on the page until you
-    disconnect them. To edit their credentials, click the settings icon on the model.
+  <Step title="Select an Image Model">
+    On the **AI Providers** page, open the settings of the provider. Under **Models**, select an image model,
+    then click **Update**. Image models have the **Image** tag.
+    You can also select image models when you connect a new provider.
+    If no default image model is set and you select one model, that model becomes the default.
+    If you select more than one, set the default yourself. Clear the model and click **Update** to deselect it.
+    The model stays in the list, and the LLM provider stays connected. If the model is the default,
+    Onyx asks which model takes over. Onyx does not save a change that hides the default image model.
   </Step>
 
   <Step title="Set the Default Model">
-    Select the model in **Image Generation Model** at the top of the page. Only one model can be the default.
+    Select the model in **Image Model** on the **Default Models** page.
+    The list shows the image models that you selected on the **AI Providers** page. Only one model can be the default.
+    The card of the default model's provider shows a **Default Image** badge.
 
-    - To clear the default, select **No Default**. Image generation is turned off until you set
-    another default.
-    - If you disconnect the current default model, the dialog asks you to choose a replacement default or
-    **No Default**, which turns image generation off.
-    - Disconnecting a model does not disconnect its LLM provider.
+    To turn image generation off, select **Disable Image Generation**.
+    Image generation stays off until you set another default, or until you select an image model.
+    That model becomes the default.
   </Step>
 </Steps>
+
+Image models that you connected with their own credentials in an earlier Onyx version keep working.
+Each one has its own provider card under **Available Providers**, with the name **Image Gen - …**.
+Its image model stays selected, and the default stays the same. Open the card to change its API key or models,
+as for any other provider. Delete the card to remove the provider and its model.
 
 ## Enable Image Generation for Agents
 
@@ -61,7 +63,7 @@ Image generation does not appear in chat until a default model is set, even if a
 
 - **Default Chat**: Go to **Admin Panel > Chat Preferences > Actions & Tools** and turn on **Image Generation**.
 - **Custom Agents**: In the [Agent editor](/admins/agents/overview), open **Actions** and turn on
-  **Image Generation**. The toggle stays disabled until an admin connects a model.
+  **Image Generation**. The toggle stays disabled until an admin sets a default image model.
 
 ## Using Image Generation
 

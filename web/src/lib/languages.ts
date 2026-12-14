@@ -15,8 +15,6 @@ interface LanguageMaps {
   filenames: Map<string, string>;
 }
 
-// Explicit winners for extensions claimed by multiple linguist-languages entries
-// where the "most extensions" heuristic below picks the wrong language.
 const EXTENSION_OVERRIDES: Record<string, string> = {
   ".h": "c",
   ".inc": "php",

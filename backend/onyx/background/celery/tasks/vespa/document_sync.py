@@ -25,7 +25,6 @@ from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
 
-# Redis keys for document sync tracking
 DOCUMENT_SYNC_PREFIX = "documentsync"
 DOCUMENT_SYNC_FENCE_KEY = f"{DOCUMENT_SYNC_PREFIX}_fence"
 DOCUMENT_SYNC_TASKSET_KEY = f"{DOCUMENT_SYNC_PREFIX}_taskset"
@@ -124,7 +123,6 @@ def generate_document_sync_tasks(
 
         num_docs += 1
 
-        # Create a unique task ID
         custom_task_id = f"{DOCUMENT_SYNC_PREFIX}_{uuid4()}"
 
         # Add to the tracking taskset in Redis BEFORE creating the celery task
@@ -143,7 +141,6 @@ def generate_document_sync_tasks(
         else:
             priority = OnyxCeleryPriority.MEDIUM
 
-        # Create the Celery task
         celery_app.send_task(
             OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
             kwargs={"document_id": doc_id, "tenant_id": tenant_id},
@@ -170,11 +167,9 @@ def try_generate_stale_document_sync_tasks(
     lock_beat: RedisLock,
     tenant_id: str,
 ) -> int | None:
-    # the fence is up, do nothing
     if is_document_sync_fenced(r):
         return None
 
-    # add tasks to celery and build up the task set to monitor in redis
     stale_doc_count = count_documents_by_needs_sync_or_secondary_pending(db_session)
     if stale_doc_count == 0:
         logger.info("No stale documents found. Skipping sync tasks generation.")
@@ -191,7 +186,6 @@ def try_generate_stale_document_sync_tasks(
 
     logger.info("generate_document_sync_tasks starting for all documents.")
 
-    # Generate all tasks in one pass
     result = generate_document_sync_tasks(
         r, max_tasks, celery_app, db_session, lock_beat, tenant_id
     )

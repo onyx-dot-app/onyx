@@ -14,7 +14,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Pattern to remove common LLM artifacts: brackets, quotes, list markers, etc.
 CLEANUP_PATTERN = re.compile(r'[\[\]"\'`]')
 
 
@@ -24,9 +23,7 @@ def _clean_keyword_line(line: str) -> str:
     Removes brackets, quotes, and other characters that LLMs may accidentally
     include in their output.
     """
-    # Remove common artifacts
     cleaned = CLEANUP_PATTERN.sub("", line)
-    # Remove leading list markers like "1.", "2.", "-", "*"
     cleaned = re.sub(r"^\s*(?:\d+[\.\)]\s*|[-*]\s*)", "", cleaned)
     return cleaned.strip()
 
@@ -83,7 +80,6 @@ def expand_keywords(
             logger.warning("Keyword expansion parsing returned no queries.")
             return []
 
-        # Filter out duplicates and queries that match the original
         expanded_queries: list[str] = []
         seen_lower: set[str] = {user_query.lower()}
         for query in parsed_queries:

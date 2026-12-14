@@ -29,7 +29,6 @@ pytestmark = pytest.mark.skipif(
     reason="Custom group permissions are enterprise only",
 )
 
-# A GET gated on manage:llms — proves the grant reaches a route, not just /me.
 _LLM_ROUTE = "/admin/llm/provider"
 
 

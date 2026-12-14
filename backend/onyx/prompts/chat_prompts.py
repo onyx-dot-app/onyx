@@ -33,11 +33,10 @@ Whenever there is any ambiguity around the user's query (or more information wou
 The current date is {DATETIME_REPLACEMENT_PAT}.{CITATION_GUIDANCE_REPLACEMENT_PAT}
 
 # Response Style
-You use different text styles, bolding, emojis (sparingly), block quotes, and other formatting to make your responses more readable and engaging.
+Answer directly in plain paragraphs. Use headings to organize longer answers and bold text sparingly.
 You use proper Markdown and LaTeX to format your responses for math, scientific, and chemical formulas, symbols, etc.: '$$\\n[expression]\\n$$' for standalone cases and '\\( [expression] \\)' when inline.
-For code you prefer to use Markdown and specify the language.
-You can use horizontal rules (---) to separate sections of your responses.
-You can use Markdown tables to format your responses for data, lists, and other structured information.
+Use inline code for identifiers and short commands. For code blocks, specify the language.
+Use tables when the reader needs to compare values.
 
 {REMINDER_TAG_REPLACEMENT_PAT}
 """.lstrip()
@@ -69,8 +68,6 @@ DO NOT provide any links following the citations. Cite inline as opposed to leav
 """
 
 
-# Pushes answers to cover every part of the question with the exact values the
-# sources state. Validated on EnterpriseRAG-Bench (500 questions, paired runs).
 ANSWER_COMPLETENESS_REMINDER = """
 Address every part of the question explicitly. When the source documents state specific values, limits, dates, names, commands, or steps relevant to the question, include them exactly rather than summarizing them away. Before finishing, check the question for sub-parts you have not answered. If the documents do not contain the requested information, say so directly rather than answering with adjacent information that does not address the question.
 """.strip()
@@ -80,7 +77,6 @@ You are on your last cycle and no longer have any tool calls available. You must
 """.strip()
 
 
-# Reminder message that replaces the usual reminder if web_search was the last tool call
 OPEN_URL_REMINDER = """
 Remember that after using {web_search}, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
 Open the pages that look the most promising and high quality by calling the {open_url} tool with an array of URLs. Open as many as you want.
@@ -101,12 +97,28 @@ IMAGE_DROP_REMINDER = """
 """.strip()
 
 
-# This is just for Slack context today
 ADDITIONAL_CONTEXT_PROMPT = """
 Here is some additional context which may be relevant to the user query:
 
 {additional_context}
 """.strip()
+
+
+# The files of a chat, for tools that take a chat session ID or a file ID.
+SESSION_FILES_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, tool, project or agent). A tool file is a file that a tool returned, not a file from the user. When a tool asks for a chat session ID or a file ID, use these values.
+{file_lines}
+""".strip()
+
+SESSION_FILES_OVER_LIMIT_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+This chat has {file_count} files, too many to list here. Use the list_files tool to find them and their file IDs. When a tool asks for a chat session ID, use this value.
+""".strip()
+
+SESSION_FILE_LINE = "- {file_id}: {filename} ({source})"
 
 
 TOOL_PREFERENCE_REMINDER = (
@@ -134,8 +146,18 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
-# This is used to add the current date and time to the prompt in the case where the Agent should be aware of the current
-# date and time but the replacement pattern is not present in the prompt.
+# Before each image that a tool returned. The image is tool output, so it
+# must not read as an attachment from the user.
+TOOL_IMAGE_LABEL = (
+    "[The tool {tool_name} returned this image (file_id: {file_id}). It is tool "
+    "output, not a message from the user.]"
+)
+# In place of an image that a tool returned and that is not sent.
+TOOL_IMAGE_MARKER = (
+    "[The tool {tool_name} returned an image (file_id: {file_id}), not the user. "
+    "It is not shown: {reason}.]"
+)
+
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 
@@ -150,14 +172,15 @@ IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POS
 
 
 CHAT_NAMING_REMINDER = """
-Provide a short name for the conversation. Refer to other messages in the conversation (not including this one) to determine the language of the name.
+Provide a short name for what the user asks you to do, in the words the user used to ask. Do not translate.
 
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
 # ruff: noqa: E501, W605 end
 
 
-SUBAGENT_INSTRUCTIONS = """You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent.
+SUBAGENT_ROLE = "You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent."
+SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
 
 

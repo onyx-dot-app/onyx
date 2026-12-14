@@ -70,7 +70,6 @@ def _org_tenant() -> FakeTenant:
                 ],
                 files=["d1f1", "d1f2", "d1f3", "d1f4", "d1f5"],
                 restricted_files=["r1"],
-                # A shortcut to a file in the same drive.
                 shortcuts=[drive_file("d1f3", drive_id="d1", shortcut_id="s1")],
             ),
             # Organizer is a group; bob is its only member.
@@ -97,8 +96,6 @@ def _org_tenant() -> FakeTenant:
                 drive_file("a1", owner=ALICE),
                 drive_file("a2", owner=ALICE),
                 drive_file("a3", owner=ALICE),
-                # Shortcut targets: into a covered drive, to bob's file, and
-                # to alice's own file.
                 drive_file("d1f1", drive_id="d1", shortcut_id="s3"),
                 drive_file("b1", owner=BOB, shortcut_id="s4"),
                 drive_file("a1", owner=ALICE, shortcut_id="s5"),
@@ -158,7 +155,6 @@ def test_each_file_is_yielded_exactly_once(
 
     with (
         tenant.patch(connector),
-        # Files per page, and files per inline call.
         patch.object(parallel_listing, "LISTING_PAGE_SIZE", pages_per_call),
         patch.object(parallel_listing, "INLINE_CALL_BUDGET_FILES", partitions_per_call),
     ):
@@ -377,9 +373,6 @@ def test_a_checkpoint_from_main_sends_its_folder_nodes_again() -> None:
     assert "sent_in_this_attempt" in old.seen_hierarchy_node_raw_ids
 
 
-# --- requested folders -------------------------------------------------------
-
-
 def _folder_tenant() -> FakeTenant:
     return FakeTenant(
         users=[ADMIN, ALICE, BOB],
@@ -392,13 +385,11 @@ def _folder_tenant() -> FakeTenant:
                 visible_files={ALICE: ["e1", "e2"], BOB: ["e2", "e3"]},
                 permission_emails=[ALICE, BOB, EXTERNAL],
             ),
-            # In bob's My Drive: bob as owner sees everything.
             "fbob": Folder(
                 owner=BOB,
                 drive_id=None,
                 visible_files={BOB: ["fb1", "fb2"], ALICE: ["fb1"]},
             ),
-            # Nested inside fbob and requested too.
             "fsub": Folder(
                 owner=BOB,
                 drive_id=None,

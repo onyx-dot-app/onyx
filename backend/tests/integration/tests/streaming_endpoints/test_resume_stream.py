@@ -5,7 +5,7 @@ import time
 from collections.abc import Iterator
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.cache.factory import get_cache_backend
@@ -34,7 +34,7 @@ from tests.integration.mock_services.mock_llm_server.models import (
 
 
 def _answer_deltas(
-    response: httpx.Response, *, include_heartbeats: bool = False
+    response: httpx2.Response, *, include_heartbeats: bool = False
 ) -> Iterator[str]:
     response.raise_for_status()
     for line in response.iter_lines():
@@ -89,7 +89,7 @@ def test_resume_replays_and_tails_in_flight_run(
         tool_options=ToolOptions(allowed=[]),
     )
     try:
-        with httpx.Client(
+        with httpx2.Client(
             base_url=streaming_api,
             headers=admin_user.headers,
             cookies=admin_user.cookies,
@@ -188,7 +188,7 @@ def test_evicted_resume_buffer_preserves_completion_and_next_turn(
         tool_options=ToolOptions(allowed=[]),
     )
     try:
-        with httpx.Client(
+        with httpx2.Client(
             base_url=streaming_api,
             headers=admin_user.headers,
             cookies=admin_user.cookies,

@@ -72,7 +72,5 @@ class ContainerRecord(BaseModel):
     address: str
     attempt: int
     generation: int
-    # The daemon's certificate, pinned on the client channel.
     cert_pem: str
-    # Unix seconds of the last activity (idle stop).
     last_active: int

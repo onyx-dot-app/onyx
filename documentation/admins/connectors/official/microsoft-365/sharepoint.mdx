@@ -173,13 +173,15 @@ The group sync starts as soon as the connector exists, and the document sync run
 so permissions are in place before anything becomes searchable.
 A user's access comes from their own account and from the groups they belong to,
 both SharePoint site groups and Entra ID security groups, including nested ones.
+On a site that belongs to a Microsoft 365 group,
+the group's owners get the owners' access even when they are not members of the group.
 An Entra ID group that only a folder or file grants, and not the site,
 gets its members at the first group sync after the document sync finds it.
 Set `SHAREPOINT_PERMISSION_DOC_SYNC_FREQUENCY` and `SHAREPOINT_PERMISSION_GROUP_SYNC_FREQUENCY` (seconds)
 to change the intervals on a self-hosted deployment.
 
-What each Graph grant is for: **GroupMember.Read.All** works out who is in a group, nested groups included.
-**Group.Read.All** tells security groups apart from Microsoft 365 groups.
+What each Graph grant is for: **GroupMember.Read.All** works out who is in a group, nested groups included,
+and who owns a Microsoft 365 group. **Group.Read.All** tells security groups apart from Microsoft 365 groups.
 **Directory.Read.All** reads how users and groups relate to each other.
 **User.Read.All** matches the people in your directory to their Onyx accounts.
 **Member.Read.Hidden** reads the membership of groups whose members are hidden in Entra ID.

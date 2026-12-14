@@ -1,7 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import AppPage from "@/views/AppPage";
 import {
   RootLayout,
   RootLayoutRightPanelSlotContext,
@@ -46,77 +54,134 @@ import {
   getNewSessionNavigation,
   useAppPosition,
 } from "@/lib/navigation/hooks";
-import { NavLink, PendingRoute, useNavigation } from "@opal/navigation";
+import { useActiveProject } from "@/lib/projects/hooks";
+import {
+  KeptPage,
+  type LinkProps,
+  NavLink,
+  PendingRoute,
+  useNavigation,
+  usePathname,
+  useSearchParams,
+  useUrlPathname,
+} from "@opal/navigation";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
-
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 
 interface ChatTitleProps {
   sessionId: string;
   title: string;
 }
 
-/** The chat's title; with a subagent open, `chat / subagent`, as T3 Code. */
+interface TitleCrumb {
+  key: string;
+  label: string;
+  /** Where the crumb leads; the last crumb, the page itself, has none. */
+  link?: Pick<LinkProps, "href"> & Partial<Pick<LinkProps, "onClick">>;
+  /** Cut with a tooltip when the row is short; else kept whole. */
+  truncate: boolean;
+}
+
+/**
+ * The chat's title, after its project when it is in one, and before the open
+ * subagent: `project / chat / subagent`, as T3 Code. Each crumb but the last
+ * links to its page.
+ */
 function ChatTitle({ sessionId, title }: ChatTitleProps) {
+  const appPosition = useAppPosition();
+  const project = useActiveProject();
   const { shownId, hrefFor } = useSubagentNavigation();
   const { agents } = useChatSubagents(sessionId);
   const agent = shownId
     ? agents.find((candidate) => candidate.id === shownId)
     : undefined;
-  if (!agent)
-    return (
-      <Text
-        as="p"
-        font="main-ui-action"
-        color="text-04"
-        maxLines={1}
-        overflowTooltip
-      >
-        {title}
-      </Text>
-    );
+
+  const crumbs: TitleCrumb[] = [
+    ...(project
+      ? [
+          {
+            key: "project",
+            label: project.name,
+            link: appPosition.linkToProject(project.id),
+            truncate: true,
+          },
+        ]
+      : []),
+    {
+      key: "chat",
+      label: title,
+      link: agent ? { href: hrefFor(null) } : undefined,
+      truncate: true,
+    },
+    ...(agent
+      ? [{ key: "subagent", label: subagentName(agent.path), truncate: false }]
+      : []),
+  ];
+
   return (
     <Section flexDirection="row" justifyContent="start" gap={0.5} height="fit">
-      {/* The chat's title gives way to the subagent's */}
-      <Section alignItems="stretch" height="fit" grow={0}>
-        <NavLink
-          href={hrefFor(null)}
-          shallow
-          prefetch={false}
-          className="min-w-0 hover:underline"
-        >
+      {crumbs.map((crumb, index) => {
+        const last = index === crumbs.length - 1;
+        const text = (
           <Text
             as="p"
             font="main-ui-action"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
+            color={last ? "text-04" : "text-03"}
+            {...(crumb.truncate
+              ? { maxLines: 1, overflowTooltip: true }
+              : { wordWrap: "whitespace-nowrap" })}
           >
-            {title}
+            {crumb.label}
           </Text>
-        </NavLink>
-      </Section>
-      <Text font="main-ui-action" color="text-03">
-        /
-      </Text>
-      <Section width="fit" height="fit">
-        <Text
-          as="p"
-          font="main-ui-action"
-          color="text-04"
-          wordWrap="whitespace-nowrap"
-        >
-          {subagentName(agent.path)}
-        </Text>
-      </Section>
+        );
+        return (
+          <Fragment key={crumb.key}>
+            {index > 0 && (
+              <Text font="main-ui-action" color="text-03">
+                /
+              </Text>
+            )}
+            {crumb.truncate ? (
+              <Section
+                alignItems="stretch"
+                height="fit"
+                grow={last ? 1 : 0}
+                width={last ? undefined : "auto"}
+                // A long name truncates when the row is too narrow.
+                shrink
+              >
+                {crumb.link ? (
+                  <NavLink
+                    {...crumb.link}
+                    shallow={crumb.key === "chat"}
+                    prefetch={false}
+                    className="min-w-0 hover:underline"
+                  >
+                    {text}
+                  </NavLink>
+                ) : (
+                  text
+                )}
+              </Section>
+            ) : (
+              <Section width="fit" height="fit">
+                {text}
+              </Section>
+            )}
+          </Fragment>
+        );
+      })}
     </Section>
   );
 }
@@ -128,9 +193,10 @@ function Header() {
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
   const settings = useSettings();
+  useRefreshPlaygroundTrial();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   const { isMobile } = useScreenSize();
   const { setFolded } = useSidebarState();
-  // The store's chat, whose requests, agents and files the activity card shows
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
   const {
     incognitoAvailable,
@@ -222,12 +288,10 @@ function Header() {
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        isMobile) &&
+        isMobile ||
+        hasHeaderEnd) &&
         !appPosition.isSharedChat() && (
           <RootLayout.Header>
-            {/* A chat's header keeps out of the room for the chat's right
-                panel toggle, which the closed panel places over the header's
-                end */}
             <div
               className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
               style={
@@ -236,11 +300,6 @@ function Header() {
                   : undefined
               }
             >
-              {/*
-          Left:
-          - (mobile) sidebar toggle
-          - app-mode (for Unified S+C [EE gated])
-        */}
               <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
                 {isMobile && (
                   <Button
@@ -326,11 +385,6 @@ function Header() {
                   )}
               </div>
 
-              {/*
-          Center:
-          - custom-header-content
-          - Wraps to its own row below left/right on mobile when content is present
-        */}
               {showHeaderContent && (
                 <div className="flex flex-col items-center overflow-hidden order-last basis-full py-2 sm:py-0 sm:order-0 sm:basis-auto sm:flex-1">
                   <span className="text-center w-full">
@@ -339,11 +393,6 @@ function Header() {
                 </div>
               )}
 
-              {/*
-          Right:
-          - share menu
-          - activity card toggle
-        */}
               {/* Without center content, the left side takes the free room */}
               <div
                 className={cn(
@@ -351,6 +400,11 @@ function Header() {
                   showHeaderContent ? "flex-1" : "shrink-0"
                 )}
               >
+                {hasHeaderEnd && (
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <ChromeHeaderEnd />
+                  </FrostedDiv>
+                )}
                 {(showIncognitoStart ||
                   (incognitoEnabled &&
                     (appPosition.isChat() || appPosition.isNewSession()))) && (
@@ -375,8 +429,6 @@ function Header() {
                     )}
                   </FrostedDiv>
                 )}
-                {/* Only for the chat on screen: during a navigation to another
-                    chat, the URL's session is still the one these act on. */}
                 {appPosition.isChat() &&
                   currentChatSession &&
                   currentChatSession.id === appPosition.chat() &&
@@ -411,8 +463,6 @@ function Header() {
                       </Dropdown>
                     </FrostedDiv>
                   )}
-                {/* After the share menu. Once the store holds the chat on
-                    screen, also for a chat outside the loaded Recents */}
                 {appPosition.isChat() &&
                   storeSessionId !== null &&
                   storeSessionId === appPosition.chat() &&
@@ -431,10 +481,6 @@ function Header() {
     </>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Footer
-// ---------------------------------------------------------------------------
 
 function Footer() {
   const appPosition = useAppPosition();
@@ -482,12 +528,40 @@ function Footer() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// AppChrome
-// ---------------------------------------------------------------------------
-
 export interface AppChromeProps {
   children: React.ReactNode;
+}
+
+const CHAT_PATH = "/app";
+
+/**
+ * The chat page lives here, not in /app's page: it stays mounted, hidden,
+ * while another window shows, so going back to the chat shows it at once
+ * instead of building it again.
+ */
+function useOnChatPath(): boolean {
+  return useUrlPathname() === CHAT_PATH;
+}
+
+/** The other pages of /app. Hidden at once when the URL names the chat. */
+function RoutedPages({ children }: { children: ReactNode }) {
+  const onChat = useOnChatPath();
+  return <div className={onChat ? "hidden" : "contents"}>{children}</div>;
+}
+
+function KeptAppPage() {
+  const onChat = useOnChatPath();
+  const firstMessage = useSearchParams().get("firstMessage") ?? undefined;
+  // The first mount waits for Next's URL: the page reads its chat from it.
+  const rendered = usePathname() === CHAT_PATH;
+  const [visited, setVisited] = useState(rendered);
+  if (rendered && !visited) setVisited(true);
+  if (!visited) return null;
+  return (
+    <KeptPage shown={onChat}>
+      <AppPage firstMessage={firstMessage} />
+    </KeptPage>
+  );
 }
 
 export default function AppChrome({ children }: AppChromeProps) {
@@ -575,8 +649,10 @@ export default function AppChrome({ children }: AppChromeProps) {
               className={cn(
                 "@container relative isolate flex-1 flex flex-col min-h-0",
                 // A docked activity card covers the workspace's end below the
-                // header: the chat's scrolled content, its input row
-                // (`data-activity-room`) and the footer make room. The header
+                // header: the chat's scrolled content and its input row (both
+                // `data-activity-room`) and the footer make room. Each target
+                // is named: with `*` as the target, each change to the page
+                // computes the style of all its elements again. The header
                 // and the scroller keep their width, so the buttons and the
                 // scrollbar stay at the end. Each keeps its 1rem end gutter
                 // (`CHAT_GUTTER`) as the least, so docking never moves the
@@ -585,7 +661,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                 // (`--app-chat-column-width`, reading or wide): 2 * 21.5rem +
                 // 1rem start gutter + column - 100%, and never more than the
                 // card itself.
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&_[data-chat-scroll]>*]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&_[data-activity-room]]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&>footer]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 showBackground && "bg-cover bg-center bg-fixed"
@@ -596,8 +671,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                   : undefined
               }
             >
-              {/* Effect 1 — Vignette overlay for custom backgrounds (disabled in light mode).
-              z-[-1] keeps overlays below the normal-flow header/content/footer. */}
               {showBackground && !isLightMode && (
                 <div
                   className="absolute z-[-1] inset-0 pointer-events-none"
@@ -609,7 +682,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                   }}
                 />
               )}
-              {/* Effect 2 — Semi-transparent overlay for readability when background is set */}
               {showBackground && appPosition.isChat() && (
                 <>
                   <div className="absolute z-[-1] inset-0 backdrop-blur-[1px] pointer-events-none" />
@@ -635,20 +707,28 @@ export default function AppChrome({ children }: AppChromeProps) {
                 </>
               )}
 
-              {/* Header */}
               <Header />
               <RootLayout.MainContent>
-                <PendingRoute base="/app" loader={<AppChromeLoader />}>
-                  {children}
-                </PendingRoute>
+                <KeptAppPage />
+                <RoutedPages>
+                  <PendingRoute base="/app" loader={<AppChromeLoader />}>
+                    {/* Reading a chat is the point of the read-only week; the
+                        composer locks itself there. */}
+                    <PlaygroundReadOnlyRegion
+                      exempt={appPosition.isChatSurface()}
+                    >
+                      {children}
+                    </PlaygroundReadOnlyRegion>
+                  </PendingRoute>
+                </RoutedPages>
               </RootLayout.MainContent>
               <Footer />
               <div ref={setActivitySlot} />
             </div>
-            {/* The slot's panel measures the workspace and covers the page */}
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>
         </div>
+        <ReadOnlyExplainer />
       </RootLayout.App>
     </RootLayoutRightPanelSlotContext.Provider>
   );

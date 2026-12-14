@@ -66,7 +66,6 @@ function parseUrl(url: string): URL | null {
 /** A page as a title names it: the host and the path, without the scheme,
  *  the query or a closing slash. Anything else shows as the model gave it. */
 function pageName(url: string): string {
-  // The tools also take a bare host, which they open over https.
   const parsed = /^https?:\/\//i.test(url)
     ? parseUrl(url)
     : parseUrl(`https://${url}`);
@@ -151,7 +150,6 @@ function plainLines(value: JsonValue, indent = ""): string[] {
       .map((line) => indent + line);
   }
   if (Array.isArray(value)) {
-    // A blank line parts items that are objects or lists.
     return value.flatMap((item, index) => {
       const lines = plainLines(item, indent);
       const parted = index > 0 && item !== null && typeof item === "object";
@@ -285,8 +283,6 @@ export function BrowserToolRenderer({
       status = t("waitFor.status", { phase });
       break;
     case "browser_evaluate":
-      // The model's own line for what the script does. A call that failed or
-      // was canceled says so.
       status =
         ((phase === "running" || phase === "done") &&
           argString(call.args, "description")?.trim()) ||

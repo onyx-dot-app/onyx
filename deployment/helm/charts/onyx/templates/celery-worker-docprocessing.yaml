@@ -75,6 +75,7 @@ spec:
               {{ printf "--loglevel=%s" . | quote }},
               {{- end }}
               "--hostname=docprocessing@%n",
+              "--without-gossip",
               "-Q",
               "docprocessing,port",
             ]

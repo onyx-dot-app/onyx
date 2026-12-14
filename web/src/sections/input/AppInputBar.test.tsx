@@ -21,13 +21,14 @@ import { useChatSessionQueue } from "@/lib/chat/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { Button } from "@opal/components";
 import type { ToolSnapshot } from "@/lib/tools/types";
-import { SEARCH_TOOL_ID } from "@/lib/tools/constants";
 import type { ChatState, Message } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { SYSTEM_NODE_ID } from "@/app/app/services/messageTree";
 import type { PickerSections } from "@/lib/skills/picker";
 import { useChatSkills } from "@/lib/skills/hooks";
 import type { ChatSkill } from "@/lib/skills/types";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 import { draftKey } from "@/hooks/useDraft";
 import { releaseUploads, trackUpload } from "@/lib/projects/uploadProgress";
 import type MicrophoneButton from "@/sections/input/MicrophoneButton";
@@ -37,6 +38,12 @@ import {
   type ComposedMessage,
   type PendingChatMessage,
 } from "@/lib/chat/types";
+import type { SalesHandoff } from "@/lib/playground-sales/types";
+import {
+  ASK_ADMIN_HANDOFF,
+  NO_HANDOFF,
+  panelHandoff,
+} from "@tests/setup/salesHandoffTestUtils";
 
 function memberTool(overrides: Partial<ToolSnapshot> = {}): ToolSnapshot {
   return {
@@ -71,14 +78,20 @@ jest.mock("@/lib/hooks", () => ({
 }));
 let mockUser: {
   id: string;
-  preferences: { shortcut_enabled: boolean };
+  preferences: object;
+  is_anonymous_user?: boolean;
 } | null = null;
 jest.mock("@/providers/UserProvider", () => ({
-  useUser: () => ({ user: mockUser, isAdmin: false }),
+  useUser: () => ({
+    user: mockUser,
+    isAdmin: false,
+    permissions: [],
+    adminCapabilities: [],
+  }),
 }));
-const NO_SKILLS: PickerSections = { skills: [], apps: [], mcpServers: [] };
-// Null uses the real hook, which fetches the skills.
+const NO_SKILLS: PickerSections = { skills: [], integrations: [] };
 let mockChatSkills: PickerSections | null = NO_SKILLS;
+let mockIntegrations: MemberIntegration[] = [];
 jest.mock("@/lib/skills/hooks", () => {
   const actual =
     jest.requireActual<typeof import("@/lib/skills/hooks")>(
@@ -120,8 +133,13 @@ jest.mock("@/sections/input/MicrophoneButton", () => ({
     return null;
   },
 }));
+let mockSettings: Record<string, unknown> = { appName: "Onyx" };
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx" }),
+  useSettings: () => mockSettings,
+}));
+let mockHandoff: SalesHandoff = NO_HANDOFF;
+jest.mock("@/lib/playground-sales/hooks", () => ({
+  useSalesHandoff: () => mockHandoff,
 }));
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -147,18 +165,11 @@ jest.mock("@/lib/integrations/hooks", () => ({
     error: undefined,
   }),
   useAgentChatIntegrations: () => ({
-    integrationIds: [],
-    integrations: [],
+    integrationIds: mockIntegrations.map((integration) => integration.id),
+    integrations: mockIntegrations,
     isLoading: false,
     error: undefined,
     refresh: jest.fn(),
-  }),
-  useAgentIntegrationPreferences: () => ({
-    loaded: true,
-    error: undefined,
-    disabledIntegrationIds: () => [],
-    setIntegrationsDisabled: jest.fn(),
-    retry: jest.fn(),
   }),
 }));
 jest.mock("@/lib/agents/hooks", () => ({ useActiveAgent: () => undefined }));
@@ -169,25 +180,25 @@ const mockProjectsContext: {
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => mockProjectsContext,
 }));
-jest.mock("@/lib/projects/hooks", () => ({
-  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
-    "@/lib/projects/hooks"
-  ),
-  useProjects: () => ({ isLoading: false }),
-  useActiveProject: () => null,
-}));
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: true }),
-}));
-jest.mock("@/hooks/usePromptShortcuts", () => ({
-  __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
 }));
 jest.mock("@/refresh-components/popovers/FilePickerPopover", () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock("@/lib/tools/components", () => ({ ToolsPopover: () => null }));
+let mockOnPickIntegration: ((integration: MemberIntegration) => void) | null =
+  null;
+jest.mock("@/lib/tools/components", () => ({
+  ToolsPopover: ({
+    onPickIntegration,
+  }: {
+    onPickIntegration: (integration: MemberIntegration) => void;
+  }) => {
+    mockOnPickIntegration = onPickIntegration;
+    return <span data-testid="tools-popover" />;
+  },
+}));
 
 const agent: MinimalAgent = {
   id: 0,
@@ -214,6 +225,7 @@ function Composer({
   disabled = false,
   onSubmit = jest.fn(),
   queueOverride,
+  initialContent,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -222,6 +234,7 @@ function Composer({
   disabled?: boolean;
   onSubmit?: AppInputBarProps["onSubmit"];
   queueOverride?: ChatSessionQueue;
+  initialContent?: ComposedMessage;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -247,11 +260,10 @@ function Composer({
         stopGenerating={jest.fn()}
         onSubmit={onSubmit}
         handleFileUpload={jest.fn()}
-        deepResearchEnabled={false}
-        toggleDeepResearch={jest.fn()}
         chatState={chatState}
         disabled={disabled}
         queue={queue}
+        initialContent={initialContent}
       />
     </>
   );
@@ -260,8 +272,9 @@ function Composer({
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  mockUser = { id: "test-user", preferences: { shortcut_enabled: false } };
+  mockUser = { id: "test-user", preferences: {} };
   mockChatSkills = NO_SKILLS;
+  mockIntegrations = [];
   mockIncognitoEnabled = false;
   mockSearchResults = false;
   mockSttEnabled = false;
@@ -269,21 +282,8 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
-});
-
-test("incognito greys out Deep Research and explains why", async () => {
-  mockIncognitoEnabled = true;
-  render(
-    <Composer
-      tools={[memberTool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID })]}
-    />
-  );
-  const button = screen.getByRole("button", { name: "Deep Research" });
-  expect(button).toBeDisabled();
-  await setupUser().hover(button);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Deep Research isn't available in incognito mode"
-  );
+  mockSettings = { appName: "Onyx" };
+  mockHandoff = NO_HANDOFF;
 });
 
 test("a large paste becomes a tile when the preference is not set", async () => {
@@ -394,7 +394,7 @@ test("a different account cannot restore the previous account's draft", async ()
   await setupUser().type(screen.getByRole("textbox"), "account A draft");
   first.unmount();
 
-  mockUser = { id: "another-user", preferences: { shortcut_enabled: false } };
+  mockUser = { id: "another-user", preferences: {} };
   render(<Composer />);
   expect(screen.getByRole("textbox")).not.toHaveTextContent("account A draft");
 });
@@ -466,7 +466,6 @@ describe("edit a sent message in the composer", () => {
       message: "queued text",
       delivery: "queue",
       target_response_id: null,
-      deep_research: false,
       llm_override: null,
       mentions: [],
     };
@@ -496,7 +495,7 @@ describe("edit a sent message in the composer", () => {
     act(() => useChatSessionStore.getState().setCurrentSession(null));
   });
 
-  test("Escape ends the edit when the text starts with / and shortcuts are off", async () => {
+  test("Escape ends the edit when the text starts with /", async () => {
     const { inputBarRef } = startEdit([]);
     act(() => inputBarRef.current?.editMessage(edit));
     const user = setupUser();
@@ -646,6 +645,62 @@ describe("edit a sent message in the composer", () => {
     act(() => useChatSessionStore.getState().setCurrentSession(null));
   });
 
+  describe("while Up recalls a sent message", () => {
+    function startRecall() {
+      const sent: Message = {
+        nodeId: 5,
+        messageId: 5,
+        type: "user",
+        message: "recalled question",
+        files: [],
+        toolCall: null,
+        packets: [],
+        parentNodeId: null,
+        childrenNodeIds: [],
+        latestChildNodeId: null,
+      };
+      const store = useChatSessionStore.getState();
+      store.createSession("recall-session", {
+        messageTree: new Map([[5, sent]]),
+      });
+      store.setCurrentSession("recall-session");
+      return startEdit([]);
+    }
+    afterEach(() =>
+      act(() => useChatSessionStore.getState().setCurrentSession(null))
+    );
+
+    test("a paste makes the recalled text the draft", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+      expect(screen.getByRole("textbox")).toHaveTextContent(
+        "recalled question"
+      );
+
+      await user.paste(" and more");
+      act(() => inputBarRef.current?.recall("next"));
+
+      const textbox = screen.getByRole("textbox");
+      expect(textbox).toHaveTextContent("and more");
+      expect(textbox).toHaveTextContent("recalled question");
+    });
+
+    test("an edit sets the draft aside, not the recalled text", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+
+      act(() => inputBarRef.current?.editMessage(edit));
+      expect(screen.getByRole("textbox")).toHaveTextContent("sent question");
+      await user.keyboard("{Escape}");
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("my draft");
+    });
+  });
+
   test("a reload keeps an edit of a message older than the loaded page", () => {
     const newer: Message = {
       nodeId: 30,
@@ -752,6 +807,49 @@ describe("edit a sent message in the composer", () => {
     ).not.toBeInTheDocument();
   });
 
+  test("an edit keeps its own integration when the draft names another with the same name", async () => {
+    const { inputBarRef, onSubmit } = startEdit([]);
+    act(() =>
+      mockOnPickIntegration!(
+        makeMemberIntegration({
+          id: 11,
+          name: "Weather",
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
+        })
+      )
+    );
+    act(() =>
+      inputBarRef.current?.editMessage({
+        messageId: 5,
+        message: "/Weather ",
+        mentions: [
+          { type: "integration", integration_id: 22, name: "Weather" },
+        ],
+        files: [],
+      })
+    );
+
+    await setupUser().keyboard("{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mentions: [
+          {
+            type: "integration",
+            integration_id: 22,
+            name: "Weather",
+            index: 0,
+          },
+        ],
+        messageIdToResend: 5,
+      })
+    );
+  });
+
   test("send resends the edited text as an edit, then restores the draft", async () => {
     const { inputBarRef, onSubmit } = startEdit();
     const user = setupUser();
@@ -834,20 +932,20 @@ describe("restore after a failed send", () => {
     render(<Composer inputBarRef={inputBarRef} onSubmit={onSubmit} />);
     act(() =>
       inputBarRef.current?.restore({
-        message: "failed @code-review message",
+        message: "failed /code-review message",
         mentions: [{ type: "skill", name: "code-review" }],
         files: failedFiles,
       })
     );
     const input = screen.getByRole("textbox");
-    expect(input).toHaveTextContent("failed @code-review message");
+    expect(input).toHaveTextContent("failed code-review message");
     expect(mockProjectsContext.setCurrentMessageFiles).toHaveBeenCalledWith(
       failedFiles
     );
 
     await setupUser().type(input, "{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "failed @code-review message",
+      message: "failed /code-review message",
       mentions: [{ type: "skill", name: "code-review", index: 7 }],
     });
   });
@@ -906,7 +1004,15 @@ test.each([
   }
 );
 
-describe("`@` skill mentions", () => {
+/** What a Try in chat link (`skillChatHref`) puts in the composer. */
+function skillLink(name: string): ComposedMessage {
+  return {
+    message: `/${name} `,
+    mentions: [{ type: "skill", name, index: 0 }],
+  };
+}
+
+describe("`/` skill mentions", () => {
   // jsdom has no layout, so ranges cannot measure the caret.
   const rangeRect = Range.prototype.getBoundingClientRect;
   beforeAll(() => {
@@ -917,7 +1023,7 @@ describe("`@` skill mentions", () => {
   });
 
   beforeEach(() => {
-    mockUser = { id: "test-user", preferences: { shortcut_enabled: true } };
+    mockUser = { id: "test-user", preferences: {} };
     mockChatSkills = {
       ...NO_SKILLS,
       skills: [
@@ -925,13 +1031,14 @@ describe("`@` skill mentions", () => {
           kind: "skill",
           name: "code-review",
           description: "Review code",
+          path: "",
         },
       ],
     };
   });
 
   async function pickCodeReview(user: ReturnType<typeof setupUser>) {
-    await user.type(screen.getByRole("textbox"), "use @co");
+    await user.type(screen.getByRole("textbox"), "use /co");
     await user.click(await screen.findByTestId("skill-picker-row-code-review"));
   }
 
@@ -941,17 +1048,135 @@ describe("`@` skill mentions", () => {
       .querySelectorAll('[data-mention-type="skill"]');
   }
 
-  test("opens on `@` with the chat skills that start with the query", async () => {
+  test("a new chat from a skill link starts with that skill picked", () => {
+    render(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()).toHaveLength(1);
+    expect(skillTiles()[0]).toHaveTextContent("code-review");
+  });
+
+  test("an old `@name` message comes back as a tile that sends `/name`", async () => {
+    const onSubmit = jest.fn();
+    render(
+      <Composer
+        onSubmit={onSubmit}
+        initialContent={{
+          message: "use @code-review now",
+          mentions: [{ type: "skill", name: "code-review" }],
+        }}
+      />
+    );
+    expect(skillTiles()).toHaveLength(1);
+    const input = screen.getByRole("textbox");
+    await waitFor(() => expect(window.getSelection()?.anchorNode).toBe(input));
+
+    await setupUser().keyboard("{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "use /code-review now",
+      mentions: [{ type: "skill", name: "code-review", index: 4 }],
+    });
+  });
+
+  test("a skill link waits for the composer, then puts the caret after the skill", async () => {
+    const { rerender } = render(
+      <Composer initialContent={skillLink("code-review")} disabled />
+    );
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+    const input = screen.getByRole("textbox");
+    await waitFor(() => {
+      const selection = window.getSelection();
+      expect(selection?.anchorNode).toBe(input);
+      expect(selection?.anchorOffset).toBe(input.childNodes.length);
+    });
+
+    await setupUser().keyboard("now");
+
+    expect(skillTiles()).toHaveLength(1);
+    expect(input).toHaveTextContent(/code-review now$/);
+  });
+
+  test("text typed while a skill link waits for the skills stays", async () => {
+    const skills = mockChatSkills;
+    mockChatSkills = NO_SKILLS;
+    const { rerender } = render(
+      <Composer initialContent={skillLink("code-review")} />
+    );
+    await setupUser().type(screen.getByRole("textbox"), "my question");
+
+    mockChatSkills = skills;
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(screen.getByRole("textbox")).toHaveTextContent(/^my question$/);
+    expect(skillTiles()).toHaveLength(0);
+  });
+
+  test("a skill link opened from another chat fills the composer that stays mounted", async () => {
+    mockChatId = "chat-a";
+    const { rerender } = render(<Composer />);
+    await setupUser().type(screen.getByRole("textbox"), "chat A text");
+
+    mockChatId = null;
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()).toHaveLength(1);
+    expect(screen.getByRole("textbox")).not.toHaveTextContent("chat A text");
+  });
+
+  test("the same skill link fills the composer again after a visit without it", () => {
+    const { rerender } = render(
+      <Composer initialContent={skillLink("code-review")} />
+    );
+    expect(skillTiles()).toHaveLength(1);
+
+    rerender(<Composer />);
+    expect(skillTiles()).toHaveLength(0);
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()).toHaveLength(1);
+  });
+
+  test("a skill link leaves the saved new-chat draft as it was", async () => {
+    const first = render(<Composer />);
+    await setupUser().type(screen.getByRole("textbox"), "my draft");
+    first.unmount();
+    const saved = localStorage.getItem(draftKey("chat", ":test-user:new"));
+    expect(saved).toContain("my draft");
+
+    render(<Composer initialContent={skillLink("code-review")} />);
+    expect(skillTiles()).toHaveLength(1);
+    expect(screen.getByRole("textbox")).not.toHaveTextContent("my draft");
+    await setupUser().keyboard("now");
+
+    expect(localStorage.getItem(draftKey("chat", ":test-user:new"))).toBe(
+      saved
+    );
+  });
+
+  test("a picked skill's tile shows its name without the `/`", () => {
+    render(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()[0]).toHaveTextContent(/^code-review$/);
+  });
+
+  test("a skill link the `/` menu does not offer leaves the composer empty", () => {
+    render(<Composer initialContent={skillLink("unknown-skill")} />);
+
+    expect(skillTiles()).toHaveLength(0);
+    expect(screen.getByRole("textbox")).toHaveTextContent("");
+  });
+
+  test("opens on `/` with the chat skills that start with the query", async () => {
     render(<Composer />);
     const user = setupUser();
     const input = screen.getByRole("textbox");
 
-    await user.type(input, "costs $co (@co");
+    await user.type(input, "costs $co (/co @co");
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
 
-    await user.type(input, " or @Co");
+    await user.type(input, " or /Co");
     expect(await screen.findByTestId("skill-picker-popover")).toHaveTextContent(
-      "@code-review"
+      "/code-review"
     );
     await user.type(input, "x");
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
@@ -971,7 +1196,6 @@ describe("`@` skill mentions", () => {
       render(<Composer />);
       await waitFor(() => expect(skillFetches()).toBe(1));
 
-      // A skill made in another tab or by another user.
       skills = [
         {
           name: "code-review",
@@ -979,6 +1203,7 @@ describe("`@` skill mentions", () => {
           description: "Review code",
           short_description: null,
           version_id: "v1",
+          path: "",
           built_in_skill_id: null,
           plugin_id: null,
         },
@@ -1004,10 +1229,113 @@ describe("`@` skill mentions", () => {
       });
       await waitFor(() => expect(skillFetches()).toBe(2));
       const user = setupUser();
-      await user.type(input, "use @co");
+      await user.type(input, "use /co");
       expect(
         await screen.findByTestId("skill-picker-row-code-review")
       ).toBeVisible();
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  test.each([
+    {
+      name: "opens on a `/` query typed before the chat skills load",
+      integrations: [],
+      leave: "none",
+      opens: true,
+    },
+    {
+      name: "opens on a `/` query typed while only other entries have loaded",
+      integrations: [
+        makeMemberIntegration({
+          id: 7,
+          name: "Google Calendar",
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: false,
+          },
+        }),
+      ],
+      leave: "none",
+      opens: true,
+    },
+    {
+      name: "stays closed when the input lost the focus and got it back before the skills load",
+      integrations: [],
+      leave: "focus",
+      opens: false,
+    },
+    {
+      name: "stays closed when the caret moved away and back before the skills load",
+      integrations: [],
+      leave: "caret",
+      opens: false,
+    },
+  ] as const)("$name", async ({ integrations, leave, opens }) => {
+    mockChatSkills = null;
+    mockIntegrations = [...integrations];
+    const skills = deferred<Response>();
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (url) =>
+        url === "/api/plugins/chat-skills"
+          ? skills.promise
+          : new Response(JSON.stringify([]))
+      );
+    try {
+      render(<Composer />);
+      await waitFor(() =>
+        expect(fetchSpy).toHaveBeenCalledWith("/api/plugins/chat-skills")
+      );
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "use /co");
+      expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+      if (leave === "caret") {
+        clickAt(0);
+        // A browser reports each caret move before the next one.
+        fireEvent(document, new Event("selectionchange"));
+        clickAt("use /co".length);
+      }
+      if (leave === "focus") {
+        // A browser keeps the editor's selection while a button has the
+        // focus; jsdom moves it, so put it back.
+        const selection = window.getSelection();
+        const caret = selection?.getRangeAt(0).cloneRange();
+        act(() =>
+          screen.getByRole("button", { name: "Prefer selected tool" }).focus()
+        );
+        act(() => screen.getByRole("textbox").focus());
+        if (caret) {
+          selection?.removeAllRanges();
+          selection?.addRange(caret);
+        }
+      }
+
+      await act(async () => {
+        skills.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                name: "code-review",
+                source: null,
+                description: "Review code",
+                short_description: null,
+                version_id: "v1",
+                path: "",
+                built_in_skill_id: null,
+                plugin_id: null,
+              } satisfies ChatSkill,
+            ])
+          )
+        );
+      });
+      if (opens)
+        expect(
+          await screen.findByTestId("skill-picker-row-code-review")
+        ).toBeVisible();
+      else expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
     } finally {
       jest.restoreAllMocks();
     }
@@ -1087,6 +1415,7 @@ describe("`@` skill mentions", () => {
         description: "Review code for bugs, style and missing tests",
         short_description: "Review code",
         version_id: "v1",
+        path: "",
         built_in_skill_id: null,
         plugin_id: null,
       },
@@ -1096,6 +1425,7 @@ describe("`@` skill mentions", () => {
         description: "Write a commit message",
         short_description: null,
         version_id: "v2",
+        path: "",
         built_in_skill_id: null,
         plugin_id: null,
       },
@@ -1106,7 +1436,7 @@ describe("`@` skill mentions", () => {
     try {
       render(<Composer />);
       const user = setupUser();
-      await user.type(screen.getByRole("textbox"), "use @co");
+      await user.type(screen.getByRole("textbox"), "use /co");
 
       const shortRow = await screen.findByTestId(
         "skill-picker-row-code-review"
@@ -1130,6 +1460,7 @@ describe("`@` skill mentions", () => {
         description: "Review code",
         short_description: null,
         version_id: "v1",
+        path: "",
         built_in_skill_id: null,
         plugin_id: "p1",
       },
@@ -1139,6 +1470,7 @@ describe("`@` skill mentions", () => {
         description: "Plan work",
         short_description: null,
         version_id: "v2",
+        path: "",
         built_in_skill_id: null,
         plugin_id: "p2",
       },
@@ -1149,14 +1481,14 @@ describe("`@` skill mentions", () => {
     try {
       render(<Composer />);
       const user = setupUser();
-      await user.type(screen.getByRole("textbox"), "use @");
+      await user.type(screen.getByRole("textbox"), "use /");
 
       expect(
         await screen.findByTestId("skill-picker-row-acme:review-kit:review")
       ).toHaveTextContent("Acme");
       expect(
         screen.getByTestId("skill-picker-row-review-kit:plan")
-      ).toHaveTextContent(/^@review-kit:planPlan work$/);
+      ).toHaveTextContent(/^\/review-kit:planPlan work$/);
     } finally {
       fetchSpy.mockRestore();
     }
@@ -1177,6 +1509,7 @@ describe("`@` skill mentions", () => {
           description: "Make decks",
           short_description: null,
           version_id: "b1",
+          path: "",
           built_in_skill_id: "pptx",
           plugin_id: null,
         },
@@ -1186,6 +1519,7 @@ describe("`@` skill mentions", () => {
           description: "Plan work",
           short_description: null,
           version_id: "v1",
+          path: "",
           built_in_skill_id: null,
           plugin_id: null,
         },
@@ -1196,7 +1530,7 @@ describe("`@` skill mentions", () => {
       try {
         render(<Composer />);
         const user = setupUser();
-        await user.type(screen.getByRole("textbox"), "use @p");
+        await user.type(screen.getByRole("textbox"), "use /p");
 
         await screen.findByTestId("skill-picker-row-plan");
         if (offersBuiltIns) {
@@ -1223,6 +1557,7 @@ describe("`@` skill mentions", () => {
         kind: "skill",
         name,
         description: name,
+        path: "",
       })),
     };
     const picked = names.slice(0, MAX_MENTIONS_PER_MESSAGE);
@@ -1230,7 +1565,7 @@ describe("`@` skill mentions", () => {
     render(<Composer inputBarRef={inputBarRef} />);
     act(() =>
       inputBarRef.current?.restore({
-        message: picked.map((name) => `@${name}`).join(" "),
+        message: picked.map((name) => `/${name}`).join(" "),
         mentions: picked.map((name) => ({ type: "skill", name })),
         files: [],
       })
@@ -1238,7 +1573,7 @@ describe("`@` skill mentions", () => {
     expect(skillTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE);
 
     const user = setupUser();
-    await user.keyboard(" @skill-");
+    await user.keyboard(" /skill-");
     await screen.findByTestId("skill-picker-row-skill-00");
     expect(screen.queryByTestId("skill-picker-row-skill-20")).toBeNull();
     await user.keyboard("2");
@@ -1259,11 +1594,11 @@ describe("`@` skill mentions", () => {
   test("a click inside a word that matches nothing does not open it", async () => {
     render(<Composer />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "@codebar");
+    await user.type(screen.getByRole("textbox"), "/codebar");
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
 
     await user.click(document.body);
-    clickAt("@code".length);
+    clickAt("/code".length);
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
   });
 
@@ -1271,16 +1606,16 @@ describe("`@` skill mentions", () => {
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "@codebar");
-    clickAt("@code".length);
+    await user.type(screen.getByRole("textbox"), "/codebar");
+    clickAt("/code".length);
 
-    // `@cod|bar` searches for `codbar`, which matches nothing.
+    // `/cod|bar` searches for `codbar`, which matches nothing.
     await user.keyboard("{Backspace}");
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
     await user.keyboard("{Enter}");
     expect(skillTiles()).toHaveLength(0);
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "@codbar",
+      message: "/codbar",
       mentions: [],
     });
   });
@@ -1288,17 +1623,17 @@ describe("`@` skill mentions", () => {
   test("deleting the rest of a word opens it on the match", async () => {
     render(<Composer />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "@codebar");
+    await user.type(screen.getByRole("textbox"), "/codebar");
     await user.keyboard("{Backspace}{Backspace}{Backspace}");
     expect(await screen.findByTestId("skill-picker-popover")).toHaveTextContent(
-      "@code-review"
+      "/code-review"
     );
   });
 
   test("a caret move closes it and does not change its query", async () => {
     render(<Composer />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "@code");
+    await user.type(screen.getByRole("textbox"), "/code");
     await screen.findByTestId("skill-picker-popover");
 
     await user.keyboard("{ArrowLeft}");
@@ -1310,7 +1645,7 @@ describe("`@` skill mentions", () => {
   test("a caret move without key or mouse events closes it", async () => {
     render(<Composer />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "@code");
+    await user.type(screen.getByRole("textbox"), "/code");
     await screen.findByTestId("skill-picker-popover");
     // The `selectionchange` that follows the input keeps it open.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -1324,15 +1659,15 @@ describe("`@` skill mentions", () => {
     );
   });
 
-  test("Esc hides it until its `@` is deleted", async () => {
+  test("Esc hides it until its `/` is deleted", async () => {
     render(<Composer />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "@co");
+    await user.type(screen.getByRole("textbox"), "/co");
     await screen.findByTestId("skill-picker-popover");
 
     await user.keyboard("{Escape}d");
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
-    await user.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}@co");
+    await user.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}/co");
     expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
   });
 
@@ -1340,7 +1675,7 @@ describe("`@` skill mentions", () => {
     render(<Composer />);
     const user = setupUser();
     const input = screen.getByRole("textbox");
-    await user.type(input, "@cod");
+    await user.type(input, "/cod");
     await screen.findByTestId("skill-picker-popover");
     // The menu listens for outside pointer downs after it opens.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -1351,21 +1686,37 @@ describe("`@` skill mentions", () => {
     expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
   });
 
+  test("stays closed after an outside click when the skills change", async () => {
+    const { rerender } = render(<Composer />);
+    const user = setupUser();
+    await user.type(screen.getByRole("textbox"), "use /co");
+    await screen.findByTestId("skill-picker-popover");
+    // The menu listens for outside pointer downs after it opens.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+    mockChatSkills = { ...NO_SKILLS, ...mockChatSkills };
+    rerender(<Composer />);
+    await act(async () => {});
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+  });
+
   test("a pick by Enter replaces the whole word around the caret", async () => {
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "use @cde");
-    clickAt("use @c".length);
+    await user.type(screen.getByRole("textbox"), "use /cde");
+    clickAt("use /c".length);
     await user.keyboard("o");
     expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
 
     await user.keyboard("{Enter}");
     expect(skillTiles()).toHaveLength(1);
-    expect(screen.getByRole("textbox")).toHaveTextContent(/^use @code-review$/);
+    expect(screen.getByRole("textbox")).toHaveTextContent(/^use code-review$/);
     await user.keyboard("now{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use @code-review now",
+      message: "use /code-review now",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -1373,7 +1724,7 @@ describe("`@` skill mentions", () => {
   test("the arrow keys reach Manage skills, and Enter opens the Skills tab", async () => {
     render(<Composer />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "use @co");
+    await user.type(screen.getByRole("textbox"), "use /co");
     expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
 
     await user.keyboard("{ArrowUp}{Enter}");
@@ -1381,17 +1732,121 @@ describe("`@` skill mentions", () => {
     expect(skillTiles()).toHaveLength(0);
   });
 
-  test("hides the `/` prompt shortcuts while it is open", async () => {
-    render(<Composer />);
+  test("Enter sends a message that starts with /", async () => {
+    const onSubmit = jest.fn();
+    render(<Composer onSubmit={onSubmit} />);
+
+    await setupUser().type(screen.getByRole("textbox"), "/help{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith({ message: "/help", mentions: [] });
+  });
+
+  test("offers connected integrations, and a pick sends the integration", async () => {
+    mockIntegrations = [
+      makeMemberIntegration({
+        id: 7,
+        name: "Google Calendar",
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
+      }),
+      makeMemberIntegration({ id: 8, name: "Calendly" }),
+    ];
+    const onSubmit = jest.fn();
+    render(<Composer onSubmit={onSubmit} />);
     const user = setupUser();
-    const input = screen.getByRole("textbox");
 
-    await user.type(input, "/foo");
-    expect(await screen.findByText("Create New Prompt")).toBeVisible();
+    await user.type(screen.getByRole("textbox"), "use /cal");
+    expect(
+      await screen.findByTestId("integration-picker-row-7")
+    ).toHaveTextContent("/Google Calendar");
+    expect(screen.queryByTestId("integration-picker-row-8")).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(
+      screen
+        .getByRole("textbox")
+        .querySelectorAll('[data-mention-type="integration"]')
+    ).toHaveLength(1);
+    await user.type(screen.getByRole("textbox"), "now{Enter}");
 
-    await user.type(input, " @co");
-    expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
-    expect(screen.queryByText("Create New Prompt")).toBeNull();
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "use /Google Calendar now",
+      mentions: [
+        {
+          type: "integration",
+          integration_id: 7,
+          name: "Google Calendar",
+          index: 4,
+        },
+      ],
+    });
+  });
+
+  test("an Integrations menu pick keeps a paste tile and respects the limit", async () => {
+    const calendar = makeMemberIntegration({
+      id: 7,
+      name: "Google Calendar",
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+    });
+    const onSubmit = jest.fn();
+    render(<Composer onSubmit={onSubmit} />);
+    const user = setupUser();
+    const textbox = screen.getByRole("textbox");
+    await user.click(textbox);
+    const large = "line 1\nline 2\nline 3\nline 4";
+    await user.paste(large);
+
+    act(() => mockOnPickIntegration!(calendar));
+
+    expect(textbox.querySelectorAll("[data-rich-tile]")).toHaveLength(2);
+    expect(
+      textbox.querySelector('[data-mention-type="integration"]')
+    ).not.toBeNull();
+    await user.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: `${large} /Google Calendar `,
+      mentions: [
+        {
+          type: "integration",
+          integration_id: 7,
+          name: "Google Calendar",
+          index: large.length + 1,
+        },
+      ],
+    });
+  });
+
+  test("an Integrations menu pick adds no new mention past the limit", () => {
+    render(<Composer />);
+    const integration = (id: number) =>
+      makeMemberIntegration({
+        id,
+        name: `App ${id}`,
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
+      });
+    const mentionTiles = () =>
+      screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
+    for (let id = 1; id <= MAX_MENTIONS_PER_MESSAGE; id++)
+      act(() => mockOnPickIntegration!(integration(id)));
+    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE);
+
+    act(() =>
+      mockOnPickIntegration!(integration(MAX_MENTIONS_PER_MESSAGE + 1))
+    );
+    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE);
+    // One already picked can still be added again.
+    act(() => mockOnPickIntegration!(integration(1)));
+    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE + 1);
   });
 
   test("a pick becomes a tile that sends its skill with the message", async () => {
@@ -1404,7 +1859,7 @@ describe("`@` skill mentions", () => {
     await user.type(screen.getByRole("textbox"), "now{Enter}");
 
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use @code-review now",
+      message: "use /code-review now",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -1412,7 +1867,7 @@ describe("`@` skill mentions", () => {
   test("an IME Enter does not pick", async () => {
     render(<Composer />);
     const user = setupUser();
-    await user.type(screen.getByRole("textbox"), "use @co");
+    await user.type(screen.getByRole("textbox"), "use /co");
     await screen.findByTestId("skill-picker-popover");
 
     act(() => {
@@ -1450,7 +1905,7 @@ describe("`@` skill mentions", () => {
     expect(skillTiles()).toHaveLength(1);
     await user.type(screen.getByRole("textbox"), "{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use @code-review ",
+      message: "use /code-review ",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -1469,15 +1924,15 @@ describe("`@` skill mentions", () => {
         setData: (_type: string, text: string) => (cutText = text),
       },
     });
-    expect(cutText).toBe("use @code-review ");
+    expect(cutText).toBe("use /code-review ");
     expect(input).toHaveTextContent(/^$/);
     await user.paste(cutText);
-    expect(input).toHaveTextContent("use @code-review");
+    expect(input).toHaveTextContent("use /code-review");
     expect(skillTiles()).toHaveLength(0);
 
     await user.type(input, "now{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use @code-review now",
+      message: "use /code-review now",
       mentions: [],
     });
   });
@@ -1494,12 +1949,12 @@ describe("`@` skill mentions", () => {
 
       const onSubmit = jest.fn();
       render(<Composer onSubmit={onSubmit} />);
-      expect(screen.getByRole("textbox")).toHaveTextContent("use @code-review");
+      expect(screen.getByRole("textbox")).toHaveTextContent("use code-review");
       expect(skillTiles()).toHaveLength(1);
       await user.type(screen.getByRole("textbox"), "now{Enter}");
 
       expect(onSubmit).toHaveBeenCalledWith({
-        message: "use @code-review now",
+        message: "use /code-review now",
         mentions: [{ type: "skill", name: "code-review", index: 4 }],
       });
     } finally {
@@ -1533,18 +1988,18 @@ describe("`@` skill mentions", () => {
         await user.keyboard("(");
       },
       {
-        message: "use (@code-reviewnow)",
+        message: "use (/code-reviewnow)",
         mentions: [{ type: "skill", name: "code-review", index: 5 }],
       },
     ],
     [
-      "typed `@name` text beside a tile of the same skill",
+      "typed `/name` text beside a tile of the same skill",
       async (user) => {
-        await user.paste("@code-review vs ");
+        await user.paste("/code-review vs ");
         await pickCodeReview(user);
       },
       {
-        message: "@code-review vs use @code-review ",
+        message: "/code-review vs use /code-review ",
         mentions: [{ type: "skill", name: "code-review", index: 20 }],
       },
     ],
@@ -1587,15 +2042,15 @@ describe("`@` skill mentions", () => {
 
     const microphone = mockMicrophone;
     if (!microphone) throw new Error("The microphone button did not render");
-    act(() => microphone.onTranscription("use @code-review  please"));
+    act(() => microphone.onTranscription("use /code-review  please"));
     expect(screen.getByRole("textbox")).toHaveTextContent(
-      "use @code-review please"
+      "use code-review please"
     );
     expect(skillTiles()).toHaveLength(1);
 
-    act(() => microphone.onAutoSend?.("use @code-review  please now"));
+    act(() => microphone.onAutoSend?.("use /code-review  please now"));
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use @code-review  please now",
+      message: "use /code-review  please now",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -1615,3 +2070,62 @@ describe("`@` skill mentions", () => {
     });
   });
 });
+
+// A locked composer's tooltip opens on focus, which the user did not ask for.
+test("a locked composer takes no focus on mount or from the page", () => {
+  const inputBarRef = createRef<AppInputBarHandle>();
+  render(<Composer inputBarRef={inputBarRef} disabled />);
+  expect(screen.getByRole("textbox")).not.toHaveFocus();
+  act(() => inputBarRef.current?.focus());
+  expect(screen.getByRole("textbox")).not.toHaveFocus();
+});
+
+describe("the playground's read-only week", () => {
+  beforeEach(() => {
+    mockSettings = {
+      appName: "Onyx",
+      is_playground: true,
+      application_status: "read_only",
+    };
+  });
+
+  test("an admin reads why the composer is locked and the way to sales", async () => {
+    mockHandoff = panelHandoff(jest.fn());
+    render(<Composer disabled />);
+
+    expect(screen.getByRole("textbox")).toHaveAttribute(
+      "data-placeholder",
+      "Read-only"
+    );
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Talk to sales."
+    );
+  });
+
+  test("a member is sent to their admin", async () => {
+    mockHandoff = ASK_ADMIN_HANDOFF;
+    render(<Composer disabled />);
+
+    await setupUser().hover(screen.getByRole("textbox"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The playground is read-only: its trial has ended. Contact your admin."
+    );
+  });
+});
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  "Manage Actions shows only for a signed-in user (anonymous %s)",
+  (anonymous, shown) => {
+    mockUser = {
+      id: "test-user",
+      preferences: {},
+      is_anonymous_user: anonymous,
+    };
+    render(<Composer />);
+    expect(screen.queryByTestId("tools-popover") !== null).toBe(shown);
+  }
+);

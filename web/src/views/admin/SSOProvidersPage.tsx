@@ -80,9 +80,19 @@ export default function SSOProvidersPage() {
   const [editProvider, setEditProvider] = useState<SSOProviderResponse | null>(
     null
   );
-  const [pendingProviderId, setPendingProviderId] = useState<number | null>(
-    null
-  );
+  // Saves for different providers can overlap; each keeps its own spinner.
+  const [pendingProviderIds, setPendingProviderIds] = useState<
+    ReadonlySet<number>
+  >(() => new Set());
+
+  function markPending(providerId: number, pending: boolean) {
+    setPendingProviderIds((current) => {
+      const next = new Set(current);
+      if (pending) next.add(providerId);
+      else next.delete(providerId);
+      return next;
+    });
+  }
   const [deleteTarget, setDeleteTarget] = useState<SSOProviderResponse | null>(
     null
   );
@@ -128,7 +138,7 @@ export default function SSOProvidersPage() {
     provider: SSOProviderResponse,
     enabled: boolean
   ): Promise<void> {
-    setPendingProviderId(provider.id);
+    markPending(provider.id, true);
 
     try {
       await setSSOProviderEnabled(provider.id, enabled);
@@ -138,7 +148,7 @@ export default function SSOProvidersPage() {
         error instanceof Error ? error.message : t("toasts.unexpectedError")
       );
     } finally {
-      setPendingProviderId(null);
+      markPending(provider.id, false);
     }
   }
 
@@ -148,7 +158,7 @@ export default function SSOProvidersPage() {
   }
 
   async function handleDelete(provider: SSOProviderResponse): Promise<void> {
-    setPendingProviderId(provider.id);
+    markPending(provider.id, true);
 
     try {
       await deleteSSOProvider(provider.id);
@@ -162,7 +172,7 @@ export default function SSOProvidersPage() {
         error instanceof Error ? error.message : t("toasts.unexpectedError")
       );
     } finally {
-      setPendingProviderId(null);
+      markPending(provider.id, false);
     }
   }
 
@@ -199,7 +209,7 @@ export default function SSOProvidersPage() {
         ) : (
           <div className={cn("flex w-full flex-col gap-2")}>
             {providers.map((provider) => {
-              const isPending = pendingProviderId === provider.id;
+              const isPending = pendingProviderIds.has(provider.id);
 
               return (
                 <Card key={provider.id} border="solid" rounding={4}>
@@ -224,8 +234,12 @@ export default function SSOProvidersPage() {
                         />
                         <InputSwitch
                           checked={provider.enabled}
-                          disabled={isPending}
+                          // A spinner while this provider saves. A flip made
+                          // meanwhile is ignored: two enable writes must not
+                          // land out of order.
+                          loading={isPending}
                           onCheckedChange={(enabled) => {
+                            if (isPending) return;
                             void handleEnabledChange(provider, enabled);
                           }}
                         />
@@ -278,7 +292,7 @@ export default function SSOProvidersPage() {
             submit={
               <Button
                 variant="danger"
-                disabled={pendingProviderId === deleteTarget.id || !handoff}
+                disabled={pendingProviderIds.has(deleteTarget.id) || !handoff}
                 onClick={() => {
                   void handleDelete(deleteTarget);
                 }}

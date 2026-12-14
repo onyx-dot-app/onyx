@@ -67,7 +67,6 @@ def test_expansion_respects_receiver_file_limit_when_upload_limit_is_higher(
 
 
 def test_built_in_skill_content_names_no_runtime_folder() -> None:
-    # ${CLAUDE_SKILL_DIR} names the chat VM folder of each skill.
     offenders = [
         path.relative_to(BUILTIN_SKILLS_PATH).as_posix()
         for path in iter_builtin_skill_files(BUILTIN_SKILLS_PATH)

@@ -120,7 +120,6 @@ def _caller_owns_subject(
     try:
         resolved_tenant_id = resolve_tenant_id(user.email, "custom", account_id)
     except OnyxError:
-        # An address that names several workspaces is not one to guess at.
         return False
     return resolved_tenant_id in (None, get_current_tenant_id())
 
@@ -147,7 +146,6 @@ async def refresh_access_token(
     try:
         logger.debug("Received response from Meechum auth URL for user %s", user.id)
 
-        # Extract new tokens
         new_access_token = refresh_token.access_token
         new_refresh_token = refresh_token.refresh_token
 
@@ -312,19 +310,9 @@ def fetch_custom_analytics_script() -> str | None:
     if MULTI_TENANT:
         tenant_id = get_current_tenant_id()
         if not tenant_id or tenant_id == POSTGRES_DEFAULT_SCHEMA:
-            # Pre-auth / anonymous page loads reach this route with no tenant
-            # context resolved (the contextvar defaults to the public schema,
-            # which has no per-tenant key_value_store). Such a visitor has no
-            # custom analytics script by definition — return None rather than
-            # letting the KV lookup 500 against public.key_value_store.
             return None
 
     return load_analytics_script()
-
-
-# ---------------------------------------------------------------------------
-# SCIM token management
-# ---------------------------------------------------------------------------
 
 
 def _get_scim_dal(db_session: Session = Depends(get_session)) -> ScimDAL:

@@ -35,11 +35,6 @@ _DROP_SCHEMA_MAX_RETRIES = 3
 _DROP_SCHEMA_RETRY_DELAY_SEC = 2
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _run_script(
     *extra_args: str,
     env_override: dict[str, str] | None = None,
@@ -86,11 +81,6 @@ def _force_drop_schema(engine: Engine, schema: str) -> None:
             time.sleep(_DROP_SCHEMA_RETRY_DELAY_SEC)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def engine() -> Engine:
     return SqlEngine.get_engine()
@@ -114,7 +104,6 @@ def current_head_rev() -> str:
     assert result.returncode == 0, (
         f"alembic heads failed (exit {result.returncode}):\n{result.stdout}\n{result.stderr}"
     )
-    # Output looks like "d5c86e2c6dc6 (head)\n"
     rev = result.stdout.strip().split()[0]
     assert len(rev) > 0
     return rev
@@ -186,11 +175,6 @@ def tenant_schema_bad_rev(engine: Engine) -> Generator[str, None, None]:
     _force_drop_schema(engine, schema)
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_no_tenant_schemas_exits_nonzero() -> None:
     """In non-multi-tenant mode there are no tenant_ schemas, so the script
     should print a hint and exit 1."""
@@ -210,7 +194,6 @@ def test_at_head_schema_is_skipped(tenant_schema_at_head: str) -> None:
         env_override={"MULTI_TENANT": "true"},
     )
     assert result.returncode == 0
-    # Our at-head schema should not appear in any batch "started" lines.
     batch_start_lines = [
         line
         for line in result.stdout.splitlines()
@@ -240,8 +223,6 @@ def test_detects_schemas_needing_migration(
     # The empty schema should appear in the batch that was started.
     assert tenant_schema_empty in result.stdout
 
-    # The at-head schema should NOT appear in any batch "started" lines
-    # (it was filtered out by get_schemas_needing_migration).
     batch_start_lines = [
         line
         for line in result.stdout.splitlines()
@@ -279,7 +260,6 @@ def test_failed_migration(
     # The empty schema should also appear (it was attempted via continue=true retry).
     assert tenant_schema_empty in result.stdout
 
-    # The at-head schema should still be skipped.
     batch_start_lines = [
         line
         for line in result.stdout.splitlines()

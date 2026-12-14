@@ -126,8 +126,6 @@ def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
         ) from e
     data = b""
     if (file_record.file_size or 0) <= RENDER_PREVIEW_MAX_INPUT_BYTES:
-        # A temporary file holds the source, whose recorded size can be
-        # missing.
         with file_store.read_file(file_id, mode="b", use_tempfile=True) as source:
             data = source.read(RENDER_PREVIEW_MAX_INPUT_BYTES + 1)
     if not data or len(data) > RENDER_PREVIEW_MAX_INPUT_BYTES:

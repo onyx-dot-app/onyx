@@ -1,17 +1,23 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Text, type TextFont } from "@opal/components/text/components";
+import {
+  Text,
+  type TextColor,
+  type TextFont,
+} from "@opal/components/text/components";
 import type { RichStr } from "@opal/types";
 import { cn, prefersReducedMotion } from "@opal/utils";
 
 interface ButtonLabelProps {
   children: string | RichStr;
   font: TextFont;
+  /** Defaults to the button's own color. */
+  color?: TextColor;
   /** The button's own disabled state, kept once a label change ends. */
   disabled: boolean;
   /** Hide the label below the `md` breakpoint. */
-  responsiveHide: boolean;
+  responsiveHide?: boolean;
 }
 
 /** idle → out → resize → in → idle */
@@ -26,7 +32,7 @@ function textOf(label: string | RichStr): string {
 }
 
 /**
- * The button's label. When its text changes, the old text fades out, the
+ * The label of `Button` and `SelectButton`. When its text changes, the old text fades out, the
  * width adjusts to the new text, then the new text fades in. The button is
  * `aria-disabled` and ignores clicks until the new text starts to fade in.
  * Labels that never change cost nothing: no observer, no measuring.
@@ -34,14 +40,14 @@ function textOf(label: string | RichStr): string {
 function ButtonLabel({
   children,
   font,
+  color = "inherit",
   disabled,
-  responsiveHide,
+  responsiveHide = false,
 }: ButtonLabelProps) {
   const ref = useRef<HTMLSpanElement>(null);
   // The label on screen: the old text until it has faded out.
   const [shown, setShown] = useState(children);
   const [phase, setPhase] = useState<LabelPhase>("idle");
-  // The old text's width, where the resize starts.
   const [fromWidth, setFromWidth] = useState(0);
   // The newest label, for steps that finish after a later render.
   const latestRef = useRef(children);
@@ -51,11 +57,8 @@ function ButtonLabel({
 
   useLayoutEffect(() => {
     const changed = textOf(children) !== textOf(shown);
-    // The same text switching between plain and markdown changes at once.
     const sameTextNewKind = !changed && typeof children !== typeof shown;
     if (changed && (phase === "idle" || phase === "in")) {
-      // The DOM still shows the old text. No layout (hidden, or tests) or
-      // reduced motion changes the text at once.
       const width = ref.current?.getBoundingClientRect().width ?? 0;
       if (width > 0 && !prefersReducedMotion()) {
         setFromWidth(width);
@@ -64,7 +67,6 @@ function ButtonLabel({
         setShown(children);
       }
     } else if (changed && phase === "resize") {
-      // A newer label mid-resize: resize to it from the width on screen.
       setFromWidth(ref.current?.getBoundingClientRect().width ?? fromWidth);
       setShown(children);
     } else if (sameTextNewKind && phase !== "out") {
@@ -94,7 +96,6 @@ function ButtonLabel({
     };
   }, [phase, disabled]);
 
-  // Resize: hold the old width, then transition to the new text's width.
   useLayoutEffect(() => {
     const label = ref.current;
     if (phase !== "resize" || !label) return;
@@ -126,12 +127,10 @@ function ButtonLabel({
     }
   }
 
-  // No step stalls when `transitionend` does not arrive.
   const advanceRef = useRef(advance);
   useLayoutEffect(() => {
     advanceRef.current = advance;
   });
-  // A new target mid-resize restarts the timer.
   useEffect(() => {
     if (phase === "idle") return;
     const fallback = window.setTimeout(
@@ -144,7 +143,6 @@ function ButtonLabel({
   return (
     <span
       ref={ref}
-      // A hook for a host that hides labels by its own container's width
       data-button-label=""
       className={cn(
         "overflow-x-clip whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",
@@ -160,7 +158,7 @@ function ButtonLabel({
         if (step) advance(phase);
       }}
     >
-      <Text font={font} color="inherit" wordWrap="whitespace-nowrap">
+      <Text font={font} color={color} wordWrap="whitespace-nowrap">
         {shown}
       </Text>
     </span>

@@ -13,13 +13,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/state"
 )
 
-// managedFiles returns the files for the selected mode: the base set plus the
-// overlays that apply (callers settle the combinations — prod takes neither
-// the lite nor the dev overlay). Prod swaps in its own set — the standalone
-// prod compose file and the prod env/nginx templates — and deliberately
-// leaves out the README: prod installs are typically adopted in place
-// (sometimes inside a checked-out source tree), and dropping a README into
-// someone's root is not adoption.
 func managedFiles(prod, lite, dev bool) []deployfiles.File {
 	var files []deployfiles.File
 	if prod {
@@ -54,8 +47,6 @@ func managedFiles(prod, lite, dev bool) []deployfiles.File {
 	return files
 }
 
-// managedFileSet is managedFiles for this run's mode, plus the sandbox
-// overlay when it is on.
 func (in *installer) managedFileSet() []deployfiles.File {
 	files := managedFiles(in.prod, in.lite, in.dev)
 	if in.sandbox {
@@ -72,8 +63,6 @@ type fileFetcher struct {
 	disabled bool
 }
 
-// content returns the file's bytes for ref plus a short provenance label.
-// ref == "" means "use embedded" (no fetch attempted).
 func (ff *fileFetcher) content(ctx context.Context, ref string, f deployfiles.File) ([]byte, string, error) {
 	if ref != "" && !ff.disabled {
 		data, err := ff.in.deps.Release.FetchFile(ctx, ref, f.RepoPath)
@@ -221,8 +210,6 @@ func (in *installer) removeOverlayIfPresent(destRel string, manifest *state.Mani
 	return true, nil
 }
 
-// craftOverlayRel is the overlay of the removed Onyx Craft feature. Install
-// and upgrade remove it from earlier deployments.
 const craftOverlayRel = "deployment/docker-compose.craft.yml"
 
 // retireCraftOverlay removes the Craft overlay. Without the sandbox overlay,

@@ -29,12 +29,10 @@ test.describe("Guild Detail Page & Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Page should load with guild info
     await expect(adminPage).toHaveURL(
       new RegExp(`/admin/discord-bot/${mockRegisteredGuild.id}`)
     );
 
-    // Should show the guild name in the header
     await expect(
       adminPage.locator(`text=${mockRegisteredGuild.name}`)
     ).toBeVisible();
@@ -47,7 +45,6 @@ test.describe("Guild Detail Page & Channel Configuration", () => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
     const guildPage = new DiscordGuildPage(adminPage);
 
-    // Should show "Default Agent" section
     await expect(guildPage.defaultAgentHeading).toBeVisible({
       timeout: 10000,
     });
@@ -69,23 +66,19 @@ test.describe("Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Channel list table should be visible
     const channelTable = adminPage.locator("table");
     await expect(channelTable).toBeVisible({ timeout: 10000 });
 
-    // Should show our mock channels
     await expect(adminPage.locator("text=general")).toBeVisible();
     await expect(adminPage.locator("text=help-forum")).toBeVisible();
     await expect(adminPage.locator("text=private-support")).toBeVisible();
 
-    // Should show action buttons
     await expect(
       adminPage.locator('button:has-text("Enable All")')
     ).toBeVisible();
     await expect(
       adminPage.locator('button:has-text("Disable All")')
     ).toBeVisible();
-    // Update button is now in the header, not in the channel config section
     await expect(
       adminPage.locator('button:has-text("Update Configuration")')
     ).toBeVisible();
@@ -97,7 +90,6 @@ test.describe("Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Table headers should be visible
     await expect(adminPage.locator("th:has-text('Channel')")).toBeVisible();
     await expect(adminPage.locator("th:has-text('Enabled')")).toBeVisible();
     await expect(
@@ -117,7 +109,6 @@ test.describe("Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Find the row for "general" channel
     const generalRow = adminPage.locator("tr").filter({
       hasText: "general",
     });
@@ -126,13 +117,10 @@ test.describe("Channel Configuration", () => {
     const enabledToggle = generalRow.locator('[role="switch"]').first();
     await expect(enabledToggle).toBeVisible({ timeout: 10000 });
 
-    // Get initial state
     const initialState = await enabledToggle.getAttribute("aria-checked");
 
-    // Click to toggle
     await enabledToggle.click();
 
-    // State should change (local state update)
     await expect(enabledToggle).toHaveAttribute(
       "aria-checked",
       initialState === "true" ? "false" : "true"
@@ -145,25 +133,20 @@ test.describe("Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Find the row for "general" channel
     const generalRow = adminPage.locator("tr").filter({
       hasText: "general",
     });
 
-    // Find switches - second one should be "require @mention"
     const switches = generalRow.locator('[role="switch"]');
     const requireMentionToggle = switches.nth(1);
 
     await expect(requireMentionToggle).toBeVisible({ timeout: 10000 });
 
-    // Get initial state
     const initialState =
       await requireMentionToggle.getAttribute("aria-checked");
 
-    // Click to toggle
     await requireMentionToggle.click();
 
-    // State should change
     await expect(requireMentionToggle).toHaveAttribute(
       "aria-checked",
       initialState === "true" ? "false" : "true"
@@ -176,7 +159,6 @@ test.describe("Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Find the row for "general" channel (text type)
     const generalRow = adminPage.locator("tr").filter({
       hasText: "general",
     });
@@ -187,10 +169,8 @@ test.describe("Channel Configuration", () => {
 
     await expect(threadOnlyToggle).toBeVisible({ timeout: 10000 });
 
-    // Toggle should be clickable for text channels
     await threadOnlyToggle.click();
 
-    // Verify it changed
     const newState = await threadOnlyToggle.getAttribute("aria-checked");
     expect(newState).toBe("true");
   });
@@ -201,7 +181,6 @@ test.describe("Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Find the row for "help-forum" channel (forum type)
     const forumRow = adminPage.locator("tr").filter({
       hasText: "help-forum",
     });
@@ -211,7 +190,6 @@ test.describe("Channel Configuration", () => {
     const switches = forumRow.locator('[role="switch"]');
     const count = await switches.count();
 
-    // Should have fewer switches than text channels (2 vs 3)
     expect(count).toBe(2);
   });
 
@@ -225,7 +203,6 @@ test.describe("Channel Configuration", () => {
     await expect(enableAllButton).toBeVisible({ timeout: 10000 });
     await enableAllButton.click();
 
-    // Wait for UI to update - all enabled toggles should be checked
     const rows = adminPage.locator("tbody tr");
     const rowCount = await rows.count();
 
@@ -249,7 +226,6 @@ test.describe("Channel Configuration", () => {
     await expect(disableAllButton).toBeVisible({ timeout: 10000 });
     await disableAllButton.click();
 
-    // Wait for UI to update - all enabled toggles should be unchecked
     const rows = adminPage.locator("tbody tr");
     const rowCount = await rows.count();
 
@@ -267,25 +243,20 @@ test.describe("Channel Configuration", () => {
   }) => {
     await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
 
-    // Find the unsaved changes message container (always in DOM, hidden with opacity-0)
     const unsavedMessage = adminPage.locator("text=You have unsaved changes");
-    // The container div has class "sticky" and controls visibility via opacity
     const messageContainer = adminPage
       .locator("div.sticky")
       .filter({ has: unsavedMessage })
       .first();
 
-    // Initially hidden (opacity-0)
     await expect(messageContainer).toHaveCSS("opacity", "0");
 
-    // Make a change
     const generalRow = adminPage.locator("tr").filter({
       hasText: "general",
     });
     const enabledToggle = generalRow.locator('[role="switch"]').first();
     await enabledToggle.click();
 
-    // Unsaved changes indicator should appear (opacity-100)
     await expect(messageContainer).toHaveCSS("opacity", "1", { timeout: 5000 });
     await expect(unsavedMessage).toBeVisible({ timeout: 5000 });
   });

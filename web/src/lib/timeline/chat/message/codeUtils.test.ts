@@ -44,7 +44,6 @@ describe("preprocessLaTeX", () => {
         'Use the `printf "$%.2f" $amount` command to format currency.';
       const processed = preprocessLaTeX(input);
 
-      // Dollar signs in inline code should remain untouched
       expect(processed).toContain('`printf "$%.2f" $amount`');
       expect(processed).not.toContain('`printf "\\$%.2f" \\$amount`');
     });
@@ -70,7 +69,6 @@ describe("preprocessLaTeX", () => {
         "The formula $x^2 + y^2 = z^2$ represents the Pythagorean theorem.";
       const processed = preprocessLaTeX(input);
 
-      // LaTeX delimiters should be preserved
       expect(processed).toContain("$x^2 + y^2 = z^2$");
     });
 
@@ -88,7 +86,6 @@ describe("preprocessLaTeX", () => {
         "The speed of light \\(c\\) is approximately 299,792,458 m/s.";
       const processed = preprocessLaTeX(input);
 
-      // Inline LaTeX delimiters should be converted
       expect(processed).toContain("$$c$$");
       expect(processed).not.toContain("\\(c\\)");
     });
@@ -122,7 +119,6 @@ describe("preprocessLaTeX", () => {
         "Sure! The equation for Einstein's mass-energy equivalence, \\(E = mc^2\\), can be written in LaTeX as follows:\n```latex\nE = mc^2\n```\nWhen rendered, it looks like this: \\[ E = mc^2 \\]";
       const processed = preprocessLaTeX(input);
 
-      // LaTeX inline delimiters should be converted
       expect(processed).toContain("equivalence, $$E = mc^2$$,");
       expect(processed).not.toContain("equivalence, \\(E = mc^2\\),");
 

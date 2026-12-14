@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { copyAll } from "@/lib/timeline/chat/message/copyingUtils";
+import { copyText } from "@opal/utils";
 import { Modal } from "@opal/components";
 import { Button, CopyButton, InputTypeIn, SelectCard } from "@opal/components";
 import { ContentAction, toast, Section } from "@opal/layouts";
@@ -129,6 +129,18 @@ export default function ShareChatSessionModal({
 
   const submitDisabled = isLoading || (!isCurrentlyPublic && !wantsPublic);
 
+  async function copyShareLink(url: string) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = url;
+    try {
+      await copyText(url, link.outerHTML);
+      toast.success(t("linkCopiedToast.message"));
+    } catch {
+      toast.info(t("manualCopyToast.message"));
+    }
+  }
+
   async function handleSubmit() {
     setIsLoading(true);
     try {
@@ -137,9 +149,7 @@ export default function ShareChatSessionModal({
         if (link) {
           setShareLink(link);
           updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Public);
-          await refreshChatSessions();
-          copyAll(link);
-          toast.success(t("linkCopiedToast.message"));
+          await Promise.all([copyShareLink(link), refreshChatSessions()]);
         } else {
           toast.error(t("generateLinkErrorToast.message"));
         }
@@ -155,8 +165,7 @@ export default function ShareChatSessionModal({
           toast.error(t("makePrivateErrorToast.message"));
         }
       } else if (wantsPublic && shareLink) {
-        copyAll(shareLink);
-        toast.success(t("linkCopiedToast.message"));
+        await copyShareLink(shareLink);
       } else {
         onClose();
       }

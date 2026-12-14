@@ -39,7 +39,6 @@ class ExecOutputBuffer:
 
     def __init__(self, max_bytes: int = EXEC_CALL_OUTPUT_MAX_BYTES) -> None:
         self.started_at = time.monotonic()
-        # Set while the command's record stays.
         self.session_id: str | None = None
         self._head_budget = max_bytes // 2
         self._tail_budget = max_bytes - self._head_budget

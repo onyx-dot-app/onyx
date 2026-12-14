@@ -8,7 +8,6 @@ from celery import shared_task
 from celery.utils.log import get_task_logger
 
 from onyx.agents.compaction import ContextLimitError, compact_history
-from onyx.chat.agent import ChatFeature
 from onyx.chat.execution import create_chat_agent
 from onyx.chat.process_message import prepare_chat_turn
 from onyx.configs.constants import (
@@ -61,7 +60,6 @@ def compact_chat_before_cache_expiry(
         if user is None or not user.is_active:
             task_logger.info("Chat %s moved on or has no active owner", session_id)
             return
-        # Usage records charge the compaction to the chat's user.
         user_token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
         try:
             setup = prepare_chat_turn(
@@ -84,8 +82,6 @@ def compact_chat_before_cache_expiry(
                 load_settings().auto_detect_search_filters is not False,
                 with_subagents=True,
             )
-            if not isinstance(feature, ChatFeature):
-                raise RuntimeError("Bug: a request rebuild prepares no deep research")
             step_request = agent.step_request(max_steps=feature.max_steps)
             # Another model configuration, endpoint or request head would
             # not read the cache entry.

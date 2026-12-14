@@ -30,6 +30,8 @@ from ee.onyx.configs.app_configs import (
     SHAREPOINT_PERMISSION_DOC_SYNC_FREQUENCY,
     SHAREPOINT_PERMISSION_GROUP_SYNC_FREQUENCY,
     SLACK_PERMISSION_DOC_SYNC_FREQUENCY,
+    SMB_PERMISSION_DOC_SYNC_FREQUENCY,
+    SMB_PERMISSION_GROUP_SYNC_FREQUENCY,
     TEAMS_PERMISSION_DOC_SYNC_FREQUENCY,
     TEAMS_PERMISSION_GROUP_SYNC_FREQUENCY,
     YOUTRACK_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -106,6 +108,18 @@ def _lazy_censoring(load: Callable[[], CensoringFuncType]) -> CensoringFuncType:
         return load()(chunks, user_email)
 
     return run
+
+
+def _load_smb_doc_sync() -> DocSyncFuncType:
+    from ee.onyx.external_permissions.smb.doc_sync import smb_doc_sync
+
+    return smb_doc_sync
+
+
+def _load_smb_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.smb.group_sync import smb_group_sync
+
+    return smb_group_sync
 
 
 def _load_azure_datalake_doc_sync() -> DocSyncFuncType:
@@ -448,8 +462,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
-    # Groups are not needed for Slack.
-    # All channel access is done at the individual user level.
     DocumentSource.SLACK: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=SLACK_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -499,7 +511,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             initial_index_should_sync=False,
         ),
     ),
-    # Domain sign-in rules: groups filled from the account's user roster.
     DocumentSource.ZOOM: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=ZOOM_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -544,7 +555,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_zendesk_doc_sync),
-            # Indexing with permissions sets each article's and ticket's access.
             initial_index_should_sync=True,
             # A ticket that gains an internal note must lose its end users when
             # the note is indexed, not at the next doc sync.
@@ -553,7 +563,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         group_sync_config=GroupSyncConfig(
             group_sync_frequency=ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY,
             group_sync_func=_lazy_group_sync(_load_zendesk_group_sync),
-            # The groups depend on the pair's content type and options.
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
@@ -561,7 +570,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_egnyte_doc_sync),
-            # The crawl reads each folder's permissions with its listing.
             initial_index_should_sync=True,
         ),
         group_sync_config=GroupSyncConfig(
@@ -584,6 +592,20 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
+    DocumentSource.SMB: SyncConfig(
+        doc_sync_config=DocSyncConfig(
+            doc_sync_frequency=SMB_PERMISSION_DOC_SYNC_FREQUENCY,
+            doc_sync_func=_lazy_doc_sync(_load_smb_doc_sync),
+            # Indexing carries no access, so a file stays private until the
+            # first doc sync lists it.
+            initial_index_should_sync=False,
+        ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=SMB_PERMISSION_GROUP_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_smb_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
+        ),
+    ),
     DocumentSource.MOCK_CONNECTOR: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=DEFAULT_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -591,8 +613,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             initial_index_should_sync=True,
         ),
     ),
-    # A thread names the group of its channel's members, and a channel file the
-    # SharePoint groups of its channel site.
     DocumentSource.TEAMS: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=TEAMS_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -605,8 +625,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
-    # A mailbox is read by its owner, and an event by its attendees as well, so
-    # the access lists are user emails and there are no groups to sync.
     DocumentSource.OUTLOOK: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=OUTLOOK_PERMISSION_DOC_SYNC_FREQUENCY,

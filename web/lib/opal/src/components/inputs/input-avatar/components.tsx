@@ -21,19 +21,21 @@ type InputAvatarProps = React.ComponentPropsWithoutRef<
 const InputAvatar = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Root>,
   InputAvatarProps
->(({ className, tooltip, ...props }, ref) => (
-  <InputTooltip tooltip={tooltip}>
-    <AvatarPrimitive.Root
-      ref={ref}
-      className={cn(
-        "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full",
-        "opal-input-avatar",
-        className
-      )}
-      {...props}
-    />
-  </InputTooltip>
-));
+>(function InputAvatar({ className, tooltip, ...props }, ref) {
+  return (
+    <InputTooltip tooltip={tooltip}>
+      <AvatarPrimitive.Root
+        ref={ref}
+        className={cn(
+          "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full",
+          "opal-input-avatar",
+          className
+        )}
+        {...props}
+      />
+    </InputTooltip>
+  );
+});
 InputAvatar.displayName = AvatarPrimitive.Root.displayName;
 
 export default InputAvatar;

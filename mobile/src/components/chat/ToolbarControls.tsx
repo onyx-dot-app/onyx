@@ -25,9 +25,6 @@ export function ToolbarControls() {
     <View className="min-w-0 shrink flex-row items-center gap-8">
       <ActionsMenu />
 
-      {/* Kept outside the menu, as web does, so the force can be released in one tap. Capped
-          because Yoga defaults flexShrink to 0: a long tool name would otherwise push the send
-          button off the composer card. */}
       {preferredTool ? (
         <View className="shrink" style={{ maxWidth: PREFERRED_PILL_MAX_WIDTH }}>
           <SelectButton

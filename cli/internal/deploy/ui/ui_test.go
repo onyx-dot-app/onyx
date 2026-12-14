@@ -11,8 +11,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/iostreams"
 )
 
-// sampleModels covers the panes that carry the widest content: a question with
-// long hints, and a running phase with a per-service checklist.
 func sampleModels() map[string]wizModel {
 	began := time.Now().Add(-42 * time.Second)
 	return map[string]wizModel{
@@ -30,8 +28,6 @@ func sampleModels() map[string]wizModel {
 			},
 			notes: []noteMsg{{"ok", "Deployment files are up to date"}},
 		},
-		// The star question is the one that carries an emoji: a glyph the
-		// terminal draws two columns wide has to be measured as two.
 		"confirm": {
 			title:   "Onyx Installer",
 			version: "v0.1.0",
@@ -132,7 +128,6 @@ func TestNarrowCardHangsWrappedLines(t *testing.T) {
 			continue
 		}
 		body := plain[strings.Index(plain, "│")+len("│"):]
-		// Two columns of card padding, then the line's own indent.
 		if !strings.HasPrefix(body, "    it and its data") {
 			t.Errorf("wrapped line lost its indent:\n%s", buf.String())
 		}
@@ -195,7 +190,6 @@ func TestOptionHintsShareAColumn(t *testing.T) {
 	}
 	m := wizModel{sel: &askSelectMsg{title: "How should Onyx be deployed?", opts: opts}}
 
-	// Roomy: every hint starts past the widest label, at the same column.
 	want := cursorWidth + ansi.StringWidthWc("Standard + Dev ports") + hintGap
 	for i, line := range m.selectPane(94, true, false)[1:] {
 		got := hintStart(line, opts[i].Hint)
@@ -215,7 +209,6 @@ func TestOptionHintsShareAColumn(t *testing.T) {
 	}
 }
 
-// hintStart is the column hint begins at within a rendered option line.
 func hintStart(line, hint string) int {
 	plain := ansi.Strip(line)
 	i := strings.Index(plain, hint)

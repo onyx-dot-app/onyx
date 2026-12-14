@@ -107,8 +107,6 @@ export async function connectEmbeddingProvider({
     dimension = result.dimension;
   }
 
-  // A null input preserves the stored key, except when switching to Workload
-  // Identity, which explicitly clears the credential.
   const body = {
     provider_type: providerType,
     api_url: apiUrl,

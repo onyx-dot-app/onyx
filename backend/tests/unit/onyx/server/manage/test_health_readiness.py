@@ -104,7 +104,6 @@ def test_recovery_between_samples_restarts_the_timer() -> None:
     _readiness(borrowed=10, total=40, waiting=0, now=105.0)
     assert get_state._SATURATED_SINCE is None
 
-    # Long past the original window, but this is a fresh saturation streak.
     response = _ready(borrowed=40, total=40, waiting=5, now=200.0)
 
     assert response.success is True

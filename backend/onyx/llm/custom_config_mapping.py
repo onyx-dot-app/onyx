@@ -37,9 +37,6 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_PROJECT_KWARG,
 )
 
-# Shared by BEDROCK and BEDROCK_CONVERSE: both authenticate through LiteLLM's
-# BaseAWSLLM, which accepts these params and prefers `api_key` as the Bedrock
-# bearer token over the AWS_BEARER_TOKEN_BEDROCK env var.
 _BEDROCK_CUSTOM_CONFIG_KWARGS: dict[str, str] = {
     AWS_REGION_NAME_KWARG: AWS_REGION_NAME_KWARG,
     AWS_REGION_NAME_KWARG_ENV_VAR_FORMAT: AWS_REGION_NAME_KWARG,

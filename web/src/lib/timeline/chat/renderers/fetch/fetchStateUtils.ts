@@ -34,7 +34,6 @@ export const constructCurrentFetchState = (packets: Packet[]): FetchState => {
     (packet) => packet.obj.type === PacketType.FETCH_TOOL_URLS
   )?.obj as FetchToolUrls | undefined;
   const documentsById = new Map<string, OnyxDocument>();
-  // The requested URLs that opened pages answer, as the backend names them.
   const openedUrls = new Set<string>();
   for (const { obj } of packets) {
     if (obj.type !== PacketType.FETCH_TOOL_DOCUMENTS) continue;
@@ -65,7 +64,6 @@ export const constructCurrentFetchState = (packets: Packet[]): FetchState => {
     hasStarted,
     isLoading,
     isComplete,
-    // An end that the client added means a stop cut the fetch off.
     failed:
       isComplete &&
       !(

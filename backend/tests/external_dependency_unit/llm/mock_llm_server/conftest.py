@@ -6,7 +6,12 @@ import pytest
 
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.multi_llm import LitellmLLM
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MOCK_LLM_API_KEY,
+    MOCK_LLM_MAX_INPUT_TOKENS,
+    MOCK_LLM_MODEL_NAME,
+    MockLLMScript,
+)
 from tests.integration.mock_services.mock_llm_server.server import run_in_thread
 
 
@@ -34,10 +39,10 @@ def _no_env_injection() -> Generator[None, None, None]:
 
 def make_llm(api_base: str, custom_config: dict[str, str] | None = None) -> LitellmLLM:
     return LitellmLLM(
-        api_key="sk-mock-llm-server",
+        api_key=MOCK_LLM_API_KEY,
         model_provider=LlmProviderNames.OPENAI_COMPATIBLE,
-        model_name="mock-model",
-        max_input_tokens=200000,
+        model_name=MOCK_LLM_MODEL_NAME,
+        max_input_tokens=MOCK_LLM_MAX_INPUT_TOKENS,
         api_base=api_base,
         custom_config=custom_config,
     )

@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
 import {
@@ -14,6 +21,7 @@ import en from "@/i18n/messages/en.json";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { ValidSources } from "@/lib/connectors/types/source";
 
 const mockStreamTTS = jest.fn();
 const mockStopTTS = jest.fn();
@@ -35,7 +43,17 @@ jest.mock(
   "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard",
   () => ({
     __esModule: true,
-    default: ({ toolName }: { toolName: string }) => <p>Connect {toolName}</p>,
+    default: ({
+      toolName,
+      onConnected,
+    }: {
+      toolName: string;
+      onConnected: () => void;
+    }) => (
+      <button type="button" onClick={onConnected}>
+        Connect {toolName}
+      </button>
+    ),
   })
 );
 
@@ -120,8 +138,6 @@ function seedSessionAwaitingAnswer() {
   store.setCurrentSession(SESSION_ID);
 }
 
-// Opens the run card when it is folded, then its steps, which start closed.
-// The card's fold button is named by the step count.
 async function openRun() {
   await act(async () => {});
   const fold = screen.queryByRole("button", { name: /^\d+ steps?$/ });
@@ -612,9 +628,7 @@ test("a timed out answer explains its deadline without claiming the user stopped
       "The response stopped because it reached its time limit."
     )
   ).toBeInTheDocument();
-  expect(
-    screen.queryByText("User has stopped generation")
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText("User stopped generation")).not.toBeInTheDocument();
 });
 
 test("code mode reads as the tool calls it makes", async () => {
@@ -822,7 +836,7 @@ test("a later report of a code mode call replaces what the step shows", async ()
   }
 });
 
-test("a program call whose stream stopped for approval shows a waiting header and, once decided, the record", async () => {
+test("a parked program's call waits on its step, and once decided leaves no record", async () => {
   seedSessionAwaitingAnswer();
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -831,7 +845,8 @@ test("a program call whose stream stopped for approval shows a waiting header an
   });
   const cell = { turn_index: 0, tab_index: 0 };
   const nested = { ...cell, sub_turn_index: 0 };
-  // The program's call starts, then the request arrives at the cell's placement.
+  // As the live stream and the reload of a parked response both send it:
+  // the call's start, then its request, on the call.
   const packets: Packet[] = [
     {
       placement: cell,
@@ -841,46 +856,38 @@ test("a program call whose stream stopped for approval shows a waiting header an
       placement: nested,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
       },
     },
     {
-      placement: cell,
+      placement: nested,
       obj: {
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: "approval",
-        tool_call_id: "nested-call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_call_id: "program-call",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: { title: "Fix login" },
         agent_name: null,
       },
     },
-    // The stream ends while the call waits; the response is not finished.
     {
       placement: { turn_index: 0 },
       obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
     },
   ];
-  const view = render(
-    <AgentMessage
-      rawPackets={packets}
-      packetCount={packets.length}
-      chatState={chatState}
-      nodeId={NEW_ANSWER_NODE_ID}
-      llmManager={null}
-      hideFooter
-      disableTTS
-    />
-  );
+  const view = render(renderLive(packets));
   try {
     expect(
       await screen.findByText("Waiting for your approval...")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
+    // The waiting step shows the call's name, with no verb.
+    expect(screen.getByText(wholeText("Create issue"))).toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent(/Executing/);
+    // Only the step says that it waits.
+    expect(screen.getAllByText("Waiting for your approval...")).toHaveLength(1);
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
-    expect(screen.queryByText("Working...")).not.toBeInTheDocument();
 
     // A decision this client made ends the wait before its packet arrives.
     act(() =>
@@ -895,7 +902,7 @@ test("a program call whose stream stopped for approval shows a waiting header an
     const resolved: Packet[] = [
       ...packets,
       {
-        placement: cell,
+        placement: nested,
         obj: {
           type: PacketType.TOOL_APPROVAL_RESOLVED,
           approval_id: "approval",
@@ -903,10 +910,203 @@ test("a program call whose stream stopped for approval shows a waiting header an
         },
       },
     ];
-    view.rerender(
+    view.rerender(renderLive(resolved));
+    expect(view.container).not.toHaveTextContent(/Approved|Waiting/);
+    expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
+test.each([
+  ["waiting", null, "Waiting for your approval..."],
+  ["rejected", "rejected", "Not run: rejected"],
+] as const)(
+  "a built-in tool's %s step shows the call's name from its request, not its running title",
+  async (_, outcome, note) => {
+    seedSessionAwaitingAnswer();
+    useToolRequestUi.setState({
+      localStatuses: new Map(),
+      localAnswers: new Map(),
+      nudge: null,
+    });
+    const call = { turn_index: 0, tab_index: 0 };
+    const packets: Packet[] = [
+      {
+        placement: call,
+        obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_REQUEST,
+          approval_id: "approval",
+          tool_call_id: "call",
+          tool_name: "web_search",
+          display_name: "Web search",
+          arguments: { query: "onyx" },
+          agent_name: null,
+          app_name: "Onyx",
+        },
+      },
+      ...(outcome === null
+        ? []
+        : [
+            {
+              placement: call,
+              obj: {
+                type: PacketType.TOOL_APPROVAL_RESOLVED,
+                approval_id: "approval",
+                outcome,
+              },
+            } satisfies Packet,
+          ]),
+      {
+        placement: { turn_index: 0 },
+        obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
+      },
+    ];
+    const view = render(renderLive(packets));
+    try {
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      expect(
+        screen.getByText(wholeText("Web search in Onyx"))
+      ).toBeInTheDocument();
+      expect(view.container).not.toHaveTextContent(/Searching the web/);
+    } finally {
+      view.unmount();
+    }
+  }
+);
+
+test("a background agent's request leaves the step of the call that started it as it is", async () => {
+  seedSessionAwaitingAnswer();
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  const call = { turn_index: 0, tab_index: 0 };
+  const packets: Packet[] = [
+    {
+      placement: call,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__github__close_issue",
+        display_name: "Close issue",
+      },
+    },
+    {
+      placement: call,
+      obj: {
+        type: PacketType.TOOL_APPROVAL_REQUEST,
+        approval_id: "agent-approval",
+        tool_call_id: "call",
+        tool_name: "mcp__github__create_issue",
+        display_name: "Create issue",
+        arguments: {},
+        agent_name: "Researcher",
+      },
+    },
+    { placement: call, obj: { type: PacketType.SECTION_END } },
+  ];
+  const view = render(renderLive(packets));
+  try {
+    expect(
+      await screen.findByText(wholeText("Executed Close issue"))
+    ).toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent(/Waiting for your approval/);
+  } finally {
+    view.unmount();
+  }
+});
+
+test.each([
+  ["disabled", "Not run: blocked by policy"],
+  ["rejected", "Not run: rejected"],
+] as const)(
+  "a program call whose approval ended %s says on its step that it did not run",
+  async (outcome, note) => {
+    // The packets of a program call blocked mid-wait (ENG-4816): its
+    // approval packets sit on the call, at its sub_turn_index.
+    seedSessionAwaitingAnswer();
+    const cell = { turn_index: 0, tab_index: 0 };
+    const call = { ...cell, sub_turn_index: 0 };
+    const answer = { turn_index: 1, tab_index: 0 };
+    const packets: Packet[] = [
+      {
+        placement: cell,
+        obj: { type: PacketType.CODE_MODE_START, code: "await get_user()" },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_REQUEST,
+          approval_id: "approval",
+          tool_call_id: "program:0",
+          tool_name: "mcp__Api43__getAuthenticatedUser",
+          display_name: "Get the authenticated GitHub user",
+          arguments: {},
+          agent_name: null,
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_RESOLVED,
+          approval_id: "approval",
+          outcome,
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "mcp__Api43__getAuthenticatedUser",
+          display_name: "Get the authenticated GitHub user",
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.ERROR,
+          message: '"Get the authenticated GitHub user" is blocked.',
+        },
+      },
+      { placement: call, obj: { type: PacketType.SECTION_END } },
+      {
+        placement: cell,
+        obj: {
+          type: PacketType.CODE_MODE_DELTA,
+          stdout: "",
+          status: "completed",
+          cell_id: 2,
+        },
+      },
+      { placement: cell, obj: { type: PacketType.SECTION_END } },
+      {
+        placement: answer,
+        obj: {
+          type: PacketType.MESSAGE_START,
+          id: "answer",
+          content: "",
+          final_documents: null,
+        },
+      },
+      {
+        placement: answer,
+        obj: { type: PacketType.MESSAGE_DELTA, content: "It did not run." },
+      },
+      {
+        placement: answer,
+        obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+      },
+    ];
+    const view = render(
       <AgentMessage
-        rawPackets={resolved}
-        packetCount={resolved.length}
+        rawPackets={packets}
+        packetCount={packets.length}
+        restoredPacketCount={packets.length}
         chatState={chatState}
         nodeId={NEW_ANSWER_NODE_ID}
         llmManager={null}
@@ -914,12 +1114,134 @@ test("a program call whose stream stopped for approval shows a waiting header an
         disableTTS
       />
     );
+    try {
+      expect(await screen.findByText("It did not run.")).toBeInTheDocument();
+      await openRun();
+      // The step keeps the call's name; the note says why it did not run.
+      const step = await screen.findByText(
+        wholeText("Get the authenticated GitHub user")
+      );
+      expect(view.container).not.toHaveTextContent(/was blocked/);
+      expect(view.container).not.toHaveTextContent(/Executed/);
+      // The call did not run, so it did not fail.
+      expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+      const notes = await screen.findAllByText(note);
+      expect(notes.some((noteText) => follows(step, noteText))).toBe(true);
+      expect(view.container).not.toHaveTextContent(/approved/i);
+    } finally {
+      view.unmount();
+    }
+  }
+);
+
+test("a program call that a wait call reports keeps the approval from the program's card", async () => {
+  // The call asks while execute_code's card shows the program; the program
+  // then continues on a wait card, which reports the call's end.
+  seedSessionAwaitingAnswer();
+  const cell = { turn_index: 0, tab_index: 0 };
+  const waited = { turn_index: 1, tab_index: 0 };
+  const answer = { turn_index: 2, tab_index: 0 };
+  const start = (at: typeof cell): Packet => ({
+    placement: { ...at, sub_turn_index: 1 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_START,
+      tool_name: "mcp__github__close_issue",
+      display_name: "Close issue",
+    },
+  });
+  const packets: Packet[] = [
+    {
+      placement: cell,
+      obj: { type: PacketType.CODE_MODE_START, code: "await close_issue()" },
+    },
+    start(cell),
+    ...approvalPackets(
+      { ...cell, sub_turn_index: 1 },
+      "approval",
+      "Close issue"
+    ).map((packet) =>
+      packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
+        ? { ...packet, obj: { ...packet.obj, outcome: "rejected" as const } }
+        : packet
+    ),
+    {
+      placement: cell,
+      obj: {
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "running",
+        cell_id: 1,
+        observation: 0,
+      },
+    },
+    { placement: cell, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: waited,
+      obj: {
+        type: PacketType.CODE_MODE_START,
+        code: "",
+        cell_id: 1,
+        observation: 1,
+      },
+    },
+    start(waited),
+    {
+      placement: { ...waited, sub_turn_index: 1 },
+      obj: { type: PacketType.ERROR, message: "Rejected." },
+    },
+    {
+      placement: { ...waited, sub_turn_index: 1 },
+      obj: { type: PacketType.SECTION_END },
+    },
+    {
+      placement: waited,
+      obj: {
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "completed",
+        cell_id: 1,
+        observation: 1,
+      },
+    },
+    { placement: waited, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: answer,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        content: "",
+        final_documents: null,
+      },
+    },
+    {
+      placement: answer,
+      obj: { type: PacketType.MESSAGE_DELTA, content: "It was rejected." },
+    },
+    {
+      placement: answer,
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    expect(await screen.findByText("It was rejected.")).toBeInTheDocument();
+    await openRun();
     expect(
-      await screen.findAllByText("Approved: Create issue")
-    ).not.toHaveLength(0);
-    expect(
-      screen.queryByText("Waiting for your approval...")
-    ).not.toBeInTheDocument();
+      await screen.findByText(wholeText("Close issue"))
+    ).toBeInTheDocument();
+    expect(screen.getByText("Not run: rejected")).toBeInTheDocument();
+    expect(screen.queryByText("Failed")).not.toBeInTheDocument();
   } finally {
     view.unmount();
   }
@@ -937,7 +1259,7 @@ function approvalPackets(
         type: PacketType.TOOL_APPROVAL_REQUEST,
         approval_id: approvalId,
         tool_call_id: approvalId,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: displayName,
         arguments: { issue: 12 },
         agent_name: null,
@@ -960,7 +1282,7 @@ function follows(earlier: Element, later: Element): boolean {
   );
 }
 
-test("an approval record follows the step of its call, before a parallel call's step", async () => {
+test("a decided approval leaves no record, and the steps keep their order", async () => {
   seedSessionAwaitingAnswer();
   const first = { turn_index: 0, tab_index: 0 };
   const second = { turn_index: 0, tab_index: 1 };
@@ -969,7 +1291,7 @@ test("an approval record follows the step of its call, before a parallel call's 
       placement: first,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -991,12 +1313,11 @@ test("an approval record follows the step of its call, before a parallel call's 
     />
   );
   try {
-    const records = await screen.findAllByText("Approved: Close issue");
+    const secondStep = (await screen.findAllByText("Searching the web..."))[0]!;
     const firstStep = screen.getAllByText(/Close issue/)[0]!;
-    const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(records).not.toContain(firstStep);
-    expect(follows(firstStep, records[0]!)).toBe(true);
-    expect(follows(records.at(-1)!, secondStep)).toBe(true);
+    expect(follows(firstStep, secondStep)).toBe(true);
+    expect(view.container).not.toHaveTextContent(/Approved/);
+    expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
   } finally {
     view.unmount();
   }
@@ -1004,7 +1325,7 @@ test("an approval record follows the step of its call, before a parallel call's 
 
 const closeIssueStart: Packet["obj"] = {
   type: PacketType.CUSTOM_TOOL_START,
-  tool_name: "mcp__3__github__close_issue",
+  tool_name: "mcp__github__close_issue",
   display_name: "Close issue",
 };
 
@@ -1022,118 +1343,7 @@ function renderLive(packets: Packet[]) {
   );
 }
 
-test("two approval records of one step keep packet order after it", async () => {
-  seedSessionAwaitingAnswer();
-  const first = { turn_index: 0, tab_index: 0 };
-  const packets: Packet[] = [
-    { placement: first, obj: closeIssueStart },
-    {
-      placement: { turn_index: 0, tab_index: 1 },
-      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
-    },
-    ...approvalPackets(first, "one", "Close issue"),
-    ...approvalPackets(first, "two", "Delete branch"),
-  ];
-  const view = render(renderLive(packets));
-  try {
-    const one = await screen.findAllByText("Approved: Close issue");
-    const two = screen.getAllByText("Approved: Delete branch");
-    const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(follows(one.at(-1)!, two[0]!)).toBe(true);
-    expect(follows(two.at(-1)!, secondStep)).toBe(true);
-  } finally {
-    view.unmount();
-  }
-});
-
-test("a step's image shows before its approval record", async () => {
-  seedSessionAwaitingAnswer();
-  const first = { turn_index: 0, tab_index: 0 };
-  const packets: Packet[] = [
-    { placement: first, obj: { type: PacketType.IMAGE_GENERATION_TOOL_START } },
-    {
-      placement: first,
-      obj: {
-        type: PacketType.IMAGE_GENERATION_TOOL_DELTA,
-        images: [
-          {
-            file_id: "generated-1",
-            url: "/api/chat/file/generated-1",
-            revised_prompt: "An onyx stone",
-          },
-        ],
-      },
-    },
-    {
-      placement: { turn_index: 0, tab_index: 1 },
-      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
-    },
-    ...approvalPackets(first, "approval", "Generate image"),
-  ];
-  const view = render(renderLive(packets));
-  try {
-    const records = await screen.findAllByText("Approved: Generate image");
-    const image = screen.getByRole("img", { name: "Chat attachment" });
-    const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(follows(image, records[0]!)).toBe(true);
-    expect(follows(records.at(-1)!, secondStep)).toBe(true);
-  } finally {
-    view.unmount();
-  }
-});
-
-test("an approval record waits at the end of its turn until its step shows", async () => {
-  jest.useFakeTimers();
-  seedSessionAwaitingAnswer();
-  const second = { turn_index: 0, tab_index: 1 };
-  const packets: Packet[] = [
-    {
-      placement: { turn_index: 0, tab_index: 0 },
-      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: false },
-    },
-    { placement: second, obj: closeIssueStart },
-    {
-      placement: { turn_index: 0, tab_index: 2 },
-      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
-    },
-    ...approvalPackets(second, "approval", "Close issue"),
-  ];
-  // Steps that arrive after the mount are paced: each shows after a delay.
-  const view = render(renderLive(packets.slice(0, 1)));
-  try {
-    await act(async () => {});
-    view.rerender(renderLive(packets));
-    await act(async () => {});
-    const waiting = screen.getAllByText("Approved: Close issue");
-    expect(screen.getAllByText(/Close issue/)).toEqual(waiting);
-    expect(screen.queryByText("Searching the web...")).not.toBeInTheDocument();
-    expect(
-      follows(
-        screen.getAllByText("Searching internal documents...").at(-1)!,
-        waiting[0]!
-      )
-    ).toBe(true);
-
-    await act(async () => {
-      jest.advanceTimersByTime(200);
-    });
-    await act(async () => {
-      jest.advanceTimersByTime(200);
-    });
-    const records = screen.getAllByText("Approved: Close issue");
-    const ownStep = screen
-      .getAllByText(/Close issue/)
-      .find((element) => !records.includes(element))!;
-    expect(follows(ownStep, records[0]!)).toBe(true);
-    expect(
-      follows(records.at(-1)!, screen.getAllByText("Searching the web...")[0]!)
-    ).toBe(true);
-  } finally {
-    view.unmount();
-  }
-});
-
-test("an open step stays open when a record moves it to a new run", async () => {
+test("a waiting call's step says so in place, and stays in place once approved", async () => {
   seedSessionAwaitingAnswer();
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -1163,60 +1373,24 @@ test("an open step stays open when a record moves it to a new run", async () => 
   try {
     await openRun();
     expect(screen.getByText("public policy")).toBeVisible();
-    expect(screen.queryByText("Approved: Close issue")).not.toBeInTheDocument();
+    const note = screen.getAllByText("Waiting for your approval...").at(-1)!;
+    expect(follows(screen.getAllByText(/Close issue/)[0]!, note)).toBe(true);
+    expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 
     view.rerender(renderLive([...waiting, resolution!]));
-    await screen.findAllByText("Approved: Close issue");
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Waiting for your approval...")
+      ).not.toBeInTheDocument()
+    );
     expect(screen.getByText("public policy")).toBeVisible();
+    expect(view.container).not.toHaveTextContent(/Approved/);
   } finally {
     view.unmount();
   }
 });
 
-test("an approval record whose call has no step of its own follows the turn's steps", async () => {
-  seedSessionAwaitingAnswer();
-  const cell = { turn_index: 0, tab_index: 0 };
-  const packets: Packet[] = [
-    {
-      placement: cell,
-      obj: { type: PacketType.CODE_MODE_START, code: "await close_issue()" },
-    },
-    {
-      placement: { ...cell, sub_turn_index: 0 },
-      obj: {
-        type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
-        display_name: "Close issue",
-      },
-    },
-    {
-      placement: { ...cell, sub_turn_index: 1 },
-      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
-    },
-    // A program's request arrives at the cell's placement, which has no step.
-    ...approvalPackets(cell, "approval", "Close issue"),
-  ];
-  const view = render(
-    <AgentMessage
-      rawPackets={packets}
-      packetCount={packets.length}
-      chatState={chatState}
-      nodeId={NEW_ANSWER_NODE_ID}
-      llmManager={null}
-      hideFooter
-      disableTTS
-    />
-  );
-  try {
-    const records = await screen.findAllByText("Approved: Close issue");
-    const lastStep = screen.getAllByText("Searching the web...").at(-1)!;
-    expect(follows(lastStep, records[0]!)).toBe(true);
-  } finally {
-    view.unmount();
-  }
-});
-
-test("a question waits with a header, then a typed answer shows as the user's message", async () => {
+test("a question waits on its step, then a typed answer shows as the user's message", async () => {
   seedSessionAwaitingAnswer();
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -1228,6 +1402,7 @@ test("a question waits with a header, then a typed answer shows as the user's me
       placement: { turn_index: 0, tab_index: 0 },
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "question",
         tool_call_id: "call",
         questions: [
@@ -1262,12 +1437,11 @@ test("a question waits with a header, then a typed answer shows as the user's me
   );
   try {
     expect(
-      await screen.findByText("Waiting for your answer...")
+      await screen.findByText("Waiting for your answer")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
+    expect(screen.getByText("Question")).toBeInTheDocument();
     expect(screen.queryByTestId("tool-question-card")).not.toBeInTheDocument();
 
-    // The continuation's replay resolves the question, then answers.
     const answered: Packet[] = [
       asked[0]!,
       {
@@ -1310,25 +1484,77 @@ test("a question waits with a header, then a typed answer shows as the user's me
         disableTTS
       />
     );
-    const record = await screen.findByTestId("tool-question-card");
-    expect(within(record).getByRole("status")).toHaveTextContent(
-      "Answered in the chat"
-    );
-    expect(
-      within(record).getByRole("button", {
-        name: "Expand Answered in the chat",
-      })
-    ).toBeInTheDocument();
-    expect(screen.getByText("Only the README")).toBeInTheDocument();
-    // The user's message comes after the record and before the answer.
-    expect(
-      record.compareDocumentPosition(screen.getByText("Only the README")) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    const step = (await screen.findAllByText("Answered in the chat"))[0]!;
+    expect(screen.queryByTestId("tool-question-card")).not.toBeInTheDocument();
+    // The user's message comes after the question's step and before the
+    // answer.
+    expect(follows(step, screen.getByText("Only the README"))).toBe(true);
     expect(await screen.findByText("README updated.")).toBeInTheDocument();
     expect(
-      screen.queryByText("Waiting for your answer...")
+      screen.queryByText("Waiting for your answer")
     ).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a pending connect request says it waits once, on its step", async () => {
+  seedSessionAwaitingAnswer();
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__App9__post_message",
+        display_name: "post_message",
+      },
+    },
+    {
+      placement: { turn_index: 0, tab_index: 0 },
+      obj: {
+        type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
+        question_request_id: "connect",
+        tool_call_id: "call",
+        questions: [
+          {
+            id: "connect",
+            header: "Connect",
+            question: "Connect Slack to continue.",
+            options: [],
+            multi_select: false,
+            connect: { integration_id: 9, name: "Slack" },
+          },
+        ],
+      },
+    },
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const step = (
+      await screen.findByText(/^Waiting for you to connect/)
+    ).closest("[data-run-step-id]");
+    expect(step).toHaveTextContent("Waiting for you to connect Slack");
+    expect(screen.queryByText(/^Waiting for your answer/)).toBeNull();
   } finally {
     view.unmount();
   }
@@ -1362,6 +1588,7 @@ test("the cursor waits under a question that the user answered on its card", asy
       placement: { turn_index: 1, tab_index: 0 },
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "question",
         tool_call_id: "call",
         questions: [
@@ -1399,19 +1626,70 @@ test("the cursor waits under a question that the user answered on its card", asy
     />
   );
   try {
-    const record = await screen.findByTestId("tool-question-card");
+    const step = (await screen.findAllByText(/question/i))[0]!;
     const markers = view.container.querySelectorAll("[data-response-cursor]");
     const last = markers.item(markers.length - 1);
     expect(last).not.toBeNull();
-    expect(
-      record.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    expect(follows(step, last)).toBe(true);
   } finally {
     view.unmount();
   }
 });
 
-test("the cursor waits under a decided approval that ends the run", async () => {
+test("an answered question's step opens onto each question and its answer", async () => {
+  const user = setupUser();
+  const at = { turn_index: 0, tab_index: 0 };
+  const packets: Packet[] = [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
+        question_request_id: "question",
+        tool_call_id: "call",
+        questions: [
+          {
+            id: "scope",
+            header: "Scope",
+            question: "Which files should I change?",
+            options: [{ label: "Docs", description: "Only the docs." }],
+            multi_select: false,
+          },
+        ],
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.TOOL_QUESTION_RESOLVED,
+        question_request_id: "question",
+        outcome: "answered",
+        answered_via: "card",
+        answers: [
+          {
+            question_id: "scope",
+            option_labels: ["Docs"],
+            user_note: "and the README",
+          },
+        ],
+        message: null,
+      },
+    },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+  ];
+  const view = render(renderLive(packets));
+  try {
+    await user.click(
+      await screen.findByRole("button", { name: /Answered 1 question/ })
+    );
+    expect(screen.getByText("Which files should I change?")).toBeVisible();
+    expect(screen.getByText("Docs (and the README)")).toBeVisible();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("the cursor waits under an approved call that ends the run", async () => {
   seedSessionAwaitingAnswer();
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -1424,7 +1702,7 @@ test("the cursor waits under a decided approval that ends the run", async () => 
       placement: call,
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__3__github__close_issue",
+        tool_name: "mcp__github__close_issue",
         display_name: "Close issue",
       },
     },
@@ -1443,11 +1721,11 @@ test("the cursor waits under a decided approval that ends the run", async () => 
     />
   );
   try {
-    const records = await screen.findAllByText("Approved: Close issue");
+    const step = (await screen.findAllByText(/Close issue/)).at(-1)!;
     const markers = view.container.querySelectorAll("[data-response-cursor]");
     const last = markers.item(markers.length - 1);
     expect(last).not.toBeNull();
-    expect(follows(records.at(-1)!, last)).toBe(true);
+    expect(follows(step, last)).toBe(true);
   } finally {
     view.unmount();
   }
@@ -1523,7 +1801,6 @@ test("a running program shows working over a parallel turn", async () => {
     />
   );
   try {
-    // The parallel searches show as their own steps, still working.
     expect(
       await screen.findAllByText("Searching internal documents...")
     ).toHaveLength(2);
@@ -1582,7 +1859,6 @@ test("an expanded step keeps its state when a call is inserted before it", async
     await openRun();
     const weather = await screen.findByText("sunny");
 
-    // The new call takes the turn index that the direct step had.
     view.rerender(
       renderMessage([
         ...packets,
@@ -1590,7 +1866,6 @@ test("an expanded step keeps its state when a call is inserted before it", async
       ])
     );
 
-    // The new step starts closed.
     await screen.findByRole("button", {
       name: "Expand Executed lookup_refunds",
     });
@@ -1634,7 +1909,6 @@ test("a program without tool calls shows only a working header", async () => {
     expect(await screen.findByText(WORKING)).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/36|sum\(range|step/i);
 
-    // A finished response is no longer working, even with no final delta.
     view.rerender(
       renderMessage([
         ...running,
@@ -1841,7 +2115,6 @@ test("the cursor hides while a step runs and returns between steps", () => {
     view.container.querySelector("[data-cursor-hidden]") !== null;
   expect(hidden()).toBe(true);
 
-  // The step ended and the next one has not come: the turn works on.
   view.rerender(renderMessage([start, end]));
   expect(hidden()).toBe(false);
 
@@ -1859,7 +2132,6 @@ test("the cursor hides while a step runs and returns between steps", () => {
   view.rerender(renderMessage([start, laterText]));
   expect(hidden()).toBe(false);
 
-  // A citation of that text does not hide the cursor again.
   const citation: Packet = {
     placement: { turn_index: 1, tab_index: 0 },
     obj: {
@@ -2016,6 +2288,58 @@ test("a research step shows each of its nested calls once", async () => {
   }
 });
 
+test("copy preserves paragraph boundaries across an accepted user follow-up", async () => {
+  seedSessionAwaitingAnswer();
+  const user = setupUser();
+  const answer = (turn_index: number, content: string): Packet[] => [
+    {
+      placement: { turn_index, tab_index: 0 },
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: String(turn_index),
+        final_documents: null,
+        content,
+      },
+    },
+    {
+      placement: { turn_index, tab_index: 0 },
+      obj: { type: PacketType.SECTION_END },
+    },
+  ];
+  const packets: Packet[] = [
+    ...answer(0, "First answer."),
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.USER_MESSAGE,
+        id: "follow-up",
+        message: "Please elaborate.",
+        mentions: [],
+      },
+    },
+    ...answer(2, "    print(42)"),
+    {
+      placement: { turn_index: 2, tab_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      disableTTS
+    />
+  );
+  await user.click(await screen.findByTestId("AgentMessage/copy-button"));
+  expect(await navigator.clipboard.readText()).toBe(
+    "First answer.\n\n    print(42)"
+  );
+});
+
 test("a tool step after an accepted user message follows that message", async () => {
   seedSessionAwaitingAnswer();
   const search = (turn_index: number, query: string): Packet[] => [
@@ -2059,7 +2383,6 @@ test("a tool step after an accepted user message follows that message", async ()
   );
   try {
     const bubble = await screen.findByText("Use the latest report");
-    // Each search gets its own timeline, on its side of the user message.
     expect(screen.queryByText("2 steps")).not.toBeInTheDocument();
     const timelines = screen.getAllByRole("button", {
       name: "Expand Searched internal documents",
@@ -2085,7 +2408,7 @@ test("an auth error after an accepted user message shows its card without an ans
       placement: { turn_index, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "custom__7__get_user",
+        tool_name: "mcp__Api7__get_user",
         display_name: "Get user",
         tool_id: 7,
       },
@@ -2094,7 +2417,7 @@ test("an auth error after an accepted user message shows its card without an ans
       placement: { turn_index, tab_index: 0 },
       obj: {
         type: PacketType.CUSTOM_TOOL_DELTA,
-        tool_name: "custom__7__get_user",
+        tool_name: "mcp__Api7__get_user",
         tool_id: 7,
         response_type: "text",
         error: {
@@ -2143,6 +2466,63 @@ test("an auth error after an accepted user message shows its card without an ans
       bubble.compareDocumentPosition(cards[1]!) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a card connected in place goes away", async () => {
+  seedSessionAwaitingAnswer();
+  const packets: Packet[] = [
+    ...answerPackets.slice(0, 2),
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__Api7__get_user",
+        display_name: "Get user",
+        tool_id: 7,
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "mcp__Api7__get_user",
+        tool_id: 7,
+        response_type: "text",
+        error: {
+          is_auth_error: true,
+          is_unreachable: false,
+          status_code: 401,
+          message: "unauthorized",
+        },
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  const user = setupUser();
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    await user.click(
+      await screen.findByRole("button", { name: "Connect Get user" })
+    );
+    expect(
+      screen.queryByRole("button", { name: "Connect Get user" })
+    ).not.toBeInTheDocument();
   } finally {
     view.unmount();
   }
@@ -2264,6 +2644,93 @@ test.each([
       />
     );
     const time = await screen.findByTestId("message-time");
-    expect(time.closest(".opacity-0") !== null).toBe(hidden);
+    expect(time.closest("[data-hoverable-revealed]") === null).toBe(hidden);
+  }
+);
+
+test("Sources is the last item of an answer's footer, after the time", async () => {
+  seedSessionAwaitingAnswer();
+  const document = {
+    document_id: "doc-1",
+    semantic_identifier: "Pricing decision",
+    link: "",
+    source_type: ValidSources.File,
+    blurb: "",
+    boost: 0,
+    hidden: false,
+    score: 1,
+    chunk_ind: 0,
+    match_highlights: [],
+    metadata: {},
+    updated_at: null,
+    is_internet: false,
+  };
+  const packets: Packet[] = [
+    {
+      placement,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        content: "",
+        final_documents: [document],
+      },
+    },
+    ...answerPackets.slice(1),
+  ];
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      timeSent="2026-01-01T12:00:00Z"
+      disableTTS
+    />
+  );
+
+  const sources = await screen.findByRole("button", { name: "Sources" });
+  const footer = sources.parentElement!;
+  expect(footer.lastElementChild).toBe(sources);
+  expect(sources.previousElementSibling).toHaveTextContent(/\d/);
+  expect(sources.previousElementSibling).not.toContainElement(
+    screen.getByTestId("AgentMessage/toolbar")
+  );
+});
+
+test.each([
+  { versions: [NEW_ANSWER_NODE_ID], switcher: false },
+  { versions: [OLD_ANSWER_NODE_ID, NEW_ANSWER_NODE_ID], switcher: true },
+])(
+  "a response stopped before any text shows the version switch = $switcher, and no content actions",
+  async ({ versions, switcher }) => {
+    seedSessionAwaitingAnswer();
+    render(
+      <AgentMessage
+        rawPackets={[
+          {
+            placement,
+            obj: {
+              type: PacketType.STOP,
+              stop_reason: StopReason.USER_CANCELLED,
+            },
+          },
+        ]}
+        chatState={chatState}
+        nodeId={NEW_ANSWER_NODE_ID}
+        llmManager={null}
+        timeSent="2026-01-01T12:00:00Z"
+        otherMessagesCanSwitchTo={versions}
+        onMessageSelection={() => {}}
+        alwaysShowFooter
+        disableTTS
+      />
+    );
+    await screen.findByTestId("message-time");
+    expect(screen.queryByTestId("MessageSwitcher/container") !== null).toBe(
+      switcher
+    );
+    expect(
+      screen.queryByTestId("AgentMessage/copy-button")
+    ).not.toBeInTheDocument();
   }
 );

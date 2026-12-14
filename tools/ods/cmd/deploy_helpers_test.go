@@ -16,15 +16,12 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/config"
 )
 
-// deployGHReply is one canned response of the fake gh binary.
 type deployGHReply struct {
 	stdout string
 	stderr string
 	exit   int
 }
 
-// deployFakeGH is a fake gh binary that records every call and answers from
-// canned replies.
 type deployFakeGH struct {
 	t   *testing.T
 	dir string
@@ -57,7 +54,6 @@ cat "$d/$key.$n.err" >&2
 exit "$(cat "$d/$key.$n.code")"
 `
 
-// deployTestInternalRepo stands in for the internal infra repo in tests.
 const deployTestInternalRepo = "example-org/infra-repo"
 
 // deployNewFakeGH puts a fake gh first on PATH. The keys of replies are
@@ -111,7 +107,6 @@ func deployWriteFile(t *testing.T, path, content string) {
 	}
 }
 
-// deployRuns renders runs as `gh run list --json` output.
 func deployRuns(t *testing.T, runs ...workflowRun) deployGHReply {
 	t.Helper()
 	if runs == nil {
@@ -124,7 +119,6 @@ func deployRuns(t *testing.T, runs ...workflowRun) deployGHReply {
 	return deployGHReply{stdout: string(data)}
 }
 
-// deployRun renders a single run as `gh run view --json` output.
 func deployRun(t *testing.T, run workflowRun) deployGHReply {
 	t.Helper()
 	data, err := json.Marshal(run)
@@ -149,8 +143,6 @@ func deployFastPolling() runPolling {
 	}
 }
 
-// deployIsolateConfig points the ods config at a temp dir and returns the
-// config file path.
 func deployIsolateConfig(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -166,7 +158,6 @@ func deploySaveConfig(t *testing.T, cfg *config.Config) {
 	}
 }
 
-// deployOutput holds the stdout and logrus output captured for one test.
 type deployOutput struct {
 	stdout *os.File
 	logs   *bytes.Buffer

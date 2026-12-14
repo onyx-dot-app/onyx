@@ -10,13 +10,16 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
-        "output": 384000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
       },
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -39,13 +42,16 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
-        "output": 384000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
       },
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -68,13 +74,16 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
-        "output": 384000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
       },
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -97,8 +106,9 @@
       },
       "family": "deepseek-flash",
       "limit": {
-        "context": 1000000,
-        "output": 384000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
       },
       "modalities": {
         "input": [
@@ -125,8 +135,9 @@
       },
       "family": "deepseek-pro",
       "limit": {
-        "context": 1000000,
-        "output": 384000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
       },
       "modalities": {
         "input": [
@@ -410,7 +421,7 @@
             "input": 0.13359,
             "output": 0.80154,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           },
@@ -419,7 +430,7 @@
             "input": 0.26718,
             "output": 1.60308,
             "tier": {
-              "size": 128000,
+              "size": 131072,
               "type": "context"
             }
           }
@@ -427,8 +438,8 @@
       },
       "family": "seed-lite",
       "limit": {
-        "context": 256000,
-        "input": 224000,
+        "context": 262144,
+        "input": 229376,
         "output": 131072
       },
       "modalities": {
@@ -436,7 +447,8 @@
           "text",
           "image",
           "audio",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -463,7 +475,7 @@
             "input": 0.05937,
             "output": 0.59374,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           },
@@ -472,7 +484,7 @@
             "input": 0.11875,
             "output": 1.18747,
             "tier": {
-              "size": 128000,
+              "size": 131072,
               "type": "context"
             }
           }
@@ -480,8 +492,8 @@
       },
       "family": "seed-mini",
       "limit": {
-        "context": 256000,
-        "input": 224000,
+        "context": 262144,
+        "input": 229376,
         "output": 131072
       },
       "modalities": {
@@ -489,7 +501,8 @@
           "text",
           "image",
           "audio",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -515,7 +528,7 @@
             "input": 0.71248,
             "output": 3.56241,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           },
@@ -524,7 +537,7 @@
             "input": 1.42496,
             "output": 7.12482,
             "tier": {
-              "size": 128000,
+              "size": 131072,
               "type": "context"
             }
           }
@@ -532,15 +545,16 @@
       },
       "family": "seed-pro",
       "limit": {
-        "context": 256000,
-        "input": 224000,
-        "output": 128000
+        "context": 262144,
+        "input": 229376,
+        "output": 131072
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -565,15 +579,17 @@
       },
       "family": "seed-lite",
       "limit": {
-        "context": 1024000,
-        "output": 256000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
           "audio",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -596,15 +612,16 @@
       },
       "family": "seed-pro",
       "limit": {
-        "context": 256000,
-        "input": 256000,
-        "output": 256000
+        "context": 262144,
+        "input": 262144,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -627,14 +644,16 @@
       },
       "family": "seed-pro",
       "limit": {
-        "context": 1024000,
-        "output": 256000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -657,14 +676,15 @@
       },
       "family": "seed-turbo",
       "limit": {
-        "context": 256000,
-        "output": 256000
+        "context": 262144,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -690,7 +710,7 @@
             "input": 0.17812,
             "output": 0.8906,
             "tier": {
-              "size": 32000,
+              "size": 32768,
               "type": "context"
             }
           }
@@ -698,15 +718,16 @@
       },
       "family": "seed",
       "limit": {
-        "context": 128000,
-        "input": 128000,
-        "output": 32000
+        "context": 131072,
+        "input": 131072,
+        "output": 32768
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -729,14 +750,16 @@
       },
       "family": "seed",
       "limit": {
-        "context": 1024000,
-        "output": 256000
+        "context": 1048576,
+        "input": 1048576,
+        "output": 262144
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"
@@ -786,7 +809,8 @@
       },
       "family": "glm",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
+        "input": 1048576,
         "output": 131072
       },
       "modalities": {
@@ -800,8 +824,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
-      "structured_output": true,
+      "release_date": "2026-06-16",
       "temperature": true,
       "tool_call": true
     },
@@ -814,7 +837,8 @@
       },
       "family": "glm-flash",
       "limit": {
-        "context": 1000000,
+        "context": 1048576,
+        "input": 1048576,
         "output": 131072
       },
       "modalities": {
@@ -836,6 +860,38 @@
       "temperature": true,
       "tool_call": true
     },
+    "glm-5-4-261123": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.29952,
+        "input": 1.19808,
+        "output": 4.19328
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "kimi-k3-1-pro-261024": {
       "attachment": true,
       "cost": {
@@ -846,13 +902,15 @@
       "family": "kimi-pro",
       "limit": {
         "context": 1048576,
+        "input": 1048576,
         "output": 1048576
       },
       "modalities": {
         "input": [
           "text",
           "image",
-          "video"
+          "video",
+          "pdf"
         ],
         "output": [
           "text"

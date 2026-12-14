@@ -28,7 +28,6 @@ export interface ParallelTimelineTabsProps {
   chatState: FullChatState;
   stopPacketSeen: boolean;
   stopReason?: StopReason;
-  // Drives the trailing connector, on whichever row ends up last in the group.
   isLastTurnGroup: boolean;
   isFirstTurnGroup: boolean;
 }

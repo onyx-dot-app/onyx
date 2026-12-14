@@ -55,7 +55,6 @@ def _recorded_model_configuration_ids(user: DATestUser) -> set[int | None]:
 
 
 def test_streamed_chat_records_per_user_usage(new_admin_user: DATestUser) -> None:
-    # The resetting fixture leaves no other usage rows for the id check to see.
     provider = LLMProviderManager.create(user_performing_action=new_admin_user)
 
     baseline_tokens = _usage_token_total(new_admin_user)

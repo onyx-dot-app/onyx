@@ -13,7 +13,12 @@ import { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
 import { SubQuestionDetail, CitationMap } from "@/app/app/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { ProjectFile } from "@/lib/projects/types";
-import { Text, type TextColor, type TextFont } from "@opal/components";
+import {
+  Text,
+  useModalClose,
+  type TextColor,
+  type TextFont,
+} from "@opal/components";
 import { richNodes } from "@opal/utils";
 import SourceTag from "@/refresh-components/buttons/source-tag/SourceTag";
 import {
@@ -37,7 +42,6 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 const CITATION_LABEL_PATTERN: RegExp = /^\[(D|Q)?\d+\]$/;
 
-// The number of the newest artifact link click, across all links
 let latestArtifactClick = 0;
 
 // Returns the label only when it has no nested elements (e.g. bold).
@@ -96,9 +100,6 @@ export const MemoizedAnchor = memo(
 
           const citation_num = parseInt(match_item, 10);
 
-          // Use citation map to find the correct document
-          // Citations map format: {citation_num: document_id}
-          // e.g., {1: "doc_abc", 2: "doc_xyz", 3: "doc_123"}
           let associatedDoc: OnyxDocument | null = null;
           if (isDocument && docs && citations) {
             const document_id = citations[citation_num];
@@ -113,9 +114,6 @@ export const MemoizedAnchor = memo(
             : undefined;
 
           if (!associatedDoc && !associatedSubQuestion) {
-            // Citation not resolved yet (data still streaming) — hide the
-            // raw [[N]](url) link entirely. It will render as a chip once
-            // the citation/document data arrives.
             return <></>;
           }
 
@@ -180,27 +178,40 @@ export const MemoizedLink = memo(
     const t = useTranslations("chat.messages");
     const value = rest.children;
     const panel = useContext(PublishedFilesPanelContext);
+    const closeModal = useModalClose();
+    const presentDocument = useCallback(
+      (doc: MinimalOnyxDocument) => {
+        closeModal?.();
+        updatePresentingDocument?.(doc);
+      },
+      [closeModal, updatePresentingDocument]
+    );
 
-    // Convert document to SourceInfo for SourceTag
     const documentSourceInfo = useMemo(() => {
       if (!document) return null;
       return documentToSourceInfo(document);
     }, [document]);
 
-    // Convert question to SourceInfo for SourceTag
     const questionSourceInfo = useMemo(() => {
       if (!question) return null;
       return questionToSourceInfo(question, question.level_question_num);
     }, [question]);
 
-    // Handle click on SourceTag
     const handleSourceClick = useCallback(() => {
       if (document && updatePresentingDocument) {
-        openDocument(document, updatePresentingDocument);
+        openDocument(document, presentDocument);
       } else if (question && openQuestion) {
+        closeModal?.();
         openQuestion(question);
       }
-    }, [document, updatePresentingDocument, question, openQuestion]);
+    }, [
+      document,
+      updatePresentingDocument,
+      presentDocument,
+      question,
+      openQuestion,
+      closeModal,
+    ]);
 
     // A VM path the model linked opens nothing in the browser.
     const isVmPath: boolean = !!href?.trim() && isBareRelativeHref(href.trim());
@@ -214,24 +225,22 @@ export const MemoizedLink = memo(
       CITATION_LABEL_PATTERN.test(plainLabel)
     ) {
       const sourceInfo = documentSourceInfo || questionSourceInfo;
-      // Find in chat skips citations: it searches the answer's own text.
       if (!sourceInfo) {
         return <span data-chat-find-ignore>{rest.children}</span>;
       }
 
       const displayName = document
-        ? getDisplayNameForSource(document)
+        ? (getDisplayNameForSource(document) ?? plainLabel)
         : question?.question || t("memoizedLink.questionFallback.label");
 
       return (
-        <span data-chat-find-ignore>
+        <span data-chat-find-ignore className="[&+&]:ms-0.5">
           <SourceTag
             variant="inlineCitation"
             displayName={displayName}
             sources={[sourceInfo]}
             onSourceClick={handleSourceClick}
             showDetailsCard
-            className="me-0.5"
           />
         </span>
       );
@@ -250,7 +259,7 @@ export const MemoizedLink = memo(
         <button
           type="button"
           onClick={() =>
-            updatePresentingDocument({
+            presentDocument({
               document_id: fileId,
               semantic_identifier: filename,
             })
@@ -292,7 +301,10 @@ export const MemoizedLink = memo(
         SWR_KEYS.chatArtifact(artifactLink.artifactId, version)
       ).then(
         (file) => {
-          if (stillLatest()) panel.openFile(file, version !== null);
+          if (stillLatest()) {
+            closeModal?.();
+            panel.openFile(file, version !== null);
+          }
         },
         () => {
           if (stillLatest())

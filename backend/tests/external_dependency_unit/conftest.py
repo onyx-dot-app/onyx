@@ -2,6 +2,7 @@ import hashlib
 import logging
 import math
 import re
+import time
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import Protocol
@@ -10,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import create_engine, delete, event, or_, select, update
+from sqlalchemy import create_engine, delete, event, or_, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
@@ -21,18 +22,19 @@ from onyx.db.connector_credential_pair import associate_default_cc_pair
 from onyx.db.credentials import create_initial_public_credential
 from onyx.db.engine.async_sql_engine import abandon_async_engines
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.enums import AccountType, LLMModelFlowType, UserFileStatus
+from onyx.db.enums import AccountType, ModelRole, UserFileStatus
 from onyx.db.llm import (
-    fetch_default_model,
     fetch_existing_llm_provider,
+    fetch_role_model,
     remove_llm_provider,
-    update_default_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatSession,
+    Integration,
     MCPServer,
     MCPServer__UserGroup,
     Persona,
@@ -72,8 +74,6 @@ from tests.external_dependency_unit.full_setup import ensure_full_deployment_set
 from tests.external_dependency_unit.session_state_guard import (
     reset_leaked_session_settings,
 )
-
-# Opt into the shared @pytest.mark.secrets / test_secrets infrastructure.
 from tests.utils.pytest_secrets import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )
@@ -196,7 +196,6 @@ def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
     statements: list[str] = []
 
     def capture_statement(statement: str, **_event: object) -> None:
-        # SQLAlchemy supplies the unused connection, cursor, and execution parameters.
         statements.append(statement)
 
     engine = db_session.get_bind()
@@ -207,10 +206,17 @@ def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
         event.remove(engine, "before_cursor_execute", capture_statement)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def direct_tools_for_scripted_chats() -> Generator[None, None, None]:
+    """Most scripted chats emit direct tool calls. Mode-specific tests override this."""
+    with patch("onyx.chat.agent.CODE_MODE_ENABLED", False):
+        yield
+
+
 @pytest.fixture(params=[False, True], ids=["direct", "code_mode"])
 def code_mode(request: pytest.FixtureRequest) -> Generator[bool, None, None]:
     """Run the test with CODE_MODE_ENABLED off and on, for chat flows whose
-    behavior depends on it. CI runs the rest of this suite with it off."""
+    behavior depends on it."""
     with patch("onyx.chat.agent.CODE_MODE_ENABLED", request.param):
         yield request.param
 
@@ -243,7 +249,6 @@ def full_deployment_setup() -> Generator[None, None, None]:
 @pytest.fixture(scope="function")
 def tenant_context() -> Generator[None, None, None]:
     """Set up tenant context for testing"""
-    # Set the tenant context for the test
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
     try:
         yield
@@ -289,6 +294,24 @@ def create_test_user(
     db_session.commit()
     db_session.refresh(user)
     return user
+
+
+def wait_for_lock_waiter(
+    observer: Session, holder_pid: int | None = None, timeout: float = 10.0
+) -> None:
+    """Returns once another backend waits on a lock that the backend `holder_pid`
+    holds; by default the observer's own backend. pg_locks is readable without
+    privileges, unlike other sessions' pg_stat_activity rows."""
+    deadline = time.monotonic() + timeout
+    while not observer.scalar(
+        text(
+            "SELECT count(*) FROM pg_locks WHERE NOT granted "
+            "AND COALESCE(:holder, pg_backend_pid()) = ANY(pg_blocking_pids(pid))"
+        ),
+        {"holder": holder_pid},
+    ):
+        assert time.monotonic() < deadline, "no session waited on the held lock"
+        time.sleep(0.05)  # test-flakes: allow Postgres has no lock-wait notification
 
 
 def create_processing_user_file(db_session: Session, user_id: UUID) -> UserFile:
@@ -376,7 +399,15 @@ def delete_test_users_and_owned_rows(
             MCPServer__UserGroup.mcp_server_id.in_(server_ids)
         )
     )
+    server_integration_ids = list(
+        db_session.scalars(
+            select(MCPServer.integration_id).where(MCPServer.owner.in_(emails))
+        )
+    )
     db_session.execute(delete(MCPServer).where(MCPServer.owner.in_(emails)))
+    db_session.execute(
+        delete(Integration).where(Integration.id.in_(server_integration_ids))
+    )
     db_session.execute(delete(Tool).where(Tool.user_id.in_(user_ids)))
     project_ids = select(UserProject.id).where(UserProject.user_id.in_(user_ids))
     file_ids = select(UserFile.id).where(UserFile.user_id.in_(user_ids))
@@ -438,16 +469,14 @@ def ensure_default_llm_provider(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name=CI_OPENAI_MODEL,
-                    is_visible=True,
+                    is_enabled=True,
                 )
             ],
             groups=[],
         ),
         db_session=db_session,
     )
-    update_default_model(
-        db_session, provider.id, CI_OPENAI_MODEL, LLMModelFlowType.CHAT
-    )
+    set_role_model(db_session, ModelRole.CHAT, provider.id, CI_OPENAI_MODEL)
 
 
 @contextmanager
@@ -455,7 +484,7 @@ def temporary_default_llm_provider(
     db_session: Session, api_key: str
 ) -> Generator[None, None, None]:
     """Use a private test provider and restore the previous chat default."""
-    previous = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    previous = fetch_role_model(db_session, ModelRole.CHAT)
     previous_default = (
         None if previous is None else (previous.llm_provider_id, previous.name)
     )
@@ -466,8 +495,8 @@ def temporary_default_llm_provider(
     finally:
         db_session.rollback()
         if previous_default is not None:
-            update_default_model(db_session, *previous_default, LLMModelFlowType.CHAT)
-        # Removing the temporary provider also removes its default-flow rows.
+            set_role_model(db_session, ModelRole.CHAT, *previous_default)
+        # Removing the temporary provider also empties the roles its models held.
         provider = fetch_existing_llm_provider(provider_name, db_session)
         if provider is not None:
             remove_llm_provider(db_session, provider.id)

@@ -169,8 +169,6 @@ class RelayTLSListener:
             logger.exception("relay_tls_upstream_failed peer=%s", peer)
             await _close(writer)
             return
-        # Close both sides when either one ends, like the relay: the guest
-        # vsock carries no half-close.
         tasks = [
             asyncio.create_task(_pipe(reader, up_writer)),
             asyncio.create_task(_pipe(up_reader, writer)),

@@ -143,7 +143,6 @@ def schema(db_session: Session) -> Generator[str, None, None]:
         db_session.execute(
             text(f'CREATE TABLE "{name}".{table} (LIKE public.{table} INCLUDING ALL)')
         )
-    # The collector reads four columns of the user table.
     db_session.execute(
         text(
             f'CREATE TABLE "{name}"."user" '
@@ -179,7 +178,6 @@ def test_reads_return_changed_and_running_work_only(schema: str) -> None:
     assert list(attempts) == [1, 2]
     assert attempts[1]["error_count"] == 1
     assert attempts[1]["item_error_type"] == "ReadTimeout"
-    # The finished attempt ends at its finish time, not its last update.
     assert attempts[1]["ended_at"] < attempts[1]["time_updated"] - timedelta(days=1)
     assert attempts[2]["ended_at"] is None
     assert [(row["attempt_id"], row["stage"].value) for row in stages] == [
@@ -296,7 +294,6 @@ def test_one_pass_sends_only_safe_events(
         0,
         1,
     ]
-    # A finished sync goes out at its end, above the revision of a running state.
     for job in ("permission:1", "permission:3", "group:1", "group:2"):
         assert datetime.fromisoformat(
             jobs[job]["occurred_at"]
@@ -310,11 +307,8 @@ def test_one_pass_sends_only_safe_events(
     )
     failed: dict[str, Any] = failed_event["data"]
     assert failed["error_code"] == "auth"
-    # A later update, such as checkpoint cleanup, does not move the end.
     ended: datetime = datetime.fromisoformat(failed["ended_at"])
     assert ended < datetime.now(timezone.utc) - timedelta(days=1)
-    # The service orders the states of an attempt by revision, then by event time.
-    # It ranks attempts by event time.
     assert datetime.fromisoformat(failed_event["occurred_at"]) == ended
     assert failed_event["revision"] > 0
     assert by_type["connector"][0]["metadata"]["permission_sync_enabled"] is True
@@ -500,5 +494,4 @@ def test_a_pass_reports_permission_sync_times_of_synced_pairs(
     # Google Drive syncs groups on a schedule, but its doc sync waits for the pair's
     # first successful index, which pair 1 has not had.
     assert "group_sync_seconds" in synced and "permission_sync_seconds" not in synced
-    # Pair 2 is public.
     assert "last_permission_sync_at" not in connectors[2]

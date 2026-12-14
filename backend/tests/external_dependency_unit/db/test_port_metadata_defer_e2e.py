@@ -108,7 +108,6 @@ def _make_chunk(
     # exercising the retry race must pin last_updated rather than take now().
     if last_updated is None:
         last_updated = datetime.now(timezone.utc).replace(microsecond=0)
-    # Distinct content lets a test prove a write overwrote (vs merely merged acls).
     if content is None:
         content = f"chunk {chunk_index} of {document_id}"
     return DocumentChunk(
@@ -286,7 +285,6 @@ def test_deferred_metadata_sync_no_stale_permission_leak(
         pair_index.update([req])
     assert exc.value.document_ids == [doc_id]
 
-    # mimic the sync task's defer branch (this doc has a portable cc_pair)
     mark_document_synced_secondary_pending(doc_id, db_session)
 
     present_client.refresh_index()
@@ -298,7 +296,6 @@ def test_deferred_metadata_sync_no_stale_permission_leak(
         count_secondary_only_sync_pending_documents(db_session) == baseline_deferred + 1
     )
 
-    # --- the port copies the doc into FUTURE carrying the OLD (pre-change) access. ---
     future_client.bulk_index_documents(
         documents=[
             _make_chunk(doc_id, c_i, _ACCESS_OLD) for c_i in range(_CHUNKS_PER_DOC)
@@ -342,7 +339,6 @@ def test_instant_backfill_primary_missing_no_stale_permission_leak(
     """
     _pair, doc_id, present_client, _future_client, present_name, _future_name = env
 
-    # The now-live primary does NOT have the doc yet (mid INSTANT backfill).
     pair_index = OpenSearchIndexPair(
         primary=_index(present_name),
         secondary=None,
@@ -369,7 +365,6 @@ def test_instant_backfill_primary_missing_no_stale_permission_leak(
         count_secondary_only_sync_pending_documents(db_session) == baseline_deferred + 1
     )
 
-    # --- the port copies the doc into the live primary carrying the OLD access. ---
     present_client.bulk_index_documents(
         documents=[
             _make_chunk(doc_id, c_i, _ACCESS_OLD) for c_i in range(_CHUNKS_PER_DOC)
@@ -380,7 +375,6 @@ def test_instant_backfill_primary_missing_no_stale_permission_leak(
     present_client.refresh_index()
     assert _read_acl(present_client, doc_id, 0) == _ACL_OLD  # stale right now
 
-    # --- the deferred drain re-applies once the doc is present -> NEW access wins. ---
     pair_index.update([req])  # doc present now -> no raise
     mark_document_as_synced(doc_id, db_session)
 
@@ -427,7 +421,6 @@ def test_port_batch_retry_does_not_revert_a_newer_metadata_update(
     future_client.refresh_index()
     assert _read_acl(future_client, doc_id, 0) == _ACL_OLD
 
-    # 2. A live metadata sync applies NEW access (partial update, not versioned).
     future_index.update(
         [
             MetadataUpdateRequest(
@@ -498,7 +491,6 @@ def test_metadata_sync_does_not_defer_non_indexable_only_doc(
         )
         baseline = count_secondary_only_sync_pending_documents(db_session)
 
-        # FUTURE genuinely lacks the doc -> the real update still raises (D1).
         with pytest.raises(SecondaryIndexDocumentMissingError):
             pair_index.update([req])
 

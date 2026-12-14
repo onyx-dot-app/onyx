@@ -20,10 +20,17 @@ import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { capReached } from "@/lib/playground/caps";
-import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import {
+  usePlaygroundCapTooltips,
+  usePlaygroundCaps,
+} from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { ConnectorSourceCard } from "@/lib/connectors/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import {
+  useConnectorReturn,
+  withConnectorReturn,
+} from "@/lib/connectors/returnTo";
 import {
   CATALOG_CATEGORIES,
   SOURCE_CATEGORY_LABEL_KEYS,
@@ -32,8 +39,6 @@ import {
 
 const route = ADMIN_ROUTES.CONNECTORS;
 
-// Four columns at the full settings width, three and then two as the
-// `sourcecards` container narrows.
 const SOURCE_CARD_GRID =
   "grid grid-cols-2 @xl/sourcecards:grid-cols-3 @3xl/sourcecards:grid-cols-4 gap-2";
 
@@ -46,11 +51,13 @@ function SourceTile({
   federatedConnectors,
   disabled,
   disabledReason,
+  returnTo,
 }: {
   sourceMetadata: SourceMetadata;
   federatedConnectors?: FederatedConnectorDetail[];
   disabled?: boolean;
   disabledReason?: string;
+  returnTo: Route | null;
 }) {
   const t = useTranslations("admin.addConnector");
   const description = t(SOURCE_DESCRIPTION_KEYS[sourceMetadata.internalName]);
@@ -64,9 +71,12 @@ function SourceTile({
         )
       : null;
 
+  // A page to go back to, such as the playground's onboarding, rides along to
+  // the add page, which goes back there once the connector is added.
   const navigationUrl = existingFederatedConnector
     ? (`/admin/federated/${existingFederatedConnector.id}` as Route)
-    : (sourceMetadata.adminUrl as Route);
+    : (withConnectorReturn(sourceMetadata.adminUrl, returnTo) ??
+      (sourceMetadata.adminUrl as Route));
 
   return (
     <ConnectorSourceCard
@@ -93,7 +103,8 @@ export default function ConnectorsPage() {
   const { data: federatedConnectors } = useFederatedConnectors();
   const settings = useSettings();
   const { caps, isLoading: capsLoading } = usePlaygroundCaps();
-  const capsT = useTranslations("common.playground.caps");
+  const returnTo = useConnectorReturn();
+  const capTooltips = usePlaygroundCapTooltips();
   // At the playground's cap, the cards lead nowhere; the notice says why.
   const connectorCapReached = capReached(caps.connectors);
   const { appName } = settings;
@@ -132,7 +143,6 @@ export default function ConnectorsPage() {
       },
       {} as Record<SourceCategory, SourceMetadata[]>
     );
-    // The extra-connectors setting hides the AI & Observability section.
     if (settings.show_extra_connectors === false) {
       const filteredCategories = Object.entries(categories).filter(
         ([category]) => category !== SourceCategory.AiObservability
@@ -146,7 +156,6 @@ export default function ConnectorsPage() {
   }
   const categorizedSources = categorizeSources();
 
-  // When searching, dedupe Popular against whatever is already in results
   const resultIds = searchTerm
     ? new Set(
         Object.values(categorizedSources)
@@ -194,7 +203,6 @@ export default function ConnectorsPage() {
   // Enter or ArrowDown moves to the first card. Escape clears the term,
   // then, on an empty field, leaves it.
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Keys that build or cancel an IME composition belong to the IME.
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -256,7 +264,8 @@ export default function ConnectorsPage() {
                         sourceMetadata={source}
                         federatedConnectors={federatedConnectors}
                         disabled={connectorCapReached}
-                        disabledReason={capsT("connectorsTooltip")}
+                        disabledReason={capTooltips.connectors}
+                        returnTo={returnTo}
                       />
                     ))}
                   </div>
@@ -285,7 +294,8 @@ export default function ConnectorsPage() {
                           sourceMetadata={source}
                           federatedConnectors={federatedConnectors}
                           disabled={connectorCapReached}
-                          disabledReason={capsT("connectorsTooltip")}
+                          disabledReason={capTooltips.connectors}
+                          returnTo={returnTo}
                         />
                       ))}
                     </div>

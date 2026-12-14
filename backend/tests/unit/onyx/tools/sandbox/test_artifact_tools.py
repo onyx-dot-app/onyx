@@ -152,7 +152,6 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
     assert "library__" not in stubs.listed_text
     assert "create_library_file" not in stubs.listed_text
     assert stubs.tool_index is not None
-    # The program gets the result as a typed dict.
     materialize = stubs.functions["library__prepare_materialize"]
     assert "-> MaterializedItems" in materialize.stub
     assert any(
@@ -182,7 +181,6 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
         for tool in artifact_functions
     )
     offered, _ = with_code_mode(tools, CODE_MODE_SHAPES[family])
-    # get_company_context reads the KV store.
     with patch("onyx.chat.prompt_utils.get_company_context", return_value=None):
         prompt = build_system_prompt("base", tools=offered, include_user_info=False)
     immediate = [prompt, *(tool.tool_definition().description for tool in offered)]
@@ -194,8 +192,6 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
             f"{function.namespace}__{function.name}",
             f"{function.namespace}.{function.name}",
         } - {group}:
-            # A whole name: the note names the group, which the artifact
-            # tool's name is.
             assert not any(
                 re.search(rf"\b{re.escape(name)}\b", text) for text in immediate
             ), name
@@ -524,8 +520,6 @@ def test_a_full_page_never_spills(monkeypatch: pytest.MonkeyPatch) -> None:
     assert page.next_cursor == _cursor(rows[shown - 1][1])
 
 
-# The links that both the backend parser and the web's parseArtifactLink
-# read: each with its artifact and version, or null for one they refuse.
 _ARTIFACT_LINKS = json.loads(
     (Path(__file__).parent / "artifact_links.json").read_text()
 )
@@ -986,13 +980,11 @@ def test_a_snippet_keeps_a_match_that_has_no_space_near_it() -> None:
         assert "otter" in shown, shown
         assert len(shown) <= LIBRARY_SEARCH_SNIPPET_MAX_CHARS
         assert shown.startswith("…") and text.endswith(shown[1:])
-    # A space near enough still starts the snippet at its word.
     spaced = "alpha " + "y" * 100 + " the otter"
     assert snippet([], spaced, ["otter"]) == "…" + "y" * 100 + " the otter"
 
 
 def test_a_snippet_finds_its_match_where_lowercase_changes_the_length() -> None:
-    # "İ".lower() is two characters long.
     text = "İ" * 200 + " the otter swims"
     shown = artifact_operations.search_snippet([], text, ["OTTER"])
     assert shown.startswith("…") and shown.endswith("the otter swims")

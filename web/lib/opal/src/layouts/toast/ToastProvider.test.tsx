@@ -23,3 +23,30 @@ it("keeps a polite live region mounted and announces new toasts in it", () => {
 
   expect(liveRegion).toHaveTextContent("Settings saved");
 });
+
+it("closes every toast when the persistence preference changes during close all", () => {
+  jest.useFakeTimers();
+  try {
+    render(<ToastProvider>{null}</ToastProvider>);
+    act(() => {
+      toast.info("First");
+      toast.info("Second");
+      toast.info("Third");
+    });
+
+    act(() => {
+      toast.closeAll();
+      toast.setPersistentByDefault(true);
+    });
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(screen.queryByText("First")).toBeNull();
+    expect(screen.queryByText("Second")).toBeNull();
+    expect(screen.queryByText("Third")).toBeNull();
+  } finally {
+    act(() => toast.setPersistentByDefault(false));
+    jest.useRealTimers();
+  }
+});

@@ -13,23 +13,17 @@
 // Add packages here when you encounter: "SyntaxError: Unexpected token 'export'".
 // Entries are regex fragments matched against the package name.
 const esmPackages = [
-  // Auth & Security
   "jose",
-  // i18n
   "next-intl",
   "use-intl",
   "intl-messageformat",
   "@formatjs",
   "tslib",
-  // UI Libraries
   "@radix-ui",
   "@floating-ui",
-  // Testing & Mocking
   "msw",
   "until-async",
-  // Language Detection
   "linguist-languages",
-  // Markdown & Syntax Highlighting
   "react-markdown",
   "remark-.*", // All remark packages
   "rehype-.*", // All rehype packages
@@ -39,7 +33,6 @@ const esmPackages = [
   "oniguruma-.*",
   "regex",
   "regex-.*",
-  // Markdown Utilities
   "bail",
   "is-plain-obj",
   "trough",
@@ -83,12 +76,8 @@ const esmPackages = [
 const esmPackagesPattern =
   "/node_modules/(?!(\\.bun/)?(" + esmPackages.join("|") + ")[@/+])";
 
-// Shared configuration
 const sharedConfig = {
   setupFilesAfterEnv: ["<rootDir>/tests/setup/jest.setup.ts"],
-
-  // Performance: Use 50% of CPU cores for parallel execution
-  maxWorkers: "50%",
 
   moduleNameMapper: {
     // Mock CSS files (before path alias resolution)
@@ -96,10 +85,8 @@ const sharedConfig = {
     "^@/.*\\.(css|less|scss|sass)$": "<rootDir>/tests/setup/mocks/cssMock.js",
     "^katex/dist/katex.min.css$": "<rootDir>/tests/setup/mocks/cssMock.js",
     "\\.(css|less|scss|sass)$": "<rootDir>/tests/setup/mocks/cssMock.js",
-    // Mock static file imports
     "\\.(jpg|jpeg|png|gif|svg|woff|woff2|ttf|eot)$":
       "<rootDir>/tests/setup/fileMock.js",
-    // Mock specific components that have complex dependencies
     "^@/providers/UserProvider$":
       "<rootDir>/tests/setup/mocks/components/UserProvider.tsx",
     // Path aliases (must come after specific mocks)
@@ -117,6 +104,33 @@ const sharedConfig = {
 
   // Transpile-only (no type-checking; types are checked separately via `types:check`).
   transform: {
+    // Opal's internal barrel self-imports (components importing sibling
+    // primitives from their own public barrel) create circular requires.
+    // SWC's default eager reexport codegen throws a TDZ error in that case,
+    // so lazy-initialize these barrels inside lib/opal/. Keep app and test
+    // files eager so the barrel graph loads at module-import time instead of
+    // inside the first test's 5s timeout.
+    "lib/opal/(?!.*\\.test\\.).+\\.(m?js|jsx|tsx?)$": [
+      "@swc/jest",
+      {
+        jsc: {
+          parser: {
+            syntax: "typescript",
+            tsx: true,
+          },
+          transform: {
+            react: {
+              runtime: "automatic",
+            },
+          },
+          target: "es2022",
+        },
+        module: {
+          type: "commonjs",
+          lazy: ["@opal/components", "@opal/layouts", "@opal/core"],
+        },
+      },
+    ],
     "^.+\\.(m?js|jsx|tsx?)$": [
       "@swc/jest",
       {
@@ -134,12 +148,6 @@ const sharedConfig = {
         },
         module: {
           type: "commonjs",
-          // Opal's internal barrel self-imports (components importing sibling
-          // primitives from their own public barrel) create circular requires.
-          // SWC's default eager reexport codegen throws a TDZ error in that case;
-          // lazy-initializing just these barrels (not all deps) avoids it without
-          // perturbing execution order of everything else.
-          lazy: ["@opal/components", "@opal/layouts", "@opal/core"],
         },
       },
     ],
@@ -153,13 +161,19 @@ const sharedConfig = {
 
   coveragePathIgnorePatterns: ["/node_modules/", "/tests/", "/.next/"],
 
-  // Performance: Clear mocks automatically between tests
   clearMocks: true,
   resetMocks: false,
   restoreMocks: false,
 };
 
+// A fixed zone that is not UTC, so that tests of local time fail on a wrong
+// conversion on every machine. Workers inherit it.
+process.env.TZ = "America/Los_Angeles";
+
 module.exports = {
+  maxWorkers: "50%",
+  // The per-file table is in the uploaded HTML report; the console gets totals.
+  coverageReporters: ["clover", "json", "lcov", "text-summary"],
   projects: [
     {
       displayName: "unit",
@@ -179,7 +193,6 @@ module.exports = {
         "**/lib/opal/**/*.test.ts",
         "**/lib/shared/tests/**/*.test.ts",
         "**/tools/oxlint/**/*.test.ts",
-        // Add more patterns here as you add more unit tests
       ],
     },
     {
@@ -187,7 +200,6 @@ module.exports = {
       ...sharedConfig,
       testEnvironment: "jsdom",
       testMatch: [
-        // React component integration tests
         "**/src/app/**/*.test.tsx",
         "**/src/components/**/*.test.tsx",
         "**/src/lib/**/*.test.tsx",
@@ -199,7 +211,6 @@ module.exports = {
         "**/src/views/**/*.test.tsx",
         "**/lib/opal/**/*.test.tsx",
         "**/src/i18n/**/*.test.tsx",
-        // Add more patterns here as you add more integration tests
       ],
     },
   ],

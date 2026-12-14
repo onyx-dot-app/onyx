@@ -396,7 +396,6 @@ def test_interrupt_rejects_a_finished_response_on_another_branch(
     question.latest_child_message_id = selected.id
     db_session.commit()
     path = f"/chat/chat-session/{response.chat_session_id}/pending-messages"
-    # The earlier answer is no longer on the selected branch.
     stale = client.post(
         path,
         json={
@@ -1240,7 +1239,6 @@ def test_a_send_after_a_failed_turn_continues_the_conversation(
     )
 
 
-# Each failure point follows the response reservation in turn preparation.
 @pytest.mark.parametrize(
     ("work", "failure"),
     [
@@ -1559,7 +1557,6 @@ def test_status_recovers_queued_message_after_previous_dispatcher_exits(
     )
     monkeypatch.setattr(chat_backend, "LITELLM_PASS_THROUGH_HEADERS", ["x-proxy-user"])
     tasks = BackgroundTasks()
-    # The status poll that recovers the queue passes on its own request's headers.
     status = chat_backend.get_chat_session_processing_status(
         response.chat_session_id,
         tasks,
@@ -2025,7 +2022,6 @@ def test_idle_stop_pauses_the_queue_and_keeps_the_answer(
     response.response_status = status
     db_session.commit()
     monkeypatch.setattr(chat_backend, "dispatch_pending_chat_messages", lambda *_: None)
-    # With nothing queued, Stop still pauses the queue the next message joins.
     chat_backend.stop_chat_session(chat_id, None, owner, db_session)
     queued = client.post(
         f"/chat/chat-session/{chat_id}/pending-messages",
@@ -2040,7 +2036,6 @@ def test_idle_stop_pauses_the_queue_and_keeps_the_answer(
         chat_id, BackgroundTasks(), _NO_HEADERS, owner
     ).has_startable_input
 
-    # A new turn resumes the queue.
     reserve_chat_response_ids(db_session, chat_id, response.id, ["Model"])
     db_session.commit()
     paused_chat = db_session.get(ChatSession, chat_id)
@@ -2486,7 +2481,6 @@ def _idle_worker_with_queued_message(
         )
     )
     assert finished is not None and finished.response_status == RunStatus.COMPLETE
-    # A message queued for the idle worker, left by a store that has exited.
     db_session.add(
         ChatInput(
             recipient_session_id=worker.id,
@@ -2588,7 +2582,6 @@ def test_status_starts_child_work_when_no_turn_hosts_it(
             first_scan = store.poll_control
 
             def scan_until_the_child_is_released() -> None:
-                # The child finishes while the host still holds chat admission.
                 monkeypatch.setattr(store, "poll_control", first_scan)
                 deadline = time.monotonic() + 30
                 while not released.is_set():
@@ -2800,7 +2793,6 @@ def test_stop_subagents_interrupts_unfinished_agents_without_waking_the_root(
     }
     db_session.expire_all()
     assert worker.response_status == RunStatus.CANCELLED
-    # The root's next step reads the stop as a notice.
     _stream_turn(chat, owner, "What happened?")
     assert any("The user stopped this agent." in text for text in seen)
 
@@ -3025,7 +3017,6 @@ def test_a_background_agent_streams_live_and_its_history_and_activity_show(
     (agent,) = client.get(f"/chat/chat-session/{chat.id}/agents").json()
     assert agent["status"] == "complete"
     assert agent["stream_id"] is None
-    # A child runs on its spawner's model, and its saved run gives its time
     db_session.expire_all()
     root_models = set(
         db_session.scalars(
@@ -3040,7 +3031,6 @@ def test_a_background_agent_streams_live_and_its_history_and_activity_show(
     assert agent["duration_seconds"] is not None
     finished = client.get(f"/chat/chat-session/{chat.id}/agents/{agent['id']}/history")
     assert finished.json()["stream"] is None
-    # The saved reply ends, as a root's replay does
     assert finished.json()["packets"][-1][-1]["obj"] == {
         "type": "stop",
         "stop_reason": "finished",

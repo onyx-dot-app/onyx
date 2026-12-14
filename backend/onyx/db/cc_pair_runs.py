@@ -223,7 +223,6 @@ def _narrowed(
         stmt = stmt.where(or_(*widened))
     if narrowed:
         stmt = stmt.where(*narrowed)
-    # A run queued or still going belongs to any window or slice, whenever it began.
     active = status.in_(_statuses_in(statuses, _ACTIVE_GROUPS))
     if run_filter.since is not None:
         stmt = stmt.where(or_(time_created >= run_filter.since, active))
@@ -482,7 +481,6 @@ def _group_sync_runs(run_filter: CCPairRunFilter, with_status_filter: bool) -> S
         case None:
             matches_errors = None
 
-    # A search also reads who the sync failed on.
     def matches_error(query: str) -> ColumnElement[bool]:
         return or_(
             ExternalGroupPermissionSyncAttempt.error_message.icontains(
@@ -695,7 +693,6 @@ def get_cc_pair_run_page(
         CCPairRunKind.CHECKS: check_runs.keys(),
     }
     return CCPairRunPage(
-        # A deletion between the id query and the row loads leaves an id with no row.
         order=[(kind, run_id) for kind, run_id in order if run_id in loaded[kind]],
         index_attempts=index_attempts,
         doc_permission_syncs=doc_permission_syncs,
@@ -727,7 +724,6 @@ def _id_and_pair_columns(
         case CCPairRunKind.PRUNING:
             return SyncRecord.id, SyncRecord.entity_id
         case CCPairRunKind.CHECKS:
-            # The check runs' query joins the pair on credential and connector.
             return CapabilityCheckRun.id, ConnectorCredentialPair.id
 
 

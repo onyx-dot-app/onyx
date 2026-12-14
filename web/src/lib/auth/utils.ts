@@ -1,9 +1,36 @@
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 import { type AuthTypeMetadata, SessionEndReason } from "@/lib/auth/types";
+import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 
-// ---------------------------------------------------------------------------
-// Session rejection
-// ---------------------------------------------------------------------------
+export function authTypeMetadataFromResponse(
+  data: AuthConfigResponse
+): AuthTypeMetadata {
+  return {
+    multiTenant: NEXT_PUBLIC_CLOUD_ENABLED || data.multi_tenant,
+    requiresVerification: data.requires_verification,
+    anonymousUserEnabled: data.anonymous_user_enabled ?? null,
+    passwordMinLength: data.password_min_length,
+    passwordMaxLength: data.password_max_length,
+    passwordRequireUppercase: data.password_require_uppercase,
+    passwordRequireLowercase: data.password_require_lowercase,
+    passwordRequireDigit: data.password_require_digit,
+    passwordRequireSpecialChar: data.password_require_special_char,
+    hasUsers: data.has_users,
+    oauthEnabled: data.oauth_enabled,
+    passwordAuthEnabled: data.password_auth_enabled,
+    magicLinkEnabled: data.magic_link_enabled,
+    isPlayground: data.is_playground,
+    signupCodeRequired: data.signup_code_required,
+    ssoProviders: data.sso_providers.map((provider) => ({
+      name: provider.name,
+      displayName: provider.display_name,
+      providerType: provider.provider_type,
+      authorizeUrl: provider.authorize_url,
+    })),
+    defaultLanguage: data.default_language ?? undefined,
+  };
+}
 
 function isSessionEndReason(errorCode: string): errorCode is SessionEndReason {
   return Object.values(SessionEndReason).some((reason) => reason === errorCode);
@@ -26,10 +53,6 @@ export function isSessionEndedResponse(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Auth URL helpers
-// ---------------------------------------------------------------------------
-
 export function getAuthUrl(
   multiTenant: boolean,
   nextUrl: string | null
@@ -39,10 +62,6 @@ export function getAuthUrl(
 
   return multiTenant ? `/api/auth/oauth/authorize?${params}` : null;
 }
-
-// ---------------------------------------------------------------------------
-// Password predicate functions
-// ---------------------------------------------------------------------------
 
 export function passwordMeetsLengthRequirements(
   password: string,
@@ -68,8 +87,6 @@ export function passwordHasDigit(password: string): boolean {
 export function passwordHasSpecialChar(password: string): boolean {
   return /[!@#$%^&*()_+\-=[\]{}|;:,.<>?]/.test(password);
 }
-
-// ---------------------------------------------------------------------------
 
 /**
  * Validates a redirect URL to prevent Open Redirect vulnerabilities.
@@ -121,10 +138,6 @@ export function validateInternalRedirect(
   return trimmedUrl;
 }
 
-// ---------------------------------------------------------------------------
-// SSO auto-start
-// ---------------------------------------------------------------------------
-
 /** True when the login page should start SSO on load: single-tenant, password
  * login off, exactly one provider, and the `autoRedirectToSso` flag not off. */
 export function shouldAutoStartSso(
@@ -143,8 +156,6 @@ export function shouldAutoStartSso(
 // Stale SSO state restart
 // ---------------------------------------------------------------------------
 
-// Callback errors a fresh login clears: a saved or shared IdP link, a login
-// tab left open past the state's lifetime, or a second tab's flow.
 const STALE_SSO_STATE_ERRORS: ReadonlySet<string> = new Set([
   "ACCESS_TOKEN_DECODE_ERROR",
   "ACCESS_TOKEN_ALREADY_EXPIRED",
@@ -173,4 +184,37 @@ export function claimSsoRestart(): boolean {
   } catch {
     return false;
   }
+}
+
+/** The playground's sign-in card offers only Google and the email link, so it
+ * shows on the multi-tenant playground with the link on. */
+export function showsPlaygroundCard(
+  authTypeMetadata: AuthTypeMetadata | null
+): boolean {
+  return (
+    authTypeMetadata?.multiTenant === true &&
+    authTypeMetadata.isPlayground &&
+    authTypeMetadata.magicLinkEnabled
+  );
+}
+
+interface SignupCodeNoticeInput {
+  /** The page was opened from a sign-up link, now or earlier. */
+  hasSignupCode: boolean;
+  /** The address an invitation link names. */
+  invitedEmail: string | null;
+}
+
+/** Cloud's sign-up page says that a new workspace needs a sign-up link. An
+ * invited user needs no code, so an invitation link keeps the usual page. */
+export function showsSignupCodeNotice(
+  authTypeMetadata: AuthTypeMetadata | null,
+  { hasSignupCode, invitedEmail }: SignupCodeNoticeInput
+): boolean {
+  return (
+    authTypeMetadata?.multiTenant === true &&
+    authTypeMetadata.signupCodeRequired &&
+    !hasSignupCode &&
+    !invitedEmail
+  );
 }

@@ -510,8 +510,6 @@ class TestIdAllowlistWebinars:
         assert work.occurrence_uuid == "w-1"
 
     def test_an_id_pasted_with_spaces_reaches_zoom_without_them(self) -> None:
-        # Zoom's own UI shows numbers grouped with spaces, and a space in the
-        # URL path is an invalid id to Zoom.
         source = IdAllowlistSource([], ["857 9609 3688"])
         client = self._client_with_webinar_occurrences(
             [ZoomSessionOccurrence(uuid="w-1", start_time="2026-01-15T10:00:00Z")]
@@ -871,7 +869,6 @@ class TestUserRecordingsPaging:
     def test_no_page_token_ever_outlives_a_step(self) -> None:
         source = GroupSource("group-1")
         client = _client_for_hosts(members=[user(id="u1")])
-        # Zoom counts the whole query on every page, not the page itself.
         client.list_user_recordings.side_effect = [
             ZoomRecordingPage(
                 recordings=[_recording("uuid-1")],

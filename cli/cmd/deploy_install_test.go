@@ -126,7 +126,6 @@ func TestInstallOnyxIsAnAlias(t *testing.T) {
 	if alias.Use != "install-onyx" {
 		t.Fatalf("Use = %q", alias.Use)
 	}
-	// Same flag surface as deploy install.
 	for _, name := range []string{"lite", "standard", "include-sandbox", "sandbox-docker-runtime", "tag", "local", "offline", "no-prompt", "dry-run", "verbose", "no-wait", "dir", "force"} {
 		if alias.Flags().Lookup(name) == nil {
 			t.Errorf("alias missing --%s", name)

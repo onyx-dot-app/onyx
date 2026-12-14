@@ -14,7 +14,6 @@ _TARGETS = FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=Fals
 
 
 class MediaWikiConnectorConfig(ConnectorConfig):
-    # Document ids contain the page URL, which the host and language select.
     hostname: Annotated[str, _IDENTITY]
     categories: Annotated[list[str], _TARGETS]
     pages: Annotated[list[str], _TARGETS]

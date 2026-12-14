@@ -44,7 +44,6 @@ def _credential(
         CredentialBase(
             credential_json={
                 f"{prefix}_client_id": client_id or setup.client_id,
-                # Microsoft ids compare in any letter case.
                 f"{prefix}_directory_id": setup.directory_id.upper(),
                 f"{prefix}_client_secret": _SECRET,
             },
@@ -116,7 +115,6 @@ def setup(db_session: Session) -> Generator[_Setup, None, None]:
 def test_the_listing_has_the_connectors_of_the_app_on_every_credential(
     db_session: Session, setup: _Setup
 ) -> None:
-    # Two credential rows of two sources hold the same app registration.
     sharepoint_credential = _credential(
         db_session, setup, DocumentSource.SHAREPOINT, "sp"
     )
@@ -150,7 +148,6 @@ def test_the_listing_has_the_connectors_of_the_app_on_every_credential(
         learned.id: (DocumentSource.TEAMS, None),
     }
     assert budgets.total_ru_per_minute == 750
-    # The answer holds names and numbers, and no credential field.
     dumped = budgets.model_dump_json()
     assert _SECRET not in dumped
     assert setup.client_id not in dumped and setup.directory_id not in dumped
@@ -161,7 +158,6 @@ def test_the_listing_has_the_connectors_of_the_app_on_every_credential(
         "ru_per_minute",
     }
 
-    # With no connector left out, the edited one is in the sum.
     everything = list_microsoft_rate_budgets(
         teams_credential.id,
         exclude_connector_id=None,
@@ -170,7 +166,6 @@ def test_the_listing_has_the_connectors_of_the_app_on_every_credential(
     )
     assert everything.total_ru_per_minute == 1650
 
-    # A connector on another app sees none of these.
     other = list_microsoft_rate_budgets(
         other_app_credential.id,
         exclude_connector_id=None,
@@ -213,8 +208,6 @@ def test_a_user_who_is_not_an_admin_sees_only_the_connectors_they_can_read(
     connectors that the caller can read."""
     reader = create_test_user(db_session, "ru_budget_reader")
     setup.users.append(reader)
-    # The owner of a credential can use it, as a group manager can use a
-    # credential shared with the group.
     credential = _credential(
         db_session, setup, DocumentSource.SHAREPOINT, "sp", owner=reader
     )

@@ -86,7 +86,6 @@ func renderList(source []byte, n *ast.List, width int) (string, bool) {
 		var marker string
 		switch {
 		case isTaskItem(it):
-			// The checkbox glyph rendered inline acts as the marker.
 		case n.IsOrdered():
 			marker = fmt.Sprintf("%d. ", num)
 			num++
@@ -103,7 +102,6 @@ func renderList(source []byte, n *ast.List, width int) (string, bool) {
 	return strings.Join(items, sep), true
 }
 
-// isTaskItem reports whether a list item starts with a GFM task checkbox.
 func isTaskItem(item ast.Node) bool {
 	block := item.FirstChild()
 	if block == nil {

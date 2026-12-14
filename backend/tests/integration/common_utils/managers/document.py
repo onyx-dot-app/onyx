@@ -1,4 +1,3 @@
-import time
 from uuid import uuid4
 
 from sqlalchemy import and_, select
@@ -106,7 +105,6 @@ class DocumentManager:
             document_ids = [f"test-doc-{uuid4()}" for _ in range(num_docs)]
         else:
             num_docs = len(document_ids)
-        # Create and ingest some documents
         documents: list[dict] = []
         for document_id in document_ids:
             document = _generate_dummy_document(document_id, cc_pair.id)
@@ -117,6 +115,7 @@ class DocumentManager:
                 headers=api_key.headers,
             )
             response.raise_for_status()
+        DocumentIndexClient().refresh()
 
         print(
             f"Seeding docs for api_key_id={api_key.api_key_id} completed successfully."
@@ -140,7 +139,6 @@ class DocumentManager:
         # Use provided document_ids if available, otherwise generate random UUIDs
         if document_id is None:
             document_id = f"test-doc-{uuid4()}"
-        # Create and ingest some documents
         document: dict = _generate_dummy_document(
             document_id,
             cc_pair.id,
@@ -153,6 +151,7 @@ class DocumentManager:
             headers=api_key.headers,
         )
         response.raise_for_status()
+        DocumentIndexClient().refresh()
 
         print(
             f"Seeding doc for api_key_id={api_key.api_key_id} completed successfully."
@@ -162,31 +161,6 @@ class DocumentManager:
             id=document["document"]["id"],
             content=document["document"]["sections"][0]["text"],
         )
-
-    @staticmethod
-    def wait_until_searchable(
-        contents: list[str],
-        user_performing_action: DATestUser,
-        timeout: float = 30,
-    ) -> None:
-        """Block until a search for each content string returns it. The index
-        makes new writes searchable only after its next refresh."""
-        deadline = time.monotonic() + timeout
-        pending = list(contents)
-        while pending:
-            content = pending[0]
-            response = client.post(
-                f"{API_SERVER_URL}/search",
-                json={"query": content, "skip_query_expansion": True},
-                headers=user_performing_action.headers,
-            )
-            response.raise_for_status()
-            if any(content in r["content"] for r in response.json()["results"]):
-                pending.pop(0)
-                continue
-            if time.monotonic() > deadline:
-                raise TimeoutError(f"Documents not searchable: {pending}")
-            time.sleep(0.5)
 
     @staticmethod
     def verify(
@@ -203,19 +177,6 @@ class DocumentManager:
         retrieved_chunks = document_index_client.get_chunks_by_document_id(doc_ids)
 
         retrieved_docs = {chunk["document_id"]: chunk for chunk in retrieved_chunks}
-
-        # NOTE(rkuo): too much log spam
-        # Left this here for debugging purposes.
-        # import json
-
-        # print("DEBUGGING DOCUMENTS")
-        # print(retrieved_docs)
-        # for doc in retrieved_docs.values():
-        #     printable_doc = doc.copy()
-        #     print(printable_doc.keys())
-        #     printable_doc.pop("embeddings")
-        #     printable_doc.pop("title_embedding")
-        #     print(json.dumps(printable_doc, indent=2))
 
         for document in cc_pair.documents:
             retrieved_doc = retrieved_docs.get(document.id)
@@ -307,4 +268,5 @@ class IngestionManager(DocumentManager):
             headers=api_key.headers,
         )
         response.raise_for_status()
+        DocumentIndexClient().refresh()
         print(f"Deleted document {document_id} successfully.")

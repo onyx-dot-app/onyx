@@ -160,7 +160,6 @@ def test_key_rejected_stops_the_vm_and_creates_the_next_attempt(
 ) -> None:
     node = add_node(_node("rejected"))
     sandbox_id = new_sandbox_id()
-    # A VM of this attempt whose daemon holds another key.
     stale = node.agent.add_vm(
         sandbox_id=str(sandbox_id), tenant_id=TENANT_ID, attempt=1, daemon_key="k" * 64
     )
@@ -262,7 +261,6 @@ def test_key_not_set_makes_the_vm_unusable(
     assert node.agent.stop_calls == [(str(sandbox_id), 1, placed.vm.generation)]
     assert get_sandbox_placement(tenant_cache, sandbox_id) is None
     assert get_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1) is None
-    # The next wake starts the next attempt.
     assert _wake(
         shared_cache, tenant_cache, client_factory, sandbox_id, exc.value.attempt
     ).created

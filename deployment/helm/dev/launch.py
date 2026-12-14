@@ -124,7 +124,6 @@ def forwarded(extra: list[str]) -> list[str]:
 
 
 def prepare(env: dict[str, str]) -> None:
-    # Preserve debugger-provided process settings over personal file defaults.
     for key in ("LOG_LEVEL", "PYTHONUNBUFFERED", "ENABLE_MULTIPASS_INDEXING"):
         if key in os.environ:
             env[key] = os.environ[key]

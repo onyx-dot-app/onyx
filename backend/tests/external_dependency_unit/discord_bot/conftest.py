@@ -51,7 +51,6 @@ def mock_api_client() -> MagicMock:
     client.close = AsyncMock()
     client.is_initialized = True
 
-    # Mock successful response
     mock_response = MagicMock()
     mock_response.answer = "Test response from bot"
     mock_response.citation_info = None
@@ -71,7 +70,6 @@ def mock_discord_guild() -> MagicMock:
     guild.name = "Test Server"
     guild.default_role = MagicMock()
 
-    # Create some mock channels
     text_channel = MagicMock(spec=discord.TextChannel)
     text_channel.id = 111111111
     text_channel.name = "general"

@@ -24,8 +24,7 @@ const (
 	sysBlock    = "/sys/block"
 	loopControl = "/dev/loop-control"
 	mountOpts   = "noatime"
-	// FITRIM, _IOWR('X', 121, struct fstrim_range).
-	fitrim = 0xc0185879
+	fitrim      = 0xc0185879
 )
 
 // Ensure makes sure that DataDir supports reflink copies, in this mount
@@ -143,8 +142,6 @@ func mounted(o Options) *Store {
 	if err != nil {
 		return nil
 	}
-	// The kernel path is relative to the root of the process that
-	// attached it, which can be an old container.
 	if filepath.Base(strings.TrimSpace(string(raw))) != ImageName {
 		return nil
 	}
@@ -216,8 +213,6 @@ func makeImage(o Options, image string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	// -K: no discard of the new (sparse) file. -s size=4096: the image still
-	// mounts if the loop device takes the 4 KiB sectors of the node disk.
 	if out, err := exec.Command(mkfs, "-q", "-K", "-s", "size=4096", "-m", "reflink=1", "-L", "craft-fc", tmp).CombinedOutput(); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("mkfs.xfs: %w: %s", err, strings.TrimSpace(string(out)))
@@ -243,7 +238,6 @@ func makeImage(o Options, image string) error {
 	return nil
 }
 
-// syncDir makes a rename in dir durable.
 func syncDir(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {
@@ -320,8 +314,6 @@ func configure(loopFD, imgFD int, image string) error {
 	return err
 }
 
-// findAttached returns the loop device whose backing file is the inode
-// dev:ino.
 func findAttached(dev, ino uint64) (string, uint64, bool) {
 	ents, err := os.ReadDir(sysBlock)
 	if err != nil {
@@ -380,7 +372,6 @@ func deviceNode(name string) (string, uint64, error) {
 	return path, rdev, nil
 }
 
-// otherHostNS reports whether the host mount namespace (pid 1) is not ours.
 func otherHostNS(o Options) bool {
 	if !o.HostMountNS {
 		return false
@@ -398,8 +389,6 @@ func statDev(path string) (uint64, error) {
 	return st.Dev, nil
 }
 
-// mountHost mounts dev at the data dir in the host mount namespace, where
-// the VMs run, if it is not there.
 func mountHost(o Options, dev string, rdev uint64) error {
 	if !otherHostNS(o) {
 		return nil

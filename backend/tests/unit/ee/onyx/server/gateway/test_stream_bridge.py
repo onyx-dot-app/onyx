@@ -147,13 +147,10 @@ def _delta(
 
 def testmerge_tool_call_delta_single_call_across_chunks() -> None:
     buf: dict[int, ChatCompletionDeltaToolCall] = {}
-    # Chunk 1: id + name + arg fragment 1
     merge_tool_call_delta(
         buf, _delta(0, id="call_1", name="search", arguments='{"q":"')
     )
-    # Chunk 2: arg fragment 2
     merge_tool_call_delta(buf, _delta(0, arguments="hello"))
-    # Chunk 3: arg fragment 3
     merge_tool_call_delta(buf, _delta(0, arguments='"}'))
 
     finalized = finalize_tool_calls(buf)
@@ -167,7 +164,6 @@ def testmerge_tool_call_delta_single_call_across_chunks() -> None:
 
 def testmerge_tool_call_delta_multiple_calls_by_index() -> None:
     buf: dict[int, ChatCompletionDeltaToolCall] = {}
-    # Interleaved deltas across two tool calls (indices 0 and 1)
     merge_tool_call_delta(buf, _delta(0, id="call_a", name="fn_a", arguments='{"x":'))
     merge_tool_call_delta(buf, _delta(1, id="call_b", name="fn_b", arguments='{"y":'))
     merge_tool_call_delta(buf, _delta(0, arguments="1}"))
@@ -176,7 +172,6 @@ def testmerge_tool_call_delta_multiple_calls_by_index() -> None:
     finalized = finalize_tool_calls(buf)
     assert finalized is not None
     assert len(finalized) == 2
-    # Sorted by index
     assert finalized[0].id == "call_a"
     assert finalized[0].function.name == "fn_a"
     assert finalized[0].function.arguments == '{"x":1}'
@@ -203,7 +198,6 @@ def testmerge_tool_call_delta_does_not_overwrite_first_id_or_name() -> None:
 
 def testfinalize_tool_calls_skips_entries_missing_required_fields() -> None:
     buf: dict[int, ChatCompletionDeltaToolCall] = {}
-    # Complete entry
     merge_tool_call_delta(buf, _delta(0, id="call_ok", name="fn_ok", arguments="{}"))
     # Incomplete entry — never got an id or name
     merge_tool_call_delta(buf, _delta(1, arguments='{"partial":true}'))

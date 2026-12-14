@@ -196,7 +196,6 @@ func (c *InCluster) ConfigMap(ctx context.Context, namespace, name string) (map[
 	return cm.Data, nil
 }
 
-// get reads one API object into out.
 func (c *InCluster) get(ctx context.Context, path, what string, out any) error {
 	return c.do(ctx, http.MethodGet, path, what, nil, out)
 }

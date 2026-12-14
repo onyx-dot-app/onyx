@@ -15,7 +15,6 @@ interface SecretFieldProps {
 export function SecretField({ field }: SecretFieldProps) {
   const t = useTranslations("admin.tracing");
   const label = t(field.labelKey);
-  // On edit, the initial value is the stored masked key.
   const [, meta] = useField<string>(field.name);
 
   return (

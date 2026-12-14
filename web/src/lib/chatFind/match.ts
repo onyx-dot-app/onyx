@@ -3,13 +3,15 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import type { Message } from "@/app/app/types";
 import { PacketType } from "@/app/app/services/streamingModels";
-import { prepareAnswerMarkdown } from "@/lib/answerText/utils";
+import {
+  prepareAnswerMarkdown,
+  stripPartialCitations,
+} from "@/lib/answerText/utils";
 import { ANSWER_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
 import type { MarkdownAstNode } from "@/lib/answerText/remarkGithubAlerts";
-import { stripPartialCitations } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 import { getMultiModelChildren } from "@/lib/timeline/chat/message/multiModel";
 import { messageRowId } from "@/lib/chat/rowIds";
-import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
+import { userMessageParts } from "@/lib/chat/userMessageParts";
 import type { ComposedMention } from "@/lib/chat/types";
 import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
@@ -31,7 +33,6 @@ export function chatFindInlineKey(nodeId: number, messageId: string): string {
   return `inline:${nodeId}:${messageId}`;
 }
 
-// A typed straight apostrophe finds a curly one: iOS keyboards type "’".
 const foldCharacters = (text: string) =>
   text.replace(/ς/g, "σ").replace(/[‘’]/g, "'");
 
@@ -79,7 +80,6 @@ export function stepChatFindIndex(
   return (((clamped + delta) % total) + total) % total;
 }
 
-// Same syntax as `AnswerMarkdown`.
 const answerParser = unified().use(remarkParse).use(ANSWER_REMARK_PLUGINS);
 
 // Rendered as their own block, so a match never spans them.
@@ -96,8 +96,6 @@ const BLOCK_TYPES = new Set([
   "tableRow",
   "thematicBreak",
 ]);
-// Not searched: math and citation chips render other text, footnotes are
-// left out on the page too, and the rest render none.
 const SKIPPED_TYPES = new Set([
   "definition",
   "footnoteDefinition",
@@ -186,14 +184,13 @@ export function answerFindSegments(
     if (node.type === "code") {
       flush();
       // A code block shows one row per line.
-      for (const line of (node.value ?? "").split("\n")) {
+      for (const line of (node.value ?? "").split(/\r\n?|\n/)) {
         if (line) segments.push(line);
       }
       return;
     }
     const block = BLOCK_TYPES.has(node.type);
     if (block) flush();
-    // Raw HTML shows as its source text.
     if (
       node.type === "text" ||
       node.type === "inlineCode" ||
@@ -231,22 +228,30 @@ interface MessagePart {
   segments: string[];
 }
 
-/** The user's text as the bubble shows it: each mention is its own chip. */
+/** The user's text as the bubble shows it: each mention is its own chip,
+ * which shows the bare name. */
 function userSegments(
   text: string,
   mentions: readonly ComposedMention[] | undefined
 ): string[] {
-  const segments: string[] = [];
-  let start = 0;
-  for (const mention of placeMentions(text, mentions ?? [])) {
-    segments.push(text.slice(start, mention.index));
-    segments.push(`${MENTION_TRIGGER}${mention.name}`);
-    start = mention.index + MENTION_TRIGGER.length + mention.name.length;
-  }
-  segments.push(text.slice(start));
-  return segments
-    .map((segment) => segment.replace(/\r?\n/g, " "))
-    .filter((segment) => segment.length > 0);
+  return userMessageParts(text, mentions).flatMap((part) => {
+    if (part.kind === "code")
+      return part.text.split(/\r\n?|\n/).filter(Boolean);
+    return part.inline.map((run) =>
+      typeof run === "string" ? run.replace(/\r\n?|\n/g, " ") : run.name
+    );
+  });
+}
+
+// A new assistant packet can rebuild the find index while all earlier prompts are unchanged.
+const userSegmentsByMessage = new WeakMap<Message, string[]>();
+
+function cachedUserSegments(message: Message): string[] {
+  const cached = userSegmentsByMessage.get(message);
+  if (cached) return cached;
+  const segments = userSegments(message.message, message.mentions);
+  userSegmentsByMessage.set(message, segments);
+  return segments;
 }
 
 /**
@@ -259,7 +264,6 @@ function agentMessageParts(message: Message): MessagePart[] {
   const parts: MessagePart[] = [];
   const userTurns = new Set<number>();
   for (const packet of message.packets) {
-    // A nested call's text belongs to its tool step, which find skips.
     if (isNestedPacket(packet)) continue;
     const { obj, placement } = packet;
     if (obj.type === PacketType.USER_MESSAGE) {
@@ -381,9 +385,8 @@ export function chatFindTexts(
         scopeKey: chatFindTextKey("user", message.nodeId),
         rowId,
         messageIndex,
-        segments: userSegments(message.message, message.mentions),
+        segments: cachedUserSegments(message),
       });
-      // Every answer of a multi-model turn shows in its question's row.
       const answers = messageTree
         ? getMultiModelChildren(message, messageTree)
         : null;

@@ -1,5 +1,9 @@
 const expoPreset = require("jest-expo/jest-preset");
 
+// A fixed zone that is not UTC, so that tests of local time fail on a wrong conversion on every
+// machine. Workers inherit it.
+process.env.TZ = "America/Los_Angeles";
+
 module.exports = {
   preset: "jest-expo",
   moduleNameMapper: {
@@ -7,7 +11,6 @@ module.exports = {
   },
   testMatch: ["<rootDir>/src/**/__tests__/**/*.test.ts?(x)"],
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
-  // Extend jest-expo's curated pattern to transpile nativewind/@rn-primitives (untranspiled JSX/ESM).
   transformIgnorePatterns: [
     expoPreset.transformIgnorePatterns[0].replace(
       "standard-navigation",

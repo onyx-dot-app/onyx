@@ -39,7 +39,6 @@ export default function MinimalMarkdown({
       p: ({ dir, children }) => (
         <MemoizedParagraph dir={dir}>{children}</MemoizedParagraph>
       ),
-      // A caller's own `code` renderer also renders fenced code.
       pre: components?.code
         ? ({ children }) => <>{children}</>
         : AnswerCodeBlock,

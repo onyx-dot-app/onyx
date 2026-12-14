@@ -185,7 +185,6 @@ pub async fn save_server(
     if current.is_some() {
         end_session(&app).await?;
     }
-    // A policy refresh can lock the server while the sign-out waits.
     let lock = server_locked(&state);
     match after_sign_out(lock.is_err(), state.server().is_ok()) {
         AfterSignOut::SaveNewServer => {
@@ -195,7 +194,6 @@ pub async fn save_server(
         AfterSignOut::SignInToCurrent => {
             log::warn!("the server is locked now; {logged} is not saved");
         }
-        // Onboarding stays open and shows the lock reason.
         AfterSignOut::StayInOnboarding => return lock,
     }
     windows::open_login(&app)?;
@@ -259,7 +257,6 @@ pub async fn login(
     let server = state.server()?;
     let epoch = state.epoch();
     let token = state.api.login(&server, &email, &password).await?;
-    // Fails if the user changed server, signed out or finished SSO meanwhile.
     let committed = state
         .commit_sign_in(&server, &token, epoch)
         .inspect_err(|e| log::warn!("could not save the password sign-in: {e}"))?;
@@ -576,7 +573,6 @@ pub async fn upload_file(
         .api
         .wait_for_file(&server, &token, row, &current)
         .await;
-    // Removed, or from a session that has ended.
     let stale = !current();
     if stale || result.is_err() {
         // A removed or failed file must not stay in the user's files; the
@@ -717,7 +713,6 @@ pub async fn open_external(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     launcher_enabled(&app, &state)?;
-    // Relative links (search results, citations) belong to the server.
     let server = state.server().ok();
     let base = server.as_deref().and_then(|s| url::Url::parse(s).ok());
     let parsed = match &base {
@@ -731,8 +726,6 @@ pub async fn open_external(
     // A page on the signed-in server opens in the Onyx window, which has the
     // session; the browser would show the web sign-in page instead.
     if let (Some(base), Ok((server, token))) = (&base, state.session()) {
-        // The parsed URL, not its path: a path such as `//host/x` joined to
-        // the server again names another host.
         if parsed.origin() == base.origin() {
             windows::hide_launcher(&app);
             return main_window::open_url(&app, &server, &token, parsed).await;
@@ -997,7 +990,6 @@ mod tests {
         };
         assert!(managed_prefs(&locked, Some(server), true).server_locked);
         assert_eq!(server_lock_reason(&locked), Some(MANAGED));
-        // An ignored value elsewhere does not make a valid lock look broken.
         let ignored = Policy {
             ignored: vec!["LauncherShortcut"],
             ..locked

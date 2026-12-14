@@ -4,7 +4,6 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ProjectChatSessionList } from "@/components/chat/ProjectChatSessionList";
 import type { ChatSessionSummary } from "@/api/chat/sessions";
 
-// Pulls in ChatSessionList (for UNNAMED_CHAT) → SidebarTab → expo-router.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 // AgentAvatar → AgentImage → @/api/config → @/state/storage (MMKV/nitro); break the chain.
 jest.mock("expo-image", () => ({ Image: () => null }));

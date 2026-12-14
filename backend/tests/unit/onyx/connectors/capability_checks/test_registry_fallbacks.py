@@ -29,7 +29,6 @@ def test_unregistered_source_gets_connector_settings_fallback() -> None:
     """
     Verifies fallback synthesis for a source with no named INDEXING checks.
     """
-    # Under test.
     checks = get_capability_checks(DocumentSource.BOX)
 
     # Postcondition.
@@ -51,7 +50,6 @@ def test_source_without_a_settings_probe_gets_no_check() -> None:
     """Verifies a source whose connector keeps the no-op
     ``validate_connector_settings`` has no INDEXING check: it would pass
     without testing anything."""
-    # Under test and postcondition.
     assert get_capability_checks(DocumentSource.GITLAB) == []
 
 
@@ -76,10 +74,8 @@ def test_registered_source_gets_no_fallback(monkeypatch: pytest.MonkeyPatch) -> 
         registry._INDEXING_CHECKS_BY_SOURCE, DocumentSource.BOX, [named_check]
     )
 
-    # Under test.
     checks = get_capability_checks(DocumentSource.BOX)
 
-    # Postcondition.
     indexing_checks = [
         check for check in checks if check.capability == CredentialCapability.INDEXING
     ]
@@ -91,7 +87,6 @@ def test_fallback_check_calls_validate_connector_settings() -> None:
     """
     Verifies the synthesized fallback wraps ``validate_connector_settings``.
     """
-    # Precondition.
     connector = MagicMock(spec=BaseConnector)
     context = CapabilityCheckContext(
         source=DocumentSource.BOX,
@@ -100,10 +95,8 @@ def test_fallback_check_calls_validate_connector_settings() -> None:
     )
     check = get_capability_checks(DocumentSource.BOX)[0]
 
-    # Under test.
     output = check.run(context)
 
-    # Postcondition.
     connector.validate_connector_settings.assert_called_once_with()
     assert output is not None
     assert output.summary == "Connected"

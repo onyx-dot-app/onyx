@@ -23,6 +23,7 @@ from onyx.llm.model_response import (
     ModelResponseStream,
     ResponseFunctionCall,
 )
+from onyx.llm.models import TextContentPart
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
     SendMessageRequest,
@@ -38,7 +39,6 @@ from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionRe
 from onyx.tools.tool_implementations.code_mode.shapes import CodeModeShape
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
-# A step is a fixed reply, or a reply built from the prompt.
 Step = Delta | Callable[[list[ChatCompletionMessage]], Delta]
 
 
@@ -160,7 +160,9 @@ def tool_text(prompt: Sequence[ChatCompletionMessage], call_id: str) -> str:
         if isinstance(message, ToolMessage) and message.tool_call_id == call_id
     ]
     content = message.content
-    return content if isinstance(content, str) else "".join(p.text for p in content)
+    if isinstance(content, str):
+        return content
+    return "".join(p.text for p in content if isinstance(p, TextContentPart))
 
 
 def last_tool_text(llm: ScriptedLLM, call_id: str) -> str:

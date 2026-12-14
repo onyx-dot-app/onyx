@@ -9,7 +9,6 @@ import type { RichStr } from "@opal/types";
 const LOADER_DELAY_MS = 300;
 
 interface FilePreviewLoadingProps {
-  // A line under the loader, read out by screen readers
   status?: string | RichStr;
 }
 

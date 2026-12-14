@@ -69,7 +69,7 @@ describe("useTimelineHeader", () => {
             placement: { turn_index: 0 },
             obj: {
               type: PacketType.CUSTOM_TOOL_START,
-              tool_name: "mcp__3__my__srv__create_issue",
+              tool_name: "mcp__my__srv__create_issue",
               display_name: "create_issue",
             },
           },
@@ -183,7 +183,6 @@ describe("useTimelineHeader", () => {
     );
     expect(result.current.headerText).toBe("header.thinking.label");
 
-    // Plain text has no title: the header stays "Thinking".
     const plain = reasoning("The user wants a list.\nI should check.\n\n");
     rerender({ packets: [start, plain] });
     expect(result.current.headerText).toBe("header.thinking.label");

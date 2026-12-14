@@ -224,7 +224,6 @@ def test_image_generation_tool(
         assert failed_generation is not None
         failed_generation.assert_called_once()
         assert not images
-    # The image does not end the turn: the next step still offers tools.
     assert len(llm.requests) == 3
     assert llm.requests[1]["tool_choice"] == ToolChoiceOptions.AUTO
     assert "web_search" in {

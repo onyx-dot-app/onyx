@@ -7,7 +7,6 @@ import {
 } from "@tests/e2e/utils/mockLlm";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
 
-// The question tool's name for the mock model.
 const QUESTION_TOOL = "request_user_input";
 
 interface AskedQuestion {
@@ -38,18 +37,18 @@ function askReply(callId: string, questions: AskedQuestion[]): MockLlmReply {
         },
       },
     ],
-    // The tool runs natively also in code mode.
     conditions: { offers: [QUESTION_TOOL] },
   };
 }
 
 /**
- * The agent asks the user questions and waits. The user answers on the
- * card, one question per page, or types the answer in the chat, which shows as the
- * user's message. The reply continues after the answer, and a reload shows
- * the same records.
+ * The agent asks the user questions and waits. The requests dock above the
+ * input bar asks them, one question per page, and the question's step in the
+ * reply waits. The user answers on the dock's card, or types the answer in
+ * the chat, which shows as the user's message. The reply continues after the
+ * answer, the step shows how it ended, and a reload shows the same steps.
  */
-test("the user answers the agent's questions on the card and in the chat", async ({
+test("the user answers the agent's questions in the dock and in the chat", async ({
   chatPage,
   api,
   page,
@@ -98,7 +97,6 @@ test("the user answers the agent's questions on the card and in the chat", async
   try {
     await chatPage.goto(sessionId);
 
-    // Two questions on two pages: an Other answer, then an option.
     await chatPage.inputBar.fill(`Plan the docs change. ${nonce}`);
     await chatPage.inputBar.send();
     await questions.expectPending("Which files should I change?");
@@ -117,7 +115,7 @@ test("the user answers the agent's questions on the card and in the chat", async
     await chatPage.expectAnswerParagraph(
       "I will update the docs and the README."
     );
-    await questions.expectRecord("Answered 2 questions");
+    await questions.expectStep("Answered 2 questions");
 
     // A message typed in the chat answers the second question. Text sent
     // before the reply settles would join that turn.
@@ -135,7 +133,6 @@ test("the user answers the agent's questions on the card and in the chat", async
       `Now the release notes. ${nonce}`,
     ]);
 
-    // The agent read the card's answer as JSON and the message as typed.
     const requests = await getMockLlmConversationRequests(nonce);
     const results = new Map(
       requests
@@ -152,8 +149,8 @@ test("the user answers the agent's questions on the card and in the chat", async
     expect(results.get(secondCall)).toBe("Use a short table");
 
     await chatPage.reload();
-    await questions.expectRecord("Answered 2 questions");
-    await questions.expectRecord("Answered in the chat");
+    await questions.expectStep("Answered 2 questions");
+    await questions.expectStep("Answered in the chat");
     await chatPage.expectHumanMessageBubble("Use a short table");
     await chatPage.expectAnswerParagraph("The release notes are drafted.");
   } finally {
@@ -164,7 +161,7 @@ test("the user answers the agent's questions on the card and in the chat", async
 /**
  * A multi-select question shows checkboxes. The user chooses several
  * options and an Other answer; the agent reads every chosen option, in the
- * question's order, and a reload shows the same record.
+ * question's order, and a reload shows the same step.
  */
 test("the user chooses several options of a multi-select question", async ({
   chatPage,
@@ -210,7 +207,7 @@ test("the user chooses several options of a multi-select question", async ({
     await questions.submit();
 
     await chatPage.expectAnswerParagraph("The update is posted.");
-    await questions.expectRecord("Answered 1 question");
+    await questions.expectStep("Answered 1 question");
     const requests = await getMockLlmConversationRequests(nonce);
     const result = requests
       .flatMap((request) => request.messages)
@@ -224,7 +221,7 @@ test("the user chooses several options of a multi-select question", async ({
     });
 
     await chatPage.reload();
-    await questions.expectRecord("Answered 1 question");
+    await questions.expectStep("Answered 1 question");
   } finally {
     await api.deleteChatSession(sessionId);
   }

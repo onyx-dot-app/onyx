@@ -59,8 +59,6 @@ def monitor_usergroup_taskset(
         usergroup_name = user_group.name
         try:
             if user_group.is_up_for_deletion:
-                # this prepare should have been run when the deletion was scheduled,
-                # but run it again to be sure we're ready to go
                 mark_user_group_as_synced(db_session, user_group)
                 prepare_user_group_for_deletion(db_session, usergroup_id)
                 delete_user_group(db_session=db_session, user_group=user_group)

@@ -178,10 +178,7 @@ export interface ToolApprovalRequest {
   agent_name?: string | null;
   // False when the card must not offer "Approve for this chat"
   can_approve_for_chat?: boolean;
-  // An app request of a command: the card offers "Approve for this command"
-  // in place of "Approve for this chat"
   can_approve_for_command?: boolean;
-  // The app of such a request
   app_name?: string | null;
   // When a command's request expires; set only for a command's requests
   expires_at?: string | null;
@@ -198,13 +195,11 @@ export interface ToolApprovalResolved {
 
 export interface ToolQuestionOption {
   label: string;
-  // What the choice means or changes
   description: string;
 }
 
 export interface ToolQuestion {
   id: string;
-  // A short label, at most 12 characters
   header: string;
   question: string;
   options: ToolQuestionOption[];
@@ -308,14 +303,12 @@ export interface ChatSessionDetail {
   messages: {
     message_id: number;
     message_type: string;
-    // The question an assistant message answers
     parent_message?: number | null;
     // The child on the selected branch; the load returns every branch
     latest_child_message?: number | null;
   }[];
   // One replay packet list for each assistant message, in message order
   packets: Packet[][];
-  // The status's `approvals_version` for the requests this load shows
   approvals_version?: string;
 }
 
@@ -328,10 +321,8 @@ export interface ChatSessionStatus {
   // Queued input or unread root results can start a turn; a paused queue
   // cannot
   has_startable_input: boolean;
-  // The newest response on the selected branch
   latest_response_id: number | null;
   current_stream: ChatStream | null;
-  // Changes when a request of the chat opens, is decided or is removed
   approvals_version: string | null;
 }
 

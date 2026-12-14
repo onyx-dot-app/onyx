@@ -21,6 +21,7 @@ from onyx.tools.tool_implementations.sandbox.file_copies import (
     CopyTarget,
     TurnFileCopies,
     TurnSearchFiles,
+    TurnToolFiles,
 )
 from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from onyx.tools.tool_implementations.sandbox.shapes import ShellShape
@@ -48,7 +49,8 @@ class SandboxTurn:
     them (`copy_vm_chat_files`), the first call starts `file_copies`, their
     background copy; the root chat agent adds its status line to sandbox and
     code mode results (`chat/agent.py`). `search_files` copies the files of
-    the turn's search results (`file_copies.py`). Creating the turn takes the
+    the turn's search results, and `tool_files` the files that the turn's
+    tools returned (`file_copies.py`). Creating the turn takes the
     chat's next copy generation, which both copies use, unless it only
     declares its tools (`takes_copy_generation`).
     """
@@ -72,13 +74,9 @@ class SandboxTurn:
         self._chat_session_id = chat_session_id
         self.vm_chat_files = vm_chat_files
         self._copy_vm_chat_files = copy_vm_chat_files
-        # The shell shape of the model's tool family, which the turn's tools
-        # call and name.
         self.shell = shell
         self._lock = threading.Lock()
-        # A call ran.
         self._called = False
-        # The user's sandbox, resolved once, by a call or a copy.
         self._ref: HarnessSandboxRef | None = None
         # The turn's copy generation (the Generations rule in
         # file_copies.py). None: the turn takes no generation, or the cache
@@ -95,6 +93,7 @@ class SandboxTurn:
                 )
         self.file_copies: TurnFileCopies | None = None
         self.search_files = TurnSearchFiles(self.copy_target, user_id)
+        self.tool_files = TurnToolFiles(self.copy_target)
 
     @property
     def workdir(self) -> str:
@@ -154,7 +153,6 @@ class SandboxTurn:
                 ref.session_id,
             )
         if first and self._copy_vm_chat_files:
-            # A copy that fails to start leaves the files to the next turn.
             try:
                 target = self.copy_target()
                 self.file_copies = TurnFileCopies(
@@ -170,6 +168,9 @@ class SandboxTurn:
                     ref.session_id,
                 )
         return ref
+
+    def read_vm_file(self, path: str, max_bytes: int) -> bytes:
+        return self.sandbox.read_file(self.start_call(), path, max_bytes=max_bytes)
 
     def end(self) -> None:
         """End the turn if a call started one. Never raises."""

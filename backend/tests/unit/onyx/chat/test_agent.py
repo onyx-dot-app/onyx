@@ -42,11 +42,11 @@ from onyx.chat.presentation import (
     project_response,
     replay_response,
 )
+from onyx.chat.renderer import RESEARCH_AGENT_TOOL_NAME
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.run_store import agent_result_message
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.file_store.models import ContextFileMetadata, ExtractedContextFiles
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM, LLMConfig
@@ -339,7 +339,6 @@ def test_last_step_call_is_denied_and_the_extra_step_answers() -> None:
     projection = project_response(snapshot, tool_ids={})
     assert projection.answer == "Answer"
     assert projection.response is not None
-    # The denied call shows as a closed tool card, live and on replay.
     live = [output.get_nowait() for _ in range(output.qsize())]
     replayed = replay_response(projection.response, {}, projection.presentation, {})
     cards = [
@@ -718,7 +717,6 @@ def test_context_file_citations_keep_history_numbers_across_turns(
             user_memory_context=None,
             llm=FakeModelClient(reply),
         )
-        # Resume decodes feature state separately from the retained conversation.
         feature.restore_state(
             TypeAdapter(dict[str, JsonValue]).validate_json(
                 feature.capture_state().model_dump_json()
@@ -871,7 +869,7 @@ def test_user_information_is_split_out_of_the_shared_system_prompt(
             user_memory_context=UserMemoryContext(
                 user_info=UserInfo(name=name, email=f"{name}@example.com"),
                 user_preferences=f"{name} prefers bullet points.",
-                memories=[f"{name} works on billing."],
+                memory_index=f"- {name} works on billing.",
             ),
             llm=ScriptedLLM([]),
             inject_memories_in_prompt=inject_memories,
@@ -1085,6 +1083,7 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
     configured = (
         RestTool(
             integration_id=42,
+            integration_name="Shop",
             method_spec=MethodSpec(
                 name="list_agents",
                 raw_name="list_agents",
@@ -1096,26 +1095,28 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
             base_url="https://example.com",
             headers={},
             approval=None,
+            action_id=1,
             action_key="list_agents",
             credentials=NO_CREDENTIALS,
         )
         if custom
         else MCPTool(
+            mcp_server_id=3,
             integration_id=42,
             integration_name="remote",
-            integration_description=None,
+            namespace_description=None,
+            server_name="remote",
             server_url="https://example.com",
             transport=None,
             acting_user_id=None,
             credentials=NO_CREDENTIALS,
+            action_id=1,
             tool_name="list_agents",
             tool_description="List remote agents",
             tool_definition={"type": "object", "properties": {}},
         )
     )
-    expected_name = (
-        "custom__42__list_agents" if custom else "mcp__42__remote__list_agents"
-    )
+    expected_name = "mcp__Shop__list_agents" if custom else "mcp__remote__list_agents"
 
     def reply(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
         names = [tool.name for tool in request.tools or []]
@@ -1283,7 +1284,6 @@ def test_each_step_carries_only_new_documents_and_shows_them_all() -> None:
     results = {
         "first": [a, b],
         "second": [newer_b, c],
-        # Equal copies of documents that earlier steps carry.
         "third": [a.model_copy(), c.model_copy()],
     }
     llm = ScriptedLLM(
@@ -1369,7 +1369,6 @@ def test_each_step_carries_only_new_documents_and_shows_them_all() -> None:
     ]
     assert cited == ["a", "c"]
 
-    # A stream that continues the saved response adds to its documents.
     continued: list[Packet] = []
     presenter = ResponsePresenter(Emitter(model_idx=0, publish=continued.append))
     presenter.replay(

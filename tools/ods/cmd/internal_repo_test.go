@@ -42,14 +42,11 @@ func TestResolveInternalRepo(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			gh := deployNewFakeGH(t, c.replies)
 			t.Setenv(env, c.envValue)
 
-			// Under test.
 			got, err := resolveInternalRepo(env)
 
-			// Postcondition.
 			if c.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 					t.Fatalf("expected an error containing %q, got %v", c.wantErr, err)

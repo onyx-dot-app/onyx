@@ -48,7 +48,8 @@ With a `rail`, the sidebar always folds, and folding hides it fully while the
 rail stays. Folded: the desktop column and the small-screen spacer are as wide
 as the rail (`--sidebar-width-folded`); on mobile the rail and the sidebar
 slide out together. Tabs in the rail are always folded: icons with label
-tooltips. Under a rail, `Header` shows the `logo` and the `wordmark` together
+tooltips. The panel's own contents never fold: the column clips the panel
+away whole, so nothing in it fades or hides on its own. Under a rail, `Header` shows the `logo` and the `wordmark` together
 with no fold button: the rail holds it.
 
 **Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail
@@ -133,13 +134,16 @@ Pinned content below the scroll area (e.g. user avatar, account popover).
 ### `SidebarLayouts.Section`
 
 Titled group within the scrollable body. Renders a section header with an
-optional hover-revealed action.
+optional hover-revealed action. `header` replaces the header row's content
+(title, tag, action and `disabled` dimming), for example with a search field
+that the action opens in place.
 
 | Prop       | Type                | Default | Description                                           |
 | ---------- | ------------------- | ------- | ----------------------------------------------------- |
 | `title`    | `string \| RichStr` | —       | Section heading; omit for an untitled spacer          |
 | `tag`      | `TagProps`          | —       | Optional tag at the end of the header (e.g. Beta)     |
-| `action`   | `ReactNode`         | —       | Optional element shown on hover (e.g. a `+` button)   |
+| `action`   | `SidebarSectionAction` | —    | Icon button shown on hover (e.g. a `+` button): `{ icon, "aria-label", onClick, ref? }`; the label is also its tooltip. The section draws it at Button size `xs`, a 12px icon that fits the label |
+| `header`   | `ReactNode`         | —       | Replaces the header's title, tag and action           |
 | `disabled` | `boolean`           | —       | Dims the section header to indicate it is unavailable |
 | `children` | `ReactNode`         | —       |                                                       |
 

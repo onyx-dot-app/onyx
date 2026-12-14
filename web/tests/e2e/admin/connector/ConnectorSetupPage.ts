@@ -48,7 +48,6 @@ export class ConnectorSetupPage {
     this.page = page;
     this.source = source;
     this.pageTitle = page.locator('[aria-label="admin-page-title"]');
-    // Its own test id: a credential form on the same page has a name field too.
     this.connectorNameInput = page.getByTestId("connector-name");
     this.createConnectorButton = page.getByRole("button", {
       name: "Create Connector",
@@ -142,7 +141,6 @@ export class ConnectorSetupPage {
 
   private async pick(select: Locator, title: string): Promise<void> {
     await select.click();
-    // An option's accessible name is its title followed by its description.
     const startsWithTitle = new RegExp(
       `^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`
     );

@@ -6,7 +6,7 @@ from onyx.agents.runtime import Agent, Run
 from onyx.agents.tools import AgentTool
 from onyx.chat.emitter import Emitter
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
-from onyx.deep_research.tool_definitions import GENERATE_REPORT_TOOL_NAME
+from onyx.chat.renderer import GENERATE_REPORT_TOOL_NAME
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
@@ -91,7 +91,6 @@ def _results(card: list[CustomToolStart | CustomToolDelta | SectionEnd]) -> list
 def test_an_ended_card_keeps_its_result_and_replay_shows_the_amended_one() -> None:
     live, run = _stream(_agent("lookup"))
 
-    # The card starts and ends once with the result it completed with.
     card = _card(live)
     assert isinstance(card[0], CustomToolStart)
     assert isinstance(card[-1], SectionEnd)

@@ -32,13 +32,11 @@ def go(filename: str, tagged_for_docs: str | None = None) -> None:
         routes=app.routes,
     )
 
-    # Output tagged version for docs if requested
     if tagged_for_docs:
         with open(tagged_for_docs, "w") as f:
             json.dump(schema, f)
         print(f"Wrote tagged OpenAPI schema to {tagged_for_docs}")
 
-    # Output stripped version (default) for client generation
     stripped = strip_tags_from_schema(schema)
     with open(filename, "w") as f:
         json.dump(stripped, f)
@@ -51,14 +49,12 @@ def strip_tags_from_schema(schema: dict) -> dict:
 
     schema = copy.deepcopy(schema)
 
-    # Remove tags from all operations
     if "paths" in schema:
         for path_item in schema["paths"].values():
             for operation in path_item.values():
                 if isinstance(operation, dict) and "tags" in operation:
                     del operation["tags"]
 
-    # Remove top-level tags definition
     if "tags" in schema:
         del schema["tags"]
 
@@ -109,7 +105,6 @@ def generate_client(openapi_json_path: str, strip_tags: bool = True) -> None:
                 file=sys.stderr,
             )
     finally:
-        # Clean up temp file if we created one
         if strip_tags and schema_path != openapi_json_path:
             os.unlink(schema_path)
 

@@ -78,7 +78,6 @@ def _reindex(
     ]
 
 
-# A file no user can read: every read of it is a 404.
 _MISSING_FILE_ID = "no-such-file-id"
 
 
@@ -100,7 +99,6 @@ def test_reindex_reads_as_a_hinted_reader(
     results = _reindex(connector, _link(file_id), [outside, readers[0].upper()])
 
     assert [type(r) for r in results] == [Document]
-    # The hint read it: the every-user fallback did not run.
     assert connector._remembered_fallback_readers() == []
 
 

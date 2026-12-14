@@ -112,7 +112,6 @@ class TestSessionTypeForRecording:
         assert session_type_for_recording(code) == ZoomSessionType.WEBINAR
 
     def test_an_integer_code_is_read_the_same_as_a_string_one(self) -> None:
-        # Zoom documents these as strings and sends them as integers.
         assert session_type_for_recording(5) == ZoomSessionType.WEBINAR
         assert session_type_for_recording(2) == ZoomSessionType.MEETING
 

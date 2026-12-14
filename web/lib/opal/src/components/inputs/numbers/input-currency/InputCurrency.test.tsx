@@ -1,10 +1,6 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { Button, InputCurrency, getCurrencyParts } from "@opal/components";
 
-// ---------------------------------------------------------------------------
-// Display
-// ---------------------------------------------------------------------------
-
 describe("display", () => {
   it("pads to the currency's decimals and keeps sub-cent digits", () => {
     const { rerender } = render(
@@ -135,7 +131,6 @@ describe("display", () => {
     expect(screen.getByLabelText("Whole amount")).toHaveValue("1");
     expect(screen.queryByLabelText("Fractional amount")).toBeNull();
 
-    // The hidden ".25" no longer counts toward the amount.
     await user.clear(screen.getByLabelText("Whole amount"));
     await user.type(screen.getByLabelText("Whole amount"), "2");
     expect(onChange).toHaveBeenLastCalledWith(2);
@@ -147,10 +142,6 @@ describe("display", () => {
     expect(screen.queryByLabelText("Fractional amount")).toBeNull();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Typing and committing
-// ---------------------------------------------------------------------------
 
 describe("typing", () => {
   it("jumps to the fraction on '.' and commits on Enter", async () => {
@@ -304,10 +295,6 @@ describe("typing", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Pasting
-// ---------------------------------------------------------------------------
-
 describe("pasting", () => {
   function renderEmpty() {
     const onChange = jest.fn();
@@ -391,10 +378,6 @@ describe("pasting", () => {
     expect(fields.whole).toHaveFocus();
   });
 });
-
-// ---------------------------------------------------------------------------
-// getCurrencyParts
-// ---------------------------------------------------------------------------
 
 describe("getCurrencyParts", () => {
   it("reads symbol side and separator from the locale", () => {

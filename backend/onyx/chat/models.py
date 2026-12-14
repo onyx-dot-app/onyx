@@ -32,7 +32,14 @@ from onyx.agents.models import (
 from onyx.agents.tools import InputDecision
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
-from onyx.chat.mention_models import Mentions, PickedSkillMessage, RecordedMention
+from onyx.chat.mention_models import (
+    Mentions,
+    PickedSkillMessage,
+    RecordedIntegrationMention,
+    RecordedMention,
+    RecordedSkillMention,
+)
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -45,14 +52,15 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES, SavedToolResultDetails, UserFile
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.file_store.models import (
     ChatLoadedFile,
     ExtractedContextFiles,
     FileDescriptor,
     FileToolMetadata,
+    SessionFile,
 )
 from onyx.integrations.models import ApprovalMode
+from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import (
     GenerationRequestParams,
@@ -63,6 +71,7 @@ from onyx.llm.models import (
 )
 from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
+from onyx.prompts.skill_prompts import MENTIONED_INTEGRATION_PROMPT
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     MultiModelMessageResponseIDInfo,
@@ -75,6 +84,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolQuestionRequest,
 )
+from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles, SavedLoadedFile
 from onyx.tools.models import (
     ChatFile,
@@ -87,16 +97,23 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultType
 from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
     CodeModeExecutionResult,
     SavedCodeCell,
 )
 from onyx.tools.tool_implementations.question.models import (
+    SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
 )
-from onyx.tools.tool_implementations.sandbox.models import PublishedFile, VmChatFile
+from onyx.tools.tool_implementations.sandbox.models import (
+    BrowserTarget,
+    PublishedFile,
+    VmChatFile,
+)
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tools.tool_name import model_tool_name
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -159,29 +176,70 @@ def skill_message_id(message_id: str, version_id: UUID, path: str) -> str:
     return f"{message_id}:skill:{version_id}:{path}"
 
 
-def picked_skill_messages(
+def _integration_message(
+    message_id: str, mention: RecordedIntegrationMention
+) -> UserMessage:
+    # A tool name starts with its MCP server's or its app's name; a server
+    # of a catalog integration has its product's name. The code mode
+    # namespace of an MCP integration's tools is the integration's.
+    servers = (
+        mention.server_names
+        if mention.kind == IntegrationKind.MCP and mention.server_names
+        else [mention.name]
+    )
+    content = MENTIONED_INTEGRATION_PROMPT.format(
+        name=mention.name,
+        prefixes=" or ".join(f"`{model_tool_name(server, '')}`" for server in servers),
+        namespace=(
+            " In code mode, they are in the namespace "
+            f"`{model_tool_name(mention.name, '').removesuffix('__')}`."
+            if mention.kind == IntegrationKind.MCP
+            else ""
+        ),
+    )
+    return UserMessage(
+        id=f"{message_id}:integration:{mention.integration_id}",
+        content=content,
+        metadata=PromptMetadata(
+            token_count=max(1, len(content) // APPROX_CHARS_PER_TOKEN),
+            is_input_context=True,
+        ),
+    )
+
+
+def mention_messages(
     message_id: str,
     mentions: Sequence[RecordedMention],
     skill_messages: Sequence[PickedSkillMessage],
 ) -> list[UserMessage]:
-    """The `<skill>` messages that follow a message in history, in the order
-    it picked the skills."""
+    """The messages that follow a message in history, in the order it picked:
+    a picked skill's saved `<skill>` message, and an `<integration>` message
+    built from a picked integration's record."""
     by_skill = {
         (message.version_id, message.path): message for message in skill_messages
     }
-    if by_skill.keys() != {(mention.version_id, mention.path) for mention in mentions}:
-        raise ValueError("Each picked skill needs its saved skill message")
-    return [
-        UserMessage(
-            id=skill_message_id(message_id, mention.version_id, mention.path),
-            content=by_skill[(mention.version_id, mention.path)].content,
-            metadata=PromptMetadata(
-                token_count=by_skill[(mention.version_id, mention.path)].token_count,
-                is_input_context=True,
-            ),
-        )
-        for mention in mentions
+    skills = [
+        mention for mention in mentions if isinstance(mention, RecordedSkillMention)
     ]
+    if by_skill.keys() != {(mention.version_id, mention.path) for mention in skills}:
+        raise ValueError("Each picked skill needs its saved skill message")
+    messages: list[UserMessage] = []
+    for mention in mentions:
+        if isinstance(mention, RecordedIntegrationMention):
+            messages.append(_integration_message(message_id, mention))
+            continue
+        skill = by_skill[(mention.version_id, mention.path)]
+        messages.append(
+            UserMessage(
+                id=skill_message_id(message_id, mention.version_id, mention.path),
+                content=skill.content,
+                metadata=PromptMetadata(
+                    token_count=skill.token_count,
+                    is_input_context=True,
+                ),
+            )
+        )
+    return messages
 
 
 def accepted_input_messages(
@@ -193,8 +251,8 @@ def accepted_input_messages(
     mentions: list[RecordedMention],
     skill_messages: list[PickedSkillMessage],
 ) -> list[UserMessage]:
-    """A user message accepted between steps and the `<skill>` messages of
-    its picks, as the run accepted it and as its saved record restores it."""
+    """A user message accepted between steps and the messages of its picks,
+    as the run accepted it and as its saved record restores it."""
     return [
         UserMessage(
             id=message_id,
@@ -206,7 +264,7 @@ def accepted_input_messages(
             if mentions
             else InputMessageMetadata(source=source, source_run_id=source_run_id),
         ),
-        *picked_skill_messages(message_id, mentions, skill_messages),
+        *mention_messages(message_id, mentions, skill_messages),
     ]
 
 
@@ -224,7 +282,6 @@ class PlacedChatFiles(BaseModel):
     """The chat files in the chat's sandbox (files.place_chat_files)."""
 
     files: list[VmChatFile]
-    # By file store ID: the paths of the chat's uploads.
     upload_paths: dict[str, str]
 
 
@@ -275,6 +332,45 @@ class ToolApprovalDenial(BaseModel):
     outcome: Literal["rejected", "disabled"]
 
 
+class AutoApprovalVerdict(str, Enum):
+    SAFE = "safe"
+    REQUIRES_INPUT = "requires_input"
+
+
+class AutoApprovalDecision(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    verdict: AutoApprovalVerdict
+    # The model's reason; None when the model gave no answer.
+    reason: str | None = None
+
+
+class AutoApprovalCall(BaseModel):
+    """What the model reads of one call. Each field is untrusted."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tool_name: str
+    description: str
+    read_only: bool | None
+    arguments: dict[str, JsonValue]
+
+
+class ToolAutoApproval(BaseModel):
+    """Progress details of a call that the Auto Approve Model approved. The
+    call's card shows the saved request as approved, with the reason."""
+
+    approval_id: str
+    # The call that the request is for: the step's call, or a call that its
+    # tool made for the model.
+    tool_call_id: str
+    tool_name: str
+    display_name: str
+    arguments: dict[str, JsonValue]
+    app_name: str | None
+    reason: str | None
+
+
 class MessageRendering(BaseModel):
     """Chat display settings retained with one generated message for history replay."""
 
@@ -297,7 +393,6 @@ class RunDocuments(BaseModel):
     model_config = ConfigDict(frozen=True)
     # By document ID, in the order first shown, each in its latest copy.
     shown: dict[str, SearchDoc] = Field(default_factory=dict)
-    # Citation numbers, each with the document of the step that added it.
     cited: dict[int, SearchDoc] = Field(default_factory=dict)
 
     def add_steps(
@@ -318,7 +413,6 @@ class RunDocuments(BaseModel):
                 for number, key in setting.citation_documents.items()
                 if key in documents
             )
-        # The values are already validated documents.
         return RunDocuments.model_construct(shown=shown, cited=cited)
 
     @property
@@ -351,7 +445,6 @@ class ResponseRecord(BaseModel):
     previous_run_id: str | None = None
     parent_run_id: str | None = None
     parent_tool_call_id: str | None = None
-    # The model message containing the call, within parent_run_id.
     parent_message_id: str | None = None
     input_messages: list[Message] = Field(default_factory=list)
     steps: list[StepRecord] = Field(default_factory=list)
@@ -403,16 +496,17 @@ class ResponseAncestry(BaseModel):
     parent_response_id: int | None
     # For a child run, the agent's previous run; it can belong to a later turn.
     previous_response_id: int | None = None
+    # A run with a result row works in the background: its invoker does not
+    # wait for it.
+    delivers_result: bool
 
 
 class AgentResultState(BaseModel):
     """An unread child result on a branch; it is readable once its response finishes."""
 
     recipient_id: UUID
-    # The agent whose run delivers the result.
     agent_id: UUID
     response_id: int
-    # The root response that the run belongs to.
     root_response_id: int
     status: RunStatus
     failure: RunFailure | None = None
@@ -450,7 +544,6 @@ class AgentWait(BaseModel):
 
     response_id: int
     agent_ids: frozenset[UUID] | None
-    # A message to one of its agents still waits to start that agent's run.
     queued: bool
 
     def holds(self, agent_id: UUID, root_response_id: int) -> bool:
@@ -478,10 +571,7 @@ class ParkedRun(BaseModel):
     # The agent's conversation; the chat session itself for a root response.
     agent_id: str
     response_id: int
-    # The root response whose branch the run belongs to.
     root_response_id: int
-    # The model, temperature, and the request's tool options that the run's
-    # checkpoint saved, which it continues with.
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
@@ -521,7 +611,6 @@ class ChatInbox(BaseModel):
     results: list[AgentResultState] = Field(default_factory=list)
     next_turn: QueuedChatTurn | None = None
     child_work: list[AgentInboxWork] = Field(default_factory=list)
-    # Unfinished latest runs of agents whose messages wait for them.
     waiting_response_ids: list[int] = Field(default_factory=list)
     # Parked runs whose waits have all ended, on any branch: root responses
     # continue in a turn before any queued turn, and the stores of their
@@ -604,7 +693,6 @@ def serialize_incognito_message(message: Message) -> dict[str, JsonValue]:
     if isinstance(message, ToolResultMessage) and isinstance(
         message.details, SAVED_TOOL_RESULT_TYPES
     ):
-        # Dumped as the saved type: staged files stay in execution state.
         data["details"] = _INCOGNITO_DETAILS.dump_python(message.details, mode="json")
     return data
 
@@ -629,6 +717,8 @@ class SavedAgentContext(BaseModel):
 
     agent_id: str
     configuration: ResearchConfiguration | ChatConfiguration | None
+    # The name of the agent definition that the agent was started with.
+    agent_type: str | None = None
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None
@@ -641,7 +731,7 @@ class ChatMessageMetadata(BaseModel):
     # The citation numbers and gathered documents that are new since the
     # run's earlier steps, or new copies; together the run's steps hold them
     # all (see RunDocuments). Every chat step, the answer too, holds only
-    # these; a research report step holds its full map (new_sources).
+    # these. A saved research report step holds its full map.
     sources: dict[int, SearchDoc] = Field(default_factory=dict)
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
@@ -674,7 +764,6 @@ class ChatHistoryMessage(BaseModel):
     token_count: int
     files: list[FileDescriptor]
     is_clarification: bool
-    # The `<skill>` messages of the skills a question picked.
     skill_messages: list[UserMessage]
     response_messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
@@ -722,7 +811,6 @@ class ToolCallResponse(BaseModel):
     # Files that the call published to the user; each downloads from
     # /chat/file/{file_id}.
     published_files: list[PublishedFile] | None = None
-    # Reasoning that led to the tool call
     pre_reasoning: str | None = None
 
 
@@ -744,17 +832,14 @@ class ChatFullResponse(BaseModel):
     experienced team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
     """
 
-    # Core response fields
     answer: str
     answer_citationless: str
     pre_answer_reasoning: str | None = None
     tool_calls: list[ToolCallResponse] = []
 
-    # Documents & citations
     top_documents: list[SearchDoc]
     citation_info: list[CitationInfo]
 
-    # Metadata
     message_id: int
     chat_session_id: UUID | None = None
     # Echoes the pinned mode for newly-created sessions, like the streaming
@@ -905,10 +990,10 @@ class ChatResponseOutcome(BaseModel):
 class AvailableFiles(BaseModel):
     """Separated file IDs for the FileReaderTool so it knows which loader to use."""
 
-    # IDs from the ``user_file`` table (project / persona-attached files).
     user_file_ids: list[UUID] = []
-    # IDs from the ``file_record`` table (chat-attached files).
     chat_file_ids: list[UUID] = []
+    # A tool of an earlier turn on the branch saved a file.
+    chat_has_tool_files: bool = False
 
 
 class ChatReminderContext(BaseModel):
@@ -975,9 +1060,10 @@ class ChatFeatureState(BaseModel):
     code_mode: bool
     base_prompt: str
     custom_prompt: str | None
+    # Checkpoints saved before the file list have none.
+    session_files_prompt: str | None = None
     request_context: str | None = None
     reminders_enabled: bool
-    # The user's IANA time zone of the turn's request.
     timezone: str = "UTC"
 
     elapsed_seconds: float
@@ -987,8 +1073,9 @@ class ChatFeatureState(BaseModel):
     chat_files: list[SavedChatFile]
     has_called_search_tool: bool
     search_context: SearchContext
-    # Cells whose observations wait for the user's input.
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
+    # As `SavedAgentContext.agent_type`.
+    agent_type: str | None = None
 
 
 class ReservedChatResponse(BaseModel):
@@ -1013,25 +1100,19 @@ class ChatTurnSetup(BaseModel):
     persona: PersonaPromptConfig
     base_system_prompt: str
     tool_configuration: PersonaToolConfiguration
-    # The turn offers the sandbox tools (sandbox_tools.py:SANDBOX_TOOLS).
     sandbox_tools: bool
-    # With the sandbox tools, also the browser tools (the browser_enabled
-    # setting when the turn began).
-    browser_tools: bool = False
+    # The browser that the turn's browser tools drive; None: no browser
+    # tools (the browser settings when the turn began).
+    browser_target: BrowserTarget | None = None
     # The chat's files in its sandbox (chat/files.py:place_chat_files); none
     # without the sandbox tools.
     vm_chat_files: list[VmChatFile]
     # The turn's first sandbox call copies them (SandboxTurn).
     copy_vm_chat_files: bool
-    # The root agent gets the question tool (question_tool.py).
     question_tool: bool = False
-    # The root agent gets the scheduled task tools (scheduled_task_tools.py).
     schedule_tools: bool = False
-    research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
-    # Child-result delivery has no new user message.
     user_message_id: int | None
-    # The mentions recorded on the question, for its ID packet.
     mentions: list[RecordedMention]
     user_identity: LLMUserIdentity
     responses: list[ReservedChatResponse]
@@ -1040,7 +1121,6 @@ class ChatTurnSetup(BaseModel):
     previous_run_id: str | None = None
     additional_context: str | None = None
     extracted_context_files: ExtractedContextFiles
-    # Fences processing status and identifies the buffered stream.
     stream_id: int
     reasoning_effort: ReasoningEffort
     search_params: SearchParams
@@ -1055,22 +1135,31 @@ class ChatTurnSetup(BaseModel):
     auto_name: bool = False
     chat_files_for_tools: list[ChatFile]
     custom_agent_prompt: str | None
+    # The chat session ID and the chat's files (`build_session_files_prompt`).
+    session_files_prompt: str | None
+    # When the prompt cannot list them, the turn's list_files tool does.
+    session_files: list[SessionFile]
     user_memory_context: UserMemoryContext
-    # The user's memory settings as the turn started.
     use_memories: bool
     enable_memory_tool: bool
+    search_past_chats: bool
     # The turn offers the skill tools when the user had custom skills as it
     # started; the tools and each agent's catalog read the current skills.
     has_chat_skills: bool
-    # For deep research: was the last assistant message a clarification request?
-    skip_clarification: bool
+    # The turn offers the skill authoring tools, which create and change the
+    # user's skills (tools/tool_implementations/skills/authoring_tools.py).
+    skill_authoring: bool = False
+    # The agent definitions the turn's agents can start, by name: those of
+    # the built-ins whose skills the user had as the turn started.
+    agent_definitions: tuple[AgentDefinition, ...] = ()
     cache: CacheBackend
     admission: ChatTurnAdmission
-    # Execution params forwarded to per-model tool construction
     slack_context: SlackContext | None
     litellm_additional_headers: dict[str, str] | None = None
     custom_tool_additional_headers: dict[str, str] | None
     mcp_headers: dict[str, str] | None
+    # Header values for tool argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
     # Only server-side callers set it; the public request has no such field.
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE
     # The suspended response that this turn continues after its approvals,
@@ -1079,12 +1168,6 @@ class ChatTurnSetup(BaseModel):
     # Prepared only to rebuild the next turn's request (`prepare_chat_turn`'s
     # `request_rebuild`): its tools declare themselves and run nothing.
     request_rebuild: bool = False
-
-    @property
-    def is_deep_research(self) -> bool:
-        """Whether the turn runs deep research: one model with the request's
-        deep research option."""
-        return len(self.responses) == 1 and self.new_msg_req.deep_research
 
 
 class ResponseOwner(BaseModel):
@@ -1142,6 +1225,9 @@ class ResponseCheckpoint(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+    # The browser that the response's browser tools drive; a parked response
+    # resumes on it, so an approved call never moves to another browser.
+    browser_target: BrowserTarget | None = None
 
 
 class SavedCheckpoint(BaseModel):
@@ -1154,6 +1240,9 @@ class ToolReplayData(BaseModel):
 
     tool_id: int | None
     search_docs: list[SearchDoc] = Field(default_factory=list)
+    # The stored kind of the integration of a result saved before results
+    # carried `integration_kind`.
+    integration_kind: IntegrationKind | None = None
 
 
 class SavedToolApproval(BaseModel):
@@ -1162,23 +1251,37 @@ class SavedToolApproval(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    # The response, by message ID, and the call of its step that the request
-    # belongs to.
     chat_message_id: int
     tool_call_id: str
-    action_id: str
+    # The integration action, or the built-in action, that the request asks
+    # to run; both None once the action is deleted.
+    integration_action_id: int | None = None
+    builtin_action: str | None = None
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
+    # Why a plugin hook asked for the request.
+    reason: str | None = None
     created_at: datetime
     decision: ApprovalDecision | None
     decided_via: ApprovalDecidedVia | None
     decided_at: datetime | None
-    # The kind of the request's integration. None for a built-in action and
-    # after the integration is deleted.
+    # The Auto Approve Model's reason for an AUTO_MODEL approval.
+    decision_reason: str | None = None
+    # The kind of the request's integration and the key of its action. None
+    # for a built-in action and after the action is deleted.
     integration_kind: IntegrationKind | None = None
+    action_key: str | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
+    # The program's call that waits for the request, from the code cells of a
+    # parked response's checkpoint. A suspended program has saved no result
+    # that names the call, so the replay shows this call with the request, as
+    # the live stream did. None for any other request.
+    waiting_call: CodeModeCall | None = None
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
 
 
 class SavedToolQuestion(BaseModel):
@@ -1192,18 +1295,16 @@ class SavedToolQuestion(BaseModel):
     questions: list[ToolQuestion]
     answers: list[ToolQuestionAnswer] | None
     message: str | None
+    elicitation: SavedElicitation | None = None
     outcome: QuestionOutcome | None
     answered_via: QuestionAnsweredVia | None
     created_at: datetime
     resolved_at: datetime | None
-
-
-class AgentToolApproval(BaseModel):
-    """A background agent's approval request, shown at the root response's
-    call that started the agent."""
-
-    approval: SavedToolApproval
-    agent_name: str
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
+    # The program's call that waits for the question, as on SavedToolApproval.
+    waiting_call: CodeModeCall | None = None
 
 
 class ChatApprovals(BaseModel):
@@ -1213,13 +1314,10 @@ class ChatApprovals(BaseModel):
     # The requests of the responses and of the runs that they started, by
     # response (the request's chat message), in the order they were made.
     requests: dict[int, list[SavedToolApproval]] = Field(default_factory=dict)
-    # The agent names of the responses of background agents.
     agent_names: dict[int, str] = Field(default_factory=dict)
-    # The runs that each response's calls started, directly or through the
-    # runs they started, with the ID of the response's call.
     started_runs: dict[int, list[tuple[int, str]]] = Field(default_factory=dict)
-    # The questions of the responses, by response, in the order they were
-    # asked. Only root responses ask.
+    # The questions of the responses and of the runs that they started, by
+    # response, in the order they were asked.
     questions: dict[int, list[SavedToolQuestion]] = Field(default_factory=dict)
 
 
@@ -1230,13 +1328,12 @@ class ResponseReplayData(BaseModel):
     tools: dict[tuple[str, str], ToolReplayData]
     documents: dict[str, SearchDoc]
     # The approval requests of an ended or suspended response, in the order
-    # they were made, by response run ID and tool call ID.
+    # they were made, by response run ID and tool call ID, and those of the
+    # background agents that its calls started, by the starting call.
     approvals: dict[tuple[str, str], list[SavedToolApproval]]
-    # The requests of the background agents that the response started, by its
-    # run ID and the call that started each agent.
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = Field(
+    # The questions of an ended or suspended response, in the order they were
+    # asked, by response run ID and tool call ID, and those of the background
+    # agents that its calls started, by the starting call.
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )
-    # The questions of an ended or suspended response, by its run ID and the
-    # call that asked.
-    questions: dict[tuple[str, str], SavedToolQuestion] = Field(default_factory=dict)

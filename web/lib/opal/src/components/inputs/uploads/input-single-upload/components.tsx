@@ -54,17 +54,12 @@ export type InputSingleUploadProps =
 export default function InputSingleUpload(props: InputSingleUploadProps) {
   const strings = useOpalStrings();
 
-  // Text mode: the value when the caller does not own it, and what it came
-  // from: a file's name, or a paste.
   const [ownText, setOwnText] = useState<string>("");
   const [source, setSource] = useState<
     { kind: "file"; name: string } | { kind: "paste" } | null
   >(null);
-  // File mode: the file, when the caller does not own it.
   const [ownFile, setOwnFile] = useState<File | null>(null);
 
-  // The last value this control reported. A different one from outside (a
-  // form reset) forgets where the old value came from.
   const reportedRef = useRef<string | undefined>(undefined);
   // Bumped by each report and each new read, so a superseded read is ignored.
   const readIdRef = useRef(0);
@@ -86,8 +81,6 @@ export default function InputSingleUpload(props: InputSingleUploadProps) {
   const currentText: string =
     props.mode === "file" ? "" : (props.value ?? ownText);
 
-  // What the control shows: the file's name, "Pasted text", or, for a value
-  // set from outside, "File attached".
   const label: string | null =
     props.mode === "file"
       ? (currentFile?.name ?? null)

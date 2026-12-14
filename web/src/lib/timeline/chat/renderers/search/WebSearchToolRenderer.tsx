@@ -70,7 +70,6 @@ export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
     ]);
   }
 
-  // HIGHLIGHT mode: header embedded in content, no RunStep
   if (isHighlight) {
     return children([
       {
@@ -100,7 +99,6 @@ export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
     ]);
   }
 
-  // INLINE mode: show queries for collapsed streaming view
   if (isInline) {
     return children([
       {

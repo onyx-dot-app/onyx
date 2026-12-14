@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Mapping
 from typing import Any
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, urlencode
 
 import yaml
 from pydantic import BaseModel, JsonValue
@@ -10,15 +10,12 @@ from yaml.composer import ComposerError
 
 from onyx.llm.models import ToolDefinition
 from onyx.tools.tool_name import sanitize_tool_name
+from onyx.utils.json_pointer import resolve_ref
 from onyx.utils.unique_key_yaml import UniqueKeySafeLoader
 
 REQUEST_BODY = "requestBody"
-# The operation keys of an OpenAPI path item. Its other keys, such as
-# `parameters` and `summary`, apply to the whole path.
 OPENAPI_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
-# The HTTP methods that an API tool sends.
 TOOL_HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
-# A `{name}` in a path template. The name is any text, as in OpenAPI.
 PATH_PARAM = re.compile(r"\{([^{}]*)\}")
 
 
@@ -58,7 +55,7 @@ _OpenApiYamlLoader.add_implicit_resolver(
 )
 
 
-_MAX_NESTING_DEPTH = 200
+MAX_NESTING_DEPTH = 200
 
 
 def check_nesting_depth(value: Any) -> None:
@@ -68,7 +65,7 @@ def check_nesting_depth(value: Any) -> None:
     stack: list[tuple[Any, int]] = [(value, 1)]
     while stack:
         node, depth = stack.pop()
-        if depth > _MAX_NESTING_DEPTH:
+        if depth > MAX_NESTING_DEPTH:
             raise ValueError("The OpenAPI document is nested too deeply.")
         if isinstance(node, dict):
             stack.extend((child, depth + 1) for child in node.values())
@@ -106,9 +103,7 @@ def _load_openapi_document(document: str) -> Any:
 
 
 class MethodSpec(BaseModel):
-    # Sanitized operationId used in the parsed operation schema.
     name: str
-    # Original operationId used for display and stable tool identity.
     raw_name: str
     summary: str
     path: str
@@ -118,8 +113,9 @@ class MethodSpec(BaseModel):
     @property
     def display_name(self) -> str:
         """The name an admin sees: the operation summary, or the original
-        operationId."""
-        return self.spec.get("summary") or self.raw_name
+        operationId. A summary is often a sentence; its period is not part of
+        the name."""
+        return (self.spec.get("summary") or "").removesuffix(".") or self.raw_name
 
     def get_request_body_schema(self) -> dict[str, Any]:
         content = self.spec.get("requestBody", {}).get("content", {})
@@ -146,6 +142,26 @@ class MethodSpec(BaseModel):
             for param in self.spec.get("parameters", [])
             if "schema" in param and "in" in param and param["in"] == "path"
         ]
+
+    def required_argument_names(self) -> list[str]:
+        """The arguments that a call cannot leave out: each path parameter,
+        each required query, header or cookie parameter, and a required body."""
+        names = [
+            param["name"]
+            for param in self.spec.get("parameters", [])
+            if isinstance(param, dict)
+            and "name" in param
+            and (
+                param.get("in") == "path"
+                or (
+                    param.get("in") in ("query", "header", "cookie")
+                    and param.get("required")
+                )
+            )
+        ]
+        if self.spec.get("requestBody", {}).get("required"):
+            names.append(REQUEST_BODY)
+        return names
 
     def build_url(
         self,
@@ -188,14 +204,12 @@ class MethodSpec(BaseModel):
         )
 
     def validate_spec(self) -> None:
-        # Validate url construction
         path_param_schemas = self.get_path_param_schemas()
         dummy_path_dict = {param["name"]: "value" for param in path_param_schemas}
         query_param_schemas = self.get_query_param_schemas()
         dummy_query_dict = {param["name"]: "value" for param in query_param_schemas}
         self.build_url("", dummy_path_dict, dummy_query_dict)
 
-        # Make sure request body doesn't throw an exception
         self.get_request_body_schema()
 
         # Ensure the method is valid
@@ -205,28 +219,13 @@ class MethodSpec(BaseModel):
             raise ValueError(f"HTTP method '{self.method}' is not supported.")
 
 
-def resolve_ref(openapi_spec: dict[str, Any], value: Any) -> Any:
-    """What the local ``$ref`` (a JSON Pointer in a URI fragment, such as
-    ``#/components/...``) of ``value`` points to, else ``value``."""
-    ref = value.get("$ref") if isinstance(value, dict) else None
-    if not isinstance(ref, str) or not ref.startswith("#/"):
-        return value
-    target: Any = openapi_spec
-    for part in unquote(ref[2:]).split("/"):
-        key = part.replace("~1", "/").replace("~0", "~")
-        if isinstance(target, dict) and key in target:
-            target = target[key]
-        elif isinstance(target, list) and key.isdigit() and int(key) < len(target):
-            target = target[int(key)]
-        else:
-            return value
-    return target
-
-
 # Shared schemas can reuse each other so much that inlining them grows
 # exponentially, as YAML aliases do. This caps the JSON values that the
 # inlining of one spec copies.
 _MAX_INLINED_NODES = 200_000
+# One long text can also be copied many times. This caps the characters of
+# the copies at the size of the largest spec that Onyx takes.
+_MAX_INLINED_CHARS = 5 * 1024 * 1024
 
 
 class InlineBudget:
@@ -235,6 +234,7 @@ class InlineBudget:
 
     def __init__(self) -> None:
         self.remaining = _MAX_INLINED_NODES
+        self.chars = _MAX_INLINED_CHARS
 
 
 def inline_refs(openapi_spec: dict[str, Any], value: Any, budget: InlineBudget) -> Any:
@@ -463,6 +463,13 @@ def openapi_to_url(openapi_schema: dict[str, Any]) -> str:
     """The one server URL of an OpenAPI schema, with its variables set to
     their defaults and no trailing slash: each path starts with one. Raises
     ``ValueError`` unless there is exactly one."""
+    return openapi_server_url(openapi_schema).rstrip("/")
+
+
+def openapi_server_url(openapi_schema: dict[str, Any]) -> str:
+    """The one server URL of an OpenAPI schema as written, with its
+    variables set to their defaults. Relative URLs in the spec resolve
+    against it. Raises ``ValueError`` unless there is exactly one."""
     urls: list[str] = []
 
     servers = openapi_schema.get("servers", [])
@@ -478,7 +485,7 @@ def openapi_to_url(openapi_schema: dict[str, Any]) -> str:
             f"Expected exactly one URL in OpenAPI schema, but found {urls}"
         )
 
-    return urls[0].rstrip("/")
+    return urls[0]
 
 
 def validate_openapi_schema(
@@ -496,7 +503,6 @@ def validate_openapi_schema(
             "The OpenAPI document has an unpaired Unicode surrogate."
         ) from e
 
-    # check basic structure
     if "info" not in schema:
         raise ValueError("`info` section is required in OpenAPI schema")
 

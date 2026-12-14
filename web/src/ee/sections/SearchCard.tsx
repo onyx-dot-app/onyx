@@ -8,6 +8,7 @@ import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { MinimalOnyxDocument } from "@/lib/search/types";
+import { hasDocumentPreview } from "@/lib/search/utils";
 import { Interactive } from "@opal/core";
 import { richNodes } from "@opal/utils";
 import { timeAgo } from "@opal/time";
@@ -42,6 +43,9 @@ export default function SearchCard({
       window.open(document.link, "_blank", "noopener,noreferrer");
       return;
     }
+    if (!hasDocumentPreview(document)) {
+      return;
+    }
     onDocumentClick({
       document_id: document.document_id,
       semantic_identifier: document.semantic_identifier,
@@ -60,7 +64,6 @@ export default function SearchCard({
     <Interactive.Stateless onClick={handleClick} prominence="secondary">
       <Interactive.Container size="fit" width="full">
         <Section alignItems="start" gap={0} padding={1}>
-          {/* Title Row */}
           <Section
             flexDirection="row"
             justifyContent="start"
@@ -85,10 +88,8 @@ export default function SearchCard({
             </Text>
           </Section>
 
-          {/* Body Row */}
           <div className="px-1 pb-1">
             <Section alignItems="start" gap={1}>
-              {/* Metadata */}
               <Section flexDirection="row" justifyContent="start" gap={1}>
                 {(document.primary_owners ?? []).map((owner, index) => (
                   <Badge key={index} title={owner} />
@@ -106,7 +107,6 @@ export default function SearchCard({
                   )}
               </Section>
 
-              {/* Blurb */}
               {content && (
                 <Text font="secondary-body" color="text-03">
                   {richNodes(content)}

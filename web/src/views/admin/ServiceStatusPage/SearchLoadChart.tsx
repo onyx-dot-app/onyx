@@ -65,7 +65,6 @@ export default function SearchLoadChart({
   const peak = Math.max(0, ...points.map((point) => point.per_second));
 
   return (
-    // dir="ltr": time runs left to right in every locale.
     <div
       dir="ltr"
       className={cn(CHART_HEIGHT_CLASS, "w-full font-secondary-mono")}

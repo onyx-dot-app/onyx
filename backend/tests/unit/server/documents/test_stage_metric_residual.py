@@ -42,7 +42,6 @@ def test_residual_is_total_minus_in_span_components() -> None:
     assert residual.stage == IndexAttemptStage.BATCH_UNACCOUNTED
     assert residual.scope == STAGE_SCOPE[IndexAttemptStage.BATCH_UNACCOUNTED]
     assert residual.total_duration_ms == 1000 - (200 + 50 + 700)
-    # avg uses BATCH_TOTAL's event_count (one batch here).
     assert residual.avg_duration_ms == 50.0
 
 
@@ -83,7 +82,6 @@ def test_component_set_excludes_non_in_span_stages() -> None:
         IndexAttemptStage.BATCH_LOAD,
         IndexAttemptStage.BATCH_TOTAL,
         IndexAttemptStage.BATCH_UNACCOUNTED,
-        # docfetching-process stages
         IndexAttemptStage.CONNECTOR_VALIDATION,
         IndexAttemptStage.CONNECTOR_FETCH,
         IndexAttemptStage.DOC_BATCH_ENQUEUE,

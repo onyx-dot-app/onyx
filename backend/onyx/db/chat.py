@@ -108,7 +108,8 @@ from onyx.server.query_and_chat.models import (
     ChatMessageDetail,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingError
-from onyx.tools.models import IntegrationEntry, ToolOptions
+from onyx.tools.models import CustomToolCallSummary, IntegrationEntry, ToolOptions
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_CURSOR,
     ARTIFACT_TYPE_EXTENSIONS,
@@ -227,6 +228,22 @@ def get_owned_chat_session(
             ChatSession.spawned_by_message_id.is_(None),
         )
     )
+
+
+def set_chat_session_use_chrome(
+    db_session: Session, chat_session_id: UUID, user_id: UUID, use_chrome: bool
+) -> None:
+    """Set the "Your Chrome" switch of a root chat that the user owns."""
+    db_session.execute(
+        update(ChatSession)
+        .where(
+            ChatSession.id == chat_session_id,
+            ChatSession.user_id == user_id,
+            ChatSession.spawned_by_message_id.is_(None),
+        )
+        .values(use_chrome=use_chrome)
+    )
+    db_session.commit()
 
 
 def get_chat_session_for_user(
@@ -467,6 +484,33 @@ def delete_chat_artifact_files(file_ids: Sequence[str]) -> None:
         raise failures[0]
 
 
+def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
+    """The files that the saved tool results of ``sessions`` list, also
+    those of the calls inside a code mode cell."""
+    file_ids: list[str] = []
+    for result in db_session.scalars(
+        select(ToolCall.result)
+        .where(
+            ToolCall.chat_session_id.in_(select(sessions.c.id)),
+            ToolCall.result.is_not(None),
+        )
+        .execution_options(yield_per=FILE_CLEANUP_BATCH_SIZE)
+    ):
+        details = result.details if result is not None else None
+        summaries = (
+            [call.details for call in details.all_calls()]
+            if isinstance(details, CodeModeExecutionResult)
+            else [details]
+        )
+        file_ids.extend(
+            file.file_id
+            for summary in summaries
+            if isinstance(summary, CustomToolCallSummary)
+            for file in summary.files or []
+        )
+    return file_ids
+
+
 def delete_messages_and_files_from_chat_session(
     chat_session_id: UUID, db_session: Session
 ) -> None:
@@ -495,7 +539,6 @@ def delete_messages_and_files_from_chat_session(
 
     file_store = get_default_file_store()
     for batch in messages_with_files.partitions():
-        # User files have their own lifecycle.
         file_ids = [
             file_info["id"]
             for _, files in batch
@@ -522,6 +565,11 @@ def delete_messages_and_files_from_chat_session(
         for file_id in file_ids:
             if file_id not in kept:
                 file_store.delete_file(file_id=file_id, error_on_missing=False)
+
+    # The media files of tool results (an MCP result's images, audio and
+    # blobs) are in no message: their saved tool calls list them.
+    for file_id in _tool_result_file_ids(descendants, db_session):
+        file_store.delete_file(file_id=file_id, error_on_missing=False)
 
     checkpoint_files = db_session.scalars(
         select(FileRecord.file_id)
@@ -630,8 +678,6 @@ def duplicate_chat_session_for_user_from_slack(
         )
     except ValueError:
         chat_session = None
-    # Slack answers are owned by the mapped user (DMs, ephemeral replies) or by
-    # the anonymous user (public channel replies). Any other owner is private.
     if chat_session is None or chat_session.user_id not in (
         None,
         user.id,
@@ -643,7 +689,6 @@ def duplicate_chat_session_for_user_from_slack(
     if chat_session.incognito_record_mode is not None:
         raise ValueError("Incognito chat sessions cannot be duplicated")
 
-    # This enforces permissions and sets a default
     new_persona_id = get_best_persona_id_for_user(
         db_session=db_session,
         user=user,
@@ -660,7 +705,6 @@ def duplicate_chat_session_for_user_from_slack(
         prompt_override=chat_session.prompt_override,
         # Chat is in UI now so this is false
         onyxbot_flow=False,
-        # Maybe we want this in the future to track if it was created from Slack
         slack_thread_id=None,
     )
 
@@ -872,7 +916,6 @@ def get_chat_sessions_older_than(
         stmt
     ).fetchall()
 
-    # convert old_sessions to a conventional list of tuples
     returned_sessions: list[tuple[UUID | None, UUID]] = [
         (user_id, session_id) for user_id, session_id in old_sessions
     ]
@@ -1002,7 +1045,12 @@ def add_chats_to_session_from_slack_thread(
             chat_session_id=new_chat_session_id,
             parent_message=new_root_message,
             message=chat_message.message,
-            files=chat_message.files,
+            # The copy has no tool calls, and each chat's delete deletes the
+            # tool files that it lists, so the copy lists none.
+            files=[
+                file for file in chat_message.files or [] if not file.get("tool_output")
+            ]
+            or None,
             error=chat_message.error,
             token_count=chat_message.token_count,
             message_type=chat_message.message_type,
@@ -1065,7 +1113,6 @@ def get_chat_messages_by_session(
     prefetch_tool_call_search_docs: bool = False,
     # Load only these messages (one page of the session); None loads all.
     message_ids: Collection[int] | None = None,
-    # Also a subagent's session, which the caller authorized through its root
     agent_session: bool = False,
 ) -> list[ChatMessage]:
     if not skip_permission_check:
@@ -1093,11 +1140,7 @@ def get_chat_messages_by_session(
             selectinload(ChatMessage.search_docs),
         )
 
-    # This should handle both the top level tool calls and deep research
-    # If there are future nested agents, this can be extended.
     if prefetch_top_two_level_tool_calls:
-        # Load tool_calls and their direct children (one level deep), and on
-        # request their search docs
         tool_call_loads = [selectinload(ToolCall.tool_call_children)]
         if prefetch_tool_call_search_docs:
             tool_call_loads.append(selectinload(ToolCall.search_docs))
@@ -1193,8 +1236,6 @@ _ARTIFACT_CHAT_NOT_DELETED = ChatArtifact.chat_session_id.in_(
 # lock can have started before the one it waited for, so it never moves the
 # time back.
 _ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
-# A change to an artifact's newest version or name: the indexing beat writes
-# its document again.
 _INDEX_PENDING = {"index_status": ChatArtifactIndexStatus.PENDING, "index_attempts": 0}
 
 
@@ -1258,7 +1299,6 @@ def save_chat_artifact(
     artifact's name, which a rename sets. The artifact becomes PENDING for
     the search index; the caller sends its indexing task after this returns
     (indexing/chat_artifact_index.py:send_chat_artifact_index_tasks)."""
-    # The index module imports this one.
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
     file_store = get_default_file_store()
@@ -2158,7 +2198,6 @@ def start_chat_artifact_indexing(
         select(
             ChatArtifact.created_at,
             ChatSession.deleted,
-            # fastapi-users declares email as a plain str.
             User.__table__.c.email,
             newest,
         )
@@ -2349,7 +2388,6 @@ def reserve_chat_response_ids(
         .where(ChatSession.id == chat_session_id)
         .with_for_update(key_share=True)
     )
-    # A new turn resumes a queue that Stop paused.
     db_session.execute(
         update(ChatSession)
         .where(
@@ -2369,6 +2407,7 @@ def reserve_chat_response_ids(
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
             is_deep_research=deep_research,
+            is_multi_model_response=len(model_display_names) >= 2,
         )
         db_session.add(msg)
         reserved.append(msg)
@@ -2376,7 +2415,6 @@ def reserve_chat_response_ids(
     # Flush to assign IDs without committing yet
     db_session.flush()
 
-    # Point parent's latest_child to the last reserved message
     parent = (
         db_session.query(ChatMessage)
         .filter(ChatMessage.id == parent_message_id)
@@ -2385,7 +2423,6 @@ def reserve_chat_response_ids(
     if parent:
         parent.latest_child_message_id = reserved[-1].id
 
-    # Sends that arrived while this turn prepared go to its selected response.
     db_session.execute(
         update(ChatInput)
         .where(
@@ -2426,6 +2463,40 @@ def _raise_tool_options_too_large() -> NoReturn:
     )
 
 
+def check_tool_options_size(tool_options: ToolOptions) -> None:
+    """Refuse tool options with a list or a JSON form over the limits."""
+    filters = tool_options.internal_search_filters
+    item_lists = [
+        tool_options.allowed,
+        *(
+            items
+            for entry in tool_options.allowed or []
+            if isinstance(entry, IntegrationEntry)
+            for items in (entry.action_ids, entry.actions)
+        ),
+        filters.source_type if filters else None,
+        filters.document_set if filters else None,
+        filters.tags if filters else None,
+    ]
+    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
+        _raise_tool_options_too_large()
+    if len(tool_options.model_dump_json().encode()) > MAX_TOOL_OPTIONS_BYTES:
+        _raise_tool_options_too_large()
+
+
+def get_saved_tool_options(
+    db_session: Session, chat_session_id: UUID
+) -> ToolOptions | None:
+    """The chat's saved tool options. None for a chat that saves none: it is
+    gone, keeps no content, or has none yet."""
+    chat_session = db_session.get(ChatSession, chat_session_id)
+    if chat_session is None or not record_mode_persists_content(
+        chat_session.incognito_record_mode
+    ):
+        return None
+    return chat_session.tool_options
+
+
 def set_chat_session_tool_options__no_commit(
     db_session: Session,
     chat_session_id: UUID,
@@ -2443,20 +2514,8 @@ def set_chat_session_tool_options__no_commit(
         chat_session.incognito_record_mode
     ):
         return None
+    check_tool_options_size(tool_options)
     filters = tool_options.internal_search_filters
-    item_lists = [
-        tool_options.allowed,
-        *(
-            entry.actions
-            for entry in tool_options.allowed or []
-            if isinstance(entry, IntegrationEntry)
-        ),
-        filters.source_type if filters else None,
-        filters.document_set if filters else None,
-        filters.tags if filters else None,
-    ]
-    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
-        _raise_tool_options_too_large()
     require_document_set_access(
         db_session, filters.document_set if filters else None, user
     )
@@ -2546,9 +2605,11 @@ def create_new_chat_message(
     commit: bool = True,
     reserved_message_id: int | None = None,
     reasoning_tokens: str | None = None,
+    # False for a queued message that becomes its turn's message: its
+    # submission already moved the chat, and a later chat must stay newer.
+    update_recency: bool = True,
 ) -> ChatMessage:
     if reserved_message_id is not None:
-        # Edit existing message
         existing_message = db_session.query(ChatMessage).get(reserved_message_id)
         if existing_message is None:
             raise ValueError(f"No message found with id {reserved_message_id}")
@@ -2565,7 +2626,6 @@ def create_new_chat_message(
         existing_message.reasoning_tokens = reasoning_tokens
         new_chat_message = existing_message
     else:
-        # Create new message
         new_chat_message = ChatMessage(
             chat_session_id=chat_session_id,
             parent_message_id=parent_message.id,
@@ -2581,10 +2641,13 @@ def create_new_chat_message(
         )
         db_session.add(new_chat_message)
 
-    # Flush the session to get an ID for the new chat message
     db_session.flush()
 
     parent_message.latest_child_message_id = new_chat_message.id
+    # A user's message is the chat's activity: the sidebar orders chats by it
+    # (`time_updated`). Other writes to the chat, such as a rename, leave it.
+    if message_type == MessageType.USER and update_recency:
+        update_chat_session_updated_at_timestamp(chat_session_id, db_session)
     if commit:
         db_session.commit()
 
@@ -2592,6 +2655,22 @@ def create_new_chat_message(
 
 
 _UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+
+
+def get_chat_session_file_descriptors(
+    chat_session_id: UUID, db_session: Session
+) -> list[FileDescriptor]:
+    """The file descriptors of every message of the chat, on every branch."""
+    return [
+        descriptor
+        for files in db_session.scalars(
+            select(ChatMessage.files).where(
+                ChatMessage.chat_session_id == chat_session_id,
+                ChatMessage.files.is_not(None),
+            )
+        )
+        for descriptor in files or []
+    ]
 
 
 def get_chat_session_user_files(
@@ -2793,17 +2872,14 @@ def translate_db_message_to_chat_message_detail(
     chat_message: ChatMessage,
     remove_doc_content: bool = False,
 ) -> ChatMessageDetail:
-    # Get current feedback if any
     current_feedback = None
     if chat_message.chat_message_feedbacks:
         latest_feedback = chat_message.chat_message_feedbacks[-1]
         if latest_feedback.is_positive is not None:
             current_feedback = "like" if latest_feedback.is_positive else "dislike"
 
-    # Convert citations from {citation_num: db_doc_id} to {citation_num: document_id}
     converted_citations = None
     if chat_message.citations and chat_message.search_docs:
-        # Build lookup map: db_doc_id -> document_id
         db_doc_id_to_document_id = {
             doc.id: doc.document_id for doc in chat_message.search_docs
         }
@@ -2830,7 +2906,6 @@ def translate_db_message_to_chat_message_detail(
         if chat_message.request_params is not None
         else None
     )
-    # A stop is not an error: the answer already ends with its reason
     stopped = (
         chat_message.response_status == RunStatus.CANCELLED
         and chat_message.response_failure is not None
@@ -2877,6 +2952,7 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
+        is_multi_model_response=chat_message.is_multi_model_response,
     )
 
     return chat_msg_detail
@@ -2886,8 +2962,9 @@ def update_chat_session_updated_at_timestamp(
     chat_session_id: UUID, db_session: Session
 ) -> None:
     """
-    Explicitly update the timestamp on a chat session without modifying other fields.
-    This is useful when adding messages to a chat session to reflect recent activity.
+    Set a chat session's `time_updated` to now: its last activity, by which the
+    sidebar orders chats. A new user message, sent or queued, calls it; nothing
+    else moves it.
     """
 
     # Direct SQL update to avoid loading the entire object if it's not already loaded
@@ -2896,7 +2973,6 @@ def update_chat_session_updated_at_timestamp(
         .where(ChatSession.id == chat_session_id)
         .values(time_updated=func.now())
     )
-    # No commit - the caller is responsible for committing the transaction
 
 
 def create_search_doc_from_inference_section(
@@ -2957,9 +3033,7 @@ def create_search_doc_from_saved_search_doc(
         source_type=saved_search_doc.source_type,
         boost=saved_search_doc.boost,
         hidden=saved_search_doc.hidden,
-        # Map metadata -> doc_metadata (DB column name)
         doc_metadata=saved_search_doc.metadata,
-        # SavedSearchDoc.score exists and defaults to 0.0
         score=saved_search_doc.score or 0.0,
         match_highlights=saved_search_doc.match_highlights,
         updated_at=saved_search_doc.updated_at,
@@ -3025,18 +3099,11 @@ def update_db_session_with_messages(
     return chat_message
 
 
-# =============================================================================
-# CHAT HISTORY
-# Reads the linear message chain of a chat session.
-# =============================================================================
-
-
 def create_chat_history_chain(
     chat_session_id: UUID,
     db_session: Session,
     prefetch_top_two_level_tool_calls: bool = True,
     prefetch_message_details: bool = False,
-    # Optional id at which we finish processing
     stop_at_message_id: int | None = None,
 ) -> list[ChatMessage]:
     """Build the linear chain of messages without including the root message"""
@@ -3175,8 +3242,6 @@ def load_message_branch(
                 selectinload(ChatMessage.tool_calls),
             )
         ).all()
-    # History gives the model the skill messages of picked skills, which
-    # other reads of a chat leave unloaded.
     picking_ids = [message.id for message in history if message.mentions]
     if picking_ids:
         db_session.scalars(
@@ -3463,6 +3528,13 @@ def response_invocation(response: ChatMessage) -> ToolCall | None:
     return question.invoking_tool_call if question is not None else None
 
 
+# Correlates with the enclosing query's ChatMessage.
+_DELIVERS_RESULT = exists().where(
+    ChatInput.source == InputSource.AGENT_RESULT,
+    ChatInput.source_response_id == ChatMessage.id,
+)
+
+
 def _response_ancestry_select() -> Select:
     question = aliased(ChatMessage)
     spawning_response = aliased(ChatMessage)
@@ -3475,6 +3547,7 @@ def _response_ancestry_select() -> Select:
             spawning_response.chat_session_id.label("parent_session_id"),
             ToolCall.parent_chat_message_id.label("parent_response_id"),
             question.parent_message_id.label("previous_response_id"),
+            _DELIVERS_RESULT.label("delivers_result"),
         )
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .outerjoin(question, question.id == ChatMessage.parent_message_id)
@@ -3516,6 +3589,34 @@ def response_invocation_chain(
     if rows and rows[-1].spawned_by_message_id is not None:
         raise ValueError("Child response is missing its invocation")
     return rows
+
+
+def foreground_tree_response_ids(
+    db_session: Session, response_ids: Collection[int]
+) -> set[int]:
+    """The responses, and the responses that their tool calls started, at any
+    depth, except background runs and the responses below them.
+
+    It reads the invocation links of `response_invocation_chain` in the other
+    direction. They are saved when a child run starts, so the tree includes
+    the agents of a run that still runs.
+    """
+    tree = (
+        _response_ancestry_select()
+        .where(ChatMessage.id.in_(response_ids))
+        .cte("foreground_tree", recursive=True)
+    )
+    # UNION stops the walk if corrupt links repeat a row.
+    tree = tree.union(
+        _response_ancestry_select()
+        .join(tree, ToolCall.parent_chat_message_id == tree.c.message_id)
+        .where(
+            ChatSession.spawned_by_message_id.is_not(None),
+            ChatMessage.id > tree.c.message_id,
+            ~_DELIVERS_RESULT,
+        )
+    )
+    return set(db_session.scalars(select(tree.c.message_id)))
 
 
 def ownership_root_id(db_session: Session, response_id: int) -> int | None:
@@ -3594,3 +3695,15 @@ def parent_session_id(db_session: Session, session: ChatSession) -> UUID | None:
 
 def add_chat_session__no_commit(db_session: Session, row: ChatSession) -> None:
     db_session.add(row)
+
+
+def save_chat_session_argument_headers__no_commit(
+    db_session: Session, chat_session_id: UUID, values: dict[str, str] | None
+) -> None:
+    """Save the chat's tool argument header values from a session that did
+    not load the chat."""
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.id == chat_session_id)
+        .values(tool_argument_headers=values)
+    )

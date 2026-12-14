@@ -6,13 +6,16 @@ import copy
 import hashlib
 import json
 import re
+from collections import Counter
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 import yaml
 from pydantic import BaseModel
 
+from onyx.server.features.integrations.models import DetectedSignIn
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    MAX_NESTING_DEPTH,
     OPENAPI_METHODS,
     PATH_PARAM,
     TOOL_HTTP_METHODS,
@@ -26,17 +29,15 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     operation_parameters,
     parse_openapi_document,
     path_items,
-    resolve_ref,
 )
+from onyx.utils.json_pointer import resolve_ref
 
 _PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]*")
 _QUERY_NAME = re.compile(r"[^\s&?=#]+")
-# The characters of a query name that a line writes as %XX.
 _LINE_ESCAPED = re.compile(r"[\s&?=#%]")
 
 
 class EndpointLineError(BaseModel):
-    # The index of the line in the request.
     line: int
     message: str
 
@@ -113,6 +114,85 @@ def _remove_operation(paths: dict[str, Any], path: str, method_key: str) -> None
     del item[method_key]
     if not any(str(key).lower() in OPENAPI_METHODS for key in item):
         del paths[path]
+
+
+def _remove_operations(spec: dict[str, Any], targets: list[tuple[str, str]]) -> None:
+    """Remove each ``(path, method key)`` operation of ``targets``. A local
+    ``$ref`` into a removed part, such as a shared parameter at
+    ``#/paths/~1b/post/parameters/0``, gets a copy of its target, so a kept
+    operation keeps its parameters. Raises ``ValueError`` when the copies
+    grow past one ``InlineBudget``, as shared parts that reuse each other
+    can grow them exponentially."""
+    if not targets:
+        return
+    paths: dict[str, Any] = spec["paths"]
+    before = {
+        "paths": {
+            path: dict(item) if isinstance(item, dict) else item
+            for path, item in paths.items()
+        }
+    }
+    for path, method_key in targets:
+        _remove_operation(paths, path, method_key)
+    _inline_lost_refs(spec, spec, before, frozenset(), InlineBudget(), 1)
+
+
+def _spend(budget: InlineBudget, value: Any) -> None:
+    """Take the JSON values of ``value`` and the characters of its texts
+    from ``budget``."""
+    stack = [value]
+    while stack:
+        node = stack.pop()
+        budget.remaining -= 1
+        if isinstance(node, str):
+            budget.chars -= len(node)
+        elif isinstance(node, dict):
+            budget.chars -= sum(len(str(key)) for key in node)
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+        if budget.remaining < 0 or budget.chars < 0:
+            raise ValueError(
+                "The spec is too large: the parts of removed operations that "
+                "kept operations use expand too far when Onyx copies them."
+            )
+
+
+def _inline_lost_refs(
+    node: Any,
+    spec: dict[str, Any],
+    before: dict[str, Any],
+    open_refs: frozenset[str],
+    budget: InlineBudget,
+    depth: int,
+) -> None:
+    if depth > MAX_NESTING_DEPTH:
+        raise ValueError("The OpenAPI document is nested too deeply.")
+    children = (
+        node.items()
+        if isinstance(node, dict)
+        else enumerate(node)
+        if isinstance(node, list)
+        else []
+    )
+    for key, child in list(children):
+        refs = open_refs
+        # A copy can itself be a reference into another removed part.
+        while (
+            isinstance(child, dict)
+            and isinstance(ref := child.get("$ref"), str)
+            and ref.startswith("#/paths/")
+            and ref not in refs
+            and resolve_ref(spec, child) is child
+            and (target := resolve_ref(before, child)) is not child
+        ):
+            siblings = {k: v for k, v in child.items() if k != "$ref"}
+            _spend(budget, target)
+            copied = copy.deepcopy(target)
+            child = {**copied, **siblings} if isinstance(copied, dict) else copied
+            node[key] = child
+            refs = refs | {ref}
+        _inline_lost_refs(child, spec, before, refs, budget, depth + 1)
 
 
 def _endpoint_line(
@@ -341,13 +421,16 @@ def apply_endpoint_lines(
         item = paths.setdefault(path, {})
         stored_key = next((key for key in item if str(key).upper() == method), None)
         item[stored_key or method.lower()] = operation
-    for method, path in existing:
-        if (method, path) not in wanted:
-            method_key = next(key for key in paths[path] if str(key).upper() == method)
-            _remove_operation(paths, path, method_key)
+    _remove_operations(
+        spec,
+        [
+            (path, next(key for key in paths[path] if str(key).upper() == method))
+            for method, path in existing
+            if (method, path) not in wanted
+        ],
+    )
     servers = spec.get("servers")
     if isinstance(servers, list) and servers and isinstance(servers[0], dict):
-        # A tool calls one server: the base URL replaces the others.
         spec["servers"] = [{**servers[0], "url": base_url}]
     else:
         spec["servers"] = [{"url": base_url}]
@@ -388,12 +471,12 @@ def drop_uncallable_operations(
         else:
             _remove_operation(spec["paths"], path, method_name)
     for path, path_item in path_items(spec):
-        # Operations behind a path item $ref are not read.
         if isinstance(path_item, dict) and "$ref" in path_item:
             skipped.append(f"The path item of {path}: its $ref is not supported")
             del path_item["$ref"]
             if not path_item:
                 del spec["paths"][path]
+    uncallable: list[tuple[str, str]] = []
     for path, path_item, method, operation in openapi_operations(spec):
         try:
             method_spec = openapi_to_method_spec(
@@ -403,7 +486,174 @@ def drop_uncallable_operations(
             check_unique_name(method_spec, seen_names)
         except (ValueError, TypeError, KeyError, AttributeError) as e:
             skipped.append(f"{str(method).upper()} {path}: {e}")
-            _remove_operation(spec["paths"], path, method)
+            uncallable.append((path, method))
+    _remove_operations(spec, uncallable)
     if not skipped:
         return document, []
     return _dump_like(document, spec), skipped
+
+
+def _key(method: str, path: str) -> str:
+    return f"{method.upper()} {path}"
+
+
+def keep_operations(document: str, keys: list[str], *, max_bytes: int) -> str:
+    """``document`` with only the operations of ``keys`` (``METHOD /path``).
+    Raises ``ValueError`` for no key or a key that names no operation."""
+    spec = parse_openapi_document(document)
+    operations = [(path, method) for path, _, method, _ in openapi_operations(spec)]
+    kept = set(keys)
+    unknown = kept - {_key(str(method), path) for path, method in operations}
+    if unknown or not keys:
+        raise ValueError(f"Choose operations of the spec, not: {sorted(unknown)}.")
+    _remove_operations(
+        spec,
+        [
+            (path, method)
+            for path, method in operations
+            if _key(str(method), path) not in kept
+        ],
+    )
+    text = _dump_like(document, spec)
+    if len(text.encode()) <= max_bytes:
+        return text
+    # A new dump can be larger than the source, for example JSON that gets
+    # indents.
+    return json.dumps(spec, separators=(",", ":"), ensure_ascii=False)
+
+
+# Tried in order under a URL that is not a spec.
+SPEC_DISCOVERY_PATHS = "/openapi.json /swagger.json /openapi.yaml /v3/api-docs".split()
+
+
+def spec_discovery_urls(url: str) -> list[str]:
+    u = urlsplit(url)
+    base = u.path.rstrip("/")
+    if base.lower().endswith((".json", ".yaml", ".yml")):
+        return []
+    return [
+        urlunsplit(u._replace(path=base + p, query="")) for p in SPEC_DISCOVERY_PATHS
+    ]
+
+
+def operation_keys(spec: dict[str, Any]) -> list[str]:
+    """The ``METHOD /path`` key of each endpoint line, in the same order."""
+    return [_key(method, path) for method, path in _operations(spec)]
+
+
+def _absolute_url(url: Any, base_url: str | None) -> str | None:
+    """``url`` resolved against ``base_url``; None when it is not http(s)."""
+    if not url:
+        return None
+    try:
+        resolved = urljoin(base_url or "", str(url))
+        scheme = urlsplit(resolved).scheme
+    except ValueError:
+        return None
+    return resolved if scheme in ("http", "https") else None
+
+
+def _scheme_sign_in(scheme: Any, base_url: str | None) -> DetectedSignIn | None:
+    kind = scheme.get("type") if isinstance(scheme, dict) else None
+    if kind == "apiKey" and scheme.get("in") == "header" and scheme.get("name"):
+        header = {str(scheme["name"]): "{api_key}"}
+        return DetectedSignIn(auth_method="api_key", header_template=header)
+    if kind == "http" and str(scheme.get("scheme")).lower() == "bearer":
+        header = {"Authorization": "Bearer {api_key}"}
+        return DetectedSignIn(auth_method="api_key", header_template=header)
+    flows = scheme.get("flows") if kind == "oauth2" else None
+    code = flows.get("authorizationCode") if isinstance(flows, dict) else None
+    if not isinstance(code, dict):
+        return None
+    authorization_url = _absolute_url(code.get("authorizationUrl"), base_url)
+    token_url = _absolute_url(code.get("tokenUrl"), base_url)
+    if authorization_url is None or token_url is None:
+        return None
+    scopes = code.get("scopes")
+    return DetectedSignIn(
+        auth_method="oauth2",
+        authorization_url=authorization_url,
+        token_url=token_url,
+        scopes=[str(s) for s in scopes] if isinstance(scopes, dict) else [],
+    )
+
+
+# A requirement that only allows no sign-in.
+_NO_SIGN_IN = ""
+
+
+def _met_requirement(
+    requirements: list[Any], signs_in: dict[str, DetectedSignIn]
+) -> tuple[str, list[str]] | None:
+    """The first requirement Onyx can meet: ``_NO_SIGN_IN`` for ``{}`` or no
+    requirement, else the name of its one scheme and the scopes it asks for.
+    Onyx sends one credential, so a requirement with more schemes is not
+    met."""
+    if not requirements:
+        return _NO_SIGN_IN, []
+    for requirement in requirements:
+        if requirement == {}:
+            return _NO_SIGN_IN, []
+        if isinstance(requirement, dict) and len(requirement) == 1:
+            ((name, scopes),) = requirement.items()
+            if name in signs_in:
+                return name, [str(s) for s in scopes] if isinstance(
+                    scopes, list
+                ) else []
+    return None
+
+
+def _with_scopes(sign_in: DetectedSignIn, scopes: list[str]) -> DetectedSignIn:
+    """An OAuth sign-in asks for the scopes of its requirement, not for each
+    scope that the flow lists."""
+    if sign_in.auth_method != "oauth2":
+        return sign_in
+    return sign_in.model_copy(update={"scopes": list(dict.fromkeys(scopes))})
+
+
+def detected_sign_in(
+    spec: dict[str, Any], base_url: str | None
+) -> DetectedSignIn | None:
+    """The sign-in that the ``security`` requirements of the spec ask for:
+    the top-level ones, else the most common one of the operations. With no
+    requirements, the first ``securitySchemes`` entry that Onyx can sign in
+    with. A relative OAuth URL resolves against ``base_url``, the server URL
+    of the spec, as OpenAPI says. A relative one with no http(s) base gives
+    no sign-in, so the admin enters it."""
+    components = spec.get("components")
+    schemes = components.get("securitySchemes") if isinstance(components, dict) else {}
+    signs_in = {
+        str(name): sign_in
+        for name, scheme in (schemes.items() if isinstance(schemes, dict) else [])
+        if (sign_in := _scheme_sign_in(scheme, base_url)) is not None
+    }
+    top = spec.get("security")
+    if isinstance(top, list) and top:
+        met_top = _met_requirement(top, signs_in)
+        if met_top is None or not met_top[0]:
+            return None
+        return _with_scopes(signs_in[met_top[0]], met_top[1])
+    declared = [
+        operation["security"]
+        for operation in _operations(spec).values()
+        if isinstance(operation, dict) and isinstance(operation.get("security"), list)
+    ]
+    if not declared:
+        # A top-level `security: []` says the API needs no sign-in.
+        return None if top == [] else next(iter(signs_in.values()), None)
+    met = [
+        found
+        for requirements in declared
+        if (found := _met_requirement(requirements, signs_in)) is not None
+    ]
+    counts = Counter(name for name, _ in met)
+    if not counts:
+        return None
+    name = counts.most_common(1)[0][0]
+    if not name:
+        return None
+    # The operations that use the scheme can each ask for other scopes.
+    return _with_scopes(
+        signs_in[name],
+        [scope for met_name, scopes in met if met_name == name for scope in scopes],
+    )

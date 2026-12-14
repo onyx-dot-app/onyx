@@ -306,7 +306,7 @@ ods stack <up|start|restart|stop|down|status|ls|prune|logs|plan> [flags]
 ```
 
 By default, worktrees of one repository share Postgres, Redis, search, object
-storage, model servers, and one active application checkout. Shared state and
+storage, and one active application checkout. Shared state and
 the lifecycle lock live under `git rev-parse --git-common-dir`, in
 `ods-stack-shared`. Running `up` from another checkout stops the previous
 managed application processes before migrations, then starts the new code.
@@ -343,7 +343,7 @@ replaces its preview with the managed frontend and retains its port.
 
 Port leases live in `~/.local/share/onyx-dev/stack/ports.json`. A stack keeps
 its ports while it runs. `stop` releases the application ports (web, API, MCP,
-model server and metrics) and keeps the infrastructure ports, because the
+local model server and metrics) and keeps the infrastructure ports, because the
 containers still bind them. `down` releases every lease. When shared mode adopts
 a stopped legacy isolated stack, ODS releases that stack's leases first. A lease
 of another stack is reclaimed when that stack's state is stopped or missing, none
@@ -363,7 +363,9 @@ running. It then:
 2. Checks `uv`, `bun` and `docker`, runs `uv sync --frozen` and `bun install`
    when needed (`--skip-prepare` skips this step).
 3. Leases the infrastructure and application ports, writes the Compose port
-   variables, and runs `ods compose dev --infra` for this project.
+   variables, and runs `ods compose dev --infra` for this project without the
+   model servers. It then starts the shared model server, or uses it if it
+   already runs (see below).
 4. Writes the infrastructure port variables to `.vscode/.env` (as `ods env`
    does) and checks migration state. Pending migrations stop managed application
    services before `alembic upgrade head`. If the database is already at head,
@@ -395,15 +397,39 @@ to exit before it forgets a service. `down` also stops the Compose containers; v
 | `default` | `minimal` plus the primary, light, beat, docfetching, docconversion, docprocessing and user_file_processing Celery workers |
 | `full` | Every service in the `Run All Onyx Services` compound |
 
-The model server comes from Compose and runs the `edge` image, which is built
-from `main` and bundles the checkout's default embedding model. The release
-image (`latest`) can lack that model, and the model server then downloads it
-from Hugging Face on the first embed. `up` pulls the current `edge` image and
-applies it when it creates or recreates the Compose containers; a failed pull
-keeps the cached image. `start` and `restart` do not touch the containers.
-Set `ONYX_MODEL_SERVER_IMAGE` or `IMAGE_TAG` in your shell to run another
-image. `--local-model-server` runs it from the checkout instead, on its own
-leased port, and leaves the Compose inference server down. The Slack bot (`full` only) binds its metrics server to port 8000;
+**Shared model server:** the model server holds no data, so every shared and
+isolated stack on the machine uses one model server. It runs in its own
+Compose project, `ods-model-server-<hash>`, on a leased port (9000 or the
+next free port). The services of each stack use it for inference and for
+indexing, so no stack runs an indexing model server. The stack's own Compose
+project runs no model server.
+
+- The first `up` that needs the server starts it, under the server's lock.
+  Later `up` commands use the running server when it is healthy. A server
+  that is not healthy gets the same health wait as a new one, and is
+  created again only when the wait fails.
+- The server keeps its port while stacks use it. When it starts again with
+  no other user, it can move to a free port.
+- `stop` keeps the server, because the stopped stack keeps its containers.
+- `down` stops the server only when no other stack whose containers run uses
+  it. `down --project` and `prune` follow the same rule. Like `ls`, this check
+  skips a stack record that it cannot read. The stop keeps the server's model
+  cache volume, so the next start does not download the model again. `ls`
+  shows these volumes as an orphaned shared model server, and
+  `prune --volumes` deletes them.
+- The server runs the `edge` image, which is built from `main` and bundles the
+  checkout's default embedding model. The release image (`latest`) can lack
+  that model, and the model server then downloads it from Hugging Face on the
+  first embed. When the server does not run, `up` pulls the current `edge`
+  image and creates the server again. A failed pull keeps the cached image. A
+  running server keeps its image until the last stack that uses it runs
+  `down`.
+- Set `ONYX_MODEL_SERVER_IMAGE` or `IMAGE_TAG` in your shell to run another
+  image. The project name contains a hash of the image, so stacks share a
+  server only when they use the same image.
+- When you change model server code, use `--local-model-server`. The stack
+  then runs the model server from the checkout, on its own leased port, and
+  uses no shared server. Use `up` to change between the two modes. The Slack bot (`full` only) binds its metrics server to port 8000;
 the stack never leases 8000 and skips the bot when the port is taken.
 
 **Flags** (`up`, `start`, `restart`):
@@ -411,7 +437,7 @@ the stack never leases 8000 and skips the bot when the port is taken.
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--profile` | `default` | `minimal`, `default` or `full` |
-| `--local-model-server` | `false` | Run the model server from the checkout |
+| `--local-model-server` | `false` | Run the model server from the checkout instead of the shared model server |
 | `--timeout` | `3m` | How long to wait for the services to become healthy |
 | `--lock-wait` | `10m` | How long to wait for another lifecycle command on this worktree |
 | `--stop-timeout` | `20s` | Grace period before a stale service is killed |
@@ -424,7 +450,8 @@ for example `ods --isolated stack down`. Without it, commands use shared mode.
 `status --json` reports the project, profile, phase (`preparing`, `infra`,
 `migrating`, `starting`, `ready`, `degraded`, `stopped`, `failed`), the leased
 ports, the URLs, each service with its state (`running`, `exited`, `skipped`),
-pid, health and log path, and any errors. A service that exited or is
+pid, health and log path, `model_server` (the shared model server project
+that the services use), and any errors. A service that exited or is
 unhealthy also carries `log_tail`, the last lines of its log, so an agent can
 read the failure from the status alone. Its exit code is 0 when the stack is
 ready, 2 when it is not, and 1 when the worktree has no stack.
@@ -449,8 +476,8 @@ state.
 
 | Status | Meaning |
 |--------|---------|
-| `orphaned` | No worktree owns the stack: its checkout or Compose directory is gone, or the directory is no longer a git worktree |
-| `active` | Application processes run |
+| `orphaned` | No worktree owns the stack: its checkout or Compose directory is gone, or the directory is no longer a git worktree. For a shared model server: no stack whose containers run uses it |
+| `active` | Application processes run. For a shared model server: stacks use it |
 | `app-stopped` | Containers run, and `ods stack stop` stopped the application |
 | `infra-only` | Containers run, and no application process does |
 | `stopped` | Nothing runs (with `--all`) |
@@ -461,7 +488,10 @@ that left only Docker volumes. `--all` adds
 stopped stacks, and `--orphaned` shows only orphaned stacks. `--json` prints an
 array with the project, root, branch, mode, profile, phase, application and
 container counts, web URL, age, status, leases, errors, and `next`, the command
-that stops the stack. The text output prints the same command under the table. The exit code is 3
+that stops the stack. The text output prints the same command under the table.
+A shared model server has the mode `model-server` and lists the projects of
+the stacks that use it in `users`. Its `next` is empty while stacks use it,
+because the last of them stops it. The exit code is 3
 when `--orphaned` finds an orphan, and 1 when no source could be read.
 
 `ods stack down --project NAME` and `ods stack stop --project NAME` work from any
@@ -470,6 +500,7 @@ record and saved state, or else through its Docker labels. They stop the recorde
 processes, and `down` runs `docker compose -p NAME down` (volumes are kept),
 releases the stack's port leases, and removes the owner record of an orphan. They
 refuse a stack that still runs in an existing worktree unless you add `--force`.
+They also refuse a shared model server that stacks use, unless you add `--force`.
 `ods stack prune` runs `down --project` for every orphaned stack after a
 confirmation (`--yes` skips it). `--volumes` also deletes their Docker volumes,
 after a separate confirmation. A removed worktree whose stack was already down
@@ -1136,7 +1167,6 @@ ods audit craft-fc --fail-on=high
 Dependabot alerts, pinned Actions, and the OS layer each shipped image carries
 (the pinned runtime base for web and model-server, the apt stages of backend
 and the sandbox built from their Dockerfiles, with the browser each of them carries).
-The gate scans the backend's browser only when the branch's `backend/Dockerfile` writes its inventory.
 A critical here is the one that would fail the tag
 build, so run it on the release branch at the commit you are about to tag. It
 scans the same hardened bases CI ships, so it needs Docker, `docker login
@@ -1438,12 +1468,16 @@ edge environment.
 ods deploy edge [flags]
 ```
 
-Without `--ref`, or with `--ref main`, the command force-pushes the `edge` tag
-to `origin/main`. With `--ref <branch or commit>`, it pushes the tag
-`dev-build-<branch>-<short-sha>` on that commit. The tag starts
+The command pushes the tag `dev-build-<branch>-<short-sha>` on the commit of
+`--ref` (`dev-build-main-<short-sha>` for main). The tag starts
 `deployment.yml`, which publishes the images to Docker Hub. When the build
 succeeds, the command dispatches the configured deploy workflow with
-`version_tag=<tag>`.
+`version_tag=<tag>`, or `version_tag=edge` for main.
+
+The command never moves the `edge` tag. `deployment.yml` moves the `edge` git
+tag and the `:edge` images to a build when its commit is the newest commit of
+`main` that built. The "Edge Protection" tag ruleset blocks each other push of
+the `edge` tag.
 
 A `dev-build-` tag never moves. If the tag already points at the commit, the
 command waits for its build and does not push again. If the tag points at
@@ -1455,7 +1489,7 @@ filename, and saves them in the ods config file.
 | Flag                | Default | Description                                                         |
 | ------------------- | ------- | ------------------------------------------------------------------- |
 | `--ref`             | `main`  | Branch name or full commit SHA on origin to build                   |
-| `--tag`             |         | Tag for `--ref` instead of the derived tag; must start `dev-build-`, and must not contain `cloud` or end in `-dev` |
+| `--tag`             |         | Tag to push instead of the derived tag; must start `dev-build-`, and must not contain `cloud` or end in `-dev` |
 | `--dry-run`         | `false` | Resolve the ref and tag only; push and dispatch nothing             |
 | `--yes`             | `false` | Skip the confirmation prompt                                        |
 | `--no-wait-deploy`  | `false` | Do not wait for the deploy workflow to finish                       |

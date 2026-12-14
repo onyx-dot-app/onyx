@@ -1,5 +1,3 @@
-// RN port of web's sections/approvals/PayloadView: one row per top-level argument, muted key and
-// value on one baseline. Long strings and large JSON values collapse behind Show more.
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -7,10 +5,8 @@ import { ScrollView, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 
-// About three lines at a phone's card width.
 const STRING_TRUNCATE_AT = 300;
 const JSON_TRUNCATE_AT_LINES = 8;
-// web 18rem
 const MAX_HEIGHT = 288;
 
 function ShowMoreValue({

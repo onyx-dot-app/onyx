@@ -125,7 +125,6 @@ MAX_WAIT_SECONDS = 300.0
 # A head that waits tries again at least this often, so that its place in the
 # Redis queue does not go stale.
 _REFRESH_SECONDS = WAITER_STALE_SECONDS / 2
-# A call that waits for the budget of the day tries again this often.
 _DAY_RETRY_SECONDS = 60.0
 
 
@@ -145,7 +144,6 @@ class _Ticket:
 
     def __init__(self) -> None:
         self.token = uuid4().hex
-        # Set when the call is at the head of its gate.
         self.turn = threading.Event()
 
 
@@ -204,9 +202,6 @@ class SourceApiBudget(BaseModel):
     # True when the source counts requests, so a call costs its number of
     # requests whatever cost the connector gives.
     count_requests: bool = False
-    # The share of the credential budget that a new run starts from when no
-    # accepted share is stored. None starts at the full budget and stores
-    # nothing.
     start_share: float | None = None
     # The credential limit for any 24 hours, in units. None is no limit.
     per_credential_per_day: int | None = None
@@ -245,7 +240,6 @@ class RedisSourceApiLimiter(SourceApiLimiter):
         self._bulk = bulk
         # no-direct-redis: allow the budget is shared by every indexing and sync worker
         self._windows = RedisRateWindows(get_redis_client(tenant_id=tenant_id))
-        # The epoch of each window when this thread last took a slot from it.
         self._thread_epochs = threading.local()
 
     def _prefix_of(self, api: str) -> str:
@@ -370,7 +364,6 @@ class RedisSourceApiLimiter(SourceApiLimiter):
     def _record_budget(
         self, api: str, window: RateWindow, share: float, user_scope: bool
     ) -> None:
-        # The metrics show the budget of the whole period, as configured.
         budget = self._budgets[api]
         limit = budget.per_user if user_scope else budget.per_credential
         if limit is None:
@@ -418,7 +411,6 @@ class RedisSourceApiLimiter(SourceApiLimiter):
             return
         self._wait_for_pause(api)
         if self._wait_for_day_budget(api, self._units(api, cost, request_count)):
-            # The source can ask for a pause while the call waits for the day.
             self._wait_for_pause(api)
         is_bulk = bulk or self._bulk
         gate = _gate(self._tenant_id, f"{self._prefix_of(api)}:{api}", is_bulk)
@@ -438,7 +430,6 @@ class RedisSourceApiLimiter(SourceApiLimiter):
                 waited = time.monotonic() - started
                 force = waited >= MAX_WAIT_SECONDS
                 if not force and not alone and not ticket.turn.is_set():
-                    # Another call of this process is at the head.
                     self._check_stop()
                     waited_at_all = True
                     ticket.turn.wait(
@@ -478,7 +469,6 @@ class RedisSourceApiLimiter(SourceApiLimiter):
             # A stop during the last wait ends the call before its request.
             if waited_at_all:
                 self._check_stop()
-                # The source can ask for a pause while the call waits.
                 self._wait_for_pause(api)
         finally:
             gate.leave(ticket)
@@ -643,7 +633,6 @@ _GOOGLE_WINDOW_SECONDS = 10.0
 # budget; a start at the full budget refused most calls in the first minutes.
 GOOGLE_START_SHARE = 0.25
 
-# The budgets of Google's Drive and Docs quotas, from the configuration.
 GOOGLE_DRIVE_BUDGETS: dict[str, SourceApiBudget] = {
     DriveQuotaApi.DRIVE.value: SourceApiBudget(
         per_credential=GOOGLE_DRIVE_QUOTA_PER_PROJECT,
@@ -679,8 +668,6 @@ MICROSOFT_DOWNLOAD_BUDGET = SourceApiBudget(
     window_seconds=_MICROSOFT_WINDOW_SECONDS,
     start_share=MICROSOFT_START_SHARE,
 )
-# The learned budget that the connectors on one app share when they set no
-# budget of their own.
 MICROSOFT_GRAPH_BUDGETS: dict[str, SourceApiBudget] = {
     GRAPH_LIMITER_API: SourceApiBudget(
         per_credential=MICROSOFT_GRAPH_RU_PER_MINUTE,
@@ -765,8 +752,6 @@ def build_source_api_limiter(
                 source=source,
                 bulk=bulk,
                 pause_key=app_key,
-                # The download lane stays on the app: every connector on the
-                # app shares its window and its learned share.
                 api_keys={DOWNLOAD_LIMITER_API: app_key},
             )
         return RedisSourceApiLimiter(

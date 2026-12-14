@@ -37,7 +37,6 @@ class BaseChunk(BaseModel):
     # The first sentence(s) of the first Section of the chunk
     blurb: str
     content: str
-    # Holds the link and the offsets into the raw Chunk text
     source_links: dict[int, str] | None
     image_file_id: str | None
     # True if this Chunk's start is not at the start of a Section
@@ -61,13 +60,8 @@ class DocAwareChunk(BaseChunk):
     metadata_suffix_semantic: str
     metadata_suffix_keyword: str
 
-    # This is the number of tokens reserved for contextual RAG
-    # in the chunk. doc_summary and chunk_context conbined should
-    # contain at most this many tokens.
     contextual_rag_reserved_tokens: int
-    # This is the summary for the document generated for contextual RAG
     doc_summary: str
-    # This is the context for this chunk generated for contextual RAG
     chunk_context: str
 
     mini_chunk_texts: list[str] | None
@@ -164,7 +158,6 @@ class EmbeddingModelDetail(BaseModel):
     provider_type: EmbeddingProvider | None = None
     api_key: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
     @classmethod
@@ -191,7 +184,6 @@ class EmbeddingModelDetail(BaseModel):
         )
 
 
-# Additional info needed for indexing time
 class IndexingSetting(EmbeddingModelDetail):
     model_dim: int
     index_name: str | None
@@ -208,7 +200,6 @@ class IndexingSetting(EmbeddingModelDetail):
     contextual_rag_llm_name: str | None = None
     contextual_rag_llm_provider: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
     @property
@@ -259,7 +250,6 @@ class ChunkEnrichmentContext(Protocol):
     ) -> DocMetadataAwareIndexChunk: ...
 
 
-# Opens the database transaction of one step of a locked batch write.
 BatchTransactionOpener = Callable[[], AbstractContextManager[Session]]
 
 
@@ -343,7 +333,6 @@ class ChatArtifactIndexInput(BaseModel):
     created_at: datetime
     # The owner's current email, the document's only ACL entry.
     owner_email: str
-    # The version's artifact_url, the document's link.
     link: str
     file_id: str
     file_name: str

@@ -282,7 +282,6 @@ def active_secondary_port_target(db_session: Session) -> SearchSettings | None:
 def get_active_search_settings(db_session: Session) -> ActiveSearchSettings:
     """Returns active search settings. Secondary search settings may be None."""
 
-    # Get the primary and secondary search settings
     primary_search_settings = get_current_search_settings(db_session)
     secondary_search_settings = get_secondary_search_settings(db_session)
     return ActiveSearchSettings(

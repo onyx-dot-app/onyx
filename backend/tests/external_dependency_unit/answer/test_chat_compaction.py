@@ -483,7 +483,6 @@ def test_shorter_question_recovers_after_oversized_input(
             assert any(isinstance(part, StreamingError) for part in failed)
             assert not model.requests
 
-            # A separate chat request rebuilds its agent from saved history.
             recovered = list(submit_query("Say hello", session.id, user))
             assert final_answer(recovered) == "Hello"
             summarize.assert_called()

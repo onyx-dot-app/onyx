@@ -55,6 +55,8 @@ jest.mock("@/providers/UserProvider", () => ({
       preferences: { interrupt_on_send: mockInterruptOnSend },
     },
     isAdmin: false,
+    permissions: [],
+    adminCapabilities: [],
   }),
 }));
 jest.mock("@/providers/IncognitoProvider", () => ({
@@ -98,27 +100,28 @@ jest.mock("@/lib/projects/providers", () => ({
     setCurrentMessageFiles: jest.fn(),
   }),
 }));
-jest.mock("@/lib/projects/hooks", () => ({
-  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
-    "@/lib/projects/hooks"
-  ),
-  useProjects: () => ({ isLoading: false }),
-  useActiveProject: () => null,
-}));
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: false }),
 }));
 const mockNoChatSkills = {
-  entries: { skills: [], apps: [], mcpServers: [] },
+  entries: { skills: [], integrations: [] },
   onInputFocus: () => undefined,
 };
+jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
+  useAgentChatIntegrations: () => ({
+    integrationIds: [],
+    integrations: [],
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  }),
+}));
 jest.mock("@/lib/skills/hooks", () => ({
   ...jest.requireActual("@/lib/skills/hooks"),
   useChatSkills: () => mockNoChatSkills,
-}));
-jest.mock("@/hooks/usePromptShortcuts", () => ({
-  __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
 }));
 jest.mock("@/hooks/useDraft", () => ({
   ...jest.requireActual("@/hooks/useDraft"),
@@ -162,10 +165,14 @@ const IDLE_STATUS: ChatSessionStatus = {
 };
 let chatStatus = IDLE_STATUS;
 
-/** The chat's status, or its pending messages for any other read. */
+/** The chat's status, no model providers, or its pending messages for any
+ *  other read. */
 function readResponse(url: RequestInfo | URL): Response {
+  const path = String(url);
+  if (path.startsWith(SWR_KEYS.llmProviders))
+    return new Response(JSON.stringify({ providers: [] }));
   return new Response(
-    JSON.stringify(String(url).endsWith("/status") ? chatStatus : pending)
+    JSON.stringify(path.endsWith("/status") ? chatStatus : pending)
   );
 }
 
@@ -184,12 +191,10 @@ function ChatInput(inputProps: ComposerProps) {
 function props(chatState: AppInputBarProps["chatState"]): ComposerProps {
   return {
     chatState,
-    initialMessage: "Keep this draft",
+    initialContent: { message: "Keep this draft", mentions: [] },
     onSubmit: jest.fn(),
     stopGenerating: jest.fn(),
     handleFileUpload: jest.fn(),
-    toggleDeepResearch: jest.fn(),
-    deepResearchEnabled: false,
     disabled: false,
     activeAgent: undefined,
     llmManager: {
@@ -205,6 +210,7 @@ function props(chatState: AppInputBarProps["chatState"]): ComposerProps {
     } as AppInputBarProps["llmManager"],
     toolConfiguration: {
       optionsLoaded: true,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
 }
@@ -222,7 +228,6 @@ beforeEach(() => {
       message: "Queued follow-up",
       delivery: "queue",
       target_response_id: 2,
-      deep_research: false,
       llm_override: null,
       mentions: [],
     },
@@ -281,7 +286,6 @@ beforeEach(() => {
   }));
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
   const store = useChatSessionStore.getState();
-  // The chat's load showed the requests of the status's version.
   store.createSession("session", { approvalsVersion: "1" });
   store.setCurrentSession("session");
   const history = new Map<number, Message>([
@@ -394,6 +398,7 @@ test("a send before the tool options load waits for them and then sends", async 
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -417,6 +422,7 @@ test("a held send is dropped when the chat changes before the tool options load"
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -441,6 +447,7 @@ test("a held send waits for pending files after the tool options load", async ()
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -534,7 +541,7 @@ test("a pending readiness check does not disable Stop when streaming resumes", a
     chatState: "unconfirmed",
     readerFinished: reader.promise,
   });
-  const inputProps = { ...props("unconfirmed"), initialMessage: "" };
+  const inputProps = { ...props("unconfirmed"), initialContent: null };
   const { rerender, container } = render(<ChatInput {...inputProps} />);
   await user.click(screen.getByRole("button", { name: /Check again$/ }));
   act(() => store.updateChatState("session", "streaming"));
@@ -635,7 +642,7 @@ function awaitToolApproval() {
           type: PacketType.TOOL_APPROVAL_REQUEST,
           approval_id: "approval-1",
           tool_call_id: "call-1",
-          tool_name: "mcp__3__github__create_issue",
+          tool_name: "mcp__github__create_issue",
           display_name: "Create issue",
           arguments: {},
           agent_name: null,
@@ -741,6 +748,7 @@ function awaitQuestion() {
         placement: { turn_index: 1, tab_index: 0 },
         obj: {
           type: PacketType.TOOL_QUESTION_REQUEST,
+          agent_name: null,
           question_request_id: "question-1",
           tool_call_id: "call-1",
           questions: [
@@ -797,6 +805,7 @@ describe("while a question waits", () => {
           new Response(
             JSON.stringify({
               question_request_id: "question-1",
+              answered_question_request_ids: ["question-1"],
               continuation: null,
             })
           )
@@ -915,7 +924,7 @@ describe("while a question waits", () => {
             type: PacketType.TOOL_APPROVAL_REQUEST,
             approval_id: "approval-1",
             tool_call_id: "call-2",
-            tool_name: "mcp__3__github__create_issue",
+            tool_name: "mcp__github__create_issue",
             display_name: "Create issue",
             arguments: {},
             agent_name: null,
@@ -975,7 +984,6 @@ describe("while a question waits", () => {
         ).toEqual({ kind: "closed" })
       );
       await waitFor(() => expect(textbox).toHaveTextContent("Keep this draft"));
-      // Another answer can have continued the reply.
       expect(readChatSessionStatus).toHaveBeenCalledWith("session");
     }
   );
@@ -1031,7 +1039,7 @@ test("a queued message waits for the chat's tool selection to save", async () =>
 
 test("an accepted message cannot be edited into a duplicate instruction", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Queued follow-up");
   pending = [];
   const textbox = screen.getByRole("textbox", { name: "Message input" });
@@ -1077,7 +1085,6 @@ test("a successful queue request keeps text typed while it was pending", async (
       message: "Keep this draft",
       delivery: "queue" as const,
       target_response_id: 2,
-      deep_research: false,
       llm_override: null,
       mentions: [],
     };
@@ -1176,7 +1183,7 @@ test("a turn found by a readiness check during completion loads once the chat is
   });
   const store = useChatSessionStore.getState();
   store.updateChatState("session", "streaming");
-  render(<ChatInput {...props("streaming")} initialMessage="" />, {
+  render(<ChatInput {...props("streaming")} initialContent={null} />, {
     swrConfig: { provider: undefined },
   });
   await screen.findByText("Queued follow-up");
@@ -1209,7 +1216,7 @@ test.each([
   const user = setupUser();
   const store = useChatSessionStore.getState();
   store.updateChatState("session", "streaming");
-  const inputProps = { ...props("streaming"), initialMessage: "" };
+  const inputProps = { ...props("streaming"), initialContent: null };
   const { container } = render(<ChatInput {...inputProps} />);
   const send = container.querySelector<HTMLButtonElement>(
     "#onyx-chat-input-send-button"
@@ -1217,7 +1224,6 @@ test.each([
   if (!send) throw new Error("Send button is missing");
   expect(send).toBeEnabled();
 
-  // The reader has the stop packet while the answer still renders.
   const tree = new Map(
     useChatSessionStore.getState().sessions.get("session")!.messageTree
   );
@@ -1231,7 +1237,6 @@ test.each([
   await user.click(send);
   expect(inputProps.stopGenerating).not.toHaveBeenCalled();
 
-  // Text typed now still reaches the server as pending input.
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("Next{Enter}");
   await waitFor(() => expect(pending).toHaveLength(2));
@@ -1241,7 +1246,7 @@ test("Stop stays while another model of the turn still runs", async () => {
   const store = useChatSessionStore.getState();
   store.updateChatState("session", "streaming");
   const { container } = render(
-    <ChatInput {...props("streaming")} initialMessage="" />
+    <ChatInput {...props("streaming")} initialContent={null} />
   );
   const send = container.querySelector<HTMLButtonElement>(
     "#onyx-chat-input-send-button"
@@ -1277,31 +1282,6 @@ test("Stop stays while another model of the turn still runs", async () => {
   );
   expect(send).toBeDisabled();
 });
-
-test.each([
-  ["an agent with search", "SearchTool", true],
-  ["an agent without search", "ImageGenerationTool", false],
-])(
-  "a queued message keeps Deep Research for %s",
-  async (_case, inCodeToolId, expected) => {
-    const user = setupUser();
-    const activeAgent = {
-      id: 0,
-      tools: [{ id: 1, in_code_tool_id: inCodeToolId }],
-    } as AppInputBarProps["activeAgent"];
-    render(
-      <ChatInput
-        {...props("streaming")}
-        deepResearchEnabled
-        activeAgent={activeAgent}
-      />
-    );
-    await user.click(screen.getByRole("textbox", { name: "Message input" }));
-    await user.keyboard("{Control>}{Enter}{/Control}");
-    await waitFor(() => expect(pending).toHaveLength(2));
-    expect(pending.at(-1)?.deep_research).toBe(expected);
-  }
-);
 
 test("a queued message runs with the model the picker shows", async () => {
   const user = setupUser();
@@ -1352,7 +1332,7 @@ test("every pending write refreshes the chat status", async () => {
 
 test("Send now works after a keyboard highlight", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Queued follow-up");
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("{ArrowUp}");
@@ -1363,7 +1343,6 @@ test("Send now works after a keyboard highlight", async () => {
     screen.getByRole("button", { name: "Send now: Queued follow-up" })
   );
   await waitFor(() => expect(interruptRequests()).toHaveLength(1));
-  // The interrupted message leaves the queue.
   await waitFor(() =>
     expect(screen.queryByTestId("queued-message-bar")).not.toBeInTheDocument()
   );
@@ -1375,12 +1354,11 @@ test("Enter on a highlighted message that left the queue does not reach the next
     message: "Second follow-up",
     delivery: "queue",
     target_response_id: 2,
-    deep_research: false,
     llm_override: null,
     mentions: [],
   });
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Second follow-up");
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("{ArrowUp}{ArrowUp}");
@@ -1388,7 +1366,6 @@ test("Enter on a highlighted message that left the queue does not reach the next
     "Queued follow-up"
   );
 
-  // A turn takes the highlighted head.
   pending = pending.slice(1);
   await act(async () => {
     await swrMutate(SWR_KEYS.pendingChatMessages("session"));
@@ -1405,7 +1382,7 @@ test("Enter on a highlighted message that left the queue does not reach the next
 
 test("an IME composition Enter does not send a highlighted message now", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Queued follow-up");
   const textbox = screen.getByRole("textbox", { name: "Message input" });
   await user.click(textbox);
@@ -1419,7 +1396,7 @@ test("an IME composition Enter does not send a highlighted message now", async (
 
 test("an edited queued message is saved as the draft before the composer shows it", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
       name: "Edit queued message: Queued follow-up",
@@ -1440,20 +1417,20 @@ test("an edited queued message keeps its picks, and a send carries them into the
   pending = [
     {
       ...pending[0]!,
-      message: "@code-review queued",
+      message: "/code-review queued",
       mentions: [{ type: "skill", name: "code-review" }],
     },
   ];
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
-      name: "Edit queued message: @code-review queued",
+      name: "Edit queued message: /code-review queued",
     })
   );
   const textbox = screen.getByRole("textbox", { name: "Message input" });
   await waitFor(() =>
-    expect(textbox).toHaveTextContent(/^@code-review queued$/)
+    expect(textbox).toHaveTextContent(/^code-review queued$/)
   );
   expect(textbox.querySelectorAll('[data-mention-type="skill"]')).toHaveLength(
     1
@@ -1462,7 +1439,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   await user.type(textbox, "{Enter}");
   await waitFor(() => expect(pending).toHaveLength(1));
   expect(pending[0]).toMatchObject({
-    message: "@code-review queued",
+    message: "/code-review queued",
     delivery: "send",
     mentions: [{ type: "skill", name: "code-review" }],
   });
@@ -1476,7 +1453,7 @@ test("an edit that finishes after a chat switch returns its text to its own chat
   );
   const store = useChatSessionStore.getState();
   store.createSession("other");
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
       name: "Edit queued message: Queued follow-up",
@@ -1581,7 +1558,7 @@ test("the composer shows no subagent status; the activity card holds it", async 
       );
     return new Response(JSON.stringify(init?.method ? null : pending));
   });
-  render(<ChatInput {...props("input")} initialMessage="" />);
+  render(<ChatInput {...props("input")} initialContent={null} />);
   await waitFor(() =>
     expect(
       fetchSpy.mock.calls.some(([url]) => String(url).endsWith("/status"))
@@ -1599,17 +1576,15 @@ describe("approvals version in the status", () => {
     const statusReads = () =>
       fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/status"))
         .length;
-    render(<ChatInput {...props("input")} initialMessage="" />);
+    render(<ChatInput {...props("input")} initialContent={null} />);
     await waitFor(() => expect(statusReads()).toBe(1));
 
-    // The same version again: the chat already shows every request.
     await act(async () => {
       await swrMutate(SWR_KEYS.chatSessionStatus("session"));
     });
     expect(statusReads()).toBe(2);
     expect(fetchSettledChatSession).not.toHaveBeenCalled();
 
-    // A background agent opened or resolved a request.
     chatStatus = { ...IDLE_STATUS, approvals_version: "2" };
     await act(async () => {
       await swrMutate(SWR_KEYS.chatSessionStatus("session"));
@@ -1617,7 +1592,6 @@ describe("approvals version in the status", () => {
     await waitFor(() =>
       expect(fetchSettledChatSession).toHaveBeenCalledTimes(1)
     );
-    // The reload's version is the chat's new baseline.
     await waitFor(() =>
       expect(
         useChatSessionStore.getState().sessions.get("session")?.approvalsVersion
@@ -1631,7 +1605,7 @@ describe("approvals version in the status", () => {
 
   test("a status read that finds a version the load did not show reloads", async () => {
     chatStatus = { ...IDLE_STATUS, approvals_version: "2" };
-    render(<ChatInput {...props("input")} initialMessage="" />);
+    render(<ChatInput {...props("input")} initialContent={null} />);
     await waitFor(() =>
       expect(fetchSettledChatSession).toHaveBeenCalledTimes(1)
     );

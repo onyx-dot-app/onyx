@@ -43,8 +43,10 @@ import {
 } from "@opal/logos";
 import { tintedIcon } from "@opal/components";
 import type { IconFunctionComponent } from "@opal/types";
-import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
-import type { IntegrationShape } from "@/lib/integrations/types";
+import type {
+  IntegrationShape,
+  CatalogIntegrationView,
+} from "@/lib/integrations/types";
 import { stableTint } from "@/sections/customize/skillIcon";
 import { INTEGRATION_SHAPE_ICONS } from "@/sections/integrations/integrationLabels";
 
@@ -137,9 +139,7 @@ const BRANDS: readonly Brand[] = [
 interface LogoSource {
   name: string;
   shape: IntegrationShape;
-  preset_id: string | null;
   server_url?: string | null;
-  service_urls?: readonly string[];
 }
 
 /** The brand icon of a server host, then of a brand word in the name. */
@@ -167,18 +167,23 @@ function brandIcon(
 export function integrationLogo(
   integration: LogoSource
 ): IconFunctionComponent {
-  const preset = appType(integration.preset_id);
-  if (preset !== "CUSTOM") return getAppTypeLogo(preset);
-  // With no brand, the type icon takes a tint from the skill palette.
   return (
-    brandIcon(integration.name, [
-      integration.server_url,
-      ...(integration.service_urls ?? []),
-    ]) ??
+    brandIcon(integration.name, [integration.server_url]) ??
     tintedIcon(
       INTEGRATION_SHAPE_ICONS[integration.shape],
       stableTint(integration.name)
     )
+  );
+}
+
+/** The logo of a catalog entry: its brand, from its name or the URL of its
+ * first product. */
+export function catalogLogo(
+  entry: Pick<CatalogIntegrationView, "name" | "products">
+): IconFunctionComponent {
+  return (
+    brandIcon(entry.name, [entry.products[0]?.url]) ??
+    tintedIcon(INTEGRATION_SHAPE_ICONS.mcp_server, stableTint(entry.name))
   );
 }
 

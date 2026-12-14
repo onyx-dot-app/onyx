@@ -60,14 +60,10 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 DOCUMENT_ID_PREFIX = "azure_datalake"
-# Paths per checkpoint step. The listing allows up to 5000.
 PAGE_SIZE = 1000
-# Backstop for a cursor that cycles.
 _MAX_PAGES = 1_000_000
 BLOB_ENDPOINT_SUFFIX = "blob.core.windows.net"
 
-# Failures that stop the attempt: the credential or the account itself, not
-# one file.
 _ATTEMPT_ERRORS = (
     CredentialInvalidError,
     UnreachableValidationError,

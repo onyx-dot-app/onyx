@@ -41,7 +41,6 @@ logger = setup_logger()
 
 TEST_CONTAINER_NAME = "onyx-file-store-tests"
 
-# Azurite's well-known development-storage account.
 AZURITE_ACCOUNT_NAME = "devstoreaccount1"
 AZURITE_ACCOUNT_KEY = (
     "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/"
@@ -103,7 +102,6 @@ def file_store(
 
     yield store
 
-    # Remove all blobs written under this test's unique prefix.
     try:
         client = store._get_blob_service_client()
         container_client = client.get_container_client(TEST_CONTAINER_NAME)

@@ -20,7 +20,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/vsock"
 )
 
-// version is set with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {

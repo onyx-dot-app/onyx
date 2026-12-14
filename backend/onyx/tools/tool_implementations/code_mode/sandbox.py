@@ -118,7 +118,6 @@ DUMP_MEMORY_MESSAGE = (
     "completed; check before you retry. Keep less data in memory, for example by "
     "storing results with store() and keeping only what you need."
 )
-# Follows the MemoryError of a program that ran out of its memory.
 PROGRAM_MEMORY_HINT = (
     "The program ran out of memory. Keep less data in memory: keep only the "
     "parts of tool results that you need, or, in a chat with a sandbox, save "
@@ -216,12 +215,9 @@ _SYNC_SLEEP = "system.sleep"
 SANDBOX_NAMES: frozenset[str] = frozenset(
     {*IMPORTABLE_MODULES, TOOLS_NAMESPACE, YIELD_CONTROL_FUNCTION}
 )
-# OS calls of an import: the type checker's stub request and the import itself.
-# Monty answers them from the session's external modules.
 _IMPORT_STUBS = "import_stubs"
 _IMPORT_CALLS: frozenset[str] = frozenset({"import", _IMPORT_STUBS})
 _ASYNC_SLEEP = "system.async_sleep"
-# Monty's own message when a segment exceeds `max_feed_duration_secs`.
 _COMPUTE_LIMIT_MESSAGE = re.compile(r"feed time limit exceeded: \S+ > \S+")
 
 # Type errors on calls to tool functions are reliable: the stubs are exact. Other
@@ -249,8 +245,6 @@ AWAITS_INPUT = AwaitsInput()
 # Runs on a worker thread. The return value goes to the program, except
 # AWAITS_INPUT; an Exception is raised inside the program.
 ExternalCallHandler = Callable[[ExternalCall], object]
-# How a wait of the program ends: one of its calls ended, it gives up its
-# worker, or every call it waits for waits for input.
 _Waited = Literal["ended", "yield", "park"]
 
 
@@ -445,7 +439,6 @@ def _sandbox_exception(error: BaseException) -> Exception:
 def _sleep_seconds(call: FunctionSnapshot) -> float:
     requested = call.args[0] if call.args else call.kwargs.get("seconds", 0)
     seconds = float(requested) if isinstance(requested, (int, float)) else 0.0
-    # Also maps NaN to 0.
     return seconds if seconds > 0 else 0.0
 
 
@@ -474,7 +467,6 @@ class _ToolCallThreads:
         self._limit = limit
         self._in_use = 0
         self._held: dict[Callable[[], None], int] = {}
-        # Wake-ups of programs whose queued calls wait for a thread.
         self._waiting: set[Callable[[], None]] = set()
         # Programs that ended while their calls still held threads: calls that
         # ignore cancellation, such as hung tools.
@@ -703,8 +695,6 @@ class _SuspendedBytes:
     (MAX_SUSPENDED_BYTES): suspended ones and parked ones."""
 
     def __init__(self, limit: int) -> None:
-        # Reentrant: a garbage collection inside `reserve` can release a
-        # parked program's bytes (`CodeCell._park`).
         self._lock = threading.RLock()
         self._free = limit
 
@@ -763,6 +753,7 @@ class _Run:
         on_yield: Callable[[], None],
         on_call_started: Callable[[Future[object]], None] | None = None,
         elapsed_seconds: float = 0.0,
+        global_values: Mapping[str, object] | None = None,
     ) -> None:
         self.limits = limits
         self.on_call_started = on_call_started
@@ -786,8 +777,9 @@ class _Run:
         }
         # Results of async host function calls, until the program awaits them.
         self.host_results: dict[int, ExternalSettledResult] = {}
-        # The global names of the host functions, such as `store`.
         self.host_names = frozenset(functions) | frozenset(async_functions)
+        # Globals that hold data, such as `ALL_TOOLS`.
+        self.global_values = dict(global_values or {})
         # Every function a program can call, as the type checker names it; it
         # stops calls to these with wrong arguments.
         self.checked_names = self.host_names | frozenset(
@@ -810,15 +802,12 @@ class _Run:
         self.ended: float | None = None
         # Unfinished tool calls by sandbox call id, in call order.
         self.calls: dict[int, PendingCall] = {}
-        # Unfinished sleeps by sandbox call id: the monotonic time each one ends.
         self.sleeps: dict[int, float] = {}
-        # Set when a call ends, a tool call thread frees up, or the run is cancelled.
         self.wake = threading.Event()
         self.tool_calls = 0
         # Bytes of the program's last dump; a dump this large that cannot fit is
         # not attempted.
         self.last_dump_bytes = 0
-        # Non-fatal type checker diagnostics of the program.
         self.type_check_notes: str | None = None
 
     def start_clock(self) -> None:
@@ -855,11 +844,12 @@ class _Run:
             self.check()
             if isinstance(state, NameLookupSnapshot):
                 name = state.variable_name
-                state = (
-                    state.resume(value=_function_reference(name))
-                    if name in self.host_names
-                    else state.resume()
-                )
+                if name in self.host_names:
+                    state = state.resume(value=_function_reference(name))
+                elif name in self.global_values:
+                    state = state.resume(value=self.global_values[name])
+                else:
+                    state = state.resume()
             elif isinstance(state, FunctionSnapshot):
                 if state.is_os_function and state.function_name in _IMPORT_CALLS:
                     if (
@@ -869,7 +859,6 @@ class _Run:
                         raise _Aborted("failed", TOOLS_IMPORT_MESSAGE)
                     state = state.resume_auto()
                 elif state.is_os_function and state.function_name == _SYNC_SLEEP:
-                    # A resumed program announces the same sleep call again.
                     self.sleeps.setdefault(
                         state.call_id, time.monotonic() + _sleep_seconds(state)
                     )
@@ -904,8 +893,6 @@ class _Run:
                 name, *self.async_functions[name], call
             )
             return ExternalFuture(future=...)
-        # A call of a `tools` function arrives as `tools.<name>`, and a call of
-        # an undefined name as that name.
         prefix, _, name = name.rpartition(".")
         if prefix != TOOLS_NAMESPACE or name not in self.function_names:
             hint = (
@@ -1086,7 +1073,6 @@ class _Run:
                     return "park"
                 if yield_worker and _worker_demand.gives_up(self.wake.set):
                     return "yield"
-                # A sleep's end sets no event.
                 wakeup = min(
                     (self.sleeps[i] for i in pending if i in self.sleeps),
                     default=math.inf,
@@ -1129,7 +1115,6 @@ class _Run:
                     exception=_sandbox_exception(error)
                 )
             else:
-                # Cancellation and other control flow end the execution.
                 raise error
         return results
 
@@ -1456,6 +1441,7 @@ def execute_program(
     handler: ExternalCallHandler,
     cancellation: CancellationSignal,
     limits: SandboxLimits,
+    global_values: Mapping[str, object],
     on_print: Callable[[str], None],
     on_yield: Callable[[], None],
     on_call_started: Callable[[Future[object]], None] | None = None,
@@ -1467,6 +1453,8 @@ def execute_program(
     worker. Raises the handler's BaseException.
 
     `stubs` types the program's functions and includes PRELUDE_STUBS.
+    `global_values` holds the data globals, such as `ALL_TOOLS`, that `stubs`
+    declares.
     `cancellation` stops the program at once, also while it computes or waits.
     `on_print` receives the printed text and `on_yield` each yield_control() call,
     both on the driver thread. `on_call_started` receives the future of each
@@ -1501,6 +1489,7 @@ def execute_program(
         on_yield=on_yield,
         on_call_started=on_call_started,
         elapsed_seconds=parked.state.elapsed_seconds if parked is not None else 0.0,
+        global_values=global_values,
     )
     if parked is not None:
         run.tool_calls = parked.state.tool_calls
@@ -1509,7 +1498,6 @@ def execute_program(
             call_id: PendingCall(external=external)
             for call_id, external in parked.state.waiting.items()
         }
-        # The answered calls start while the program waits for a worker.
         run.start_queued()
 
     def begin(session: MontySession) -> SyncSnapshot | ProgramStopped:
@@ -1537,7 +1525,6 @@ def execute_program(
             type_check_notes=None
             if status == "completed"
             else bounded(run.type_check_notes, "type checker notes"),
-            # A stop can surface as an exception that the program raises.
             commits_store=status == "completed"
             or (raised and run.abort_reason() is None),
             unawaited_calls=run.unawaited_calls() if status == "completed" else (),
@@ -1560,7 +1547,6 @@ def execute_program(
     except _Aborted as aborted:
         return finish(aborted.status, error=str(aborted))
     except MontyCrashedError as error:
-        # `_watched` kills the worker on cancellation and at the deadline.
         aborted = run.abort_reason()
         if aborted is not None:
             return finish(aborted.status, error=str(aborted))
@@ -1662,7 +1648,6 @@ def _drive(
                     ):
                         offered = _offered(run, suspended.snapshot, park, reserved=True)
                         if offered is not None:
-                            # The parked program holds the reservation now.
                             suspended = None
                             return offered
     finally:

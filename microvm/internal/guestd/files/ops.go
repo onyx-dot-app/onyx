@@ -167,8 +167,6 @@ func (s *Store) checkData(size int64, sum string) (string, error) {
 	return sum, nil
 }
 
-// spool writes exactly size bytes of r to a new temporary file in dir and
-// checks the SHA-256. It returns the temp name and the hex SHA-256.
 func (s *Store) spool(ctx context.Context, root *os.Root, dir string, size int64, want string, mode fs.FileMode, r io.Reader) (string, string, error) {
 	tmp := path.Join(dir, randName(writePrefix))
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -267,8 +265,6 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	return infoOf(shown, fi), sum, nil
 }
 
-// openWrite opens the root of a write and the path in it, and the path to
-// report. With no session ID, p is an absolute VM path.
 func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string, string, error) {
 	if sessionID == "" {
 		e, err := s.openVMEntry(p, mkParents, true)
@@ -728,8 +724,6 @@ func statPath(root *os.Root, rel string) PathStat {
 	return st
 }
 
-// errPathEscapes is the error that os.Root wraps for a path that leaves the
-// root (absolute link targets included). The os package does not export it.
 var errPathEscapes = func() error {
 	root, err := os.OpenRoot("/")
 	if err != nil {

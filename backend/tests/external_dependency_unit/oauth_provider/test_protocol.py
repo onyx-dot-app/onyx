@@ -113,7 +113,6 @@ async def protocol_client(
     def search(
         user: User = Depends(require_permission(Permission.READ_SEARCH)),
     ) -> dict[str, str]:
-        # Lets a test check the actor of an event written under an OAuth token.
         emit_audit_event(
             AuditAction.PERMISSION_DENIED,
             AuditOutcome.DENIED,
@@ -169,7 +168,6 @@ async def protocol_client(
 
 
 async def _register(client: httpx.AsyncClient) -> str:
-    # The random name isolates registry cleanup from other concurrently running tests.
     name = client.headers["X-Mcp-Test-Owner"]
     response = await client.post(
         "/oauth-provider/register",
@@ -356,7 +354,6 @@ async def test_complete_consent_exchange_refresh_and_revoke(
         response = await _exchange(protocol_client, client_id, code, verifier)
         assert response.status_code == 200, response.text
         tokens = response.json()
-        # A client that asks for read:search still gets every supported scope.
         assert tokens["scope"] == "read:search read:chat"
         bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
         introspected = await protocol_client.get(

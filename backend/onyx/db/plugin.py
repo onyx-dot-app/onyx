@@ -22,12 +22,26 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Select, and_, case, delete, func, select, tuple_
+from sqlalchemy import (
+    Select,
+    and_,
+    case,
+    delete,
+    func,
+    select,
+    true,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from onyx.auth.permissions import has_global_permission, has_permission
+from onyx.auth.permissions import (
+    has_global_permission,
+    has_permission,
+    request_token_allows,
+)
 from onyx.auth.scoped_permissions import assert_within_scope
 from onyx.db.enums import (
     MarketplaceKind,
@@ -35,6 +49,7 @@ from onyx.db.enums import (
     PermissionAuthority,
     PluginInstallationPolicy,
     PluginPublishingPolicy,
+    PluginReviewStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
@@ -42,6 +57,7 @@ from onyx.db.models import (
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
+    PluginReviewRequest,
     PluginSkill,
     PluginVersion,
     User,
@@ -50,6 +66,7 @@ from onyx.db.models import (
 )
 from onyx.db.plugin_access import (
     holds_one_root_skill,
+    review_state,
     seen_by_organization,
     visible_plugin_ids,
 )
@@ -70,17 +87,19 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.store import load_settings
 from onyx.skills.models import (
     PluginFileEntry,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginVersionContent,
 )
 
-# Same fixed id as the migration that made the plugin tables.
 ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 
 _PLUGIN_NAME_INDEX = "uq_plugin_marketplace_name"
 
 NameClashAction = Literal["raise", "rename"]
+VersionReviewStatus = Literal["draft", "pending", "denied", "published"]
+PublishAction = Literal["publish", "review", "off"]
 SkillKey = tuple[UUID, str]
 _RENAME_ATTEMPTS = 3
 
@@ -106,7 +125,6 @@ def get_or_create_user_uploads__no_commit(user_id: UUID, db_session: Session) ->
     db_session.execute(
         insert(Marketplace)
         .values(
-            # Same id as SQL md5('user_uploads:' || user_id)::uuid.
             id=UUID(
                 hashlib.md5(
                     f"user_uploads:{user_id}".encode(), usedforsecurity=False
@@ -290,6 +308,14 @@ def _add_version_rows(
             if content.needs is not None
             else None
         ),
+        hooks=(
+            [
+                hook.model_dump(mode="json", exclude={"supported"})
+                for hook in content.hooks
+            ]
+            if content.hooks is not None
+            else None
+        ),
         created_by_user_id=created_by.id if created_by is not None else None,
         created_by_email=created_by.email if created_by is not None else None,
     )
@@ -470,23 +496,35 @@ def version_description(content: PluginVersionContent) -> str | None:
 
 def list_plugin_versions(
     plugin_id: UUID, db_session: Session
-) -> list[tuple[PluginVersion, bool, bool, bool]]:
+) -> list[tuple[PluginVersion, bool, VersionReviewStatus]]:
     """Every version of a plugin, newest first, with whether it is the
-    current, the published and the pending version."""
-    return [
-        (version, bool(is_current), bool(is_published), bool(is_pending))
-        for version, is_current, is_published, is_pending in db_session.execute(
-            select(
-                PluginVersion,
-                PluginVersion.id == Plugin.current_version_id,
-                PluginVersion.id == Plugin.published_version_id,
-                PluginVersion.id == Plugin.pending_version_id,
-            )
-            .join(Plugin, Plugin.id == PluginVersion.plugin_id)
-            .where(PluginVersion.plugin_id == plugin_id)
-            .order_by(PluginVersion.version_number.desc())
-        ).tuples()
-    ]
+    current version, and its review status."""
+    review = review_state()
+    versions: list[tuple[PluginVersion, bool, VersionReviewStatus]] = []
+    for version, is_current, is_published, is_pending, is_denied in db_session.execute(
+        select(
+            PluginVersion,
+            PluginVersion.id == Plugin.current_version_id,
+            PluginVersion.id == Plugin.published_version_id,
+            PluginVersion.version_number == review.c.pending_version_number,
+            PluginVersion.version_number == review.c.denied_version_number,
+        )
+        .join(Plugin, Plugin.id == PluginVersion.plugin_id)
+        .outerjoin(review, true())
+        .where(PluginVersion.plugin_id == plugin_id)
+        .order_by(PluginVersion.version_number.desc())
+    ).tuples():
+        status: VersionReviewStatus = (
+            "published"
+            if is_published
+            else "pending"
+            if is_pending
+            else "denied"
+            if is_denied
+            else "draft"
+        )
+        versions.append((version, bool(is_current), status))
+    return versions
 
 
 def get_plugin_version(
@@ -510,7 +548,6 @@ class StoredVersionContent(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
     bundle_file_id: str | None
-    # Name and description in the frontmatter of the skill at the bundle root.
     name: str | None
     description: str | None
     file_manifest: list[PluginFileEntry] | None
@@ -666,6 +703,41 @@ def get_versions_manifests(
     }
 
 
+def get_published_version_ids(
+    plugin_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, UUID]:
+    """The published version of each plugin that has one."""
+    ids = sorted(set(plugin_ids))
+    if not ids:
+        return {}
+    return {
+        plugin_id: version_id
+        for plugin_id, version_id in db_session.execute(
+            select(Plugin.id, Plugin.published_version_id).where(
+                Plugin.id.in_(ids), Plugin.published_version_id.is_not(None)
+            )
+        ).tuples()
+        if version_id is not None
+    }
+
+
+def get_versions_hooks(
+    version_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, list[PluginHook]]:
+    """The hook entries of each version that stored them."""
+    ids = sorted(set(version_ids))
+    if not ids:
+        return {}
+    return {
+        version_id: [PluginHook.model_validate(hook) for hook in hooks or []]
+        for version_id, hooks in db_session.execute(
+            select(PluginVersion.id, PluginVersion.hooks).where(
+                PluginVersion.id.in_(ids), PluginVersion.hooks.is_not(None)
+            )
+        ).tuples()
+    }
+
+
 class VersionSkill(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -703,7 +775,18 @@ def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID 
     )
 
 
-# --- Skill plugins and their access ----------------------------------------
+def assert_can_create_plugins(user: User | None) -> None:
+    """A scoped plugin manager holds the token by scope. The token of the
+    request must allow it too."""
+    if (
+        user is None
+        or has_permission(user, Permission.CREATE_PLUGINS) is PermissionAuthority.NONE
+        or not request_token_allows(Permission.CREATE_PLUGINS)
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You do not have the permission to add plugins or skills. Ask an admin.",
+        )
 
 
 def create_plugin__no_commit(
@@ -713,6 +796,7 @@ def create_plugin__no_commit(
     author: User,
     db_session: Session,
 ) -> Plugin:
+    assert_can_create_plugins(author)
     marketplace_id = get_or_create_user_uploads__no_commit(author.id, db_session)
     if plugin_name_taken(marketplace_id, name, db_session):
         raise plugin_name_taken_error(
@@ -757,6 +841,8 @@ def create_synced_plugin__no_commit(
 ) -> Plugin:
     if content.manifest is None:
         raise RuntimeError("Bug: a synced plugin has a manifest.")
+    if marketplace.owner_user_id is not None:
+        assert_can_create_plugins(created_by)
     plugin_id = uuid4()
     version_id = uuid4()
     plugin = Plugin(
@@ -855,10 +941,10 @@ def publish_plugin__no_commit(
     on_name_clash: NameClashAction,
     db_session: Session,
 ) -> None:
-    """Publish a plugin to the organization: move it to the Organization library,
-    set published_version_id to current_version_id and clear the pending
-    request. Publishing is one-way. A plugin that is already in the
-    Organization library does not change.
+    """Publish a plugin to the organization: supersede the pending request,
+    move the plugin to the Organization library and set published_version_id
+    to current_version_id. Publishing is one-way. A plugin that is already in
+    the Organization library does not move.
 
     On a name clash in the Organization library, "raise" refuses with CONFLICT
     and "rename" takes the next free name (deploy-2)."""
@@ -866,6 +952,9 @@ def publish_plugin__no_commit(
     if plugin is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
     refuse_if_synced(plugin)
+    end_pending_review__no_commit(
+        plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
+    )
     library_id = get_or_create_organization_library__no_commit(db_session)
     if plugin.marketplace_id == library_id:
         return
@@ -880,40 +969,109 @@ def publish_plugin__no_commit(
         db_session=db_session,
     )
     plugin.published_version_id = plugin.current_version_id
-    plugin.pending_version_id = None
     db_session.flush()
+
+
+def publish_version__no_commit(
+    plugin: Plugin, version_id: UUID, db_session: Session
+) -> None:
+    """Publish a version of a locked plugin, with no Publishing check: a
+    first publish moves the plugin to the Organization library."""
+    publish_plugin__no_commit(plugin.id, "raise", db_session)
+    plugin.published_version_id = version_id
+    db_session.flush()
+
+
+def end_pending_review__no_commit(
+    plugin_id: UUID,
+    status: PluginReviewStatus,
+    decided_by_user_id: UUID | None,
+    db_session: Session,
+    version_id: UUID | None = None,
+    reason: str | None = None,
+) -> PluginReviewRequest | None:
+    """End the plugin's pending review request with ``status``: any pending
+    request, or only the one for ``version_id``. Returns the ended request,
+    or None when there is none."""
+    return db_session.scalars(
+        update(PluginReviewRequest)
+        .where(
+            PluginReviewRequest.plugin_id == plugin_id,
+            PluginReviewRequest.status == PluginReviewStatus.PENDING,
+            *(
+                [PluginReviewRequest.version_id == version_id]
+                if version_id is not None
+                else []
+            ),
+        )
+        .values(
+            status=status,
+            decided_by_user_id=decided_by_user_id,
+            decided_at=func.now(),
+            reason=reason,
+        )
+        .returning(PluginReviewRequest)
+        .execution_options(synchronize_session=False)
+    ).one_or_none()
+
+
+def publish_action(
+    actor: User | None,
+    policy: PluginPublishingPolicy,
+    hooks: Iterable[PluginHook],
+) -> PublishAction:
+    """What a publish by ``actor`` does: the one place the Publishing setting
+    applies. ``hooks`` are those of the new and the published version.
+    ``actor`` None (a system write) and an organization-wide plugin manager
+    always publish. A hook runs any file of its plugin in each user's sandbox,
+    so a member's publish of a plugin with a hook that Onyx runs needs an
+    admin's review."""
+    if actor is None or has_global_permission(actor, Permission.MANAGE_PLUGINS):
+        return "publish"
+    if policy == PluginPublishingPolicy.OFF:
+        return "off"
+    if policy == PluginPublishingPolicy.REQUIRES_REVIEW or any(
+        hook.supported for hook in hooks
+    ):
+        return "review"
+    return "publish"
 
 
 def publish_or_request_review__no_commit(
     plugin: Plugin,
     version_id: UUID,
     actor: User | None,
+    policy: PluginPublishingPolicy,
+    hooks: Iterable[PluginHook],
     db_session: Session,
 ) -> None:
-    """Publish a version of a locked plugin, or make it the pending request
-    (replacing any older one) when the Publishing setting requires review for
-    ``actor``; OFF raises. The one place the setting applies. ``actor`` None
-    is a system or approved publish and always publishes. An organization-wide
-    plugin manager always publishes. A publish clears the pending request."""
+    """Publish a version of a locked plugin, or request a review of it, as
+    ``publish_action`` decides; OFF raises. ``policy`` is the Publishing
+    setting, read so that an error stops the publish. ``hooks`` are those of
+    the version and the published one. A new request or a publish supersedes
+    the pending request."""
     refuse_if_synced(plugin)
-    if actor is not None and not has_global_permission(
-        actor, Permission.MANAGE_PLUGINS
-    ):
-        # A setting that cannot be read stops the publish.
-        policy = load_settings(raise_on_error=True).plugin_publishing
-        if policy == PluginPublishingPolicy.OFF:
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "Publishing to the organization is turned off. Ask an admin to "
-                "publish this skill.",
-            )
-        if policy == PluginPublishingPolicy.REQUIRES_REVIEW:
-            plugin.pending_version_id = version_id
-            db_session.flush()
-            return
-    publish_plugin__no_commit(plugin.id, "raise", db_session)
-    plugin.published_version_id = version_id
-    plugin.pending_version_id = None
+    action = publish_action(actor, policy, hooks)
+    if action == "off":
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Publishing to the organization is turned off. Ask an admin to "
+            "publish this skill.",
+        )
+    if action == "publish" or actor is None:
+        publish_version__no_commit(plugin, version_id, db_session)
+        return
+    end_pending_review__no_commit(
+        plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
+    )
+    db_session.add(
+        PluginReviewRequest(
+            plugin_id=plugin.id,
+            version_id=version_id,
+            status=PluginReviewStatus.PENDING,
+            requested_by_user_id=actor.id,
+        )
+    )
     db_session.flush()
 
 
@@ -1001,9 +1159,6 @@ def set_plugin_preferences__no_commit(
     )
 
 
-# --- Access changes ----------------------------------------------------------
-
-
 class PluginAccessMode(str, Enum):
     """REPLACE: the supplied grants are the new set. ADD_ONLY: the supplied
     grants are added to the current ones or change their level; no grant is
@@ -1076,7 +1231,6 @@ class AccessRows(BaseModel):
 
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
-    # For an integration: its company setting is above NOT_AVAILABLE.
     published: bool
     user_grants: dict[UUID, SkillSharePermission]
     group_rows: dict[int, PluginGroupRow]
@@ -1485,6 +1639,8 @@ def _apply_to_plugin__no_commit(
     locked: _LockedPlugin,
     change: PluginAccessChange,
     actor: User | None,
+    policy: PluginPublishingPolicy | None,
+    hooks: Mapping[UUID, list[PluginHook]],
     db_session: Session,
 ) -> None:
     plugin = locked.plugin
@@ -1494,7 +1650,7 @@ def _apply_to_plugin__no_commit(
         is PermissionAuthority.SCOPED
     ):
         _check_user_shares_in_managed_scope(locked, actor, db_session)
-    if change.publish:
+    if policy is not None:
         if (
             actor is not None
             and plugin.author_user_id != actor.id
@@ -1509,6 +1665,8 @@ def _apply_to_plugin__no_commit(
                 plugin,
                 plugin.current_version_id,
                 actor,
+                policy,
+                hooks.get(plugin.current_version_id, []),
                 db_session,
             )
 
@@ -1550,11 +1708,30 @@ def apply_plugin_access_change__no_commit(
         return PluginAccessResult(failures={})
     plugins, failures = _lock_for_access_change(ids, change, db_session)
     check_access_change(plugins.values(), change, actor, db_session)
+    # Read once for the set. A setting that cannot be read stops the publish.
+    policy = (
+        load_settings(raise_on_error=True).plugin_publishing if change.publish else None
+    )
+    # Only a private plugin publishes, so it has no published hooks.
+    hooks = (
+        get_versions_hooks(
+            (
+                locked.plugin.current_version_id
+                for locked in plugins.values()
+                if locked.plugin.published_version_id is None
+            ),
+            db_session,
+        )
+        if change.publish
+        else {}
+    )
 
     for plugin_id, locked in plugins.items():
         try:
             with db_session.begin_nested():
-                _apply_to_plugin__no_commit(locked, change, actor, db_session)
+                _apply_to_plugin__no_commit(
+                    locked, change, actor, policy, hooks, db_session
+                )
         except OnyxError as exc:
             failures[plugin_id] = exc
     return PluginAccessResult(failures=failures)

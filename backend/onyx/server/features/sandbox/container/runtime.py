@@ -25,8 +25,6 @@ from onyx.server.features.sandbox.labels import (
     SANDBOX_KIND_HARNESS,
 )
 
-# The daemon's files in the container (README contract: file calls with no
-# session refuse /run/craft-fc).
 DAEMON_FILES_DIR = "/run/craft-fc/daemon"
 DAEMON_KEY_FILE = "key"
 DAEMON_CERT_FILE = "tls.crt"

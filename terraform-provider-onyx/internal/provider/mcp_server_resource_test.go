@@ -121,7 +121,6 @@ resource "onyx_mcp_server" "token" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("onyx_mcp_server.token", "auth_type", "API_TOKEN"),
 					resource.TestCheckResourceAttr("onyx_mcp_server.token", "api_token", "token-one"),
-					// Onyx writes the header template itself for a shared token.
 					resource.TestCheckResourceAttr("onyx_mcp_server.token", "auth_template_headers.Authorization", "Bearer {api_key}"),
 				),
 			},
@@ -306,8 +305,6 @@ resource "onyx_mcp_server" "acl" {
 	})
 }
 
-// testAccCurrentUserID returns the id of the user the acceptance suite
-// authenticates as, which is a real user row usable in an access list.
 func testAccCurrentUserID(t *testing.T) string {
 	t.Helper()
 	base := strings.TrimRight(testAccServerURL(), "/")

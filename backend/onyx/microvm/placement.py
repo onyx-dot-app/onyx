@@ -98,7 +98,6 @@ _PLACEMENT_LOCK_PREFIX = "sandbox_fc:place_lock:"
 PLACEMENT_LOCK_WAIT_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 15
 _LOCK_LEASE_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 30
 
-# Capacity reasons that are not agent ErrorReasons.
 REASON_NO_NODES = "NO_NODES"
 REASON_NODE_UNREACHABLE = "NODE_UNREACHABLE"
 # Create returned a VM that is not running (the agent keeps exited VMs).
@@ -116,12 +115,12 @@ _NEXT_NODE_REASONS: frozenset[HostAgentErrorReason] = frozenset(
         HostAgentErrorReason.CAPACITY_VM_SLOTS,
         HostAgentErrorReason.VMM_FAILED,
         HostAgentErrorReason.NODE_DRAINING,
-        # The VM stopped or exited during Create.
         HostAgentErrorReason.VM_NOT_RUNNING,
     }
 )
 # Attempts per placement call: the first, and one after an unusable VM.
 _MAX_ATTEMPTS = 2
+_KEY_CLAIM_TRIES = 8
 
 
 class _Unusable(Exception):
@@ -588,7 +587,6 @@ def _try_node(
                 request.sandbox_id, node.node_id, e.reason.value
             ) from e
         if e.reason not in _NEXT_NODE_REASONS:
-            # Not a known refusal: the outcome is unknown.
             raise capacity_unavailable_error(
                 [*refusals, _refusal(node.node_id, e)]
             ) from e
@@ -675,18 +673,22 @@ def _key_for_attempt(
 ) -> tuple[SecretStr, bytes]:
     """The attempt's stored key, or a new one, stored under this placement's
     reservation owner before Create sends it. Returns the stored value."""
-    claimed = claim_sandbox_daemon_key(
-        tenant_cache,
-        request.sandbox_id,
-        attempt=request.attempt,
-        owner=reservation.current.owner,
-        new_key=new_sandboxd_key(),
-    )
-    if claimed is None:
-        raise SandboxProvisionContentionError(
-            f"Sandbox {request.sandbox_id} daemon key changed during placement"
+    for _ in range(_KEY_CLAIM_TRIES):
+        claimed = claim_sandbox_daemon_key(
+            tenant_cache,
+            request.sandbox_id,
+            attempt=request.attempt,
+            owner=reservation.current.owner,
+            new_key=new_sandboxd_key(),
         )
-    return claimed
+        if claimed is not None:
+            return claimed
+        found = get_sandbox_reservation(tenant_cache, request.sandbox_id)
+        if found is None or found[1] != reservation.raw:
+            break
+    raise SandboxProvisionContentionError(
+        f"Sandbox {request.sandbox_id} daemon key changed during placement"
+    )
 
 
 def _release_refused(
@@ -818,7 +820,6 @@ def place_sandbox_vm(
         )
         if existing is not None:
             return existing
-        # Also for a VM that replaces a stopped one.
         check_new_sandbox_start(
             request.tenant_id, request.sandbox_id, HarnessBackend.FIRECRACKER
         )

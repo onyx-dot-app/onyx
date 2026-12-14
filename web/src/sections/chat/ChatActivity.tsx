@@ -1,7 +1,6 @@
 "use client";
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
@@ -23,20 +22,23 @@ import {
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { formatDurationSeconds } from "@opal/time";
 import {
-  useCurrentMessageTree,
+  useChatSessionStore,
+  useCurrentChatState,
   useRightPanelShown,
 } from "@/app/app/stores/useChatSessionStore";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
+import { useKeptPageShown } from "@opal/navigation";
 import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
-import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  useChatSubagents,
+  usePublishedFiles,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import {
   SubagentLinksContext,
   useSubagentNavigation,
 } from "@/lib/chat/subagents";
-import {
-  readWaitingToolRequests,
-  useToolRequestUi,
-} from "@/lib/chat/toolApprovals";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
@@ -46,6 +48,12 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { getFileIcon } from "@/lib/utils";
+import { useChromeBrowserState } from "@/lib/chat/browser/hooks";
+import { useSettings } from "@/lib/settings/hooks";
+import {
+  ChromeActivityRow,
+  ChromeMissingRow,
+} from "@/sections/chat/browser/ChromeActivityRow";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -138,8 +146,6 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
           <div className="relative min-w-6">
             <Hoverable.Item group="chatActivityAgent" variant="appear-on-rest">
               <div className="text-end no-hover:invisible">
-                {/* Plain text: a button label animates its changes, so each
-                    tick would flash */}
                 {startedAt !== undefined && (
                   <Text
                     as="p"
@@ -166,7 +172,6 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
                   tooltip={t("stopTooltip")}
                   aria-label={t("stop", { name })}
                   onClick={(event) => {
-                    // The row opens the agent
                     event.stopPropagation();
                     void onStop(agent.id);
                   }}
@@ -212,27 +217,11 @@ export default function ChatActivity({
   const t = useTranslations("chat.activity");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const tree = useCurrentMessageTree();
-  // Requests that this client already decided or answered leave at once, as
-  // their cards do, before the server's resolution arrives
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
-  const waiting = useMemo(
-    () =>
-      (tree ? readWaitingToolRequests(tree) : []).filter((item) =>
-        item.kind === "approval"
-          ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
-            "pending"
-          : (localAnswers.get(item.request.question_request_id)?.kind ??
-              "pending") === "pending"
-      ),
-    [tree, localStatuses, localAnswers]
-  );
+  const waiting = useWaitingToolRequests();
   const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
   const publishedFiles = usePublishedFiles("current");
   const files = showFiles ? publishedFiles : NO_FILES;
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
-  // Finished agents fold under one row, as their own list
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
   const liveAgents = agents.filter((agent) => !isFinished(agent));
@@ -260,11 +249,68 @@ export default function ChatActivity({
       setOpen(true);
     previousLiveCount.current = liveCount;
   }, [liveCount, newAtLoad]);
+  // The chat's use of the user's Chrome; a turn binds Chrome as it starts,
+  // so the card reads it again while a reply runs
+  // An incognito chat cannot use Chrome
+  const incognito = useChatSessionStore(
+    (store) => store.sessions.get(sessionId)?.incognito ?? false
+  );
+  const chromeAvailable =
+    (useSettings().chrome_browser_available ?? false) && !incognito;
+  const replying = useCurrentChatState() !== "input";
+  const chrome = useChromeBrowserState(
+    chromeAvailable ? sessionId : null,
+    replying
+  );
+  // A refusal (4xx other than 429) ends the access; a transient failure
+  // keeps the last grant
+  const chromeStatus = chrome.error?.status ?? 0;
+  const chromeRefused =
+    chromeStatus >= 400 && chromeStatus < 500 && chromeStatus !== 429;
+  const chromeGrant = chromeRefused ? null : (chrome.data?.grant ?? null);
+  // The chat's "Your Chrome" switch is on, but no Chrome is connected
+  const chromeMissing =
+    !chromeGrant &&
+    chrome.data?.use_chrome === true &&
+    chrome.data.installations.length === 0;
+  const chromeShown = !!chromeGrant || chromeMissing;
+  // Chrome access, or a missing Chrome, that shows up opens the card; so
+  // does one in the first read during a reply, as a new chat binds Chrome
+  // before that read.
+  const hadChrome = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (chrome.data === undefined) return;
+    const before = hadChrome.current;
+    if (chromeShown && (before === false || (before === null && replying)))
+      setOpen(true);
+    hadChrome.current = chromeShown;
+  }, [chrome.data, chromeShown, replying]);
+  // A reply that ends before the first poll can leave a new grant unread:
+  // read once more when it ends.
+  const wasReplying = useRef(replying);
+  const refreshChrome = chrome.mutate;
+  useEffect(() => {
+    if (wasReplying.current && !replying) void refreshChrome();
+    wasReplying.current = replying;
+  }, [replying, refreshChrome]);
+  // Stop and Turn Off end the access: the row goes at once, even when the
+  // next read fails.
+  const chromeEnded = async () => {
+    await chrome.mutate(
+      (current) => current && { ...current, grant: null, use_chrome: false }
+    );
+  };
   const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
-  // Beside a closed output panel, the chat makes room for the card
   const docked = !useRightPanelShown();
+  // The slot is outside the chat page, so a hidden page must not fill it.
+  const pageShown = useKeptPageShown();
 
-  if (waiting.length === 0 && agents.length === 0 && files.length === 0)
+  if (
+    waiting.length === 0 &&
+    agents.length === 0 &&
+    files.length === 0 &&
+    !chromeShown
+  )
     return null;
 
   const nudge = (requestId: string) => () =>
@@ -281,6 +327,7 @@ export default function ChatActivity({
         onClick={() => setOpen((value) => !value)}
       />
       {open &&
+        pageShown &&
         activitySlot &&
         createPortal(
           <div
@@ -293,6 +340,25 @@ export default function ChatActivity({
             className="absolute end-3 top-14 z-30 max-h-[calc(100%-4.25rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-12 border border-border-01 bg-background-neutral-00 p-2 shadow-box"
           >
             <Section gap={0.75} alignItems="stretch" height="auto">
+              {chromeShown && (
+                <Section gap={0.5} alignItems="stretch" height="auto">
+                  <Text as="p" font="secondary-action" color="text-03">
+                    {t("chrome.title")}
+                  </Text>
+                  {chromeGrant ? (
+                    <ChromeActivityRow
+                      sessionId={sessionId}
+                      grant={chromeGrant}
+                      onChange={chromeEnded}
+                    />
+                  ) : (
+                    <ChromeMissingRow
+                      sessionId={sessionId}
+                      onChange={chromeEnded}
+                    />
+                  )}
+                </Section>
+              )}
               {waiting.length > 0 && (
                 <Section gap={0.5} alignItems="stretch" height="auto">
                   <Text as="p" font="secondary-action" color="text-03">

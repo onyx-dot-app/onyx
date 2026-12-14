@@ -35,7 +35,6 @@ export function truncate(input: string, max: number): string {
   return max === 0 ? "" : `${input.slice(0, max - 1)}…`;
 }
 
-// Embedding, override and isolate controls, and the directional marks.
 const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g;
 
 /**

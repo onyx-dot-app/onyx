@@ -113,14 +113,10 @@ def _get_after_content_match_key_filter(
     }
 
 
-# Normalization pipelines combine document scores from multiple query clauses.
-# The number and ordering of weights should match the query clauses. The values
-# of the weights should sum to 1.
 def _get_hybrid_search_normalization_weights() -> list[float]:
     # NOTE: It is critical that the order of these weights matches the order
     # of the sub-queries in the hybrid search.
     search_content_vector_weight: float = 0.5
-    # Single keyword weight for both title and content.
     search_keyword_weight: float = 0.5
     hybrid_search_normalization_weights: list[float] = [
         search_content_vector_weight,
@@ -195,7 +191,6 @@ def get_normalization_pipeline_name_and_config() -> tuple[str, dict[str, Any]]:
         )
 
 
-# Fields that identify a chunk within a tenant, read from doc values.
 CHUNK_KEY_FIELD_NAMES = (
     DOCUMENT_ID_FIELD_NAME,
     CHUNK_INDEX_FIELD_NAME,
@@ -274,9 +269,6 @@ class DocumentQuery:
         )
         final_get_ids_query: dict[str, Any] = {
             "query": {"bool": {"filter": filter_clauses}},
-            # We include this to make sure OpenSearch does not revert to
-            # returning some number of results less than the index max allowed
-            # return size.
             "size": DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW,
             # By default exclude retrieving the vector fields in order to save
             # on retrieval cost as we don't need them upstream.
@@ -357,7 +349,6 @@ class DocumentQuery:
         filter_clauses: list[dict[str, Any]] = [
             {"terms": {DOCUMENT_ID_FIELD_NAME: list(document_ids)}},
         ]
-        # Single-tenant indices have no tenant_id field. Mirror _get_search_filters.
         if tenant_state.multitenant:
             filter_clauses.append(
                 {"term": {TENANT_ID_FIELD_NAME: {"value": tenant_state.tenant_id}}}
@@ -409,7 +400,6 @@ class DocumentQuery:
         filter_clauses: list[dict[str, Any]] = [
             {"terms": {DOCUMENT_ID_FIELD_NAME: list(doc_id_to_cc_pair_ids)}},
         ]
-        # Single-tenant indices have no tenant_id field. Mirror _get_search_filters.
         if tenant_state.multitenant:
             filter_clauses.append(
                 {"term": {TENANT_ID_FIELD_NAME: {"value": tenant_state.tenant_id}}}
@@ -778,8 +768,6 @@ class DocumentQuery:
                 DocumentQuery._get_match_highlights_configuration()
             )
 
-        # Explain is for scoring breakdowns. Setting this significantly
-        # increases query latency.
         if OPENSEARCH_EXPLAIN_ENABLED:
             final_hybrid_search_body["explain"] = True
 
@@ -970,8 +958,6 @@ class DocumentQuery:
         if not OPENSEARCH_PROFILING_DISABLED:
             final_keyword_search_query["profile"] = True
 
-        # Explain is for scoring breakdowns. Setting this significantly
-        # increases query latency.
         if OPENSEARCH_EXPLAIN_ENABLED:
             final_keyword_search_query["explain"] = True
 
@@ -1057,8 +1043,6 @@ class DocumentQuery:
         if not OPENSEARCH_PROFILING_DISABLED:
             final_semantic_search_query["profile"] = True
 
-        # Explain is for scoring breakdowns. Setting this significantly
-        # increases query latency.
         if OPENSEARCH_EXPLAIN_ENABLED:
             final_semantic_search_query["explain"] = True
 
@@ -1127,13 +1111,9 @@ class DocumentQuery:
                     # See
                     # https://docs.opensearch.org/latest/query-dsl/compound/function-score/#the-random-score-function
                     "random_score": {
-                        # We'll use a different seed per invocation.
                         "seed": random.randint(0, 1_000_000),
-                        # Some field which has a unique value per document
-                        # chunk.
                         "field": "_seq_no",
                     },
-                    # Replaces whatever score was computed in the query.
                     "boost_mode": "replace",
                 }
             },
@@ -1267,9 +1247,6 @@ class DocumentQuery:
                             TITLE_FIELD_NAME: {
                                 "query": query_text,
                                 "operator": "or",
-                                # The title fields are strongly discounted as
-                                # they are included in the content. This just
-                                # acts as a minor boost.
                                 "boost": 0.1,
                             }
                         }
@@ -1300,8 +1277,6 @@ class DocumentQuery:
                         "match_phrase": {
                             CONTENT_FIELD_NAME: {
                                 "query": query_text,
-                                # The number of words permitted between words of
-                                # a query phrase and still result in a match.
                                 "slop": 1,
                                 "boost": 1.5,
                             }
@@ -1337,10 +1312,8 @@ class DocumentQuery:
         max_chunk_index: int | None,
         max_chunk_size: int | None = None,
         document_id: str | None = None,
-        # Assistant knowledge filters
         attached_document_ids: list[str] | None = None,
         hierarchy_node_ids: list[int] | None = None,
-        # Operator-forced document-set scope (NAMES), applied as a standalone AND clause.
         forced_document_sets: list[str] | None = None,
         restricted_cc_pair_guard: CCPairAccessFilter | None = None,
     ) -> list[dict[str, Any]]:
@@ -1436,7 +1409,6 @@ class DocumentQuery:
             Returns:
                 A filter for the access control list.
             """
-            # Logical OR operator on its elements.
             acl_visibility_filter: dict[str, dict[str, Any]] = {
                 "bool": {
                     "should": [{"term": {PUBLIC_FIELD_NAME: {"value": True}}}],
@@ -1705,7 +1677,6 @@ class DocumentQuery:
             if lte is not None:
                 range_bounds["lte"] = int(datetime_to_utc(lte).timestamp())
 
-            # Logical OR operator on its elements.
             date_range_clause: dict[str, Any] = {
                 "bool": {"should": [], "minimum_should_match": 1}
             }
@@ -1968,15 +1939,8 @@ class DocumentQuery:
                 CONTENT_FIELD_NAME: {
                     # See https://docs.opensearch.org/latest/search-plugins/searching-data/highlight/#highlighter-types
                     "type": "unified",
-                    # The length in chars of a match snippet. Somewhat
-                    # arbitrarily-chosen. fragment_size * number_of_fragments
-                    # = 400 chars of highlights should be good enough.
                     "fragment_size": 100,
-                    # The number of snippets to return per field per document
-                    # hit.
                     "number_of_fragments": 4,
-                    # These tags wrap matched keywords. Downstream code expects
-                    # them.
                     "pre_tags": ["<hi>"],
                     "post_tags": ["</hi>"],
                 }

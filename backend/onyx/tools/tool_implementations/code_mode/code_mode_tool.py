@@ -73,13 +73,11 @@ class CodeModeTool(Tool):
         cells: CodeCells,
         limits: SandboxLimits,
     ) -> None:
-        # The cells' shape names this tool and its programs' functions.
         self.shape = cells.shape
         self._inner_tools = list(inner_tools)
         self._cells = cells
         self._limits = limits
         self._stubs = build_tool_stubs(self.shape, self._inner_tools)
-        # Calls to a sequential tool run one at a time, as they do outside programs.
         sequences: dict[str, SequentialCalls] = {}
         self._sequential_calls = {
             tool.name: sequences.setdefault(
@@ -261,7 +259,6 @@ class WaitCodeTool(Tool):
             is_error=True,
         )
         self._cells = cells
-        # Builds a saved cell's program with the current tools.
         self._programs = programs
         self.resume_with_input = self._resume_with_input
         self.continue_open_input = partial(cells.continue_open, programs=programs)

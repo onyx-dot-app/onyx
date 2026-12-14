@@ -31,8 +31,6 @@ class DriveFileFieldType(Enum):
     WITH_PERMISSIONS = "with_permissions"  # Full fields including permissions
 
 
-# `role` is needed to pick a shared drive organizer, who is the one principal
-# guaranteed to see every item in that drive.
 PERMISSION_FULL_DESCRIPTION = (
     "permissions(id, emailAddress, type, domain, allowFileDiscovery, role, "
     "permissionDetails)"
@@ -135,7 +133,6 @@ def get_external_access_for_folder(
         ExternalAccess with extracted permission info, or None when no
         permission could be read
     """
-    # Try to get the EE implementation
     get_folder_access_fn = cast(
         Callable[
             [GoogleDriveFileType, str, GoogleDriveSourceOperations, str, str | None],
@@ -180,10 +177,7 @@ def _get_single_file_fields(field_type: DriveFileFieldType) -> str:
     return _extract_single_file_fields(get_fields_for_file_type(field_type))
 
 
-# Set on a shortcut's resolved target, holding the shortcut's id.
 RESOLVED_FROM_SHORTCUT_KEY = "onyxResolvedFromShortcutId"
-# Set on a shortcut's resolved target, holding the target's own modifiedTime.
-# The target's modifiedTime field holds the shortcut's time.
 TARGET_MODIFIED_TIME_KEY = "onyxTargetModifiedTime"
 
 

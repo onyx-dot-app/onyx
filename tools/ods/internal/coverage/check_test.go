@@ -17,8 +17,6 @@ func profileOf(percents map[string][2]int) *Profile {
 	return profile
 }
 
-// floorReference makes the committed floors the comparison target, which is
-// what a check against a baseline uses.
 func floorReference(baseline *Baseline) *Reference {
 	if baseline == nil {
 		return nil
@@ -171,8 +169,6 @@ func TestCompare_noBaselineMarksEverythingNew(t *testing.T) {
 	}
 }
 
-// baseReference makes the exact coverage of a base commit the comparison
-// target, which is what a report against `--base` uses.
 func baseReference(counts map[string][2]int) *Reference {
 	return NewSnapshot(profileOf(counts), testCommit, "tools/ods").Reference()
 }

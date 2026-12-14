@@ -202,7 +202,6 @@ func TestInstallCursorSkillsCleansStaleRulesEvenWithoutSkills(t *testing.T) {
 		})
 	}
 
-	// With neither skills nor an existing rules directory, nothing is created.
 	emptyRoot := t.TempDir()
 	if err := installCursorSkills(discardCmd(), testUI(), nil, emptyRoot); err != nil {
 		t.Fatal(err)
@@ -403,7 +402,6 @@ func TestInstallSkill_agentCursorInstallsRulesEndToEnd(t *testing.T) {
 		t.Fatalf("expected the duplicate --agent to be deduplicated, got %q", out)
 	}
 
-	// A rerun reports the rules as up to date.
 	out, err = skillRun(t, "--source", source, "--agent", "cursor")
 	if err != nil {
 		t.Fatalf("second install-skill: %v", err)

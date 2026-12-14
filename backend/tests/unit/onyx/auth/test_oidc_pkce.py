@@ -213,7 +213,11 @@ def test_oidc_callback_rejects_csrf_mismatch_in_pkce_path() -> None:
     state = _extract_state_from_authorize_response(authorize_response)
 
     # Keep PKCE verifier cookie intact, but invalidate CSRF match against state JWT.
-    client.cookies.set("fastapiusersoauthcsrf", "wrong-csrf-token")
+    # Replace the server's cookie; a second cookie of the same name would
+    # leave the valid one in the request too.
+    client.cookies.set(
+        "fastapiusersoauthcsrf", "wrong-csrf-token", domain="testserver.local"
+    )
 
     response = client.get(
         "/auth/oidc/callback",
@@ -380,7 +384,9 @@ def test_oidc_callback_non_pkce_rejects_csrf_mismatch() -> None:
     authorize_response = client.get("/auth/oidc/authorize")
     state = _extract_state_from_authorize_response(authorize_response)
 
-    client.cookies.set(CSRF_TOKEN_COOKIE_NAME, "wrong-csrf-token")
+    client.cookies.set(
+        CSRF_TOKEN_COOKIE_NAME, "wrong-csrf-token", domain="testserver.local"
+    )
 
     response = client.get(
         "/auth/oidc/callback",

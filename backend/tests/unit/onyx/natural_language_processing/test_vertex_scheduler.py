@@ -170,7 +170,6 @@ def test_transient_server_error_is_sent_again() -> None:
 
 
 def test_timeouts_are_not_sent_again() -> None:
-    # These aiohttp timeouts are connection errors too.
     assert not is_transient_vertex_error(aiohttp.ConnectionTimeoutError())
     assert not is_transient_vertex_error(aiohttp.SocketTimeoutError())
     assert not is_transient_vertex_error(TimeoutError())
@@ -343,7 +342,6 @@ def _embed(
 def test_failed_call_gives_back_every_slot(
     vertex_scheduler: VertexRequestScheduler,
 ) -> None:
-    # The TaskGroup cancels sibling requests while they hold slots.
     calls = 0
 
     async def embed_content(**_kwargs: object) -> object:

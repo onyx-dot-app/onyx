@@ -43,7 +43,6 @@ jest.mock("@/providers/VoiceModeProvider", () => ({
     isAwaitingAutoPlaybackStart: false,
   }),
 }));
-// An answer's toolbar reads the voice status
 jest.mock("@/hooks/useVoiceStatus", () => ({
   useVoiceStatus: () => ({
     sttEnabled: false,
@@ -116,7 +115,6 @@ function sharedChat(
             error: null,
           },
         },
-        // A saved reply's replay ends with its stop
         {
           placement: { turn_index: 0, tab_index: 0 },
           obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
@@ -200,11 +198,8 @@ test("a shared chat's card opens its file when the chat lists no files", async (
       headers: { "Content-Type": "text/markdown" },
     })
   );
-  // A published file whose object is missing: its card shows, but the load
-  // lists no files
   renderSharedChat(sharedChat([]));
   await screen.findByRole("button", { name: "Preview report.md" });
-  // The panel toggle shows also when the chat lists no files
   expect(panelToggle()).toBeVisible();
 
   await act(async () => {
@@ -340,7 +335,9 @@ test("a shared chat's citation of a file without a link opens its preview in the
     ],
   });
 
-  const citation = await screen.findByRole("button", { name: "File" });
+  const citation = await screen.findByRole("button", {
+    name: "notes.md",
+  });
   expect(panelToggle()).toHaveAttribute("aria-expanded", "false");
   await act(async () => citation.click());
 

@@ -3,7 +3,7 @@ variable "BASE_IMAGE_REGISTRY" {
 }
 
 variable "NODE_IMAGE" {
-  default = "library/node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4"
+  default = "library/node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7"
 }
 
 variable "PYTHON_IMAGE" {
@@ -15,7 +15,7 @@ variable "UV_IMAGE" {
 }
 
 variable "GO_IMAGE" {
-  default = "library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280"
+  default = "library/golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1"
 }
 
 variable "NPM_VERSION" {
@@ -85,8 +85,6 @@ target "runtime" {
   }
 }
 
-# The runtime plus the guest daemon and the egress lockdown, for one sandbox
-# per container where there is no KVM.
 target "container" {
   inherits = ["runtime"]
   target   = "container"

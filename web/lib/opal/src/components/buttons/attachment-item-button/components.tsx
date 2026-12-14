@@ -15,10 +15,6 @@ import {
 } from "@opal/components/buttons/row-interaction";
 import { Content } from "@opal/layouts";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * The leading tile shows exactly one thing: an icon on the tinted tile, or an
  * image filling it. The union keeps the two exclusive, and makes `imageAlt`
@@ -154,12 +150,7 @@ type AttachmentItemButtonProps = AttachmentItemButtonOwnProps &
   AttachmentItemButtonContentProps &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title" | "children">;
 
-// ---------------------------------------------------------------------------
-// AttachmentItemButton
-// ---------------------------------------------------------------------------
-
 function AttachmentItemButton({
-  // Interactive surface
   prominence = "tertiary",
   state,
   interaction,
@@ -171,17 +162,14 @@ function AttachmentItemButton({
   disabled,
   presentational,
 
-  // Sizing
   width = "full",
   tooltip,
   tooltipSide = "top",
 
-  // Tile
   icon: Icon,
   imageSrc,
   imageAlt,
 
-  // Content
   title,
   titleMaxLines = 1,
   description,
@@ -191,21 +179,11 @@ function AttachmentItemButton({
   centerChildren,
   rightChildren,
 
-  /*
-   * Named so the row can defer to a caller's value instead of overwriting it.
-   * They would otherwise ride `rowProps` onto the container and be replaced
-   * by the button semantics spread after it — accepted by the type, then
-   * gone.
-   */
   role,
   tabIndex,
   onKeyDown,
   onKeyUp,
 
-  /*
-   * Whatever is left is DOM — labels, handlers, `data-*` — and belongs on
-   * the row.
-   */
   ...rowProps
 }: AttachmentItemButtonProps) {
   // See row-interaction.ts: the row is a focusable div (role="button") so
@@ -248,10 +226,6 @@ function AttachmentItemButton({
           <div className="opal-attachment-item-button-title">
             <div className="opal-attachment-item-button-tile">
               {state === "selected" ? (
-                /* Purely a visual indicator. `inert` + aria-hidden take the
-                   checkbox out of the tab order, the accessibility tree and
-                   the event flow — the row alone owns activation, and its
-                   own selected styling carries the state for AT. */
                 <span inert aria-hidden className="contents">
                   <InputCheckbox checked readOnly />
                 </span>

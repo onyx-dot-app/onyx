@@ -19,10 +19,8 @@ from onyx.utils.url import SSRFException, ssrf_safe_get
 
 logger = setup_logger()
 
-# A fetched list with the HTTP validators that describe it.
 _Fetched = tuple[set[str], str | None, str | None]
 
-# The lists are under 1 MB. A body past this is not a list.
 MAX_BODY_BYTES = 5 * 1024 * 1024
 _CHUNK_BYTES = 64 * 1024
 FETCH_TIMEOUT_S = 10.0
@@ -71,7 +69,6 @@ class RemoteDomainBlocklist:
         parse: Callable[[bytes], set[str]],
         cache_duration: float = 3600,
     ) -> None:
-        # Used in log lines ("disposable email") and the refresh thread name.
         self._name = name
         self._url = url
         # Turns the response body into domains. Raises on a body that is not

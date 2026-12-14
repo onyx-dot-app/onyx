@@ -18,6 +18,7 @@ from onyx.db.user_file import filter_existing_user_file_ids_any_owner
 from onyx.db.users import get_all_users
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
+from onyx.server.features.playground_onboarding.store import load_onboarding
 from onyx.server.features.suggested_questions.config import (
     SQ_ACTIVE_DAYS,
     SQ_POOL_LOCK_HELD_S,
@@ -228,7 +229,9 @@ def role_for(user: User) -> str | None:
 
 
 def use_case_for(user: User) -> UseCase:  # noqa: ARG001
-    # TODO(ENG-4481): return the company use case the first admin picks in
-    # onboarding. Until it is stored, every person gets OTHER, so ranking by
-    # use case changes nothing.
-    return UseCase.OTHER
+    """The company's use case, picked by the workspace creator in onboarding;
+    OTHER until it is picked."""
+    onboarding = load_onboarding()
+    if onboarding is None or onboarding.use_case is None:
+        return UseCase.OTHER
+    return onboarding.use_case

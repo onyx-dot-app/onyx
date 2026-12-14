@@ -22,7 +22,6 @@ export function WebResultIcon({
 }: {
   url: string;
   size?: number;
-  // Such as a row's icon box, which sizes the icon
   className?: string;
 }) {
   const hostname = hostnameOf(url);

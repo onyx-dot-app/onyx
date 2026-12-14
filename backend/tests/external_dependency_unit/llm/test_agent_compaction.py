@@ -30,7 +30,7 @@ from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_PROMPT,
 )
 from onyx.tracing.flows import LLMFlow
-from tests.common.models import CI_OPENAI_MODEL
+from tests.common.models import CI_ANTHROPIC_MODEL, CI_OPENAI_MODEL
 from tests.unit.onyx.agents.fakes import run_agent
 from tests.utils.secret_names import TestSecret
 
@@ -128,7 +128,7 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
         model = SummaryRecordingLLM(
             api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
             model_provider="anthropic",
-            model_name="claude-haiku-4-5",
+            model_name=CI_ANTHROPIC_MODEL,
             max_input_tokens=max_input_tokens,
             temperature=0,
         )
@@ -153,9 +153,7 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
         execute=lambda _: ToolResult(content=evidence),
     )
     system_prompt = "You answer from the shipment archive search results."
-    # Thinking stays on, as in a chat step.
     options = GenerationOptions(reasoning_effort=ReasoningEffort.LOW)
-    # Chat steps end with a reminder in the uncached tail.
     prepared = PreparedStep(
         system_prompt=system_prompt,
         options=options,
@@ -188,7 +186,6 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     )
     history: list[Message]
     if mid_loop:
-        # A real step leaves signed thinking, the tool call and its result.
         loop = agent(claude(200_000), [question])
         run_agent(loop, max_steps=1)
         history = [
@@ -226,8 +223,6 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     # The step request writes the cache, as an earlier step of the turn does.
     run_agent(agent(claude(200_000), history), max_steps=1)
 
-    # A window where the same request crosses the compaction trigger but still
-    # holds the summary instruction and output.
     step_tokens = request_tokens(
         prepared.generation_request(history, tools=[search.definition])
     )

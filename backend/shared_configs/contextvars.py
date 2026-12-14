@@ -4,7 +4,6 @@ from typing import NamedTuple
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.enums import UsageCredentialType
 
-# Context variable for the current tenant id
 CURRENT_TENANT_ID_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar(
         "current_tenant_id", default=None if MULTI_TENANT else POSTGRES_DEFAULT_SCHEMA
@@ -18,22 +17,18 @@ SESSION_TENANT_OVERRIDE_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar("session_tenant_override", default=None)
 )
 
-# set by every route in the API server
 INDEXING_REQUEST_ID_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar("indexing_request_id", default=None)
 )
 
-# set by every route in the API server
 ONYX_REQUEST_ID_CONTEXTVAR: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "onyx_request_id", default=None
 )
 
-# Used to store cc pair id and index attempt id in multithreaded environments
 INDEX_ATTEMPT_INFO_CONTEXTVAR: contextvars.ContextVar[tuple[int, int] | None] = (
     contextvars.ContextVar("index_attempt_info", default=None)
 )
 
-# Set by endpoint context middleware — used for per-endpoint DB pool attribution
 CURRENT_ENDPOINT_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar("current_endpoint", default=None)
 )

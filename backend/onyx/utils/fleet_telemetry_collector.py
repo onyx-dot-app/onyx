@@ -65,9 +65,7 @@ _OVERLAP: timedelta = timedelta(minutes=5)
 # changes, and again six hours after its own last send. The fleet service relies
 # on that bound to tell a deleted connector from a quiet one.
 _INVENTORY_SECONDS: int = 6 * 3600
-# Where the next run starts reading.
 _CURSOR_KEY: str = "fleet_telemetry_cursor"
-# Each inventory item's fingerprint and last send time.
 _INVENTORY_ITEMS_KEY: str = "fleet_telemetry_inventory_items"
 _CACHE_SECONDS: int = 7 * 24 * 3600
 # Finished attempts and jobs that ended longer ago are not sent. The service rejects
@@ -175,7 +173,6 @@ def _is_count(value: object) -> TypeIs[int | float]:
     )
 
 
-# Seconds between a pair's doc permission syncs and between its group syncs.
 SyncCadences = tuple[int | None, int | None]
 
 
@@ -279,7 +276,6 @@ def attempt_data(row: dict[str, Any]) -> dict[str, Any]:
         "cc_pair_id": row["cc_pair_id"],
         "connector_type": connector_type,
         "state": row["status"].value.lower(),
-        # An attempt that has not started a batch has no counts yet.
         "docs_indexed": row["docs_indexed"] or 0,
         "chunks_indexed": row["chunks_indexed"] or 0,
         "total_batches": row["total_batches"] or 0,
@@ -523,7 +519,6 @@ def _send_inventory(
             sent[item] = last
             continue
         if not _queue(sender, event_type, data, tenant_id):
-            # This item and the rest go out in the next run, changed or due.
             for later_type, later_data in inventory[position:]:
                 later: str = _inventory_item(later_type, later_data)
                 if later in previous:
@@ -549,7 +544,6 @@ def _send_in_order(
             return point if point >= since else None
     if len(rows) < ROW_LIMIT or rows[-1][changed_at] < since:
         return None
-    # A capped read moves forward, even when all its rows have the same time.
     return max(rows[-1][changed_at], since + timedelta(microseconds=1))
 
 
@@ -750,7 +744,6 @@ def collect_usage(
 def collect_snapshots(tenant_id: str) -> None:
     """One collection pass for one tenant. Never raises."""
     sender: BoundedTelemetry | None = get_sender()
-    # Event IDs live in the namespace that enrollment assigns.
     if sender is None or sender.customer_uuid is None:
         return
     started: datetime = datetime.now(timezone.utc)
@@ -826,7 +819,6 @@ def collect_snapshots(tenant_id: str) -> None:
                 ),
             ),
         ]
-        # Each job table is a separate capped read.
         for _, table in groupby(jobs, key=lambda row: row["job_id"].split(":")[0]):
             resume.append(
                 _send_in_order(
@@ -840,7 +832,6 @@ def collect_snapshots(tenant_id: str) -> None:
         sender.emit(
             "heartbeat",
             {
-                # Workers can have different Lite settings from the API.
                 **(
                     {"deployment_type": DEPLOYMENT_TYPE.value}
                     if sender.service == "api"
@@ -862,7 +853,6 @@ def collect_snapshots(tenant_id: str) -> None:
         except Exception:
             sender.health["usage_errors"] = sender.health.get("usage_errors", 0) + 1
     except Exception:
-        # No SQL, identifiers, or exception text leave the process.
         sender.health["source_errors"] = sender.health.get("source_errors", 0) + 1
         sender.health["source_consecutive_errors"] = (
             sender.health.get("source_consecutive_errors", 0) + 1

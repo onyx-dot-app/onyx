@@ -14,9 +14,10 @@ export function useLLMProviderOptions() {
   });
 
   return {
-    llmProviderOptions: data?.filter(
-      (provider) => !getProvider(provider.name).decisionOnly
-    ),
+    llmProviderOptions: data?.filter((provider) => {
+      const entry = getProvider(provider.name);
+      return !entry.decisionOnly && !entry.voiceOnly;
+    }),
     isLoading: !error && !data,
     error,
     refetch: mutate,

@@ -34,8 +34,6 @@ func newTestCgroups(t *testing.T) *Cgroups {
 	return cg
 }
 
-// startDetached starts a command whose child leaves the session (setsid),
-// and returns the child's PID.
 func startDetached(t *testing.T, m *Manager, deadline time.Duration) (*Execution, int) {
 	t.Helper()
 	// The child prints its PID after setsid, so it has left the session and

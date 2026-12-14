@@ -187,13 +187,10 @@ class _LLMEnrichmentPartition(BaseModel):
 
 
 class IndexingPipelineResult(BaseModel):
-    # number of documents that are completely new (e.g. did
-    # not exist as a part of this OR any other connector)
     new_docs: int
     # NOTE: need total_docs, since the pipeline can skip some docs
     # (e.g. not even insert them into Postgres)
     total_docs: int
-    # number of chunks that were inserted into the document index
     total_chunks: int
 
     failures: list[ConnectorFailure]
@@ -234,7 +231,6 @@ def _upsert_documents_in_db(
     # Only perm-synced pairs may write source ACLs.
     keep_external_access = cc_pair is not None and cc_pair.access_type.is_perm_synced()
 
-    # Metadata here refers to basic document info, not metadata about the actual content
     document_metadata_list: list[DocumentMetadata] = []
     for doc in documents:
         first_link = next(
@@ -265,7 +261,6 @@ def _upsert_documents_in_db(
         source=documents[0].source if documents else None,
     )
 
-    # Insert document content metadata
     upsert_document_tags_batch(
         documents=[
             DocumentTagInput(
@@ -305,7 +300,6 @@ def _embed_chunks_to_store(
     for batch_idx, chunk_batch in enumerate(
         batch_generator(chunks, MAX_CHUNKS_PER_DOC_BATCH)
     ):
-        # Skip chunks belonging to documents that failed in earlier batches.
         chunk_batch = [
             c for c in chunk_batch if c.source_document.id not in all_failed_doc_ids
         ]
@@ -337,7 +331,6 @@ def _embed_chunks_to_store(
         store.save(chunks_with_embeddings, batch_idx)
         del chunks_with_embeddings
 
-    # Scrub earlier batches for docs that failed in later batches.
     if all_failed_doc_ids:
         store.scrub_failed_docs(all_failed_doc_ids)
         successful_chunk_ids = [
@@ -778,8 +771,6 @@ def index_doc_batch_prepare(
             skipped_doc_ids,
         )
 
-    # for all updatable docs, upsert into the DB
-    # Does not include doc_updated_at which is also used to indicate a successful update
     if updatable_docs and not skip_document_row_writes:
         # Queue the STAGING → CONNECTOR origin flips BEFORE the Document upsert
         # so `upsert_documents`' commit flushes Document.file_id and the origin
@@ -807,7 +798,6 @@ def index_doc_batch_prepare(
         len(documents),
     )
 
-    # for all docs, upsert the document to cc pair relationship
     upsert_document_by_connector_credential_pair(
         db_session,
         index_attempt_metadata.connector_id,
@@ -951,7 +941,6 @@ def filter_documents(
         total_chars_in_batch += doc_total_chars
         documents.append(document)
 
-    # Log batch statistics for OOM debugging
     if documents:
         avg_chars = total_chars_in_batch / len(documents)
         # Get the source from the first document (all in batch should be same source)
@@ -1136,7 +1125,6 @@ def _process_image_sections(
             )
         )
 
-    # Summarize all images in parallel
     if pending:
 
         def _summarize(image_data: bytes, context_name: str) -> str:
@@ -1232,11 +1220,9 @@ def add_chunk_summaries(
     Chunk summaries look at the chunk as well as the entire document (or a summary,
     if the document is too long) and describe how the chunk relates to the document.
     """
-    # all chunks within a document have the same contextual_rag_reserved_tokens
     if chunks_by_doc[0].contextual_rag_reserved_tokens == 0:
         return
 
-    # use values computed in above doc summary section if available
     doc_tokens = doc_tokens or tokenizer.encode(
         chunks_by_doc[0].source_document.get_text_content()
     )
@@ -1249,8 +1235,6 @@ def add_chunk_summaries(
         else chunks_by_doc[0].doc_summary
     )
     if not doc_info:
-        # This happens if the document is too long AND document summaries are turned off
-        # In this case we compute a doc summary using the LLM
         doc_info = _summarize_document(doc_content, llm)
 
     from onyx.llm.prompt_cache.processor import cached_user_message
@@ -1280,7 +1264,6 @@ def add_chunk_summaries(
         )
         chunk.chunk_context = response.text
 
-    # A failed call raises for the same reason as in _summarize_document.
     run_functions_tuples_in_parallel(
         functions_with_args=[(assign_context, (chunk,)) for chunk in chunks_by_doc],
         max_workers=MAX_CONTEXTUAL_RAG_WORKERS,
@@ -1301,7 +1284,6 @@ def add_contextual_summaries(
     for chunk in chunks:
         doc2chunks[chunk.source_document.id].append(chunk)
 
-    # The number of tokens allowed for the document when computing a document summary
     trunc_doc_summary_tokens = llm.config.max_input_tokens - len(
         tokenizer.encode(DOCUMENT_SUMMARY_PROMPT)
     )
@@ -1309,8 +1291,6 @@ def add_contextual_summaries(
     prompt_tokens = len(
         tokenizer.encode(CONTEXTUAL_RAG_PROMPT1 + CONTEXTUAL_RAG_PROMPT2)
     )
-    # The number of tokens allowed for the document when computing a
-    # "chunk in context of document" summary
     trunc_doc_chunk_tokens = (
         llm.config.max_input_tokens - prompt_tokens - chunk_token_limit
     )
@@ -1605,7 +1585,6 @@ def index_doc_batch(
     Returns a tuple where the first element is the number of new docs and the
     second element is the number of chunks."""
 
-    # Log connector info for debugging OOM issues
     logger.debug(
         "Starting index_doc_batch: connector_id=%s, credential_id=%s, tenant_id=%s, num_docs=%s",
         adapter.connector_id,
@@ -1686,7 +1665,6 @@ def index_doc_batch(
         chunks: list[DocAwareChunk] = chunker.chunk(context.indexable_docs)
     llm_tokenizer: BaseTokenizer | None = None
 
-    # contextual RAG
     if enable_contextual_rag and llm_enrichment_allowed:
         if llm is None:
             raise ValueError("Contextual RAG requires a language model client")
@@ -1796,8 +1774,6 @@ def index_doc_batch(
             failed_document_ids = embedding_failed_doc_ids | _get_failed_doc_ids(
                 write_failures
             )
-            # Work outside Postgres, such as file-store writes, with no
-            # transaction open.
             adapter.after_index_write(
                 context=context,
                 enrichment=enricher,
@@ -1918,8 +1894,6 @@ def run_indexing_pipeline(
     placeholder (see skip_tabular_content). Only connector indexing sets it:
     user files and the ingestion API need the content they were given.
     """
-    # Chunking and enrichment follow the settings whose index is written, not
-    # whichever row is PRESENT or FUTURE at this moment.
     if db_session is not None:
         search_settings = get_search_settings_by_id(
             db_session, written_search_settings_id

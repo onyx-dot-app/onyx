@@ -71,7 +71,6 @@ logger = setup_logger()
 
 DAEMON_CONTAINER_NAME = "sandbox"
 _DAEMON_FILES_VOLUME = "daemon-files"
-# Session directories outlive a daemon (container) restart in the pod.
 _WORKSPACES_VOLUME = "workspaces"
 _OVERLAY_VOLUMES = frozenset({_DAEMON_FILES_VOLUME, _WORKSPACES_VOLUME})
 _ENTRYPOINT = "/usr/local/bin/sandbox-entrypoint"
@@ -150,7 +149,6 @@ def overlay_harness_pod(
             name=_DAEMON_FILES_VOLUME,
             secret=client.V1SecretVolumeSource(
                 secret_name=daemon_secret_name(pod_name),
-                # Root's files, readable by the pod's fsGroup (the sandbox user).
                 default_mode=0o440,
                 items=[
                     client.V1KeyToPath(key=name, path=name)
@@ -242,7 +240,6 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
         )
 
     def prepare(self) -> None:
-        # The image prepuller and the kubelet pull images.
         return None
 
     def create(

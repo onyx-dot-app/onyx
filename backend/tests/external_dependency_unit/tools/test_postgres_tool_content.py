@@ -87,9 +87,7 @@ class _Doc:
 _DOCS = [
     _Doc("fox", 1, "the quick brown fox"),
     _Doc("dog", 2, "a quick brown dog"),
-    # The words, but not the phrase.
     _Doc("words", 3, "brown and quick"),
-    # Public in Postgres but not to this user in OpenSearch.
     _Doc("private", 4, "a quick brown cat", access=_PRIVATE),
     _Doc("hidden", 4, "a quick brown bird", hidden=True),
     _Doc("owl", 5, "a quick brown owl"),
@@ -173,7 +171,6 @@ def content_env(
     opensearch_index: OpenSearchDocumentIndex,
 ) -> Generator[ContentEnv, None, None]:
     tag = uuid.uuid4().hex[:8]
-    # OpenSearch stores dates to the second.
     now = datetime.now(timezone.utc).replace(microsecond=0)
     user = make_test_user(f"pgtool_content_{tag}")
     cc_pair: ConnectorCredentialPair = make_cc_pair(
@@ -228,9 +225,7 @@ def content_env(
         )
         opensearch_index._client.refresh_index()
 
-        tool = PostgresTool(
-            user=user, current_chat_session_id=None, scope=DocumentScope()
-        )
+        tool = PostgresTool(user=user, scope=DocumentScope())
         # The private chunk is under the same cc-pair as the others, so the
         # tests use the document ACLs, not the cc-pair access filter.
         with (
@@ -553,7 +548,6 @@ def test_stop_ends_the_scan_between_batches(
         patch.object(content, "CANDIDATE_BATCH_SIZE", 1),
         patch.object(content, "MATCH_BATCH_SIZE", 1),
         patch.object(index, "match_documents_by_content", match_then_stop),
-        # The chat loop runs tools inside the turn's cancellation scope.
         cancellation_scope(signal),
         pytest.raises(AgentCancelled),
     ):
@@ -693,7 +687,6 @@ def test_censoring_sources_match_only_under_public_cc_pairs(
 def test_public_cc_pair_ids_for_sources(
     db_session: Session, content_env: ContentEnv
 ) -> None:
-    # The fixture's pair is a public WEB pair.
     assert content_env.cc_pair_id in public_cc_pair_ids_for_sources(
         db_session, [DocumentSource.WEB]
     )
@@ -705,7 +698,6 @@ def test_public_cc_pair_ids_for_sources(
 def test_sources_outside_the_scope_match_nothing(content_env: ContentEnv) -> None:
     tool = PostgresTool(
         user=content_env.tool._user,
-        current_chat_session_id=None,
         scope=DocumentScope(source_types=[DocumentSource.SLACK]),
     )
     # Without a Postgres-only filter, OpenSearch counts alone.
@@ -730,7 +722,6 @@ def test_selected_node_matches_its_own_document(
     try:
         tool = PostgresTool(
             user=content_env.tool._user,
-            current_chat_session_id=None,
             scope=DocumentScope(hierarchy_node_ids=[node.id]),
         )
         # Without a Postgres-only filter, OpenSearch counts alone.

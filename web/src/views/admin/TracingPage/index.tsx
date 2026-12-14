@@ -124,14 +124,12 @@ export default function TracingPage() {
             const provider =
               providers.find((p) => p.provider_type === providerType) ?? null;
             const connected = provider?.connected ?? false;
-            // Saved settings that are switched off: it can be reconnected.
             const disconnected = !connected && provider?.source === "db";
             const target: TracingDisconnectTarget = {
               providerType,
               label: detail.label,
               config: provider?.config ?? {},
             };
-            // Connect and configure open the same setup modal.
             const openCardSetup = () => openSetup(providerType, provider);
 
             return (

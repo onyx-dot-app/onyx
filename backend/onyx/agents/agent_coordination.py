@@ -39,6 +39,7 @@ from onyx.agents.tools import (
     AgentLifetime,
     PendingToolInput,
     SpawnResult,
+    ToolProgress,
 )
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
@@ -48,7 +49,6 @@ logger = setup_logger()
 
 COORDINATOR_CLOSE_TIMEOUT_SECONDS = 60.0
 MAX_LOADED_AGENTS = 64
-# The root, its children, and their children.
 MAX_CHILD_DEPTH = 2
 REMOTE_POLL_SECONDS = 1.0
 CHILD_TERMINAL_TIMEOUT_SECONDS = 18.0
@@ -114,18 +114,33 @@ class ToolApprovals(Protocol):
 
     def request_approval(
         self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
-    ) -> PendingToolInput | ToolResult | None:
+    ) -> PendingToolInput | ToolResult | ToolProgress | None:
         """A request to wait for, a result for a call that cannot wait, or None
         when a standing grant approves the call or the call needs no approval.
-        The call is `nested_call`
+        A `ToolProgress` approves the call, and its card shows the progress
+        first, such as an approval that no person gave. The call is
+        `nested_call`
         when `tool_call`, a call of the run's step, makes it for the model, and
         `tool_call` otherwise."""
         ...
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def request_input(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        request: BaseModel,
+    ) -> PendingToolInput | ToolResult:
+        """Open a request that a call makes while it runs (`InputRequests`),
+        or give a result for a run that cannot wait. The request's kind is
+        `InputKind.FORM`."""
+        raise NotImplementedError
+
+    def withdraw_input(self, request: PendingToolInput) -> None:
         """A call that a tool made for the model stopped waiting for this
-        request while its run goes on, for example because its program ended.
-        Ends the request."""
+        request, an approval or a form, while its run goes on, for example
+        because its program ended. Ends the request; an answer already saved
+        stays."""
         ...
 
 
@@ -168,11 +183,9 @@ class _CoordinatorState:
     """Execution ownership shared by coordinators with different branch access."""
 
     def __init__(self) -> None:
-        # Shared identity metadata supports ancestry and saved response projection.
         self.registrations: dict[str, AgentInfo] = {}
         self.agents: dict[str, _LoadedAgent] = {}
         self.tracked_runs: dict[str, _TrackedRun] = {}
-        # Latest locally executed or released run, independent of archived history reads.
         self.latest: dict[str, RunState] = {}
         self.work = ExecutionWork()
         self.closed = False
@@ -192,7 +205,6 @@ class AgentCoordinator:
     ) -> None:
         self._state = _CoordinatorState()
         self._view_id = uuid4()
-        # Each branch retains its own authorized identities and selected latest runs.
         self._visible_agents: dict[str, AgentInfo] = {}
         self._visible_run_ids: set[str] = set()
         self._directory = directory
@@ -256,7 +268,6 @@ class AgentCoordinator:
             tracked = self._state.tracked_runs[run.id]
             binding = tracked.coordination
             completion = tracked.completion
-        # The released run no longer changes its children.
         waited = {*watched_run_ids, *(binding.children if binding else ())}
         # Reserve the local execution until its ownership cleanup finishes.
         try:
@@ -273,8 +284,6 @@ class AgentCoordinator:
                 tracked.execution = None
                 self._state.agents.pop(run.agent_id, None)
                 self._state.latest[run.agent_id] = snapshot
-                # Local runs wait for their foreground children, and for the
-                # runs that a ChildRunWait or a delegation watches.
                 still_waited = {
                     run_id
                     for entry in self._state.tracked_runs.values()
@@ -288,7 +297,6 @@ class AgentCoordinator:
                 for run_id in waited - still_waited:
                     observed = self._state.tracked_runs.get(run_id)
                     if observed is not None and observed.observer_stop is not None:
-                        # A later waiter starts a new observation.
                         observed.observer_stop.set()
                         observed.observer_stop = None
         if has_waiters:
@@ -486,7 +494,6 @@ class AgentCoordinator:
                 and future.done()
                 and future.exception() is not None
             ):
-                # Observation failure does not establish the child's final outcome.
                 if snapshot.status.is_terminal:
                     future = None
                 elif self._directory is not None:
@@ -814,8 +821,6 @@ class AgentCoordinator:
             self.check_open()
             parent = self._state.registrations[parent_id]
             path = f"{parent.path}/{name}"
-            # Agents address each other by path. Chat registers the branch's
-            # saved agents when it creates the view.
             if any(info.path == path for info in self._visible_agents.values()):
                 raise ValueError(
                     f"An agent at {path} already exists. Use send_message to "
@@ -972,7 +977,6 @@ class AgentCoordinator:
         with self._state.lock:
             if self._state.agents.get(agent_id) is not loaded:
                 return None
-            # A use makes the agent the most recently used.
             self._state.agents[agent_id] = self._state.agents.pop(agent_id)
             return loaded.agent
 
@@ -1076,7 +1080,6 @@ class RunCoordination:
     ) -> None:
         self.coordinator = coordinator
         self.run = run
-        # Map foreground run IDs to whether their failure was handled by a tool.
         self.children: dict[str, bool] = {}
         self._links = ExitStack()
         self._finished = False
@@ -1326,7 +1329,6 @@ class _ToolControl(AgentControl):
         if target.latest_run_id is not None and (
             target.status is None or not target.status.is_terminal
         ):
-            # An interrupted run reports no result and wakes no one.
             if coordinator.ownership is not None:
                 coordinator.ownership.withdraw_result(
                     target.latest_run_id, target.parent_id

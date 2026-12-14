@@ -39,7 +39,6 @@ class DynamicTenantScheduler(PersistentScheduler):
         )
         self._last_reload = self.app.now() - self._reload_interval
 
-        # Let the parent class handle store initialization
         self.setup_schedule()
         task_logger.info(
             "DynamicTenantScheduler initialized: reload_interval=%s",
@@ -160,10 +159,8 @@ class DynamicTenantScheduler(PersistentScheduler):
         tenant_ids = get_all_tenant_ids()
         task_logger.debug("Found %s IDs", len(tenant_ids))
 
-        # get current schedule and extract current tenants
         current_schedule = self.schedule.items()
 
-        # get potential new state
         try:
             beat_multiplier = OnyxRuntime.get_beat_multiplier()
         except Exception:
@@ -171,7 +168,6 @@ class DynamicTenantScheduler(PersistentScheduler):
 
         new_schedule = self._generate_schedule(tenant_ids, beat_multiplier)
 
-        # if the schedule or beat multiplier has changed, update
         while True:
             if beat_multiplier != self.last_beat_multiplier:
                 do_update = True
@@ -186,7 +182,6 @@ class DynamicTenantScheduler(PersistentScheduler):
             break
 
         if not do_update:
-            # exit early if nothing changed
             task_logger.info(
                 "_try_updating_schedule - Schedule unchanged: tasks=%s beat_multiplier=%s",
                 len(new_schedule),
@@ -203,7 +198,6 @@ class DynamicTenantScheduler(PersistentScheduler):
             },
         )
 
-        # Create schedule entries
         entries = {}
         for name, entry in new_schedule.items():
             entries[name] = self.Entry(
@@ -215,7 +209,6 @@ class DynamicTenantScheduler(PersistentScheduler):
                 kwargs=entry.get("kwargs", {}),
             )
 
-        # Update the schedule using the scheduler's methods
         self.schedule.clear()
         self.schedule.update(entries)
 
@@ -253,7 +246,6 @@ def on_beat_init(sender: Any, **kwargs: Any) -> None:
 
     app_base.validate_encryption_configuration_or_exit()
 
-    # Celery beat shouldn't touch the db at all. But just setting a low minimum here.
     SqlEngine.set_app_name(POSTGRES_CELERY_BEAT_APP_NAME)
     SqlEngine.init_engine(pool_size=2, max_overflow=0)
 

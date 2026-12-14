@@ -287,7 +287,6 @@ describe("InputSingleUploadField", () => {
     await user.click(trigger);
     await user.tab();
     expect(select).toHaveFocus();
-    // Moving between the field and its button is not leaving the field.
     expect(form?.touched.key).toBeFalsy();
 
     await user.click(select);
@@ -457,7 +456,6 @@ describe("upload paste", () => {
     const file = new File(["one"], "one.pfx");
     trigger.focus();
 
-    // Browsers send the event to the text selection, here the page body.
     fireEvent.paste(document.body, {
       clipboardData: {
         types: ["Files"],

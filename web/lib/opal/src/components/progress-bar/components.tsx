@@ -4,10 +4,6 @@ import "@opal/components/progress-bar/styles.css";
 import { cn } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ProgressBarColor = "blue" | "green" | "amber" | "red" | "purple";
 
 const FILL_COLORS: Record<ProgressBarColor, string> = {
@@ -28,10 +24,6 @@ interface ProgressBarProps {
   "aria-label"?: string;
   ref?: React.Ref<HTMLDivElement>;
 }
-
-// ---------------------------------------------------------------------------
-// ProgressBar
-// ---------------------------------------------------------------------------
 
 /** Determinate progress bar; fill fraction = value / max, clamped to [0, 1]. */
 function ProgressBar({

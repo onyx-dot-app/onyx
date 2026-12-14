@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// assertNoTempAllowlists fails when an ods-audit-ignores temp file is left in dir.
 func assertNoTempAllowlists(t *testing.T, dir string) {
 	t.Helper()
 	leftovers, err := filepath.Glob(filepath.Join(dir, "ods-audit-ignores-*.json"))

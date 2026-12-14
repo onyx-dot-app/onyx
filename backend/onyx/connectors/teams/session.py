@@ -33,7 +33,6 @@ class TeamsSession:
         self.msal_app: msal.ConfidentialClientApplication | None = None
         self._acquire_token: Callable[[], dict[str, Any]] | None = None
         self._auth_method = MicrosoftAuthMethod.CLIENT_SECRET
-        # Granted by the factory from the image analysis setting.
         self.allow_images = False
         self._user_directory: UserDirectory | None = None
         self._directory_lock = threading.Lock()
@@ -89,7 +88,6 @@ class TeamsSession:
         )
         # Clients built for an earlier credential must not outlive it.
         self._thread_clients: threading.local = threading.local()
-        # File downloads stream outside the SDK and carry the token themselves.
         self._acquire_token = _acquire_token_func
 
     @property

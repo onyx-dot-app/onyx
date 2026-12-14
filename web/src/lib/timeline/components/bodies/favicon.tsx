@@ -59,10 +59,8 @@ function isPrivateHost(host: string): boolean {
   )
     return true;
   if (name.includes(":")) {
-    // An IPv4-mapped address is private when its IPv4 address is.
     const mapped = mappedIpv4(name);
     if (mapped) return isPrivateIpv4(mapped);
-    // IPv6: loopback, unique local (fc00::/7) and link-local (fe80::/10).
     return name === "::1" || /^f[cd]/.test(name) || /^fe[89ab]/.test(name);
   }
   const octets = name.split(".").map(Number);

@@ -38,7 +38,6 @@ from tests.unit.fakes import NO_CREDENTIALS
 
 SPEC: dict[str, Any] = {
     "openapi": "3.0.3",
-    # No description: the title is enough.
     "info": {"title": "Pets", "version": "1.0"},
     "servers": [{"url": "https://pets.example.com"}],
     "components": {
@@ -81,6 +80,17 @@ SPEC: dict[str, Any] = {
 }
 
 
+def _action_ids(spec: dict[str, Any]) -> dict[str, int]:
+    """An action id for each operation of the spec."""
+    operations = [
+        operation["operationId"]
+        for path in spec.get("paths", {}).values()
+        for operation in path.values()
+        if isinstance(operation, dict) and "operationId" in operation
+    ]
+    return {key: index for index, key in enumerate(operations, start=1)}
+
+
 def _callable_spec() -> dict[str, Any]:
     spec = copy.deepcopy(SPEC)
     del spec["paths"]["/pets/{petId}/photo"]
@@ -96,7 +106,6 @@ def test_path_parameters_apply_to_each_operation() -> None:
 
     assert specs["getPet"].spec["parameters"] == [
         SPEC["components"]["parameters"]["petId"],
-        # The operation's own parameter wins.
         {"name": "verbose", "in": "query", "schema": {"type": "integer"}},
     ]
     assert [p["name"] for p in specs["deletePet"].spec["parameters"]] == [
@@ -107,7 +116,6 @@ def test_path_parameters_apply_to_each_operation() -> None:
         "petId": {"type": "string"},
         "verbose": {"type": "integer"},
     }
-    # The document stays as it was.
     assert "parameters" not in SPEC["paths"]["/pets/{petId}"]["delete"]
 
 
@@ -196,7 +204,6 @@ def test_schema_references_are_inlined_into_the_tool() -> None:
             "properties": {
                 "name": {"type": "string"},
                 "owner": {"type": "object", "properties": {"id": {"type": "integer"}}},
-                # A cycle and a missing reference admit any value.
                 "parent": {},
                 "toy": {},
             },
@@ -206,8 +213,10 @@ def test_schema_references_are_inlined_into_the_tool() -> None:
     assert "$ref" not in json.dumps(inline_path_parameters(spec)["paths"])
 
     (tool,) = build_rest_tools(
-        1,
-        spec,
+        integration_id=1,
+        action_ids=_action_ids(spec),
+        integration_name="Shop",
+        openapi_schema=spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
         credentials=NO_CREDENTIALS,
@@ -315,24 +324,24 @@ def _count_values(value: Any) -> int:
 
 def test_a_spec_that_expands_too_far_keeps_its_tools_and_later_refs() -> None:
     spec = _exploding_spec()
-    # Two operations share one budget.
     spec["paths"]["/other"] = {"post": copy.deepcopy(spec["paths"]["/things"]["post"])}
     spec["paths"]["/other"]["post"]["operationId"] = "addOther"
 
     tools = build_rest_tools(
-        1,
-        spec,
+        integration_id=1,
+        action_ids=_action_ids(spec),
+        integration_name="Shop",
+        openapi_schema=spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
         credentials=NO_CREDENTIALS,
     )
 
     assert sorted(t.name for t in tools) == [
-        "custom__1__addOther",
-        "custom__1__addThing",
+        "mcp__Shop__addOther",
+        "mcp__Shop__addThing",
     ]
     definitions = [t.tool_definition().parameters for t in tools]
-    # Past the budget, the references stay as written.
     assert all('"$ref"' in json.dumps(d) for d in definitions)
     # The copies stay within the budget; the rest is the spec's own small
     # schemas, at most a few values for each level of the chain.
@@ -350,14 +359,15 @@ def test_server_variables_take_their_defaults() -> None:
 
     assert _import(json.dumps(spec)).base_url == "https://pets.example.com/v2"
     tools = build_rest_tools(
-        1,
-        spec,
+        integration_id=1,
+        action_ids=_action_ids(spec),
+        integration_name="Shop",
+        openapi_schema=spec,
         dynamic_schema_info=DynamicSchemaInfo(chat_session_id=None, message_id=None),
         headers={},
         credentials=NO_CREDENTIALS,
     )
     assert {tool._base_url for tool in tools} == {"https://pets.example.com/v2"}
-    # With no default, the admin sets the base URL.
     del spec["servers"][0]["variables"]["version"]["default"]
     assert openapi_to_url(spec) == "https://pets.example.com/{version}"
 
@@ -389,7 +399,6 @@ def test_import_drops_an_operation_without_a_json_body() -> None:
     assert json.loads(view.openapi_document) == _callable_spec()
     assert view.endpoints == [
         "GET /pets/{petId}?verbose Read a pet",
-        # The path item gives each operation ?verbose.
         "DELETE /pets/{petId}?verbose Delete a pet",
     ]
     validate_openapi_schema(json.loads(view.openapi_document))
@@ -402,6 +411,17 @@ def test_import_keeps_yaml_as_yaml() -> None:
     with pytest.raises(json.JSONDecodeError):
         json.loads(view.openapi_document)
     assert yaml.safe_load(view.openapi_document) == _callable_spec()
+
+
+def test_import_gives_the_title_of_the_spec() -> None:
+    spec = copy.deepcopy(_callable_spec())
+    spec["info"]["title"] = 'Bob\'s "API"'
+    # A schema with its own title comes first in the text.
+    spec["components"] = {"schemas": {"Pet": {"title": "Pet", "type": "object"}}}
+    spec = {"components": spec.pop("components"), **spec}
+
+    assert _import(json.dumps(spec)).title == 'Bob\'s "API"'
+    assert _import(yaml.safe_dump(spec, sort_keys=False)).title == 'Bob\'s "API"'
 
 
 def test_import_keeps_the_text_when_it_drops_nothing() -> None:
@@ -636,7 +656,8 @@ def test_removing_a_line_from_a_compact_spec_near_5_mb_saves(char: str) -> None:
 def test_a_fetched_spec_with_a_query_in_its_server_url_is_refused() -> None:
     spec = _callable_spec()
     spec["servers"] = [{"url": "https://pets.example.com/api?key=1"}]
-    response = MagicMock(status_code=200, headers={})
+    url = "https://pets.example.com/openapi.json"
+    response = MagicMock(status_code=200, headers={}, url=url)
     response.raw.read1.side_effect = [json.dumps(spec).encode(), b""]
     fetch = MagicMock()
     fetch.return_value.__enter__.return_value = response
@@ -647,9 +668,7 @@ def test_a_fetched_spec_with_a_query_in_its_server_url_is_refused() -> None:
         patch("onyx.integrations.service.ssrf_safe_get", fetch),
         pytest.raises(OnyxError, match="cannot have a query") as error,
     ):
-        import_openapi_document(
-            OpenApiEndpointsRequest(spec_url="https://pets.example.com/openapi.json")
-        )
+        import_openapi_document(OpenApiEndpointsRequest(spec_url=url))
 
     assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR
 
@@ -834,7 +853,6 @@ def test_lines_show_and_keep_shared_query_parameters() -> None:
 
     with pytest.raises(EndpointLinesError, match="Each operation of /pets/{petId}"):
         _apply(spec, [line.replace("?verbose", "") for line in lines])
-    # A new operation also gets the query parameters of its path item.
     with pytest.raises(EndpointLinesError, match="Each operation of /pets/{petId}"):
         _apply(spec, [*lines, "PUT /pets/{petId} Replace a pet"])
 

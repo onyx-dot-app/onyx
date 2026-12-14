@@ -10,10 +10,7 @@ import type {
   InteractiveVariant,
   InteractiveProminence,
 } from "@onyx-ai/shared/contracts";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // `variant`/`prominence`/`disabled` come from the shared InteractiveContract. Opal
 // re-exports the unions under its `InteractiveStateless*` names so web code imports
@@ -85,10 +82,6 @@ interface InteractiveStatelessProps
   download?: string | true;
 }
 
-// ---------------------------------------------------------------------------
-// InteractiveStateless
-// ---------------------------------------------------------------------------
-
 /**
  * Stateless interactive surface primitive.
  *
@@ -113,6 +106,7 @@ function InteractiveStateless({
   passive,
   ...props
 }: InteractiveStatelessProps) {
+  const ancestorDims = useAncestorDims();
   const isDisabled = !!disabled;
 
   // onClick/href are always passed directly — Stateless is the outermost Slot,
@@ -129,7 +123,7 @@ function InteractiveStateless({
     "data-interactive-prominence": prominence,
     "data-passive": passive ? "true" : undefined,
     "data-interaction": interaction !== "rest" ? interaction : undefined,
-    "data-disabled": isDisabled ? "true" : undefined,
+    "data-disabled": isDisabled && !ancestorDims ? "true" : undefined,
     "aria-disabled": isDisabled || undefined,
   };
 

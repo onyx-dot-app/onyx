@@ -69,18 +69,15 @@ _DISCORD_GUILDS_PATH = "/manage/admin/discord-bot/guilds"
 # Both bot surfaces, every method — a GET-only list would miss a mutating route
 # losing its gate.
 ENDPOINTS: list[Endpoint] = [
-    # Slack — channel configs
     ("GET", "/manage/admin/slack-app/channel", None),
     ("POST", "/manage/admin/slack-app/channel", _SLACK_CHANNEL_BODY),
     ("PATCH", "/manage/admin/slack-app/channel/999999", _SLACK_CHANNEL_BODY),
     ("DELETE", "/manage/admin/slack-app/channel/999999", None),
-    # Slack — bots
     ("GET", "/manage/admin/slack-app/bots", None),
     ("GET", "/manage/admin/slack-app/bots/999999", None),
     ("GET", "/manage/admin/slack-app/bots/999999/config", None),
     ("PATCH", "/manage/admin/slack-app/bots/999999", {"name": "perm-test-bot"}),
     ("DELETE", "/manage/admin/slack-app/bots/999999", None),
-    # Discord — guilds and their channels
     ("GET", _DISCORD_GUILDS_PATH, None),
     ("POST", _DISCORD_GUILDS_PATH, None),
     ("GET", "/manage/admin/discord-bot/guilds/999999", None),
@@ -122,7 +119,6 @@ def test_access_matrix(
     resp = call_endpoint(method, path, body, headers, cookies)
     assert_response(resp, method, path, user_kind, expected)
 
-    # the guild POST is the one endpoint here that really creates
     if method == "POST" and path == _DISCORD_GUILDS_PATH and resp.status_code == 200:
         call_endpoint(
             "DELETE",

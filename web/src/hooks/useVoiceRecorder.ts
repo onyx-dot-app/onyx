@@ -3,7 +3,6 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { fetchWebSocketToken } from "@/lib/websocketToken";
 
-// Target format for OpenAI Realtime API
 const TARGET_SAMPLE_RATE = 24000;
 const CHUNK_INTERVAL_MS = 250;
 const DUPLICATE_FINAL_TRANSCRIPT_WINDOW_MS = 1500;
@@ -29,14 +28,12 @@ export interface UseVoiceRecorderReturn {
   isRecording: boolean;
   isStarting: boolean;
   isProcessing: boolean;
-  isMuted: boolean;
   error: string | null;
   liveTranscript: string;
   /** Current microphone audio level (0-1, RMS-based) */
   audioLevel: number;
   startRecording: () => Promise<void>;
   stopRecording: () => Promise<string | null>;
-  setMuted: (muted: boolean) => void;
 }
 
 /**
@@ -52,7 +49,6 @@ class VoiceRecorderSession {
   private mediaStream: MediaStream | null = null;
   private sendInterval: NodeJS.Timeout | null = null;
 
-  // State
   private audioBuffer: Float32Array[] = [];
   private transcript = "";
   private stopResolver: ((text: string | null) => void) | null = null;
@@ -67,7 +63,6 @@ class VoiceRecorderSession {
   // Fallback timer: force-stop after extended silence when VAD auto-stop is disabled
   private silenceFallbackTimer: NodeJS.Timeout | null = null;
 
-  // Callbacks to update React state
   private onTranscriptChange: (text: string) => void;
   private onFinalTranscript: ((text: string) => void) | null;
   private onError: (error: string) => void;
@@ -102,14 +97,6 @@ class VoiceRecorderSession {
     return this.transcript;
   }
 
-  setMuted(muted: boolean): void {
-    if (this.mediaStream) {
-      this.mediaStream.getAudioTracks().forEach((track) => {
-        track.enabled = !muted;
-      });
-    }
-  }
-
   async start(signal: AbortSignal): Promise<void> {
     if (this.isActive) return;
 
@@ -120,7 +107,6 @@ class VoiceRecorderSession {
     this.lastDeliveredFinalText = null;
     this.lastDeliveredFinalAtMs = 0;
 
-    // Get microphone
     const mediaStream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -135,7 +121,6 @@ class VoiceRecorderSession {
     }
     this.mediaStream = mediaStream;
 
-    // Get WS token and connect WebSocket
     const wsUrl = await this.getWebSocketUrl(signal);
     this.throwIfDisposed();
     this.websocket = new WebSocket(wsUrl);
@@ -154,7 +139,6 @@ class VoiceRecorderSession {
     // Restore error handler after connection (waitForConnection overwrites it)
     this.websocket.onerror = () => this.onError("Connection failed");
 
-    // Set up audio capture
     this.audioContext = new AudioContext({ sampleRate: TARGET_SAMPLE_RATE });
     this.sourceNode = this.audioContext.createMediaStreamSource(
       this.mediaStream
@@ -165,20 +149,17 @@ class VoiceRecorderSession {
       const inputData = event.inputBuffer.getChannelData(0);
       this.audioBuffer.push(new Float32Array(inputData));
 
-      // Compute RMS audio level (0-1) for waveform visualization
       let sum = 0;
       for (let i = 0; i < inputData.length; i++) {
         sum += inputData[i]! * inputData[i]!;
       }
       const rms = Math.sqrt(sum / inputData.length);
-      // Scale RMS to a more visible range (raw RMS is usually very small)
       this.onAudioLevel(Math.min(1, rms * 5));
     };
 
     this.sourceNode.connect(this.scriptNode);
     this.scriptNode.connect(this.audioContext.destination);
 
-    // Start sending audio chunks
     this.sendInterval = setInterval(
       () => this.sendAudioBuffer(),
       CHUNK_INTERVAL_MS
@@ -191,7 +172,6 @@ class VoiceRecorderSession {
 
     this.resetSilenceFallbackTimer();
 
-    // Stop audio capture
     if (this.sendInterval) {
       clearInterval(this.sendInterval);
       this.sendInterval = null;
@@ -216,7 +196,6 @@ class VoiceRecorderSession {
     this.audioBuffer = [];
     this.isActive = false;
 
-    // Get final transcript from server
     if (this.websocket?.readyState === WebSocket.OPEN) {
       return new Promise((resolve) => {
         this.stopResolver = resolve;
@@ -336,8 +315,6 @@ class VoiceRecorderSession {
 
       if (data.type === "transcript") {
         if (data.text) {
-          // New words mean the user is still speaking: count the fallback's 10s
-          // from them, not from the last phrase end.
           if (
             this.isActive &&
             this.silenceFallbackTimer &&
@@ -363,11 +340,9 @@ class VoiceRecorderSession {
             this.stopResolver = null;
           }
 
-          // Skip VAD logic if session is no longer active
           if (!this.isActive) return;
 
           if (this.autoStopOnSilence) {
-            // VAD detected silence — auto-stop and trigger callback
             const now = Date.now();
             const isLikelyDuplicateFinal =
               this.lastDeliveredFinalText === data.text &&
@@ -419,7 +394,6 @@ class VoiceRecorderSession {
       return;
     }
 
-    // Concatenate buffered chunks
     const totalLength = this.audioBuffer.reduce(
       (sum, chunk) => sum + chunk.length,
       0
@@ -439,7 +413,6 @@ class VoiceRecorderSession {
     }
     this.audioBuffer = [];
 
-    // Resample and convert to PCM16
     const resampled = this.resampleAudio(
       concatenated,
       this.audioContext.sampleRate
@@ -486,7 +459,6 @@ export function useVoiceRecorder(
   const [isRecording, setIsRecording] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isMuted, setIsMutedState] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [liveTranscript, setLiveTranscript] = useState("");
   const [audioLevel, setAudioLevel] = useState(0);
@@ -503,7 +475,6 @@ export function useVoiceRecorder(
     autoStopOnSilenceRef.current = options?.autoStopOnSilence ?? true;
   }, [options?.onFinalTranscript, options?.autoStopOnSilence]);
 
-  // Cleanup on unmount
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -530,7 +501,6 @@ export function useVoiceRecorder(
       sessionRef.current = null;
     }
 
-    // Create VAD stop handler that will stop the session
     const currentSession = new VoiceRecorderSession(
       setLiveTranscript,
       (text) => onFinalTranscriptRef.current?.(text),
@@ -544,7 +514,6 @@ export function useVoiceRecorder(
         currentSession.stop().then(() => {
           if (sessionRef.current === currentSession) {
             setIsRecording(false);
-            setIsMutedState(false);
             sessionRef.current = null;
           }
         });
@@ -608,28 +577,20 @@ export function useVoiceRecorder(
       // Only clear state if this is still the active session.
       if (sessionRef.current === currentSession) {
         setIsRecording(false);
-        setIsMutedState(false); // Reset mute state when recording stops
         sessionRef.current = null;
       }
       setIsProcessing(false);
     }
   }, []);
 
-  const setMuted = useCallback((muted: boolean) => {
-    setIsMutedState(muted);
-    sessionRef.current?.setMuted(muted);
-  }, []);
-
   return {
     isRecording,
     isStarting,
     isProcessing,
-    isMuted,
     error,
     liveTranscript,
     audioLevel,
     startRecording,
     stopRecording,
-    setMuted,
   };
 }

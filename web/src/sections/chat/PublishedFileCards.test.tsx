@@ -61,9 +61,6 @@ test("a card shows the title, type and size, and downloads the file", () => {
 });
 
 test("files that show one name also show their path in the chat's folder", () => {
-  // The backend sends the path to show: relative to the chat's working
-  // directory, or the whole path outside it. The card shows it as sent and
-  // knows nothing of the VM's layout.
   const csv = (
     fileId: string,
     displayPath: string,
@@ -107,7 +104,6 @@ test("files that show one name also show their path in the chat's folder", () =>
     }
   );
   const text = cards.map((card) => card.textContent);
-  // Not the whole VM path inside the working directory
   expect(text.slice(0, 2).join()).not.toContain("/vm/");
   expect(text[3]).not.toContain("drafts/");
   expect(text[4]).not.toContain("other/");

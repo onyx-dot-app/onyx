@@ -112,8 +112,8 @@ It turns a failure in setup or start into one `StreamingError` line.
 writes: `Packet`, `MessageResponseIDInfo`, `MultiModelMessageResponseIDInfo`,
 `CreateChatSessionID` and `StreamingError`. Only `Packet` has a placement.
 The two ID lines also carry `mentions`, what the saved question tagged with
-`@` as its turn recorded it ([[skills]]). Each mention has a `type`; `skill`
-is the only kind. A queued or interrupting turn sends them in the first line
+`/` as its turn recorded it ([[skills]]). Each mention has a `type`: `skill`
+or `integration`. A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
 same field on the question. A shared view empties `mentions` on question
 details and on replayed `user_message` packets. Packets and ID lines carry
@@ -140,7 +140,7 @@ saved. A non-streaming caller still gets the error as an HTTP status.
 
 **`Placement`.** `turn_index` is the rendering block. `tab_index` separates
 parallel tool calls in one block. `sub_turn_index` is set for packets from a
-tool that runs its own loop, such as the research agent. `model_index` is the
+tool that runs its own loop, such as the research agent of a saved deep research response. `model_index` is the
 model column. It is `None` on packets that no `Emitter` tagged, such as
 heartbeats. `chat/renderer.py:ResponseLayout.next_section` hands out turn and
 sub-turn indexes.
@@ -167,8 +167,8 @@ citations, one family per tool, tool approval, tool question, and deep research.
 come from the runtime's `input_required` and `input_ended` events
 (`chat/renderer.py:ToolRenderer.consume`) at the call's placement, only for
 requests that `ToolApprovals` opened (`PendingToolInput.approval`). A
-background agent's request shows at the card of the root response's call that
-started the agent, with `agent_name` set
+background agent's request or question shows at the card of the root
+response's call that started the agent, with `agent_name` set
 ([[mcp-and-custom-tools#chat-approval-records-replay]]).
 `app_name` is the action's integration name, live (`chat/tool_approvals.py`)
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
@@ -183,7 +183,7 @@ decision route saves such an approval as a single one. An exec_command or
 write_stdin call also sends both packets, from its progress, for an app
 request of its command that the egress proxy holds
 (`CommandApprovalRequest`, `CommandApprovalResolved`;
-[[craft-external-apps#chat-command-approvals]]): `can_approve_for_command`,
+[[sandbox-egress-proxy#chat-command-approvals]]): `can_approve_for_command`,
 `app_name` and `expires_at` (the proxy's wait deadline,
 `action_approval.wait_deadline`) are set. These packets go through the stream
 buffer, so a client that reconnects to a live stream gets them again from its
@@ -195,8 +195,13 @@ cursor. Saved-session replay does not rebuild them, because they have no
 earlier one), `approved_for_command` (a command grant; command requests
 only), `rejected` (also a user Stop of a live turn), `disabled` (an
 approval of a tool that the policy now disables, or a request deleted with its
-tool's server), or `cancelled` for a call that stopped waiting without a
-decision. Tool requests have no deadline. A command request expires after
+tool's server), `cancelled` for a call that stopped waiting without a
+decision. The Auto Approve Model's approval is `approved` with
+`auto_approved: true` and a `reason` field (null: the decision model gives
+none), so a client that does not know
+the flag shows a usual approval. An auto-approved call sends its request and
+its resolution together, live from a `ToolAutoApproval` progress update and on
+replay from its `AUTO_MODEL` row. Tool requests have no deadline. A command request expires after
 `SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS` (180 s by default) and resolves as
 `cancelled` in the same stream; it never suspends the turn. A turn whose run has
 nothing left but tool approval waits ends its stream with its requests, then
@@ -206,8 +211,11 @@ under a new stream ID, that clients follow from cursor 0: it replays the saved
 response, then the decisions and the rest live
 ([[mcp-and-custom-tools#chat-approval-durable-wait]]). A `replay_end` packet
 (`ReplayEnd`, top-level placement) ends the replayed prefix, also when the
-resume fails before its run starts
-(`chat/presentation.py:ResponsePresenter.replay`). The replay sends every saved
+resume fails before its run starts or is cancelled (`ChatTurnExecution._publish`
+sends it and the replay before it after a Stop, as it sends resolutions)
+(`chat/presentation.py:ResponsePresenter.replay`). A background agent's stream
+writes its saved output to the buffer before it saves the stream pointer that
+readers find it by (`chat/agent_stream.py:BackgroundRunStream`). The replay sends every saved
 resolution, so a decision that the run then applies sends its resolution again
 live; clients read resolutions by `approval_id`. The replay also shows the
 requests of the background agents that the response started, with their
@@ -230,9 +238,30 @@ when it has no decision, so clients read outcomes from the server and never
 from a stop. A turn-level Stop drops packets after it, except
 `tool_approval_resolved` (`chat/execution.py:ChatTurnExecution._publish`), so
 each request's resolution precedes the `stop` packet. For a code mode
-program's call, the events carry `nested_call`, and
-the packet sits on the run or wait card with the nested
-call's name. A request's `arguments` is the tool's approval payload
+program's call, the events carry `nested_call`, and the packet sits on that
+call, at the run or wait card's placement with `sub_turn_index` = the call's
+index (`chat/renderer.py:CodeModeRenderer._request_placement`), with the
+nested call's name. The index comes from the nested call's ID
+(`tools/tool_implementations/code_mode/models.py:nested_call_index`). The
+program's call keeps its request's ID (`CodeModeCall.approval_id`, and
+`CodeModeCall.question_request_ids` for its questions and forms), so replay
+places the saved request on the same call, found in any observation of the
+response, since a wait call can report a call whose request belongs to the
+call that started the program
+(`chat/presentation.py:_program_calls_by_request`). A parked program has
+saved no result that names its waiting call: the parked cell in the
+checkpoint records the call and its request
+(`db/chat_response.py:_waiting_program_calls`, read into
+`SavedToolApproval.waiting_call` and `SavedToolQuestion.waiting_call`), so
+the reload starts that call with its
+tool, as the live stream did, and shows its request on it. The load reads
+only the parked code cells; a checkpoint that this version cannot read names
+no call, and its requests show on the program. A result saved
+before calls kept it shows the request on the card. Clients keep a call's
+approval packets when a later observation reports the call
+(`web/src/lib/timeline/chat/transformers.ts:expandCodeModeSteps`). A
+continued response's resolution goes on the call where the replay showed
+its request. A request's `arguments` is the tool's approval payload
 (`Tool.approval_details`), or the call's arguments when the tool gives none.
 Every client gets them
 ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]); web, mobile,
@@ -540,7 +569,15 @@ its background task end ([[#pure-asgi-middleware]]).
     not packets. A client may keep a `StreamCursor.next_cursor` only together
     with every packet before it, and must send the matching `stream_id`, or it
     replays a cursor from another response. The first read fixes the restore
-    boundary; `replay_complete` marks the end of the backlog. Lines that the
+    boundary; `replay_complete` marks the end of the backlog. On a stream that
+    continues a suspended response (`ProcessingStream.resumed`) it also waits
+    for the end of the replay: `ChatDelivery` ends a chunk at `ReplayEnd` and
+    `StreamBufferWriter.end_replay` records that chunk count in the buffer
+    meta, and `server/query_and_chat/chat_backend.py:_tail_stream_buffer` reads no further than it
+    until it is sent. The resume writes its replay after the stream is named,
+    so without this wait a reader that attaches first would restore an empty
+    backlog and show the saved output again as live output. A buffer that ends
+    before the replay end completes the replay at its end. Lines that the
     writer has not flushed cannot be read.
 12. `stream-end-is-not-idle` **The end of a stream does not mean the session
     is idle.** The body stays open after `OverallStop` until each response's

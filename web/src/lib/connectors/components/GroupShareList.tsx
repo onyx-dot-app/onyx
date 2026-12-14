@@ -162,8 +162,6 @@ export default function GroupShareList({
     setGroups([...field.value, id]);
   }
 
-  // The picked groups, as the search marks them selected. They show as rows
-  // or pills below, not as chips in the search.
   const pickedTags: TagItem[] = (userGroups ?? [])
     .filter((group) => selectedIds.has(group.id))
     .map((group) => ({ id: String(group.id), label: group.name }));
@@ -203,7 +201,6 @@ export default function GroupShareList({
           {
             kind: "display",
             id: "trailing",
-            // A locked row's note and role stay on one line.
             width: { weight: 20, minWidth: hasLockedRole ? 260 : undefined },
             hideable: false,
             alignment: "right",

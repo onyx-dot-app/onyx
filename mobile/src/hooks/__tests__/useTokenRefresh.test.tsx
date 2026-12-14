@@ -13,7 +13,6 @@ import { AppState, type AppStateStatus } from "react-native";
 import { refreshToken } from "@/api/auth/sessionManager";
 import { useTokenRefresh } from "@/hooks/useTokenRefresh";
 
-// Factory mock, not automock: evaluating the real module pulls in MMKV-backed session storage.
 jest.mock("@/api/auth/sessionManager", () => ({
   refreshToken: jest.fn(),
 }));

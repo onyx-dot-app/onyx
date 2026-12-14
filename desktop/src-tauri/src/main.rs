@@ -50,7 +50,6 @@ static EXIT_CODE: AtomicI32 = AtomicI32::new(0);
 #[cfg(target_os = "macos")]
 fn exit_now(app: &tauri::AppHandle) -> ! {
     aonyx::save_pending_position(app);
-    // Removes the tray icon and releases resources such as the single-instance socket.
     app.cleanup_before_exit();
     let code = EXIT_CODE.load(Ordering::SeqCst);
     if code == tauri::RESTART_EXIT_CODE {
@@ -134,7 +133,6 @@ fn legacy_link_handler(
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn runs_onyx(exec: &str) -> bool {
     let mut exec = exec.trim_start();
-    // `env NAME=value ... program`, as `handler_exec` writes it.
     if let Some(rest) = exec.strip_prefix("env ") {
         exec = rest.trim_start();
         while let Some((word, rest)) = exec.split_once(' ') {
@@ -422,8 +420,6 @@ fn register_links(app: &tauri::AppHandle) {
 fn main() {
     #[cfg(windows)]
     notify::pass_on_foreground();
-    // The tray title (StatusNotifierItem) uses this name. WM_CLASS, and so
-    // the desktop file match, uses the program name: the binary name.
     #[cfg(target_os = "linux")]
     gtk::glib::set_application_name("Onyx");
     let context = tauri::generate_context!();
@@ -433,7 +429,6 @@ fn main() {
         // Must come first: a second launch (or an onyx:// link that starts
         // the app) hands its URL to the running instance and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // A clicked answer toast shows the launcher (notify.rs), not the main window.
             #[cfg(windows)]
             if _args.iter().any(|arg| notify::is_answer_link(arg)) {
                 return;
@@ -589,8 +584,6 @@ fn main() {
         RunEvent::ExitRequested {
             code: Some(code), ..
         } => EXIT_CODE.store(code, Ordering::SeqCst),
-        // Every quit ends here: the Quit menu item, a Dock or Apple Event
-        // quit, `app.exit` and a restart from another thread.
         #[cfg(target_os = "macos")]
         RunEvent::Exit => exit_now(app),
         #[cfg(target_os = "macos")]
@@ -728,7 +721,6 @@ mod tests {
             handler_exec(r#"/home/a/x"$`\y 100%.AppImage"#, false),
             r#""/home/a/x\\"\\$\\`\\\\y 100%%.AppImage" %u"#
         );
-        // The cleanup still knows the file it writes.
         assert!(runs_onyx(&handler_exec("/home/a/Onyx.AppImage", true)));
         assert!(runs_onyx(&handler_exec("/home/a b/Onyx.AppImage", false)));
     }

@@ -21,7 +21,6 @@ def discord_connector(
 
 
 def test_discord_connector_basic(discord_connector: DiscordConnector) -> None:
-    # If there are no Discord messages in the last 7 days, something has gone horribly wrong
     end_time = time.time()
     start_time = end_time - (7 * 24 * 60 * 60)
     doc_batch_generator = discord_connector.poll_source(start_time, end_time)
@@ -34,7 +33,6 @@ def test_discord_connector_basic(discord_connector: DiscordConnector) -> None:
 
     assert len(docs) > 0, "No documents were retrieved from the connector"
 
-    # Check basic document structure
     doc = docs[0]
     assert doc.source == DocumentSource.DISCORD
     assert doc.id is not None

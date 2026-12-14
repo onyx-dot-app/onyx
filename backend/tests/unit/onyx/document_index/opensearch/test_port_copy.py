@@ -26,7 +26,6 @@ def _chunk(doc_id: str) -> _Chunk:
 
 
 def _passthrough_reembed(page: list, *_: object, **__: object) -> list:
-    # re-embed stub: return the page unchanged (preserves document_ids).
     return list(page)
 
 
@@ -86,7 +85,6 @@ def test_copier_rechecks_survival_before_each_sub_page(mock_reembed: MagicMock) 
     chunks span several sub-pages and is deleted between writes must not have its later
     sub-pages create-only resurrected into FUTURE."""
     present_client = MagicMock()
-    # one page of 4 doc_a chunks -> 2 sub-pages at the patched _PORT_WRITE_PAGE_SIZE=2
     present_client.iter_chunks_for_doc_ids.return_value = [
         [_chunk("doc_a"), _chunk("doc_a"), _chunk("doc_a"), _chunk("doc_a")]
     ]
@@ -193,11 +191,9 @@ def test_rag_on_augmentation_reembeds_one_page_per_document(
     assert written == 3
     assert aborted is False
 
-    # One re_embed per document (not per batch), each with all the doc's chunks.
     reembed_calls = [e for e in events if e[0] == "reembed"]
     assert [e[1] for e in reembed_calls] == [["doc_a"], ["doc_b"]]
 
-    # A heartbeat precedes each re_embed, bracketing the slow phase.
     for i, e in enumerate(events):
         if e[0] == "reembed":
             assert events[i - 1] == ("heartbeat",)
@@ -228,7 +224,6 @@ def test_rag_off_augmentation_streams_per_pit_page(mock_reembed: MagicMock) -> N
 
     assert written == 3
     assert aborted is False
-    # Streamed one re_embed per PIT page (not reassembled per document).
     reembed_pages = [call.args[0] for call in mock_reembed.call_args_list]
     doc_sets = [sorted({c.document_id for c in page}) for page in reembed_pages]
     assert doc_sets == [["doc_a", "doc_b"], ["doc_a"]]

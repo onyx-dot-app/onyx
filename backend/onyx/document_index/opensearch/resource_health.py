@@ -26,7 +26,6 @@ HEAP_USAGE_THRESHOLD_PERCENT: int = 85
 VECTOR_USAGE_THRESHOLD_PERCENT: int = 90
 RESOURCE_SNAPSHOT_KEY: str = "opensearch_resource_snapshot"
 RESOURCE_CHECK_LEASE_KEY: str = "opensearch_resource_check_lease"
-# Cluster health counts that fleet telemetry reports.
 _CLUSTER_COUNTS: tuple[str, ...] = (
     "number_of_nodes",
     "number_of_data_nodes",
@@ -66,7 +65,6 @@ def evaluate_resource_health(
     ):
         issues.append(ResourceIssue.DISK)
 
-    # Require repeated pressure on the same node, separated by a scheduled check.
     previous_is_recent: bool = previous is not None and (
         RESOURCE_CHECK_INTERVAL_SECONDS / 2
         <= (now - previous.checked_at).total_seconds()

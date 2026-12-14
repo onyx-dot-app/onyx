@@ -70,13 +70,10 @@ def _context(
 
 def test_passing_check_maps_to_passed() -> None:
     """Verifies that a check returning without raising is PASSED."""
-    # Precondition.
     check = _CallableCheck(lambda _context: None)
 
-    # Under test.
     results = run_capability_checks([check], _context())
 
-    # Postcondition.
     assert len(results) == 1
     assert results[0].status == CapabilityCheckStatus.PASSED
     assert results[0].message == ""
@@ -87,16 +84,13 @@ def test_passing_check_maps_to_passed() -> None:
 def test_connector_validation_error_maps_to_failed() -> None:
     """Verifies that the ``ConnectorValidationError`` family is FAILED."""
 
-    # Precondition.
     def run(_context: CapabilityCheckContext) -> None:
         raise InsufficientPermissionsError("Missing `channels:read`.")
 
     check = _CallableCheck(run)
 
-    # Under test.
     results = run_capability_checks([check], _context())
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.FAILED
     assert results[0].error_type == "InsufficientPermissionsError"
     assert "channels:read" in results[0].message
@@ -105,16 +99,13 @@ def test_connector_validation_error_maps_to_failed() -> None:
 def test_unexpected_validation_error_maps_to_incomplete() -> None:
     """Verifies that ``UnexpectedValidationError`` is transient, not FAILED."""
 
-    # Precondition.
     def run(_context: CapabilityCheckContext) -> None:
         raise UnexpectedValidationError("Slack rate limited the check.")
 
     check = _CallableCheck(run)
 
-    # Under test.
     results = run_capability_checks([check], _context())
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.INCOMPLETE
     assert results[0].error_type == "UnexpectedValidationError"
 
@@ -122,30 +113,24 @@ def test_unexpected_validation_error_maps_to_incomplete() -> None:
 def test_unknown_exception_maps_to_incomplete() -> None:
     """Verifies that unrecognized exceptions never count as real failures."""
 
-    # Precondition.
     def run(_context: CapabilityCheckContext) -> None:
         raise RuntimeError("Boom.")
 
     check = _CallableCheck(run)
 
-    # Under test.
     results = run_capability_checks([check], _context())
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.INCOMPLETE
     assert results[0].error_type == "RuntimeError"
 
 
 def test_skips_instance_requiring_check_without_connector() -> None:
     """Verifies the skip path for checks that need a connector instance."""
-    # Precondition.
     run = MagicMock()
     check = _CallableCheck(run, requires_connector_instance=True)
 
-    # Under test.
     results = run_capability_checks([check], _context(connector=None))
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.SKIPPED
     run.assert_not_called()
 
@@ -154,7 +139,6 @@ def test_validation_instantiation_error_fails_instance_checks() -> None:
     """
     Verifies a validation-family construction failure is FAILED, not SKIPPED.
     """
-    # Precondition.
     run = MagicMock()
     check = _CallableCheck(run, requires_connector_instance=True)
     context = _context(
@@ -162,10 +146,8 @@ def test_validation_instantiation_error_fails_instance_checks() -> None:
         instantiation_error=InsufficientPermissionsError("Token lacks scopes."),
     )
 
-    # Under test.
     results = run_capability_checks([check], context)
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.FAILED
     assert results[0].error_type == "InsufficientPermissionsError"
     assert "Token lacks scopes." in results[0].message
@@ -176,16 +158,13 @@ def test_unexpected_instantiation_error_is_incomplete() -> None:
     """
     Verifies an unrecognized construction failure maps to INCOMPLETE.
     """
-    # Precondition.
     check = _CallableCheck(MagicMock(), requires_connector_instance=True)
     context = _context(
         connector=None, instantiation_error=RuntimeError("Redis unreachable.")
     )
 
-    # Under test.
     results = run_capability_checks([check], context)
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.INCOMPLETE
     assert results[0].error_type == "RuntimeError"
 
@@ -194,33 +173,27 @@ def test_skips_config_requiring_check_even_with_connector() -> None:
     """
     Verifies that config-requiring checks skip when only an instance exists.
     """
-    # Precondition.
     run = MagicMock()
     check = _CallableCheck(run, requires_connector_config=True)
     connector = cast(BaseConnector, MagicMock(spec=BaseConnector))
 
-    # Under test.
     results = run_capability_checks(
         [check], _context(connector=connector, connector_specific_config=None)
     )
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.SKIPPED
     run.assert_not_called()
 
 
 def test_config_requiring_check_runs_with_config() -> None:
     """Verifies that a supplied config unlocks config-requiring checks."""
-    # Precondition.
     run = MagicMock(return_value=None)
     check = _CallableCheck(run, requires_connector_config=True)
 
-    # Under test.
     results = run_capability_checks(
         [check], _context(connector_specific_config={"channels": ["general"]})
     )
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.PASSED
     run.assert_called_once()
 
@@ -228,7 +201,6 @@ def test_config_requiring_check_runs_with_config() -> None:
 def test_failure_does_not_stop_subsequent_checks() -> None:
     """Verifies that the runner continues past failing checks."""
 
-    # Precondition.
     def failing_run(_context: CapabilityCheckContext) -> None:
         raise InsufficientPermissionsError("Missing scope.")
 
@@ -237,10 +209,8 @@ def test_failure_does_not_stop_subsequent_checks() -> None:
         _CallableCheck(lambda _context: None, check_id="passing_check"),
     ]
 
-    # Under test.
     results = run_capability_checks(checks, _context())
 
-    # Postcondition.
     assert [result.status for result in results] == [
         CapabilityCheckStatus.FAILED,
         CapabilityCheckStatus.PASSED,
@@ -266,10 +236,8 @@ def test_timeout_maps_to_incomplete() -> None:
 
     check = _CallableCheck(slow_run, timeout_seconds=timeout_seconds)
 
-    # Under test.
     results = run_capability_checks([check], _context())
 
-    # Postcondition.
     assert results[0].status == CapabilityCheckStatus.INCOMPLETE
     assert results[0].error_type == "TimeoutError"
     assert "timed out" in results[0].message
@@ -279,8 +247,6 @@ def test_shared_check_id_executes_once_and_mirrors() -> None:
     """
     Verifies the shared perm-sync fallback contract: one execution, two results.
     """
-    # Precondition.
-    # One check_id registered under both sync capabilities.
     call_count = 0
 
     def shared_run(_context: CapabilityCheckContext) -> None:
@@ -301,11 +267,8 @@ def test_shared_check_id_executes_once_and_mirrors() -> None:
         ),
     ]
 
-    # Under test.
     results = run_capability_checks(checks, _context())
 
-    # Postcondition.
-    # Both capabilities carry the mirrored outcome.
     assert call_count == 1
     assert [result.status for result in results] == [
         CapabilityCheckStatus.FAILED,
@@ -322,36 +285,30 @@ def test_shared_callable_with_distinct_check_ids_runs_independently() -> None:
     """
     Verifies distinct checks are never collapsed by a shared implementation.
     """
-    # Precondition.
     shared_run = MagicMock(return_value=None)
     checks = [
         _CallableCheck(shared_run, check_id="first_check"),
         _CallableCheck(shared_run, check_id="second_check"),
     ]
 
-    # Under test.
     run_capability_checks(checks, _context())
 
-    # Postcondition.
     assert shared_run.call_count == 2
 
 
 def test_duplicate_check_id_within_a_capability_is_rejected() -> None:
     """Verifies a reused check_id within one capability is a hard error."""
-    # Precondition.
     checks = [
         _CallableCheck(MagicMock(return_value=None), check_id="same_id"),
         _CallableCheck(MagicMock(return_value=None), check_id="same_id"),
     ]
 
-    # Under test and postcondition.
     with pytest.raises(RuntimeError, match="Duplicate check_id"):
         run_capability_checks(checks, _context())
 
 
 def test_mirrored_check_id_across_classes_is_rejected() -> None:
     """Verifies cross-capability check_id reuse requires a single class."""
-    # Precondition.
     checks = [
         _CallableCheck(
             MagicMock(return_value=None),
@@ -365,18 +322,14 @@ def test_mirrored_check_id_across_classes_is_rejected() -> None:
         ),
     ]
 
-    # Under test and postcondition.
     with pytest.raises(RuntimeError, match="must be one class"):
         run_capability_checks(checks, _context())
 
 
 def test_is_fallback_propagates_to_result() -> None:
     """Verifies that result rows carry the fallback marker for FE labeling."""
-    # Precondition.
     check = _CallableCheck(lambda _context: None, is_fallback=True)
 
-    # Under test.
     results = run_capability_checks([check], _context())
 
-    # Postcondition.
     assert results[0].is_fallback is True

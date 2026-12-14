@@ -13,7 +13,6 @@ logger = setup_logger()
 _LOG_FILE_NAME_TIMESTAMP_FORMAT = "%Y-%m-%d_%H-%M-%S-%f"
 
 
-# NOTE: This is no longer used but keeping it around in case it's reintroduced
 class LongTermLogger:
     """NOTE: should support a LOT of data AND should be extremely fast,
     ideally done in a background thread."""
@@ -30,10 +29,8 @@ class LongTermLogger:
         self.log_file_path = Path(log_file_path)
         self.max_files_per_category = max_files_per_category
         try:
-            # Create directory if it doesn't exist
             os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
         except Exception:
-            # logger.error(f"Error creating directory for long-term logs: {e}")
             pass
 
     def _cleanup_old_files(self, category_path: Path) -> None:
@@ -53,16 +50,12 @@ class LongTermLogger:
                     file.unlink()
                 except Exception:
                     pass
-                    # logger.error(f"Error deleting old log file {file
-                    # }: {e}")
         except Exception:
             pass
-            # logger.error(f"Error during log rotation cleanup: {e}")
 
     def _record(self, message: Any, category: str) -> None:
         category_path = self.log_file_path / category
         try:
-            # Create directory if it doesn't exist
             os.makedirs(category_path, exist_ok=True)
 
             # Perform cleanup before writing new file
@@ -78,15 +71,12 @@ class LongTermLogger:
                 / f"{datetime.now(UTC).astimezone().strftime(_LOG_FILE_NAME_TIMESTAMP_FORMAT)}.json"
             )
             with open(file_path, "w+") as f:
-                # default allows us to "ignore" unserializable objects
                 json.dump(final_record, f, default=lambda x: str(x))
         except Exception:
-            # logger.error(f"Error recording log: {e}")
             pass
 
     def record(self, message: JSON_ro, category: str = "default") -> None:
         try:
-            # Run in separate thread to have minimal overhead in main flows
             thread = threading.Thread(
                 target=self._record, args=(message, category), daemon=True
             )
@@ -107,13 +97,11 @@ class LongTermLogger:
 
         results: list[JSON_ro] = []
         for file in files:
-            # Parse timestamp from filename (YYYY-MM-DD_HH-MM-SS.json)
             try:
                 file_time = datetime.strptime(
                     file.stem, _LOG_FILE_NAME_TIMESTAMP_FORMAT
                 ).astimezone()
 
-                # Skip if outside time range
                 if start_time and file_time < start_time.astimezone():
                     continue
                 if end_time and file_time > end_time.astimezone():

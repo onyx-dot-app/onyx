@@ -144,7 +144,6 @@ def test_firecracker_refuses_a_new_vm_for_an_off_tenant_but_keeps_running_ones(
     set_variant("off")
     with pytest.raises(SandboxTurnedOffError) as refused:
         sandbox.ensure_running(new)
-    # The sandbox tools turn it into a tool error.
     assert isinstance(refused.value, HarnessSandboxError)
     assert str(new.sandbox_id) not in node.agent.vms
     sandbox.ensure_running(running)

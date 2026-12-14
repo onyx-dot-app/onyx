@@ -51,7 +51,6 @@ export const GET = async (request: NextRequest) => {
     return errorRedirect;
   }
 
-  // A native app's sign-in ends with its deep link and no web session cookie.
   const location = response.headers.get("location");
   if (isAppSignInHandoff(location)) {
     // Keep the backend's cookie cleanup (e.g. the PKCE verifier deletion).
@@ -74,7 +73,6 @@ export const GET = async (request: NextRequest) => {
     return authErrorRedirect(request, response);
   }
 
-  // Get the redirect URL from the backend's 'Location' header, or default to '/'
   const redirectUrl = response.headers.get("location") || "/";
 
   const redirectResponse = NextResponse.redirect(

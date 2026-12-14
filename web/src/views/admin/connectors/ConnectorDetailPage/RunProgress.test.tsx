@@ -112,7 +112,6 @@ describe("RunProgress", () => {
       .getByRole("progressbar", { name: "Listed" })
       .closest('[class~="@max-[38.75rem]:flex-col"]');
     expect(bars).not.toBeNull();
-    // The nearest query root is the progress section, inside the run card.
     expect(bars?.parentElement?.closest('[class~="@container"]')).toBe(
       screen.getByTestId("run-progress")
     );

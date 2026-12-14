@@ -103,8 +103,6 @@ logger = setup_logger()
 # path, which waits longer.
 _HEALTH_TIMEOUT_SECONDS = 5.0
 _HEALTH_POLL_SECONDS = 0.25
-# The container lock's lease: longer than a start (with an image pull). A stop
-# renews it for each session save.
 _LOCK_LEASE_SECONDS = 10 * 60.0
 _NO_BROWSER = "The browser is not available in container sandboxes yet."
 
@@ -115,7 +113,6 @@ class IdleStopOutcome(str, Enum):
     NO_SAVES = "no_saves"
     LOCKED = "locked"
     BUSY = "busy"
-    # A save failed or was cancelled: the container stays.
     KEPT = "kept"
     STOPPED = "stopped"
 
@@ -158,8 +155,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         self._start_timeout = start_timeout_seconds
         self._orphan_grace = orphan_grace_seconds
         self._channels = DaemonChannelPool()
-
-    # Daemon
 
     def _daemon(
         self, tenant_cache: CacheBackend, sandbox_id: UUID, record: ContainerRecord
@@ -314,7 +309,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             deadline = time.monotonic() + self._start_timeout
             record = get_container_record(tenant_cache, sandbox_id)
             if record is not None and record.runtime is not self.runtime.kind:
-                # Another backend's record: its sandbox stopped there.
                 clear_container_record(tenant_cache, sandbox_id, name=record.name)
                 record = None
             if record is not None:
@@ -355,11 +349,8 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             if lock.owned():
                 lock.release()
 
-    # Hooks
-
     def _instance(self, sandbox: HarnessSandboxKey) -> ContainerInstance:
         tenant_cache = get_cache_backend(tenant_id=sandbox.tenant_id)
-        # A stop that saves this sandbox now gives way to this call.
         note_wanted(tenant_cache, sandbox.sandbox_id)
         record = get_container_record(tenant_cache, sandbox.sandbox_id)
         if record is not None:
@@ -482,8 +473,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
     def _egress_proxy_address(self) -> str:
         return self.runtime.egress_proxy_address
 
-    # Activity
-
     def touch(self, ref: HarnessSandboxRef) -> None:
         now = int(time.time())
         update_container_record(
@@ -560,7 +549,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 return IdleStopOutcome.KEPT
             if self.is_busy(tenant_id=tenant_id, sandbox_id=sandbox_id):
                 return IdleStopOutcome.BUSY
-            # No instance: the container is gone or failed, and its files with it.
             if instance is not None:
                 transfer = self._transfer(instance)
                 if transfer is None:
@@ -579,7 +567,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     renew_lease=lambda: _renew_lock(lock, SESSION_SAVE_MAX_SECONDS),
                 ):
                     return IdleStopOutcome.KEPT
-                # A call, turn, approval or command that began during the saves.
                 if cancelled() or self.is_busy(
                     tenant_id=tenant_id, sandbox_id=sandbox_id
                 ):

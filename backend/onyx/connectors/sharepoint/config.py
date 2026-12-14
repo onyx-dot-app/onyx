@@ -39,7 +39,6 @@ def is_site_url_well_formed(site_url: str) -> bool:
 
 
 class SharepointCredentialBinding(MicrosoftCloudBinding):
-    # Ignored: the connector uses the suffix of the cloud graph_api_host selects.
     sharepoint_domain_suffix: Annotated[str, _COSMETIC] = (
         DEFAULT_SHAREPOINT_DOMAIN_SUFFIX
     )
@@ -61,7 +60,6 @@ class SharepointConnectorConfig(
     ] = None
     include_site_pages: Annotated[bool, _CONTENT_TYPE_TOGGLE] = True
     include_site_documents: Annotated[bool, _CONTENT_TYPE_TOGGLE] = True
-    # Changes the access list of indexed documents.
     treat_sharing_link_as_public: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = (
         False
     )

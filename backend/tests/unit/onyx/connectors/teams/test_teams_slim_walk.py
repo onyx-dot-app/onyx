@@ -273,7 +273,6 @@ def test_quiet_channels_report_progress_from_their_pages(
         == []
     )
     reports = [c.args[1] for c in callback.progress.call_args_list]
-    # One report per page of every channel, besides the batch reports.
     assert reports.count(0) == 2
 
 
@@ -405,7 +404,6 @@ def test_a_long_batch_keeps_reporting_progress(monkeypatch: pytest.MonkeyPatch) 
             yield SlimDocument(id=f"{item}-{n}", external_access=None)
 
     assert len(list(walk.fan_out([1, 2], listing, workers=2))) == 6
-    # One report for the batch of two items, then one per two documents.
     assert (
         callback.progress.call_args_list
         == [call(SLIM_WALK, 2)] + [call(SLIM_WALK, 0)] * 3
@@ -428,7 +426,6 @@ def test_quiet_listings_report_progress_from_their_pages() -> None:
         yield from ()
 
     assert list(walk.fan_out([1, 2, 3, 4], listing, workers=2, batch=4)) == []
-    # One report for the batch, then one per page of every listing.
     assert (
         callback.progress.call_args_list
         == [call(SLIM_WALK, 4)] + [call(SLIM_WALK, 0)] * 8

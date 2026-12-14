@@ -104,11 +104,9 @@ class BudgetWindow(BaseModel):
     period: TokenRateLimitPeriod
     unit: BudgetUnit
     budget: float
-    # Set when a group allowance, not the workspace default, supplied it.
     user_group_id: int | None = None
     # The source row's usage reset; see TokenRateLimit.usage_reset_at.
     usage_reset_at: datetime | None = None
-    # What the reset day's bucket held at the reset, in this window's unit.
     usage_baseline: float = 0.0
 
     def usage_start(self, now: datetime) -> datetime:
@@ -301,7 +299,6 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
                 db_session, cost_cutoff, model_configuration_id
             )
 
-    # Outside the session: the error looks up the model label in its own session.
     if reset := latest_reset(exhausted_windows(windows, usage)):
         raise_rate_limited(TokenRateLimitScope.GLOBAL, reset, model_configuration_id)
 
@@ -325,7 +322,7 @@ def _model_label(model_configuration_id: int) -> str:
         model = fetch_model_configuration_by_id(db_session, model_configuration_id)
         if model is None:
             return str(model_configuration_id)
-        return model.custom_display_name or model.display_name or model.name
+        return model.display_name or model.name
 
 
 def raise_rate_limited(
@@ -351,8 +348,6 @@ def raise_rate_limited(
         message = f"You've reached the {model} budget for {subject}."
     raise OnyxError(
         OnyxErrorCode.RATE_LIMITED,
-        # Neutral wording, no raw timestamp — the FE renders a friendly reset
-        # time from reset_at / retry_after_seconds below.
         message,
         extra=extra,
         headers={"Retry-After": str(retry_after_seconds)},

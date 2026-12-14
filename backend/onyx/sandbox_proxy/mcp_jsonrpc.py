@@ -2,7 +2,7 @@
 
 Every tool invocation is a JSON-RPC ``tools/call`` carrying the exact tool
 name, so the gate parses the body (precedent:
-``external_apps/matching/graphql_parsing.py``) rather than guessing from the
+``integrations/kinds/graphql_parsing.py``) rather than guessing from the
 URL. Protocol plumbing requires app access without action approval. Anything
 else on a matched MCP host is
 UNCLASSIFIABLE and fails closed — credential injection covers the whole host,
@@ -40,6 +40,9 @@ _PLUMBING_METHODS = frozenset(
         "prompts/get",
         "completion/complete",
         "logging/setLevel",
+        # 2026-07-28: version discovery and the change-notification stream.
+        "server/discover",
+        "subscriptions/listen",
     }
 )
 _NOTIFICATION_PREFIX = "notifications/"

@@ -33,6 +33,7 @@ from onyx.db.models import (
 from onyx.db.question_request import resolve_question_requests__no_commit
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.utils.postgres_sanitization import sanitize_json_like
 
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
@@ -117,6 +118,17 @@ def publish_checkpoint__no_commit(
 
 def _saved_tool_options(tool_options: JsonValue | None) -> ToolOptions | None:
     return None if tool_options is None else ToolOptions.model_validate(tool_options)
+
+
+def parked_response_browser(session: Session, message_id: int) -> BrowserTarget | None:
+    """The browser that a parked response's browser tools drove, from its
+    checkpoint; None when it had none or its checkpoint names none."""
+    value = session.execute(
+        select(ChatResponseCheckpoint.state["browser_target"].as_string()).where(
+            ChatResponseCheckpoint.chat_message_id == message_id
+        )
+    ).scalar_one_or_none()
+    return None if value is None else BrowserTarget(value)
 
 
 def parked_response_settings(
@@ -284,7 +296,6 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
     children = select(child.id).where(
         child.id == any_(ChatResponseCheckpoint.child_run_ids)
     )
-    # The root does not wait for the runs that it delegates.
     delegations = (
         select(delegated.id)
         .join(ChatInput, ChatInput.source_response_id == delegated.id)
@@ -336,36 +347,6 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             tool_options,
         ) in rows
     ]
-
-
-def parked_tree_approval_ids(
-    session: Session, response_ids: Collection[int]
-) -> list[UUID]:
-    """The undecided approval requests of parked runs and of the foreground
-    children that their checkpoints name, at any depth."""
-    tree: set[int] = set()
-    frontier = set(response_ids)
-    while frontier:
-        tree |= frontier
-        frontier = {
-            child_id
-            for child_ids in session.scalars(
-                select(ChatResponseCheckpoint.child_run_ids).where(
-                    ChatResponseCheckpoint.chat_message_id.in_(frontier)
-                )
-            )
-            for child_id in child_ids
-        } - tree
-    if not tree:
-        return []
-    return list(
-        session.scalars(
-            select(ApprovalRequest.id).where(
-                ApprovalRequest.chat_message_id.in_(tree),
-                ApprovalRequest.decision.is_(None),
-            )
-        )
-    )
 
 
 def parked_response_ids(

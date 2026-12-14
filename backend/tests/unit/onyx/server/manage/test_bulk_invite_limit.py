@@ -123,8 +123,6 @@ def test_paid_tenant_bypasses_invite_counter(
     assert result.invited_count == 3
 
 
-# --- email_invite_status tests ---
-
 _COMMON_PATCHES = [
     patch("onyx.server.manage.users.MULTI_TENANT", False),
     patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant"),
@@ -188,7 +186,6 @@ def test_bulk_invite_reinvite_emits_nothing(
     _get_tenant_id: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Re-inviting an already-invited email provisions no new access -> no event.
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
         bulk_invite_users(emails=["known@example.com"], current_user=MagicMock())
 

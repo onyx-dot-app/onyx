@@ -217,7 +217,8 @@ to block server-side request forgery.
 
 - **Validate All Requests** (default): Onyx refuses private and internal IPs for URL fetches started by the LLM
   (`open_url`, MCP, OAuth), JWT key fetches, and connectors that use a server address you enter, such as Jira,
-  Confluence, GitHub, and the Web connector. The redirects of these requests are also validated.
+  Confluence, GitHub, Windows File Share (SMB), and the Web connector.
+  The redirects of these requests are also validated.
 - **Validate LLM Requests**: URL fetches started by the LLM (`open_url`, MCP, OAuth) are validated.
   Connectors an admin configured can still reach private IPs.
 - **Allow Private Network**: like Validate LLM Requests, and admin-configured MCP and OAuth endpoints, OpenAPI

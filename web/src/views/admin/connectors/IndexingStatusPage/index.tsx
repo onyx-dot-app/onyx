@@ -18,7 +18,10 @@ import type {
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { capReached } from "@/lib/playground/caps";
-import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import {
+  usePlaygroundCapTooltips,
+  usePlaygroundCaps,
+} from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { can } from "@/lib/permissions/resource-actions";
 import {
@@ -117,13 +120,12 @@ export default function IndexingStatusPage() {
   const t = useTranslations("admin.indexing");
   const navigation = useNavigation();
   // The catalog's route needs global connector management, which a scoped manager does not hold.
-  const capsT = useTranslations("common.playground.caps");
+  const capTooltips = usePlaygroundCapTooltips();
   const { caps, isLoading: capsLoading } = usePlaygroundCaps();
   const connectorCapReached = capReached(caps.connectors);
   const { isGlobalHolder: canAddConnector } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
-  // One connector's history takes the fleet's place while it is open.
   const [pairHistory, setPairHistory] = useState<IndexingConnectorRow | null>(
     null
   );
@@ -140,7 +142,6 @@ export default function IndexingStatusPage() {
     setPairHistory(null);
     fleetPanel.setOpen(true);
   }
-  // View Logs on the connector whose history is open closes it.
   function togglePairHistory(row: IndexingConnectorRow) {
     adminPicked.current = true;
     setPairHistory((open) =>
@@ -173,7 +174,6 @@ export default function IndexingStatusPage() {
     adminPicked.current = true;
     setPairHistory(row);
   }
-  // A connector's open popover steps the overview back with the other connectors.
   const [listFocused, setListFocused] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   // What the history shows: the fleet over a span, or one connector. A new subject brings the panel into view.
@@ -198,13 +198,12 @@ export default function IndexingStatusPage() {
         actions={
           canAddConnector
             ? [
-                // The catalog page is where a connector is added.
                 <Button
                   key="add"
                   icon={SvgPlus}
                   disabled={connectorCapReached}
                   tooltip={
-                    connectorCapReached ? capsT("connectorsTooltip") : undefined
+                    connectorCapReached ? capTooltips.connectors : undefined
                   }
                   {...navigation.linkTo(ADMIN_ROUTES.CONNECTORS.path)}
                 >

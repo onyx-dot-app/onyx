@@ -24,7 +24,6 @@ class Counts:
 
 
 METRIC_NAMES = tuple(field.name for field in fields(Counts))
-# Counts that a turn's stream summary (onyx_client/stream_parser.py) adds.
 STREAM_COUNTS = tuple(
     name for name in METRIC_NAMES if name not in ("active", "started", "finished")
 )

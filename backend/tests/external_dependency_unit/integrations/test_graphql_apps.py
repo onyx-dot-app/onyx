@@ -13,14 +13,17 @@ from onyx.db.enums import (
     IntegrationActionSource,
     IntegrationAuthMethod,
     IntegrationAuthMode,
-    PluginInstallationPolicy,
 )
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, User
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import ApiKindHandler
-from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
+    ActionSettings,
+    ApprovalMode,
+)
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.usable_integrations import load_match_targets
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
@@ -75,9 +78,7 @@ def integration(db_session: Session, admin: User) -> Integration:
     integration = db_session.get(Integration, detail.id)
     assert integration is not None
     assert integration.tool_id is None and integration.api_app_id is not None
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration])
     db_session.commit()
     return integration
 
@@ -89,9 +90,15 @@ def test_root_fields_become_actions(
         action.key: action
         for action in list_integration_actions(integration.id, db_session)
     }
-    assert set(actions) == {"query.ticket", "mutation.ticketClose"}
-    assert {action.source for action in actions.values()} == {
-        IntegrationActionSource.GRAPHQL
+    assert set(actions) == {
+        "query.ticket",
+        "mutation.ticketClose",
+        OTHER_REQUEST_ACTION_KEY,
+    }
+    assert {key: action.source for key, action in actions.items()} == {
+        "query.ticket": IntegrationActionSource.GRAPHQL,
+        "mutation.ticketClose": IntegrationActionSource.GRAPHQL,
+        OTHER_REQUEST_ACTION_KEY: IntegrationActionSource.EXTERNAL_APP,
     }
     assert actions["query.ticket"].default_policy is IntegrationActionPolicyValue.ALLOW
     assert actions["query.ticket"].description == "Read a ticket."
@@ -118,7 +125,7 @@ def test_tools_send_one_root_field(
         ),
     )
     by_key = {
-        tool.integration_action.action: tool
+        tool.integration_action.key: tool
         for tool in tools
         if isinstance(tool, GraphQLTool) and tool.integration_action is not None
     }
@@ -187,7 +194,6 @@ def test_proxy_matches_a_script_request_by_root_field(
     assert _matched_keys(
         db_session, integration, 'mutation { ticketClose(id: "7") { id } }'
     ) == ["mutation.ticketClose"]
-    # An unknown root field next to a known one also asks.
     assert _matched_keys(
         db_session, integration, '{ ticket(id: "7") { id } other { id } }'
     ) == ["query.ticket", "unspecified"]

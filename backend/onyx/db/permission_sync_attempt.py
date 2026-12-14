@@ -5,6 +5,7 @@ and ExternalGroupPermissionSyncAttempt models, along with shared utilities.
 """
 
 from datetime import datetime, timedelta
+from enum import Enum
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -47,6 +48,16 @@ _AttemptModel = (
 )
 
 
+class SyncNotQueued(Enum):
+    """Why a sync dispatch queued nothing."""
+
+    ALREADY_RUNNING = "already_running"
+    PAUSED = "paused"
+    # The cc_pair is being deleted or pruned.
+    CONNECTOR_BUSY = "connector_busy"
+    DISPATCH_FAILED = "dispatch_failed"
+
+
 class DocPermissionSyncProgress(BaseModel):
     """Running counts the worker updates in memory. The lease heartbeat writes
     them, so the attempt row shows progress while the sync runs."""
@@ -73,11 +84,6 @@ class ExternalGroupSyncProgress(BaseModel):
 class PermissionSyncAttemptLostError(RuntimeError):
     """The attempt is no longer IN_PROGRESS, e.g. the reaper failed it after its
     lease expired. The worker that ran it must stop."""
-
-
-# =============================================================================
-# DOC PERMISSION SYNC ATTEMPT CRUD
-# =============================================================================
 
 
 def create_doc_permission_sync_attempt(
@@ -336,7 +342,6 @@ def lock_open_doc_permission_sync_attempt__no_commit(
             == connector_credential_pair_id
         )
         .where(DocPermissionSyncAttempt.status.in_(_OPEN_STATUSES))
-        # FOR NO KEY UPDATE, the lock the cancel's UPDATE takes
         .with_for_update(key_share=True)
     ).scalar_one_or_none()
 
@@ -521,11 +526,9 @@ def complete_doc_permission_sync_attempt(
                 f"Doc permission sync attempt {attempt_id} is {attempt.status}, not IN_PROGRESS"
             )
 
-        # Final counts replace the running counts the heartbeat wrote
         attempt.total_docs_synced = total_docs_synced
         attempt.docs_with_permission_errors = docs_with_permission_errors
 
-        # Set final status based on whether there were errors
         if docs_with_permission_errors > 0:
             attempt.status = PermissionSyncStatus.COMPLETED_WITH_ERRORS
         else:
@@ -583,11 +586,6 @@ def is_doc_permission_sync_attempt_resumable(
         .limit(1)
     ).scalar_one_or_none()
     return later_non_failure is None
-
-
-# =============================================================================
-# EXTERNAL GROUP PERMISSION SYNC ATTEMPT CRUD
-# =============================================================================
 
 
 def create_external_group_sync_attempt(
@@ -867,12 +865,10 @@ def complete_external_group_sync_attempt(
                 f"External group sync attempt {attempt_id} is {attempt.status}, not IN_PROGRESS"
             )
 
-        # Final counts replace the running counts the heartbeat wrote
         attempt.total_users_processed = total_users_processed
         attempt.total_groups_processed = total_groups_processed
         attempt.total_group_memberships_synced = total_group_memberships_synced
 
-        # Set final status based on whether there were errors
         if errors_encountered > 0:
             attempt.status = PermissionSyncStatus.COMPLETED_WITH_ERRORS
         else:
@@ -962,11 +958,6 @@ def get_external_group_sync_retry_after(
     return _get_sync_retry_after(
         ExternalGroupPermissionSyncAttempt, cc_pair_id, db_session
     )
-
-
-# =============================================================================
-# LEASES
-# =============================================================================
 
 
 def _renew_lease(
@@ -1153,11 +1144,6 @@ def fail_expired_external_group_sync_attempts(
         lease_timeout,
         not_started_timeout,
     )
-
-
-# =============================================================================
-# DELETION FUNCTIONS
-# =============================================================================
 
 
 def delete_doc_permission_sync_attempts__no_commit(

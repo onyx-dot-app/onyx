@@ -22,9 +22,7 @@ const workletsDir = path.resolve(
 
 config.watchFolders = [...(config.watchFolders ?? []), sharedRoot, workletsDir];
 
-// Resolve shared's subpath exports ("./nativewind-theme", "./native").
 config.resolver.unstable_enablePackageExports = true;
-// Anchor resolution to mobile/node_modules (single React/RN copy).
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, "node_modules")];
 
 const blockShared = /[/\\]web[/\\]lib[/\\]shared[/\\]node_modules[/\\].*/;

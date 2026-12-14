@@ -52,6 +52,7 @@ from onyx.db.usage import (
     count_generated_images,
     count_stored_upload_bytes,
     count_user_messages,
+    count_workspace_messages,
     get_usage,
     increment_usage,
 )
@@ -83,7 +84,6 @@ def start() -> Generator[datetime, None, None]:
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
     ) as session:
         session.execute(
-            # Every add in this file uses exactly this start.
             delete(TenantUsageCounter).where(TenantUsageCounter.window_start == start)
         )
         session.commit()
@@ -201,7 +201,6 @@ def test_check_reads_the_period_it_is_given(
         check_usage_limit(
             db_session, UsageType.API_CALLS, 10, pending_amount=1, period=week
         )
-    # The next week has nothing yet.
     check_usage_limit(
         db_session,
         UsageType.API_CALLS,
@@ -231,7 +230,6 @@ def test_concurrent_adds_are_not_lost(db_session: Session, start: datetime) -> N
     assert _rows(db_session, start) == 1
 
 
-# The PNG signature is enough for the saved file's type.
 _PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16).decode()
 
 
@@ -294,7 +292,6 @@ def test_counts_the_images_saved_in_the_users_own_sessions(
     _save_images(file_ids, first, 2)
     _save_images(file_ids, second, 1)
     _save_images(file_ids, others, 1)
-    # A code interpreter output shares the origin but is not a generated image.
     file_ids.append(
         save_chat_output_file(
             b"x,y",
@@ -343,6 +340,7 @@ def test_counts_the_questions_in_the_users_own_chats(
     db_session: Session, users: tuple[User, User, list[str]]
 ) -> None:
     owner, other, _ = users
+    workspace_before = count_workspace_messages(db_session)
     first = create_chat_session__no_commit(db_session, None, owner.id, None)
     second = create_chat_session__no_commit(db_session, None, owner.id, None)
     others = create_chat_session__no_commit(db_session, None, other.id, None)
@@ -354,6 +352,7 @@ def test_counts_the_questions_in_the_users_own_chats(
 
     assert count_user_messages(db_session, owner.id) == 3
     assert count_user_messages(db_session, other.id) == 1
+    assert count_workspace_messages(db_session) - workspace_before == 4
 
 
 def test_an_agents_chat_does_not_count(
@@ -515,7 +514,6 @@ def _add_connector(
             connector_cap=connector_cap,
         )
     except UsageLimitExceededError:
-        # As the routes do: a refused pair leaves no connector or credential.
         db_session.rollback()
         db_session.execute(delete(Connector).where(Connector.id == connector_id))
         db_session.execute(delete(Credential).where(Credential.id == credential.id))
@@ -607,11 +605,6 @@ def test_resuming_a_deleting_connector_takes_a_slot(
     assert pair.status == ConnectorCredentialPairStatus.ACTIVE
 
 
-# ---------------------------------------------------------------------------
-# Stored upload bytes
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def saved_files() -> Generator[list[str], None, None]:
     """File ids a test saves; deleted afterwards."""
@@ -646,7 +639,6 @@ def test_counts_uploaded_files_only(
     while indexing and a generated image do not. A delete lowers the total."""
     before = count_stored_upload_bytes(db_session)
     chat_file = _save(saved_files, 100, FileOrigin.USER_FILE)
-    # ``upload_files`` marks every connector upload with its sha256.
     _save(saved_files, 20, FileOrigin.CONNECTOR, {CONTENT_SHA256_METADATA_KEY: "a"})
     _save(
         saved_files,

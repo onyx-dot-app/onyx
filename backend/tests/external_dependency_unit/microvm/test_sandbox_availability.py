@@ -31,7 +31,6 @@ from tests.external_dependency_unit.microvm.fake_agent import (
 )
 
 SOURCE_TAG = "craft-fc-abc1234"
-# The node names its template "<tag>-<key hash[:12]>".
 NODE_TEMPLATE = f"{SOURCE_TAG}-0123456789ab"
 
 SetRuntime = Callable[..., None]
@@ -282,8 +281,6 @@ def test_auto_without_a_template_offers_no_tools(set_runtime: SetRuntime) -> Non
         is SandboxToolsOffReason.TEMPLATE_NOT_CONFIGURED
     )
 
-
-# Admin API
 
 STATUS_URL = "/admin/sandbox/status"
 

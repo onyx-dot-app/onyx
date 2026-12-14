@@ -390,7 +390,6 @@ esac
             )
             run(root, "git", "fetch", "origin")
 
-            # Refuse to overwrite unrelated changes in an existing PR.
             run(root, "git", "checkout", "-b", "tamper", f"origin/{branch}")
             (root / "unexpected.txt").write_text("unexpected change")
             run(root, "git", "add", "unexpected.txt")

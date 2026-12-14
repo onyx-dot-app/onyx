@@ -284,7 +284,6 @@ func TestManagedFilesProdSet(t *testing.T) {
 		t.Error("standard set must not carry the dev overlay unless asked for")
 	}
 
-	// The dev overlay stacks on either non-prod mode.
 	for _, set := range [][]deployfiles.File{
 		managedFiles(false, false, true),
 		managedFiles(false, true, true),

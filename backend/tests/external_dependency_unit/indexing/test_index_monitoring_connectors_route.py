@@ -303,7 +303,6 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
     ]
     assert [row.name for row in response.items] == expected
     by_name = {row.name: row for row in response.items}
-    # Open errors are a count, not a state.
     assert by_name[errors.name].status == IndexingConnectorStatus.INDEXED
     assert by_name[errors.name].open_error_count == 1
     assert by_name[syncing.name].status == IndexingConnectorStatus.SYNCING
@@ -351,7 +350,6 @@ def test_a_deleting_pair_has_its_own_bucket_and_an_invalid_one_reads_failed(
     invalid = _create_cc_pair(
         db_session, prefix, "invalid", ConnectorCredentialPairStatus.INVALID
     )
-    # A failed last run does not pull a deleting pair into the failed bucket.
     _index_attempt(db_session, deleting, IndexingStatus.FAILED, now)
 
     response = _connectors(db_session, prefix)
@@ -425,7 +423,6 @@ def test_a_queued_attempt_knows_its_place_in_line(db_session: Session) -> None:
     _index_attempt(
         db_session, second, IndexingStatus.NOT_STARTED, now + timedelta(seconds=1)
     )
-    # Still in capability checks: scheduled, but not in the line yet.
     _index_attempt(db_session, held, IndexingStatus.NOT_STARTED, now, dispatched=False)
 
     response = _connectors(
@@ -550,7 +547,6 @@ def test_source_counts_hold_the_full_counts_on_every_page(
             DocumentSource.GOOGLE_DRIVE: 1,
         }
 
-    # The status filter and the search narrow the counts too.
     indexed = _connectors(
         db_session, prefix, status=[IndexingConnectorStatus.INDEXED], page_size=1
     )
@@ -709,7 +705,6 @@ def test_a_failed_prune_or_check_ranks_a_connector_third(
     _prune(db_session, running, SyncStatus.FAILED, now)
     _prune(db_session, prune_failed, SyncStatus.FAILED, now)
     _failed_check(db_session, check_failed)
-    # A newer prune that succeeded closes the failure.
     _prune(db_session, prune_fixed, SyncStatus.FAILED, now - timedelta(hours=2))
     _prune(db_session, prune_fixed, SyncStatus.SUCCESS, now - timedelta(hours=1))
     resolved_check = _failed_check(db_session, check_resolved)
@@ -756,7 +751,6 @@ def test_a_prune_that_could_not_remove_documents_ranks_a_connector_third(
     for cc_pair in (open_items, indexed, superseded, resolved):
         _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
     _prune(db_session, open_items, SyncStatus.SUCCESS, now, num_docs_failed=2)
-    # A newer prune that succeeded closes the older prune's item errors.
     _prune(
         db_session,
         superseded,
@@ -840,13 +834,10 @@ def test_a_scoped_reader_sees_only_the_shared_groups_they_can_see(
 
     admin_rows = {row.name: row for row in _connectors(db_session, prefix).items}
     assert admin_rows[private.name].group_names == group_names
-    # A sync-restricted pair's data-access groups gate its documents too.
     assert admin_rows[restricted.name].group_names == [f"{prefix} restricted group"]
-    # A scoped manager sees the groups they manage, as the pair's own data-access route lists them.
     managed = private_row(manager)
     assert managed.group_names == group_names[:2]
     assert managed.group_count == 2
-    # A member who reads the pair through a group sees no group names.
     read_only = private_row(member)
     assert read_only.group_names == []
     assert read_only.group_count == 0
@@ -882,7 +873,6 @@ def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
             row.name: row.status for row in _connectors(db_session, prefix).items
         }
     finally:
-        # A running shared sync left behind marks every later test's pair of the source syncing.
         db_session.rollback()
         db_session.execute(
             update(ExternalGroupPermissionSyncAttempt)

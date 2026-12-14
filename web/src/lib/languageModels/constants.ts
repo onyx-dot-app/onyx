@@ -2,6 +2,7 @@ import type { IconFunctionComponent } from "@opal/types";
 import { SvgCpu, SvgPlug, SvgServer } from "@opal/icons";
 import {
   SvgBifrost,
+  SvgElevenLabs,
   SvgOpenAI,
   SvgClaude,
   SvgOllama,
@@ -27,7 +28,16 @@ import { ZAIIcon } from "@/components/icons/icons";
 import { LLMProviderName } from "@/lib/languageModels/types";
 import OpenAIModal from "@/sections/modals/languageModels/OpenAIModal";
 import TypeSafeModal from "@/sections/modals/languageModels/TypeSafeModal";
-import ZoomDecisionModal from "@/sections/modals/languageModels/ZoomDecisionModal";
+import ZoomModal from "@/sections/modals/languageModels/ZoomModal";
+import OpenAIVoiceModal from "@/sections/modals/languageModels/OpenAIVoiceModal";
+import {
+  OpenAIDecisionModal,
+  OpenRouterDecisionModal,
+  VercelAIGatewayDecisionModal,
+  ZoomDecisionModal,
+} from "@/sections/modals/languageModels/DecisionModals";
+import AzureSpeechModal from "@/sections/modals/languageModels/AzureSpeechModal";
+import ElevenLabsModal from "@/sections/modals/languageModels/ElevenLabsModal";
 import AnthropicModal from "@/sections/modals/languageModels/AnthropicModal";
 import OllamaModal from "@/sections/modals/languageModels/OllamaModal";
 import AzureModal from "@/sections/modals/languageModels/AzureModal";
@@ -45,8 +55,6 @@ import VercelAIGatewayModal from "@/sections/modals/languageModels/VercelAIGatew
 import TrueFoundryModal from "@/sections/modals/languageModels/TrueFoundryModal";
 import type { ProviderEntry } from "@/lib/languageModels/types";
 
-// ─── Text (LLM) providers ────────────────────────────────────────────────────
-
 export const PROVIDERS: Record<string, ProviderEntry> = {
   [LLMProviderName.TYPESAFE]: {
     decisionOnly: true,
@@ -55,18 +63,92 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     companyName: "TypeSafe AI",
     Modal: TypeSafeModal,
   },
+  // Zoom AI Decisions and Zoom Scribe are separate providers, each with its
+  // own key and secret.
   [LLMProviderName.ZOOM_AI]: {
     decisionOnly: true,
     icon: SvgZoom,
-    productName: "Zoom AI Decisions",
+    productName: "Zoom AI Services",
     companyName: "Zoom",
-    Modal: ZoomDecisionModal,
+    decisionProductName: "Zoom AI Decisions",
+    voiceProductName: "Zoom Scribe",
+    voice: {
+      apiKeyUrl: "https://developers.zoom.us/docs/ai-services/",
+      docsUrl: "https://developers.zoom.us/docs/ai-services/",
+      sttLanguageOptions: [
+        "en-US",
+        "zh-CN",
+        "ja-JP",
+        "es-ES",
+        "it-IT",
+        "fr-FR",
+        "de-DE",
+        "ar-SA",
+        "ar-AE",
+        "pt-BR",
+        "pt-PT",
+      ],
+    },
+    // Zoom's one provider is a voice row: a decision row saves only its
+    // decision models.
+    mergedPurpose: "voice",
+    Modal: ZoomModal,
+    DecisionModal: ZoomDecisionModal,
+    VoiceModal: ZoomModal,
+  },
+  [LLMProviderName.AZURE_SPEECH]: {
+    voiceOnly: true,
+    icon: SvgAzure,
+    productName: "Azure Speech",
+    companyName: "Microsoft Azure",
+    voice: {
+      apiKeyUrl: "https://portal.azure.com/",
+      docsUrl:
+        "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/",
+      voiceDocsUrl: {
+        url: "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts",
+        label: "Azure",
+      },
+      sttLanguages: {
+        docsUrl:
+          "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=stt",
+      },
+    },
+    Modal: AzureSpeechModal,
+  },
+  [LLMProviderName.ELEVENLABS]: {
+    voiceOnly: true,
+    icon: SvgElevenLabs,
+    productName: "ElevenLabs",
+    companyName: "ElevenLabs",
+    voice: {
+      apiKeyUrl: "https://elevenlabs.io/app/settings/api-keys",
+      docsUrl: "https://elevenlabs.io/docs",
+      voiceDocsUrl: {
+        url: "https://elevenlabs.io/docs/voices/premade-voices",
+        label: "ElevenLabs",
+      },
+    },
+    Modal: ElevenLabsModal,
   },
   [LLMProviderName.OPENAI]: {
     icon: SvgOpenAI,
     productName: "GPT",
     companyName: "OpenAI",
+    decisionProductName: "OpenAI Decisions",
+    voiceProductName: "Whisper & TTS",
+    voice: {
+      apiKeyUrl: "https://platform.openai.com/api-keys",
+      docsUrl: "https://platform.openai.com/docs/guides/text-to-speech",
+      voiceDocsUrl: {
+        url: "https://platform.openai.com/docs/guides/text-to-speech#voice-options",
+        label: "OpenAI",
+      },
+    },
+    mergedPurpose: "chat",
     Modal: OpenAIModal,
+    DecisionModal: OpenAIDecisionModal,
+    VoiceModal: OpenAIVoiceModal,
   },
   [LLMProviderName.ANTHROPIC]: {
     icon: SvgClaude,
@@ -88,7 +170,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
   },
   [LLMProviderName.AZURE]: {
     icon: SvgAzure,
-    productName: "Azure OpenAI",
+    productName: "Azure",
     companyName: "Microsoft Azure",
     Modal: AzureModal,
   },
@@ -114,7 +196,10 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     icon: SvgOpenRouter,
     productName: "OpenRouter",
     companyName: "OpenRouter",
+    decisionProductName: "OpenRouter Decisions",
+    mergedPurpose: "chat",
     Modal: OpenRouterModal,
+    DecisionModal: OpenRouterDecisionModal,
   },
   [LLMProviderName.LM_STUDIO]: {
     icon: SvgLMStudio,
@@ -151,7 +236,10 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     icon: SvgVercel,
     productName: "Vercel AI Gateway",
     companyName: "Vercel",
+    decisionProductName: "Vercel AI Gateway Decisions",
+    mergedPurpose: "chat",
     Modal: VercelAIGatewayModal,
+    DecisionModal: VercelAIGatewayDecisionModal,
   },
   [LLMProviderName.TRUEFOUNDRY]: {
     icon: SvgTrueFoundry,
@@ -204,11 +292,11 @@ export const AGGREGATOR_PROVIDERS = new Set([
   LLMProviderName.VERTEX_AI,
 ]);
 
-// ─── Model icons ─────────────────────────────────────────────────────────────
-
 export const MODEL_ICON_MAP: Record<string, IconFunctionComponent> = {
   [LLMProviderName.TYPESAFE]: SvgTypeSafe,
   [LLMProviderName.ZOOM_AI]: SvgZoom,
+  [LLMProviderName.AZURE_SPEECH]: SvgAzure,
+  [LLMProviderName.ELEVENLABS]: SvgElevenLabs,
   [LLMProviderName.OPENAI]: SvgOpenAI,
   [LLMProviderName.ANTHROPIC]: SvgClaude,
   [LLMProviderName.OLLAMA_CHAT]: SvgOllama,

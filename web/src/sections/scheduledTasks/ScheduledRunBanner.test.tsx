@@ -68,8 +68,6 @@ it("marks a run that waits for approval viewed", async () => {
   mockRun = context({ status: "AWAITING_APPROVAL" });
   render(<ScheduledRunBanner chatSessionId="chat" />);
 
-  expect(
-    screen.getByText("This run waits for your approval below.")
-  ).toBeInTheDocument();
+  expect(screen.getByText("This run waits for you below.")).toBeInTheDocument();
   await waitFor(() => expect(markScheduledRunViewed).toHaveBeenCalled());
 });

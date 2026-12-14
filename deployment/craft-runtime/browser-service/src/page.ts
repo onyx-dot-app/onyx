@@ -93,7 +93,6 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
     if (ref === undefined) throw staleRef();
     return refLocator(page, ref);
   }
-  // Playwright's strict locators reject ambiguous controls rather than acting on row one.
   return page.locator(selector);
 };
 
@@ -193,7 +192,6 @@ const withoutTreeDataPayloads = (tree: string) =>
     })
     .join("\n");
 
-// Include password and CSS-masked text in open shadow roots, normalized like accessible text.
 const DOTTED_SCRIPT = `(() => {
   const values = [];
   const visit = (root) => {
@@ -359,7 +357,6 @@ const dottedPattern = (values: ReadonlyArray<string>) => {
   const sources = values
     .flatMap((value) => {
       const json = JSON.stringify(value).slice(1, -1);
-      // Playwright writes control characters like JSON does, with \xNN for the unnamed ones.
       const quoted = value.replace(/[\\"\p{Cc}]/gu, (char) =>
         '\\"\b\f\n\r\t'.includes(char)
           ? JSON.stringify(char).slice(1, -1)

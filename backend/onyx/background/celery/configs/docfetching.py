@@ -21,7 +21,6 @@ task_default_priority = shared_config.task_default_priority
 task_acks_late = shared_config.task_acks_late
 task_queues = shared_config.worker_task_queues(OnyxCeleryWorker.DOCFETCHING)
 
-# Docfetching worker configuration
 worker_concurrency = CELERY_WORKER_DOCFETCHING_CONCURRENCY
 worker_pool = "threads"
 worker_prefetch_multiplier = 1

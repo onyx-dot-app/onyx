@@ -31,12 +31,8 @@ def fetch_chunk_counts_for_user_files(
 
     results = db_session.execute(stmt).all()
 
-    # Create a dictionary of user_file_id to chunk_count
     chunk_counts = {str(row.id): row.chunk_count or 0 for row in results}
 
-    # Return a list of tuples, preserving `None` for documents not found or with
-    # an unknown chunk count. Callers should handle the `None` case and fall
-    # back to an existence check against the vector DB if necessary.
     return [
         (user_file_id, chunk_counts.get(user_file_id, 0))
         for user_file_id in user_file_ids
@@ -47,7 +43,6 @@ def calculate_user_files_token_count(file_ids: list[UUID], db_session: Session) 
     """Calculate total token count for specified files"""
     total_tokens = 0
 
-    # Get tokens from individual files
     if file_ids:
         file_tokens = (
             db_session.query(func.sum(UserFile.token_count))

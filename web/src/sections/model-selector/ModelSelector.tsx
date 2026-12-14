@@ -1,9 +1,11 @@
 "use client";
 
+import { modelTitle } from "@/lib/languageModels/names";
 import React, { useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Popover, SelectButton } from "@opal/components";
 import { getModelIcon } from "@/lib/languageModels/utils";
+import { SvgSparkle } from "@opal/icons";
 import { GLOBAL_DEFAULT_LLM_OPTION } from "@/lib/languageModels/options";
 import { useSettings } from "@/lib/settings/hooks";
 import {
@@ -31,7 +33,7 @@ export interface ModelSelectorProps {
   /** Pages in the models a host-supplied `providerOptions` list left out.
    *  Ignored when the selector fetches its own list, which pages itself. */
   modelPaging?: ModelPaging;
-  includeHiddenModels?: boolean;
+  includeDisabledModels?: boolean;
   requiresImageInput?: boolean;
 
   /**
@@ -69,7 +71,7 @@ export default function ModelSelector({
   agentId,
   providerOptions,
   modelPaging: modelPagingProp,
-  includeHiddenModels = false,
+  includeDisabledModels = false,
   requiresImageInput,
   renderTrigger,
   temperatureManager,
@@ -102,7 +104,6 @@ export default function ModelSelector({
   const [open, setOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Resolve the currently selected option from the ID
   function resolveCurrentOption() {
     if (value == null || !llmProviders) return null;
     const provider = llmProviders.find((p) =>
@@ -113,12 +114,11 @@ export default function ModelSelector({
     return {
       provider: provider.provider,
       modelName: mc.name,
-      displayName: mc.effectiveDisplayName,
+      displayName: modelTitle(mc),
     };
   }
   const currentOption = resolveCurrentOption();
 
-  // When no model is explicitly selected, fall back to showing the global default.
   function resolveDefaultModelOption() {
     if (!defaultText || !llmProviders) return null;
     const provider = llmProviders.find((p) => p.id === defaultText.provider_id);
@@ -129,7 +129,7 @@ export default function ModelSelector({
     return {
       provider: provider.provider,
       modelName: mc.name,
-      displayName: mc.custom_display_name ?? mc.display_name ?? mc.name,
+      displayName: modelTitle(mc),
     };
   }
   const defaultModelOption = resolveDefaultModelOption();
@@ -147,11 +147,12 @@ export default function ModelSelector({
     const provider = globalProviderOptions.find(
       (option) => option.id === globalDefaultText.provider_id
     );
-    return (
-      provider?.model_configurations.find(
-        (model) => model.name === globalDefaultText.model_name
-      )?.effectiveDisplayName ?? null
-    );
+    return (() => {
+      const model = provider?.model_configurations.find(
+        (candidate) => candidate.name === globalDefaultText.model_name
+      );
+      return model ? modelTitle(model) : null;
+    })();
   }
   const globalDefaultDisplayName = resolveGlobalDefaultDisplayName();
 
@@ -173,9 +174,11 @@ export default function ModelSelector({
     reasoningManager
   );
 
-  const triggerIcon = effectiveOption
-    ? getModelIcon(effectiveOption.provider, effectiveOption.modelName)
-    : getModelIcon("", "");
+  const triggerIcon = isAutoSelected
+    ? SvgSparkle
+    : effectiveOption
+      ? getModelIcon(effectiveOption.provider, effectiveOption.modelName)
+      : getModelIcon("", "");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -199,7 +202,7 @@ export default function ModelSelector({
             providerOptions === undefined ? fetchedModelPaging : modelPagingProp
           }
           isLoading={isLoading}
-          includeHiddenModels={includeHiddenModels}
+          includeDisabledModels={includeDisabledModels}
           requiresImageInput={requiresImageInput}
           onSelect={handleSelect}
           isSelected={isSelected}

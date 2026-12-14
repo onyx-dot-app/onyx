@@ -27,7 +27,6 @@ function OAuthCallbackPageContent() {
   const [isError, setIsError] = useState(false);
   const [pageTitle, setPageTitle] = useState(t("oauthCallback.page.title"));
 
-  // Extract query parameters
   const code = searchParams.get("code");
   const state = searchParams.get("state");
 
@@ -35,10 +34,6 @@ function OAuthCallbackPageContent() {
 
   useEffect(() => {
     const onFirstLoad = async () => {
-      // Examples
-      // connector (url segment)= "google-drive"
-      // sourceType (for looking up metadata) = "google_drive"
-
       if (!code || !state) {
         setStatusMessage(t("oauthCallback.malformed.title"));
         setStatusDetails(
@@ -100,7 +95,6 @@ function OAuthCallbackPageContent() {
 
         setStatusMessage(t("oauthCallback.success.title"));
 
-        // set the continuation link
         if (response.finalize_url) {
           setRedirectUrl(response.finalize_url);
           setStatusDetails(

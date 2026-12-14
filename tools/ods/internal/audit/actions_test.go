@@ -2,7 +2,6 @@ package audit
 
 import "testing"
 
-// ecoVuln builds a GitHub Actions advisory with a single ECOSYSTEM range.
 func ecoVuln(id string, events ...map[string]string) osvVuln {
 	return osvVuln{
 		ID: id,
@@ -109,7 +108,6 @@ func TestActionVersionTagPin(t *testing.T) {
 	if !ok || got != "4.2.1" {
 		t.Errorf("actionVersion(tag) = (%q, %v), want (4.2.1, true)", got, ok)
 	}
-	// A branch/floating ref is not comparable.
 	if _, ok := actionVersion(actionRef{Name: "a/b", Ref: "main", IsSHA: false}, cache); ok {
 		t.Error("branch ref should be unresolvable")
 	}
@@ -181,7 +179,6 @@ runs:
 		t.Fatalf("compositeSteps = (%d steps, %v), want (2, nil)", len(steps), err)
 	}
 
-	// Docker/JavaScript actions reference no other actions: a clean skip.
 	docker := []byte("name: x\nruns:\n  using: docker\n  image: Dockerfile\n")
 	if steps, err := compositeSteps(docker); err != nil || steps != nil {
 		t.Errorf("docker action = (%v, %v), want (nil, nil)", steps, err)
@@ -194,7 +191,6 @@ runs:
 }
 
 func TestParseTagPages(t *testing.T) {
-	// Modern gh --paginate merges pages into one array.
 	single := []byte(`[{"name":"v1","commit":{"sha":"aaa"}},{"name":"v2","commit":{"sha":"bbb"}}]`)
 	tags, err := parseTagPages(single)
 	if err != nil || len(tags) != 2 {
@@ -235,7 +231,6 @@ func mkTag(name, sha string) ghTag {
 }
 
 func TestAffectedByAdvisoryReopenedRangeOutOfOrder(t *testing.T) {
-	// Events arrive unsorted: the range is [1.0.0, 2.0.0) plus [3.0.0, 3.1.0).
 	v := ecoVuln("GHSA-w",
 		map[string]string{"introduced": "3.0.0"},
 		map[string]string{"fixed": "2.0.0"},

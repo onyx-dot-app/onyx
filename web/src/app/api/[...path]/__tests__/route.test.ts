@@ -2,43 +2,26 @@
  * The dev API proxy forwards request bodies to the backend with Node fetch,
  * which refuses some hop-by-hop request headers that clients such as curl send.
  */
-import { createServer, type Server } from "http";
-import type { AddressInfo } from "net";
 import { NextRequest } from "next/server";
 
 type RouteModule = typeof import("@/app/api/[...path]/route");
 
-let server: Server;
-let receivedBody: string | null = null;
+const BACKEND = "http://backend.test:8080";
 let route: RouteModule;
 const savedEnv = { ...process.env };
 
 beforeAll(async () => {
-  server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => {
-      receivedBody = Buffer.concat(chunks).toString();
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true }));
-    });
-  });
-  await new Promise<void>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve())
-  );
-  const { port } = server.address() as AddressInfo;
-  process.env.INTERNAL_URL = `http://127.0.0.1:${port}`;
+  process.env.INTERNAL_URL = BACKEND;
   process.env.OVERRIDE_API_PRODUCTION = "true";
   route = await import("@/app/api/[...path]/route");
 });
 
-afterAll(async () => {
+afterAll(() => {
   process.env = savedEnv;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-beforeEach(() => {
-  receivedBody = null;
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 function upload(headers: Record<string, string>): NextRequest {
@@ -59,13 +42,27 @@ describe("API proxy route", () => {
   ])(
     "forwards a request that has a %s header",
     async (name: string, value: string) => {
+      const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
       const response = await route.POST(upload({ [name]: value }), {
         params: Promise.resolve({ path: ["skills", "plugins", "inspect"] }),
       });
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ ok: true });
-      expect(receivedBody).toBe("bundle bytes");
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      // Node's Request applies fetch's checks, e.g. a streamed body needs duplex.
+      const forwarded = new Request(url, init);
+      expect(forwarded.url).toBe(`${BACKEND}/skills/plugins/inspect`);
+      expect(forwarded.headers.has(name)).toBe(false);
+      expect(forwarded.headers.get("content-type")).toBe("text/plain");
+      expect(await forwarded.text()).toBe("bundle bytes");
     }
   );
 });

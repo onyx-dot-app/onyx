@@ -143,7 +143,6 @@ def resolve_error_ids_to_targets(
                 source_error_id=err.id,
             )
         )
-    # Errors not found in DB (caller passed invalid IDs) are also skipped.
     found_ids = {err.id for err in rows}
     skipped += len(set(error_ids) - found_ids)
     return targets, skipped

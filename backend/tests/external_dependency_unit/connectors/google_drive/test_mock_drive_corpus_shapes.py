@@ -42,7 +42,6 @@ _SHAPES_CORPUS: dict[str, Any] = {
     **_BASE_CORPUS,
     "external_shares": {"owners": 2, "files": 40, "recipients": 3},
     "bulk_uploads": [
-        # More files in one second than one listing page holds.
         {"count": 1_100, "container": "external", "index": 0},
         {
             "count": 150,
@@ -214,7 +213,6 @@ def test_oauth_lists_the_users_corpus(
     scope: str,
 ) -> None:
     own_mock_drive.set_corpus(_SHAPES_CORPUS)
-    # A recipient of the external shares, with a My Drive and shared drives.
     email = "user1@onyx-mock.test"
     expected = _user_ids(own_mock_drive, email, scope)
     assert expected
@@ -243,7 +241,6 @@ def test_folder_target_lists_exactly_its_subtree(
                     "depth": 4,
                     "branching": 2,
                     "files_per_folder": 2,
-                    # More files in one folder than one listing page holds.
                     "deepest_folder_files": 1_100,
                 },
                 # A second tree in the same container must not be listed.
@@ -258,7 +255,6 @@ def test_folder_target_lists_exactly_its_subtree(
             f"/_mock/corpus/folders/{root_id}/content-ids"
         ).json()["file_ids"]
     )
-    # 31 folders with 2 files each, and the large folder.
     assert len(expected) == 31 * 2 + 1_100
 
     connector = own_mock_drive.build_connector(
@@ -294,7 +290,6 @@ def test_bulk_upload_start_times_are_read_as_utc(own_mock_drive: MockDrive) -> N
     )
     admin = own_mock_drive.client.get("/_mock/corpus/summary").json()["admin_email"]
 
-    # A sort over every file compares these times with the generated ones.
     everything = _list_files(own_mock_drive, admin, orderBy="modifiedTime")
     no_zone = _list_files(
         own_mock_drive, admin, q="modifiedTime = '2025-06-03T09:00:00.000Z'"
@@ -306,7 +301,6 @@ def test_bulk_upload_start_times_are_read_as_utc(own_mock_drive: MockDrive) -> N
     assert len(no_zone) == 3
     assert len(offset) == 4
     assert {f["modifiedTime"] for f in offset} == {"2025-06-04T10:00:00.000Z"}
-    # Each returned time finds its file again: no time is finer than the API shows.
     for file in everything[:20]:
         found = _list_files(
             own_mock_drive, admin, q=f"modifiedTime = '{file['modifiedTime']}'"

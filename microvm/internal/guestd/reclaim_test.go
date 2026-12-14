@@ -52,7 +52,6 @@ func TestReclaimOncePerIdlePeriod(t *testing.T) {
 		t.Fatal("second reclaim in the same idle period")
 	}
 
-	// A call that stays open (a Stream that follows a command) is activity.
 	r.Begin()
 	clock.add(time.Hour)
 	if r.Check() {
@@ -68,7 +67,6 @@ func TestReclaimOncePerIdlePeriod(t *testing.T) {
 		t.Fatalf("no reclaim in the new idle period (runs %d)", runs)
 	}
 
-	// A failed reclaim does not repeat in the same period.
 	failing := newReclaimer(clock, &runs, errors.New("EACCES"))
 	failing.Check()
 	clock.add(5 * time.Minute)
@@ -111,7 +109,6 @@ func TestDaemonCallsAreActivity(t *testing.T) {
 	if r.Check() {
 		t.Fatal("List did not count as activity")
 	}
-	// A refused call (no key) is not activity.
 	clock.add(time.Second)
 	if _, err := c.List(ctx, &pb.ListRequest{}); err == nil {
 		t.Fatal("call without key accepted")

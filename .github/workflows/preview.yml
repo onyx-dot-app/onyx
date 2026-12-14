@@ -25,6 +25,9 @@ on:
     paths:
       - "web/**"
       - "backend/**"
+      - ".devcontainer/devcontainer.json"
+      - "pyproject.toml"
+      - "uv.lock"
   # Redeploy without pushing — for a preview lost to a server rebuild, or a
   # commit whose only changes fell outside the paths above. Path filters do
   # not apply to a dispatch, so this always builds.

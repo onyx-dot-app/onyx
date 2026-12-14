@@ -51,7 +51,6 @@ export function panelContentDomId(id: string): string {
 /** One tab of an output panel's tab strip. */
 export interface PanelTabItem {
   id: string;
-  // The tab's name, also for assistive technology
   label: string;
   // Shown in place of `label` when parts of it need their own direction
   content?: RichNodes;
@@ -65,12 +64,8 @@ interface PanelTabStripProps {
   activeTabId: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
-  // Moves a movable tab to the index of another movable tab, by drag or
-  // Alt+arrow
   onReorder: (id: string, index: number) => void;
-  // The "+" menu that opens more tabs
   menuItems?: DropdownMenuItem[];
-  // A change closes the "+" menu
   menuResetKey?: string;
   disabled?: boolean;
 }
@@ -209,7 +204,6 @@ export function PanelTabStrip({
     const observer = new ResizeObserver(updateEdges);
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
-    // An RTL row starts at the scroller's right end
     if (direction === "rtl") element.scrollLeft = element.scrollWidth;
     updateEdges();
     return () => observer.disconnect();
@@ -318,7 +312,6 @@ export function PanelTabStrip({
                       className="text-text-03"
                       aria-hidden
                     >
-                      {/* A button's icon size */}
                       <Icon className="size-4" />
                     </Section>
                   );
@@ -335,8 +328,6 @@ export function PanelTabStrip({
                         else nodes.current.delete(id);
                       }}
                     >
-                      {/* Not a sized Section: its overflow would clip the
-                          close button's focus ring */}
                       <div className="size-5 shrink-0">
                         <Section gap={0}>
                           <Hoverable.Item
@@ -371,7 +362,6 @@ export function PanelTabStrip({
                           aria-controls={panelContentDomId(id)}
                           aria-selected={active}
                           aria-label={tab.label}
-                          // Labels can be names that the model or sandbox chose
                           dir="auto"
                           tabIndex={
                             active || (!activeTabId && index === 0) ? 0 : -1

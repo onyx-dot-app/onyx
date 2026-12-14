@@ -60,7 +60,6 @@ _AUTHN_REQUEST_TTL_SECONDS = 10 * 60
 # Replay window for an assertion whose SubjectConfirmationData carries no
 # NotOnOrAfter, so the one-time-use record cannot expire before the assertion.
 _ASSERTION_FALLBACK_TTL_SECONDS = 10 * 60
-# Covers the one redirect between the validated callback and /complete.
 _LOGIN_TICKET_TTL_SECONDS = 60
 _NO_PENDING_REQUEST_MESSAGE = (
     "Access denied. SAML response does not answer a pending sign-in request."
@@ -81,8 +80,6 @@ def _reject_if_unsupported() -> None:
 router = APIRouter(prefix="/auth/saml", dependencies=[Depends(_reject_if_unsupported)])
 
 
-# The OneLogin settings schema (its own key names, camelCase). We build and hand
-# this to OneLogin_Saml2_Auth as old_settings.
 class _SamlEndpoint(TypedDict):
     url: str
     binding: str
@@ -535,7 +532,6 @@ async def _complete_saml_login(
             "Your account is deactivated. Contact your workspace admin.",
         )
     await apply_default_password_lockdown_on_sso_login(user)
-    # Best-effort directory-profile capture from the SAML assertion attributes.
     await capture_saml_login_claims(login.email, login.attributes, login.provider_name)
 
     # auth_backend.login() answers a bare 204 meant for a JS caller. This is a

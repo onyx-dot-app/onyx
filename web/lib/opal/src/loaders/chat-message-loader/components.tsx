@@ -17,8 +17,6 @@ const BUBBLE_WIDTH_CLASS = {
   "2/3": "w-2/3",
 } satisfies Record<ChatMessageLoaderBubbleWidth, string>;
 
-// The line counts a random message picks from: a user message is short, a
-// reply runs longer.
 const LINE_RANGE = {
   end: { min: 1, max: 3 },
   start: { min: 1, max: 5 },

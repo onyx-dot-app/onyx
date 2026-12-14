@@ -77,7 +77,6 @@ class FirecrawlClient(WebContentProvider):
             for future in as_completed(futures):
                 yield future.result()
 
-    # This allows the contents call to continue even if one URL fails, and return the results for the other URLs.
     def _get_webpage_content_safe(self, url: str) -> WebContent:
         try:
             return self._get_webpage_content(url)

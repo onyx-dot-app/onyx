@@ -134,6 +134,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-11-18",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -240,6 +241,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-11-24",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -583,6 +585,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2025-01-01",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -640,6 +643,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-03-13",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -2471,6 +2475,7 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
+      "supports_none_reasoning_effort": true,
       "temperature": true,
       "tool_call": true
     },
@@ -3796,6 +3801,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-12-12",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": false
     },
@@ -3822,6 +3828,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-02-26",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": false
     },
@@ -3848,6 +3855,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-04-30",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": false
     },
@@ -3877,6 +3885,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-02-26",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": false
     },
@@ -3903,6 +3912,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-04-30",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": false
     },
@@ -3967,7 +3977,8 @@
         "output": 0.0
       },
       "mode": "image_generation",
-      "name": "standard/1024-x-1024/dall-e-2"
+      "name": "standard/1024-x-1024/dall-e-2",
+      "status": "deprecated"
     },
     "standard/1024-x-1024/dall-e-3": {
       "cost": {
@@ -4082,7 +4093,7 @@
         "output": 0.0
       },
       "limit": {
-        "context": 8191
+        "context": 8192
       },
       "mode": "embedding",
       "name": "us-gov/text-embedding-3-large"
@@ -4093,7 +4104,7 @@
         "output": 0.0
       },
       "limit": {
-        "context": 8191
+        "context": 8192
       },
       "mode": "embedding",
       "name": "us-gov/text-embedding-3-small"

@@ -50,6 +50,7 @@ Results come back most relevant first:
   "results": [
     {
       "citation_id": 1,
+      "document_id": "https://docs.google.com/document/d/...",
       "title": "Q3 Planning",
       "content": "Full text of the matched section...",
       "link": "https://...",
@@ -66,6 +67,11 @@ Use its keys and values in `tags`.
 
 `citation_id` identifies the source document, not the result:
 several results share one `citation_id` when the search returned multiple non-overlapping sections of the same document.
+
+`document_id` is the Onyx id of the source document. It is `null` for a live Slack result, which is not in the index.
+To get the whole document text, send it to `GET /api/document/content?document_id=...`.
+That call applies the same document permissions as search. It returns up to 100,000 characters by default.
+Set `max_chars` to change the limit, up to 2,000,000. The response sets `truncated` to `true` when the text was cut.
 
 <CodeGroup>
   ```python Python expandable

@@ -32,7 +32,6 @@ const { values } = parseArgs({
   options: { output: { type: "string" } },
 });
 
-// `bun run` sets the cwd to web/. File keys are relative to it.
 const root = process.cwd();
 const configFile = resolve(root, "tsconfig.types.json");
 
@@ -79,7 +78,6 @@ try {
   await api.close();
 }
 
-// The same diagnostics as `tsc --noEmit`.
 async function collectErrors(program: Program): Promise<Diagnostic[]> {
   const groups = await Promise.all([
     program.getConfigFileParsingDiagnostics(),

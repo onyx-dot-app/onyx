@@ -199,7 +199,7 @@
       },
       "family": "glm",
       "limit": {
-        "context": 204800,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -228,7 +228,7 @@
       },
       "family": "glmv",
       "limit": {
-        "context": 128000,
+        "context": 131072,
         "output": 32768
       },
       "modalities": {
@@ -258,7 +258,7 @@
       },
       "family": "glmv-flash",
       "limit": {
-        "context": 128000,
+        "context": 131072,
         "output": 32768
       },
       "modalities": {
@@ -288,7 +288,7 @@
       },
       "family": "glm",
       "limit": {
-        "context": 204800,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -317,7 +317,7 @@
       },
       "family": "glm-flash",
       "limit": {
-        "context": 200000,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -346,7 +346,7 @@
       },
       "family": "glm-flash",
       "limit": {
-        "context": 200000,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -374,7 +374,7 @@
       },
       "family": "glm",
       "limit": {
-        "context": 204800,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -427,7 +427,7 @@
       },
       "family": "glm-turbo",
       "limit": {
-        "context": 200000,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -441,7 +441,7 @@
       "name": "GLM-5-Turbo",
       "open_weights": false,
       "reasoning": true,
-      "release_date": "2026-03-16",
+      "release_date": "2026-03-15",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -456,7 +456,7 @@
       },
       "family": "glm",
       "limit": {
-        "context": 200000,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -501,7 +501,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -633,6 +633,39 @@
       "temperature": true,
       "tool_call": true
     },
+    "glm-5.4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.26,
+        "cache_write": 0,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1000000,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM-5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "glm-5v-turbo": {
       "attachment": true,
       "cost": {
@@ -643,7 +676,7 @@
       },
       "family": "glmv-turbo",
       "limit": {
-        "context": 200000,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -661,7 +694,7 @@
       "name": "GLM-5V-Turbo",
       "open_weights": false,
       "reasoning": true,
-      "release_date": "2026-04-01",
+      "release_date": "2026-04-02",
       "temperature": true,
       "tool_call": true
     }

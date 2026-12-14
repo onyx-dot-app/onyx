@@ -286,7 +286,6 @@ def test_exchange_failure_logs_error_body_on_one_line() -> None:
 
 
 def test_exchange_failure_never_logs_non_error_body() -> None:
-    # A malformed 2xx raises the same error type carrying the token payload.
     error = GetAccessTokenError(
         "Invalid JSON content",
         httpx.Response(200, text='{"access_token":"live-token"}'),

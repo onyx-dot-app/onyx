@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -17,6 +18,7 @@ import useShareableUsers from "@/hooks/useShareableUsers";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import type {
   CustomSkill,
+  OrganizationLibraryDefaultAccess,
   SkillInstallationPolicy,
   SkillSharePermission,
 } from "@/lib/skills/types";
@@ -33,7 +35,13 @@ import {
   useStagedPeople,
 } from "@/sections/modals/AddPeoplePicker";
 import { SharePermissionMenu } from "@/lib/permissions/components";
-import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
+import {
+  canChangeOrganizationAccess,
+  companyPolicyLevels,
+  hiddenAfterBulkPublish,
+} from "@/lib/skills/sharing";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 
 const KEEP = "KEEP";
 
@@ -63,6 +71,9 @@ export default function BulkSkillSharingModal({
   const bulkCopy = useTranslations("skills.bulk");
   const nounCopy = givenNounCopy ?? bulkCopy;
   const shareCopy = useTranslations("skills.modals.share");
+  const defaultAccessCopy = useTranslations(
+    "admin.skillPublishing.defaultAccess"
+  );
   const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
@@ -72,9 +83,22 @@ export default function BulkSkillSharingModal({
     canChangeOrganizationAccess(item, isOrganizationManager)
   );
   const sharingAllowed = useSharingAllowed();
-  const companyOptions = usePolicyOptions({
-    inherit: { scope: "skill", policy: null },
-  });
+  // The server's answer for each private skill: only a private skill
+  // publishes, and a set with none publishes nothing.
+  const publishActions = new Set(
+    items
+      .filter((item) => item.published_version_number === null)
+      .map((item) => item.publish_action)
+  );
+  const publishOff = publishActions.has("off");
+  const publishWarning =
+    publishActions.size === 0
+      ? null
+      : !publishActions.has("review")
+        ? "publishWarning.description"
+        : publishActions.has("publish")
+          ? "publishWarning.mixedDescription"
+          : "publishWarning.reviewDescription";
   // The parent keeps this modal mounted; fetch only while it is open.
   const { data: users } = useShareableUsers({
     includeApiKeys: true,
@@ -86,6 +110,39 @@ export default function BulkSkillSharingModal({
   // A selection that loses organization access drops a staged publish.
   const scope = canChangeOrgAccess ? stagedScope : "KEEP";
   const [policy, setPolicy] = useState<typeof KEEP | PolicyChoice>(KEEP);
+  const companyOptions = usePolicyOptions({
+    levels: companyPolicyLevels(
+      scope === "PUBLIC" ||
+        items.some((item) => item.public_permission !== null),
+      policy === KEEP ? null : fromPolicyChoice(policy)
+    ),
+    inherit: { scope: "skill", policy: null },
+  });
+  // A publish moves a private skill to the Organization library, so a skill
+  // with no own setting then follows its Default Access. Members cannot read
+  // it.
+  const {
+    data: libraryDefault,
+    error: libraryDefaultError,
+    mutate: refreshLibraryDefault,
+  } = useSWR<OrganizationLibraryDefaultAccess>(
+    open &&
+      isOrganizationManager &&
+      canChangeOrgAccess &&
+      items.some((item) => item.public_permission === null)
+      ? SWR_KEYS.organizationLibraryDefaultAccess
+      : null,
+    errorHandlingFetcher
+  );
+  // Null while the outcome depends on a default that is not loaded.
+  const hiddenCount =
+    scope === "PUBLIC"
+      ? hiddenAfterBulkPublish(
+          items,
+          policy === KEEP ? undefined : fromPolicyChoice(policy),
+          isOrganizationManager ? libraryDefault?.installation_policy : null
+        )
+      : 0;
   const [permission, setPermission] = useState<SkillSharePermission>("VIEWER");
   const {
     stagedUsers,
@@ -166,14 +223,52 @@ export default function BulkSkillSharingModal({
                   },
                 ]}
               />
-              {scope === "PUBLIC" && (
+              {scope === "PUBLIC" && publishOff && (
                 <MessageCard
-                  variant="warning"
+                  variant="error"
                   outerPadding={1}
                   innerPadding={1}
-                  title={bulkCopy("publishWarning.title")}
-                  description={nounCopy("publishWarning.description")}
+                  title={shareCopy("publishOff.title")}
+                  description={nounCopy("publishOff.description")}
                 />
+              )}
+              {hiddenCount === null && libraryDefaultError ? (
+                <MessageCard
+                  variant="error"
+                  outerPadding={1}
+                  innerPadding={1}
+                  title={defaultAccessCopy("loadFailed")}
+                  description={shareCopy("defaultAccessError.description")}
+                  rightChildren={
+                    <Button
+                      prominence="secondary"
+                      onClick={() => void refreshLibraryDefault()}
+                    >
+                      {defaultAccessCopy("retry")}
+                    </Button>
+                  }
+                />
+              ) : (
+                scope === "PUBLIC" &&
+                !publishOff &&
+                publishWarning && (
+                  <MessageCard
+                    variant="warning"
+                    outerPadding={1}
+                    innerPadding={1}
+                    title={bulkCopy("publishWarning.title")}
+                    description={
+                      hiddenCount === null
+                        ? shareCopy("loading.message")
+                        : hiddenCount > 0 &&
+                            publishWarning === "publishWarning.description"
+                          ? nounCopy("publishWarning.hiddenDescription", {
+                              count: hiddenCount,
+                            })
+                          : nounCopy(publishWarning)
+                    }
+                  />
+                )
               )}
             </Section>
             {isOrganizationManager && (
@@ -230,7 +325,15 @@ export default function BulkSkillSharingModal({
           >
             {shareCopy("cancelButton.label")}
           </Button>
-          <Button disabled={!changed || saving} onClick={() => void save()}>
+          <Button
+            disabled={
+              !changed ||
+              saving ||
+              hiddenCount === null ||
+              (scope === "PUBLIC" && publishOff)
+            }
+            onClick={() => void save()}
+          >
             {nounCopy("apply", { count })}
           </Button>
         </Modal.Footer>

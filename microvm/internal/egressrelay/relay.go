@@ -53,7 +53,6 @@ type pair struct {
 	last   atomic.Int64 // unix nanos of the last byte
 }
 
-// close closes both sides. With rst, a TCP client gets RST, not FIN.
 func (p *pair) close(rst bool) {
 	p.once.Do(func() {
 		if rst {
@@ -201,7 +200,6 @@ func (r *Relay) handle(c net.Conn) {
 	done := make(chan struct{}, 2)
 	pump := func(dst, src net.Conn) {
 		_, _ = io.Copy(activity{dst, p}, src)
-		// Firecracker vsock has no half-close: when one side ends, close both.
 		p.close(false)
 		done <- struct{}{}
 	}
@@ -211,7 +209,6 @@ func (r *Relay) handle(c net.Conn) {
 	<-done
 }
 
-// activity records the time of each write.
 type activity struct {
 	w io.Writer
 	p *pair

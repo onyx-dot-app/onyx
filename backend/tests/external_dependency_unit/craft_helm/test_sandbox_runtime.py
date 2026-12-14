@@ -146,7 +146,6 @@ def test_auto_with_inputs_renders_firecracker(
 
     assert all(_firecracker_parts(docs).values()), _firecracker_parts(docs)
     assert data["SANDBOX_RUNTIME"] == "auto"
-    # The root drive tag the chart renders is the template the backend asks for.
     assert data["SANDBOX_FC_TEMPLATE"] == "v6.0.0"
     assert spec["initContainers"][0]["image"] == (
         "onyxdotapp/craft-fc-artifacts:rootfs-v6.0.0"
@@ -154,7 +153,6 @@ def test_auto_with_inputs_renders_firecracker(
     assert spec["containers"][0]["image"] == "onyxdotapp/craft-fc-host-agent:v6.0.0"
     assert data["SANDBOX_PROXY_HOST"]
     assert data["ONYX_SERVER_URL"]
-    # The api_server gets the agent client certificate.
     api = _find(docs, "Deployment", "onyx-api-server")
     assert api is not None
     env = {e["name"] for e in _pod_spec(api)["containers"][0].get("env", [])}
@@ -396,8 +394,6 @@ def test_explicit_drive_image_needs_its_template_in_auto() -> None:
     [
         "dev-build-craft-fc-56750c9",
         "edge",
-        # Cloud tags the release flow does not publish (cloudTagRe in
-        # tools/ods/internal/release/cloud.go): no counter, a leading zero.
         "v6.0.0-cloud",
         "v06.0.0-cloud.1",
     ],

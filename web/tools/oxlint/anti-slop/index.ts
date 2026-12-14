@@ -5,6 +5,7 @@ import { noConditionalEmptyObjectSpreadRule } from "./rules/no-conditional-empty
 import { noEmDashRule } from "./rules/no-em-dash.ts";
 import { noHooklessUseFunctionRule } from "./rules/no-hookless-use-function.ts";
 import { noKnownValueWideningRule } from "./rules/no-known-value-widening.ts";
+import { noLateNetworkWaitInTestsRule } from "./rules/no-late-network-wait-in-tests.ts";
 import { noModuleMockingRule } from "./rules/no-module-mocking.ts";
 import { noNetworkidleInTestsRule } from "./rules/no-networkidle-in-tests.ts";
 import { noObjectParametersRule } from "./rules/no-object-parameters.ts";
@@ -32,6 +33,7 @@ const antiSlopPlugin = eslintCompatPlugin({
     "no-em-dash": noEmDashRule,
     "no-hookless-use-function": noHooklessUseFunctionRule,
     "no-known-value-widening": noKnownValueWideningRule,
+    "no-late-network-wait-in-tests": noLateNetworkWaitInTestsRule,
     "no-module-mocking": noModuleMockingRule,
     "no-networkidle-in-tests": noNetworkidleInTestsRule,
     "no-object-parameters": noObjectParametersRule,

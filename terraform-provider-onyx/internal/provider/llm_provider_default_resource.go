@@ -47,7 +47,6 @@ type llmProviderDefaultResourceModel struct {
 	SearchSelectionModelName  types.String `tfsdk:"search_selection_model_name"`
 }
 
-// clearableDefault is a default model pair that Onyx can also unset.
 type clearableDefault struct {
 	label      string
 	providerID func(*llmProviderDefaultResourceModel) *types.String
@@ -57,8 +56,6 @@ type clearableDefault struct {
 	clear      func(*client.Client, context.Context) error
 }
 
-// clearableDefaults are applied, read and cleared the same way: setting the
-// pair writes it, and removing a managed pair clears it.
 var clearableDefaults = []clearableDefault{
 	{
 		label:      "chat auto-naming model",
@@ -192,7 +189,6 @@ func (r *llmProviderDefaultResource) apply(ctx context.Context, plan, base llmPr
 	result.CraftModelName = plan.CraftModelName
 
 	if plan.VisionProviderID.IsNull() {
-		// No server write: the vision default just stops being managed.
 		result.VisionProviderID = types.StringNull()
 		result.VisionModelName = types.StringNull()
 	} else {

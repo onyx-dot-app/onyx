@@ -76,10 +76,8 @@ class Contract:
     reason: str
     instead: str
     kind: str
-    # Path prefixes relative to backend/. A directory ends with "/".
     source: tuple[str, ...]
     source_exclude: tuple[str, ...]
-    # Dotted module prefixes.
     forbidden: tuple[str, ...]
     external_forbidden: tuple[str, ...]
     allowed: tuple[str, ...]
@@ -99,7 +97,6 @@ class Contract:
 class FoundImport:
     module: str
     line: int
-    # Written with leading dots. `module` is then the resolved name.
     relative: bool = False
 
 
@@ -476,7 +473,6 @@ def main(arguments: list[str]) -> int:
                 path, source, contracts, BACKEND_DIR
             )
         except (SyntaxError, UnicodeDecodeError):
-            # Ruff reports a file that does not parse.
             continue
         violations.extend(file_violations)
         stale.extend(file_stale)

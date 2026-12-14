@@ -266,7 +266,6 @@ class TestConversion:
             for credential_id in (legacy_id, plain_id):
                 raw = raw_credential(db_session, credential_id)
                 assert raw is not None and is_current_ciphertext(NEW, raw)
-                # The same string, spacing included: a JSON column is not re-dumped.
                 assert decrypt_with_keyring(RETIRED, raw).plaintext == CREDENTIAL_JSON
             assert (
                 decrypt_with_keyring(
@@ -446,7 +445,6 @@ class TestPartialSchemas:
             credential_id = insert_credential(
                 db_session, encrypt_with_keyring(OLD, CREDENTIAL_JSON)
             )
-            # The session's schema map sends the DDL to the scratch schema.
             db_session.execute(DropTable(PROVIDER_TABLE))
             db_session.commit()
             reports, absent = rotate_schema(

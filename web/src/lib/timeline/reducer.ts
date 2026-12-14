@@ -39,12 +39,6 @@ type AcpTimelinePayload =
 export type TimelineNotice =
   | { type: "compaction"; summary: string | null }
   | { type: "timed_out" }
-  | {
-      type: "connect_app_request";
-      requestId: string;
-      externalAppId: number;
-      reason: string | null;
-    }
   | { type: "error"; message: string; rateLimit?: RateLimitDetails };
 
 type AcpTimelineEntry = TimelineEntry<AcpTimelinePayload>;
@@ -103,7 +97,6 @@ function toolEntry(toolCall: AcpToolCall): AcpTimelineEntry {
   return {
     id: toolCall.toolCallId,
     status: toolEntryStatus(toolCall),
-    // The timeline is linear: concurrent tool calls are separate entries.
     groupId: null,
     payload: { kind: "tool", toolCall },
   };
@@ -316,25 +309,6 @@ function appendNotification(
           type: "timed_out",
         }),
       ];
-    case "_onyx/connect_app_request": {
-      // A request is shown once, even when the stream repeats it. A repeat
-      // changes nothing, so open text goes on.
-      const { requestId } = notification.params;
-      const repeated = entries.some(
-        (entry) =>
-          entry.payload.kind === "notice" &&
-          entry.payload.notice.type === "connect_app_request" &&
-          entry.payload.notice.requestId === requestId
-      );
-      if (repeated) return entries;
-      return [
-        ...settled,
-        noticeEntry(unusedId(entries, `connect:${requestId}`), {
-          type: "connect_app_request",
-          ...notification.params,
-        }),
-      ];
-    }
   }
 }
 

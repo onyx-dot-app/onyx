@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import httpx
+import httpx2
 
 from onyx.configs.app_configs import POLL_CONNECTOR_OFFSET
 from onyx.configs.constants import DocumentSource
@@ -19,7 +19,7 @@ from tests.integration.common_utils.test_models import DATestUser
 
 
 def _setup_mock_connector(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,  # noqa: ARG001
 ) -> None:
     test_doc = create_test_document()
@@ -36,17 +36,15 @@ def _setup_mock_connector(
 
 
 def test_poll_connector_time_ranges(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> None:
     """
     Tests that poll connectors correctly set their poll_range_start and poll_range_end
     across multiple indexing attempts.
     """
-    # Set up mock server behavior - a simple successful response
     _setup_mock_connector(mock_server_client, admin_user)
 
-    # Create a CC Pair for the mock connector with POLL input type
     cc_pair_name = f"mock-poll-time-range-{uuid.uuid4()}"
     cc_pair = CCPairManager.create_from_scratch(
         name=cc_pair_name,
@@ -122,7 +120,6 @@ def test_poll_connector_time_ranges(
     )
     time_after_second_attempt = datetime.now(timezone.utc)
 
-    # Fetch and validate the second attempt
     completed_second_attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=second_index_attempt.id,
         cc_pair_id=cc_pair.id,
@@ -132,8 +129,6 @@ def test_poll_connector_time_ranges(
     assert completed_second_attempt.poll_range_start is not None
     assert completed_second_attempt.poll_range_end is not None
 
-    # For the second run, poll_range_start should be the previous successful attempt's
-    # poll_range_end minus the POLL_CONNECTOR_OFFSET
     expected_second_start = first_attempt_poll_end - timedelta(
         minutes=POLL_CONNECTOR_OFFSET
     )

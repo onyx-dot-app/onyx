@@ -59,13 +59,14 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
   const serverUrl = useSession((state) => state.serverUrl);
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(true);
-  // A decided scheduled task's record opens its summary.
   const [recordOpen, setRecordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(false);
 
   // The model, an MCP server or the user can write these strings, so they show without bidi controls.
   const headline = stripBidiControls(request.display_name || request.tool_name);
+  // A plugin hook's reason for asking; it stays visible when the card is closed.
+  const reason = request.reason ? stripBidiControls(request.reason) : null;
   const task = scheduledTaskApproval(request.tool_name, request.arguments);
   const wording = task ? SCHEDULED_TASK_WORDING[task.kind] : null;
   const header = task
@@ -92,7 +93,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         : RECORD_PREFIX[status];
   const record =
     prefix === null ? null : `${prefix}: ${task ? header : headline}`;
-  // A paused task already has a page to open, from the request and from its record.
   const openTask =
     task?.kind === "scheduled_task_resume" && serverUrl ? (
       <Button
@@ -243,7 +243,9 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         <View
           accessible
           accessibilityLiveRegion="polite"
-          accessibilityLabel={`${header}. ${scheduleLine}`}
+          accessibilityLabel={[header, scheduleLine, reason]
+            .filter(Boolean)
+            .join(". ")}
           className="flex-row items-center gap-8 px-12 pt-8"
         >
           {spinner}
@@ -256,6 +258,11 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
             <Text font="main-ui-muted" color="text-03">
               {scheduleLine}
             </Text>
+            {reason ? (
+              <Text font="main-ui-muted" color="text-03">
+                {reason}
+              </Text>
+            ) : null}
           </View>
         </View>
       ) : (
@@ -263,26 +270,27 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
           onPress={() => setIsOpen((open) => !open)}
           accessibilityRole="button"
           accessibilityLiveRegion="polite"
-          accessibilityLabel={header}
+          accessibilityLabel={reason ? `${header}. ${reason}` : header}
           accessibilityState={{ expanded: isOpen }}
           className="flex-row items-center gap-8 px-12 py-8 active:bg-background-tint-02"
         >
           {spinner}
-          <Text
-            font="main-ui-muted"
-            color="text-04"
-            maxLines={2}
-            className="flex-1"
-          >
-            {header}
-          </Text>
+          <View className="flex-1">
+            <Text font="main-ui-muted" color="text-04" maxLines={2}>
+              {header}
+            </Text>
+            {reason ? (
+              <Text font="main-ui-muted" color="text-03">
+                {reason}
+              </Text>
+            ) : null}
+          </View>
           <View style={{ transform: [{ rotate: isOpen ? "0deg" : "-90deg" }] }}>
             <Icon as={SvgChevronDown} size={16} className="text-text-03" />
           </View>
         </Pressable>
       )}
       {task || isOpen ? (
-        // Indented under the header text, past the spinner.
         <View
           className={
             task ? "gap-6 pb-8 pl-36 pr-12 pt-12" : "gap-6 pb-8 pl-36 pr-12"

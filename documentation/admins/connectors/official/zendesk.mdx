@@ -47,18 +47,57 @@ The connector is available in all editions.
 
 ### Authorization
 
-The Zendesk connector needs 3 values:
+The Zendesk connector signs in with an **OAuth client** or an **API token**. Use an OAuth client.
+Zendesk stops accepting API tokens on April 30, 2027, and accounts can no longer create new API tokens.
+
+#### OAuth client
+
+The connector uses the client credentials grant. It asks Zendesk for a short-lived access token with the `read` scope,
+and asks for a new one when the token expires. No one has to sign in through a browser.
+
+A Zendesk admin creates the OAuth client:
+
+<Steps>
+  <Step title="Add the client">
+    In Zendesk Admin Center,
+    go to **Apps and integrations** > **APIs** > **OAuth clients** and click **Add OAuth client**.
+  </Step>
+
+  <Step title="Configure the client">
+    - **Name**: A name such as `Onyx`.
+    - **Client kind**: **Confidential**. A public client cannot use the client credentials grant.
+    - **Allowed scopes**: Leave empty, or include `read`.
+    - **Redirect URLs**: Onyx does not use them.
+  </Step>
+
+  <Step title="Save and copy the secret">
+    Click **Save** and copy the **Secret**. Zendesk shows it only once.
+    The **Identifier** of the client is its client ID.
+  </Step>
+</Steps>
+
+The OAuth client needs 3 values:
 - **Zendesk Subdomain**: Your Zendesk subdomain, for example `your-company` from `your-company.zendesk.com`
+- **Zendesk Client ID**: The **Identifier** of the OAuth client
+- **Zendesk Client Secret**: The secret of the OAuth client
+
+<Note>
+  The access token acts as the admin who created the OAuth client, so Onyx can read all that this admin can read.
+  If this admin loses the admin role or is deleted, the client stops working. Create a new client as another admin.
+</Note>
+
+#### API token
+
+Use this method only for credentials that you created before you moved to an OAuth client. It needs 3 values:
+- **Zendesk Subdomain**: Your Zendesk subdomain
 - **Zendesk Account Email**: The email address of the API token owner. For **Sync with Zendesk**, this must be an admin.
 - **API Token**: A Zendesk API token
-
-See below for how to create the API token:
 
 <video className="rounded-image" src="/assets/admins/connectors/zendesk/ZendeskAPI.mp4" autoPlay muted loop playsInline aria-label="Zendesk settings page showing how to generate an API token" />
 
 <Note>
-  Onyx indexes only what the token owner can read in Zendesk.
-  Use an agent or admin account that can read the articles or tickets you want to index.
+  With an API token, Onyx indexes only what the token owner can read in Zendesk.
+  Zendesk deactivates an API token that is not used for 30 days.
 </Note>
 
 ### Indexing
@@ -66,7 +105,8 @@ See below for how to create the API token:
 <Steps>
   <Step title="Add the credential">
     In the Admin Panel, go to **Connectors** and select **Zendesk**. Under **Authentication Account**,
-    select **New Zendesk Account** and enter the subdomain, account email, and API token from the section above.
+    select **New Zendesk Account**. Select **OAuth Client** and enter the subdomain, client ID,
+    and client secret from the section above.
   </Step>
 
   <Step title="Configure the content">
@@ -127,11 +167,12 @@ Zendesk can limit an agent to some brands, whatever their role allows.
 **Sync with Zendesk** does not support accounts with more than one brand yet: its checks fail,
 and no permission sync runs. For such an account, use **Everyone in Your Organization** or **Specific Groups**.
 
-### Token and schedule
+### Credential and schedule
 
-The API token must belong to a Zendesk **admin**. Only admins can read the ticket export, every restricted article,
-user emails, and group and organization memberships. Onyx checks this before each permission sync,
-so a token that loses admin access stops the sync instead of hiding documents.
+The credential must act as a Zendesk **admin**. An OAuth client always acts as the admin who created it.
+An API token must belong to an admin. Only admins can read the ticket export, every restricted article, user emails,
+and group and organization memberships. Onyx checks this before each permission sync,
+so a credential that loses admin access stops the sync instead of hiding documents.
 
 Onyx copies document access every 6 hours and group membership every 6 hours. When self-hosted,
 set `ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY` and `ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY` (in seconds) to change this.
@@ -142,15 +183,21 @@ Group sync stops with an error if the account has more than 500,000 users, organ
 ## Troubleshooting
 
 <AccordionGroup>
-  <Accordion title="Your Zendesk token does not have sufficient permissions (HTTP 403)">
-    The token owner cannot read the content type you selected.
-    Check that the account has access to the Help Center (articles) or to Zendesk Support (tickets),
-    and that API token access is enabled in Zendesk Admin Center.
+  <Accordion title="Zendesk did not accept the OAuth client ID and secret">
+    Check the client ID (the **Identifier** of the client) and the secret.
+    Check that the **Client kind** is **Confidential**, and that the **Allowed scopes** are empty or include `read`.
+    If the admin who created the client lost the admin role, create a new client as another admin.
   </Accordion>
 
-  <Accordion title="The token belongs to an admin check fails">
-    **Sync with Zendesk** needs the API token of a Zendesk admin. Create a token as an admin,
-    or give the token owner the admin role, then run the checks again.
+  <Accordion title="Your Zendesk credential does not have sufficient permissions (HTTP 403)">
+    The user that the credential acts as cannot read the content type you selected.
+    Check that the account has access to the Help Center (articles) or to Zendesk Support (tickets). For an API token,
+    also check that API token access is enabled in Zendesk Admin Center.
+  </Accordion>
+
+  <Accordion title="The credential belongs to an admin check fails">
+    **Sync with Zendesk** needs a credential that acts as a Zendesk admin. Use an OAuth client that an admin created,
+    or give the API token owner the admin role, then run the checks again.
   </Accordion>
 
   <Accordion title="Indexing is slow or hits rate limits">

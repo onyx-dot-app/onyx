@@ -30,7 +30,7 @@ def _create_test_provider(db_session: Session, name: str) -> LLMProviderView:
             api_key="sk-test-key-00000000000000000000000000000000000",
             api_key_changed=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True)
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True)
             ],
         ),
         db_session=db_session,

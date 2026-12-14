@@ -209,7 +209,6 @@ class MeetingSessionType(SessionTypeHandler):
 
 class WebinarSessionType(SessionTypeHandler):
     session_type = ZoomSessionType.WEBINAR
-    # No past-webinar details endpoint to match the meeting one.
     host_lookups = (_webinar_scheduled_host, _webinar_instance_host)
 
     def list_occurrences(
@@ -219,7 +218,6 @@ class WebinarSessionType(SessionTypeHandler):
         window_start: datetime,  # noqa: ARG002
         window_end: datetime,  # noqa: ARG002
     ) -> list[ZoomSessionOccurrence]:
-        # Zoom's past-webinar instances endpoint takes no date scope.
         return client.list_past_webinar_occurrences(session_id)
 
     def get_occurrence_details(

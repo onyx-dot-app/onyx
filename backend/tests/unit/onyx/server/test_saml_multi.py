@@ -485,7 +485,6 @@ async def test_callback_rejects_replayed_assertion(
     _pending_request(cache, "REQ1", _IDP["idp_entity_id"])
     await _run_callback()
 
-    # A second pending request answered with the same assertion id.
     _stub_callback(monkeypatch, cache, in_response_to="REQ2")
     _pending_request(cache, "REQ2", _IDP["idp_entity_id"])
     with pytest.raises(OnyxError):

@@ -21,7 +21,6 @@ func TestDiscover(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "main.tf"))
 	writeFile(t, filepath.Join(dir, "modules", "vpc", "main.tf"))
 	writeFile(t, filepath.Join(dir, "modules", "vpc", "README.md"))
-	// Vendored providers are not ours to check.
 	writeFile(t, filepath.Join(dir, ".terraform", "modules", "vendored.tf"))
 	writeFile(t, filepath.Join(dir, "node_modules", "pkg", "fixture.tf"))
 

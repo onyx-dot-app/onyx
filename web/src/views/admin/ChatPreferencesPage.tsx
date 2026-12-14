@@ -21,6 +21,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
   Content,
   ContentAction,
+  ContentIndent,
   InputHorizontal,
   InputVertical,
 } from "@opal/layouts";
@@ -45,12 +46,8 @@ import {
 } from "@opal/components";
 import { Modal } from "@opal/components";
 import { InputSwitch } from "@opal/components";
-import { Disabled, Hoverable } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import { Tier } from "@/lib/tiers/types";
-import {
-  ChatNamingModelSetting,
-  SearchDecisionModelSetting,
-} from "@/views/admin/ChatTaskModelSettings";
 
 import { useDefaultAssistantConfiguration } from "@/lib/agents/hooks";
 
@@ -134,7 +131,6 @@ function NumericLimitField({
 
     const normalizedDisplay = String(parsed);
 
-    // Update the display to the canonical form (e.g. strip leading zeros).
     if (value !== normalizedDisplay) {
       setValue(normalizedDisplay);
     }
@@ -248,10 +244,9 @@ export default function ChatPreferencesPage() {
   const navigation = useNavigation();
   const settings = useSettings();
   const s = settings;
-  // Search Mode toggle is Business+.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const defaultChatDisabled = s.disable_default_assistant ?? false;
 
-  // Local state for text fields (save-on-blur)
   const [companyName, setCompanyName] = useState(s.company_name ?? "");
   const [companyDescription, setCompanyDescription] = useState(
     s.company_description ?? ""
@@ -280,7 +275,6 @@ export default function ChatPreferencesPage() {
     }
   }, [s.company_description]);
 
-  // Tools availability
   const { tools: availableTools } = useAvailableTools();
   const { vectorDbEnabled } = settings;
 
@@ -297,11 +291,9 @@ export default function ChatPreferencesPage() {
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
   );
 
-  // Connectors
   const { ccPairs } = useCCPairs();
   const uniqueSources = Array.from(new Set(ccPairs.map((p) => p.source)));
 
-  // Default agent configuration (system prompt)
   const {
     data: defaultAgentConfig,
     mutate: mutateDefaultAgent,
@@ -320,7 +312,6 @@ export default function ChatPreferencesPage() {
     void toggleTools([toolDbId], enabled);
   };
 
-  // System prompt modal state
   const [systemPromptModalOpen, setSystemPromptModalOpen] = useState(false);
 
   const saveSettings = useCallback(
@@ -360,7 +351,6 @@ export default function ChatPreferencesPage() {
         />
 
         <SettingsLayouts.Body>
-          {/* Chat */}
           <Card border="solid" rounding={4}>
             <Section alignItems="stretch">
               <InputHorizontal
@@ -376,7 +366,6 @@ export default function ChatPreferencesPage() {
                   }}
                 />
               </InputHorizontal>
-              <ChatNamingModelSetting />
               <InputHorizontal
                 title={t("multiModel.title")}
                 description={t("multiModel.description")}
@@ -402,18 +391,6 @@ export default function ChatPreferencesPage() {
                 />
               </InputHorizontal>
               <InputHorizontal
-                title={t("browser.title")}
-                description={t("browser.description")}
-                withLabel
-              >
-                <InputSwitch
-                  checked={s.browser_enabled ?? true}
-                  onCheckedChange={(checked) => {
-                    void saveSettings({ browser_enabled: checked });
-                  }}
-                />
-              </InputHorizontal>
-              <InputHorizontal
                 title={t("autoScroll.title")}
                 description={t("autoScroll.description")}
                 withLabel
@@ -425,8 +402,6 @@ export default function ChatPreferencesPage() {
                   }}
                 />
               </InputHorizontal>
-              {/* Below Business, or with no connectors, the row stays as is;
-              only its switch is locked. */}
               <InputHorizontal
                 title={t("searchMode.title")}
                 tag={!businessTier ? plans[Tier.BUSINESS].tag : betaTag}
@@ -461,16 +436,8 @@ export default function ChatPreferencesPage() {
             </Section>
           </Card>
 
-          {/* Search */}
-          <Card border="solid" rounding={4}>
-            <Section alignItems="stretch">
-              <SearchDecisionModelSetting />
-            </Section>
-          </Card>
-
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {/* Team context */}
           <Section gap={4}>
             <InputVertical
               title={t("teamName.title")}
@@ -533,175 +500,217 @@ export default function ChatPreferencesPage() {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          <Disabled disabled={s.disable_default_assistant ?? false}>
-            <div>
-              <Section gap={6}>
-                {/* Connectors */}
-                <Section gap={3}>
-                  <Section
-                    flexDirection="row"
-                    justifyContent="between"
-                    alignItems="center"
-                    gap={1}
-                    wrap
-                  >
-                    <Section width="fit" alignItems="start">
-                      <Content
-                        font="main-content-emphasis"
-                        title={t("connectors.title")}
-                        description={t("connectors.description")}
-                      />
-                    </Section>
-                    {uniqueSources.length > 0 && (
-                      <Button
-                        {...navigation.linkTo("/admin/indexing-status")}
-                        prominence="tertiary"
-                        rightIcon={SvgExternalLink}
-                      >
-                        {t("connectors.manageAllButton.label")}
-                      </Button>
-                    )}
-                  </Section>
-
-                  {uniqueSources.length === 0 ? (
-                    <EmptyMessageCard
-                      sizePreset="main-ui"
-                      title={t("connectors.empty.title")}
-                    />
-                  ) : (
-                    <Section
-                      flexDirection="row"
-                      justifyContent="start"
-                      alignItems="center"
-                      gap={1}
-                      wrap
-                    >
-                      {uniqueSources.map((source) => {
-                        const meta = getSourceMetadata(source);
-                        return (
-                          <div key={source} className="w-40">
-                            <Card padding={2} border="solid">
-                              <Content
-                                font="main-ui-action"
-                                icon={meta.icon}
-                                title={meta.displayName}
-                              />
-                            </Card>
-                          </div>
-                        );
-                      })}
-                    </Section>
-                  )}
+          <Section gap={6}>
+            <Section gap={3}>
+              <Section
+                flexDirection="row"
+                justifyContent="between"
+                alignItems="center"
+                gap={1}
+                wrap
+              >
+                <Section width="fit" alignItems="start">
+                  <Content
+                    font="main-content-emphasis"
+                    title={t("connectors.title")}
+                    description={t("connectors.description")}
+                  />
                 </Section>
+                {uniqueSources.length > 0 && (
+                  <Button
+                    {...navigation.linkTo("/admin/indexing-status")}
+                    disabled={defaultChatDisabled}
+                    prominence="tertiary"
+                    rightIcon={SvgExternalLink}
+                  >
+                    {t("connectors.manageAllButton.label")}
+                  </Button>
+                )}
+              </Section>
 
-                {/* Actions & Tools */}
-                <Collapsible
-                  title={t("tools.title")}
-                  description={t("tools.description")}
+              {uniqueSources.length === 0 ? (
+                <EmptyMessageCard
+                  sizePreset="main-ui"
+                  title={t("connectors.empty.title")}
+                />
+              ) : (
+                <Section
+                  flexDirection="row"
+                  justifyContent="start"
+                  alignItems="center"
+                  gap={1}
+                  wrap
                 >
-                  <Section gap={6} alignItems="stretch">
-                    <Section gap={2} alignItems="stretch">
-                      {vectorDbEnabled && searchTool && (
-                        <Card border="solid" rounding={4}>
+                  {uniqueSources.map((source) => {
+                    const meta = getSourceMetadata(source);
+                    return (
+                      <div key={source} className="w-40">
+                        <Card
+                          padding={2}
+                          border="solid"
+                          disabled={defaultChatDisabled}
+                        >
+                          <Content
+                            font="main-ui-action"
+                            icon={meta.icon}
+                            title={meta.displayName}
+                          />
+                        </Card>
+                      </div>
+                    );
+                  })}
+                </Section>
+              )}
+            </Section>
+
+            <Collapsible title={t("tools.title")}>
+              <Section gap={6} alignItems="stretch">
+                <Section gap={2} alignItems="stretch">
+                  {vectorDbEnabled && searchTool && (
+                    <Card border="solid" rounding={4}>
+                      <InputHorizontal
+                        title={t("tools.internalSearch.title")}
+                        description={t("tools.internalSearch.description")}
+                        disabled={defaultChatDisabled}
+                        withLabel
+                      >
+                        <InputSwitch
+                          checked={isToolEnabled(searchTool.id)}
+                          onCheckedChange={(checked) =>
+                            void toggleTool(searchTool.id, checked)
+                          }
+                        />
+                      </InputHorizontal>
+                    </Card>
+                  )}
+
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("tools.imageGeneration.title")}
+                      description={t("tools.imageGeneration.description")}
+                      disabled={defaultChatDisabled || !imageGenTool}
+                      disabledTooltip={
+                        !defaultChatDisabled && !imageGenTool
+                          ? t("tools.imageGeneration.disabledTooltip")
+                          : undefined
+                      }
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={
+                          imageGenTool ? isToolEnabled(imageGenTool.id) : false
+                        }
+                        onCheckedChange={(checked) =>
+                          imageGenTool &&
+                          void toggleTool(imageGenTool.id, checked)
+                        }
+                      />
+                    </InputHorizontal>
+                  </Card>
+
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("tools.webSearch.title")}
+                      description={t("tools.webSearch.description")}
+                      disabled={defaultChatDisabled || !webSearchTool}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={
+                          webSearchTool
+                            ? isToolEnabled(webSearchTool.id)
+                            : false
+                        }
+                        onCheckedChange={(checked) =>
+                          webSearchTool &&
+                          void toggleTool(webSearchTool.id, checked)
+                        }
+                      />
+                    </InputHorizontal>
+                  </Card>
+
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("tools.openUrl.title")}
+                      description={t("tools.openUrl.description")}
+                      disabled={defaultChatDisabled || !openURLTool}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={
+                          openURLTool ? isToolEnabled(openURLTool.id) : false
+                        }
+                        onCheckedChange={(checked) =>
+                          openURLTool &&
+                          void toggleTool(openURLTool.id, checked)
+                        }
+                      />
+                    </InputHorizontal>
+                  </Card>
+                  <Card border="solid" rounding={4}>
+                    <Section alignItems="stretch">
+                      <InputHorizontal
+                        title={t("browser.title")}
+                        description={t("browser.description")}
+                        withLabel
+                      >
+                        <InputSwitch
+                          checked={s.browser_enabled ?? true}
+                          onCheckedChange={(checked) => {
+                            void saveSettings({ browser_enabled: checked });
+                          }}
+                        />
+                      </InputHorizontal>
+                      {(s.browser_enabled ?? true) && (
+                        <ContentIndent font="main-ui-action">
                           <InputHorizontal
-                            title={t("tools.internalSearch.title")}
-                            description={t("tools.internalSearch.description")}
+                            title={t("chromeBrowser.title")}
+                            description={t("chromeBrowser.description")}
                             withLabel
                           >
                             <InputSwitch
-                              checked={isToolEnabled(searchTool.id)}
-                              onCheckedChange={(checked) =>
-                                void toggleTool(searchTool.id, checked)
-                              }
+                              checked={s.chrome_browser_enabled ?? false}
+                              onCheckedChange={(checked) => {
+                                void saveSettings({
+                                  chrome_browser_enabled: checked,
+                                });
+                              }}
                             />
                           </InputHorizontal>
-                        </Card>
+                        </ContentIndent>
                       )}
-
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.imageGeneration.title")}
-                          description={t("tools.imageGeneration.description")}
-                          disabled={!imageGenTool}
-                          disabledTooltip={t(
-                            "tools.imageGeneration.disabledTooltip"
-                          )}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              imageGenTool
-                                ? isToolEnabled(imageGenTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              imageGenTool &&
-                              void toggleTool(imageGenTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
-
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.webSearch.title")}
-                          description={t("tools.webSearch.description")}
-                          disabled={!webSearchTool}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              webSearchTool
-                                ? isToolEnabled(webSearchTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              webSearchTool &&
-                              void toggleTool(webSearchTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
-
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.openUrl.title")}
-                          description={t("tools.openUrl.description")}
-                          disabled={!openURLTool}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              openURLTool
-                                ? isToolEnabled(openURLTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              openURLTool &&
-                              void toggleTool(openURLTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
                     </Section>
+                  </Card>
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("memory.title")}
+                      description={t("memory.description")}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={s.memory_enabled ?? true}
+                        onCheckedChange={(checked) => {
+                          void saveSettings({ memory_enabled: checked });
+                        }}
+                      />
+                    </InputHorizontal>
+                  </Card>
+                </Section>
 
-                    <MessageCard
-                      variant="info"
-                      title={markdown(
-                        t("tools.pluginsNote", {
-                          url: ADMIN_ROUTES.INTEGRATIONS.path,
-                        })
-                      )}
-                    />
-                  </Section>
-                </Collapsible>
+                <MessageCard
+                  variant="info"
+                  title={markdown(
+                    t("tools.pluginsNote", {
+                      url: ADMIN_ROUTES.INTEGRATIONS.path,
+                    })
+                  )}
+                />
               </Section>
-            </div>
-          </Disabled>
+            </Collapsible>
+          </Section>
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {/* Advanced Options */}
           <Collapsible defaultOpen={false} title={t("advanced.title")}>
             <Section gap={4}>
               <Card border="solid" rounding={4}>
@@ -780,7 +789,13 @@ export default function ChatPreferencesPage() {
                 const response = await fetch("/api/admin/default-assistant", {
                   method: "PATCH",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ system_prompt }),
+                  body: JSON.stringify({
+                    system_prompt:
+                      system_prompt ===
+                      defaultAgentConfig?.default_system_prompt
+                        ? null
+                        : system_prompt,
+                  }),
                 });
                 if (!response.ok) {
                   throw new Error(
@@ -830,6 +845,9 @@ export default function ChatPreferencesPage() {
                               <Button
                                 icon={SvgRefreshCw}
                                 tooltip={t("systemPrompt.modal.restoreTooltip")}
+                                aria-label={t(
+                                  "systemPrompt.modal.restoreTooltip"
+                                )}
                                 prominence="internal"
                                 onClick={handleRestore}
                               />

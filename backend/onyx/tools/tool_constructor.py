@@ -1,5 +1,4 @@
 from collections.abc import Callable, Sequence
-from typing import cast
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -7,18 +6,21 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import DISABLE_POSTGRES_QUERY_TOOL
-from onyx.configs.model_configs import GEN_AI_TEMPERATURE
 from onyx.context.search.models import BaseFilters
+from onyx.db.chat import get_saved_tool_options
 from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
-from onyx.db.image_generation import get_default_image_generation_config
+from onyx.db.image_generation import fetch_default_image_model
+from onyx.db.llm import can_user_generate_images
 from onyx.db.models import User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.tools import get_builtin_tool
 from onyx.document_index.factory import get_default_document_index
-from onyx.image_gen.interfaces import ImageGenerationProviderCredentials
+from onyx.file_store.models import SessionFile
+from onyx.image_gen.exceptions import ImageGenerationNotConfiguredError
+from onyx.image_gen.generation import resolve_image_model
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.models import ApprovalMode
-from onyx.llm.interfaces import LLM, LLMConfig
+from onyx.llm.interfaces import LLM
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.tools.built_in_tools import get_built_in_tool_by_id
 from onyx.tools.interface import Tool
@@ -33,7 +35,11 @@ from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileRea
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryRemovals,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -62,49 +68,21 @@ class SearchToolConfig(BaseModel):
 
 
 class FileReaderToolConfig(BaseModel):
-    # IDs from the ``user_file`` table (project / persona-attached files).
     user_file_ids: list[UUID] = []
-    # IDs from the ``file_record`` table (chat-attached files).
     chat_file_ids: list[UUID] = []
+    # An earlier turn of the chat saved a tool output file.
+    chat_has_tool_files: bool = False
 
 
 class CustomToolConfig(BaseModel):
     chat_session_id: UUID | None = None
     message_id: int | None = None
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
     additional_headers: dict[str, str] | None = None
     mcp_headers: dict[str, str] | None = None
-
-
-def _get_image_generation_config(llm: LLM, db_session: Session) -> LLMConfig:
-    """Load the default image generation provider and credentials."""
-    default_config = get_default_image_generation_config(db_session)
-    if (
-        not default_config
-        or not default_config.model_configuration
-        or not default_config.model_configuration.llm_provider
-    ):
-        raise ValueError("No default image generation configuration found")
-
-    llm_provider = default_config.model_configuration.llm_provider
-
-    return LLMConfig(
-        model_provider=llm_provider.provider,
-        model_name=default_config.model_configuration.name,
-        temperature=GEN_AI_TEMPERATURE,
-        api_key=(
-            llm_provider.api_key.get_value(apply_mask=False)
-            if llm_provider.api_key
-            else None
-        ),
-        api_base=llm_provider.api_base,
-        api_version=llm_provider.api_version,
-        # A linked provider's deployment serves its chat model, not this one.
-        deployment_name=(
-            llm_provider.deployment_name if default_config.llm_provider_owned else None
-        ),
-        max_input_tokens=llm.config.max_input_tokens,
-        custom_config=llm_provider.custom_config,
-    )
+    # Header values for tool argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
 
 
 def _require_chat_session_id(
@@ -139,12 +117,18 @@ def should_disable_open_url_web_fetch(
     )
 
 
+_MEMORY_REMOVALS: dict[ApprovalMode, MemoryRemovals] = {
+    ApprovalMode.INTERACTIVE: "ask",
+    ApprovalMode.RUN_WITHOUT_ASKING: "allow",
+    ApprovalMode.NO_APPROVER: "refuse",
+}
+
+
 def postgres_query_tool_for_turn(
     tools: list[Tool],
     user: User,
     configuration: PersonaToolConfiguration,
     search_tool_config: SearchToolConfig | None,
-    custom_tool_config: CustomToolConfig | None,
 ) -> PostgresTool | None:
     """The postgres_query tool for a turn that has internal search, scoped to
     the same knowledge; None without search or when the deployment turns the
@@ -155,9 +139,6 @@ def postgres_query_tool_for_turn(
         return None
     return PostgresTool(
         user=user,
-        current_chat_session_id=(
-            custom_tool_config.chat_session_id if custom_tool_config else None
-        ),
         scope=build_document_scope(
             persona_search=configuration.search,
             user_selected_filters=(
@@ -171,6 +152,23 @@ def postgres_query_tool_for_turn(
             ),
         ),
     )
+
+
+def _chat_approval_options(
+    db_session: Session,
+    chat_session_id: UUID | None,
+    tool_options: ToolOptions | None,
+) -> ToolOptions | None:
+    """The options that hold the chat's approval mode and action picks. A chat
+    that saves its options shares them with every client and with a resumed
+    run, so they come from the saved copy; a chat that saves none uses the
+    turn's."""
+    saved = (
+        get_saved_tool_options(db_session, chat_session_id)
+        if chat_session_id is not None
+        else None
+    )
+    return saved if saved is not None else tool_options
 
 
 def construct_tools(
@@ -281,7 +279,6 @@ def _construct_tools_impl(
                 )
                 continue
 
-            # Handle Internal Search Tool
             if tool_cls.__name__ == SearchTool.__name__:
                 added_search_tool = True
                 if search_usage_forcing_setting == SearchToolUsage.DISABLED:
@@ -292,26 +289,33 @@ def _construct_tools_impl(
 
                 tools.append(_build_search_tool(db_tool_model.id, search_tool_config))
 
-            # Handle Image Generation Tool
             elif tool_cls.__name__ == ImageGenerationTool.__name__:
-                img_generation_llm_config = _get_image_generation_config(
-                    llm, db_session
-                )
+                # The default image model's provider limits its users and
+                # agents, as a chat model's does.
+                image_model = fetch_default_image_model(db_session)
+                if not can_user_generate_images(
+                    db_session, user, configuration.persona_id, image_model
+                ):
+                    logger.debug(
+                        "Skipping tool %s: the user cannot use the default "
+                        "image model's provider",
+                        tool_cls.__name__,
+                    )
+                    continue
+                try:
+                    image_target = resolve_image_model(image_model)
+                except ImageGenerationNotConfiguredError:
+                    logger.debug(
+                        "Skipping tool %s: no usable default image model",
+                        tool_cls.__name__,
+                    )
+                    continue
 
                 tools.append(
                     ImageGenerationTool(
-                        image_generation_credentials=ImageGenerationProviderCredentials(
-                            api_key=cast(str, img_generation_llm_config.api_key),
-                            api_base=img_generation_llm_config.api_base,
-                            api_version=img_generation_llm_config.api_version,
-                            deployment_name=(
-                                img_generation_llm_config.deployment_name
-                                or img_generation_llm_config.model_name
-                            ),
-                            custom_config=img_generation_llm_config.custom_config,
-                        ),
-                        provider=img_generation_llm_config.model_provider,
-                        model=img_generation_llm_config.model_name,
+                        image_generation_credentials=image_target.credentials,
+                        provider=image_target.provider_name,
+                        model=image_target.model,
                         tool_id=db_tool_model.id,
                         chat_session_id=_require_chat_session_id(
                             custom_tool_config, ImageGenerationTool.__name__
@@ -320,7 +324,6 @@ def _construct_tools_impl(
                     )
                 )
 
-            # Handle Web Search Tool
             elif tool_cls.__name__ == WebSearchTool.__name__:
                 try:
                     tools.append(WebSearchTool(tool_id=db_tool_model.id))
@@ -330,7 +333,6 @@ def _construct_tools_impl(
                         "Internet search tool requires a search provider API key, please contact your Onyx admin to get it added!"
                     ) from e
 
-            # Handle Open URL Tool
             elif tool_cls.__name__ == OpenURLTool.__name__:
                 if open_url_web_fetch_disabled and DISABLE_VECTOR_DB:
                     # Without an index, open_url can serve nothing once web
@@ -356,14 +358,10 @@ def _construct_tools_impl(
                         "Open URL tool requires a web content provider, please contact your Onyx admin to get it configured!"
                     ) from e
 
-            # Handle File Reader Tool
             elif tool_cls.__name__ == FileReaderTool.__name__:
-                cfg = file_reader_tool_config or FileReaderToolConfig()
                 tools.append(
-                    FileReaderTool(
-                        tool_id=db_tool_model.id,
-                        user_file_ids=cfg.user_file_ids,
-                        chat_file_ids=cfg.chat_file_ids,
+                    _file_reader_tool(
+                        db_tool_model.id, file_reader_tool_config, custom_tool_config
                     )
                 )
 
@@ -372,7 +370,6 @@ def _construct_tools_impl(
         and search_usage_forcing_setting == SearchToolUsage.ENABLED
         and not DISABLE_VECTOR_DB
     ):
-        # Get the database tool model for SearchTool
         search_tool_db_model = get_builtin_tool(db_session, SearchTool)
 
         if not search_tool_config:
@@ -387,7 +384,12 @@ def _construct_tools_impl(
             memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
             memory_tool = MemoryTool(
                 tool_id=memory_tool_db_model.id,
-                llm=llm,
+                user_id=user.id,
+                chat_session_id=(
+                    custom_tool_config.chat_session_id if custom_tool_config else None
+                ),
+                removals=_MEMORY_REMOVALS[approval_mode],
+                tool_family=llm.config.tool_family,
             )
             tools.append(memory_tool)
         except RuntimeError:
@@ -396,12 +398,15 @@ def _construct_tools_impl(
             )
 
     postgres_tool = postgres_query_tool_for_turn(
-        tools, user, configuration, search_tool_config, custom_tool_config
+        tools, user, configuration, search_tool_config
     )
     if postgres_tool is not None:
         tools.append(postgres_tool)
 
     custom_tool_config = custom_tool_config or CustomToolConfig()
+    approval_options = _chat_approval_options(
+        db_session, custom_tool_config.chat_session_id, tool_options
+    )
     integration_tools = build_integration_chat_tools(
         db_session,
         user,
@@ -411,11 +416,51 @@ def _construct_tools_impl(
             approval_mode=approval_mode,
             chat_session_id=custom_tool_config.chat_session_id,
             message_id=custom_tool_config.message_id,
+            session_files=custom_tool_config.session_files,
             additional_headers=custom_tool_config.additional_headers or {},
             mcp_headers=custom_tool_config.mcp_headers,
+            argument_headers=custom_tool_config.argument_headers,
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
             ),
+            chat_auto=approval_options.chat_auto() if approval_options else False,
         ),
     )
+    # A tool can return a text file at any step, and the tools are fixed for
+    # the turn, so read_file comes with every turn that can have tool files,
+    # whatever the agent's tools and the vector DB setting.
+    if (
+        custom_tool_config.chat_session_id is not None
+        and not any(isinstance(tool, FileReaderTool) for tool in tools)
+        and (
+            (
+                file_reader_tool_config is not None
+                and file_reader_tool_config.chat_has_tool_files
+            )
+            or any(isinstance(tool, MCPTool) for tool in integration_tools)
+        )
+    ):
+        tools.append(
+            _file_reader_tool(
+                get_builtin_tool(db_session, FileReaderTool).id,
+                file_reader_tool_config,
+                custom_tool_config,
+            )
+        )
     return tools + integration_tools
+
+
+def _file_reader_tool(
+    tool_id: int,
+    config: FileReaderToolConfig | None,
+    custom_tool_config: CustomToolConfig | None,
+) -> FileReaderTool:
+    config = config or FileReaderToolConfig()
+    return FileReaderTool(
+        tool_id=tool_id,
+        user_file_ids=config.user_file_ids,
+        chat_file_ids=config.chat_file_ids,
+        chat_session_id=custom_tool_config.chat_session_id
+        if custom_tool_config
+        else None,
+    )

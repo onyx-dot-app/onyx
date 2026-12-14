@@ -18,8 +18,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// startService launches sp in its own process group with its output in
-// logPath, and returns the record that identifies the process.
 func startService(sp Spec, logPath string) (ServiceRecord, error) {
 	record, _, err := launchProcess(sp, logPath, ServiceIO{}, false)
 	return record, err
@@ -250,8 +248,6 @@ func signalService(rec ServiceRecord, signal os.Signal) error {
 	return err
 }
 
-// isCurrent reports whether the recorded leader process is still the one
-// that was started: alive, in its own group, with the same start time.
 func isCurrent(rec ServiceRecord) bool {
 	if rec.PID <= 0 || !pidAlive(rec.PID) {
 		return false
@@ -263,7 +259,6 @@ func isCurrent(rec ServiceRecord) bool {
 	return rec.StartMarker != "" && startMarker(rec.PID) == rec.StartMarker
 }
 
-// pidAlive reports whether pid exists and is not a zombie.
 func pidAlive(pid int) bool {
 	err := syscall.Kill(pid, 0)
 	if err != nil && !errors.Is(err, syscall.EPERM) {
@@ -276,7 +271,6 @@ func pidAlive(pid int) bool {
 	return !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
 }
 
-// groupAlive reports whether any live process is left in the group.
 func groupAlive(pgid int) bool {
 	if pgid <= 1 {
 		return false
@@ -288,8 +282,6 @@ func groupAlive(pgid int) bool {
 	return len(groupMembers(pgid)) > 0
 }
 
-// startMarker returns the process start time as ps prints it, which with the
-// pid identifies one process incarnation.
 func startMarker(pid int) string {
 	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
 	if err != nil {
@@ -336,7 +328,6 @@ func rememberGroupMembers(rec *ServiceRecord) {
 	}
 }
 
-// groupMembers lists the live (non-zombie) pids in a process group.
 func groupMembers(pgid int) []int {
 	out, err := exec.Command("ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "stat=").Output()
 	if err != nil {
@@ -387,8 +378,6 @@ func stopRecordsWithKillWait(recs []ServiceRecord, timeout, postKill time.Durati
 	var killed []ServiceRecord
 	for _, rec := range waitGroups(active, timeout) {
 		if !groupIsOurs(rec) {
-			// Still alive, but no recorded member proves the group is ours
-			// any more: report it rather than kill or forget it.
 			log.Warnf("Cannot prove ownership of surviving process group %d for %s", rec.PGID, rec.Name)
 			unresolved = append(unresolved, rec)
 			continue
@@ -403,8 +392,6 @@ func stopRecordsWithKillWait(recs []ServiceRecord, timeout, postKill time.Durati
 func waitGroups(recs []ServiceRecord, timeout time.Duration) []ServiceRecord {
 	deadline := time.Now().Add(timeout)
 	for len(recs) > 0 {
-		// A group stays tracked while any member lives, whether or not
-		// ownership can still be proven.
 		var left []ServiceRecord
 		for _, rec := range recs {
 			if groupAlive(rec.PGID) {

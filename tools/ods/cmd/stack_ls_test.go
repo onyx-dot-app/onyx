@@ -20,7 +20,6 @@ const orphanInspect = `[{"Id":"a","Name":"/gone-1-relational_db-1","State":{"Sta
 {"Id":"b","Name":"/gone-1-cache-1","State":{"Status":"running","StartedAt":"2026-01-02T00:00:00Z","Health":{"Status":"unhealthy"}},
 "Config":{"Labels":{"com.docker.compose.project":"gone-1","com.docker.compose.service":"cache","com.docker.compose.project.working_dir":"/nonexistent/gone/deployment/docker_compose"}}}]`
 
-// stackLsEnv isolates the data directory and fakes Docker with body.
 func stackLsEnv(t *testing.T, body string) string {
 	t.Helper()
 	binDir := devtoolBinDir(t)
@@ -45,8 +44,6 @@ exit 0
 `
 }
 
-// runStackCLI runs ods with args and returns the exit code with stdout and
-// the log output.
 func runStackCLI(t *testing.T, args ...string) (code int, stdout string) {
 	t.Helper()
 	output, err := os.CreateTemp(t.TempDir(), "stdout")
@@ -245,10 +242,11 @@ func TestPrintStackRowsShowsEachRowState(t *testing.T) {
 		{Project: "b-1", Mode: devstack.Frontend, Status: devstack.StatusStopped, Root: "/b", RootExists: true, StateDir: "/b/.git/ods-stack-frontend",
 			Since: now.Add(-50 * time.Hour), Errors: []string{"parse state.json"}},
 		{Status: devstack.StatusStaleLease, Root: "/very/deep/path/to/c"},
+		{Project: "ods-model-server-0123abcd", Mode: devstack.SharedModelServer, Status: devstack.StatusActive, Users: []string{"a-1"}},
 	}
 	var out strings.Builder
 	printStackRows(&out, rows, now)
-	for _, want := range []string{"~/…/.worktrees/a [feat]", "2/2", "http://localhost:3004", "2h", "2d", "b-1 (frontend)", "(not a worktree)", "error: parse state.json", "/…/to/c"} {
+	for _, want := range []string{"~/…/.worktrees/a [feat]", "2/2", "http://localhost:3004", "2h", "2d", "b-1 (frontend)", "(not a worktree)", "error: parse state.json", "/…/to/c", "ods-model-server-0123abcd (shared model server)", "used by: a-1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}

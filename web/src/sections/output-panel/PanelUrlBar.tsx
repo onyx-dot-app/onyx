@@ -8,13 +8,10 @@ import { Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 
 interface PanelUrlBarProps {
-  // The path or URL shown, left to right, when the bar has no search
   displayUrl?: string;
-  // With `onSearchChange`, the bar is a search field in place of the location
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   placeholder?: string;
-  // Makes the field a location field: Enter submits its value
   onSubmit?: () => void;
   // The field's name for assistive technology; the placeholder by default
   inputLabel?: string;
@@ -64,8 +61,6 @@ export function PanelUrlBar({
             aria-busy={refresh.isRefreshing || refresh.isUserRefreshing}
           />
         )}
-        {/* As tall as the panel's tabs (28px). A search field brings its
-            own 8px inset, the one the location text gets from the pill. */}
         <div
           data-testid="url-bar-pill"
           className={cn(

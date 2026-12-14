@@ -83,7 +83,6 @@ def test_sets_24h_ttl() -> None:
     update_license_cache(_payload(), tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
     redis_client = get_redis_client(tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
     ttl = redis_client.ttl(LICENSE_METADATA_KEY)
-    # Allow a few seconds of drift between SET and TTL read.
     assert LICENSE_CACHE_TTL_SECONDS - 10 <= ttl <= LICENSE_CACHE_TTL_SECONDS
 
 

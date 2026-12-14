@@ -491,7 +491,6 @@ class CodaConnector(LoadConnector, PollConnector):
             source=DocumentSource.CODA,
             semantic_identifier=page.name or f"Page {page.id}",
             doc_updated_at=page_updated,
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=page_created,
             metadata={
                 "browser_link": page.browser_link,
@@ -519,7 +518,6 @@ class CodaConnector(LoadConnector, PollConnector):
 
             sections.append(TextSection(link=row.browser_link, text=text))
 
-        # If no rows, create a single section for the table itself
         if not sections:
             sections = [
                 TextSection(link=table.browser_link, text=f"Table: {table.name}")
@@ -531,7 +529,6 @@ class CodaConnector(LoadConnector, PollConnector):
             source=DocumentSource.CODA,
             semantic_identifier=table.name or f"Table {table.id}",
             doc_updated_at=table_updated,
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=table_created,
             metadata={
                 "browser_link": table.browser_link,

@@ -1351,7 +1351,7 @@
       },
       "family": "grok-imagine-video",
       "limit": {
-        "context": 1024,
+        "context": 0,
         "output": 0
       },
       "modalities": {

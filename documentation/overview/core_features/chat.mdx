@@ -8,7 +8,7 @@ icon: "comment"
 
 <Note>
   Looking for Onyx Craft? Its features are now in Chat: [Skills](/overview/core_features/skills),
-  [Apps and integrations](/overview/core_features/plugins), [Scheduled Tasks](/overview/core_features/scheduled_tasks),
+  [Apps and integrations](/overview/core_features/plugins), [Automations](/overview/core_features/automations),
   and a sandbox in which the agent runs code and makes files.
 </Note>
 
@@ -29,12 +29,12 @@ Attached files appear under **Attached files** in the sources panel.
 
 ### Actions
 
-<img className="rounded-image" src="/assets/overview/core_features/actions.webp" alt="Actions Input"/>
+<img className="rounded-image" src="/assets/overview/core_features/actions.webp" alt="Chat actions menu with the Internal Search sources panel open"/>
 
 The actions button opens a menu where you force or block actions for the current chat. The built-in actions are:
 - **[Internal Search](/overview/core_features/internal_search)**:
   Searches the knowledge indexed from [Connectors](/overview/core_features/connectors).
-  Expand it to limit the search to selected sources.
+  Hover over **Internal Search** or select **Select Search Sources** to choose which sources to search.
 - **[Web Search](/overview/core_features/web_search)**: Searches the internet.
   Appears after an admin connects a search engine.
 - **[Image Generation](/overview/core_features/image_generation)**: Creates images.
@@ -45,25 +45,28 @@ It uses them to run Python for calculations, data analysis, charts, and file con
 The sandbox has common data libraries, for example pandas, NumPy, Matplotlib, and openpyxl.
 These sandbox tools are not in the actions menu. Chats without a sandbox cannot run code.
 
-Select **Integrations** in the same menu to turn MCP servers and OpenAPI apps on or off for the chat.
-See [Plugins](/overview/core_features/plugins).
+Select **Integrations** in the same menu to see the connected MCP servers and OpenAPI apps that the chat uses.
+To turn an integration on or off for the default agent, go to **Customize → Integrations**.
+A custom agent uses every integration linked to it that you can access. See [Plugins](/overview/core_features/plugins).
 
 ### Skills
 
 Onyx can use your custom [Skills](/overview/core_features/skills) in chat. When your request matches a skill,
-Onyx follows its instructions. To use a specific skill, type **@** in the input and pick the skill.
+Onyx follows its instructions. To use a specific skill, type **/** in the input and pick the skill.
 A skill of a plugin shows as `plugin:skill`, for example `review-kit:review`, and a built-in skill as `onyx:pptx`.
 When two plugins that you have on have the same name, their skills also start with the source,
 for example `acme-tools:review-kit:review`. You can type the start of the full name or of the skill name. To create,
-edit, or turn off your skills, select **Manage skills** in the **@** menu,
-or open **Customize → Skills** in the sidebar.
+edit, or turn off your skills, select **Manage skills** in the **/** menu,
+or open **Customize → Skills** in the sidebar. You can also ask the agent to create a skill or change one you can edit;
+see [Create or edit a Skill in chat](/overview/core_features/skills#create-or-edit-a-skill-in-chat).
 
 ### Deep Research
 
 <img className="rounded-image" src="/assets/overview/core_features/deep_research.webp" alt="Deep Research"/>
 
-Click **Deep Research** to turn it on for the next message. The LLM then runs many cycles of thinking, research,
-and actions to give the best answer. Use it for complex questions that need many sources or significant reasoning.
+Type **/** in the message box and select **onyx:deep-research:run** to use it for that message. Typing `/deep` finds it.
+Onyx can ask up to three questions, then shows a plan, researches with parallel agents,
+and writes a long report with citations. Use it for complex questions that need many sources or significant reasoning.
 
 <Note>
   Deep Research can take several minutes and can cost more than 10x the tokens of a normal answer.
@@ -75,8 +78,8 @@ and actions to give the best answer. Use it for complex questions that need many
 <img className="rounded-image" src="/assets/overview/core_features/model_selector.webp" alt="Model Selector"/>
 
 Onyx supports all major LLM providers and self-hosted options such as Ollama and vLLM. The model selector offers:
-- **Auto** (optional): Onyx picks a model for each message through a router model. It appears only after an admin
-  turns on **Auto Mode** and selects a **Router Model** from a gateway provider that offers one, such as OpenRouter.
+- **Auto Model** (optional): Onyx picks a model for each message through a router model. It appears only after an
+  admin selects an **Auto Router Model** from a gateway provider that offers one, such as OpenRouter.
   See [Auto Mode](/admins/ai_models/overview#workspace-model-settings).
 - **Reasoning Level** and **Temperature** for models that support them. Admins can hide these controls.
 - **Add Model**: Generate answers from several models side by side. An admin turns **Multi-Model Generation**
@@ -202,6 +205,22 @@ An admin turns Incognito Chats on at **Admin Panel → Security & Hardening**.
 
 ## Memory
 
-Onyx can store facts from your chats and use them in later answers.
-Manage this under **Settings → Chat Preferences → Memory**:
-turn **Reference Stored Memories** and **Update Memories** on or off, and use **View/Add** to edit the stored lines.
+Onyx can store facts from your chats and use them in later answers. It keeps them as files:
+`MEMORY.md` holds the main facts, and topic files hold details.
+Each change shows in the chat as an **Updated memory** step. Select **View memory** on the step to open your memory.
+Onyx asks before it removes an entry.
+
+To change your memory, ask in a chat, for example "Forget that I live in Berlin".
+In **Settings → Chat Preferences → Memory**, select a file to read it. To change it,
+type the change in the box below the memory window and press Enter. Onyx starts a new chat that makes the change.
+
+Each file shows when it was last updated.
+Select the number next to an entry to see when Onyx saved it and open the chats it came from.
+
+In **Settings → Chat Preferences → Memory**, turn these on or off:
+
+- **Search Past Chats**: Onyx searches your earlier chats when you ask about them.
+- **Reference Stored Memories**: Onyx reads your memory in each chat.
+- **Update Memories**: Onyx saves new facts. With this off, you cannot change your memory.
+
+If your admin turns off memory, Onyx does not read or update your memory, and those two settings are not shown.

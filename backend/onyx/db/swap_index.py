@@ -2,6 +2,7 @@ import time
 from collections.abc import Sequence
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -22,7 +23,7 @@ from onyx.db.document import (
     PortedScope,
     clear_content_hash_for_cc_pair_since__no_commit,
     clear_content_hash_for_failed_documents__no_commit,
-    delete_all_documents_for_connector_credential_pair,
+    delete_all_documents_for_connector_credential_pair__no_commit,
     filter_existing_document_ids,
     mark_secondary_pending_documents_needs_sync__no_commit,
     sample_ported_document_ids,
@@ -37,10 +38,6 @@ from onyx.db.index_attempt import (
     cancel_indexing_attempts_for_search_settings,
     count_unique_active_cc_pairs_with_successful_index_attempts,
     count_unique_cc_pairs_with_successful_index_attempts,
-)
-from onyx.db.llm import (
-    update_default_contextual_model,
-    update_no_default_contextual_rag_provider,
 )
 from onyx.db.models import ConnectorCredentialPair, SearchSettings
 from onyx.db.port_attempt import (
@@ -72,10 +69,27 @@ from onyx.document_index.opensearch.port_copy import (
     find_documents_with_no_chunks,
 )
 from onyx.document_index.opensearch.pre_swap_warmup import pre_swap_warmup_finished
+from onyx.file_store.staging import delete_files_best_effort
 from onyx.key_value_store.factory import get_kv_store
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+
+def lock_index_swap(db_session: Session) -> None:
+    """Holds the tenant's index swap lock until ``db_session`` commits or rolls
+    back. A swap and a cancel of the FUTURE settings take it before they read
+    the FUTURE status. An advisory lock, not a row lock: an indexing batch takes
+    a share lock on the FUTURE row while it holds document rows that an INSTANT
+    swap deletes."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"index_swap:{get_current_tenant_id()}")
+            )
+        )
+    )
 
 
 def _perform_index_swap(
@@ -94,34 +108,49 @@ def _perform_index_swap(
 
     Returns the old search settings if the swap was successful, otherwise None.
     """
+    # Startup and the indexing beat can both get here, and an admin can cancel
+    # the FUTURE row meanwhile. Nothing below may commit before the flip, so a
+    # caller that waited reads the committed flip and does nothing.
+    lock_index_swap(db_session)
+    if (
+        db_session.scalar(
+            select(SearchSettings.status).where(
+                SearchSettings.id == new_search_settings.id
+            )
+        )
+        != IndexModelStatus.FUTURE
+    ):
+        return None
+
     current_search_settings = get_current_search_settings(db_session)
+    deleted_file_ids: list[str] = []
     if len(all_cc_pairs) > 0:
         kv_store = get_kv_store()
         kv_store.store(KV_REINDEX_KEY, False)
 
-        # Expire jobs for the now past index/embedding model
         cancel_indexing_attempts_for_search_settings(
             search_settings_id=current_search_settings.id,
             db_session=db_session,
         )
 
-        # Recount aggregates
         for cc_pair in all_cc_pairs:
             resync_cc_pair(
                 cc_pair=cc_pair,
-                # sync based on the new search settings
                 search_settings_id=new_search_settings.id,
                 db_session=db_session,
+                commit=False,
             )
 
         if cleanup_documents:
             # clean up all DocumentByConnectorCredentialPair / Document rows, since we're
             # doing an instant swap and no documents will exist in the new index.
             for cc_pair in all_cc_pairs:
-                delete_all_documents_for_connector_credential_pair(
-                    db_session=db_session,
-                    connector_id=cc_pair.connector_id,
-                    credential_id=cc_pair.credential_id,
+                deleted_file_ids.extend(
+                    delete_all_documents_for_connector_credential_pair__no_commit(
+                        db_session=db_session,
+                        connector_id=cc_pair.connector_id,
+                        credential_id=cc_pair.credential_id,
+                    )
                 )
 
     # Record the index being promoted-from so the INSTANT post-swap port keeps
@@ -158,6 +187,7 @@ def _perform_index_swap(
             db_session, new_search_settings, clear_for_cc_pairs, skip_locked=True
         )
     db_session.commit()
+    delete_files_best_effort(deleted_file_ids)
     if clear_for_cc_pairs is not None:
         # Once more after the commit, for the rows that were skipped: they are
         # free now, and nothing can stamp into the old index anymore.
@@ -178,22 +208,6 @@ def _perform_index_swap(
             new_search_settings.id,
             reason="Canceled: FUTURE promoted by index swap",
         )
-
-    # Update the default contextual model to match the newly promoted settings
-    try:
-        update_default_contextual_model(
-            db_session=db_session,
-            enable_contextual_rag=new_search_settings.enable_contextual_rag,
-            model_configuration_id=new_search_settings.contextual_rag_model_configuration_id,
-        )
-    except ValueError as e:
-        logger.error("Model not found, defaulting to no contextual model: %s", e)
-        update_no_default_contextual_rag_provider(
-            db_session=db_session,
-        )
-        new_search_settings.enable_contextual_rag = False
-        new_search_settings.contextual_rag_model_configuration_id = None
-        db_session.commit()
 
     # Check for and possibly create the index for the new search settings. On a
     # new deployment this creates the first index, for the default model's
@@ -511,8 +525,6 @@ def _port_swap_ready(
     if not pre_swap_warmup_finished(new_search_settings):
         return False
 
-    # The OpenSearch calls above took long enough for an index attempt to start, so
-    # check the writers again.
     return _no_writer_left_in_flight(
         db_session, ss_id, required_cc_pairs, required_user_ids
     )
@@ -541,10 +553,8 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
         for cc_pair in all_cc_pairs
         if cc_pair.connector.source != DocumentSource.CRAFT_FILE
     ]
-    # Default CC-pair created for Ingestion API unused here
     cc_pair_count = max(len(swap_counted_cc_pairs) - 1, 0)
 
-    # Handle switchover based on switchover_type
     switchover_type = new_search_settings.switchover_type
 
     # Port-flow FUTURE: swap on the port-aware criterion, not the legacy
@@ -587,7 +597,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             cleanup_documents=True,
         )
 
-    # REINDEX: Wait for all connectors to complete
     elif switchover_type == SwitchoverType.REINDEX:
         unique_cc_indexings = count_unique_cc_pairs_with_successful_index_attempts(
             search_settings_id=new_search_settings.id, db_session=db_session
@@ -599,7 +608,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             logger.error("More unique indexings than cc pairs, should not occur")
 
         if cc_pair_count == 0 or cc_pair_count == unique_cc_indexings:
-            # Swap indices
             return _perform_index_swap(
                 db_session=db_session,
                 new_search_settings=new_search_settings,
@@ -610,7 +618,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
 
     # ACTIVE_ONLY: Wait for only non-paused connectors to complete
     elif switchover_type == SwitchoverType.ACTIVE_ONLY:
-        # Count non-paused cc_pairs (excluding the default Ingestion API cc_pair)
         active_cc_pairs = [
             cc_pair
             for cc_pair in swap_counted_cc_pairs
@@ -633,7 +640,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             active_cc_pair_count == 0
             or active_cc_pair_count == unique_active_cc_indexings
         ):
-            # Swap indices
             return _perform_index_swap(
                 db_session=db_session,
                 new_search_settings=new_search_settings,
@@ -642,6 +648,5 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
 
         return None
 
-    # Should not reach here, but handle gracefully
     logger.error("Unknown switchover_type: %s", switchover_type)
     return None

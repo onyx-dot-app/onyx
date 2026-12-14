@@ -1,6 +1,3 @@
-# Tool to run operations on Celery/Redis in production
-# this is a work in progress and isn't completely put together yet
-# but can serve as a stub for future operations
 import argparse
 import logging
 from logging import getLogger
@@ -11,7 +8,6 @@ from onyx.background.celery.celery_redis import celery_get_queue_length
 from onyx.configs.app_configs import REDIS_DB_NUMBER_CELERY
 from onyx.redis.redis_pool import RedisPool
 
-# Configure the logger
 logging.basicConfig(
     level=logging.INFO,  # Set the log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",  # Log format
@@ -49,14 +45,6 @@ def celery_purge_queue(queue: str, tenant_id: str) -> None:  # noqa: ARG001
 
     logger.info("queue=%s length=%s", queue, length)
 
-    # processed = 0
-    # deleted = 0
-    # for i in range(len(OnyxCeleryPriority)):
-    #     queue_name = queue
-    #     if i > 0:
-    #         queue_name += CELERY_SEPARATOR
-    #         queue_name += str(i)
-
     #     length = r.llen(queue_name)
     #     for i in range(length):
     #         task_raw: bytes | None = r.lindex(queue_name, i)
@@ -73,8 +61,6 @@ def celery_purge_queue(queue: str, tenant_id: str) -> None:  # noqa: ARG001
     #             print("Delete tenant_id={tenant_id}")
     #             if
     #             deleted += 1
-
-    #         logger.info(f"processed={processed} deleted={deleted}")
 
 
 if __name__ == "__main__":

@@ -46,7 +46,6 @@ describe("StepContainer", () => {
     const toggle = screen.getByLabelText("Collapse");
     fireEvent.press(toggle);
     expect(onToggle).toHaveBeenCalledTimes(1);
-    // collapse control shown → the error-octagon branch isn't taken
     expect(screen.UNSAFE_queryByType(SvgXOctagon)).toBeNull();
   });
 

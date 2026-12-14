@@ -19,7 +19,6 @@ jest.mock("@opal/navigation", () => ({
     new URLSearchParams(mockToken === null ? {} : { token: mockToken }),
 }));
 
-// The shell fetches workspace settings, which this page's behavior doesn't use.
 jest.mock("@/components/auth/AuthFlowContainer", () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,

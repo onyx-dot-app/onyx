@@ -138,7 +138,6 @@ def _run(
     test: smoke.FirecrackerSmoke, monkeypatch: pytest.MonkeyPatch
 ) -> list[smoke.StepResult]:
     def idle() -> None:
-        # As if no call asked for the sandbox recently.
         test.tenant_cache.delete(harness_state.WANTED_PREFIX + str(test.ref.sandbox_id))
 
     monkeypatch.setattr(smoke, "wait_for_idle", idle)

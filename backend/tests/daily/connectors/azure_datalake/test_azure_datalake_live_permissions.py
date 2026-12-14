@@ -54,12 +54,10 @@ TEST_USER = normalize_email("test@danswerai.onmicrosoft.com")
 RAUNAK = "raunak@onyx.app"
 SUBASH = "subash@onyx.app"
 
-# Path -> readers besides the owner and the RBAC Readers group.
 EXTRA_READERS: dict[str, tuple[set[str], set[str]]] = {
     "00-private/private.txt": (set(), set()),
     "10-named-user/named-user.txt": ({RAUNAK}, set()),
     "20-group-a/group-a.txt": (set(), {ACL_GROUP_A}),
-    # Traverse through group A and read through group B: Raunak is in both.
     "30-cross-group/cross-group.txt": ({RAUNAK}, set()),
     "40-mask/masked.txt": (set(), set()),
     "55-other-no-traverse/other-blocked.txt": (set(), set()),
@@ -186,7 +184,6 @@ def _run_checks(credentials: dict[str, str]) -> list[CapabilityCheckResult]:
             connector_specific_config=config,
         ),
     )
-    # Both builders hold the shared app registration and Graph checks.
     checks: dict[str, CapabilityCheck] = {
         check.check_id: check
         for check in build_azure_datalake_doc_permission_sync_checks()

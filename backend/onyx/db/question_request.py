@@ -20,6 +20,7 @@ def create_question_request__no_commit(
     chat_message_id: int,
     tool_call_id: str,
     questions: list[dict[str, JsonValue]],
+    elicitation: dict[str, JsonValue] | None = None,
 ) -> None:
     db_session.execute(
         insert(QuestionRequest).values(
@@ -27,8 +28,10 @@ def create_question_request__no_commit(
             chat_session_id=chat_session_id,
             chat_message_id=chat_message_id,
             tool_call_id=tool_call_id,
-            # PostgreSQL stores no NUL or surrogate characters.
             questions=sanitize_json_like(questions),
+            elicitation=sanitize_json_like(elicitation)
+            if elicitation is not None
+            else None,
         )
     )
 
@@ -58,8 +61,9 @@ def resolve_question_requests__no_commit(
     message: str | None = None,
 ) -> list[UUID]:
     """End the given requests, or the responses' requests, that still wait:
-    answered from the card or by a typed message, or CANCELLED when nothing
-    waits for them anymore. Returns the IDs that ended here."""
+    answered from the card or by a typed message, DECLINED on the card of an
+    MCP server's form, or CANCELLED when nothing waits for them anymore.
+    Returns the IDs that ended here."""
     return list(
         db_session.scalars(
             update(QuestionRequest)
@@ -109,3 +113,26 @@ def get_response_question_requests(
             .execution_options(populate_existing=True)
         )
     )
+
+
+def answered_connect_integration_ids(
+    db_session: Session, chat_session_id: UUID
+) -> set[int]:
+    """The integrations that a connect request of the chat asked for and the
+    user answered, either way. A request that a cancel closed is not an
+    answer."""
+    ids: set[int] = set()
+    for questions in db_session.scalars(
+        select(QuestionRequest.questions).where(
+            QuestionRequest.chat_session_id == chat_session_id,
+            QuestionRequest.outcome == QuestionOutcome.ANSWERED,
+            QuestionRequest.questions.contains([{"connect": {}}]),
+        )
+    ):
+        for question in questions:
+            connect = question.get("connect")
+            if isinstance(connect, dict) and isinstance(
+                integration_id := connect.get("integration_id"), int
+            ):
+                ids.add(integration_id)
+    return ids

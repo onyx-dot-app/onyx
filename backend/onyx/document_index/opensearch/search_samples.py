@@ -39,9 +39,7 @@ FLUSH_INTERVAL_SECONDS = 5.0
 MAX_BUFFERED_SAMPLES = 5000
 # Batches per minute that a read takes; each process flushes about 12 a minute.
 MAX_BATCHES_PER_MINUTE = 2000
-# The response lists each slow or failed search, up to this many (the latest).
 MAX_RETURNED_SAMPLES = 1000
-# The response also lists up to this many of each minute's other searches.
 MAX_TYPICAL_SAMPLES_PER_MINUTE = 20
 SLOW_SEARCH_MS = 1000
 # A minute whose p90 is above this shows as slow on the status page. A healthy

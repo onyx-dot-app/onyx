@@ -19,7 +19,6 @@ type AuditCraftFCOptions struct {
 	IgnoreURL  string
 }
 
-// newAuditCraftFCCommand creates the `ods audit craft-fc` subcommand.
 func newAuditCraftFCCommand() *cobra.Command {
 	opts := &AuditCraftFCOptions{}
 

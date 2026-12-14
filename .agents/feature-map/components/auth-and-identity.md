@@ -22,7 +22,8 @@ Business tier.
   email with no SSO, so the page cannot be used to find workspaces.
 - **The first person to register** in a new deployment or workspace becomes its
   admin. Later signups may need an invite, an allowed email domain or a
-  captcha.
+  captcha. On Onyx Cloud a new workspace can need a sign-up link from Onyx;
+  see "Sign-up codes" in [[multi-tenancy]].
 - **A session ends** in a way the user can tell apart. With the default Redis
   session store, log out, an admin password reset and an expired session each
   show a "session ended" message with its reason. A password change signs out
@@ -146,7 +147,11 @@ should do: the address, the `start_new_team` choice and the next URL
 copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
 sign-in and sign-up pages ask for the link
 (`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
-password form's place. The link opens a web page
+password form's place. On the playground, `GET /auth/type` reports `is_playground`;
+with the link on, the login and sign-up pages are one card (`web/src/sections/auth/playground/`): Google and
+the link beside a panel with the trial facts, its limits and the ways to run
+Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
+short facts line and the long-term links. The link opens a web page
 (`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
 so a mail scanner that fetches the link cannot use it up; it shows the
 playground's join-or-new question itself. The request sets an HttpOnly cookie in
@@ -223,7 +228,9 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    connect time, on every redirect hop, with the same `localhost` and
    DNS-failure rules (`httpx.ConnectError`). Behind a proxy an http request
    goes to a checked IPv4 address; an https tunnel, or a host with only IPv6
-   addresses, keeps the host name after its addresses are checked. Connectors with a
+   addresses, keeps the host name after its addresses are checked. An httpx2
+   client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
+   a copy of the async guard with the same rules. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
    The name `localhost` follows the loopback flags; the other
    `BLOCKED_HOSTNAMES` stay refused at every level.
@@ -294,9 +301,13 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    (`server/manage/sso/api.py:_reject_removing_last_sign_in`). Creating the
    first provider arms a KV flag. The first admin sign-in through any provider
    then turns password login off, unless an admin set it first
-   (`server/security/store.py:apply_default_password_lockdown`). Every SSO login
-   path calls `onyx/auth/users.py:apply_default_password_lockdown_on_sso_login`;
-   a new path that skips it never applies the default.
+   (`server/security/store.py:apply_default_password_lockdown`). Every
+   provider-backed login path calls
+   `onyx/auth/users.py:apply_default_password_lockdown_on_sso_login`; a new
+   path that skips it never applies the default. Env-credential Google login
+   (`OAUTH_ENABLED`, `/auth/oauth`) has no provider and does not call it. A
+   failed first create disarms the flag
+   (`server/manage/sso/api.py:create_sso_provider_endpoint`).
 9. `sso-claim-windows-default-off` **Relinking and renamed-account claims stay
    closed unless an admin opens them.** A web-login user who already has a
    link, or who was renamed, cannot be claimed by an SSO login. The security

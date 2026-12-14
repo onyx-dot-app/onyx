@@ -55,7 +55,9 @@ def resolve_token_budget(llm: LLM) -> TokenBudget:
     )
     safety_tokens = raw_input_tokens - input_tokens
     model_map = get_model_map()
-    for model_name in model_identity_names(config.model_name, config.deployment_name):
+    for model_name in model_identity_names(
+        config.model_name, config.deployment_name, config.base_model
+    ):
         model_obj = (
             find_model_obj(model_map, config.model_provider, model_name, chat_only=True)
             or {}

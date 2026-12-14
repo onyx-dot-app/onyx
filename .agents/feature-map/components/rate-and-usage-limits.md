@@ -23,14 +23,17 @@ limits are CE.
   thousands of tokens per day, week or month, on all models or one model, for
   the workspace pool, each user, a group's pool or each member of a group. A
   group manager edits their group's pool on the group page; per-member limits
-  are admin-only. A CE workspace has no such page.
+  are admin-only. A CE workspace has no such page. On the playground the page,
+  the group page's budgets and `POST /admin/usage/reset` are locked
+  (`PlaygroundRestrictedFeature.SPENDING_LIMITS`): Onyx sets the playground's
+  limits, and the Usage page notes that Onyx pays for its models.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
 - **A playground admin** sees the data caps, all but storage, before hitting
   them: the catalog,
   the connectors list and the add-connector form carry a "Playground limits"
-  notice with what is used of the 5 connectors and a "Talk to sales" link. At
+  notice with what is used of the 5 connectors and the way to sales. At
   the cap the notice turns to a warning and the create button is disabled; the
   server refuses a sixth either way, with a sentence that names the cap. The
   web connector's form shows the recursive crawl disabled, with the
@@ -39,7 +42,10 @@ limits are CE.
   sitemap may list up to 200 pages; a larger one is refused when the
   connector is created, with a sentence that gives both numbers. The File
   connector's form says a file may be up to 100 MB; a larger upload, or a
-  larger file inside a zip, is refused before anything is saved. A
+  larger file inside a zip, is refused before anything is saved. The
+  Integrations page shows what is used of the 5 MCP servers and the 5 custom
+  APIs (OpenAPI or GraphQL); at a cap that add option is greyed out with a
+  tooltip, and the server refuses one more either way. A
   playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
   uploaded files, over chat, projects and File connectors; an upload that
   would pass it is refused
@@ -48,17 +54,27 @@ limits are CE.
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
   refusal is its answer.
-  Anyone who hits a limit sees one sentence: what ran out, when it opens
-  again if it does, and "talk to sales". The chat banner adds that it is a
-  playground limit, that their own Onyx has none, and a "Talk to sales" link.
+  Anyone who hits a limit sees one sentence: what ran out, and when it opens
+  again if it does. The web adds the way to sales: Talk to sales for an
+  admin, "Contact your admin." for a member. The chat banner adds that it is
+  a playground limit and that their own Onyx has none.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
   cap shows the same sentence on its failed run.
+  The AI may make 60 action calls (MCP tools, custom APIs, catalog apps) a
+  minute for the team, outside Craft; past that a call is not made, and the
+  AI is told to say it is a playground limit and to try again in a minute.
+  Nothing shows this limit beforehand.
 - **An API key or PAT caller on cloud** has a weekly call allowance on the chat
   and search routes. A trial tenant's allowance is zero by default, so its API
   calls get a 429 that says the API needs a paid plan.
 - **Signup and invite limits** are invisible in normal use. They stop scripted
   abuse, such as one IP creating many accounts.
+- **A playground team** is one company of up to 5 people, pending invites
+  included. An admin may invite only work addresses on their own domain. A
+  personal address, another domain, or one person past the cap is refused
+  with a toast that offers "Talk to sales". Cancelling an invite frees its
+  place.
 
 ---
 
@@ -72,7 +88,7 @@ which one you are touching before you change it.
 | Token and cost budgets | LLM tokens or cents in a period, on all models or one, set by an admin | GLOBAL, USER, USER_GROUP, USER_GROUP_MEMBER | `user_usage` daily rollup | `check_token_rate_limits`, `check_model_spend_limits` |
 | Tenant usage limits | Weekly LLM cost, indexed chunks, API calls, non-streaming calls, set by the Onyx control plane | Tenant, trial or paid | `tenant_usage_counter`, one row per usage type per period | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
 | API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
-| HTTP rate limits | Requests to the auth and OAuth provider routers, and to chat feedback | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_feedback_rate_limiters` |
+| HTTP rate limits | Requests to the auth and OAuth provider routers, to chat feedback, and to the playground's Talk to sales leads | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_user_scoped_rate_limiters` (feedback, Talk to sales) |
 | Signup and invite limits | Scripted abuse on cloud | IP, admin, tenant | Cache backend, plus `tenant_invite_counter` | `enforce_signup_rate_limit`, `enforce_invite_rate_limit` |
 | Sandbox fair-use limits | Starts of chat sandboxes on cloud, by the sandboxes already running ([[craft-sandboxes]]) | Tenant by billing tier; all non-paying tenants when the share is on | Cache backend sets | `sandbox_start_admission` |
 
@@ -261,9 +277,14 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   on the playground an admin cannot create a kind it leaves out (the
   ingestion API's source, a processing mode other than REGULAR), since the
   exclusions are for the pairs Onyx creates itself, such as Craft's.
-  `GET /manage/admin/playground-caps` returns each cap with
-  what is used (`playground_cap`, overrides included) for the admin pages;
-  empty off the playground.
+  `GET /manage/admin/playground-caps`
+  (`backend/onyx/server/playground_caps.py`) returns every cap with what is
+  used (`playground_cap`, overrides included), each kind only to an
+  organization-wide manager of it: connector caps to connector managers,
+  integration caps to action managers (the counts are tenant-wide, so a
+  scoped manager gets neither). Empty off the playground. The web reads it
+  once through `usePlaygroundCaps`, shared by the connector pages and the
+  Integrations page; `PlaygroundCapsNotice` picks the page's lines (`kind`).
 - **Recursive crawl off.** On the playground the web connector's recursive
   mode is not available; single page and sitemap are. The feature is
   `PlaygroundRestrictedFeature.RECURSIVE_CRAWL` in
@@ -289,6 +310,68 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `sitemap_pages` on the playground, also when sales lifts the connector cap,
   and `PlaygroundCapsNotice` shows it on the web connector's form (`source`
   prop). Not a usage type: no count, no override.
+- **Integration caps.** On the playground a tenant may add
+  `USAGE_LIMIT_MCP_SERVERS_PLAYGROUND` (5) MCP servers and
+  `USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND` (5) custom APIs: `UsageType.MCP_SERVERS`
+  and `CUSTOM_APIS`, `DERIVED` tenant allowances counted by
+  `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP whose
+  current server URLs are no catalog entry; an integration at catalog product URLs
+  does not count, also when an admin entered the URLs by hand) and
+  `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app). Every add goes
+  through `backend/onyx/integrations/service.py:create_integration__no_commit`,
+  which calls `backend/onyx/server/usage_limits.py:check_integration_cap` for
+  the shapes in `_CAPPED_SHAPES` last, after every remote call (MCP discovery,
+  a client-credentials token) and after the new rows are flushed, so the count
+  includes the new integration. Strict, like the connector cap: the check
+  takes `pg_advisory_xact_lock` for the tenant (`lock_tenant_integrations`) in
+  the request's transaction, and the route commits right after it. The
+  refusal is the usual 429. The caps endpoint returns both with what is used
+  to organization-wide action managers; the Integrations page shows them in
+  `PlaygroundCapsNotice` and greys out the add option at a cap
+  (`web/src/sections/integrations/AddIntegrationMenu.tsx`); a link that opens
+  the add form of a capped kind shows the cap in place of the form
+  (`web/src/sections/integrations/AddIntegrationForm.tsx`).
+- **Action calls a minute.** On the playground a tenant may make
+  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60; a value that is not an integer is
+  logged and the default applies) outbound action calls a minute:
+  `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
+  `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
+  `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
+  tools). Chat's runners all go through `Tool.run`
+  (chat, agents, deep research, code mode); Craft's sandbox does not (see
+  Known issues). The count is a cache `incr` per tenant
+  per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,
+  so the limit is exact; a cache outage (`CACHE_TRANSIENT_ERRORS`, within a
+  1 s operation timeout) lets the call through. Past it the
+  call raises `ToolCallException`, which the tool runner turns into an error
+  result that tells the AI to explain the limit. Not a usage type: no
+  database row, no tenant override.
+- **Team size and domain.** On the playground a tenant may have
+  `USAGE_LIMIT_USERS_PLAYGROUND` (5) people: `UsageType.USERS`, a `DERIVED`
+  tenant allowance counted by `backend/onyx/server/usage_limits.py:_team_people`
+  (live users, `backend/onyx/db/auth.py:get_live_user_emails`, pending
+  invites, and on multi-tenant every address mapped to the tenant,
+  `backend/ee/onyx/db/user_tenant_mapping.py:get_tenant_mapping_emails`, which
+  covers an accepted invite before its user signs in; each address once). An
+  invite counts only addresses not counted yet. `check_team_invites` runs on the admin invite
+  (`backend/onyx/server/manage/users.py:bulk_invite_users`, before the trial
+  invite counter), on a join-request approval
+  (`backend/ee/onyx/server/tenants/user_invitations_api.py:approve_user`) and
+  on accepting an invite (`accept_invite`, counted in the target tenant, and
+  only after `has_tenant_mapping` confirms the caller's invitation or
+  membership; any other caller gets `NOT_FOUND` and cannot learn whether a team is full),
+  so a retired membership accepted again needs a free place. The invite reads
+  which addresses are new under the lock, and cancelling an invite takes the
+  same lock. It
+  refuses the whole batch with `PLAYGROUND_RESTRICTED` for an address on a
+  free-mail domain or on a domain other than the inviter's, and with the usual
+  429 past the cap. The control plane can override the cap per tenant.
+  `team_admission` holds one cache lock per tenant from the count to the saved
+  invites or membership, so two admins at the same moment count one after the
+  other; a lock that stays busy refuses with `CONFLICT`, and without a
+  reachable cache the admission runs unlocked.
+  The invite modal (`web/src/views/admin/UsersPage/InviteUsersModal.tsx`)
+  adds a "Talk to sales" action to the toast of these refusals.
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,
@@ -390,8 +473,7 @@ rejected signup attempt still counts.
    Onyx-managed provider key, it must call
    `backend/onyx/server/usage_limits.py:check_llm_cost_limit_for_provider`.
    `backend/onyx/llm/factory.py:get_llm_for_persona` does not run the cost check,
-   so its callers must. `get_default_utility_llm` and `get_decision_client` run
-   it themselves.
+   so its callers must. `get_default_utility_llm` runs it itself.
 2. `budget-before-api-call-count` **Run the all-models budget check before
    `check_api_key_usage`.** `check_api_key_usage` increments the API-call counter
    when it runs. The order in `backend/onyx/server/features/search/api.py:search`
@@ -474,7 +556,7 @@ rejected signup attempt still counts.
   token budgets, and the gateway also checks the managed-key cost cap.
 - **The refusal sentence is written on the server, and names no date.** Five
   surfaces show the same text, so one function writes it; the web adds only the
-  playground line and the sales link. The sentence says when the limit opens
+  playground line and the way to sales, which depends on who reads it. The sentence says when the limit opens
   again in words ("when the next trial week starts"), so nobody reads a UTC
   date. `reset_at` and `Retry-After` are still sent for API clients, and the
   cloud token-budget banner keeps its countdown; a playground refusal shows
@@ -550,6 +632,9 @@ rejected signup attempt still counts.
 
 ## Known issues
 
+- **Craft's action calls are not counted.** Craft's sandbox reaches MCP
+  servers and apps through its egress proxy, not `Tool.run`, so the
+  playground's action call limit does not see them.
 - **Some uploads never free storage.** Deleting a File connector deletes the
   files in its list, which frees them. A file removed from the list before
   (`files/update` drops it from the list and keeps it stored) and a Google

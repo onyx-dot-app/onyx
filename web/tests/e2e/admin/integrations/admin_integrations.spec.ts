@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
@@ -13,7 +13,8 @@ const PORT = process.env.MCP_INTEGRATIONS_TEST_PORT
   ? Number(process.env.MCP_INTEGRATIONS_TEST_PORT)
   : undefined;
 const MCP_API_KEY_TEST_URL = process.env.MCP_API_KEY_TEST_URL;
-const MCP_TOOL = "tool_0";
+// FastMCP 4 gives each tool a title from its name; the page shows the title.
+const MCP_TOOL = "Tool 0";
 
 const REPORTS_PATH = {
   "/reports": {
@@ -86,20 +87,15 @@ test.describe("Admin integrations", () => {
     const integrations = new AdminIntegrationsPage(page);
     const detail = new AdminIntegrationDetailPage(page);
 
-    // MCP server with one organization API key.
     await integrations.goto();
     await integrations.openAdd("MCP server");
     await integrations.fillMcpServer({
       name: mcpName,
       url: serverUrl,
     });
-    await integrations.selectSignIn(
-      "One account for the organization",
-      "API key"
-    );
-    await integrations.chooseOwner("For the organization");
+    await integrations.selectSignIn("API key, one key for everyone");
+    await integrations.fillSharedKey(API_KEY);
     createdIds.push(await integrations.submit());
-    await detail.connectOrganization({ "api key": API_KEY });
     await detail.openTab("Actions");
     await detail.refreshActions();
     await detail.setActionPolicy(MCP_TOOL, "Ask");

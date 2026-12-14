@@ -4,7 +4,7 @@ import asyncio
 import threading
 import time
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 from fastmcp import FastMCP
@@ -21,7 +21,7 @@ def test_cancellation_closes_real_transport(transport: MCPTransport) -> None:
     started = threading.Event()
     release = threading.Event()
     cancellation = CancellationSignal()
-    clients: list[httpx.AsyncClient] = []
+    clients: list[httpx2.AsyncClient] = []
 
     @mcp.tool
     async def slow_call() -> str:
@@ -39,9 +39,9 @@ def test_cancellation_closes_real_transport(transport: MCPTransport) -> None:
 
     def make_client(
         headers: dict[str, str] | None = None,
-        timeout: httpx.Timeout | None = None,
-        auth: httpx.Auth | None = None,
-    ) -> httpx.AsyncClient:
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+    ) -> httpx2.AsyncClient:
         # Only this local test bypasses the production SSRF transport.
         connection = create_mcp_http_client(headers, timeout, auth)
         clients.append(connection)

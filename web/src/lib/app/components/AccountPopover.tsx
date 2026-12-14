@@ -111,7 +111,6 @@ function useSettingsItems({
                 ? t("profileUnavailable.title")
                 : getUserEmail(user)
             }
-            // 4px around the 28px button: concentric in the 36px row.
             rightChildren={
               <Section width="fit" height="fit" padding={1}>
                 <AboutButton />
@@ -296,7 +295,6 @@ export default function AccountPopover() {
 
   const handlePopoverOpen = (state: boolean) => {
     if (state) {
-      // Prefetch user settings data when popover opens for instant modal display
       preload("/api/user/pats", errorHandlingFetcher);
       preload("/api/federated/oauth-status", errorHandlingFetcher);
       if (vectorDbEnabled) {
@@ -339,8 +337,6 @@ export default function AccountPopover() {
   return (
     <Dropdown
       width={60}
-      // On a phone the sidebar is the whole screen: the menu opens above
-      // the tab rather than beside it.
       side={isMobile ? "top" : "right"}
       align={isMobile ? "start" : "end"}
       tabKey="walk"
@@ -359,8 +355,6 @@ export default function AccountPopover() {
                   imageUrl={buildUserProfileImageUrl(user)}
                   size={props.size}
                 />
-                {/* Folded, the label and its count are hidden; a dot on the
-                    avatar keeps unread notifications visible. */}
                 {folded && undismissedCount > 0 && (
                   <Section
                     width="auto"

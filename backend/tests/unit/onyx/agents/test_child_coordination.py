@@ -742,7 +742,6 @@ def test_background_child_outlives_parent_and_reports_to_application() -> None:
     try:
         run.result(3)
         assert run.wait_for_idle(3)
-        # The finished parent neither waits for nor cancels its background child.
         assert run.snapshot().child_runs == []
         child_run = coordinator.child_run(spawned[0].run_id, parent.id)
         assert child_run is not None

@@ -1,0 +1,354 @@
+@keyframes onyx-math-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .streaming-katex .katex {
+    animation: onyx-math-appear 120ms ease-out;
+  }
+}
+
+.prose-onyx {
+  --tw-prose-body: var(--text-04);
+  --tw-prose-headings: var(--text-04);
+  --tw-prose-lead: var(--text-04);
+  --tw-prose-links: var(--text-04);
+  --tw-prose-bold: var(--text-05);
+  --tw-prose-counters: var(--text-03);
+  --tw-prose-bullets: var(--text-03);
+  --tw-prose-hr: var(--border-02);
+  --tw-prose-quotes: var(--text-04);
+  --tw-prose-quote-borders: var(--border-02);
+  --tw-prose-captions: var(--text-03);
+  --tw-prose-code: var(--text-05);
+  --tw-prose-pre-code: var(--text-04);
+  --tw-prose-pre-bg: var(--background-code-01);
+  --tw-prose-th-borders: var(--border-02);
+  --tw-prose-td-borders: var(--border-01);
+}
+
+.response-text.prose {
+  --tw-prose-headings: var(--tw-prose-body);
+  --tw-prose-bold: var(--tw-prose-body);
+  --tw-prose-links: var(--tw-prose-body);
+  --tw-prose-quotes: var(--tw-prose-body);
+  font-weight: 400;
+  line-height: 1.625;
+}
+
+.light .response-text.prose {
+  --tw-prose-body: var(--text-05);
+}
+
+.response-text.prose :where(p.font-main-content-body) {
+  color: inherit;
+  padding-inline: 0;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.response-text.prose :where(p img) {
+  margin-block: 0;
+}
+
+.response-text .katex-display {
+  max-width: 100%;
+  overflow: auto hidden;
+  direction: ltr;
+}
+
+.response-text .katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
+  padding-block: 0.125em;
+}
+
+.response-text .opal-code-panel {
+  overflow: clip;
+}
+
+.response-text .opal-code-panel-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--background-neutral-01);
+}
+
+/* Use the same opaque surfaces for code in either speaker's message. */
+.dark .opal-code-panel:has(> .answer-code-source) {
+  background: var(--background-neutral-01);
+}
+
+.dark .opal-code-panel:has(> .answer-code-source) > .opal-code-panel-header {
+  background: var(--background-neutral-02);
+}
+
+.answer-code-source {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--text-04);
+}
+
+.answer-code-source[data-nowrap] {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.response-text.prose > p + p {
+  margin-block-start: 0.75em;
+}
+
+.response-text.prose > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 1.25rem;
+}
+
+.response-text.prose :where(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-block-end: 0.25rem;
+}
+
+.response-text.prose :where(h1, h2, h3, h4, h5, h6) + :where(p, ol, ul) {
+  margin-block-start: 0;
+}
+
+.response-text.prose :where(li:not(:has(> p))) {
+  margin-block: 0.125em;
+}
+
+.response-text.prose :where(blockquote) {
+  margin-block: 0.75em;
+  font-style: normal;
+  font-weight: inherit;
+}
+
+.response-text.prose :where(blockquote p:first-of-type)::before,
+.response-text.prose :where(blockquote p:last-of-type)::after {
+  content: none;
+}
+
+.response-text.prose :where(h1) {
+  font-size: 1.25em;
+}
+
+.response-text.prose :where(h2) {
+  font-size: 1.125em;
+}
+
+.response-text.prose :where(strong) {
+  font-weight: 600;
+}
+
+pre[class*="language-"] {
+  padding: 0px; /* Override padding */
+  margin: 0px;
+  border: none;
+}
+
+.prose :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  padding: 0px; /* Override padding */
+  margin: 0px;
+
+  ::-webkit-scrollbar {
+    width: 8px; /* Vertical scrollbar width */
+    height: 8px; /* Horizontal scrollbar height */
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #e5e7eb; /* Light track background color */
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #c9cdd1; /* Light handle color - subtle */
+    border-radius: 10px;
+    transition: background 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280; /* Light handle color on hover */
+  }
+
+  scrollbar-width: thin;
+  scrollbar-color: #c9cdd1 #e5e7eb; /* thumb and track colors for light mode */
+}
+
+.prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  ::-webkit-scrollbar-thumb {
+    background: #9ca3af; /* More visible on code block hover */
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280;
+  }
+
+  scrollbar-color: #9ca3af #e5e7eb;
+}
+
+.dark
+  .prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  ::-webkit-scrollbar-track {
+    background: #1f2937; /* Dark track background color */
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #374151; /* Dark handle color - subtle */
+    transition: background 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280; /* Dark handle color on hover */
+    box-shadow: 0 0 10px #6b7280; /* Light up effect on hover */
+  }
+
+  scrollbar-color: #374151 #1f2937; /* thumb and track colors for dark mode */
+}
+
+.dark
+  .prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  ::-webkit-scrollbar-thumb {
+    background: #4b5563; /* More visible on code block hover */
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280;
+    box-shadow: 0 0 10px #6b7280;
+  }
+
+  scrollbar-color: #4b5563 #1f2937;
+}
+
+.markdown-table-card {
+  position: relative;
+  background: var(--background-neutral-01);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0;
+}
+
+.markdown-table-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 0.25rem;
+  position: relative;
+  z-index: 3;
+}
+
+.markdown-table-breakout {
+  overflow-x: auto;
+}
+
+:is(
+  .markdown-table-breakout,
+  .response-text .katex-display,
+  .answer-code-source
+) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-03) transparent;
+
+  &::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--border-03);
+    border-radius: 3px;
+  }
+}
+
+.markdown-table-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 2rem;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--background-neutral-01)
+  );
+  border-radius: 0 0.5rem 0.5rem 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.markdown-table-card:dir(rtl)::after {
+  background: linear-gradient(
+    to left,
+    transparent,
+    var(--background-neutral-01)
+  );
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+.markdown-table-card[data-overflows]::after {
+  opacity: 1;
+}
+
+.markdown-table-breakout th:first-child,
+.markdown-table-breakout td:first-child {
+  padding-inline-start: 0.75rem;
+}
+.markdown-table-breakout th:last-child,
+.markdown-table-breakout td:last-child {
+  padding-inline-end: 0.75rem;
+}
+/* Keep the last header clear of the corner copy button. Its width must
+   stay stable when overflow moves the button into the toolbar. */
+.markdown-table-card[data-copyable]
+  .markdown-table-breakout
+  thead
+  th:last-child {
+  padding-inline-end: 2.5rem;
+}
+
+.markdown-table-breakout table {
+  width: max-content;
+  min-width: 100%;
+}
+.markdown-table-breakout :is(th, td) {
+  max-width: 16rem;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.markdown-table-expanded table {
+  width: 100%;
+}
+.markdown-table-expanded :is(th, td) {
+  min-width: 8ch;
+}
+.markdown-table-breakout :is(th, td):has(.katex) {
+  max-width: none;
+}
+
+.markdown-table-copy {
+  position: absolute;
+  top: 0.25rem;
+  inset-inline-end: 0.25rem;
+  z-index: 3;
+  pointer-events: none;
+}
+.markdown-table-copy > * {
+  pointer-events: auto;
+}
+.markdown-table-copy-surface {
+  border-radius: 0.5rem;
+  background: var(--background-neutral-01);
+}

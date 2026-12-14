@@ -29,21 +29,16 @@ link here from **Known issues** and do not restate the entry.
   `api_app_id`, and make `_shapes` read `api_app.api_type`.
 - **Owner:** rohoswagger. **Added:** 2026-11-24.
 
-## URL-pattern apps
+## App type null in task views
 
-- **What:** An old URL-pattern app (a CUSTOM `external_app`) keeps
-  its URL patterns: an admin can change its name and sign-in, or delete it.
-  Create refuses the shape, and chat offers no tool for it.
-- **Why:** Existing rows must keep loading until their admins delete them.
-  Revision `933a21d46472` turns an app with one `https://host/path/*`
-  pattern into a REST app; no base URL covers the other apps.
-- **Where:** `backend/onyx/integrations/craft.py`,
-  `backend/onyx/integrations/chat_tools.py`,
-  `backend/onyx/integrations/kinds/api.py`,
-  `backend/onyx/integrations/models.py:ApiShape`.
-- **Ends when:** No URL-pattern app remains. Then remove their runtime
-  handling in these files and `ApiShape.URL_PATTERN`.
-- **Owner:** rohoswagger. **Added:** 2026-11-24.
+- **What:** `ApprovalIntegration.app_type` and `TaskIntegrationView.app_type`
+  are always null.
+- **Why:** Released mobile builds reject a view without the key.
+- **Where:** `backend/onyx/scheduled_tasks/models.py:ApprovalIntegration`,
+  `backend/onyx/server/features/scheduled_tasks/models.py:TaskIntegrationView`.
+- **Ends when:** The mobile builds that read `app_type` are out of support.
+  Then drop the field.
+- **Owner:** wenxi. **Added:** 2026-12-10.
 
 ## Playground trial-start periods fall back while the trial start is unknown
 
@@ -76,3 +71,39 @@ link here from **Known issues** and do not restate the entry.
 - **Ends when:** The release after the one that adds `tenant_usage_counter`
   drops the table and the model.
 - **Owner:** Subash-Mohan. **Added:** 2026-11-27.
+
+## Prompt shortcut tables are kept for one release
+
+- **What:** The `inputprompt` and `inputprompt__user` tables, their models
+  and the column `user_preferences.shortcut_enabled` stay. No code queries the
+  tables. The column has no ORM mapping, so a `UserPreferences` load does not
+  read it; the DDL baseline (see **Where**) lists it as known drift. Skills replaced
+  prompt shortcuts.
+- **Why:** During the rolling deploy, old API pods still map
+  `shortcut_enabled`, so every `UserPreferences` load (`/me` and each chat
+  turn) reads it, and they serve the `/input_prompt` routes. If the column or
+  the tables are gone, those requests fail until the new pods are ready.
+- **Where:** `backend/onyx/db/models.py:InputPrompt`, `InputPrompt__User` and
+  `User.input_prompts`; the `shortcut_enabled` entry in
+  `backend/tests/integration/tests/migrations/alembic_ddl_baseline.txt`.
+- **Ends when:** The next release drops the tables, the column, the models and
+  the baseline entry in a plain SQL migration. No pod of this release reads
+  them, so that rollout is safe. The migration also removes the `inputprompt`
+  update from the `migrate_no_auth_data_to_user` trigger function
+  (`f7ca3e2f45d9`), or the first sign-up after no-auth mode fails. Its release
+  notes say that saved prompt shortcuts are deleted.
+- **Owner:** rohoswagger. **Added:** 2026-12-09.
+
+## Two copies of the async SSRF guard (httpx and httpx2)
+
+- **What:** `backend/onyx/utils/url_httpx2.py` copies the async SSRF guard of
+  `backend/onyx/utils/url.py` (`SSRFGuardAsyncClient`, its transport, network
+  backend and proxy rewrite) for httpx2. A fix to one copy must go to the other.
+- **Why:** The MCP SDK (mcp 2.x) accepts only httpx2 clients. The rest of Onyx
+  uses httpx, and the two libraries share no base classes.
+- **Where:** `backend/onyx/utils/url_httpx2.py`, used by
+  `backend/onyx/server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`.
+- **Ends when:** Onyx moves its own httpx use to httpx2. Then delete the httpx
+  copy in `backend/onyx/utils/url.py` and keep one guard.
+- **Owner:** rohoswagger. **Added:** 2026-12-03.
+

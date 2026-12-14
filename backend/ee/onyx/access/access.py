@@ -66,7 +66,6 @@ def _get_access_for_documents(
     )
     doc_id_map = {doc.id: doc for doc in documents}
 
-    # Get all sources in one batch
     doc_id_to_source_map = get_document_sources(
         db_session=db_session,
         document_ids=document_ids,

@@ -218,7 +218,6 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
 
     @property
     def egress_proxy_address(self) -> str:
-        # The same address as the container's proxy_env_vars.
         return f"{self._proxy_host}:{SANDBOX_PROXY_PORT}"
 
     def prepare(self) -> None:

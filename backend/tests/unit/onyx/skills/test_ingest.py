@@ -8,7 +8,13 @@ import pytest
 
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore
-from onyx.skills.bundle import SKILL_MD_MAX_BYTES
+from onyx.skills.bundle import (
+    SKILL_MD_MAX_BYTES,
+    SKILL_MD_NAME,
+    build_single_file_bundle,
+    build_skill_md,
+    rewrite_custom_bundle_skill_md,
+)
 from onyx.skills.ingest import (
     IngestedBundle,
     ingest_skill_bundle,
@@ -227,3 +233,44 @@ def test_ingested_skill_bundle_deletes_new_blob_on_failure(
             raise RuntimeError("db write failed")
 
     delete_bundle_blob.assert_called_once_with(file_store, "new-bundle")
+
+
+def test_ingest_stores_editor_skill_md_with_lf_line_endings() -> None:
+    """The browser sends the editor's instructions as a form field, which turns
+    every LF into CRLF. A later JSON edit sends LF, so the first stored
+    version must also use LF for the review diff to show one changed line."""
+    created_skill_md = build_skill_md(
+        name="line-endings",
+        description="Line endings",
+        instructions_markdown="First line.\r\nSecond line.\r\nThird line.",
+    ).encode("utf-8")
+    file_store = MagicMock(spec=FileStore)
+    file_store.save_file.return_value = "stored-bundle"
+
+    ingested = ingest_skill_bundle(
+        build_single_file_bundle(SKILL_MD_NAME, created_skill_md),
+        "line-endings.zip",
+        file_store,
+    )
+
+    saved_bytes = file_store.save_file.call_args.kwargs["content"].getvalue()
+    edited = rewrite_custom_bundle_skill_md(
+        saved_bytes,
+        canonical_name="line-endings",
+        description="Line endings",
+        instructions_markdown="First line.\nSecond line, edited.\nThird line.",
+    )
+    with (
+        zipfile.ZipFile(io.BytesIO(saved_bytes)) as created_zip,
+        zipfile.ZipFile(io.BytesIO(edited)) as edited_zip,
+    ):
+        created_lines = created_zip.read(SKILL_MD_NAME).decode().splitlines(True)
+        edited_lines = edited_zip.read(SKILL_MD_NAME).decode().splitlines(True)
+
+    assert ingested.content.skills[0].skill_md == "".join(created_lines)
+    changed = [
+        (before, after)
+        for before, after in zip(created_lines, edited_lines, strict=True)
+        if before != after
+    ]
+    assert changed == [("Second line.\n", "Second line, edited.\n")]

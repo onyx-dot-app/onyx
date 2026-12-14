@@ -1,50 +1,38 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { MessageCard, Text } from "@opal/components";
+import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import { useSaveIntegrationDescription } from "@/lib/integrations/hooks";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
-import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
-import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
+import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
 
 interface IntegrationOverviewTabProps {
   integration: AdminIntegrationDetail;
 }
 
-/** The description beside the facts of the integration and the plugins
- * that use it. The header's Share holds its install setting and group
- * settings. */
+/** The description beside the facts of the integration, who gets it, and
+ * the plugins that use it. A user who manages it changes who gets it here. */
 export default function IntegrationOverviewTab({
   integration,
 }: IntegrationOverviewTabProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
-  const installation = useTranslations("admin.integrations.installation");
+  const access = useTranslations("admin.integrations.access");
+  const stateCopy = useIntegrationStateCopy();
   const groupCopy = useTranslations("skills.groups");
-  const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
+  const saveDescription = useSaveIntegrationDescription(integration.id);
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
-      {integration.config.shape === "custom" && (
-        <MessageCard
-          variant="warning"
-          title={t("urlPatternApp.title")}
-          description={t("urlPatternApp.description")}
-          bottomChildren={
-            <div className="px-2">
-              {integration.config.upstream_url_patterns.map((pattern) => (
-                <Text key={pattern} as="p" font="secondary-mono">
-                  {pattern}
-                </Text>
-              ))}
-            </div>
-          }
-        />
-      )}
       {!integration.can_manage && (
         <Text as="p" font="secondary-body" color="text-03">
           {t("readOnly")}
@@ -52,27 +40,35 @@ export default function IntegrationOverviewTab({
       )}
       <DetailOverview
         description={{
-          label: t("description"),
-          text: integration.description || t("noDescription"),
+          text: integration.description,
+          edit: integration.can_manage
+            ? {
+                placeholder: t("descriptionPlaceholder"),
+                onSave: saveDescription,
+              }
+            : undefined,
         }}
         facts={[
           { label: t("signIn"), value: labels.signIn(integration) },
-          ...(integration.created_by_email &&
-          integration.created_by_email !== integration.access.owner_email
-            ? [{ label: t("createdBy"), value: integration.created_by_email }]
+          ...(integration.created_by_email
+            ? [
+                // An email breaks at any letter in a narrow column.
+                {
+                  label: t("createdBy"),
+                  value: integration.created_by_email,
+                  oneLine: true,
+                },
+              ]
             : []),
-          ...(integration.access.owner_email
-            ? [{ label: t("owner"), value: integration.access.owner_email }]
-            : []),
-          {
-            label: installation("title"),
-            value: policyCopy.label(
-              integration.needs_setup
-                ? "NOT_AVAILABLE"
-                : integration.installation_policy
-            ),
-          },
-          ...(integration.group_settings.length > 0
+          ...(integration.can_manage
+            ? []
+            : [
+                {
+                  label: access("title"),
+                  value: stateCopy.adminLabel(integration.state),
+                },
+              ]),
+          ...(!integration.can_manage && integration.group_settings.length > 0
             ? [
                 {
                   label: groupCopy("title"),
@@ -80,23 +76,38 @@ export default function IntegrationOverviewTab({
                     integration.group_settings.map((setting) =>
                       groupCopy("entry", {
                         name: setting.group_name,
-                        policy: policyCopy.label(setting.installation_policy),
+                        policy: stateCopy.adminLabel(setting.state),
                       })
                     )
                   ),
                 },
               ]
             : []),
-          ...(integration.needs_setup
+          ...(!integration.can_manage && integration.user_grants.length > 0
             ? [
                 {
-                  label: t("needsSetup"),
-                  value: integration.setup_reason ?? t("needsSetupDefault"),
+                  label: access("users.title"),
+                  value: format.list(
+                    integration.user_grants.map((user) => user.email)
+                  ),
+                },
+              ]
+            : []),
+          ...(integration.setup_reason !== null
+            ? [
+                {
+                  label: stateCopy.adminLabel(
+                    stateCopy.adminSetupState(integration)
+                  ),
+                  value: stateCopy.adminReason(integration) ?? "",
                 },
               ]
             : []),
         ]}
       />
+      {integration.can_manage && (
+        <IntegrationAccessSection integration={integration} />
+      )}
       <UsedByPlugins integrationId={integration.id} panel="admin" />
       <LinkedServerUrls integration={integration} />
     </Section>

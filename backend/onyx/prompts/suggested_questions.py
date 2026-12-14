@@ -1,4 +1,3 @@
-# The writing call. Doubled braces are literal JSON in the format string.
 SQ_WRITING_SYSTEM_PROMPT = """\
 You write starter questions for people at {company} who are trying an AI \
 assistant on their own company documents. The people here work in: {roles}.

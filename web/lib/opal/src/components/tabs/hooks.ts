@@ -3,10 +3,6 @@
 import { prefersReducedMotion } from "@opal/utils";
 import React, { useState, useEffect, useCallback } from "react";
 
-/* =============================================================================
-   CONTEXT
-   ============================================================================= */
-
 export interface TabsContextValue {
   variant: "contained" | "pill" | "underline";
   /** The selected tab's value, so a trigger knows whether it is selected. */
@@ -20,10 +16,6 @@ export const TabsContext = React.createContext<TabsContextValue | undefined>(
 export function useTabsContext(): TabsContextValue | undefined {
   return React.useContext(TabsContext);
 }
-
-/* =============================================================================
-   useTabIndicator
-   ============================================================================= */
 
 /** The active tab's box, relative to the element the indicators live in. */
 export interface IndicatorStyle {
@@ -50,7 +42,8 @@ export interface IndicatorStyle {
  */
 export function useTabIndicator(
   listRef: React.RefObject<HTMLElement | null>,
-  originRef: React.RefObject<HTMLElement | null>
+  originRef: React.RefObject<HTMLElement | null>,
+  activeValue?: string
 ): { style: IndicatorStyle; measured: boolean } {
   const [style, setStyle] = useState<IndicatorStyle>({
     left: 0,
@@ -73,9 +66,6 @@ export function useTabIndicator(
       if (!activeTab) return;
       const originRect = origin.getBoundingClientRect();
       const tabRect = activeTab.getBoundingClientRect();
-      // Visible offset plus the scroll, from the padding edge: the frame an
-      // absolutely positioned child of the origin is placed in. Holds in RTL
-      // too, where scrollLeft runs negative.
       setStyle({
         left:
           tabRect.left -
@@ -118,14 +108,12 @@ export function useTabIndicator(
       mutationObserver.disconnect();
       resizeObserver.disconnect();
     };
-  }, [listRef, originRef]);
+    // The observers can miss a selection made in the same commit that
+    // mounts the tabs, so each new selection measures again.
+  }, [listRef, originRef, activeValue]);
 
   return { style, measured };
 }
-
-/* =============================================================================
-   useHorizontalScroll
-   ============================================================================= */
 
 export interface ScrollState {
   canScrollLeft: boolean;
@@ -152,9 +140,6 @@ export function useHorizontalScroll(
     const container = containerRef.current;
     if (!container) return;
     const { scrollLeft, scrollWidth, clientWidth } = container;
-    // RTL scrollers run scrollLeft from 0 down to negative values, so
-    // normalize to distance from the physical left edge. The arrows and
-    // scrollBy already speak physical directions.
     const maxScroll = scrollWidth - clientWidth;
     const fromLeft =
       getComputedStyle(container).direction === "rtl"

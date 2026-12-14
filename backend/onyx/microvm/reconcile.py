@@ -102,7 +102,6 @@ logger = setup_logger()
 _ORPHAN_MARK_PREFIX = "sandbox_fc:orphan:"
 _ORPHAN_MARK_TTL_SECONDS = 7 * 24 * 3600
 _ADOPT_WAIT_PREFIX = "sandbox_fc:adopt_wait:"
-# About three node reports.
 _ADOPT_RETRY_SECONDS = 60
 _ADOPT_GIVE_UP_SECONDS = 600
 _ADOPT_WAIT_TTL_SECONDS = 3600
@@ -425,7 +424,6 @@ class _Pass:
         vm, sandbox_id = adoption.vm, adoption.sandbox_id
         tenant_cache = get_cache_backend(tenant_id=vm.tenant_id)
         with sandbox_placement_lock(tenant_cache, sandbox_id, blocking=False) as lock:
-            # A placement in progress writes the record itself.
             if lock is None:
                 return
             # A placement that ended after the report read its state wrote
@@ -439,7 +437,6 @@ class _Pass:
             try:
                 installed = self.install_key(vm, adoption.key)
             except _OutOfTime as e:
-                # Not a guest failure: the give-up time does not start.
                 self.mark_adopt_wait(vm, failed=False)
                 raise _PassEnded(TimeoutError("node report deadline exceeded")) from e
             if installed is None:
@@ -448,10 +445,8 @@ class _Pass:
                 self.mark_adopt_wait(vm, failed=True)
                 return
             if not installed:
-                # The guest holds another key: nothing can use the VM.
                 self.stop_after_grace(vm, sandbox_id, "key_rejected")
                 return
-            # A newer record won the fence: the next report stops this VM.
             if not record_placement(
                 self.shared_cache,
                 tenant_cache,
@@ -515,7 +510,6 @@ class _Pass:
                 e,
             )
             return None
-        # Another VM instance: the next report adopts it.
         if result.vm.generation != vm.generation or not result.vm.state.is_live():
             return None
         return True

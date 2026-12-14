@@ -56,6 +56,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CachedNodeSigningKeyLookup,
 )
 from onyx.server.features.sandbox.usage_metering import meter_node_report
+from onyx.server.utils import read_bounded_body
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -63,8 +64,6 @@ logger = setup_logger()
 SANDBOX_NODE_SIGNING_KEY_PATH = "/microvm/node/signing-key"
 
 _IDENTIFIER_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
-# host:port, with a DNS name, an IPv4 address or a bracketed IPv6 address.
-# The agent's advertiseAddress() applies the same host rule.
 _AGENT_ADDRESS_PATTERN = r"^([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\]):[0-9]{1,5}$"
 
 
@@ -72,8 +71,6 @@ def verify_sandbox_node_registration(request: Request) -> None:
     """Constant-time check of the shared cluster credential (fails closed if unset)."""
     expected = SANDBOX_NODE_REGISTRATION_SECRET
     auth_header = request.headers.get("Authorization", "")
-    # Compare bytes: compare_digest raises on non-ASCII str, and Starlette
-    # decodes header values as latin-1.
     if (
         not expected
         or not auth_header.startswith(BEARER_PREFIX)
@@ -88,7 +85,6 @@ def verify_sandbox_node_registration(request: Request) -> None:
 class SandboxNodeSigningKeyRegistration(BaseModel):
     node_id: str = Field(min_length=1, max_length=253, pattern=_IDENTIFIER_PATTERN)
     key_id: str = Field(min_length=1, max_length=128, pattern=_IDENTIFIER_PATTERN)
-    # Base64 of the raw 32-byte Ed25519 public key.
     public_key: str = Field(min_length=1, max_length=64)
     agent_address: str | None = Field(
         default=None, max_length=261, pattern=_AGENT_ADDRESS_PATTERN
@@ -154,23 +150,8 @@ def register_sandbox_node_signing_key(
 
 SANDBOX_NODE_STATE_REPORT_PATH = "/microvm/node/state"
 
-# Process-wide: a 30 s memo of node keys, one mTLS channel per agent.
 _node_report_signing_keys = CachedNodeSigningKeyLookup(get_shared_cache_backend)
 _node_report_agents = MtlsHostAgentClientFactory()
-
-
-async def _read_body(request: Request, max_bytes: int) -> bytes:
-    declared = request.headers.get("Content-Length", "")
-    if declared.isdigit() and int(declared) > max_bytes:
-        raise OnyxError(OnyxErrorCode.PAYLOAD_TOO_LARGE, "request body is too large")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > max_bytes:
-            raise OnyxError(
-                OnyxErrorCode.PAYLOAD_TOO_LARGE, "request body is too large"
-            )
-        body.extend(chunk)
-    return bytes(body)
 
 
 def _verify_and_reconcile(token: str, body: bytes) -> NodeStateReportResult:
@@ -224,7 +205,7 @@ async def report_sandbox_node_state(request: Request) -> NodeStateReportResult:
     if not auth_header.startswith(BEARER_PREFIX):
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED)
     token = auth_header[len(BEARER_PREFIX) :].strip()
-    body = await _read_body(request, NODE_REPORT_MAX_BODY_BYTES)
+    body = await read_bounded_body(request, NODE_REPORT_MAX_BODY_BYTES)
     return await run_in_threadpool(_verify_and_reconcile, token, body)
 
 
@@ -237,7 +218,6 @@ class SandboxNodeDeregistration(BaseModel):
 
 
 class SandboxNodeDeregistrationResult(BaseModel):
-    # False when the node had no registration, or a later agent registered.
     deregistered: bool
 
 
@@ -288,5 +268,5 @@ async def deregister_sandbox_node(request: Request) -> SandboxNodeDeregistration
     if not auth_header.startswith(BEARER_PREFIX):
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED)
     token = auth_header[len(BEARER_PREFIX) :].strip()
-    body = await _read_body(request, _DEREGISTER_MAX_BODY_BYTES)
+    body = await read_bounded_body(request, _DEREGISTER_MAX_BODY_BYTES)
     return await run_in_threadpool(_verify_and_deregister, token, body)

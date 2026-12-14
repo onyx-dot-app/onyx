@@ -111,7 +111,6 @@ class SearXNGClient(WebSearchProvider):
                 "This does not appear to be a SearXNG instance. Please check the URL and try again.",
             )
 
-        # Test that JSON mode is enabled by performing a simple search
         self._test_json_mode()
 
         logger.info("Web search provider test succeeded for SearXNG.")

@@ -23,14 +23,14 @@ from onyx.skills.built_in import (
 )
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
-    TEMPLATE_SUFFIX,
+    compute_bundle_manifest,
     custom_bundle_contents_from_stored,
     inspect_custom_bundle,
     read_stored_bundle,
     strip_skill_md_frontmatter,
 )
 from onyx.skills.metadata import with_skill_md_name
-from onyx.skills.models import ChatSkill, CustomSkillBundleContents
+from onyx.skills.models import ChatSkill, CustomSkillBundleContents, PluginFileEntry
 from onyx.skills.rendering import resolve_skill_dir_placeholder
 from onyx.skills.validation import read_stored_bundle_bytes
 from onyx.tools.constants import LOAD_SKILL_TOOL_NAME
@@ -42,10 +42,7 @@ logger = setup_logger()
 def read_builtin_skill_instructions(
     definition: BuiltInSkillDefinition, path: str = ""
 ) -> str:
-    source_dir = definition.source_dir / path
-    source_path = source_dir / SKILL_MD_NAME
-    if not source_path.is_file():
-        source_path = source_dir / f"{SKILL_MD_NAME}{TEMPLATE_SUFFIX}"
+    source_path = definition.source_dir / path / SKILL_MD_NAME
     if not source_path.is_file():
         raise OnyxError(
             OnyxErrorCode.INTERNAL_ERROR,
@@ -81,6 +78,26 @@ def read_skill_bundle_blob(
             f"Failed to read bundle for skill '{skill_name}'.",
         ) from exc
     return bundle_bytes
+
+
+def read_version_bundle(
+    version_id: UUID, db_session: Session, file_store: FileStore | None = None
+) -> bytes:
+    stored = get_stored_version_content(version_id, db_session)
+    return read_skill_bundle_blob(
+        stored.bundle_file_id, stored.name or str(version_id), file_store
+    )
+
+
+def read_version_manifest(
+    version_id: UUID, db_session: Session
+) -> list[PluginFileEntry]:
+    """Opens the bundle only for a version copied from a legacy skill row,
+    which stores no manifest."""
+    stored = get_stored_version_content(version_id, db_session)
+    if stored.file_manifest is not None:
+        return stored.file_manifest
+    return compute_bundle_manifest(read_version_bundle(version_id, db_session))
 
 
 def read_version_contents(
@@ -134,10 +151,7 @@ def read_versions_skill_md(
 def _has_other_files(paths: Iterable[str]) -> bool:
     """Whether a skill folder's paths, relative to it, name a file that only
     load_skill brings into the sandbox."""
-    return any(
-        path not in (SKILL_MD_NAME, f"{SKILL_MD_NAME}{TEMPLATE_SUFFIX}")
-        for path in paths
-    )
+    return any(path != SKILL_MD_NAME for path in paths)
 
 
 def _files_line(skill: ChatSkill) -> str:

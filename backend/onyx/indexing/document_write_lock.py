@@ -22,7 +22,6 @@ _WRITE_LOCK_RENEW_INTERVAL_S = 15
 _WRITE_LOCK_WAIT_S = 90
 _WRITE_LOCK_POLL_S = 0.2
 
-# The (tenant, lock key) pairs that the current context holds.
 _held_locks: contextvars.ContextVar[frozenset[tuple[str, str]]] = (
     contextvars.ContextVar("document_write_locks_held", default=frozenset())
 )
@@ -62,8 +61,6 @@ def document_write_lock(
     ]
     held: list[str] = []
     one_lost = threading.Event()
-    # A Redis renewal fails when another renewal of the key runs at once, so
-    # the heartbeat and confirm_held take turns.
     renewing = threading.Lock()
 
     def renew_held() -> bool:

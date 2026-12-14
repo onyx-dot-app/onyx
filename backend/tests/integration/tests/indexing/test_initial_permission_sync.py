@@ -2,7 +2,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -31,7 +31,7 @@ from tests.integration.common_utils.test_models import DATestCCPair, DATestUser
 
 
 def _setup_mock_connector(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> tuple[DATestCCPair, Document]:
     """Common setup: create a test doc, configure mock server, create cc_pair, wait for indexing."""
@@ -89,7 +89,7 @@ def _setup_mock_connector(
     reason="Permission sync is enterprise only",
 )
 def test_mock_connector_initial_permission_sync(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:
@@ -124,7 +124,6 @@ def test_mock_connector_initial_permission_sync(
         assert db_doc.external_user_emails is not None
         assert db_doc.external_user_group_ids is not None
         assert set(db_doc.external_user_emails) == EXTERNAL_USER_EMAILS
-        # Storage adds the source prefix to the connector's bare ids.
         assert set(db_doc.external_user_group_ids) == {
             build_ext_group_name_for_onyx(group_id, DocumentSource.MOCK_CONNECTOR)
             for group_id in EXTERNAL_USER_GROUP_IDS
@@ -160,7 +159,7 @@ def test_mock_connector_initial_permission_sync(
     reason="Permission sync attempt tracking is enterprise only",
 )
 def test_permission_sync_attempt_tracking_integration(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> None:
     """Test that permission sync attempts are properly tracked during real sync workflows."""
@@ -184,9 +183,13 @@ def test_permission_sync_attempt_tracking_integration(
 
     with get_session_with_current_tenant() as db_session:
         attempt = db_session.execute(
-            select(DocPermissionSyncAttempt).where(
-                DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id
+            select(DocPermissionSyncAttempt)
+            .where(DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id)
+            .order_by(
+                DocPermissionSyncAttempt.time_created.desc(),
+                DocPermissionSyncAttempt.id.desc(),
             )
+            .limit(1)
         ).scalar_one()
 
         assert attempt.status in [
@@ -206,7 +209,7 @@ def test_permission_sync_attempt_tracking_integration(
     reason="Permission sync attempt tracking is enterprise only",
 )
 def test_permission_sync_attempt_status_success(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> None:
     """Test that permission sync attempts are marked as SUCCESS when sync completes without errors."""
@@ -230,9 +233,13 @@ def test_permission_sync_attempt_status_success(
 
     with get_session_with_current_tenant() as db_session:
         attempt = db_session.execute(
-            select(DocPermissionSyncAttempt).where(
-                DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id
+            select(DocPermissionSyncAttempt)
+            .where(DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id)
+            .order_by(
+                DocPermissionSyncAttempt.time_created.desc(),
+                DocPermissionSyncAttempt.id.desc(),
             )
+            .limit(1)
         ).scalar_one()
 
         assert attempt.status == PermissionSyncStatus.SUCCESS

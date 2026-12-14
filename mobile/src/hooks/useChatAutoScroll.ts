@@ -23,7 +23,6 @@ import {
 import { isWithinBottomBand } from "@/chat/autoScroll";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
-// The subset of the FlashList ref this hook drives — decoupled from the list item type.
 interface ScrollableRef {
   scrollToEnd: (params?: { animated?: boolean }) => void;
 }
@@ -41,7 +40,6 @@ const AUTO_SCROLL_SETTLE_MS = 600;
 export interface UseChatAutoScrollParams {
   // Master toggle (app setting). When off, the list never auto-follows; the jump button still works.
   enabled: boolean;
-  // Changes whenever the rendered content grows (new turn or a streaming flush). Drives the follow.
   contentSignature: string;
 }
 

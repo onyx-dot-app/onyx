@@ -35,9 +35,7 @@ export function clearDraft(key: string, kind: DraftStorage = "session") {
   if (!storage) return;
   try {
     storage.removeItem(key);
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function defaultIsEmpty<T>(value: T): boolean {
@@ -61,23 +59,25 @@ export function readDraft<T>(
   }
 }
 
-/** Writes a draft now, also for a page that is not open. Empty values remove the key. */
+/** Writes a draft now, also for a page that is not open. Empty values
+ * remove the key. Returns false when the storage refused the write. */
 export function writeDraft<T>(
   key: string,
   value: T,
   isEmpty: (value: T) => boolean = defaultIsEmpty,
   kind: DraftStorage = "session"
-) {
+): boolean {
   const storage = getStorage(kind);
-  if (!storage) return;
+  if (!storage) return false;
   try {
     if (isEmpty(value)) {
       storage.removeItem(key);
     } else {
       storage.setItem(key, JSON.stringify(value));
     }
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -90,12 +90,10 @@ export interface UseDraftOptions<T> {
 
 export interface UseDraftReturn<T> {
   draft: T | null;
-  // Distinguishes "not read yet" from "read, nothing there".
   loaded: boolean;
   hasDraft: boolean;
   // Debounced unless debounceMs is zero; empty values remove the key.
   save: (value: T) => void;
-  // Removes immediately and cancels any pending write.
   clear: () => void;
 }
 
@@ -105,7 +103,6 @@ export function useDraft<T>({
   isEmpty = defaultIsEmpty,
   storage = "session",
 }: UseDraftOptions<T>): UseDraftReturn<T> {
-  // Consumers re-seed when the key or storage backend changes.
   const [entry, setEntry] = useState<{
     key: string;
     storage: DraftStorage;

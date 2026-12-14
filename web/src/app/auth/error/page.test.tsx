@@ -17,7 +17,6 @@ jest.mock("next/navigation", () => ({
     new URLSearchParams(mockError === null ? {} : { error: mockError }),
 }));
 
-// The shell fetches workspace settings, which this page's behavior doesn't use.
 jest.mock("@/components/auth/AuthFlowContainer", () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -142,6 +141,27 @@ describe("auth error page", () => {
       "href",
       "https://www.onyx.app/contact-sales"
     );
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("tells a Cloud sign-up without a sign-up link how to get in", async () => {
+    mockError = "CLOUD_SIGNUP_CODE_REQUIRED";
+
+    render(<Page />);
+
+    expect(
+      await screen.findByText("New workspaces need a sign-up link")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/ask your admin to invite you\./)
+    ).toBeInTheDocument();
+    const sales = screen.getByRole("link", { name: "Contact sales" });
+    expect(sales).toHaveAttribute("href", "https://www.onyx.app/contact-sales");
+    expect(
+      screen.getByRole("link", { name: "Return to Login Page" })
+    ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
+    // Sales is the way in, so the support line stays off this page.
+    expect(screen.queryByText(/support@onyx\.app/)).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

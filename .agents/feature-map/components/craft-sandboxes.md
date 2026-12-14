@@ -87,7 +87,7 @@ This component owns:
   with presigned URLs from the API server.
 
 Neighbours:
-- [[craft-external-apps]]: the egress proxy, its CA and action policies.
+- [[sandbox-egress-proxy]]: the egress proxy, its CA and action policies.
 - [[code-execution]]: the chat sandbox tools that call `HarnessSandbox`.
 
 ---
@@ -183,7 +183,12 @@ imports them, so the caps cannot drift.
   managed drive (put, swap). Chat does not use the managed drive for skills:
   `FirecrackerHarnessSandbox.install_skill` sends one skill's files as a plain
   tar to the daemon's `InstallSkill` (rules in the guest-daemon README,
-  "Skills"). The backend keeps no record of what a VM has. Stubs in `backend/onyx/microvm/generated/`; the
+  "Skills"). The backend keeps no record of what a VM has.
+  `HarnessSandbox.run_hook_command` runs a plugin hook's command for
+  `skills/hook_runtime.py`: `daemon.run` with the hook's env and timeout, the
+  event JSON written to stdin and then closed, stdout and stderr kept apart
+  and cut at a byte limit. Like `render_preview` it writes no exec record and
+  sets no chat on the egress proxy user. Stubs in `backend/onyx/microvm/generated/`; the
   `microvm-python-stubs` pre-commit hook fails when they differ from
   `microvm/proto` (`regenerate.sh --check`).
 - `backend/onyx/microvm/daemon_client.py`: the guest daemon client, through
@@ -532,7 +537,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 2. `internet-egress-intentional` **General internet egress is intentional.**
    The lockdown forces traffic to the proxy, and the proxy forwards public
    hosts with no policy check. Only requests to a connected app or MCP server
-   are policy-gated ([[craft-external-apps]]). Do not treat "the sandbox
+   are policy-gated ([[sandbox-egress-proxy]]). Do not treat "the sandbox
    reached `example.com`" as a bypass. Do not add an allowlist without a
    product decision: package installs depend on it.
 3. `pod-fields-in-helm` **Put pod fields in Helm, not Python.** Harness pods
@@ -592,7 +597,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 ## Dependencies
 
-- [[craft-external-apps]]: the proxy all sandbox traffic goes through; its CA
+- [[sandbox-egress-proxy]]: the proxy all sandbox traffic goes through; its CA
   is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.

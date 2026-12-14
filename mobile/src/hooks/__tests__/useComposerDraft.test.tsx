@@ -196,7 +196,6 @@ describe("useComposerDraft", () => {
   });
 
   it("removing a recent-attached upload owned by another draft doesn't abort that upload", () => {
-    // conversation 1 owns an in-flight upload (live cancel handle)
     const cancel = jest.fn();
     useUserFileStore
       .getState()
@@ -212,7 +211,6 @@ describe("useComposerDraft", () => {
       ]);
     setUploadCancel("tmp-1", cancel);
 
-    // conversation 2 recent-attaches the same still-uploading file, then removes it
     const { result } = renderHook(() => useComposerDraft("chat-2:"), {
       wrapper,
     });
@@ -233,7 +231,6 @@ describe("useComposerDraft", () => {
     expect(useUserFileStore.getState().filesById["tmp-1"]).toBeDefined();
     expect(useUserFileStore.getState().tasksById["tmp-1"]).toBeDefined();
 
-    // owner can still cancel its own upload (also proves the handle was live)
     act(() =>
       useUserFileStore
         .getState()

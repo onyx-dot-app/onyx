@@ -42,11 +42,6 @@ def _identity(ip: str = "10.0.0.1") -> SandboxIdentity:
     )
 
 
-# ---------------------------------------------------------------------------
-# resolve_sandbox — pod IP → sandbox + user (no session lookup)
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_sandbox_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     sandbox_user_id = uuid4()
     stub = _StubSession([sandbox_user_id])
@@ -93,12 +88,6 @@ def test_resolve_sandbox_missing_sandbox_row_returns_none(
 
     assert resolver.resolve_sandbox("10.0.0.1") is None
     assert stub.scalar_calls == 1
-
-
-# ---------------------------------------------------------------------------
-# `with_session` / `without_session` round-trip (the credential-injection seam
-# unpacks the SessionContext back to a ResolvedSandbox on ASK→APPROVED).
-# ---------------------------------------------------------------------------
 
 
 def test_with_session_then_without_session_round_trips() -> None:

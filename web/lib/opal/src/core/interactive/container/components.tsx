@@ -13,10 +13,6 @@ import {
   widthVariants,
 } from "@opal/shared";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Props for {@link InteractiveContainer}.
  *
@@ -73,10 +69,6 @@ interface InteractiveContainerProps extends WithoutStyles<
    */
   width?: OverridableExtremaSizeVariants;
 }
-
-// ---------------------------------------------------------------------------
-// InteractiveContainer
-// ---------------------------------------------------------------------------
 
 /**
  * Structural container for use inside `Interactive.Stateless` or

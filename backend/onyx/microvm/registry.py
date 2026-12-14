@@ -60,7 +60,6 @@ _NODE_KIDS_PREFIX = "sandbox_fc:node_kids:"
 _NODE_LOCK_PREFIX = "sandbox_fc:node_lock:"
 _PLACEMENT_PREFIX = "sandbox_fc:placement:"
 _NODE_ADDRESS_PREFIX = "sandbox_fc:node_address:"
-# The key id of the registration that wrote the node's address.
 _NODE_ADDRESS_KEY_PREFIX = "sandbox_fc:node_address_key:"
 _NODES_KEY = "sandbox_fc:nodes"
 _NODE_PLACEMENTS_PREFIX = "sandbox_fc:node_placements:"
@@ -555,7 +554,6 @@ def list_live_nodes(shared_cache: CacheBackend, now: int) -> list[RegisteredNode
 
 
 _NODE_DRAINING_PREFIX = "sandbox_fc:node_draining:"
-# About three node reports: a node that stops reporting stops draining here.
 _NODE_DRAINING_TTL_SECONDS = 60
 
 
@@ -587,7 +585,6 @@ def _prune_node(shared_cache: CacheBackend, node_id: str) -> None:
 
 
 def _placement_member(tenant_id: str, sandbox_id: UUID) -> str:
-    # Tenant ids match ^[A-Za-z0-9_-]+$ (the agent checks it), so "/" separates.
     return f"{tenant_id}/{sandbox_id}"
 
 

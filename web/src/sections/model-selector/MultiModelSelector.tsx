@@ -4,13 +4,7 @@ import { useIsPresent } from "motion/react";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { getModelIcon } from "@/lib/languageModels/utils";
-import {
-  Button,
-  SelectButton,
-  Popover,
-  Divider,
-  Tooltip,
-} from "@opal/components";
+import { Button, Popover, Divider, Tooltip } from "@opal/components";
 import { SvgPlusCircle, SvgSparkle, SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { cn } from "@opal/utils";
@@ -73,8 +67,6 @@ export default function MultiModelSelector({
   // (pills prepend, + hides at max, a replaced pill remounts) while the menu fades.
   // Only a window resize while open re-measures it, since that reflows the row.
   const openerRef = useRef<HTMLElement | null>(null);
-  // The element outside the row that had focus at open: the composer, when
-  // Cmd/Ctrl+/ or `/model` clicks the pill from code.
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const openerRectRef = useRef<DOMRect>(new DOMRect());
   const anchorRef = useRef<PopoverAnchor>({
@@ -191,7 +183,6 @@ export default function MultiModelSelector({
   const openPicker = (element: HTMLElement, index: number | null) => {
     // `pointer-events-none` only blocks the mouse; guard the keyboard path too.
     if (noModelsToSelect) return;
-    // A second click on the open menu's own opener puts it away.
     if (open && replacingIndex === index) {
       handleOpenChange(false);
       return;
@@ -221,7 +212,6 @@ export default function MultiModelSelector({
     onRemove(index);
   };
 
-  // A multi-model pill's last foreground icon is its x.
   const isRemoveIcon = (pill: Element, target: EventTarget | null): boolean => {
     if (!isMultiModel) return false;
     const icons = pill.querySelectorAll(".interactive-foreground-icon");
@@ -254,8 +244,6 @@ export default function MultiModelSelector({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      {/* Disabled state blocks pointer events on children only, so the
-          container stays hoverable and this Tooltip can surface the reason. */}
       <Tooltip tooltip={selectorTooltip} side="top">
         <div
           ref={rowRef}
@@ -274,7 +262,11 @@ export default function MultiModelSelector({
               }
               prominence="tertiary"
               icon={SvgPlusCircle}
-              size="sm"
+              interaction={
+                isPresent && open && replacingIndex === null
+                  ? "hover"
+                  : undefined
+              }
               tooltip={t("multiModel.addModelButton.label")}
               aria-label={t("multiModel.addModelButton.label")}
               onClick={(e: React.MouseEvent<HTMLElement>) =>
@@ -289,7 +281,7 @@ export default function MultiModelSelector({
                 <Divider
                   orientation="vertical"
                   paddingParallel={2}
-                  paddingPerpendicular={2}
+                  paddingPerpendicular={1}
                 />
               )}
               <div className="flex items-center shrink-0">
@@ -318,15 +310,18 @@ export default function MultiModelSelector({
                         <Divider
                           orientation="vertical"
                           paddingParallel={2}
-                          paddingPerpendicular={2}
+                          paddingPerpendicular={1}
                         />
                       )}
-                      <SelectButton
+                      <Button
+                        prominence="tertiary"
                         icon={ProviderIcon}
                         rightIcon={isMultiModel ? SvgX : undefined}
-                        state="empty"
-                        variant="select-input"
-                        size="lg"
+                        interaction={
+                          isPresent && open && replacingIndex === index
+                            ? "hover"
+                            : undefined
+                        }
                         onClick={(e: React.MouseEvent<HTMLElement>) => {
                           if (isRemoveIcon(e.currentTarget, e.target)) {
                             removeModel(index);
@@ -336,7 +331,7 @@ export default function MultiModelSelector({
                         }}
                       >
                         {isAutoModel ? t("autoItem.label") : model.displayName}
-                      </SelectButton>
+                      </Button>
                     </div>
                   );
                 })}

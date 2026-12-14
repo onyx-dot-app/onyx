@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { Page } from "@playwright/test";
 import { THEMES, setThemeBeforeNavigation } from "@tests/e2e/utils/theme";
@@ -60,7 +60,6 @@ for (const theme of THEMES) {
     ).toBeGreaterThan(0);
 
     for (const href of adminHrefs) {
-      // Skip pages whose content is mutated by other specs running in parallel.
       if (VISUAL_REGRESSION_EXCLUDED_PATHS.has(href)) continue;
 
       const slug = href.replace(/^\/admin\//, "").replace(/\//g, "--");
@@ -86,7 +85,6 @@ for (const theme of THEMES) {
             mask: [
               '[data-testid="admin-date-range-selector-button"]',
               '[data-column-id="updated_at"]',
-              // Shows the selected date range, which moves every day.
               '[data-testid="usage-overview-period"]',
             ],
           });

@@ -72,7 +72,6 @@ class TestYieldDocBatches:
             batch_size=10,
             requested_objects=["Opportunity"],
         )
-        # Mock the sf_client property
         mock_sf_client = MagicMock()
         mock_sf_client.sf_instance = "test.salesforce.com"
         connector._sf_client = mock_sf_client
@@ -107,34 +106,31 @@ class TestYieldDocBatches:
         parent_id = "006bm000006kyDpAAI"
         parent_type = "Opportunity"
 
-        # Create a parent object with various data types in the fields
         parent_data = {
             ID_FIELD: parent_id,
             NAME_FIELD: "Test Opportunity",
             MODIFIED_FIELD: "2024-01-15T10:30:00.000Z",
-            "Account": "Acme Corp",  # string - should become "account" metadata
-            "FiscalQuarter": 2,  # int - should be converted to "2"
-            "FiscalYear": 2024,  # int - should be converted to "2024"
-            "IsClosed": False,  # bool - should be converted to "False"
-            "StageName": "Prospecting",  # string
-            "Type": "New Business",  # string
-            "Amount": 50000.50,  # float - should be converted to "50000.50"
-            "CloseDate": "2024-06-30",  # string
-            "Probability": 75,  # int - should be converted to "75"
-            "CreatedDate": "2024-01-01T00:00:00.000Z",  # string
+            "Account": "Acme Corp",
+            "FiscalQuarter": 2,
+            "FiscalYear": 2024,
+            "IsClosed": False,
+            "StageName": "Prospecting",
+            "Type": "New Business",
+            "Amount": 50000.50,
+            "CloseDate": "2024-06-30",
+            "Probability": 75,
+            "CreatedDate": "2024-01-01T00:00:00.000Z",
         }
         parent_object = self._create_salesforce_object(
             parent_id, parent_type, parent_data
         )
 
-        # Setup mock sf_db
         mock_sf_db.get_changed_parent_ids_by_type.return_value = iter(
             [(parent_type, parent_id, 1)]
         )
         mock_sf_db.get_record.return_value = parent_object
         mock_sf_db.file_size = 1024
 
-        # Create a mock document that convert_sf_object_to_doc will return
         mock_doc = Document(
             id=f"SALESFORCE_{parent_id}",
             sections=[],
@@ -144,14 +140,12 @@ class TestYieldDocBatches:
         )
         mock_convert.return_value = mock_doc
 
-        # Track parent changes
         parents_changed = 0
 
         def increment() -> None:
             nonlocal parents_changed
             parents_changed += 1
 
-        # Call _yield_doc_batches
         type_to_processed: dict[str, int] = {}
         changed_ids_to_type = {parent_id: parent_type}
         parent_types = {parent_type}
@@ -166,7 +160,6 @@ class TestYieldDocBatches:
             )
         )
 
-        # Verify we got one batch with one document
         assert len(batches) == 1
         docs = batches[0]
         assert len(docs) == 1
@@ -174,23 +167,18 @@ class TestYieldDocBatches:
         doc = docs[0]
         assert isinstance(doc, Document)
 
-        # Verify metadata type conversions
-        # All values should be strings (or list of strings)
         assert doc.metadata["object_type"] == "Opportunity"
-        assert doc.metadata["account"] == "Acme Corp"  # string stays string
-        assert doc.metadata["fiscal_quarter"] == "2"  # int -> str
-        assert doc.metadata["fiscal_year"] == "2024"  # int -> str
-        assert doc.metadata["is_closed"] == "False"  # bool -> str
-        assert doc.metadata["stage_name"] == "Prospecting"  # string stays string
-        assert doc.metadata["type"] == "New Business"  # string stays string
-        assert (
-            doc.metadata["amount"] == "50000.5"
-        )  # float -> str (Python drops trailing zeros)
-        assert doc.metadata["close_date"] == "2024-06-30"  # string stays string
-        assert doc.metadata["probability"] == "75"  # int -> str
-        assert doc.metadata["name"] == "Test Opportunity"  # NAME_FIELD
+        assert doc.metadata["account"] == "Acme Corp"
+        assert doc.metadata["fiscal_quarter"] == "2"
+        assert doc.metadata["fiscal_year"] == "2024"
+        assert doc.metadata["is_closed"] == "False"
+        assert doc.metadata["stage_name"] == "Prospecting"
+        assert doc.metadata["type"] == "New Business"
+        assert doc.metadata["amount"] == "50000.5"
+        assert doc.metadata["close_date"] == "2024-06-30"
+        assert doc.metadata["probability"] == "75"
+        assert doc.metadata["name"] == "Test Opportunity"
 
-        # Verify parent was counted
         assert parents_changed == 1
         assert type_to_processed[parent_type] == 1
 
@@ -211,7 +199,6 @@ class TestYieldDocBatches:
             NAME_FIELD: "Minimal Opportunity",
             MODIFIED_FIELD: "2024-01-15T10:30:00.000Z",
             "StageName": "Closed Won",
-            # Notably missing: Amount, Probability, FiscalQuarter, etc.
         }
         parent_object = self._create_salesforce_object(
             parent_id, parent_type, parent_data
@@ -255,7 +242,6 @@ class TestYieldDocBatches:
         assert "name" in doc.metadata
         assert doc.metadata["name"] == "Minimal Opportunity"
 
-        # Missing fields should not be in metadata
         assert "amount" not in doc.metadata
         assert "probability" not in doc.metadata
         assert "fiscal_quarter" not in doc.metadata
@@ -316,7 +302,6 @@ class TestYieldDocBatches:
         doc = batches[0][0]
         assert isinstance(doc, Document)
 
-        # Verify Contact-specific metadata
         assert doc.metadata["object_type"] == "Contact"
         assert doc.metadata["account"] == "Globex Corp"
         assert doc.metadata["created_date"] == "2024-01-01T00:00:00.000Z"
@@ -378,7 +363,6 @@ class TestYieldDocBatches:
 
         # Only object_type should be set for unknown types
         assert doc.metadata["object_type"] == "CustomObject__c"
-        # Custom fields should NOT be in metadata (not in _DEFAULT_ATTRIBUTES_TO_KEEP)
         assert "CustomField__c" not in doc.metadata
         assert "NumberField__c" not in doc.metadata
 
@@ -393,7 +377,6 @@ class TestYieldDocBatches:
         parent_id = "006bm000006kyDrAAI"
         parent_type = "Opportunity"
 
-        # get_record returns None for missing object
         mock_sf_db.get_changed_parent_ids_by_type.return_value = iter(
             [(parent_type, parent_id, 1)]
         )
@@ -424,10 +407,8 @@ class TestYieldDocBatches:
         assert len(batches) == 1
         assert len(batches[0]) == 0
 
-        # convert_sf_object_to_doc should not have been called
         mock_convert.assert_not_called()
 
-        # Parents changed should still be 0
         assert parents_changed == 0
 
     @patch("onyx.connectors.salesforce.connector.convert_sf_object_to_doc")
@@ -438,7 +419,6 @@ class TestYieldDocBatches:
         mock_sf_db: MagicMock,
     ) -> None:
         """Test that multiple documents are correctly batched."""
-        # Create 3 parent objects
         parent_ids = [
             "006bm000006kyDsAAI",
             "006bm000006kyDtAAI",
@@ -454,21 +434,19 @@ class TestYieldDocBatches:
                     ID_FIELD: pid,
                     NAME_FIELD: f"Opportunity {i}",
                     MODIFIED_FIELD: "2024-01-15T10:30:00.000Z",
-                    "IsClosed": i % 2 == 0,  # alternating bool values
+                    "IsClosed": i % 2 == 0,
                     "Amount": 1000.0 * (i + 1),
                 },
             )
             for i, pid in enumerate(parent_ids)
         ]
 
-        # Setup mock to return all three
         mock_sf_db.get_changed_parent_ids_by_type.return_value = iter(
             [(parent_type, pid, i + 1) for i, pid in enumerate(parent_ids)]
         )
         mock_sf_db.get_record.side_effect = parent_objects
         mock_sf_db.file_size = 1024
 
-        # Create mock documents
         mock_docs = [
             Document(
                 id=f"SALESFORCE_{pid}",
@@ -495,11 +473,9 @@ class TestYieldDocBatches:
             )
         )
 
-        # With batch_size=10, all 3 docs should be in one batch
         assert len(batches) == 1
         assert len(batches[0]) == 3
 
-        # Verify each document has correct metadata
         for i, doc in enumerate(batches[0]):
             assert isinstance(doc, Document)
             assert doc.metadata["object_type"] == "Opportunity"

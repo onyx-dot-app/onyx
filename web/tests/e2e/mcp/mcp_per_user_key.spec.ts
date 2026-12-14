@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { apiLogin } from "@tests/e2e/utils/auth";
 import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
@@ -58,7 +58,6 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
     const adminClient = new OnyxApiClient(adminContext.request);
     createdProviderId = await adminClient.ensurePublicProvider();
     const created = await adminClient.createIntegration({
-      for_organization: true,
       name: serverName,
       description: "Per-user API key MCP server (e2e)",
       auth_mode: "individual",
@@ -126,10 +125,10 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
 
     const detail = new CustomizeIntegrationPage(page);
     await detail.goto(integrationId);
-    await detail.expectInstalled(serverName, false);
+    await detail.expectConnected(serverName, false);
     await detail.connectWithCredentials(serverName, FIELDS);
 
-    await detail.uninstall(serverName);
+    await detail.setConnected(serverName, false);
     await detail.connectWithCredentials(serverName, FIELDS);
   });
 
@@ -151,6 +150,5 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
 
     const popover = new ChatIntegrationsPopover(page);
     await popover.expectConnected(serverName);
-    await popover.expectIntegrationEnabled(serverName, true);
   });
 });

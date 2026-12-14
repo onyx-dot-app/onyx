@@ -42,6 +42,7 @@ import {
   SelectButton,
   type DropdownItem,
   type DropdownOption,
+  type DropdownRow,
 } from "@opal/components";
 import { SvgActions, SvgFilter, SvgUser } from "@opal/icons";
 import { useAvailableTools } from "@/lib/tools/hooks";
@@ -54,28 +55,51 @@ import {
   SYSTEM_TOOL_ICONS,
 } from "@/lib/tools/constants";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ActionFilterItem = {
   toolId: number;
   name: string;
   systemIcon?: React.FC;
 };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 /** Returns true when the item is a built-in system tool (Search, Web Search, etc.). */
 function isSystemTool(item: ActionFilterItem): boolean {
   return !!item.systemIcon;
 }
 
-// ---------------------------------------------------------------------------
-// useAgentsFilters
-// ---------------------------------------------------------------------------
+/**
+ * Moves the options whose value is in `leading` to the front of the list,
+ * in a group of their own. Every other row keeps its place.
+ */
+function selectedFirst(
+  items: DropdownItem[],
+  leading: ReadonlySet<string>
+): DropdownItem[] {
+  const leads = (row: DropdownRow) =>
+    row.kind === "option" && leading.has(row.value);
+  const picked = items.flatMap((item) =>
+    item.kind === "group" ? item.items.filter(leads) : leads(item) ? [item] : []
+  );
+  if (picked.length === 0) return items;
+  const rest = items.flatMap((item): DropdownItem[] => {
+    if (item.kind !== "group") return leads(item) ? [] : [item];
+    const rows = item.items.filter((row) => !leads(row));
+    return rows.length > 0 ? [{ ...item, items: rows }] : [];
+  });
+  return [{ kind: "group", items: picked }, ...rest];
+}
+
+/**
+ * The selection as it stood when a list last opened. Rows picked before the
+ * list opened lead it; a row picked while it is open stays in place until
+ * the list opens again.
+ */
+function useSelectionAtOpen(selected: ReadonlySet<string>) {
+  const [atOpen, setAtOpen] = useState<ReadonlySet<string>>(new Set());
+  const onOpenChange = (open: boolean) => {
+    if (open) setAtOpen(new Set(selected));
+  };
+  return { atOpen, onOpenChange };
+}
 
 interface UseAgentsFiltersReturn<T extends MinimalAgent> {
   /** The input agents with all active filters applied. */
@@ -102,16 +126,12 @@ export function useAgentsFilters<T extends MinimalAgent>(
   const { tools: allTools } = useAvailableTools();
   const { data: usersData } = useUsers({ includeApiKeys: false });
 
-  // -- Selection state -------------------------------------------------------
-
   const [selectedCreatorIds, setSelectedCreatorIds] = useState<Set<string>>(
     new Set()
   );
   const [selectedActionKeys, setSelectedActionKeys] = useState<Set<string>>(
     new Set()
   );
-
-  // -- Creator filter data ---------------------------------------------------
 
   /** All users in the organization, with the current user first. */
   const uniqueCreators = useMemo(() => {
@@ -136,8 +156,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
     return creators;
   }, [usersData, user]);
 
-  // -- Actions filter data ---------------------------------------------------
-
   /**
    * Unique actions derived from ALL available tools (not just those on the
    * passed-in agents). This ensures the dropdown is consistent across all
@@ -150,7 +168,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
     const individualTools = new Map<number, ActionFilterItem>();
 
     allTools.forEach((tool) => {
-      // Skip OpenURL — implicit tool, not user-facing
       if (
         tool.in_code_tool_id === OPEN_URL_TOOL_ID ||
         tool.name === OPEN_URL_TOOL_ID ||
@@ -179,14 +196,10 @@ export function useAgentsFilters<T extends MinimalAgent>(
     return [...systemItems, ...otherItems];
   }, [allTools]);
 
-  // -- Derived selection sets ------------------------------------------------
-
   const selectedToolIds = useMemo(
     () => new Set(Array.from(selectedActionKeys, Number)),
     [selectedActionKeys]
   );
-
-  // -- Filter button labels --------------------------------------------------
 
   const creatorFilterButtonText = useMemo(() => {
     if (selectedCreatorIds.size === 0) return t("filters.creator.all.label");
@@ -214,10 +227,7 @@ export function useAgentsFilters<T extends MinimalAgent>(
     });
   }, [selectedActionKeys, uniqueActions, t]);
 
-  // -- Filtered agents -------------------------------------------------------
-
   const filtered = useMemo(() => {
-    // No filters active — return the original array (preserves identity)
     if (selectedCreatorIds.size === 0 && selectedActionKeys.size === 0) {
       return agents;
     }
@@ -235,8 +245,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
     });
   }, [agents, selectedCreatorIds, selectedActionKeys, selectedToolIds]);
 
-  // -- filterBar node --------------------------------------------------------
-
   const toggleIn =
     (setSelected: React.Dispatch<React.SetStateAction<Set<string>>>) =>
     (key: string) =>
@@ -248,6 +256,10 @@ export function useAgentsFilters<T extends MinimalAgent>(
       });
   const toggleCreator = toggleIn(setSelectedCreatorIds);
   const toggleAction = toggleIn(setSelectedActionKeys);
+
+  // Each list shows the rows picked before it opened at the top.
+  const creatorOpen = useSelectionAtOpen(selectedCreatorIds);
+  const actionOpen = useSelectionAtOpen(selectedActionKeys);
 
   // Rows for the pickers. The list's own search filters them; system tools
   // sit in a group of their own, above the rest.
@@ -281,8 +293,7 @@ export function useAgentsFilters<T extends MinimalAgent>(
 
   const filterBar = (
     <>
-      {/* Created By filter */}
-      <Dropdown>
+      <Dropdown onOpenChange={creatorOpen.onOpenChange}>
         <Dropdown.Trigger asChild>
           <SelectButton
             variant="select-filter"
@@ -300,12 +311,11 @@ export function useAgentsFilters<T extends MinimalAgent>(
           search={{ placeholder: t("filters.creator.search.placeholder") }}
           values={selectedCreatorIds}
           onSelect={(option) => toggleCreator(option.value)}
-          items={creatorItems}
+          items={selectedFirst(creatorItems, creatorOpen.atOpen)}
         />
       </Dropdown>
 
-      {/* Actions filter */}
-      <Dropdown>
+      <Dropdown onOpenChange={actionOpen.onOpenChange}>
         <Dropdown.Trigger asChild>
           <SelectButton
             variant="select-filter"
@@ -323,7 +333,7 @@ export function useAgentsFilters<T extends MinimalAgent>(
           search={{ placeholder: t("filters.actions.search.placeholder") }}
           values={selectedActionKeys}
           onSelect={(option) => toggleAction(option.value)}
-          items={actionItems}
+          items={selectedFirst(actionItems, actionOpen.atOpen)}
         />
       </Dropdown>
     </>
@@ -346,8 +356,14 @@ export function useAgentsFilters<T extends MinimalAgent>(
           : []
     );
   const filterActive = combinedValues.size > 0;
+  const combinedOpen = useSelectionAtOpen(combinedValues);
+  // Groups cannot nest, so each section's leading rows only move up.
+  const leadingFirst = (rows: DropdownOption[]): DropdownOption[] => [
+    ...rows.filter((row) => combinedOpen.atOpen.has(row.value)),
+    ...rows.filter((row) => !combinedOpen.atOpen.has(row.value)),
+  ];
   const filterButton = (
-    <Dropdown align="end">
+    <Dropdown align="end" onOpenChange={combinedOpen.onOpenChange}>
       <Dropdown.Trigger asChild>
         <Button
           prominence="tertiary"
@@ -373,13 +389,13 @@ export function useAgentsFilters<T extends MinimalAgent>(
             kind: "group",
             title: t("filters.creator.title"),
             foldable: true,
-            items: prefixed(CREATOR_PREFIX, creatorItems),
+            items: leadingFirst(prefixed(CREATOR_PREFIX, creatorItems)),
           },
           {
             kind: "group",
             title: t("filters.actions.title"),
             foldable: true,
-            items: prefixed(ACTION_PREFIX, actionItems),
+            items: leadingFirst(prefixed(ACTION_PREFIX, actionItems)),
           },
         ]}
       />

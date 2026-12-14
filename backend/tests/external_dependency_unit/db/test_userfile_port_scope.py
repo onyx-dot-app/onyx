@@ -98,7 +98,6 @@ def future_ss_id(
         yield ss_id
     finally:
         db_session.rollback()
-        # Deleting the settings cascades its PortAttempts (FK ondelete=CASCADE).
         db_session.query(SearchSettings).filter(SearchSettings.id == ss_id).delete(
             synchronize_session="fetch"
         )
@@ -294,7 +293,6 @@ def test_reindex_progress_counts_and_errors_both_scopes(
     cc_pairs: list[ConnectorCredentialPair] = []
     users: list[User] = []
     try:
-        # Connectors, one per bucket.
         cc_waiting = make_cc_pair(db_session)
         create_port_attempt(db_session, cc_waiting.id, ss.id)  # NOT_STARTED -> waiting
         cc_no_attempt = make_cc_pair(db_session)  # no attempt -> waiting
@@ -394,7 +392,6 @@ def test_reindex_progress_counts_and_errors_both_scopes(
         rows = get_reindex_error_rows(db_session, ss.id)
         by_key = {(r.scope, r.name): r for r in rows}
 
-        # FAILED rows: paused=False
         conn_row = by_key[("connector", cc_failed.name)]
         assert conn_row.cc_pair_id == cc_failed.id
         assert conn_row.user_id is None

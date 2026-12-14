@@ -66,7 +66,6 @@ export class OneDriveConnectorSetupPage {
         },
       })
     );
-    // Create makes the connector and pairs it in one request.
     await this.page.route(
       "**/api/manage/admin/connector-with-credential",
       async (route) => {

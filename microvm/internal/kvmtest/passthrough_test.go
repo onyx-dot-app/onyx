@@ -77,10 +77,6 @@ func waitDaemon(ctx context.Context, vsockPath string) error {
 	}
 }
 
-// startPTAgent runs the agent binary in a privileged container with the
-// host PID namespace and the given cgroup namespace mode (the DaemonSet's
-// pod gets a private one), with the mTLS listener, egress relay and node key
-// registration.
 func startPTAgent(t *testing.T, e env, name, cgroupns, certDir string, certs *testcerts.Set) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
@@ -89,7 +85,6 @@ func startPTAgent(t *testing.T, e env, name, cgroupns, certDir string, certs *te
 		"-e", "SANDBOX_NODE_REGISTRATION_SECRET=" + ptSecret,
 		"-v", e.DataDir + ":" + e.DataDir,
 		"-v", certDir + ":" + certDir + ":ro"}
-	// The proxy CA, which the daemon installs at Init.
 	confdir := getenv("KVM_PROXY_CONFDIR", "/opt/proxy/confdir")
 	args = append(args, "-v", confdir+":"+confdir+":ro")
 	if !chartMode() {
@@ -100,9 +95,6 @@ func startPTAgent(t *testing.T, e env, name, cgroupns, certDir string, certs *te
 	}
 	artifacts := e.ArtifactsDir
 	if chartMode() {
-		// As the Helm DaemonSet runs it: the published image (agent and
-		// artifacts inside), its own cgroup namespace joined to the host's
-		// with nsenter, and no host /sys/fs/cgroup mount.
 		args = append(args, "-v", "/dev/kvm:/dev/kvm", "--entrypoint", "nsenter", image,
 			"--target=1", "--cgroup", "--", "/usr/local/bin/host-agent")
 		artifacts = "/opt/craft-fc"
@@ -237,8 +229,6 @@ func TestPassthroughKVM(t *testing.T) {
 	if e.VMs < 2 {
 		t.Fatalf("KVM_VMS must be at least 2 for the pass-through test, got %d", e.VMs)
 	}
-	// Its own template: buildTemplateWith reuses any template of the same name,
-	// and the other KVM tests build theirs with the prototype agent.
 	e.Template = getenv("KVM_PT_TEMPLATE", "kvmtest-pt-1")
 	cmd := newCommand(t, e)
 	buildTemplateWith(t, &e, cmd, getenv("KVM_PT_BOOT_ARGS", ptBootArgs), waitDaemon)
@@ -251,7 +241,6 @@ func TestPassthroughKVM(t *testing.T) {
 	confdir := getenv("KVM_PROXY_CONFDIR", "/opt/proxy/confdir")
 	certDir := getenv("KVM_CERT_DIR", "/opt/pt/certs")
 
-	// Egress proxy harness: the sandbox-proxy gate addon and the node key route.
 	_ = exec.Command("docker", "rm", "-f", "kvm-redis", "pt-a1", "pt-a2").Run()
 	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", "kvm-redis", "--network", "host", "redis:7-alpine").CombinedOutput(); err != nil {
 		t.Fatalf("redis: %v %s", err, out)
@@ -282,7 +271,6 @@ func TestPassthroughKVM(t *testing.T) {
 		t.Errorf("agent did not detect its private cgroup namespace")
 	}
 
-	// Create N VMs from the template (booted with craft.scratch=defer).
 	n := e.VMs
 	ids, keys := make([]string, n), make([]string, n)
 	vms := make([]*pb.VM, n)
@@ -322,7 +310,6 @@ func TestPassthroughKVM(t *testing.T) {
 	}
 	t.Logf("BENCH create_ms n=%d (all at once) p50=%.1f p95=%.1f max=%.1f", n, pctl(createMS, 0.5), pctl(createMS, 0.95), pctl(createMS, 1))
 
-	// Per VM: CloseConnections, then Init and Run(echo) through the pass-through.
 	var closeMS, initMS, runMS, totalMS []float64
 	for i := range ids {
 		t0 := time.Now()
@@ -385,7 +372,6 @@ func TestPassthroughKVM(t *testing.T) {
 	t.Logf("BENCH pt_run_true_warm_ms n=50 p50=%.2f p95=%.2f max=%.2f", pctl(warm, 0.5), pctl(warm, 0.95), pctl(warm, 1))
 
 	v0, k0 := ids[0], keys[0]
-	// Resources that outlive a subtest (the second agent's connection) belong to the parent.
 	parent := t
 	t.Run("start_stream_cancel", func(t *testing.T) {
 		st, err := sd.Start(vmCtx(ctx, v0, k0), &sdpb.StartRequest{Command: &sdpb.Command{Argv: []string{"sh", "-c",
@@ -467,7 +453,6 @@ func TestPassthroughKVM(t *testing.T) {
 		if total != 9 || pass != total {
 			t.Errorf("matrix %d/%d pass; stderr %s", pass, total, r.stderr)
 		}
-		// An unplaced VM is refused by the proxy.
 		rb, _ := ptRun(vmCtx(ctx, ids[1], keys[1]), sd, "sh", "-c", "curl -sS -o /dev/null -w '%{http_code}' https://pypi.org/simple/ 2>&1; echo")
 		t.Logf("unplaced vm 1: %s", strings.TrimSpace(rb.stdout))
 		if !strings.Contains(rb.stdout, "403") {
@@ -500,8 +485,6 @@ func TestPassthroughKVM(t *testing.T) {
 		}
 	})
 
-	// Agent restart with the VMs running: a new agent (same cgroup namespace
-	// mode) re-adopts them, and the pass-through works again.
 	t.Run("restart", func(t *testing.T) {
 		tStop := time.Now()
 		if out, err := exec.Command("docker", "stop", "-t", "10", "pt-a1").CombinedOutput(); err != nil {
@@ -550,7 +533,6 @@ func TestPassthroughKVM(t *testing.T) {
 		if adopted != n || aliveN != n {
 			t.Errorf("not every VM was kept and adopted")
 		}
-		// Egress again, with the new agent's node key.
 		before := verified(v0, vms[0].GetGeneration())
 		r, _ := ptRun(vmCtx(ctx, v0, k0), sd, "sh", "-c", "curl -sS -o /dev/null -w '%{http_code}' https://pypi.org/simple/six/ 2>&1; echo")
 		time.Sleep(500 * time.Millisecond)
@@ -616,7 +598,6 @@ func TestPassthroughKVM(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(logDir, "pt-a2.log"), []byte(a2), 0o644)
 }
 
-// holdPy opens a CONNECT tunnel and waits for the relay to close it.
 const holdPy = `import socket, time
 s = socket.create_connection(("127.0.0.1", 3128))
 s.sendall(b"CONNECT pypi.org:443 HTTP/1.1\r\nHost: pypi.org:443\r\n\r\n")
@@ -643,6 +624,4 @@ func killFirecracker(t *testing.T, pid int32) {
 	}
 }
 
-// chartMode runs the agent from KVM_AGENT_IMAGE the way the Helm chart does
-// (KVM_AGENT_CHART=1).
 func chartMode() bool { return os.Getenv("KVM_AGENT_CHART") == "1" }

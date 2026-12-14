@@ -19,10 +19,7 @@ import {
 } from "react";
 import useFocusOnMount from "@opal/hooks/useFocusOnMount";
 import { useOpalStrings } from "@opal/strings";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 type PaginationSize = "lg" | "md" | "sm";
 
@@ -103,10 +100,6 @@ type PaginationProps =
   | CountPaginationProps
   | ListPaginationProps;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 /**
  * Computes the page numbers to display.
  *
@@ -134,15 +127,10 @@ function getPageNumbers(
 
   // Always 7 slots. First and last are always page 1 and totalPages.
   // That leaves 5 inner slots.
-
-  // Near the start: no start-ellipsis needed
-  // Slots: 1, 2, 3, 4, 5, ..., totalPages
   if (currentPage <= 4) {
     return [1, 2, 3, 4, 5, "end-ellipsis", totalPages];
   }
 
-  // Near the end: no end-ellipsis needed
-  // Slots: 1, ..., tp-4, tp-3, tp-2, tp-1, tp
   if (currentPage >= totalPages - 3) {
     return [
       1,
@@ -155,8 +143,6 @@ function getPageNumbers(
     ];
   }
 
-  // Middle: both ellipses
-  // Slots: 1, ..., cur-1, cur, cur+1, ..., totalPages
   return [
     1,
     "start-ellipsis",
@@ -175,10 +161,6 @@ const PAGE_NUMBER_FONT: Record<PaginationSize, TextFont> = {
   sm: "secondary-body",
 };
 
-// ---------------------------------------------------------------------------
-// GoToPagePopup
-// ---------------------------------------------------------------------------
-
 interface GoToPagePopupProps {
   totalPages: number;
   onSubmit: (page: number) => void;
@@ -191,7 +173,6 @@ function GoToPagePopup({ totalPages, onSubmit, children }: GoToPagePopupProps) {
   const focusOnMount = useFocusOnMount<HTMLInputElement>();
   const strings = useOpalStrings();
 
-  // The host's parser accepts the digits the page numbers are displayed in.
   const page = strings.parseNumber(value);
   const isValid = page !== null && page >= 1 && page <= totalPages;
 
@@ -224,51 +205,49 @@ function GoToPagePopup({ totalPages, onSubmit, children }: GoToPagePopupProps) {
       }}
     >
       <PopoverPrimitive.Trigger asChild>{children}</PopoverPrimitive.Trigger>
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-          className={cn(
-            "flex items-center gap-1 p-1",
-            "bg-background-neutral-00 rounded-12 border border-border-01 shadow-md z-popover",
-            "data-[state=open]:animate-in data-[state=closed]:animate-out",
-            "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-            "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
-          )}
-          sideOffset={4}
-        >
-          {/* TODO(@raunakab): migrate this input to the opal Input component once inputs have been migrated into Opal */}
-          <input
-            type="text"
-            inputMode="numeric"
-            value={value}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            placeholder={strings.goToPage}
-            ref={focusOnMount}
+      <AncestorDimsBoundary>
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Content
             className={cn(
-              "w-28 bg-transparent px-1.5 py-1 rounded-08",
-              containerSizeVariants.lg.height,
-              "border border-border-02 focus:outline-hidden focus:border-border-04",
-              "font-main-ui-body",
-              "text-text-04 placeholder:text-text-02"
+              "flex items-center gap-1 p-1",
+              "bg-background-neutral-00 rounded-12 border border-border-01 shadow-md z-popover",
+              "data-[state=open]:animate-in data-[state=closed]:animate-out",
+              "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+              "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
             )}
-          />
-          <Disabled disabled={!isValid}>
-            <Button
-              icon={SvgArrowRight}
-              size="lg"
-              onClick={handleSubmit}
-              tooltip={strings.goToPage}
+            sideOffset={4}
+          >
+            {/* TODO(@raunakab): migrate this input to the opal Input component once inputs have been migrated into Opal */}
+            <input
+              type="text"
+              inputMode="numeric"
+              value={value}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder={strings.goToPage}
+              ref={focusOnMount}
+              className={cn(
+                "w-28 bg-transparent px-1.5 py-1 rounded-08",
+                containerSizeVariants.lg.height,
+                "border border-border-02 focus:outline-hidden focus:border-border-04",
+                "font-main-ui-body",
+                "text-text-04 placeholder:text-text-02"
+              )}
             />
-          </Disabled>
-        </PopoverPrimitive.Content>
-      </PopoverPrimitive.Portal>
+            <Disabled disabled={!isValid}>
+              <Button
+                icon={SvgArrowRight}
+                size="lg"
+                onClick={handleSubmit}
+                tooltip={strings.goToPage}
+              />
+            </Disabled>
+          </PopoverPrimitive.Content>
+        </PopoverPrimitive.Portal>
+      </AncestorDimsBoundary>
     </PopoverPrimitive.Root>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Nav buttons (shared across all variants)
-// ---------------------------------------------------------------------------
 
 interface NavButtonsProps {
   currentPage: number;
@@ -319,10 +298,6 @@ function NavButtons({
   );
 }
 
-// ---------------------------------------------------------------------------
-// PaginationSimple
-// ---------------------------------------------------------------------------
-
 function PaginationSimple({
   currentPage,
   totalPages,
@@ -356,10 +331,6 @@ function PaginationSimple({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// PaginationCount
-// ---------------------------------------------------------------------------
 
 function PaginationCount({
   pageSize,
@@ -400,7 +371,6 @@ function PaginationCount({
 
   return (
     <div {...props} className="flex items-center gap-1">
-      {/* Summary: range of total [units] */}
       <Text font={summaryFont} color="text-03">
         {units
           ? richNodes(
@@ -409,7 +379,6 @@ function PaginationCount({
           : summary}
       </Text>
 
-      {/* Buttons: < [page] > */}
       <div className="flex items-center gap-3 px-1">
         <NavButtons
           currentPage={currentPage}
@@ -429,10 +398,6 @@ function PaginationCount({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// PaginationList (default)
-// ---------------------------------------------------------------------------
 
 function PaginationList({
   currentPage,
@@ -454,8 +419,6 @@ function PaginationList({
         onChange={onChange}
         size={size}
       >
-        {/* Page numbers are plain text: the current page is darker, and the
-            others only change colour on hover. */}
         <div className="flex items-center gap-3">
           {pageNumbers.map((page) => {
             if (typeof page === "string") {
@@ -492,10 +455,6 @@ function PaginationList({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Pagination (entry point)
-// ---------------------------------------------------------------------------
 
 /**
  * Page navigation component with three variants:

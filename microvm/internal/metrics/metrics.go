@@ -332,7 +332,6 @@ func (m *Metrics) GuestLog(stream string, shipped, dropped int) {
 	}
 }
 
-// stateCollector reads the VM table and the node at scrape time.
 type stateCollector struct {
 	src        Source
 	vms        *prometheus.Desc
@@ -425,7 +424,6 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 			case err == nil:
 				private += b
 			case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ESRCH):
-				// A VM that exits during the scrape is not an error.
 				privateFailed = true
 			}
 		}

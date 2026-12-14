@@ -30,7 +30,6 @@ from tests.unit.onyx.mcp_server.tool_result import tool_payload
 _TOKEN = AccessToken(token="test-token", client_id="test", scopes=[])
 _DEFAULT_INGESTION = (0, DocumentSource.INGESTION_API)
 
-# Connector rows as (id, source), and the connector ids that hold a document.
 _Seed = Callable[
     [list[tuple[int, DocumentSource]], list[int]], Awaitable[httpx.AsyncClient]
 ]

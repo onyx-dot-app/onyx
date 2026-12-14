@@ -53,7 +53,7 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.connector_edit_requests import clear_exhausted_prune_request__no_commit
 from onyx.db.document import (
     backfill_docs_created_at__no_commit,
-    get_documents_for_connector_credential_pair,
+    get_document_ids_for_connector_credential_pair,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -722,14 +722,14 @@ def connector_pruning_generator_task(
             # crawl is missing from the crawl's answer, and a read taken after
             # the crawl would name it for deletion as soon as indexing commits
             # it. Anything indexed from here on is left for the next prune.
-            all_indexed_document_ids = {
-                doc.id
-                for doc in get_documents_for_connector_credential_pair(
+            # Ids only: full Document rows for a 1M-doc connector take gigabytes.
+            all_indexed_document_ids = set(
+                get_document_ids_for_connector_credential_pair(
                     db_session=db_session,
                     connector_id=connector_id,
                     credential_id=credential_id,
                 )
-            }
+            )
         # Session 1 closed here — connection released before enumeration.
 
         # Extract docs and hierarchy nodes from the source (no DB session held).

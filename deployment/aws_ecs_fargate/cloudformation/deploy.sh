@@ -1,18 +1,14 @@
 #!/bin/bash
 
-# Function to remove comments from JSON and output valid JSON
 remove_comments() {
     sed 's/\/\/.*$//' "$1" | grep -v '^[[:space:]]*$'
 }
 
-# Variables
 TEMPLATE_DIR="$(pwd)"
 SERVICE_DIR="$TEMPLATE_DIR/services"
 
-# Unified config file
 CONFIG_FILE="onyx_config.jsonl"
 
-# Try to get AWS_REGION from config, fallback to default if not found
 AWS_REGION_FROM_CONFIG=$(remove_comments "$CONFIG_FILE" | jq -r '.AWSRegion // empty')
 if [ -n "$AWS_REGION_FROM_CONFIG" ]; then
     AWS_REGION="$AWS_REGION_FROM_CONFIG"
@@ -20,14 +16,12 @@ else
     AWS_REGION="${AWS_REGION:-us-east-2}"
 fi
 
-# Get environment from config file
 ENVIRONMENT=$(remove_comments "$CONFIG_FILE" | jq -r '.Environment')
 if [ -z "$ENVIRONMENT" ] || [ "$ENVIRONMENT" == "null" ]; then
     echo "Missing Environment in $CONFIG_FILE. Please add the Environment field."
     exit 1
 fi
 
-# Try to get S3_BUCKET from config, fallback to default if not found
 S3_BUCKET_FROM_CONFIG=$(remove_comments "$CONFIG_FILE" | jq -r '.S3Bucket // empty')
 if [ -n "$S3_BUCKET_FROM_CONFIG" ]; then
     S3_BUCKET="$S3_BUCKET_FROM_CONFIG"
@@ -53,7 +47,6 @@ SERVICE_ORDER=(
   "onyx_nginx_service_template.yaml"
 )
 
-# Function to validate a CloudFormation template
 validate_template() {
   local template_file=$1
   echo "Validating template: $template_file..."
@@ -64,15 +57,12 @@ validate_template() {
   echo "Validation succeeded for $template_file."
 }
 
-# Function to create CloudFormation parameters from JSON
 create_parameters_from_json() {
   local template_file=$1
   local temp_params_file="${template_file%.yaml}_parameters.json"
   
-  # Convert the config file contents to CloudFormation parameter format
   echo "[" > "$temp_params_file"
   
-  # Process all key-value pairs from the config file
   local first=true
   remove_comments "$CONFIG_FILE" | jq -r 'to_entries[] | select(.value != null and .value != "") | "\(.key)|\(.value)"' | while IFS='|' read -r key value; do
     if [ "$first" = true ]; then
@@ -85,16 +75,13 @@ create_parameters_from_json() {
   
   echo "]" >> "$temp_params_file"
   
-  # Debug output - display the created parameters file
   echo "Generated parameters file: $temp_params_file" >&2
   echo "Contents:" >&2
   cat "$temp_params_file" >&2
   
-  # Return just the filename
   echo "$temp_params_file"
 }
 
-# Function to deploy a CloudFormation stack
 deploy_stack() {
   local stack_name=$1
   local template_file=$2
@@ -105,14 +92,11 @@ deploy_stack() {
     return 0
   fi
   
-  # Create temporary parameters file for this template
   local temp_params_file
   temp_params_file=$(create_parameters_from_json "$template_file")
   
-  # Special handling for SubnetIDs parameter if needed
   if grep -q "SubnetIDs" "$template_file"; then
     echo "Template uses SubnetIDs parameter, ensuring it's properly formatted..."
-    # Make sure we're passing SubnetIDs as a comma-separated list
     local subnet_ids
     subnet_ids=$(remove_comments "$CONFIG_FILE" | jq -r '.SubnetIDs // empty')
     if [ -n "$subnet_ids" ]; then
@@ -134,7 +118,6 @@ deploy_stack() {
     exit 1
   fi
   
-  # Clean up temporary parameter file
   rm "$temp_params_file"
   
   echo "Stack deployed successfully: $stack_name."
@@ -148,7 +131,6 @@ convert_underscores_to_hyphens() {
 
 deploy_infra_stacks() {
     for template_name in "${INFRA_ORDER[@]}"; do
-      # Skip ACM template if HostedZoneId is not set
       if [[ "$template_name" == "onyx_acm_template.yaml" ]]; then
         HOSTED_ZONE_ID=$(remove_comments "$CONFIG_FILE" | jq -r '.HostedZoneId')
         if [ -z "$HOSTED_ZONE_ID" ] || [ "$HOSTED_ZONE_ID" == "" ] || [ "$HOSTED_ZONE_ID" == "null" ]; then

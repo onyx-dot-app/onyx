@@ -580,7 +580,6 @@ mod tests {
         assert!(sign_in_writes_config(false, true));
         assert!(sign_in_writes_config(true, false));
         assert!(!sign_in_writes_config(false, false));
-        // A failed write fails the sign-in.
         let undone = std::cell::Cell::new(false);
         let result = save_then_record(
             sign_in_writes_config(false, true),
@@ -589,7 +588,6 @@ mod tests {
             || undone.set(true),
         );
         assert!(result.is_err());
-        // The token it stored is deleted again.
         assert!(undone.get());
     }
 
@@ -675,7 +673,6 @@ mod tests {
         assert_eq!(reads, 1, "one unlock prompt per run");
         assert_eq!(failure, Some(("https://a".into(), "locked".into())));
 
-        // Another server reads its own entry.
         let token = read_token(&mut failure, "https://b", true, || {
             Ok(Some("t".to_string()))
         });

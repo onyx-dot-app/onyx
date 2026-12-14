@@ -77,16 +77,12 @@ def test_azure_provider_self_hosted_caps_at_start_languages() -> None:
             api_base="http://localhost:5000",
             custom_config={"stt_languages": five_languages},
         )
-    # The same list is fine in cloud mode (continuous LID allows 10).
     provider = AzureVoiceProvider(
         api_key="key",
         api_base=None,
         custom_config={"speech_region": "eastus", "stt_languages": five_languages},
     )
     assert provider.stt_languages == five_languages
-
-
-# --- Streaming SDK configuration ---
 
 
 def _connect_transcriber(
@@ -189,7 +185,6 @@ async def test_streaming_cancel_reports_sanitized_error() -> None:
         on_canceled = recognizer.return_value.canceled.connect.call_args[0][0]
 
     on_canceled(MagicMock())
-    # call_soon_threadsafe callbacks run on the next loop iteration.
     await asyncio.sleep(0)
 
     result = await transcriber.receive_transcript()
@@ -247,7 +242,6 @@ async def test_streaming_close_keeps_transcripts_from_drained_audio() -> None:
         await transcriber.connect()
         on_recognized = recognizer.return_value.recognized.connect.call_args[0][0]
 
-    # Azure emits the last segment while the stop call drains.
     def drain() -> None:
         event = MagicMock()
         event.result.text = "tail words"

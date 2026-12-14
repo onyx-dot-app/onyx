@@ -222,7 +222,6 @@ def _resume_program_in_process(session_id: str, message_id: str, scenario: str) 
                 "are in its earlier result."
             ), output
         else:
-            # The background cell's approved call ran here.
             assert sorted(sent) == ["bg", "x"]
             assert "sent {'sent': 'bg'}" in output, output
     finally:
@@ -288,7 +287,6 @@ def test_a_parked_program_resumes_in_another_process(
         assert saved.status == RunStatus.SUSPENDED, saved.failure
         assert saved.progress is not None
         assert isinstance(saved.progress.pending_tool_calls["program"], NestedInputWait)
-        # The background cell's request stays open with the run.
         assert list(saved.progress.open_inputs) == (
             [BACKGROUND_REQUEST_ID] if scenario == "asking" else []
         )
@@ -300,7 +298,6 @@ def test_a_parked_program_resumes_in_another_process(
         db_session.expire_all()
         assert db_session.get(ChatResponseCheckpoint, branch[1]) is not None
         dumps = file_store.list_files_by_prefix(prefix)
-        # A dump for each parked program.
         assert len(dumps) == (2 if scenario == "asking" else 1)
         db_session.rollback()
 
@@ -327,7 +324,6 @@ def test_a_parked_program_resumes_in_another_process(
         assert saved_result is not None and saved_result.status == RunStatus.COMPLETE
         db_session.expire_all()
         assert db_session.get(ChatResponseCheckpoint, branch[1]) is None
-        # The checkpoint owned the dump, which went when the response ended.
         assert file_store.list_files_by_prefix(prefix) == []
     finally:
         gate.set()

@@ -28,7 +28,6 @@ func TestNormalizeProjectName(t *testing.T) {
 }
 
 func TestFindAvailablePorts_reusesRunningContainerPorts(t *testing.T) {
-	// Every container reports host port 2<containerPort>, e.g. 25432.
 	calls := fakeDocker(t, `echo "0.0.0.0:2$3"`)
 
 	resolved, err := FindAvailablePorts("proj")

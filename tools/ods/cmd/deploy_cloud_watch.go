@@ -13,10 +13,8 @@ const (
 	// Overrides the internal infra repo (owner/name) that the bump PR is
 	// looked up in; see resolveInternalRepo.
 	cloudDeploymentRepoEnv = "ODS_CLOUD_DEPLOYMENT_REPO"
-	// The workflow in the internal infra repo that opens the version bump PR.
-	bumpWorkflowFile = "bump-cloud-version.yml"
-	// The bump workflow opens its PR from the branch bump-version/<tag>.
-	bumpPRBranchPrefix = "bump-version/"
+	bumpWorkflowFile       = "bump-cloud-version.yml"
+	bumpPRBranchPrefix     = "bump-version/"
 
 	// The deployment.yml job that sends the new-cloud-image dispatch; its
 	// success means the bump workflow was triggered.
@@ -47,9 +45,6 @@ func watchCloudRelease(polling runPolling, tag string) error {
 	log.Infof("Deployment run: %s", run.URL)
 	fmt.Println(run.URL)
 
-	// A failed or timed-out run does not always mean no PR: the dispatch job
-	// can succeed while an unrelated job fails. Whether that job succeeded
-	// decides if a PR is worth waiting for.
 	if buildErr := waitForRunCompletion(polling, onyxRepo, run.DatabaseID, buildPollTimeout, "build"); buildErr != nil {
 		log.Warnf("Deployment run did not succeed: %v", buildErr)
 		dispatched, err := dispatchJobSucceeded(run.DatabaseID)
@@ -91,8 +86,6 @@ func watchCloudRelease(polling runPolling, tag string) error {
 	return nil
 }
 
-// announceBumpPR prints the bump PR, wording the log line by PR state: a
-// re-attached watch can find a PR that was already merged or closed.
 func announceBumpPR(pr *pullRequest) {
 	switch pr.State {
 	case "MERGED":
@@ -124,9 +117,6 @@ func waitForBumpPR(polling runPolling, deployRepo, tag string) (*pullRequest, er
 	}
 }
 
-// dispatchJobSucceeded reports whether the run's bump dispatch job concluded
-// successfully. A job that is missing, skipped, or still running counts as not
-// dispatched.
 func dispatchJobSucceeded(runID int64) (bool, error) {
 	cmd := exec.Command(
 		"gh", "run", "view", fmt.Sprintf("%d", runID),
@@ -157,7 +147,6 @@ func dispatchJobSucceeded(runID int64) (bool, error) {
 	return false, nil
 }
 
-// pullRequest is a partial representation of a gh pr list JSON entry.
 type pullRequest struct {
 	Number int    `json:"number"`
 	State  string `json:"state"`

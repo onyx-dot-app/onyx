@@ -1,17 +1,23 @@
 "use client";
 
-import { useCallback, useMemo, useReducer, useState } from "react";
+import { Fragment, useCallback, useMemo, useReducer, useState } from "react";
 import { humanReadableFormat } from "@opal/time";
-import { BackendChatSession } from "@/app/app/types";
+import { BackendChatSession, type Message } from "@/app/app/types";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
 import { getMultiModelResponses } from "@/lib/timeline/chat/message/multiModel";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
+import { cn } from "@opal/utils";
+import {
+  CHAT_COLUMN_ROW,
+  CHAT_GUTTER,
+  groupChatTurns,
+} from "@/lib/chat/layout";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import { IllustrationContent, RootLayout, Section } from "@opal/layouts";
 import SvgNotFound from "@opal/illustrations/not-found";
@@ -62,7 +68,6 @@ export default function SharedChatDisplay({
     rightPanelReducer,
     INITIAL_RIGHT_PANEL
   );
-  // A cited or attached document opens in the right panel
   const presentDocument = useCallback(
     (document: MinimalOnyxDocument) =>
       dispatchRightPanel({ type: "openDocument", document }),
@@ -103,7 +108,6 @@ export default function SharedChatDisplay({
   const sessionId = chatSession?.chat_session_id ?? null;
   const reloadFiles = useCallback(async () => {
     if (sessionId === null) return;
-    // No live publish adds packet files to a shared chat
     const chatLoad = startChatLoad(undefined);
     const page = await fetchSettledChatSession(sessionId, { shared: true });
     // A reload that started earlier and ended later keeps the newer list
@@ -119,7 +123,6 @@ export default function SharedChatDisplay({
       dispatchRightPanel(openCardFileAction(file, publishedFiles, pinVersion)),
     [publishedFiles]
   );
-  // The server loaded the chat with the page
   useOpenArtifactFromUrl(sessionId, openFile);
 
   const isMounted = useOnMount();
@@ -132,6 +135,12 @@ export default function SharedChatDisplay({
     () => buildModelProviderLookup(llmProviders),
     [llmProviders]
   );
+
+  const messages = useMemo(
+    () => (sharedMessageTree ? getLatestMessageChain(sharedMessageTree) : []),
+    [sharedMessageTree]
+  );
+  const turns = useMemo(() => groupChatTurns(messages), [messages]);
 
   if (!chatSession || !chat) {
     return (
@@ -151,7 +160,6 @@ export default function SharedChatDisplay({
   }
 
   const { messageTree } = chat;
-  const messages = getLatestMessageChain(messageTree);
   // The latest answer shows its actions without hover: the last row, or
   // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
@@ -182,11 +190,100 @@ export default function SharedChatDisplay({
   }
 
   // Only the owner decides the chat's requests, and not from here.
+  function renderMessage(
+    message: Message,
+    i: number,
+    multiModelResponses: ReturnType<typeof getMultiModelResponses>
+  ) {
+    if (message.type === "user") {
+      return (
+        <Fragment key={message.nodeId}>
+          <div className={CHAT_COLUMN_ROW}>
+            <HumanMessage
+              content={message.message}
+              files={message.files}
+              mentions={message.mentions}
+              setPresentingDocument={presentDocument}
+              nodeId={message.nodeId}
+            />
+          </div>
+          {multiModelResponses && (
+            <div className="w-full">
+              <MultiModelResponseView
+                responses={multiModelResponses}
+                chatState={{
+                  agent: persona,
+                  docs: [],
+                  citations: undefined,
+                  setPresentingDocument: presentDocument,
+                }}
+                llmManager={null}
+                parentMessage={message}
+                readOnly
+                alwaysShowFooter={i === latestUserIndex}
+              />
+            </div>
+          )}
+        </Fragment>
+      );
+    }
+
+    // The follow-up continues the turn, as T3 Code shows it
+    if (message.type === "agent_results") return null;
+
+    const previousMessage = i !== 0 ? messages[i - 1] : null;
+    if (previousMessage?.type === "user" && multiModelResponses) {
+      return null;
+    }
+
+    if (message.type === "assistant" || message.type === "error") {
+      return (
+        <div key={message.messageId} className={CHAT_COLUMN_ROW}>
+          {(message.type !== "error" || message.packets.length > 0) && (
+            <AgentMessage
+              rawPackets={message.packets}
+              chatState={{
+                agent: persona,
+                docs: message.documents,
+                citations: message.citations,
+                setPresentingDocument: presentDocument,
+                // Shared payload carries the model as `modelDisplayName`,
+                // not `overridden_model`. Surface it in the read-only footer.
+                overriddenModel: message.modelDisplayName ?? undefined,
+                overriddenModelProvider: message.modelDisplayName
+                  ? modelProviderLookup.get(message.modelDisplayName)
+                  : undefined,
+              }}
+              nodeId={message.nodeId}
+              llmManager={null}
+              otherMessagesCanSwitchTo={undefined}
+              onMessageSelection={undefined}
+              hideFooter={
+                message.type === "error" ||
+                messages[i + 1]?.type === "agent_results"
+              }
+              alwaysShowFooter={i === messages.length - 1}
+              disableTTS={message.type === "error"}
+            />
+          )}
+          {message.type === "error" && (
+            <ErrorBanner
+              error={message.errorMessage ?? ""}
+              errorCode={message.errorCode ?? undefined}
+              isRetryable={message.isRetryable}
+              details={message.errorDetails ?? undefined}
+            />
+          )}
+        </div>
+      );
+    }
+
+    return null;
+  }
+
   return (
     <ToolRequestDeciderContext.Provider value={false}>
       <PublishedFilesPanelContext.Provider value={filesPanel}>
-        {/* Always mounted, so a reply card opens its file whatever the Files
-          list holds. A shared chat has no Sources view. */}
         <RootLayout.RightPanel>
           <ChatRightPanel
             sessionId={chatSession.chat_session_id}
@@ -255,126 +352,41 @@ export default function SharedChatDisplay({
             </div>
 
             {isMounted ? (
-              <Section justifyContent="start" height="auto" gap={0}>
-                {messages.map((message, i) => {
-                  if (message.type === "user") {
-                    const multiModelResponses = getMultiModelResponses(
-                      message,
-                      messageTree,
-                      modelProviderLookup
-                    );
+              <div className={cn("w-full", CHAT_GUTTER)}>
+                <Section
+                  justifyContent="start"
+                  height="auto"
+                  gap={8}
+                  padding={[4, 0, 8, 0]}
+                >
+                  {turns.map((turn) => {
+                    const multiModelResponses =
+                      turn.first.type === "user"
+                        ? getMultiModelResponses(
+                            turn.first,
+                            messageTree,
+                            modelProviderLookup
+                          )
+                        : null;
                     return (
                       <Section
-                        key={message.messageId}
+                        key={turn.first.nodeId}
                         justifyContent="start"
                         height="auto"
-                        gap={0}
+                        gap={8}
                       >
-                        <div className="w-[min(50rem,100%)]">
-                          <HumanMessage
-                            content={message.message}
-                            files={message.files}
-                            setPresentingDocument={presentDocument}
-                            nodeId={message.nodeId}
-                          />
-                        </div>
-                        {/* Multi-model turns render every response side-by-side,
-                          full width, mirroring the author's comparison. */}
-                        {multiModelResponses && (
-                          <div className="w-full px-4 pt-12">
-                            <MultiModelResponseView
-                              responses={multiModelResponses}
-                              chatState={{
-                                agent: persona,
-                                docs: [],
-                                citations: undefined,
-                                setPresentingDocument: presentDocument,
-                              }}
-                              llmManager={null}
-                              parentMessage={message}
-                              readOnly
-                              alwaysShowFooter={i === latestUserIndex}
-                            />
-                          </div>
+                        {turn.rows.map((message, offset) =>
+                          renderMessage(
+                            message,
+                            turn.startIndex + offset,
+                            multiModelResponses
+                          )
                         )}
                       </Section>
                     );
-                  }
-
-                  // The follow-up continues the turn, as T3 Code shows it
-                  if (message.type === "agent_results") return null;
-
-                  // Non-user (assistant or error): skip the single child the
-                  // chain surfaced when its parent is a multi-model turn. The
-                  // panels already render every response, including failures.
-                  const previousMessage = i !== 0 ? messages[i - 1] : null;
-                  if (
-                    previousMessage?.type === "user" &&
-                    getMultiModelResponses(
-                      previousMessage,
-                      messageTree,
-                      modelProviderLookup
-                    )
-                  ) {
-                    return null;
-                  }
-
-                  if (
-                    message.type === "assistant" ||
-                    message.type === "error"
-                  ) {
-                    return (
-                      <div
-                        key={message.messageId}
-                        className="w-[min(50rem,100%)]"
-                      >
-                        {(message.type !== "error" ||
-                          message.packets.length > 0) && (
-                          <AgentMessage
-                            rawPackets={message.packets}
-                            chatState={{
-                              agent: persona,
-                              docs: message.documents,
-                              citations: message.citations,
-                              setPresentingDocument: presentDocument,
-                              // Shared payload carries the model as `modelDisplayName`,
-                              // not `overridden_model`. Surface it in the read-only footer.
-                              overriddenModel:
-                                message.modelDisplayName ?? undefined,
-                              overriddenModelProvider: message.modelDisplayName
-                                ? modelProviderLookup.get(
-                                    message.modelDisplayName
-                                  )
-                                : undefined,
-                            }}
-                            nodeId={message.nodeId}
-                            llmManager={null}
-                            otherMessagesCanSwitchTo={undefined}
-                            onMessageSelection={undefined}
-                            // A turn's actions show once, under its last answer
-                            hideFooter={
-                              message.type === "error" ||
-                              messages[i + 1]?.type === "agent_results"
-                            }
-                            alwaysShowFooter={i === messages.length - 1}
-                            disableTTS={message.type === "error"}
-                          />
-                        )}
-                        {message.type === "error" && (
-                          <ErrorBanner
-                            error={message.errorMessage ?? ""}
-                            errorCode={message.errorCode ?? undefined}
-                            isRetryable={message.isRetryable}
-                            details={message.errorDetails ?? undefined}
-                          />
-                        )}
-                      </div>
-                    );
-                  }
-
-                  return null;
-                })}
-              </Section>
+                  })}
+                </Section>
+              </div>
             ) : (
               <Section
                 justifyContent="start"
@@ -383,12 +395,14 @@ export default function SharedChatDisplay({
                 padding={4}
                 className="flex-1 min-h-0"
               >
-                <ChatHistoryLoader className="max-w-200" />
+                <ChatHistoryLoader className={CHAT_COLUMN_ROW} />
               </Section>
             )}
           </Section>
 
-          <div className="w-full max-w-200 mx-auto px-4 pb-4">
+          <div
+            className={cn(CHAT_COLUMN_ROW, CHAT_GUTTER, groupChatTurns, "pb-4")}
+          >
             <SharedAppInputBar />
           </div>
         </Section>

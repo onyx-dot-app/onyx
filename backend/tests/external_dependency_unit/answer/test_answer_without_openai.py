@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session
 from onyx.chat.models import AnswerStreamPart
 from onyx.chat.process_message import handle_stream_message_objects
 from onyx.db.chat import create_chat_session
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
     fetch_existing_llm_providers,
     remove_llm_provider,
-    update_default_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.llm.constants import LlmProviderNames
@@ -22,6 +22,7 @@ from onyx.server.manage.llm.models import (
 )
 from onyx.server.query_and_chat.models import MessageResponseIDInfo, SendMessageRequest
 from onyx.server.query_and_chat.streaming_models import StreamingError
+from tests.common.models import CI_ANTHROPIC_MODEL
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.utils.secret_names import TestSecret
@@ -42,7 +43,7 @@ def test_answer_with_only_anthropic_provider(
     for provider in fetch_existing_llm_providers(db_session, [LLMModelFlowType.CHAT]):
         remove_llm_provider(db_session, provider.id)
 
-    anthropic_model = "claude-haiku-4-5-20251001"
+    anthropic_model = CI_ANTHROPIC_MODEL
     provider_name = f"anthropic-test-{uuid4().hex}"
 
     anthropic_provider = upsert_llm_provider(
@@ -53,7 +54,7 @@ def test_answer_with_only_anthropic_provider(
             is_public=True,
             groups=[],
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=anthropic_model, is_visible=True)
+                ModelConfigurationUpsertRequest(name=anthropic_model, is_enabled=True)
             ],
             api_key_changed=True,
         ),
@@ -61,11 +62,11 @@ def test_answer_with_only_anthropic_provider(
     )
 
     try:
-        update_default_model(
-            provider_id=anthropic_provider.id,
-            model=anthropic_model,
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=anthropic_provider.id,
+            model_name=anthropic_model,
         )
 
         test_user = create_test_user(db_session, email_prefix="anthropic_only")

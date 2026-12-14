@@ -118,7 +118,6 @@ def batch(
         db_session.commit()
         for cc_pair in (pair, other):
             cleanup_cc_pair(db_session, cc_pair)
-        # The failure path leaves unlinked rows that no cc_pair cleanup owns.
         db_session.query(DbDocument).filter(DbDocument.id.in_(seeded.all_ids)).delete(
             synchronize_session=False
         )
@@ -162,7 +161,6 @@ def test_batch_deletes_exclusive_docs_and_resyncs_shared_docs(
 
     assert get_doc_row(db_session, batch.shared_id) is not None
     assert _connector_counts(db_session, [batch.shared_id]) == {batch.shared_id: 1}
-    # The index carries the shared doc's new links on every chunk.
     client = OpenSearchIndexClient(index_name=test_index_name)
     tenant_state = TenantState(tenant_id=TENANT_ID, multitenant=False)
     for chunk_index in range(CHUNKS_PER_DOC):
@@ -249,7 +247,6 @@ def test_last_retry_hands_every_doc_to_reconciliation_and_counts_prune_failures(
         assert row.last_modified is not None
         assert modified_at is None or row.last_modified > modified_at
 
-    # The missing id is not a failed doc.
     assert RedisConnector(TENANT_ID, batch.pair.id).prune.failed_docs == 3
 
 
@@ -272,7 +269,6 @@ def test_failed_shared_update_still_completes_exclusive_deletes(
     assert result.successful(), result.traceback
     assert result.result is False
 
-    # The exclusive docs are fully deleted, not left as unlinked rows.
     for doc_id in batch.exclusive_ids:
         assert get_doc_row(db_session, doc_id) is None
     assert opensearch_index.get_documents_with_any_chunk(batch.exclusive_ids) == set()

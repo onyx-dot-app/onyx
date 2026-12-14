@@ -107,7 +107,6 @@ export function usePacedTurnGroups(
   // (mobile's react-hooks lint forbids referencing a value before it's declared).
   const revealNextPendingStepRef = useRef<() => void>(() => {});
 
-  // Reveal one queued step per fire, then reschedule if more remain.
   const revealNextPendingStep = useCallback(() => {
     const state = stateRef.current;
 
@@ -140,7 +139,6 @@ export function usePacedTurnGroups(
   const shouldBypassPacing =
     stopPacketSeen && revealedStepKeys.size === 0 && toolTurnGroups.length > 0;
 
-  // Process incoming turn groups (reset → transition → stop-flush → reveal/queue).
   useEffect(() => {
     // Reset the ref bookkeeping + timer on a message switch (the published mirrors were already
     // cleared synchronously during render, above).
@@ -154,7 +152,6 @@ export function usePacedTurnGroups(
 
     const state = stateRef.current;
 
-    // Recompute bypass from the (post-reset) ref rather than the render-time published value.
     const bypassNow =
       stopPacketSeen &&
       state.revealedStepKeys.size === 0 &&
@@ -169,7 +166,6 @@ export function usePacedTurnGroups(
     }
     prevFinalAnswerComingRef.current = finalAnswerComing;
 
-    // STOP: flush every pending step immediately.
     if (stopPacketSeen && !state.stopPacketSeen) {
       state.stopPacketSeen = true;
 
@@ -194,7 +190,6 @@ export function usePacedTurnGroups(
       }
     }
 
-    // New = not yet revealed and not already queued.
     const pendingKeys = new Set(state.pendingSteps.map((s) => s.key));
     const newSteps: TransformedStep[] = [];
     for (const step of allSteps) {
@@ -211,7 +206,6 @@ export function usePacedTurnGroups(
         return;
       }
 
-      // All steps revealed, nothing pending or timing — pacing complete.
       if (
         state.pendingSteps.length === 0 &&
         !state.pacingTimer &&

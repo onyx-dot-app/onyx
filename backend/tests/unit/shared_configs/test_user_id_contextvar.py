@@ -35,7 +35,6 @@ def test_get_current_user_id_returns_set_value() -> None:
 
 
 def test_get_current_user_id_none_when_unset() -> None:
-    # Background-worker case: no request context populated the var.
     assert get_current_user_id() is None
 
 

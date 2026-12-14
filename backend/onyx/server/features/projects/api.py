@@ -66,8 +66,6 @@ router = APIRouter(prefix="/user/projects")
 
 _TEMP_IDS = TypeAdapter(list[str])
 
-# `user_project.name` and `user_project.description` are both varchar(255). Longer
-# values make Postgres reject the write, which surfaces as a 500.
 _MAX_PROJECT_FIELD_LENGTH = 255
 
 
@@ -248,7 +246,6 @@ def upload_user_files(
             except json.JSONDecodeError:
                 parsed_temp_id_map = None
 
-        # Use our consolidated function that handles indexing properly
         categorized_files_result = upload_files_to_user_files_with_indexing(
             files=files,
             project_id=project_id,
@@ -325,7 +322,6 @@ def unlink_user_file_from_project(
     if user_file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
 
-    # Remove the association if it exists
     if user_file in project.user_files:
         project.user_files.remove(user_file)
         user_file.needs_project_sync = True
@@ -492,11 +488,9 @@ def delete_project(
     if project is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Project not found")
 
-    # Unlink chat sessions from this project
     for chat in project.chat_sessions:
         chat.project_id = None
 
-    # Unlink many-to-many user files association (Project__UserFile)
     for uf in list(project.user_files):
         project.user_files.remove(uf)
 
@@ -521,7 +515,6 @@ def delete_user_file(
     if user_file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
 
-    # Check associations with projects and assistants (personas)
     project_names = [project.name for project in user_file.projects]
     assistant_names = [assistant.name for assistant in user_file.assistants]
 
@@ -697,7 +690,6 @@ def get_project_total_token_count(
 ) -> TokenCountResponse:
     """Return sum of token_count for all user files in the given project for the current user."""
 
-    # Verify the project belongs to the current user
     user_id = user.id
     project = get_owned_user_project(project_id, user_id, db_session)
     if project is None:

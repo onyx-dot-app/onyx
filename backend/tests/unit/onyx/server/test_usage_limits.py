@@ -117,9 +117,7 @@ class TestGetLimitForUsageType:
             "fetch_versioned_implementation",
             return_value=lambda _tenant_id: overrides,
         ):
-            # Trial field set: the override is the new total, not an addition.
             assert get_limit_for_usage_type(UsageType.LLM_COST, True, _TENANT) == 5000
-            # Paid field unset: the paid policy still applies.
             assert (
                 get_limit_for_usage_type(UsageType.LLM_COST, False, _TENANT)
                 == CLOUD_PAID.allowances[UsageType.LLM_COST].limit
@@ -367,8 +365,6 @@ class TestIsOnyxManagedProvider:
                 {"vertex_credentials": _ONYX_SERVICE_ACCOUNT},
                 False,
             ),
-            # The tenant's own service account, or another provider carrying
-            # the same string, is not Onyx's Vertex.
             (
                 True,
                 _VERTEX,
@@ -841,6 +837,16 @@ class TestPlaygroundRefusals:
         ):
             yield telemetry, cache
 
+    @pytest.mark.parametrize("usage_type", list(UsageType))
+    def test_states_the_fact_without_the_way_to_sales(
+        self, usage_type: UsageType
+    ) -> None:
+        # The web adds the handoff that fits the user who reads it.
+        detail = usage_limits._playground_refusal_detail(
+            usage_type, UsageLimitExceededError(usage_type, 6.0, 5.0, None)
+        )
+        assert "sales" not in detail.lower()
+
     def _refuse(self, usage_type: UsageType, period: UsagePeriod) -> OnyxError:
         with (
             patch.object(
@@ -860,8 +866,7 @@ class TestPlaygroundRefusals:
         error = self._refuse(UsageType.LLM_COST, period)
         assert error.detail == (
             "Your team has used this trial week's allowance. Your messages are "
-            "not lost: chat opens again when the next trial week starts, or "
-            "talk to sales to lift it now."
+            "not lost: chat opens again when the next trial week starts."
         )
         assert error.extra is not None
         assert error.extra["policy"] == LimitPolicyName.PLAYGROUND.value
@@ -876,8 +881,7 @@ class TestPlaygroundRefusals:
         error = self._refuse(UsageType.CHUNKS_INDEXED, whole_trial)
         assert error.detail == (
             "Your team has used the playground's indexing allowance for this "
-            "trial. What is already indexed stays searchable. Talk to sales to "
-            "raise it."
+            "trial. What is already indexed stays searchable."
         )
         assert error.extra is not None
         assert "reset_at" not in error.extra
@@ -985,8 +989,7 @@ class TestMessagesPerUser:
                     call()
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
-                    "You've reached the playground's message limit for this trial. "
-                    "Talk to sales to raise it."
+                    "You've reached the playground's message limit for this trial."
                 )
                 assert exc_info.value.extra is not None
                 assert exc_info.value.extra["scope"] == LimitScope.USER.value
@@ -1078,7 +1081,7 @@ class TestDeepResearchRunsPerUser:
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
                     "You've reached the playground's deep research limit for this "
-                    "trial. Talk to sales to raise it."
+                    "trial."
                 )
             else:
                 call()
@@ -1124,7 +1127,7 @@ class TestConnectorsPerTenant:
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
                     f"Your team has reached the playground's limit of {limit} "
-                    "connectors. Remove one, or talk to sales to raise it."
+                    "connectors. Remove one to add another."
                 )
                 assert exc_info.value.extra is not None
                 assert exc_info.value.extra["scope"] == LimitScope.TENANT.value
@@ -1152,7 +1155,7 @@ class TestRefuseUsage:
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
         assert exc_info.value.detail == (
             "Your team has reached the playground's limit of 5 connectors. "
-            "Remove one, or talk to sales to raise it."
+            "Remove one to add another."
         )
         assert exc_info.value.extra is not None
         assert exc_info.value.extra["limit_type"] == UsageType.CONNECTORS.value
@@ -1286,7 +1289,7 @@ class TestStoragePerTenant:
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
                     f"Your team has used the playground's {limit / 1024**3:g} GB "
-                    "of file storage. Delete files, or talk to sales to raise it."
+                    "of file storage. Delete files to add more."
                 )
             else:
                 call()
@@ -1325,3 +1328,93 @@ class TestCheckStorageLimit:
         self, megabytes: int, expected: int
     ) -> None:
         assert usage_limits._megabytes_as_bytes(megabytes) == expected
+
+
+class TestIntegrationCaps:
+    @pytest.mark.parametrize(
+        "usage_type", [UsageType.MCP_SERVERS, UsageType.CUSTOM_APIS]
+    )
+    @pytest.mark.parametrize("playground", [True, False])
+    def test_only_the_playground_caps_integrations(
+        self, usage_type: UsageType, playground: bool
+    ) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert usage_limits.is_usage_type_limited(usage_type) is playground
+
+    @pytest.mark.parametrize(
+        ("usage_type", "count", "noun"),
+        [
+            (UsageType.MCP_SERVERS, "count_mcp_servers", "MCP servers"),
+            (UsageType.CUSTOM_APIS, "count_custom_apis", "custom APIs"),
+        ],
+    )
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_refuses_the_one_past_the_cap(
+        self, usage_type: UsageType, count: str, noun: str, refused: bool
+    ) -> None:
+        """The count includes the one just added: past the limit it is
+        refused; at the limit it fits."""
+        limit = PLAYGROUND.allowances[usage_type].limit
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db,
+                count,
+                return_value=limit + 1 if refused else limit,
+            ),
+        ):
+            call = partial(check_usage_and_raise, MagicMock(), usage_type, "t")
+            if not refused:
+                call()
+                return
+            with pytest.raises(OnyxError) as exc_info:
+                call()
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert exc_info.value.detail == (
+            f"Your team has reached the playground's limit of {limit} {noun}. "
+            "Your own Onyx has no such limit. Remove one to add another."
+        )
+
+    def test_locks_then_checks_the_added_one(self) -> None:
+        events: list[str] = []
+        db_session = MagicMock()
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(
+                usage_limits.tenant_usage_db,
+                "lock_tenant_integrations",
+                side_effect=lambda *_: events.append("lock"),
+            ) as lock,
+            patch.object(
+                usage_limits,
+                "check_usage_and_raise",
+                side_effect=lambda **_: events.append("check"),
+            ) as check,
+        ):
+            usage_limits.check_integration_cap(db_session, "t", UsageType.MCP_SERVERS)
+        assert events == ["lock", "check"]
+        lock.assert_called_once_with(db_session, "t")
+        check.assert_called_once_with(
+            db_session=db_session,
+            usage_type=UsageType.MCP_SERVERS,
+            tenant_id="t",
+        )
+
+    def test_off_the_playground_nothing_is_locked_or_checked(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(
+                usage_limits.tenant_usage_db, "lock_tenant_integrations"
+            ) as lock,
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_integration_cap(MagicMock(), "t", UsageType.CUSTOM_APIS)
+        lock.assert_not_called()
+        check.assert_not_called()

@@ -1,10 +1,14 @@
-import { useMemo } from "react";
-import { useLocale } from "next-intl";
+import { useCallback, useMemo } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import type { CustomizePanel } from "@/lib/customize/paths";
-import { memberPluginEntries, panelShowsSkill } from "@/lib/plugins/directory";
-import { useUser } from "@/providers/UserProvider";
+import {
+  memberPluginEntries,
+  panelPluginSkills,
+} from "@/lib/plugins/directory";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import type { Skill } from "@/lib/skills/types";
 
 /** The panel that the current page sits in. */
 export function usePanel(): CustomizePanel {
@@ -14,19 +18,46 @@ export function usePanel(): CustomizePanel {
 /** The plugins that a panel lists, from the user's skills. */
 export function usePluginEntries(panel: CustomizePanel) {
   const locale = useLocale();
-  const { user } = useUser();
   const skills = useUserSkills();
-  const userEmail = user?.email ?? null;
   const entries = useMemo(
     () =>
       memberPluginEntries(
-        (skills.data?.customs ?? []).filter(
-          (skill) => skill.kind === "plugin" && panelShowsSkill(skill, panel)
+        panelPluginSkills(skills.data, panel).filter(
+          (skill) => skill.kind === "plugin"
         ),
-        userEmail,
         locale
       ),
-    [skills.data, panel, userEmail, locale]
+    [skills.data, panel, locale]
   );
-  return { skills, entries, userEmail };
+  return { skills, entries };
+}
+
+/** A skill's shown name: a built-in has a translated name in place of its
+ * name, which is its stable built-in id (its `id` differs per deployment). */
+export function useSkillName(): (
+  skill: Pick<Skill, "source" | "id" | "name">
+) => string {
+  const t = useTranslations("customize.builtinNames");
+  return useCallback(
+    (skill) =>
+      skill.source === "builtin" && skill.name === "pptx"
+        ? t("pptx")
+        : skill.name,
+    [t]
+  );
+}
+
+/** An integration's card line: its own description; else its kind and
+ * host. */
+export function useIntegrationDescription(): (
+  integration: Pick<MemberIntegration, "description" | "shape" | "server_url">
+) => string | undefined {
+  const t = useTranslations("customize.integrations");
+  return (integration) => {
+    if (integration.description) return integration.description;
+    const url = integration.server_url;
+    const host = url && URL.canParse(url) ? new URL(url).host : null;
+    const kind = t(`kind.${integration.shape}`);
+    return host ? t("kindAt", { kind, host }) : kind;
+  };
 }

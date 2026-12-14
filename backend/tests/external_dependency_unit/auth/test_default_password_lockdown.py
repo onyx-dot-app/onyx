@@ -115,10 +115,8 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     app.dependency_overrides.clear()
 
 
-def _create_provider(client: TestClient, provider_names: list[str]) -> None:
-    name = f"lockdown-{uuid4().hex[:8]}"
-    provider_names.append(name)
-    body: dict[str, Any] = {
+def _provider_body(name: str) -> dict[str, Any]:
+    return {
         "name": name,
         "display_name": "Lockdown IdP",
         "provider_type": SSOProviderType.OIDC.value,
@@ -129,7 +127,12 @@ def _create_provider(client: TestClient, provider_names: list[str]) -> None:
         },
         "allowed_email_domains": ["example.com"],
     }
-    response = client.post("/admin/sso/provider", json=body)
+
+
+def _create_provider(client: TestClient, provider_names: list[str]) -> None:
+    name = f"lockdown-{uuid4().hex[:8]}"
+    provider_names.append(name)
+    response = client.post("/admin/sso/provider", json=_provider_body(name))
     assert response.status_code == 200, response.text
 
 
@@ -184,3 +187,37 @@ def test_later_provider_does_not_arm(
 
     _sso_login(_user([Permission.FULL_ADMIN_PANEL_ACCESS.value]))
     assert load_effective_uncached().password_auth_enabled
+
+
+def test_failed_first_create_disarms(
+    client: TestClient,
+    provider_names: list[str],  # noqa: ARG001 — requested for the settings reset
+) -> None:
+    with patch("onyx.server.manage.sso.api.fetch_sso_providers", return_value=[]):
+        response = client.post(
+            "/admin/sso/provider", json=_provider_body("Not A Valid Name")
+        )
+    assert response.status_code == 400, response.text
+    assert not _is_armed()
+
+
+def test_failed_create_keeps_flag_of_concurrent_first_create(
+    client: TestClient,
+    provider_names: list[str],  # noqa: ARG001 — requested for the settings reset
+) -> None:
+    all_provider_reads: list[bool] = []
+
+    def fetch(_db_session: Session, enabled_only: bool) -> list[Any]:
+        if enabled_only:
+            return []
+        all_provider_reads.append(True)
+        # The second read sees a provider that a concurrent request committed.
+        return [] if len(all_provider_reads) == 1 else [SimpleNamespace()]
+
+    with patch("onyx.server.manage.sso.api.fetch_sso_providers", side_effect=fetch):
+        response = client.post(
+            "/admin/sso/provider", json=_provider_body("Not A Valid Name")
+        )
+    assert response.status_code == 400, response.text
+    assert len(all_provider_reads) == 2
+    assert _is_armed()

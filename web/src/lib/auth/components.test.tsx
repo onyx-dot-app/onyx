@@ -17,12 +17,17 @@ jest.mock("next/navigation", () => ({
 }));
 
 const mockLoad = jest.fn();
+const mockGo = jest.fn();
 jest.mock("@opal/navigation", () => {
   const actual =
     jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation");
   return {
     ...actual,
-    useNavigation: () => ({ ...actual.useNavigation(), load: mockLoad }),
+    useNavigation: () => ({
+      ...actual.useNavigation(),
+      load: mockLoad,
+      go: mockGo,
+    }),
   };
 });
 
@@ -257,6 +262,34 @@ describe("Email/Password Signup Workflow", () => {
         "An account already exists with the specified email."
       );
     });
+  });
+
+  test("sends a Cloud sign-up without a sign-up link to the page that explains it", async () => {
+    const user = setupUser();
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      json: async () => ({ detail: "CLOUD_SIGNUP_CODE_REQUIRED" }),
+    } as Response);
+
+    render(<EmailPasswordForm label="create" />);
+
+    await user.type(
+      screen.getByPlaceholderText(/email@yourcompany.com/i),
+      "newuser@example.com"
+    );
+    await user.type(screen.getByTestId("password"), "Securepassword1");
+    await user.click(screen.getByRole("button", { name: /create account/i }));
+
+    await waitFor(() =>
+      expect(mockGo).toHaveBeenCalledWith(
+        "/auth/error?error=CLOUD_SIGNUP_CODE_REQUIRED"
+      )
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+    // No login attempt follows a refused sign-up.
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   test("shows rate limit error toast when too many requests", async () => {

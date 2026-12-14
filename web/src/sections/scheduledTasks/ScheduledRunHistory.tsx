@@ -6,12 +6,14 @@ import useSWRInfinite from "swr/infinite";
 import { useTranslations } from "next-intl";
 import {
   Button,
+  IconTooltip,
   Table,
   Text,
   Tooltip,
   type TableColumn,
 } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
+import { SvgAlertTriangle } from "@opal/icons";
 import { SvgLongWait } from "@opal/illustrations";
 import { useScreenSize } from "@opal/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
@@ -64,8 +66,6 @@ function ClosedCell({ run, children }: ClosedCellProps) {
   const [hovered, setHovered] = useState(false);
   const [tapped, setTapped] = useState(false);
 
-  // A touch screen has no hover: a tap opens the reason and a tap anywhere
-  // else closes it.
   useEffect(() => {
     if (!tapped) return;
     function closeOnOutsidePress(event: PointerEvent) {
@@ -81,7 +81,16 @@ function ClosedCell({ run, children }: ClosedCellProps) {
     // Not dimmed: a run without a chat (queued, skipped or older) is still a
     // run to read. The tooltip says why it does not open. The cell tracks its
     // own hover, so the whole cell shows it, and a tap shows it on touch.
-    <Tooltip tooltip={t(reason)} side="top" open={hovered || tapped}>
+    <Tooltip
+      tooltip={
+        // A sign-in skip names what to fix, which the cell can cut off.
+        run.skip_reason === "needs_sign_in" && run.error_detail
+          ? run.error_detail
+          : t(reason)
+      }
+      side="top"
+      open={hovered || tapped}
+    >
       <div
         ref={cellRef}
         data-run-closed
@@ -216,12 +225,16 @@ export default function ScheduledRunHistory({
     const summary = run.summary ? answerPlainText(run.summary) : "";
     if (summary) return summary;
     if (closedReason(run) === "retired") return t("retiredDetail");
-    // A generic failure says more with the reason the server saved.
+    if (run.error_class === "needs_integration" && run.error_detail)
+      return t("needsIntegration", { names: run.error_detail });
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
     if (run.error_class)
       return t("errorClass", { errorClass: run.error_class });
-    return run.skip_reason ?? "";
+    if (run.skip_reason === "needs_sign_in" && run.error_detail)
+      return run.error_detail;
+    if (run.skip_reason) return t("skipReason", { reason: run.skip_reason });
+    return "";
   }
 
   // Phone screens drop these, so the table fits the screen width.
@@ -317,15 +330,31 @@ export default function ScheduledRunHistory({
       truncate: true,
       cell: (_detail, row) => (
         <ClosedCell run={row}>
-          <Text
-            as="p"
-            font="main-ui-body"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip={closedReason(row) === null}
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            height="auto"
+            gap={1}
           >
-            {runDetail(row)}
-          </Text>
+            {/* The keyboard reaches a skip reason that the cell cuts off; the
+                cell's own tooltip says why the run does not open. */}
+            {row.status === "SKIPPED" && runDetail(row) && (
+              <IconTooltip
+                icon={SvgAlertTriangle}
+                status="warning"
+                tooltip={runDetail(row)}
+              />
+            )}
+            <Text
+              as="p"
+              font="main-ui-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip={closedReason(row) === null}
+            >
+              {runDetail(row)}
+            </Text>
+          </Section>
         </ClosedCell>
       ),
     },

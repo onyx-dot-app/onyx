@@ -30,8 +30,6 @@ import { MessageRow } from "@/components/chat/MessageRow";
 import { ToolApprovalCard } from "@/components/chat/ToolApprovalCard";
 import SvgArrowRight from "@/icons/arrow-right";
 import SvgPlug from "@/icons/plug";
-import SvgGmail from "@/logos/gmail";
-import SvgGoogleCalendar from "@/logos/google-calendar";
 import {
   recoverChatSession,
   watchBackgroundAgents,
@@ -126,6 +124,22 @@ describe("ToolApprovalCard", () => {
     expect(view.getByText("Approval requested: Lookup")).toBeTruthy();
     expect(view.getByText("query")).toBeTruthy();
     expect(view.getByText("weather")).toBeTruthy();
+  });
+
+  it("shows and speaks a hook's reason without bidi controls", () => {
+    const view = render(
+      <ToolApprovalCard
+        approval={{
+          turnIndex: 0,
+          request: { ...request, reason: "Checks\u202E the query." },
+          status: "pending",
+        }}
+      />,
+    );
+    expect(view.getByText("Checks the query.")).toBeTruthy();
+    expect(
+      view.getByLabelText("Approval requested: Lookup. Checks the query."),
+    ).toBeTruthy();
   });
 
   it("offers no approval for the chat when the action asks each time", () => {
@@ -305,19 +319,16 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       {
         id: 1,
         name: "Gmail",
-        app_type: "GMAIL",
         needs_sign_in: false,
       },
       {
         id: 2,
         name: "Linear",
-        app_type: null,
         needs_sign_in: true,
       },
       {
         id: 3,
         name: "Team calendar",
-        app_type: "GOOGLE_CALENDAR",
         needs_sign_in: false,
       },
     ],
@@ -379,16 +390,13 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       view.getByText("Every day at 9:00 AM · America/New_York"),
     ).toBeTruthy();
     expect(view.queryByText(/Daily digest/)).toBeNull();
-    // The header names the schedule for a screen reader too.
     expect(
       view.getByLabelText(
         "Create scheduled task. Every day at 9:00 AM · America/New_York",
       ),
     ).toBeTruthy();
     const integrations = view.getByLabelText("3 integrations, 1 need sign-in");
-    for (const logo of [SvgGmail, SvgPlug, SvgGoogleCalendar]) {
-      expect(within(integrations).UNSAFE_getByType(logo)).toBeTruthy();
-    }
+    expect(within(integrations).UNSAFE_getByType(SvgPlug)).toBeTruthy();
     expect(view.getByLabelText("2 skills")).toBeTruthy();
     expect(view.getByText("Summarize my unread mail.")).toBeTruthy();
     expect(view.getByText("Create")).toBeTruthy();
@@ -425,7 +433,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       <ToolApprovalCard
         approval={taskApproval({
           ...task,
-          // A built-in and a custom skill can share a name.
           skills: [
             ...task.skills,
             { ...task.skills[1], id: "x", name: "triage" },
@@ -448,8 +455,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
     consoleError.mockRestore();
   });
 
-  // The layouts that the two-line preview and the hidden full copy of the prompt report, for a
-  // prompt of this many 16pt lines.
   function layOutPrompt(view: ReturnType<typeof render>, lineCount: number) {
     const [preview, full] = view.getAllByTestId(/^scheduled-task-prompt/, {
       includeHiddenElements: true,
@@ -476,7 +481,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
 
     expect(prompt.props.numberOfLines).toBeUndefined();
     expect(view.getByText("Show less")).toBeTruthy();
-    // The rest of the card stays as it was.
     expect(view.getByLabelText("3 integrations, 1 need sign-in")).toBeTruthy();
   });
 
@@ -660,6 +664,24 @@ describe("ToolApprovalCard scheduled task approvals", () => {
     expect(view.getByText("Summarize my unread mail.")).toBeTruthy();
   });
 
+  it("shows and speaks a hook's reason on a task card", () => {
+    const pending = taskApproval(task);
+    const view = render(
+      <ToolApprovalCard
+        approval={{
+          ...pending,
+          request: { ...pending.request, reason: "Needs\u2066 review." },
+        }}
+      />,
+    );
+    expect(view.getByText("Needs review.")).toBeTruthy();
+    expect(
+      view.getByLabelText(
+        "Create scheduled task. Every day at 9:00 AM · America/New_York. Needs review.",
+      ),
+    ).toBeTruthy();
+  });
+
   it.each<[string, Record<string, unknown>, string | undefined]>([
     ["another kind", { ...task, kind: "artifact_delete" }, undefined],
     ["a missing prompt", { ...task, prompt: undefined }, undefined],
@@ -721,7 +743,6 @@ describe("ToolApprovalCard continuation", () => {
     placement: { turn_index: 0 },
     obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
   };
-  // The continuation's stream ID is no message ID.
   const continuation = { stream_id: 40, response_ids: [2] };
 
   function openPausedResponse(requests: ToolApprovalRequest[]) {
@@ -749,7 +770,6 @@ describe("ToolApprovalCard continuation", () => {
     useToolApprovalUi.setState({ localStatuses: new Map(), nudgeSeq: 0 });
   });
 
-  // "Approve for this chat" also approves the waiting sibling on the server.
   it("follows the continuation the decision names while a sibling card still shows", async () => {
     openPausedResponse([request, { ...request, approval_id: "a2" }]);
     postMock.mockResolvedValue({

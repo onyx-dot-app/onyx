@@ -132,7 +132,6 @@ def user(**overrides: Any) -> ZoomUser:
     return ZoomUser(**(fields | overrides))
 
 
-# The built-in "Signed-in users in my account" rule of the test account.
 ACCOUNT_RULE_ID = "internally_GB7nutLVSz-Aoi3nrsxZrw"
 
 

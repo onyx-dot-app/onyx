@@ -133,19 +133,12 @@ SHARED_DOCUMENTS_MAP = {
     "Documentos": "Documentos compartidos",
 }
 
-# `driveType` values that identify a user's primary OneDrive (as opposed to an
-# extra "documentLibrary" added to the personal site). OneDrive personal returns
-# "personal", OneDrive for Business returns "business".
 ONEDRIVE_PRIMARY_DRIVE_TYPES = frozenset({"personal", "business"})
 PERSONAL_SITE_URL_MARKER = "/personal/"
-# A listed site on the OneDrive host is a personal site, which this connector
-# leaves to the OneDrive connector.
 ONEDRIVE_HOST_MARKER = "-my.sharepoint"
 
 ASPX_EXTENSION = ".aspx"
 
-# Conversion reads the access of one folder, library or site at a time under
-# one of these locks, chosen by a hash of its key.
 _CONTAINER_LOCK_COUNT = 64
 # The self-check: about one in this many files that inherit, and the first
 # _SELF_CHECK_FIRST_FILES of each listing run in each process, also get a
@@ -354,8 +347,6 @@ _EPOCH = datetime.fromtimestamp(0, tz=timezone.utc)
 # folders yields some folder nodes again.
 MAX_SEEN_HIERARCHY_NODE_IDS = 20_000
 
-# What one step of the walk yields: documents on the fetching path, stubs on
-# the listing path, and hierarchy nodes and failures on both.
 _WalkItem = Document | ConnectorFailure | HierarchyNode | SlimDocument
 _WalkOutput = Generator[_WalkItem, None, "SharepointConnectorCheckpoint"]
 
@@ -502,19 +493,15 @@ def _convert_sitepage_to_document(
     treat_sharing_link_as_public: bool = False,
 ) -> Document:
     """Convert a SharePoint site page to a Document object."""
-    # Extract text content from the site page
     page_text = ""
-    # Get title and description
     title = cast(str, site_page.get("title", ""))
     description = cast(str, site_page.get("description", ""))
 
-    # Build the text content
     if title:
         page_text += f"# {title}\n\n"
     if description:
         page_text += f"{description}\n\n"
 
-    # Extract content from canvas layout if available
     canvas_layout = site_page.get("canvasLayout", {})
     if canvas_layout:
         horizontal_sections = canvas_layout.get("horizontalSections", [])
@@ -523,15 +510,11 @@ def _convert_sitepage_to_document(
             for column in columns:
                 webparts = column.get("webparts", [])
                 for webpart in webparts:
-                    # Extract text from different types of webparts
                     webpart_type = webpart.get("@odata.type", "")
 
-                    # Extract text from text webparts
                     if webpart_type == "#microsoft.graph.textWebPart":
                         inner_html = webpart.get("innerHtml", "")
                         if inner_html:
-                            # Basic HTML to text conversion
-                            # Remove HTML tags but preserve some structure
                             text_content = re.sub(r"<br\s*/?>", "\n", inner_html)
                             text_content = re.sub(r"<li>", "• ", text_content)
                             text_content = re.sub(r"</li>", "\n", text_content)
@@ -542,20 +525,16 @@ def _convert_sitepage_to_document(
                             text_content = re.sub(r"<p[^>]*>", "\n", text_content)
                             text_content = re.sub(r"</p>", "\n", text_content)
                             text_content = re.sub(r"<[^>]+>", "", text_content)
-                            # Decode HTML entities
                             text_content = html.unescape(text_content)
-                            # Clean up extra whitespace
                             text_content = re.sub(
                                 r"\n\s*\n", "\n\n", text_content
                             ).strip()
                             if text_content:
                                 page_text += f"{text_content}\n\n"
 
-                    # Extract text from standard webparts
                     elif webpart_type == "#microsoft.graph.standardWebPart":
                         data = webpart.get("data", {})
 
-                        # Extract from serverProcessedContent
                         server_content = data.get("serverProcessedContent", {})
                         searchable_texts = server_content.get(
                             "searchablePlainTexts", []
@@ -566,32 +545,27 @@ def _convert_sitepage_to_document(
                                 key = text_item.get("key", "")
                                 value = text_item.get("value", "")
                                 if value:
-                                    # Add context based on key
                                     if key == "title":
                                         page_text += f"## {value}\n\n"
                                     else:
                                         page_text += f"{value}\n\n"
 
-                        # Extract description if available
                         description = data.get("description", "")
                         if description:
                             page_text += f"{description}\n\n"
 
-                        # Extract title if available
                         webpart_title = data.get("title", "")
                         if webpart_title and webpart_title != description:
                             page_text += f"## {webpart_title}\n\n"
 
     page_text = page_text.strip()
 
-    # If no content extracted, use the title as fallback
     if not page_text and title:
         page_text = title
 
     created_datetime = parse_graph_datetime(site_page.get("createdDateTime"))
     last_modified_datetime = parse_graph_datetime(site_page.get("lastModifiedDateTime"))
 
-    # Extract owner information
     primary_owners = []
     created_by = site_page.get("createdBy", {}).get("user", {})
     if created_by.get("displayName"):
@@ -694,7 +668,6 @@ def _convert_sitepage_to_slim_document(
 
 
 def _strip_share_link_tokens(path: str) -> list[str]:
-    # Share links often include a token prefix like /:f:/r/ or /:x:/r/.
     segments: list[str] = [segment for segment in path.split("/") if segment]
     if segments and segments[0].startswith(":"):
         segments = segments[1:]
@@ -748,7 +721,6 @@ def extract_site_descriptors(site_urls: list[str]) -> list[SiteDescriptor]:
         remaining_parts: list[str] = parts[site_type_index + 2 :]
         site_url: str = f"{base_url}/" + "/".join(site_path)
 
-        # Extract drive name and folder path
         drive_name: str | None
         folder_path: str | None
         if remaining_parts:
@@ -832,11 +804,9 @@ class _LibraryInheritanceRead(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # (listing run id, site URL, list id)
     key: tuple[str, str, str]
     started_at: datetime
     finished_at: datetime
-    # The securable of each file that inherits, by list item id.
     sources: dict[int, SharepointSecurable]
 
 
@@ -877,7 +847,6 @@ class SharepointConnector(
         self.excluded_sites = [s for p in excluded_sites if (s := p.strip())]
         self.excluded_paths = [s for p in excluded_paths if (s := p.strip())]
         self.treat_sharing_link_as_public = treat_sharing_link_as_public
-        # Read by EE group sync: also enumerate every Entra group in the tenant.
         self.site_descriptors: list[SiteDescriptor] = extract_site_descriptors(sites)
         self._ops: SharepointSourceOperations | None = None
         self.include_site_pages = include_site_pages
@@ -889,10 +858,7 @@ class SharepointConnector(
         self._run_permission_caches: dict[str, SharedSharepointPermissionCache] = {}
         self._run_permission_caches_lock = threading.Lock()
         self._container_locks = [threading.Lock() for _ in range(_CONTAINER_LOCK_COUNT)]
-        # The inheritance of the library that the stub listing lists now.
-        # One library at a time.
         self._library_inheritance: _LibraryInheritanceRead | None = None
-        # The self-checks that this object started, by listing run.
         self._self_checks_started: dict[str, int] = {}
         self._self_checks_lock = threading.Lock()
 
@@ -1024,7 +990,6 @@ class SharepointConnector(
         if not site_urls:
             raise RuntimeError("No sites found in the tenant")
 
-        # OneDrive personal sites should not be indexed with SharepointConnector
         site_descriptors = [
             SiteDescriptor(url=site_url, drive_name=None, folder_path=None)
             for site_url in site_urls
@@ -1405,7 +1370,6 @@ class SharepointConnector(
                         yield doc_batch
                         doc_batch = []
 
-            # Process site pages if flag is True
             if self.include_site_pages:
                 try:
                     site_pages = self._fetch_site_pages(
@@ -1564,7 +1528,6 @@ class SharepointConnector(
 
         checkpoint.seen_hierarchy_node_raw_ids.add(site_url)
 
-        # Extract display name from URL (last path segment)
         display_name = site_url.rstrip("/").split("/")[-1]
         external_access = None
         if include_permissions:
@@ -1830,8 +1793,6 @@ class SharepointConnector(
             elif isinstance(doc_or_failure, ConnectorFailure):
                 yield doc_or_failure
             elif is_targeted_reindex:
-                # Converter returned None: excluded/malformed content type or
-                # over the size threshold (it logs the specifics).
                 yield _create_document_failure(
                     driveitem,
                     "not indexable (excluded content type or over size limit)",
@@ -2250,7 +2211,6 @@ class SharepointConnector(
                         checkpoint.cached_site_descriptors.popleft()
                     )
                     checkpoint.cached_drives = None
-                    # The next site's drives point at its node as their parent.
                     yield from self._yield_site_hierarchy_node(
                         checkpoint.current_site_descriptor,
                         checkpoint,
@@ -2332,7 +2292,6 @@ class SharepointConnector(
             end_dt = datetime.fromtimestamp(end, tz=timezone.utc)
             current_drive = checkpoint.current_drive
 
-            # --- determine item source ---
             driveitems: Iterable[DriveItemData]
             has_more_delta_pages = False
 
@@ -2359,7 +2318,6 @@ class SharepointConnector(
                     )
                     self._clear_drive_checkpoint_state(checkpoint)
                     return checkpoint
-                # The catch-up delta follows the walk.
                 has_more_delta_pages = True
             elif checkpoint.current_drive_delta_next_link:
                 try:
@@ -2416,8 +2374,6 @@ class SharepointConnector(
                 )
 
             item_count = 0
-            # The documents of this call. Not in the checkpoint: see
-            # _process_drive_item.
             seen_document_ids: set[str] = set()
             # Outer try catches BFS-generator failures mid-iteration;
             # per-item errors are still caught by the inner try below.
@@ -2472,8 +2428,6 @@ class SharepointConnector(
 
             self._clear_drive_checkpoint_state(checkpoint)
 
-        # Phase 4: Progression logic - determine next step
-        # If we have more drives in current site, continue with current site
         if checkpoint.cached_drives:
             logger.debug(
                 "Continuing with %s remaining drives in current site",
@@ -2493,12 +2447,10 @@ class SharepointConnector(
             checkpoint.process_site_pages = True
             return checkpoint
 
-        # Phase 5: Process site pages
         if (
             checkpoint.process_site_pages
             and checkpoint.current_site_descriptor is not None
         ):
-            # Fetch SharePoint site pages (.aspx files)
             site_descriptor = checkpoint.current_site_descriptor
             start_dt = datetime.fromtimestamp(start, tz=timezone.utc)
             end_dt = datetime.fromtimestamp(end, tz=timezone.utc)
@@ -2535,7 +2487,6 @@ class SharepointConnector(
                                 site_descriptor.url,
                                 permission_cache=self._permission_cache,
                                 include_permissions=include_permissions,
-                                # Site pages have the site as their parent
                                 parent_hierarchy_raw_node_id=site_descriptor.url,
                                 treat_sharing_link_as_public=self.treat_sharing_link_as_public,
                             )
@@ -2605,7 +2556,6 @@ class SharepointConnector(
                     e,
                 )
 
-        # If no more drives, move to next site if available
         if (
             checkpoint.cached_site_descriptors
             and len(checkpoint.cached_site_descriptors) > 0
@@ -2629,7 +2579,6 @@ class SharepointConnector(
                 "Remaining sites to process: %s",
                 len(checkpoint.cached_site_descriptors) + 1,
             )
-            # Yield site hierarchy node for the new site
             yield from self._yield_site_hierarchy_node(
                 checkpoint.current_site_descriptor,
                 checkpoint,
@@ -2637,7 +2586,6 @@ class SharepointConnector(
             )
             return checkpoint
 
-        # No more sites or drives - we're done
         current_site = (
             checkpoint.current_site_descriptor.url
             if checkpoint.current_site_descriptor
@@ -2791,8 +2739,6 @@ class SharepointConnector(
         if self._ops is None:
             raise ConnectorMissingCredentialError("Sharepoint")
 
-        # Throwaway checkpoint used purely as a dedup container for the shared
-        # helpers (seen_hierarchy_node_raw_ids).
         dedup = self.build_dummy_checkpoint()
         seen_document_ids: set[str] = set()
         site_drives_cache: dict[str, list[SiteDrive]] = {}
@@ -3183,20 +3129,16 @@ if __name__ == "__main__":
         }
     )
 
-    # Create a time range from epoch to now
     end_time = datetime.now(timezone.utc)
     start_time = datetime.fromtimestamp(0, tz=timezone.utc)
     time_range = (start_time, end_time)
 
-    # Initialize the runner with a batch size of 10
     runner: ConnectorRunner[SharepointConnectorCheckpoint] = ConnectorRunner(
         connector, batch_size=10, include_permissions=False, time_range=time_range
     )
 
-    # Get initial checkpoint
     checkpoint = connector.build_dummy_checkpoint()
 
-    # Run the connector
     while checkpoint.has_more:
         for doc_batch, _hierarchy_node_batch, failure, next_checkpoint in runner.run(
             checkpoint

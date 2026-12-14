@@ -5,6 +5,9 @@
  */
 export {
   useNavigation,
+  useUrl,
+  subscribeUrl,
+  useUrlPathname,
   useRenderedPathname,
   useRouteRendering,
   loadPage,
@@ -17,6 +20,12 @@ export {
 export {
   NavLink,
   PendingRoute,
+  KeptPage,
+  ShownOnly,
+  useKeptPageShown,
+  CurrentUrl,
+  type KeptPageProps,
+  type CurrentUrlProps,
   type NavLinkProps,
   type PendingRouteProps,
 } from "@opal/navigation/components";

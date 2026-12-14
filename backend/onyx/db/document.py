@@ -2,7 +2,7 @@ import contextlib
 import time
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
 
@@ -75,6 +75,7 @@ from onyx.server.documents.models import (
     ConnectorCredentialPairIdentifier,
     DocumentTypeCount,
 )
+from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -86,6 +87,11 @@ def check_docs_exist(db_session: Session) -> bool:
     stmt = select(exists(DbDocument))
     result = db_session.execute(stmt)
     return result.scalar() or False
+
+
+def count_documents(db_session: Session) -> int:
+    """How many documents the workspace has indexed."""
+    return db_session.scalar(select(func.count(DbDocument.id))) or 0
 
 
 def count_documents_by_needs_sync(session: Session) -> int:
@@ -187,18 +193,12 @@ def count_documents_by_needs_sync_or_secondary_pending(session: Session) -> int:
     The document index sync producer gates on this so a deferred-only backlog still
     generates drain tasks — a deferred doc has its needs_sync already cleared, so
     count_documents_by_needs_sync alone would miss it.
+
+    Counts the two-leg union so each leg uses its partial index. A single
+    three-way OR matches neither index and scans the whole table.
     """
-    return session.execute(
-        select(func.count())
-        .select_from(DbDocument)
-        .where(
-            or_(
-                DbDocument.last_modified > DbDocument.last_synced,
-                DbDocument.last_synced.is_(None),
-                DbDocument.secondary_only_sync_pending.is_(True),
-            )
-        )
-    ).scalar_one()
+    docs = construct_document_id_select_by_needs_sync_or_secondary_pending().subquery()
+    return session.execute(select(func.count()).select_from(docs)).scalar_one()
 
 
 def construct_document_id_select_by_needs_sync_or_secondary_pending() -> CompoundSelect:
@@ -350,8 +350,6 @@ class TabularRechunkTarget(NamedTuple):
     document: DbDocument
     connector_id: int
     credential_id: int
-    # MIME type of the stored raw file. Names the format when the document's
-    # own name carries no extension, as Drive-sourced spreadsheets often do.
     file_type: str | None
 
 
@@ -412,7 +410,6 @@ def get_oversized_tabular_documents(
         )
         .select_from(DbDocument)
         .outerjoin(FileRecord, FileRecord.file_id == DbDocument.file_id)
-        # Inner: a document whose cc-pairs are all DELETING yields no row.
         .join(cc_pair, true())
         .where(
             DbDocument.chunk_count > chunk_count_above,
@@ -641,7 +638,6 @@ def _apply_last_updated_cursor_filter(
     if not cursor_last_modified or not cursor_document_id:
         return stmt
 
-    # Pick comparison operators based on sort direction
     if is_ascending:
         modified_cmp = DbDocument.last_modified > cursor_last_modified
         synced_cmp = DbDocument.last_synced > cursor_last_synced
@@ -740,13 +736,10 @@ def get_accessible_documents_for_hierarchy_node_paginated(
     external_group_ids: list[str],
     user_id: UUID | None,
     limit: int,
-    # Sort options
     sort_by_name: bool = False,
     sort_ascending: bool = False,
-    # Cursor fields for last_updated sorting
     cursor_last_modified: datetime | None = None,
     cursor_last_synced: datetime | None = None,
-    # Cursor field for name sorting
     cursor_name: str | None = None,
     # Document ID for tie-breaking (used by both sort types)
     cursor_document_id: str | None = None,
@@ -758,7 +751,6 @@ def get_accessible_documents_for_hierarchy_node_paginated(
         db_session, stmt, user_email, external_group_ids, user_id=user_id
     )
 
-    # Apply cursor filter based on sort type and direction
     if sort_by_name:
         if sort_ascending:
             stmt = _apply_name_cursor_filter_asc(stmt, cursor_name, cursor_document_id)
@@ -767,7 +759,6 @@ def get_accessible_documents_for_hierarchy_node_paginated(
             stmt = _apply_name_cursor_filter_desc(stmt, cursor_name, cursor_document_id)
             stmt = stmt.order_by(DbDocument.semantic_id.desc(), DbDocument.id.desc())
     else:
-        # Sort by last_updated
         if sort_ascending:
             stmt = _apply_last_updated_cursor_filter(
                 stmt,
@@ -914,7 +905,6 @@ def get_document_counts_for_cc_pairs(
     if not cc_pairs:
         return []
 
-    # Prepare a list of (connector_id, credential_id) tuples
     cc_ids = [(x.connector_id, x.credential_id) for x in cc_pairs]
 
     # Batch to avoid generating extremely large IN clauses that can blow Postgres stack depth
@@ -948,7 +938,6 @@ def get_document_counts_for_cc_pairs(
         for connector_id, credential_id, cnt in db_session.execute(stmt).all():
             aggregated_counts[(connector_id, credential_id)] = cnt
 
-    # Convert aggregated results back to the expected sequence of tuples
     return [
         (connector_id, credential_id, cnt)
         for (connector_id, credential_id), cnt in aggregated_counts.items()
@@ -1156,8 +1145,6 @@ def get_access_info_for_documents(
         .outerjoin(
             User,
             and_(
-                # A PERSONAL pair on an ownerless credential (a source with no
-                # credential form) is read by its creator.
                 case(
                     (
                         ConnectorCredentialPair.access_type == AccessType.PERSONAL,
@@ -1434,14 +1421,13 @@ def upsert_document_by_connector_credential_pair(
     )
     inserted_document_ids = list(db_session.scalars(on_conflict_stmt))
     if inserted_document_ids:
-        # Relationship changes use metadata sync for chunks that already exist.
         db_session.execute(
             update(DbDocument)
             .where(
                 DbDocument.id.in_(inserted_document_ids),
                 DbDocument.chunk_count.is_not(None),
             )
-            .values(last_modified=datetime.now(timezone.utc))
+            .values(last_modified=later_last_modified())
         )
     db_session.commit()
 
@@ -1531,6 +1517,9 @@ def update_docs_created_at__no_commit(
         document.doc_created_at = ids_to_new_created_at[document.id]
 
 
+_CREATED_AT_BACKFILL_BATCH_SIZE = 1000
+
+
 def backfill_docs_created_at__no_commit(
     ids_to_created_at: dict[str, datetime],
     db_session: Session,
@@ -1544,20 +1533,27 @@ def backfill_docs_created_at__no_commit(
     if not ids_to_created_at:
         return
 
-    documents_to_update = (
-        db_session.query(DbDocument)
-        .filter(DbDocument.id.in_(list(ids_to_created_at.keys())))
-        .all()
-    )
+    # Columns only, in batches: a prune passes every document of the connector,
+    # and full rows for 1M documents do not fit in a worker.
     now = datetime.now(timezone.utc)
-    for document in documents_to_update:
-        if document.chunk_count is None:
-            continue
-        new_created_at = ids_to_created_at[document.id]
-        if document.doc_created_at == new_created_at:
-            continue
-        document.doc_created_at = new_created_at
-        document.last_modified = now
+    for batch in batch_generator(ids_to_created_at, _CREATED_AT_BACKFILL_BATCH_SIZE):
+        rows = db_session.execute(
+            select(DbDocument.id, DbDocument.doc_created_at).where(
+                DbDocument.id.in_(batch),
+                DbDocument.chunk_count.is_not(None),
+            )
+        ).all()
+        changes = [
+            {
+                "id": doc_id,
+                "doc_created_at": ids_to_created_at[doc_id],
+                "last_modified": now,
+            }
+            for doc_id, current_created_at in rows
+            if current_created_at != ids_to_created_at[doc_id]
+        ]
+        if changes:
+            db_session.execute(update(DbDocument), changes)
 
 
 def update_docs_last_modified__no_commit(
@@ -1571,6 +1567,19 @@ def update_docs_last_modified__no_commit(
     now = datetime.now(timezone.utc)
     for doc in documents_to_update:
         doc.last_modified = now
+
+
+def later_last_modified() -> ColumnElement[datetime]:
+    """A last_modified value for a bulk UPDATE that marks documents for sync.
+
+    Postgres reads clock_timestamp() for each row after the row lock, and the
+    value always moves past the stored one. A timestamp taken before the
+    UPDATE can be older than a change that commits while the UPDATE waits for
+    a lock, and would replace it, so metadata sync would skip that change."""
+    return func.greatest(
+        func.clock_timestamp(),
+        DbDocument.last_modified + timedelta(microseconds=1),
+    )
 
 
 def mark_cc_pair_documents_for_sync__no_commit(
@@ -1599,7 +1608,7 @@ def mark_cc_pair_documents_for_sync__no_commit(
             DbDocument.id.in_(cc_pair_document_ids),
             DbDocument.chunk_count.is_not(None),
         )
-        .values(last_modified=datetime.now(timezone.utc))
+        .values(last_modified=later_last_modified())
     )
 
 
@@ -1821,7 +1830,6 @@ def mark_document_as_synced(
     if doc is None:
         raise ValueError(f"No document with ID: {document_id}")
 
-    # update last_synced
     doc.last_synced = (
         synced_as_of if synced_as_of is not None else datetime.now(timezone.utc)
     )
@@ -1981,8 +1989,6 @@ def delete_documents_complete__no_commit(
 ) -> None:
     """This completely deletes the documents from the db, including all foreign key relationships"""
 
-    # Start with the kg references
-
     delete_from_kg_relationships__no_commit(
         db_session=db_session,
         document_ids=document_ids,
@@ -2003,7 +2009,6 @@ def delete_documents_complete__no_commit(
         document_ids=document_ids,
     )
 
-    # Continue with deleting the chunk stats for the documents
     delete_chunk_stats_by_connector_credential_pair__no_commit(
         db_session=db_session,
         document_ids=document_ids,
@@ -2040,14 +2045,15 @@ def delete_documents_complete(
     delete_files_best_effort(file_ids_to_delete)
 
 
-def delete_all_documents_for_connector_credential_pair(
+def delete_all_documents_for_connector_credential_pair__no_commit(
     db_session: Session,
     connector_id: int,
     credential_id: int,
     timeout: int = ONE_HOUR_IN_SECONDS,
-) -> None:
-    """Delete all documents for a given connector credential pair.
-    This will delete all documents and their associated data (chunks, feedback, tags, etc.)
+) -> list[str]:
+    """Delete all documents for a given connector credential pair, with their
+    associated data (chunks, feedback, tags, etc.). Returns the ids of their
+    attached files; the caller deletes those after its commit.
 
     NOTE: a bit inefficient, but it's not a big deal since this is done rarely - only during
     an index swap. If we wanted to make this more efficient, we could use a single delete
@@ -2055,9 +2061,9 @@ def delete_all_documents_for_connector_credential_pair(
     """
     batch_size = 1000
     start_time = time.monotonic()
+    file_ids: list[str] = []
 
     while True:
-        # Get document IDs in batches
         stmt = (
             select(DocumentByConnectorCredentialPair.id)
             .where(
@@ -2066,13 +2072,18 @@ def delete_all_documents_for_connector_credential_pair(
             )
             .limit(batch_size)
         )
-        document_ids = db_session.scalars(stmt).all()
+        document_ids = list(db_session.scalars(stmt).all())
 
         if not document_ids:
-            break
+            return file_ids
 
-        delete_documents_complete(
-            db_session=db_session, document_ids=list(document_ids)
+        file_ids.extend(
+            get_file_ids_for_document_ids(
+                db_session=db_session, document_ids=document_ids
+            )
+        )
+        delete_documents_complete__no_commit(
+            db_session=db_session, document_ids=document_ids
         )
 
         if time.monotonic() - start_time > timeout:
@@ -2082,7 +2093,6 @@ def delete_all_documents_for_connector_credential_pair(
 def get_ingestion_documents(
     db_session: Session,
 ) -> list[DbDocument]:
-    # TODO add the option to filter by DocumentSource
     stmt = select(DbDocument).where(DbDocument.from_ingestion_api.is_(True))
     documents = db_session.execute(stmt).scalars().all()
     return list(documents)
@@ -2258,12 +2268,8 @@ def fetch_chunk_counts_for_documents(
 
     results = db_session.execute(stmt).all()
 
-    # Create a dictionary of document_id to chunk_count
     chunk_counts = {str(row.id): row.chunk_count or 0 for row in results}
 
-    # Return a list of tuples, preserving `None` for documents not found or with
-    # an unknown chunk count. Callers should handle the `None` case and fall
-    # back to an existence check against the vector DB if necessary.
     return [(doc_id, chunk_counts.get(doc_id, 0)) for doc_id in document_ids]
 
 
@@ -2296,8 +2302,6 @@ def reset_all_document_kg_stages(db_session: Session) -> int:
     )
     result = db_session.execute(stmt)
 
-    # The hasattr check is needed for type checking, even though rowcount
-    # is guaranteed to exist at runtime for UPDATE operations
     return (
         result.rowcount  # ty: ignore[invalid-return-type]
         if hasattr(result, "rowcount")

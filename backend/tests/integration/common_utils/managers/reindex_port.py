@@ -1,7 +1,7 @@
 import time
 from typing import Any
 
-import httpx
+import httpx2
 
 from onyx.configs.constants import DEFAULT_CC_PAIR_ID
 from onyx.db.enums import ConnectorCredentialPairStatus, SwitchoverType
@@ -9,6 +9,7 @@ from onyx.db.port_attempt import ReindexErrorRow
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.server.manage.models import ReindexProgress
 from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
+from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.test_models import DATestUser
@@ -75,7 +76,7 @@ class ReindexPortManager:
         passage_prefix: str | None = None,
         index_name: str | None = None,
         settings_overrides: dict[str, Any] | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Reindex to the current embedding model (a new ALT index). With no vector
         setting changed, the port copies the stored vectors; a changed
         `passage_prefix` makes it re-embed. Unset `vector_quantization` /
@@ -194,7 +195,7 @@ class ReindexPortManager:
     @staticmethod
     def cancel_reindex_response(
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Revert the in-progress reindex, returning the raw response so a caller can
         assert on a rejection; use `cancel_reindex` when it must succeed."""
         return client.post(
@@ -253,6 +254,7 @@ class ReindexPortManager:
                 and progress.waiting == 0
             )
             if progress.total == 0 or all_done:
+                DocumentIndexClient().refresh()
                 return progress
 
             elapsed = time.monotonic() - start
@@ -279,6 +281,7 @@ class ReindexPortManager:
                     f"Index swap complete: {original_index_name} -> "
                     f"{current['index_name']}"
                 )
+                DocumentIndexClient().refresh()
                 return current
 
             elapsed = time.monotonic() - start

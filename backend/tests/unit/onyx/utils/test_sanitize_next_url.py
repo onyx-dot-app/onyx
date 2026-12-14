@@ -6,7 +6,6 @@ from onyx.utils.url import sanitize_next_url
 @pytest.mark.parametrize(
     "value",
     [
-        # scheme-bearing payloads
         "javascript:alert(1)",
         "https://evil.example.com",
         "http://evil.example.com/path",
@@ -14,14 +13,11 @@ from onyx.utils.url import sanitize_next_url
         # protocol-relative / netloc forms
         "//evil.com",
         "//evil.com/path",
-        # backslash tricks that browsers normalize to "//"
         "/\\evil.com",
         "\\\\evil.com",
-        # whitespace + control-char prefixes that browsers strip then reinterpret
         "  //evil.com",
         "\t//evil.com",
         "\x01//evil.com",
-        # malformed authority (urlparse raises / startswith guard catches)
         "https://[::1",
         "//[::1",
         # non-relative / empty

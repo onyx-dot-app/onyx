@@ -12,11 +12,11 @@ import type { ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import type { AgentIntegrationLink } from "@/lib/agents/types";
 import type {
   AdminIntegrationDetail,
-  InstallationPolicy,
+  IntegrationAvailability,
   IntegrationActionsResponse,
   IntegrationCreate,
   MemberIntegration,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 
 // type-only import: loading the enum at runtime would pull app modules into the test runner
@@ -91,8 +91,8 @@ export interface CreateAgentOptions {
  * **Tool Providers:**
  * - `createWebSearchProvider(type, name)` - Creates and activates a web search provider
  * - `deleteWebSearchProvider(id)` - Deletes a web search provider
- * - `createImageGenerationConfig(id, model, provider, isDefault)` - Creates an image generation config (enables image gen tool)
- * - `deleteImageGenerationConfig(id)` - Deletes an image generation config
+ * - `createImageGenerationModel(name, model, provider, isDefault)` - Creates a provider with a selected image model (enables image gen tool)
+ * - `deleteImageGenerationModel(providerId)` - Deletes that provider
  *
  * **Chat Sessions:**
  * - `createChatSession(description, personaId?)` - Creates a chat session with a description
@@ -606,8 +606,8 @@ export class OnyxApiClient {
           model_configurations: [
             {
               name: CI_OPENAI_MODEL,
-              custom_display_name: providerName,
-              is_visible: true,
+              display_name: providerName,
+              is_enabled: true,
             },
           ],
         },
@@ -641,7 +641,7 @@ export class OnyxApiClient {
           is_public: true,
           groups: [],
           personas: [],
-          model_configurations: [{ name: CI_OPENAI_MODEL, is_visible: true }],
+          model_configurations: [{ name: CI_OPENAI_MODEL, is_enabled: true }],
         },
       }
     );
@@ -702,8 +702,8 @@ export class OnyxApiClient {
           personas: [],
           model_configurations: MOCK_LLM_MODELS.map((model) => ({
             name: model.name,
-            custom_display_name: model.displayName,
-            is_visible: true,
+            display_name: model.displayName,
+            is_enabled: true,
             max_input_tokens: MOCK_LLM_MAX_INPUT_TOKENS,
             supports_image_input: true,
           })),
@@ -1262,11 +1262,21 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the admin policy of each named action. */
+  /** The admin view of the integration's actions. */
+  async getIntegrationActions(
+    integrationId: number
+  ): Promise<IntegrationActionsResponse> {
+    return await this.handleResponse<IntegrationActionsResponse>(
+      await this.get(`/admin/integrations/${integrationId}/actions`),
+      `Failed to read actions of integration ${integrationId}`
+    );
+  }
+
+  /** `actions` is by action id. */
   async setIntegrationActionPolicies(
     integrationId: number,
-    actions: Record<string, PolicyValue | null>,
-    defaultPolicy: PolicyValue | null = null
+    actions: Record<number, EffectivePolicy | null>,
+    defaultPolicy: EffectivePolicy | null = null
   ): Promise<void> {
     const response = await this.put(
       `/admin/integrations/${integrationId}/actions`,
@@ -1278,14 +1288,14 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the company install setting of an integration. */
-  async setIntegrationInstallationPolicy(
+  /** Sets the company access of an integration. */
+  async setIntegrationAvailability(
     integrationId: number,
-    installationPolicy: InstallationPolicy
+    state: IntegrationAvailability
   ): Promise<void> {
     const response = await this.put(
-      `/admin/integrations/${integrationId}/installation-policy`,
-      { installation_policy: installationPolicy }
+      `/admin/integrations/${integrationId}/availability`,
+      { state }
     );
     await this.handleResponse(
       response,
@@ -1456,10 +1466,6 @@ export class OnyxApiClient {
       )})`
     );
   }
-
-  // ---------------------------------------------------------------------------
-  // Agent / default-assistant provisioning
-  // ---------------------------------------------------------------------------
 
   /** Create an agent (persona) with the given tools attached. Returns its id. */
   async createAgentWithMcpTools(
@@ -1642,65 +1648,71 @@ export class OnyxApiClient {
   }
 
   /**
-   * Creates an image generation configuration for testing.
-   * This enables the image generation tool in assistants.
+   * Creates an LLM provider whose only selected model is an image model,
+   * and makes that model the default image model. This enables the image
+   * generation tool in assistants.
    *
-   * API: POST /api/admin/image-generation/config
-   * Schema (ImageGenerationConfigCreate):
-   *   - image_provider_id: string (required) - unique key
-   *   - model_name: string (required) - e.g., "gpt-image-2.5-flare"
-   *   - provider: string - e.g., "openai"
-   *   - api_key: string
-   *   - is_default: boolean
+   * API: PUT /api/admin/llm/provider with `image_models`, then
+   * POST /api/admin/llm/defaults for the `image_generation` role.
    *
-   * @param imageProviderId - Unique identifier for the image generation config
+   * @param providerName - Unique name for the LLM provider
    * @param modelName - Model name (defaults to "gpt-image-2.5-flare")
-   * @param provider - Provider name (defaults to "openai")
-   * @param isDefault - Whether this should be the default config (defaults to true)
-   * @returns The image_provider_id
+   * @param provider - Provider type (defaults to "openai")
+   * @param isDefault - Whether to make it the default image model (defaults to true)
+   * @returns The LLM provider id, for cleanup
    */
-  async createImageGenerationConfig(
-    imageProviderId: string,
+  async createImageGenerationModel(
+    providerName: string,
     modelName: string = "gpt-image-2.5-flare",
     provider: string = "openai",
     isDefault: boolean = true
-  ): Promise<string> {
-    const response = await this.post("/admin/image-generation/config", {
-      image_provider_id: imageProviderId,
-      model_name: modelName,
-      provider: provider,
-      api_key: E2E_IMAGE_GEN_API_KEY,
-      is_default: isDefault,
-    });
-
-    await this.handleResponse(
+  ): Promise<number> {
+    const response = await this.request.put(
+      `${this.baseUrl}/admin/llm/provider?is_creation=true`,
+      {
+        data: {
+          name: providerName,
+          provider,
+          api_key: E2E_IMAGE_GEN_API_KEY,
+          api_key_changed: true,
+          is_public: true,
+          groups: [],
+          personas: [],
+          model_configurations: [],
+          image_models: [{ name: modelName, is_enabled: true }],
+        },
+      }
+    );
+    const { id } = await this.handleResponse<{ id: number }>(
       response,
-      "Failed to create image generation config"
+      "Failed to create image generation model"
     );
 
-    this.log(`Created image generation config: ${imageProviderId}`);
-    return imageProviderId;
+    if (isDefault) {
+      const defaultResponse = await this.post("/admin/llm/defaults", {
+        default_changes: {
+          image_generation: { provider_id: id, model_name: modelName },
+        },
+      });
+      await this.handleResponse(
+        defaultResponse,
+        "Failed to set the default image model"
+      );
+    }
+
+    this.log(`Created image generation model: ${modelName} (provider ${id})`);
+    return id;
   }
 
   /**
-   * Deletes an image generation configuration.
+   * Deletes the LLM provider of an image generation model. Deleting it
+   * clears the default image model it held.
    *
-   * @param imageProviderId - The image_provider_id to delete
+   * @param llmProviderId - The id that `createImageGenerationModel` returned
    */
-  async deleteImageGenerationConfig(imageProviderId: string): Promise<void> {
-    const response = await this.delete(
-      `/admin/image-generation/config/${imageProviderId}`
-    );
-
-    await this.handleResponseSoft(
-      response,
-      `Failed to delete image generation config ${imageProviderId}`
-    );
-
-    this.log(`Deleted image generation config: ${imageProviderId}`);
+  async deleteImageGenerationModel(llmProviderId: number): Promise<void> {
+    await this.deleteProvider(llmProviderId);
   }
-
-  // === Discord Bot Methods ===
 
   /**
    * Creates a Discord guild configuration.
@@ -1870,8 +1882,6 @@ export class OnyxApiClient {
     );
   }
 
-  // === User Management Methods ===
-
   async deactivateUser(email: string): Promise<void> {
     const response = await this.request.patch(
       `${this.baseUrl}/manage/admin/deactivate-user`,
@@ -1926,8 +1936,6 @@ export class OnyxApiClient {
     this.log(`Set personal name: ${name}`);
   }
 
-  // === Chat Session Methods ===
-
   /**
    * Creates a chat session with a specific description.
    *
@@ -1967,8 +1975,6 @@ export class OnyxApiClient {
     );
     this.log(`Deleted chat session: ${chatId}`);
   }
-
-  // === Project Methods ===
 
   /**
    * Creates a project with a specific name.

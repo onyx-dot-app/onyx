@@ -105,7 +105,6 @@ describe("browser service", () => {
     socket.write(header);
     await closed;
     assert.equal(Buffer.concat(received).length, 0);
-    // The service still answers other connections.
     const reply = await call(service.socketPath, newChat(), "status");
     assert.equal(reply.ok, true);
   });
@@ -222,7 +221,6 @@ describe("browser service", () => {
       assert.equal(reopen.ok, false);
       if (!reopen.ok) assert.equal(reopen.error.code, "human_control");
 
-      // Reads still work.
       const snap = await ok(service.socketPath, chat, "snapshot");
       assert.match(snap.text as string, /Press me/);
       const status = await ok(service.socketPath, chat, "status");
@@ -258,7 +256,6 @@ describe("browser service", () => {
       });
       const read = call(service.socketPath, chat, "snapshot");
       const write = call(service.socketPath, chat, "act", { action: "click", selector: "#btn" });
-      // Let both calls reach the tab's queue behind the evaluation.
       await new Promise((resolve) => setTimeout(resolve, 300));
       viewer.send({ type: "takeControl" });
       await viewer.message("control", (m) => m.controller === "you");
@@ -425,7 +422,6 @@ describe("browser service", () => {
       const tab = (tabs.tabs as Array<TabJson>)[0]!;
       assert.equal(tabs.selected, tab.id);
       await viewer.message("control", (m) => m.controller === "you");
-      // A second window shows the same tab, though no agent made it current.
       const second = await ViewerClient.connect(service.socketPath, chat);
       second.autoAck = true;
       try {
@@ -484,7 +480,6 @@ describe("browser service", () => {
       await viewer.message("control", (m) => m.controller === "you");
       clickAt(viewer, center.x, center.y);
       const chooser = await viewer.message("fileChooser");
-      // The release arrives while the answer's path checks wait on the disk.
       viewer.sendAll([
         { type: "fileChooser", id: chooser.id, paths: ["browser-uploads/notes.txt"] },
         { type: "releaseControl" },
@@ -572,7 +567,6 @@ describe("browser service", () => {
     try {
       await ok(service.socketPath, chat, "open", { url: `${site.url}/download-storm` });
       await viewer.waitFor(() => viewer.messages.filter((m) => m.type === "download").length >= 20);
-      // Give the rest of the storm (4 s) time to arrive.
       await new Promise((resolve) => setTimeout(resolve, 4_000));
       assert.equal(viewer.messages.filter((m) => m.type === "download").length, 20);
       const saved = await NodeFSP.readdir(NodePath.join(service.sessionsRoot, chat, "downloads"));
@@ -699,7 +693,6 @@ describe("browser service", () => {
   test("a crashed tab closes so the agent can open another", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/second?crash` });
-    // A raw CDP socket: a second Playwright client resets download behavior when it leaves.
     const targets = (await (await fetch(`${chrome.cdpUrl}/json/list`)).json()) as Array<{
       url: string;
       webSocketDebuggerUrl: string;

@@ -4,6 +4,10 @@ import {
   replaceFencedCodeBlocks,
 } from "@/lib/timeline/chat/message/codeUtils";
 
+// Hide a citation marker until its Markdown link finishes streaming.
+export const stripPartialCitations = (content: string): string =>
+  content.replace(/\[\[\d+\]\]\([^)]*$/, "").replace(/\[\[(?:\d+\]?\]?)?$/, "");
+
 // Private-use characters: no math or markdown rewrite matches them.
 const PLACEHOLDER_OPEN = "\uE000";
 const PLACEHOLDER_CLOSE = "\uE001";
@@ -38,9 +42,7 @@ function replaceIndentedCode(
   const out: string[] = [];
   let block: string[] | null = null;
   let blockIndent = 0;
-  // The content column of the open list item, 0 outside a list.
   let listColumn = 0;
-  // Whether the previous line can be continued as a paragraph.
   let inParagraph = false;
   // The block quote depth of the previous line.
   let quoteDepth = 0;
@@ -58,8 +60,6 @@ function replaceIndentedCode(
     const prefix = QUOTE_PREFIX_REGEX.exec(line)?.[0] ?? "";
     const rest = line.slice(prefix.length);
     const blank = rest.trim() === "";
-    // A deeper quote opens a new container: no paragraph or list to continue.
-    // A shallower line can still continue the quote's paragraph lazily.
     const depth = prefix.split(">").length - 1;
     if (depth > quoteDepth) {
       inParagraph = false;

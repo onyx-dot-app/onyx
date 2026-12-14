@@ -70,7 +70,6 @@ def test_no_connection_checked_out_during_search(
 
     with (
         patch.object(SearchTool, "search", side_effect=record_pool_state),
-        # No LLM, model server or document index runs in this test.
         patch.object(search_api, "get_default_llm", return_value=MagicMock()),
         patch.object(search_api, "get_default_document_index"),
         patch.object(search_api, "check_llm_cost_limit_for_provider"),

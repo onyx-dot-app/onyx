@@ -23,9 +23,7 @@ CodePool = Literal["openai", "claude"]
 class Program(NamedTuple):
     # Characters the program prints, before the server's output limit.
     output_chars: int
-    # internal_search calls the program makes.
     searches: int
-    # The program ends with an error, as observed for that program.
     failed: bool
 
 

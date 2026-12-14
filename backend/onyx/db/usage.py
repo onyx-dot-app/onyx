@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import ColumnElement, String, cast, delete, func, or_, select
+from sqlalchemy import ColumnElement, Select, String, cast, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
+    IntegrationKind,
     ProcessingMode,
     UsageType,
     WindowAnchor,
@@ -34,9 +35,11 @@ from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     FileRecord,
+    Integration,
     TenantUsageCounter,
 )
 from onyx.file_store.constants import CONTENT_SHA256_METADATA_KEY
+from onyx.integrations.connections import mcp_catalog_entries
 from onyx.utils.datetime import get_window_start
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
@@ -208,23 +211,32 @@ def check_usage_limit(
         )
 
 
-def count_user_messages(db_session: Session, user_id: UUID) -> int:
-    """How many messages this user has sent, across all of the user's own
-    chats: every USER row, from the chat UI, a personal token, a bot or a
+def _messages_sent() -> Select[tuple[int]]:
+    """Counts every USER row, from the chat UI, a personal token, a bot or a
     scheduled task. Editing a question adds a row; regenerating an answer does
     not. The chats a turn spawns for its agents (``spawned_by_message_id``)
     hold the agents' tasks, not the user's messages, so they are left out. A
     deleted chat still counts while chats are only marked deleted."""
-    total = db_session.scalar(
+    return (
         select(func.count(ChatMessage.id))
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .where(
-            ChatSession.user_id == user_id,
             ChatSession.spawned_by_message_id.is_(None),
             ChatMessage.message_type == MessageType.USER,
         )
     )
-    return int(total or 0)
+
+
+def count_user_messages(db_session: Session, user_id: UUID) -> int:
+    """How many messages this user has sent, across all of the user's own
+    chats."""
+    query = _messages_sent().where(ChatSession.user_id == user_id)
+    return int(db_session.scalar(query) or 0)
+
+
+def count_workspace_messages(db_session: Session) -> int:
+    """How many messages everyone in the workspace has sent."""
+    return int(db_session.scalar(_messages_sent()) or 0)
 
 
 def count_deep_research_runs(db_session: Session, user_id: UUID) -> int:
@@ -294,6 +306,45 @@ def count_stored_upload_bytes(db_session: Session) -> int:
         )
     )
     return int(total or 0)
+
+
+def count_mcp_servers(db_session: Session) -> int:
+    """How many MCP servers the tenant has added: its MCP integrations whose
+    server URLs are no catalog entry. Integrations from the catalog do not
+    count."""
+    integration_ids = list(
+        db_session.scalars(
+            select(Integration.id).where(Integration.kind == IntegrationKind.MCP)
+        )
+    )
+    return sum(
+        1
+        for entry in mcp_catalog_entries(integration_ids, db_session).values()
+        if entry is None
+    )
+
+
+def count_custom_apis(db_session: Session) -> int:
+    """How many custom APIs the tenant has added: OpenAPI integrations (REST
+    without a spec too) and GraphQL integrations."""
+    total = db_session.scalar(
+        select(func.count(Integration.id)).where(
+            Integration.kind == IntegrationKind.API,
+            or_(Integration.tool_id.is_not(None), Integration.api_app_id.is_not(None)),
+        )
+    )
+    return int(total or 0)
+
+
+def lock_tenant_integrations(db_session: Session, tenant_id: str) -> None:
+    """Holds the tenant's integration lock until ``db_session`` commits or
+    rolls back, so two admins adding the last allowed integration at once
+    count one after the other."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtext(f"integration_cap:{tenant_id}"))
+        )
+    )
 
 
 def count_generated_images(db_session: Session, user_id: UUID) -> int:

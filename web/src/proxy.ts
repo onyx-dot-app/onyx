@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME } from "@/lib/constants";
-import { loginPath, ORIGINAL_PATH_HEADER } from "@/lib/auth/paths";
+import {
+  isAuthPath,
+  loginPath,
+  ORIGINAL_PATH_HEADER,
+  SIGNUP_CODE_COOKIE_NAME,
+  SIGNUP_CODE_PARAM,
+} from "@/lib/auth/paths";
 import {
   DESKTOP_HANDOFF_PATH,
   isDesktopOAuthCallback,
@@ -14,7 +20,6 @@ import {
 // web/src/app/app/layout.tsx instead.
 const PROTECTED_ROUTES = ["/admin", "/agents", "/connector"];
 
-// Public route prefixes (no authentication required)
 const PUBLIC_ROUTES = ["/auth", "/anonymous", "/_next", "/api"];
 
 // The CSP is emitted here, not in next.config.js `headers()` (which is baked
@@ -72,21 +77,19 @@ const CSP_HEADER = [
   // googletagmanager.com lets the optional GTM bootstrap (NEXT_PUBLIC_GTM_ENABLED)
   // load gtm.js; GTM-configured downstream tags may need extra origins added.
   strictCspEnabled ? "default-src 'self';" : "",
+  // app.cal.com serves the playground's Talk to sales booking embed.
   strictCspEnabled
-    ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com;"
+    ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://app.cal.com;"
     : "",
-  // The Sentry origin (when configured) is derived from the DSN above.
   strictCspEnabled
     ? `connect-src 'self'${sentryConnectSrc ? ` ${sentryConnectSrc}` : ""};`
     : "",
-  // img-src stays broad: chat markdown and connector content render remote
-  // images.
   strictCspEnabled ? "img-src 'self' data: blob: https:;" : "",
   strictCspEnabled ? "media-src 'self' blob: data:;" : "",
-  // worker-src blob: covers pdf.js-style workers and the PostHog session
-  // recorder.
   strictCspEnabled ? "worker-src 'self' blob:;" : "",
-  strictCspEnabled ? "frame-src 'self';" : "",
+  strictCspEnabled
+    ? "frame-src 'self' https://app.cal.com https://cal.com;"
+    : "",
 ]
   .filter(Boolean)
   .join(" ");
@@ -116,6 +119,9 @@ const EE_ROUTES = [
   "/agents/stats",
 ];
 
+// Long enough to open a sign-up link today and finish the sign-up later.
+const SIGNUP_CODE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
 function withSecurityHeaders(response: NextResponse): NextResponse {
   response.headers.set("Content-Security-Policy", CSP_HEADER);
   return response;
@@ -140,8 +146,6 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Auth Check: Fast-fail at edge if no cookie (defense in depth)
-  // Note: Layouts still do full verification (token validity, roles, etc.)
   const isProtectedRoute = PROTECTED_ROUTES.some((route) =>
     pathname.startsWith(route)
   );
@@ -160,8 +164,6 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Enterprise Edition: Rewrite EE-specific routes to /ee prefix. The /ee
-  // layout turns away a deployment whose license does not cover them.
   if (EE_ROUTES.some((route) => pathname.startsWith(route))) {
     const newUrl = new URL(`/ee${pathname}`, request.url);
     return withSecurityHeaders(
@@ -169,7 +171,21 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  return withSecurityHeaders(
-    NextResponse.next({ request: { headers: requestHeaders } })
-  );
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+
+  // A Cloud sign-up link. Set here, not by the page, so the cookie is there
+  // before the person can start a sign-up. Lax: it must come back with the
+  // IdP's redirect.
+  const signupCode = request.nextUrl.searchParams.get(SIGNUP_CODE_PARAM);
+  if (signupCode && isAuthPath(pathname)) {
+    response.cookies.set(SIGNUP_CODE_COOKIE_NAME, signupCode, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: SIGNUP_CODE_MAX_AGE_SECONDS,
+    });
+  }
+
+  return withSecurityHeaders(response);
 }

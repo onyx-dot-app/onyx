@@ -7,34 +7,29 @@ import pytest
 from lint import check_migration_design
 
 _CASES = [
-    # f11b408e39d3
     (
         "not-valid",
         'op.create_check_constraint("lowercase", "user", "email = lower(email)")',
         'op.create_check_constraint("lowercase", "user", "email = lower(email)", '
         "postgresql_not_valid=True)",
     ),
-    # 9d8f310ac672
     (
         "not-valid",
         'op.create_foreign_key("invocation", "chat_message", "tool_call", ["call"], ["id"])',
         'op.create_foreign_key("invocation", "chat_message", "tool_call", ["call"], ["id"], '
         "postgresql_not_valid=True)",
     ),
-    # cdec9dd9ca3d
     (
         "deferrable",
         'op.create_table("plugin", sa.ForeignKeyConstraint(["id"], ["version.id"], deferrable=True))',
         'op.create_table("plugin", sa.ForeignKeyConstraint(["id"], ["version.id"]))',
     ),
-    # 3c5e35aa9af0
     (
         "not-null",
         'op.add_column("connector_credential_pair", sa.Column("total", sa.Integer(), nullable=False))',
         'op.add_column("connector_credential_pair", sa.Column("total", sa.Integer(), '
         'nullable=False, server_default="0"))',
     ),
-    # 0f7ff6d75b57 and 9d8f310ac672
     (
         "blocking-index",
         'op.create_index("ix_status", "index_attempt", ["status"], postgresql_concurrently=True)',
@@ -85,6 +80,54 @@ _CASES = [
         "inline_primary_key=True)",
         'op.add_column("index_attempt", sa.Column("key", sa.Integer(), primary_key=True))',
     ),
+    # 2f930589ddab
+    (
+        "reflect-columns",
+        'columns = {c["name"] for c in sa.inspect(op.get_bind()).get_columns("chat_input")}',
+        'columns = column_names(op.get_bind(), "chat_input")',
+    ),
+    (
+        "reflect-columns",
+        'chat_input = sa.Table("chat_input", sa.MetaData(), autoload_with=op.get_bind())',
+        'chat_input = sa.table("chat_input", sa.column("id"))',
+    ),
+    # 9b66d3156fc6, 16c37a30adf2, 4a1e4b1c89d2 and 7cc3fcc116c1
+    (
+        "reflect-constraints",
+        'names = {i["name"] for i in sa.inspect(op.get_bind()).get_indexes("chat_session")}',
+        'names = index_names(op.get_bind(), "chat_session")',
+    ),
+    (
+        "reflect-constraints",
+        'fks = sa.inspect(op.get_bind()).get_foreign_keys("chat_session")',
+        'fks = foreign_keys(op.get_bind(), "chat_session")',
+    ),
+    (
+        "reflect-constraints",
+        'checks = sa.inspect(op.get_bind()).get_check_constraints("user_file")',
+        'checks = check_constraint_definitions(op.get_bind(), "user_file")',
+    ),
+    (
+        "reflect-constraints",
+        'uniques = sa.inspect(op.get_bind()).get_unique_constraints("user_file")',
+        'uniques = op.get_bind().execute(sa.text("SELECT 1"))',
+    ),
+    (
+        "reflect-constraints",
+        'pk = sa.inspect(op.get_bind()).get_pk_constraint("user_file")',
+        'pk = op.get_bind().execute(sa.text("SELECT 1"))',
+    ),
+    # 9b66d3156fc6
+    (
+        "list-tables",
+        'exists = "user_project" in sa.inspect(op.get_bind()).get_table_names()',
+        'exists = table_exists(op.get_bind(), "user_project")',
+    ),
+]
+_CATALOG_CASES = [
+    case
+    for case in _CASES
+    if case[0] in ("reflect-columns", "reflect-constraints", "list-tables")
 ]
 
 
@@ -108,8 +151,9 @@ def test_new_revision(
     clean: str,
 ) -> None:
     monkeypatch.setattr(check_migration_design, "_MARKERS", {tmp_path: "marker"})
-    _revision(tmp_path, "base", None, bad)
-    _revision(tmp_path, "marker", "base", bad)
+    old = clean if (rule, bad, clean) in _CATALOG_CASES else bad
+    _revision(tmp_path, "base", None, old)
+    _revision(tmp_path, "marker", "base", old)
     assert check_migration_design.main() == 0
     path = _revision(tmp_path, "new", "marker", bad)
     assert check_migration_design.main() == 1
@@ -125,6 +169,21 @@ def test_new_revision(
         bad + f"  # migration-design: allow {rule} - Intentional test",
     )
     assert check_migration_design.main() == 0
+
+
+@pytest.mark.parametrize(("rule", "bad", "clean"), _CATALOG_CASES)
+def test_catalog_scan_in_old_revision(
+    tmp_path: Path, rule: str, bad: str, clean: str
+) -> None:
+    """A new tenant schema runs every revision, so the marker does not exempt
+    catalog scans."""
+    path = _revision(tmp_path, "base", None, bad)
+    _revision(tmp_path, "marker", "base", clean)
+    failures = list(check_migration_design.check_chain(tmp_path, "marker"))
+    assert len(failures) == 1
+    assert failures[0].startswith(f"{path}:4: {rule}:")
+    _revision(tmp_path, "base", None, clean)
+    assert list(check_migration_design.check_chain(tmp_path, "marker")) == []
 
 
 def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:

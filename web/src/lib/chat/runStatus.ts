@@ -10,9 +10,11 @@ import {
   type MessageTreeState,
 } from "@/app/app/services/messageTree";
 import type { SessionError } from "@/app/app/stores/useChatSessionStore";
-import type { ApprovalStatus } from "@/lib/approvals/types";
-import { readWaitingToolRequests } from "@/lib/chat/toolApprovals";
-import { type ToolQuestionStatus } from "@/lib/chat/toolQuestions";
+import {
+  type LocalDecisions,
+  NO_LOCAL_DECISIONS,
+  readWaitingToolRequests,
+} from "@/lib/chat/toolApprovals";
 
 export type ChatRunStatus = "working" | "approval" | "question" | EndedRun;
 
@@ -42,19 +44,12 @@ export function isWorking(session: RunSession): boolean {
  */
 export function liveRunStatus(
   session: RunSession,
-  localStatuses: ReadonlyMap<string, ApprovalStatus> = new Map(),
-  localAnswers: ReadonlyMap<string, ToolQuestionStatus> = new Map()
+  local: LocalDecisions = NO_LOCAL_DECISIONS
 ): "working" | "approval" | "question" | null {
   if (isWorking(session)) return "working";
-  let question = false;
-  for (const item of readWaitingToolRequests(session.messageTree)) {
-    if (item.kind === "approval") {
-      if (!localStatuses.has(item.request.approval_id)) return "approval";
-    } else if (!localAnswers.has(item.request.question_request_id)) {
-      question = true;
-    }
-  }
-  return question ? "question" : null;
+  const waiting = readWaitingToolRequests(session.messageTree, local);
+  if (waiting.some((item) => item.kind === "approval")) return "approval";
+  return waiting.length > 0 ? "question" : null;
 }
 
 /** How a run that just stopped working ended. */
@@ -120,9 +115,7 @@ function saveUnseenRuns(unseen: ReadonlyMap<string, EndedRun>): void {
       UNSEEN_RUNS_STORAGE_KEY,
       JSON.stringify([...unseen].slice(-MAX_UNSEEN_RUNS))
     );
-  } catch {
-    // Blocked storage keeps the records for this page only.
-  }
+  } catch {}
 }
 
 interface UnseenRunsState {
@@ -150,9 +143,7 @@ export const useUnseenRuns = create<UnseenRunsState>()((set) => ({
   clearAll: () => {
     try {
       window.sessionStorage.removeItem(UNSEEN_RUNS_STORAGE_KEY);
-    } catch {
-      // Disabled storage does not affect the in-memory records.
-    }
+    } catch {}
     set({ unseen: new Map() });
   },
   markSeen: (sessionId) =>

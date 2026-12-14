@@ -84,10 +84,8 @@ def test_types_count_and_sum_sizes_per_pair(
     # A PDF without a size still counts, and sized_count and the sum skip it.
     _doc(session, pair, _PDF, None)
     _doc(session, pair, _DOCX, 4000)
-    # No document of this type has a size.
     _doc(session, pair, _PNG, None)
     _doc(session, pair, None, None)
-    # Not counted: another pair's document, and one not indexed yet.
     _doc(session, other_pair, _PDF, 999)
     _doc(session, pair, _DOCX, 999, has_been_indexed=False)
 
@@ -126,7 +124,6 @@ def test_timeout_returns_an_empty_breakdown_marked_timed_out(
     assert breakdown.untyped_count == 0
     assert breakdown.timed_out
     logger.warning.assert_called_once()
-    # The canceled read leaves the caller's transaction usable.
     assert session.scalar(select(1)) == 1
 
 

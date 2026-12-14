@@ -1,10 +1,6 @@
 import type { IconFunctionComponent } from "@opal/types";
 import { Tag, type TagItem } from "@opal/components";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface TagListProps {
   /** Tags to render, in order. */
   items: TagItem[];
@@ -21,10 +17,6 @@ interface TagListProps {
   /** Icon on the "+N" overflow tag. */
   overflowIcon?: IconFunctionComponent;
 }
-
-// ---------------------------------------------------------------------------
-// TagList
-// ---------------------------------------------------------------------------
 
 /**
  * Wrap-flowing row of Chips outside an input, for any labelled list. All

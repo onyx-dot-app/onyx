@@ -17,11 +17,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
     PluginInstallationPolicy,
     SkillAccessLevel,
     SkillSharePermission,
 )
-from onyx.db.models import PluginVersion, Skill, User, UserPluginPreference
+from onyx.db.models import PluginVersion, User, UserPluginPreference
 from onyx.db.skill import (
     set_skill_enabled_for_user,
     set_skill_installation_policy,
@@ -37,6 +39,7 @@ from onyx.server.features.skill.api import (
     fetch_custom_skill_sharing,
     fetch_skill_for_current_user,
     patch_current_user_skill,
+    read_plugin_skill_for_current_user,
     remove_current_user_skill_file,
     replace_current_user_skill_bundle,
     set_skill_enabled_for_current_user,
@@ -49,18 +52,21 @@ from onyx.server.features.skill.models import (
     SkillResponse,
     SkillShareRequest,
 )
-from onyx.skills.built_in import BUILT_IN_SKILLS
+from onyx.skills.built_in import BUILT_IN_SKILLS, DEEP_RESEARCH_SKILL_ID
 from onyx.skills.bundle import SKILL_MD_NAME, build_single_file_bundle, build_skill_md
 from onyx.skills.naming import RESERVED_NAME_DETAIL
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
-    make_external_app,
     make_group,
     make_skill,
     make_user,
     set_plugin_created_at,
     share_skill_with_group,
     share_skill_with_user,
+)
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_app_integration,
 )
 
 
@@ -117,27 +123,31 @@ def test_app_skill_can_be_turned_on_before_the_app_is_connected(
 ) -> None:
     user = make_user(db_session, standard_account=True)
     skill = make_skill(db_session, is_public=True)
-    make_external_app(
+    integration, _ = make_app_integration(
         db_session,
-        skill=skill,
-        auth_template={"Authorization": "Bearer {token}"},
+        name=skill.name,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"Authorization": "Bearer {token}"},
     )
+    try:
+        disconnected = fetch_skill_for_current_user(
+            skill.id,
+            user=user,
+            db_session=db_session,
+        )
+        assert disconnected.enabled is False
+        assert disconnected.can_toggle is True
 
-    disconnected = fetch_skill_for_current_user(
-        skill.id,
-        user=user,
-        db_session=db_session,
-    )
-    assert disconnected.enabled is False
-    assert disconnected.can_toggle is True
-
-    selected = set_skill_enabled_for_current_user(
-        skill.id,
-        SkillEnableRequest(enabled=True),
-        user=user,
-        db_session=db_session,
-    )
-    assert selected.enabled is True
+        selected = set_skill_enabled_for_current_user(
+            skill.id,
+            SkillEnableRequest(enabled=True),
+            user=user,
+            db_session=db_session,
+        )
+        assert selected.enabled is True
+    finally:
+        delete_integrations(db_session, [integration.id])
 
 
 def test_viewer_share_cannot_patch_skill(
@@ -533,7 +543,6 @@ def test_required_creation_preserves_same_name_personal_preference(
             user=owner,
             db_session=db_session,
         )
-    # A required skill stays in "My uploads", which has the name.
     assert taken.value.error_code is OnyxErrorCode.CONFLICT
     assert taken.value.extra == {"taken_name": personal.name}
 
@@ -572,17 +581,53 @@ def test_sharing_policy_is_unchanged_when_missing_and_default_when_null() -> Non
 def test_built_in_skill_response_reports_available_policy(
     db_session: Session,
 ) -> None:
-    built_in_skill_id, definition = next(iter(BUILT_IN_SKILLS.items()))
-    skill = Skill(
-        id=uuid4(),
-        name=built_in_skill_id,
-        description="A built-in skill",
-        built_in_skill_id=built_in_skill_id,
-    )
+    definition = next(iter(BUILT_IN_SKILLS.values()))
     response = SkillResponse.from_builtin(
-        skill, definition, db_session, enabled=True, can_toggle=True
+        definition, db_session, enabled=True, can_toggle=True
     )
     assert response.installation_policy == PluginInstallationPolicy.AVAILABLE
+
+
+def test_built_in_plugin_is_a_read_only_plugin(db_session: Session) -> None:
+    user = make_user(db_session, standard_account=True)
+    definition = BUILT_IN_SKILLS[DEEP_RESEARCH_SKILL_ID]
+
+    response = fetch_skill_for_current_user(
+        definition.id, user=user, db_session=db_session
+    )
+    assert response.kind == "plugin"
+    assert response.plugin is not None
+    assert [skill.path for skill in response.plugin.skills] == ["skills/run"]
+    assert (response.can_toggle, response.can_delete) == (False, False)
+    assert response.user_permission == SkillAccessLevel.VIEWER
+
+    read = read_plugin_skill_for_current_user(
+        definition.id, "skills/run", user=user, db_session=db_session
+    )
+    assert read.instructions_markdown.strip()
+    for path in ("", "agents", "skills/../skills/run"):
+        with pytest.raises(OnyxError) as error:
+            read_plugin_skill_for_current_user(
+                definition.id, path, user=user, db_session=db_session
+            )
+        assert error.value.error_code == OnyxErrorCode.NOT_FOUND
+    with pytest.raises(OnyxError):
+        delete_current_user_skill(definition.id, user=user, db_session=db_session)
+
+
+def test_one_skill_built_in_is_not_a_plugin(db_session: Session) -> None:
+    user = make_user(db_session, standard_account=True)
+    definition = BUILT_IN_SKILLS["pptx"]
+
+    response = SkillResponse.from_builtin(
+        definition, db_session, enabled=True, can_toggle=False
+    )
+    assert (response.kind, response.plugin) == ("skill", None)
+    with pytest.raises(OnyxError) as error:
+        read_plugin_skill_for_current_user(
+            definition.id, "", user=user, db_session=db_session
+        )
+    assert error.value.error_code == OnyxErrorCode.NOT_FOUND
 
 
 def test_creation_response_includes_saved_group_shares(
@@ -655,8 +700,6 @@ def test_adding_an_unchanged_file_to_a_version_without_a_file_list_adds_none(
     skill_md = build_skill_md(
         name=name, description="Same files.", instructions_markdown="Do it."
     ).encode("utf-8")
-    # A stored, uncompressed ZIP with its own timestamps: a rewrite of the
-    # same files gives other bytes and another hash.
     original = io.BytesIO()
     with zipfile.ZipFile(original, "w", compression=zipfile.ZIP_STORED) as archive:
         for path, content in ((SKILL_MD_NAME, skill_md), ("notes.txt", b"notes")):
@@ -669,7 +712,6 @@ def test_adding_an_unchanged_file_to_a_version_without_a_file_list_adds_none(
         user=owner,
         db_session=db_session,
     )
-    # A version backfilled from an old skill row has no file list.
     db_session.execute(
         update(PluginVersion)
         .where(PluginVersion.plugin_id == created.id)

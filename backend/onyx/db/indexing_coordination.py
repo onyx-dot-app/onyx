@@ -90,7 +90,6 @@ class IndexingCoordination:
                 )
                 return None
 
-            # Create new index attempt (this is setting the "fence")
             attempt_id = create_index_attempt(
                 connector_credential_pair_id=cc_pair_id,
                 search_settings_id=search_settings_id,
@@ -178,6 +177,16 @@ class IndexingCoordination:
         return completed or 0
 
     @staticmethod
+    def set_completed_batches__no_commit(
+        db_session: Session, index_attempt_id: int, completed_batches: int
+    ) -> None:
+        db_session.execute(
+            update(IndexAttempt)
+            .where(IndexAttempt.id == index_attempt_id)
+            .values(completed_batches=completed_batches)
+        )
+
+    @staticmethod
     def update_batch_completion_and_docs(
         db_session: Session,
         index_attempt_id: int,
@@ -197,7 +206,6 @@ class IndexingCoordination:
                 .with_for_update()  # Same pattern as existing update_docs_indexed
             ).scalar_one()
 
-            # Existing document count updates
             attempt.total_docs_indexed = (
                 attempt.total_docs_indexed or 0
             ) + total_docs_indexed
@@ -205,7 +213,6 @@ class IndexingCoordination:
                 attempt.new_docs_indexed or 0
             ) + new_docs_indexed
 
-            # New coordination updates
             attempt.completed_batches = (attempt.completed_batches or 0) + 1
             attempt.total_chunks = (attempt.total_chunks or 0) + total_chunks
 

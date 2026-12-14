@@ -298,7 +298,6 @@ pub fn answer_finished(app: &AppHandle, answer: Answer, outcome: Outcome) {
     };
     #[cfg(target_os = "linux")]
     warn_if_no_session_bus();
-    // Checked again: a sign-out or new chat during the checks above suppresses it.
     let shown = state.while_current(answer.epoch, || {
         crate::aonyx::while_latest(answer.id, || {
             #[cfg(windows)]
@@ -401,7 +400,6 @@ mod tests {
     }
 
     fn performed(action: &str, extra: serde_json::Value) -> ActionPerformed {
-        // The payload the plugin sends on desktop: the notification as it was built.
         serde_json::from_value(serde_json::json!({
             "actionId": action,
             "inputValue": null,

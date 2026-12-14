@@ -130,7 +130,6 @@ def _perm_sync_with_stops(connector: GoogleDriveConnector) -> tuple[list[str], i
     raise AssertionError("Permission sync did not finish")
 
 
-# Text extraction reads settings from Postgres.
 @pytest.mark.usefixtures("small_calls", "db_session", "tenant_context")
 def test_every_entry_point_lists_the_same_files(mock_drive: MockDrive) -> None:
     expected_files = mock_drive.content_file_ids()
@@ -157,7 +156,6 @@ def test_every_entry_point_lists_the_same_files(mock_drive: MockDrive) -> None:
         assert not duplicates, f"{name}: {len(duplicates)} duplicates"
         assert {_file_id(doc_id) for doc_id in ids} == expected_files, name
 
-    # The count of the listing is the count of what it yielded.
     assert inline.final is not None and inline.final.listing is not None
     assert inline.final.listing.total_docs == len(inline.document_ids)
     stub_state = stubs.checkpoints[-1].listing
@@ -180,11 +178,9 @@ def test_inline_indexing_builds_the_folder_tree_from_listings(
         mock_drive.content_file_ids()
     )
     node_ids = {node.raw_node_id for node in run.nodes}
-    # Each node is yielded once, and its parent is a yielded node.
     assert len(node_ids) == len(run.nodes)
     for node in run.nodes:
         assert node.raw_parent_id is None or node.raw_parent_id in node_ids
-    # Each document's folder is a yielded node.
     for document in run.documents:
         assert document.parent_hierarchy_raw_node_id in node_ids, document.id
     assert run.final is not None and run.final.listing is not None
@@ -197,7 +193,6 @@ def test_inline_call_converts_at_most_its_budget(mock_drive: MockDrive) -> None:
 
     assert run.failures == []
     assert max(run.documents_per_call) <= _INLINE_BUDGET
-    # The budget, not the page, ends most calls.
     assert max(run.documents_per_call) > _PAGE_SIZE
 
 

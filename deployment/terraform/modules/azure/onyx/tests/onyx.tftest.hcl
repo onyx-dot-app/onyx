@@ -2,7 +2,6 @@
 # Azure subscription. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {
-  # Key Vault access policies validate these as UUIDs.
   override_data {
     target = module.storage_sandbox_archive[0].data.azurerm_client_config.current
     values = {
@@ -26,8 +25,6 @@ variables {
   location          = "eastus"
   postgres_password = "not-a-real-password"
 
-  # The composition now refuses a public API server that no range restricts, so
-  # every case below has to say what it wants.
   api_server_authorized_ip_ranges = ["203.0.113.0/24"]
 }
 
@@ -482,7 +479,6 @@ run "the_sandbox_archive_storage_is_created_on_request" {
     enable_sandbox_archive_storage = true
   }
 
-  # Key, lifecycle and access behavior is covered by the storage module tests.
   assert {
     condition     = length(module.storage_sandbox_archive) == 1
     error_message = "enable_sandbox_archive_storage should create the archive account."

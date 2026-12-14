@@ -83,6 +83,8 @@ export function escapeMarkdown(value: string): string {
  * </Text>
  * ```
  * Do not use it to pass layout JSX into `Text`; the content must stay inline.
+ * A `Content` description is the exception: it renders rich nodes in a
+ * `div`, so badges may go there.
  */
 export function richNodes(nodes: ReactNode): RichNodes {
   return { __brand: "RichNodes", nodes };
@@ -97,24 +99,46 @@ export function isRichNodes(value: unknown): value is RichNodes {
 }
 
 export function mergeRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
-  return (node: T | null) => {
-    refs.forEach((ref) => {
+  return (node: T) => {
+    // A callback ref's own cleanup replaces its call with null on detach.
+    const cleanups = refs.map((ref) => {
       if (typeof ref === "function") {
-        ref(node);
-      } else if (ref) {
-        (ref as MutableRefObject<T | null>).current = node;
+        const cleanup = ref(node);
+        return typeof cleanup === "function" ? cleanup : () => ref(null);
       }
+      if (ref) {
+        (ref as MutableRefObject<T | null>).current = node;
+        return () => {
+          (ref as MutableRefObject<T | null>).current = null;
+        };
+      }
+      return undefined;
     });
+    return () => cleanups.forEach((cleanup) => cleanup?.());
   };
 }
 
-/**
- * Copies plain text to the clipboard.
- * Prefers the modern `navigator.clipboard` API and falls back to
- * `copy-to-clipboard` for environments where it is unavailable.
- */
-export async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard) {
+/** Writes rich and plain text together when the clipboard accepts HTML. */
+export async function copyText(text: string, html?: string): Promise<void> {
+  if (
+    html !== undefined &&
+    navigator.clipboard?.write &&
+    typeof ClipboardItem !== "undefined"
+  ) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          // WebKit treats the first representation as the highest fidelity.
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
+        }),
+      ]);
+      return;
+    } catch {
+      // A clipboard policy may allow plain text only.
+    }
+  }
+  if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);
   } else if (!copy(text)) {
     throw new Error("Failed to copy to clipboard");
@@ -136,7 +160,6 @@ export function clickOnKeyDown(
     // this one. Only act when the container itself holds focus.
     if (event.target !== event.currentTarget) return;
     if (event.key !== "Enter" && event.key !== " ") return;
-    // A held key repeats, but a real <button> fires one click per press.
     if (event.repeat) return;
     event.preventDefault();
     onClick();
@@ -181,7 +204,6 @@ export function prefersReducedMotion(): boolean {
   return (
     document.documentElement.dataset.motion === "reduced" ||
     (typeof window.matchMedia === "function" &&
-      // A stubbed `matchMedia` (e.g. in tests) can return nothing.
       window.matchMedia("(prefers-reduced-motion: reduce)")?.matches === true)
   );
 }
@@ -252,8 +274,6 @@ export function smoothScrollToCenter(
     options
   );
 }
-
-// Seeded randomness, for a component that picks its own variation.
 
 export type NonEmpty<T> = readonly [T, ...T[]];
 

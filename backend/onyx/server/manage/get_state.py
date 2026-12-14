@@ -14,6 +14,7 @@ from onyx import __version__
 from onyx.auth.magic_link import is_sso_only
 from onyx.auth.users import anonymous_user_enabled, user_needs_to_be_verified
 from onyx.configs.app_configs import (
+    CLOUD_SIGNUP_CODES,
     EMAIL_CONFIGURED,
     MAGIC_LINK_ENABLED,
     OAUTH_ENABLED,
@@ -43,7 +44,7 @@ from onyx.server.models import StatusResponse
 from onyx.server.security.store import get_security_settings
 from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import MULTI_TENANT
+from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT
 
 logger = setup_logger()
 
@@ -246,8 +247,9 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
         password_auth_enabled=security.password_auth_enabled,
         magic_link_enabled=MAGIC_LINK_ENABLED
         and EMAIL_CONFIGURED
-        # A display hint: the routes check again, strictly.
         and not is_sso_only(allow_fallback=True),
+        is_playground=IS_PLAYGROUND,
+        signup_code_required=MULTI_TENANT and bool(CLOUD_SIGNUP_CODES),
         sso_providers=await run_in_threadpool(_fetch_sso_provider_options),
         default_language=(
             None
@@ -286,8 +288,6 @@ _VERSIONS_KEY = "versions"
 _VERSIONS_LOCK = threading.Lock()
 # Outlives the TTL so a DockerHub outage serves the last good answer.
 _LAST_GOOD_VERSIONS: AllVersions | None = None
-# A present entry means the last fetch failed: skip refetching and serve the
-# last good value or raise.
 _VERSIONS_FAILURE_COOLDOWN_SECONDS = 60
 _VERSIONS_FAILURE_CACHE: TTLCache[str, bool] = TTLCache(
     maxsize=1, ttl=_VERSIONS_FAILURE_COOLDOWN_SECONDS

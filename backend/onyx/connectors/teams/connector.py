@@ -89,13 +89,11 @@ logger = setup_logger()
 
 _SLIM_DOC_BATCH_SIZE = 5000
 
-# Every content type Graph lists per meeting organizer.
 ORGANIZER_SOURCE_TYPES: tuple[type[OrganizerSource], ...] = (
     TranscriptSource,
     ChatSource,
 )
 
-# What the ids of every content type but threads start with.
 PREFIXED_DOCUMENT_ID_PREFIXES = (
     FileSource.document_id_prefix,
     *(source.document_id_prefix for source in ORGANIZER_SOURCE_TYPES),
@@ -141,7 +139,6 @@ class TeamsConnector(
     files when attachments are on. What a scheduled meeting leaves behind is
     listed per organizer, so those sources follow the channels."""
 
-    # The slim listings of files, transcripts and chats ignore `start`.
     slim_listing_honors_indexing_start = False
 
     def __init__(
@@ -155,7 +152,6 @@ class TeamsConnector(
         # Off by default: a channel file's readers come from SharePoint REST,
         # which needs a certificate credential and a sites grant.
         include_attachments: bool = False,
-        # Off by default: every pasted image is a download and a vision call.
         include_inline_images: bool = False,
         # Off by default: transcripts need three more grants, a tenant setting
         # and an application access policy. Empty organizers means every
@@ -210,10 +206,7 @@ class TeamsConnector(
         # The permission sync turns this off once every indexed thread names its
         # group: the group a thread names never changes, so it is not read again.
         self._perm_sync_lists_threads = True
-        # The group sync lists members and sites over the same channels.
         self._group_sync_channel_refs: list[ChannelRef] | None = None
-
-    # impls for BaseConnector
 
     def set_allow_images(self, value: bool) -> None:
         self.allow_images = value
@@ -264,7 +257,6 @@ class TeamsConnector(
                 "client-side filtering during data retrieval."
             )
 
-        # Minimal validation: just check if we can access the teams endpoint
         timeout = 10  # Short timeout for basic validation
 
         try:
@@ -275,7 +267,6 @@ class TeamsConnector(
                 has_special_chars,
             )
 
-            # The attachments probe picks a channel from this listing.
             validation_query = self.graph_client.teams.get().top(
                 50 if self.include_attachments else 1
             )
@@ -332,8 +323,6 @@ class TeamsConnector(
         if self._organizers is not None:
             self._organizers.validate()
 
-    # impls for CheckpointedConnector
-
     def build_dummy_checkpoint(self) -> TeamsCheckpoint:
         return TeamsCheckpoint(
             has_more=True,
@@ -372,8 +361,6 @@ class TeamsConnector(
         elif checkpoint.todo_team_ids:
             if checkpoint.export is None:
                 probe = self._export.available(checkpoint.todo_team_ids[-1])
-                # A probe team that is gone or locked says nothing about the
-                # app: it walks its channels and the next team probes again.
                 if probe is not ExportProbe.REFUSED_FOR_ITEM:
                     checkpoint.export = probe is ExportProbe.ANSWERS
             if checkpoint.export:
@@ -669,8 +656,6 @@ class TeamsConnector(
         # Every document already carries its readers, so the plain walk is the
         # permission walk.
         return self.load_from_checkpoint(start, end, checkpoint)
-
-    # impls for SlimConnectorWithPermSync
 
     def retrieve_all_slim_docs(
         self,

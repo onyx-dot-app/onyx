@@ -68,7 +68,6 @@ describe("formatTimeWindow", () => {
   });
 
   it("names the day of a single-day window, by its UTC date", () => {
-    // A single-day window as the backend emits it: midnight to end-of-day UTC.
     expect(
       formatTimeWindow(
         {

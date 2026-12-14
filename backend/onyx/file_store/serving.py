@@ -52,6 +52,16 @@ _UNSAFE_FILENAME_CHARS = re.compile(r'[\x00-\x1f\x7f"\\/]')
 _NON_ASCII_CHARS = re.compile(r"[^\x20-\x7e]")
 # Matches the frontend check, so "Sales v1.2 data" still counts as extensionless.
 _FILENAME_EXTENSION = re.compile(r"\.[^./\\\s]+$")
+# Fixed extensions for media types that `mimetypes` lacks or maps
+# differently with each system's mime.types (audio/ogg can become .oga).
+_AUDIO_EXTENSIONS: dict[str, str] = {
+    "audio/wav": ".wav",
+    "audio/ogg": ".ogg",
+    "audio/mp4": ".m4a",
+    "audio/webm": ".weba",
+    "audio/flac": ".flac",
+    "audio/aac": ".aac",
+}
 
 # Version of the policy `resolve_inline_disposition` applies. Endpoints that
 # cache their responses mix this into the ETag, so bump it whenever the headers
@@ -124,5 +134,7 @@ def ensure_filename_extension(filename: str, media_type: str) -> str:
     bare_media_type = media_type.split(";")[0].strip().lower()
     if bare_media_type == ATTACHMENT_MEDIA_TYPE:
         return filename
-    extension = mimetypes.guess_extension(bare_media_type)
+    extension = _AUDIO_EXTENSIONS.get(bare_media_type) or mimetypes.guess_extension(
+        bare_media_type
+    )
     return f"{filename}{extension}" if extension else filename

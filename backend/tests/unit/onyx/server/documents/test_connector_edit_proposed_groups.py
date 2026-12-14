@@ -48,7 +48,6 @@ def _proposal(data_access_group_ids: list[int] | None) -> ConnectorEditProposal:
         ([2], _VISIBLE, [2, 5]),
         ([], _VISIBLE, [5]),
         ([2, 3], _VISIBLE, [2, 3, 5]),
-        # An editor who sees every group sets the list as sent.
         ([5], None, [5]),
         ([], None, []),
     ],

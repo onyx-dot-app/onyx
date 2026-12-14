@@ -15,7 +15,8 @@ A tenant override replaces the plan's value. It is not added to it.
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from typing import Any, NoReturn
@@ -23,7 +24,10 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.auth.free_mail_email_validator import is_free_mail_email
+from onyx.auth.invited_users import get_invited_users
 from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLock
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
     COHERE_DEFAULT_API_KEY,
@@ -37,6 +41,7 @@ from onyx.configs.constants import (
     MilestoneRecordType,
 )
 from onyx.db import usage as tenant_usage_db
+from onyx.db.auth import get_live_user_emails
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ProcessingMode
 from onyx.db.models import User
@@ -59,6 +64,7 @@ from onyx.server.models import (
     LimitPolicyName,
     LimitScope,
     LimitWindow,
+    TrialDates,
     WindowAnchor,
 )
 from onyx.server.tenant_usage_limits import (
@@ -68,27 +74,35 @@ from onyx.server.tenant_usage_limits import (
 from onyx.utils.datetime import get_window_start
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
-from onyx.utils.variable_functionality import fetch_versioned_implementation
+from onyx.utils.variable_functionality import (
+    fetch_ee_implementation_or_noop,
+    fetch_versioned_implementation,
+)
 from shared_configs.configs import (
     IS_PLAYGROUND,
+    MULTI_TENANT,
     USAGE_LIMIT_API_CALLS_PAID,
     USAGE_LIMIT_API_CALLS_TRIAL,
     USAGE_LIMIT_CHUNKS_INDEXED_PAID,
     USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND,
     USAGE_LIMIT_CHUNKS_INDEXED_TRIAL,
     USAGE_LIMIT_CONNECTORS_PLAYGROUND,
+    USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND,
     USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_LLM_COST_CENTS_PAID,
     USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND,
     USAGE_LIMIT_LLM_COST_CENTS_TRIAL,
+    USAGE_LIMIT_MCP_SERVERS_PLAYGROUND,
     USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND,
     USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
     USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
     USAGE_LIMIT_STORAGE_MB_PLAYGROUND,
+    USAGE_LIMIT_USERS_PLAYGROUND,
     USAGE_LIMIT_WINDOW_SECONDS,
     USAGE_LIMITS_ENABLED,
 )
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -221,9 +235,18 @@ PLAYGROUND = LimitPolicy(
         UsageType.CONNECTORS: Allowance(
             limit=USAGE_LIMIT_CONNECTORS_PLAYGROUND, measure=LimitMeasure.DERIVED
         ),
+        UsageType.MCP_SERVERS: Allowance(
+            limit=USAGE_LIMIT_MCP_SERVERS_PLAYGROUND, measure=LimitMeasure.DERIVED
+        ),
+        UsageType.CUSTOM_APIS: Allowance(
+            limit=USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND, measure=LimitMeasure.DERIVED
+        ),
         UsageType.STORAGE_BYTES: Allowance(
             limit=_megabytes_as_bytes(USAGE_LIMIT_STORAGE_MB_PLAYGROUND),
             measure=LimitMeasure.DERIVED,
+        ),
+        UsageType.USERS: Allowance(
+            limit=USAGE_LIMIT_USERS_PLAYGROUND, measure=LimitMeasure.DERIVED
         ),
     },
 )
@@ -284,6 +307,19 @@ def tenant_trial_start(tenant_id: str) -> datetime | None:  # noqa: ARG001
 def tenant_trial_start_fn(tenant_id: str) -> datetime | None:
     fn: Callable[[str], datetime | None] = fetch_versioned_implementation(
         "onyx.server.usage_limits", "tenant_trial_start"
+    )
+    return fn(tenant_id)
+
+
+def tenant_trial_dates(tenant_id: str) -> TrialDates:  # noqa: ARG001
+    """When the tenant's trial ends and when its data is deleted. The EE
+    version reads them from the control plane; without EE there is no trial."""
+    return TrialDates()
+
+
+def tenant_trial_dates_fn(tenant_id: str) -> TrialDates:
+    fn: Callable[[str], TrialDates] = fetch_versioned_implementation(
+        "onyx.server.usage_limits", "tenant_trial_dates"
     )
     return fn(tenant_id)
 
@@ -471,6 +507,54 @@ def is_onyx_managed_provider(
         return False
     credentials = (custom_config or {}).get(VERTEX_CREDENTIALS_FILE_KWARG)
     return credentials == VERTEXAI_DEFAULT_CREDENTIALS
+
+
+def record_managed_llm_cost(
+    *,
+    key_provider: str,
+    api_key: str | None,
+    custom_config: dict[str, str] | None,
+    cost_provider: str,
+    model: str,
+    served_model: str | None,
+    model_configuration_id: int | None,
+    prompt_tokens: int,
+    completion_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+) -> None:
+    """Charge a model call on an Onyx-managed key to the tenant's LLM cost
+    allowance. LLM and decision calls both report here. Tracking never fails
+    the call."""
+    if not is_usage_limits_enabled() or not is_onyx_managed_provider(
+        key_provider, api_key, custom_config
+    ):
+        return
+    # Imported here: onyx.llm.cost imports the model catalog, which is heavy.
+    from onyx.llm.cost import compute_cost_cents
+
+    try:
+        with get_session_with_current_tenant() as db_session:
+            input_cents, output_cents = compute_cost_cents(
+                model=model,
+                served_model=served_model,
+                provider=cost_provider,
+                model_configuration_id=model_configuration_id,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cache_read_tokens=cache_read_tokens,
+                cache_creation_tokens=cache_creation_tokens,
+                db_session=db_session,
+            )
+            cost_cents = input_cents + output_cents
+            if cost_cents <= 0:
+                return
+            record_usage(
+                db_session, UsageType.LLM_COST, cost_cents, get_current_tenant_id()
+            )
+            db_session.commit()
+    except Exception as e:
+        logger.warning("Failed to track LLM cost: %s", e)
 
 
 def is_usage_limits_enabled() -> bool:
@@ -664,7 +748,28 @@ def _derived_usage(
         return tenant_usage_db.count_connectors(db_session)
     if usage_type == UsageType.STORAGE_BYTES:
         return tenant_usage_db.count_stored_upload_bytes(db_session)
+    if usage_type == UsageType.MCP_SERVERS:
+        return tenant_usage_db.count_mcp_servers(db_session)
+    if usage_type == UsageType.CUSTOM_APIS:
+        return tenant_usage_db.count_custom_apis(db_session)
+    if usage_type == UsageType.USERS:
+        return len(_team_people(db_session, get_current_tenant_id()))
     raise NotImplementedError(f"No derived count for {usage_type.value}")
+
+
+def _team_people(db_session: Session, tenant_id: str) -> set[str]:
+    """Everyone who takes a place on the team: users, pending invites, and
+    (on multi-tenant) members who have not signed in yet."""
+    users = {email.lower() for email in get_live_user_emails(db_session)}
+    invited = {email.lower() for email in get_invited_users()}
+    mapped: set[str] = (
+        fetch_ee_implementation_or_noop(
+            "onyx.db.user_tenant_mapping", "get_tenant_mapping_emails", set()
+        )(tenant_id)
+        if MULTI_TENANT
+        else set()
+    )
+    return users | invited | mapped
 
 
 def _refusal_detail(
@@ -710,50 +815,56 @@ def _playground_refusal_detail(
     usage_type: UsageType, e: UsageLimitExceededError
 ) -> str:
     """Playground plan, section 13, "The messages when a limit fires". Each
-    carries "talk to sales"; the chat banner adds that it is a playground limit
-    and that the user's own Onyx has none. The chat limits show no numbers;
-    the data caps do, since those are shown before they are hit and their
-    refusals appear as plain toasts."""
+    states the fact; the web adds the way to sales for the user who sees it.
+    The chat limits show no numbers; the data caps do, since those are shown
+    before they are hit."""
     if usage_type == UsageType.LLM_COST:
         return (
             "Your team has used this trial week's allowance. Your messages are "
-            "not lost: chat opens again when the next trial week starts, or "
-            "talk to sales to lift it now."
+            "not lost: chat opens again when the next trial week starts."
         )
     if usage_type == UsageType.CHUNKS_INDEXED:
         return (
             "Your team has used the playground's indexing allowance for this "
-            "trial. What is already indexed stays searchable. Talk to sales to "
-            "raise it."
+            "trial. What is already indexed stays searchable."
         )
     if usage_type == UsageType.IMAGE_GENERATIONS:
-        return (
-            "You have used your image allowance for this trial. "
-            "Talk to sales to raise the limit."
-        )
+        return "You have used your image allowance for this trial."
     if usage_type == UsageType.MESSAGES:
-        return (
-            "You've reached the playground's message limit for this trial. "
-            "Talk to sales to raise it."
-        )
+        return "You've reached the playground's message limit for this trial."
     if usage_type == UsageType.DEEP_RESEARCH_RUNS:
-        return (
-            "You've reached the playground's deep research limit for this "
-            "trial. Talk to sales to raise it."
-        )
+        return "You've reached the playground's deep research limit for this trial."
     if usage_type == UsageType.CONNECTORS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "connectors. Remove one, or talk to sales to raise it."
+            "connectors. Remove one to add another."
+        )
+    if usage_type == UsageType.MCP_SERVERS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "MCP servers. Your own Onyx has no such limit. Remove one to add "
+            "another."
+        )
+    if usage_type == UsageType.CUSTOM_APIS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "custom APIs. Your own Onyx has no such limit. Remove one to add "
+            "another."
         )
     if usage_type == UsageType.STORAGE_BYTES:
         return (
             f"Your team has used the playground's {e.limit / _BYTES_PER_GB:g} GB "
-            "of file storage. Delete files, or talk to sales to raise it."
+            "of file storage. Delete files to add more."
+        )
+    if usage_type == UsageType.USERS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "people, pending invites included. Your own Onyx has no such limit. "
+            "Remove a user or cancel an invite to add another."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
-        "limit for this trial. Talk to sales to raise it."
+        "limit for this trial."
     )
 
 
@@ -763,8 +874,8 @@ def _refusal_fields(
     policy: LimitPolicy,
     reset_at: datetime | None,
 ) -> dict[str, object]:
-    """The machine-readable part of the 429 body, next to ``detail``. The chat
-    banner adds the sales link when ``policy`` is the playground's; ``reset_at``
+    """The machine-readable part of the 429 body, next to ``detail``. The web
+    adds the way to sales when ``policy`` is the playground's; ``reset_at``
     is for API clients, with the Retry-After header. The token budget 429
     (query_and_chat/token_limit.py) uses the same keys."""
     fields: dict[str, object] = {
@@ -969,3 +1080,114 @@ def check_storage_limit(tenant_id: str, pending_bytes: int) -> None:
             tenant_id=tenant_id,
             pending_amount=pending_bytes,
         )
+
+
+def check_integration_cap(
+    db_session: Session, tenant_id: str, usage_type: UsageType
+) -> None:
+    """On the playground, refuse the MCP server or custom API an admin has
+    just added, flushed but not committed, when it takes the tenant past its
+    cap. Takes the tenant's integration lock in ``db_session``'s transaction
+    and counts there, the new row included, so the caller must commit in the
+    same transaction: two admins adding the last one at once count one after
+    the other."""
+    if not IS_PLAYGROUND:
+        return
+    tenant_usage_db.lock_tenant_integrations(db_session, tenant_id)
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=usage_type,
+        tenant_id=tenant_id,
+    )
+
+
+def _email_domain(email: str) -> str:
+    return email.rsplit("@", 1)[-1].lower()
+
+
+def check_team_invites(
+    db_session: Session, tenant_id: str, inviter_email: str, emails: list[str]
+) -> None:
+    """On the playground, refuse the invites if any address is personal or
+    on another domain than the inviter's, or if the team would go over its
+    cap. Either all the invites pass or none do."""
+    if not IS_PLAYGROUND or not emails:
+        return
+    team_domain = _email_domain(inviter_email)
+    for email in emails:
+        if is_free_mail_email(email):
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                f"{email} is a personal address. On the playground, invites go "
+                f"only to work addresses on {team_domain}. Your own Onyx has no "
+                "such limit.",
+            )
+        if _email_domain(email) != team_domain:
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                f"{email} is not on {team_domain}. On the playground, a team is "
+                f"one company, so invites go only to {team_domain}. Your own Onyx "
+                "has no such limit.",
+            )
+    new_people = {email.lower() for email in emails} - _team_people(
+        db_session, tenant_id
+    )
+    if not new_people:
+        return
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=UsageType.USERS,
+        tenant_id=tenant_id,
+        pending_amount=len(new_people),
+    )
+
+
+_TEAM_ADMISSION_LOCK_KEY = "usage_limits:team_admission:lock"
+# Long enough for one invite batch to finish.
+_TEAM_ADMISSION_LEASE_SECONDS = 120
+_TEAM_ADMISSION_WAIT_SECONDS = 30
+
+
+@contextmanager
+def team_admission(tenant_id: str) -> Iterator[None]:
+    """On the playground, let only one invite, approval, accept or cancel
+    change a team at a time, so two of them cannot both take the last place.
+
+    If the lock stays busy, the request is refused. If the cache is down,
+    the request runs without the lock."""
+    if not IS_PLAYGROUND:
+        yield
+        return
+    lock: CacheLock | None
+    try:
+        lock = get_cache_backend(tenant_id=tenant_id).lock(
+            _TEAM_ADMISSION_LOCK_KEY, timeout=_TEAM_ADMISSION_LEASE_SECONDS
+        )
+        if not lock.acquire(
+            blocking=True, blocking_timeout=_TEAM_ADMISSION_WAIT_SECONDS
+        ):
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                "Another invite for your team is still being saved. Try again "
+                "in a moment.",
+            )
+    except CACHE_TRANSIENT_ERRORS as e:
+        logger.warning(
+            "Team admission lock unavailable for tenant %s, admitting unlocked: %s",
+            tenant_id,
+            e,
+        )
+        lock = None
+    try:
+        yield
+    finally:
+        if lock is not None:
+            try:
+                if lock.owned():
+                    lock.release()
+            except CACHE_TRANSIENT_ERRORS as e:
+                logger.warning(
+                    "Team admission lock release failed for tenant %s: %s",
+                    tenant_id,
+                    e,
+                )

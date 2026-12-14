@@ -147,7 +147,6 @@ def test_changed_configuration_gets_new_credentials(
     _store_provider(db_session, "project-one", location="us-central1")
     _embed_passage(db_session)
 
-    # The same key with a different location.
     _store_provider(db_session, "project-one", location="europe-west4")
     _embed_passage(db_session)
     _embed_passage(db_session)

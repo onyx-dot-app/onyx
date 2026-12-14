@@ -39,17 +39,20 @@ PORTKEY_DEFAULT_API_MODE = PORTKEY_API_MODE_CHAT_COMPLETIONS
 PORTKEY_DEFAULT_API_BASE_OPENAI = "https://api.portkey.ai/v1"
 PORTKEY_DEFAULT_API_BASE_ANTHROPIC = "https://api.portkey.ai"
 
-# Providers that use optional Bearer auth from custom_config
 PROVIDERS_WITH_SPECIAL_API_KEY_HANDLING: dict[str, str] = {
     LlmProviderNames.LM_STUDIO: LM_STUDIO_API_KEY_CONFIG_KEY,
 }
 
-# OpenRouter
 OPENROUTER_PROVIDER_NAME = "openrouter"
 
 ANTHROPIC_PROVIDER_NAME = "anthropic"
 
 AZURE_PROVIDER_NAME = "azure"
+
+# LiteLLM's Azure AI Foundry provider, for custom provider rows. An azure
+# row's Claude deployments go to Foundry's Anthropic API instead
+# (resolve_serving_provider).
+AZURE_AI_PROVIDER_NAME = "azure_ai"
 
 
 VERTEXAI_PROVIDER_NAME = "vertex_ai"

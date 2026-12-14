@@ -34,7 +34,6 @@ class _FakeResponse:
         return self._json
 
     def raise_for_status(self) -> None:
-        # simulate OK
         return None
 
 
@@ -66,7 +65,6 @@ def test_zendesk_client_per_minute_rate_limiting(
         **kwargs: Any,  # noqa: ARG001
     ) -> _FakeResponse:
         calls.append(url)
-        # minimal Zendesk list response (articles path)
         return _FakeResponse({"articles": [], "meta": {"has_more": False}})
 
     monkeypatch.setattr(requests.Session, "get", _fake_get)

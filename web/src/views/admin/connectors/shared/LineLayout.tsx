@@ -46,7 +46,6 @@ const VARIANT_CLASSES = {
     a: "@max-[38.75rem]:order-1 @max-[38.75rem]:basis-[calc(100%-5.625rem)]",
     b: "@max-[38.75rem]:order-3 @max-[38.75rem]:min-w-[11.75rem] @max-[38.75rem]:mt-1",
     c: "@max-[38.75rem]:order-4 @max-[38.75rem]:min-w-[11.75rem] @max-[38.75rem]:max-w-[17.5rem] @max-[38.75rem]:mt-1",
-    // Run-line actions fill the design's padded 64 px cell, 8 px apart.
     d: "w-16 ps-0.5 pe-1.5 py-1.5 @max-[38.75rem]:order-2 @max-[38.75rem]:min-w-[5.625rem]",
     third: "",
     part: "",
@@ -59,7 +58,6 @@ const VARIANT_CLASSES = {
     a: "@max-[38.75rem]:order-1 @max-[38.75rem]:min-w-[11.25rem]",
     b: "@max-[38.75rem]:order-4 @max-[38.75rem]:basis-full @max-[38.75rem]:min-w-[17rem] @max-[38.75rem]:mt-1",
     c: "@max-[38.75rem]:order-2 @max-[38.75rem]:min-w-[11.25rem]",
-    // Sized to its control, which ends 4 px inside the card.
     d: "w-fit pe-1 @max-[38.75rem]:order-3",
     // A brushed span's picker label can outgrow 208 px, so the third grows instead of overlapping B.
     third: "min-w-fit",
@@ -184,7 +182,6 @@ export default function LineLayout({
               {!bSpansC && c}
             </Section>
           )}
-          {/* 64 px holds two 24 px actions with a run line's gap and padding. */}
           <div className={cn("shrink-0", variantClasses.d)}>
             <Section
               flexDirection="row"
