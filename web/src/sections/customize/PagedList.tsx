@@ -23,6 +23,9 @@ export default function PagedList<TItem>({
   children,
 }: PagedListProps<TItem>) {
   const [shown, setShown] = useState({ page: 1, resetKey });
+  // A new key drops the saved page, so the key's old value does not bring
+  // that page back.
+  if (shown.resetKey !== resetKey) setShown({ page: 1, resetKey });
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
   // The list can shrink under the shown page, as a search narrows it.
   const currentPage =

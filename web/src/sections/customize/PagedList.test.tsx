@@ -60,6 +60,9 @@ test("a new search goes back to the first page", async () => {
   expect(shownNames()).toEqual(names(25).slice(10, 20));
 
   rerender(<List items={names(25)} search="kits" />);
+  expect(shownNames()).toEqual(names(10));
 
+  // The first search text again does not bring its page back.
+  rerender(<List items={names(25)} search="kit" />);
   expect(shownNames()).toEqual(names(10));
 });
