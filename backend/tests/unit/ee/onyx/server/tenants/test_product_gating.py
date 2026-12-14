@@ -44,23 +44,24 @@ class TestIsTenantGated:
 
 
 class TestUpdateTenantGating:
-    """Tests for update_tenant_gating - modifies the gated set."""
+    """update_tenant_gating keeps a tenant in at most one set: gated or
+    read-only."""
 
     @pytest.mark.parametrize(
-        "status,should_add_to_set",
+        "status,joins",
         [
-            ("gated_access", True),  # Only GATED_ACCESS adds to set
-            ("active", False),  # All other statuses remove from set
+            ("gated_access", "gated_tenants"),
+            ("read_only", "read_only_tenants"),
+            ("active", None),
         ],
     )
     @patch("ee.onyx.server.tenants.product_gating.get_cache_backend")
-    def test_gating_set_modification(
+    def test_each_status_puts_the_tenant_in_one_set_or_none(
         self,
         mock_get_redis: MagicMock,
         status: str,
-        should_add_to_set: bool,
+        joins: str | None,
     ) -> None:
-        """update_tenant_gating adds tenant to set only for GATED_ACCESS status."""
         from ee.onyx.server.tenants.product_gating import update_tenant_gating
         from onyx.server.settings.models import ApplicationStatus
 
@@ -69,9 +70,79 @@ class TestUpdateTenantGating:
 
         update_tenant_gating("test_tenant", ApplicationStatus(status))
 
-        if should_add_to_set:
-            mock_redis.set_add.assert_called_once()
-            mock_redis.set_remove.assert_not_called()
-        else:
-            mock_redis.set_remove.assert_called_once()
-            mock_redis.set_add.assert_not_called()
+        added = {call.args[0] for call in mock_redis.set_add.call_args_list}
+        removed = {call.args[0] for call in mock_redis.set_remove.call_args_list}
+        assert added == ({joins} if joins else set())
+        assert removed == {"gated_tenants", "read_only_tenants"} - added
+
+
+class TestPausedTenants:
+    @patch("ee.onyx.server.tenants.product_gating.get_cache_backend")
+    def test_paused_is_gated_and_read_only(self, mock_get_redis: MagicMock) -> None:
+        from ee.onyx.server.tenants.product_gating import get_paused_tenants
+
+        members = {"gated_tenants": [b"t_gated"], "read_only_tenants": [b"t_ro"]}
+        mock_redis = MagicMock()
+        mock_redis.set_members.side_effect = lambda key, limit: members[key]  # noqa: ARG005
+        mock_get_redis.return_value = mock_redis
+
+        assert get_paused_tenants() == {"t_gated", "t_ro"}
+
+
+class TestIsTenantReadOnly:
+    @pytest.mark.parametrize("member", [True, False])
+    @patch("ee.onyx.server.tenants.product_gating.get_cache_backend")
+    def test_read_only_reads_its_own_set_from_the_replica(
+        self, mock_get_redis: MagicMock, member: bool
+    ) -> None:
+        from ee.onyx.server.tenants.product_gating import is_tenant_read_only
+
+        mock_redis = MagicMock()
+        mock_redis.set_contains.return_value = member
+        mock_get_redis.return_value = mock_redis
+
+        assert is_tenant_read_only("t_ro") is member
+        mock_redis.set_contains.assert_called_once_with("read_only_tenants", "t_ro")
+        assert mock_get_redis.call_args.kwargs["replica"] is True
+
+
+def test_the_control_plane_can_send_read_only() -> None:
+    from ee.onyx.server.tenants.models import ProductGatingRequest
+    from onyx.server.settings.models import ApplicationStatus
+
+    request = ProductGatingRequest.model_validate(
+        {"tenant_id": "t_ro", "application_status": "read_only"}
+    )
+
+    assert request.application_status is ApplicationStatus.READ_ONLY
+
+
+def test_the_sets_change_under_the_settings_lock() -> None:
+    from collections.abc import Iterator
+    from contextlib import contextmanager
+
+    from ee.onyx.server.tenants import product_gating
+    from onyx.server.settings.models import ApplicationStatus
+
+    held: list[bool] = [False]
+    seen: list[bool] = []
+
+    @contextmanager
+    def lock() -> Iterator[None]:
+        held[0] = True
+        yield
+        held[0] = False
+
+    with (
+        patch.object(product_gating, "settings_write_lock", lock),
+        patch.object(product_gating, "load_settings", return_value=MagicMock()),
+        patch.object(product_gating, "store_settings"),
+        patch.object(
+            product_gating,
+            "update_tenant_gating",
+            side_effect=lambda *_a: seen.append(held[0]),
+        ),
+    ):
+        product_gating.store_product_gating("t_ro", ApplicationStatus.READ_ONLY)
+
+    assert seen == [True]

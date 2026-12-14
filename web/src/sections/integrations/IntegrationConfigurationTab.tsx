@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
+  InputCheckbox,
   InputSwitch,
   InputTypeIn,
   MessageCard,
@@ -31,21 +32,30 @@ import {
 import { FetchError } from "@/lib/fetcher";
 import type {
   AdminIntegrationDetail,
-  AuthMethod,
+  IntegrationAuthMethod,
   EndpointLineError,
   GraphQLConfig,
   IntegrationConfig,
   IntegrationUpdate,
+  CatalogProductView,
 } from "@/lib/integrations/types";
 import {
-  useIntegrationPresets,
+  useIntegrationCatalog,
   useRefreshIntegration,
 } from "@/lib/integrations/hooks";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import IntegrationSignInFields from "@/sections/integrations/IntegrationSignInFields";
+import IntegrationSignInFields, {
+  SignInModeField,
+} from "@/sections/integrations/IntegrationSignInFields";
+import CatalogClientFields, {
+  ownClientRequired,
+  productAllowed,
+} from "@/sections/integrations/CatalogClientFields";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
+import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import GraphQLFields from "@/sections/integrations/GraphQLFields";
 import { restBaseUrl } from "@/sections/integrations/detectApi";
 import RestEndpointFields, {
@@ -54,7 +64,6 @@ import RestEndpointFields, {
 } from "@/sections/integrations/RestEndpointFields";
 import {
   normalizedUrl,
-  presetAuthMethods,
   SIGN_IN_METHODS,
   signInDraftFromDetail,
   signInErrors,
@@ -70,10 +79,12 @@ export default function IntegrationConfigurationTab({
   integration,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
-  const stateCopy = useTranslations("integrations");
+  const productsCopy = useTranslations("admin.integrations.catalog.products");
+  const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const refresh = useRefreshIntegration(integration.id);
   const readOnly = !integration.can_manage;
+  const [name, setName] = useState(integration.name);
   const [signIn, setSignIn] = useState<SignInDraft>(() =>
     signInDraftFromDetail(integration)
   );
@@ -82,6 +93,8 @@ export default function IntegrationConfigurationTab({
       ? integration.config.server_url
       : ""
   );
+  // The products of a catalog integration that the admin turned on or off.
+  const [products, setProducts] = useState<Record<string, boolean>>({});
   const savedRest =
     integration.config.shape === "openapi"
       ? restDraftFrom(integration.config)
@@ -96,40 +109,94 @@ export default function IntegrationConfigurationTab({
     integration.users_can_save_always_allow
   );
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [presetCredentials, setPresetCredentials] = useState<
-    Record<string, string>
-  >({});
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   // A schema import or introspection in flight; Save waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
   // A refused or failed import; Save would keep the old spec, so it waits.
   const [importError, setImportError] = useState<string | null>(null);
-  const presets = useIntegrationPresets(integration.shape === "preset");
-  const preset = presets.data?.find(
-    (option) => option.id === integration.preset_id
-  );
-  const methods: readonly AuthMethod[] =
-    integration.shape === "preset"
-      ? preset
-        ? presetAuthMethods(preset)
-        : integration.auth_method
-          ? [integration.auth_method]
-          : []
-      : SIGN_IN_METHODS[integration.shape];
+  const catalogKey =
+    integration.config.shape === "mcp_server"
+      ? (integration.config.catalog_key ?? null)
+      : null;
+  const catalog = useIntegrationCatalog(catalogKey !== null);
+  const entry = catalog.data?.find((candidate) => candidate.key === catalogKey);
+  // The catalog sign-in edits Onyx's own client and a discovered or own
+  // client. Another saved sign-in, such as a manual OAuth client on a server
+  // that matches the catalog, keeps the regular sign-in fields.
+  const savedClient = integration.oauth_client;
+  const catalogSignIn =
+    catalogKey !== null &&
+    (integration.auth_method === null ||
+      integration.auth_method === "oauth2") &&
+    (savedClient === null ||
+      savedClient.provider_mode === "onyx" ||
+      savedClient.provider_mode === "discovery");
+  // A catalog integration signs in with Onyx's own client (the onyx provider
+  // mode), or with OAuth discovery: a client that the sign-in registers, or
+  // the organization's own.
+  const ownClient =
+    (!!entry && ownClientRequired(entry)) || signIn.providerMode !== "onyx";
+  // The saved products tell what the saved client serves; the catalog tells
+  // what the default client serves.
+  const allowed = (product: CatalogProductView) =>
+    productAllowed(
+      entry?.products.find((candidate) => candidate.key === product.key) ??
+        product,
+      ownClient
+    );
+  const productOn = (product: CatalogProductView) =>
+    (products[product.key] ?? product.enabled) && allowed(product);
+  const missingClientId =
+    catalogSignIn &&
+    !!entry?.needs_oauth_client &&
+    ownClient &&
+    !signIn.clientId.trim();
+  const methods: readonly IntegrationAuthMethod[] = catalogSignIn
+    ? ["oauth2"]
+    : SIGN_IN_METHODS[integration.shape];
   const savedSignIn = signInPayload(signInDraftFromDetail(integration));
-  const signInChanged = !isEqual(signInPayload(signIn), savedSignIn);
+  // A sign-in change on a catalog integration that is saved on Onyx's own
+  // client, which is no longer available, saves the organization's client.
+  // Other saves keep the saved provider mode, also a manual client.
+  const signInToSave: SignInDraft =
+    ownClient &&
+    signIn.providerMode === "onyx" &&
+    !isEqual(signInPayload(signIn), savedSignIn)
+      ? { ...signIn, providerMode: "discovery" }
+      : signIn;
+  const signInChanged = !isEqual(signInPayload(signInToSave), savedSignIn);
 
   function nextConfig(): IntegrationConfig | null | undefined {
     const config = integration.config;
+    if (config.shape === "mcp_server" && catalogKey !== null) {
+      const changed = config.products.filter(
+        (product) => productOn(product) !== product.enabled
+      );
+      if (changed.length === 0) return undefined;
+      if (!config.products.some(productOn)) return null;
+      return {
+        shape: "mcp_server",
+        catalog_key: catalogKey,
+        // Without a transport, the server sets its default transport.
+        transport: config.transport,
+        products: changed.map((product) => ({
+          key: product.key,
+          enabled: !product.enabled,
+        })),
+      };
+    }
     if (config.shape === "mcp_server") {
       const url = normalizedUrl(serverUrl);
       if (!url) return null;
       return url === config.server_url
         ? undefined
-        : { ...config, server_url: url };
+        : {
+            shape: "mcp_server",
+            server_url: url,
+            transport: config.transport,
+          };
     }
-    if (config.shape === "custom") return undefined;
     if (config.shape === "graphql") {
       if (!graphql) return undefined;
       if (!graphql.endpoint_url.trim() || !graphql.graphql_schema.trim())
@@ -137,36 +204,21 @@ export default function IntegrationConfigurationTab({
       const next = { ...graphql, endpoint_url: graphql.endpoint_url.trim() };
       return isEqual(next, config) ? undefined : next;
     }
-    if (config.shape === "openapi") {
-      if (isEqual(rest, savedRest)) return undefined;
-      const base = restBaseUrl(rest.baseUrl);
-      // Blank lines would remove every action; a migrated app may have none.
-      if (!base || (endpointsRequired && !rest.endpoints.trim())) return null;
-      return {
-        shape: "openapi",
-        openapi_document: rest.document,
-        base_url: base,
-        endpoints: rest.endpoints.split("\n"),
-      };
-    }
-    const filled = Object.fromEntries(
-      Object.entries(presetCredentials).flatMap(([key, value]) =>
-        value.trim() ? [[key, value.trim()]] : []
-      )
-    );
-    if (!preset || Object.keys(filled).length === 0) return undefined;
-    if (
-      preset.required_org_credential_fields.some((field) => !filled[field.key])
-    )
-      return null;
+    if (isEqual(rest, savedRest)) return undefined;
+    const base = restBaseUrl(rest.baseUrl);
+    // Blank lines would remove every action; a migrated app may have none.
+    if (!base || (endpointsRequired && !rest.endpoints.trim())) return null;
     return {
-      shape: "preset",
-      preset_id: config.preset_id,
-      organization_credentials: filled,
+      shape: "openapi",
+      openapi_document: rest.document,
+      base_url: base,
+      endpoints: rest.endpoints.split("\n"),
     };
   }
 
+  const nameChanged = name.trim() !== integration.name;
   const dirty =
+    nameChanged ||
     nextConfig() !== undefined ||
     signInChanged ||
     alwaysAllow !== integration.users_can_save_always_allow;
@@ -174,7 +226,12 @@ export default function IntegrationConfigurationTab({
 
   async function save() {
     const config = nextConfig();
-    if (config === null || (signInChanged && signInErrors(signIn).length > 0)) {
+    if (
+      !name.trim() ||
+      config === null ||
+      missingClientId ||
+      (signInChanged && signInErrors(signInToSave).length > 0)
+    ) {
       setShowErrors(true);
       return;
     }
@@ -186,14 +243,16 @@ export default function IntegrationConfigurationTab({
       };
       // The sign-in fields replace the stored ones, so send them only on a
       // change.
-      if (signInChanged) Object.assign(update, signInPayload(signIn));
+      if (signInChanged) Object.assign(update, signInPayload(signInToSave));
       if (config) update.config = config;
+      if (nameChanged) update.name = name.trim();
       const saved = await updateIntegration(integration.id, update);
+      setName(saved.name);
       setSignIn(signInDraftFromDetail(saved));
       if (saved.config.shape === "openapi")
         setRest(restDraftFrom(saved.config));
       if (saved.config.shape === "graphql") setGraphql(saved.config);
-      setPresetCredentials({});
+      setProducts({});
       toast.success(t("saved"));
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
@@ -256,12 +315,11 @@ export default function IntegrationConfigurationTab({
   }
 
   const organizationState = integration.organization_status?.state;
-  // The server refuses the disconnect of a Required integration.
-  const requiredForSomeone =
-    integration.installation_policy === "REQUIRED" ||
-    integration.group_settings.some(
-      (setting) => setting.installation_policy === "REQUIRED"
-    );
+  // The users of a Required integration call with the organization account,
+  // so the server keeps it connected.
+  const required =
+    integration.state === "required" ||
+    integration.group_settings.some((setting) => setting.state === "required");
   const shared =
     integration.auth_mode === "shared" && integration.auth_method !== null;
   const disabled = busy || readOnly;
@@ -273,82 +331,108 @@ export default function IntegrationConfigurationTab({
           {t("readOnly")}
         </Text>
       )}
-      {integration.config.shape === "preset" &&
-        preset &&
-        preset.required_org_credential_fields.length > 0 && (
-          <Card padding={4}>
-            <Section gap={4} alignItems="stretch" height="auto">
-              <Content
-                font="main-ui-action"
-                title={t("preset.title")}
-                description={t("preset.description")}
-              />
-              <CredentialFieldInputs
-                fields={preset.required_org_credential_fields}
-                values={presetCredentials}
-                onChange={setPresetCredentials}
-                disabled={disabled}
-                error={(field) =>
-                  showErrors &&
-                  nextConfig() === null &&
-                  !presetCredentials[field.key]?.trim()
-                    ? t("preset.credentialRequired")
-                    : undefined
-                }
-              />
-            </Section>
-          </Card>
-        )}
-      {integration.config.shape !== "preset" &&
-        integration.config.shape !== "custom" && (
-          <Card padding={4}>
-            <Section gap={4} alignItems="stretch" height="auto">
-              <Content font="main-ui-action" title={t("connection.title")} />
-              {integration.config.shape === "mcp_server" ? (
-                <InputVertical
-                  title={t("connection.serverUrl")}
-                  error={
-                    showErrors && !normalizedUrl(serverUrl)
-                      ? t("connection.serverUrlError")
-                      : undefined
+      <Card padding={4}>
+        <IntegrationNameField
+          value={name}
+          onChange={setName}
+          showErrors={showErrors}
+          disabled={disabled}
+        />
+      </Card>
+      <Card padding={4}>
+        <Section gap={4} alignItems="stretch" height="auto">
+          <Content
+            font="main-ui-action"
+            title={
+              catalogKey !== null
+                ? productsCopy("title")
+                : t("connection.title")
+            }
+            description={
+              catalogKey !== null ? productsCopy("description") : undefined
+            }
+          />
+          {integration.config.shape === "mcp_server" && catalogKey !== null ? (
+            <>
+              {integration.config.products.map((product) => (
+                <InputHorizontal
+                  key={product.key}
+                  withLabel
+                  center
+                  title={product.name}
+                  description={
+                    stateCopy.productReason(
+                      !allowed(product)
+                        ? "needs_own_client"
+                        : product.reason === "needs_own_client"
+                          ? null
+                          : (product.reason ?? null)
+                    ) ?? undefined
                   }
+                  disabled={disabled || !allowed(product)}
                 >
-                  <InputTypeIn
-                    aria-label={t("connection.serverUrl")}
-                    value={serverUrl}
-                    variant={disabled ? "disabled" : "primary"}
-                    onChange={(event) => setServerUrl(event.target.value)}
+                  <InputCheckbox
+                    aria-label={product.name}
+                    checked={productOn(product)}
+                    onCheckedChange={(checked) =>
+                      setProducts((current) => ({
+                        ...current,
+                        [product.key]: checked,
+                      }))
+                    }
                   />
-                </InputVertical>
-              ) : graphql ? (
-                <GraphQLFields
-                  draft={graphql}
-                  onChange={setGraphql}
-                  showErrors={showErrors}
-                  disabled={disabled || loadingSchema}
-                  onLoadingChange={setLoadingSchema}
-                  importError={importError}
-                  onImportErrorChange={setImportError}
-                />
-              ) : (
-                <RestEndpointFields
-                  draft={rest}
-                  onChange={(next) => {
-                    setRest(next);
-                    setLineErrors([]);
-                  }}
-                  lineErrors={lineErrors}
-                  showErrors={showErrors}
-                  endpointsRequired={endpointsRequired}
-                  disabled={disabled || loadingSchema}
-                  onImportingChange={setLoadingSchema}
-                  importError={importError}
-                  onImportErrorChange={setImportError}
-                />
+                </InputHorizontal>
+              ))}
+              {showErrors && nextConfig() === null && (
+                <Text as="p" font="secondary-body" color="status-error-05">
+                  {productsCopy("required")}
+                </Text>
               )}
-            </Section>
-          </Card>
-        )}
+            </>
+          ) : integration.config.shape === "mcp_server" ? (
+            <InputVertical
+              title={t("connection.serverUrl")}
+              error={
+                showErrors && !normalizedUrl(serverUrl)
+                  ? t("connection.serverUrlError")
+                  : undefined
+              }
+            >
+              <InputTypeIn
+                aria-label={t("connection.serverUrl")}
+                value={serverUrl}
+                variant={disabled ? "disabled" : "primary"}
+                onChange={(event) => setServerUrl(event.target.value)}
+              />
+            </InputVertical>
+          ) : graphql ? (
+            <GraphQLFields
+              draft={graphql}
+              onChange={setGraphql}
+              showErrors={showErrors}
+              disabled={disabled || loadingSchema}
+              onLoadingChange={setLoadingSchema}
+              importError={importError}
+              onImportErrorChange={setImportError}
+            />
+          ) : (
+            <RestEndpointFields
+              draft={rest}
+              onChange={(next) => {
+                setRest(next);
+                setLineErrors([]);
+              }}
+              lineErrors={lineErrors}
+              showErrors={showErrors}
+              endpointsRequired={endpointsRequired}
+              disabled={disabled || loadingSchema}
+              onImportingChange={setLoadingSchema}
+              importError={importError}
+              onImportErrorChange={setImportError}
+            />
+          )}
+        </Section>
+      </Card>
       <Card padding={4}>
         <Section gap={4} alignItems="stretch" height="auto">
           <Content
@@ -362,14 +446,56 @@ export default function IntegrationConfigurationTab({
                   : t("signIn.description")
             }
           />
-          <IntegrationSignInFields
-            draft={signIn}
-            onChange={setSignIn}
-            methods={methods}
-            shape={integration.shape}
-            showErrors={showErrors}
-            disabled={disabled}
-          />
+          {catalogSignIn ? (
+            <SignInModeField
+              draft={signIn}
+              onChange={setSignIn}
+              methods={methods}
+              shape={integration.shape}
+              showErrors={showErrors}
+              disabled={disabled}
+              requiresSignIn
+            />
+          ) : (
+            <IntegrationSignInFields
+              draft={signIn}
+              onChange={setSignIn}
+              methods={methods}
+              shape={integration.shape}
+              showErrors={showErrors}
+              disabled={disabled}
+            />
+          )}
+          {catalogSignIn && entry && (
+            <CatalogClientFields
+              entry={entry}
+              ownClient={ownClient}
+              onOwnClientChange={(checked) =>
+                setSignIn({
+                  ...signIn,
+                  providerMode: checked ? "discovery" : "onyx",
+                  clientId: checked
+                    ? (integration.oauth_client?.client_id ?? "")
+                    : "",
+                  clientSecret: "",
+                })
+              }
+              values={{
+                client_id: signIn.clientId,
+                client_secret: signIn.clientSecret,
+              }}
+              onChange={(values) =>
+                setSignIn({
+                  ...signIn,
+                  clientId: values.client_id ?? "",
+                  clientSecret: values.client_secret ?? "",
+                })
+              }
+              disabled={disabled}
+              missingClientId={showErrors && missingClientId}
+              hasClientSecret={signIn.hasClientSecret}
+            />
+          )}
           <InputHorizontal
             withLabel
             title={t("alwaysAllow.title")}
@@ -407,11 +533,28 @@ export default function IntegrationConfigurationTab({
                 title={integration.organization_status.reason}
               />
             )}
-            <Text font="secondary-body" color="text-03">
-              {stateCopy("connectionState", {
-                state: organizationState ?? "not_set_up",
-              })}
-            </Text>
+            <Section gap={0.25} alignItems="start" height="auto">
+              <Text
+                as="p"
+                font="secondary-body"
+                color={stateCopy.memberColor(
+                  organizationState === "connected"
+                    ? "connected"
+                    : "not_connected"
+                )}
+              >
+                {stateCopy.memberLabel(
+                  organizationState === "connected"
+                    ? "connected"
+                    : "not_connected"
+                )}
+              </Text>
+              {stateCopy.adminReason(integration) && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {stateCopy.adminReason(integration) ?? ""}
+                </Text>
+              )}
+            </Section>
             {organizationState !== "connected" &&
               integration.auth_method === "api_key" && (
                 <CredentialFieldInputs
@@ -438,21 +581,20 @@ export default function IntegrationConfigurationTab({
                 >
                   {t("organization.newToken")}
                 </Button>
-              ) : organizationState === "connected" ||
-                organizationState === "needs_reconnect" ? (
+              ) : organizationState !== "connected" &&
+                organizationState !== "needs_reconnect" ? null : required ? (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("organization.requiredNoDisconnect")}
+                </Text>
+              ) : (
                 <Button
                   prominence="secondary"
-                  disabled={disabled || requiredForSomeone}
-                  tooltip={
-                    requiredForSomeone
-                      ? t("organization.disconnectBlocked")
-                      : undefined
-                  }
+                  disabled={disabled}
                   onClick={() => void disconnect()}
                 >
                   {t("organization.disconnect")}
                 </Button>
-              ) : null}
+              )}
               {organizationState !== "connected" &&
                 (integration.auth_method === "oauth2" ? (
                   <Button disabled={disabled} onClick={connectOrganization}>

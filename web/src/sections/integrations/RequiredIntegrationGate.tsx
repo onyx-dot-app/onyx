@@ -16,13 +16,15 @@ import { loginPath } from "@/lib/auth/paths";
 import { Logo } from "@/lib/app/components/Logo";
 import { LOGOUT_DISABLED } from "@/lib/constants";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { integrationInstallState } from "@/lib/customize/integrations";
+import { connectStep } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { isOAuthCallbackPath } from "@/lib/oauth/desktopCallback";
 import { checkUserIsNoAuthUser, logout } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 
 const LOGO_SIZE_PX = 44;
 interface RequiredIntegrationGateProps {
@@ -71,8 +73,11 @@ function GateForUser({ onShowing }: GateForUserProps) {
         ? []
         : data
             .filter(
+              // Connect cannot fix every row, so only those block.
               (integration) =>
-                integrationInstallState(integration) === "requiredSignIn"
+                integration.access.required &&
+                integration.access.state === "not_connected" &&
+                connectStep(integration) !== null
             )
             .map((integration) => integration.id),
     [data]
@@ -94,7 +99,7 @@ function GateForUser({ onShowing }: GateForUserProps) {
     return ids.flatMap((id) => {
       const integration = byId.get(id);
       return integration &&
-        (blockingIds.includes(id) || integration.status.state === "connected")
+        (blockingIds.includes(id) || integration.access.state === "connected")
         ? [integration]
         : [];
     });
@@ -139,7 +144,7 @@ function RequiredIntegrationGateView({
   const returnPath = query ? `${pathname}?${query}` : pathname;
   const containerRef = useRef<HTMLElement>(null);
   const connectedCount = integrations.filter(
-    (integration) => integration.status.state === "connected"
+    (integration) => integration.access.state === "connected"
   ).length;
 
   const tookFocus = useRef(false);
@@ -249,13 +254,8 @@ interface GateRowProps {
 }
 
 function GateRow({ integration, returnPath }: GateRowProps) {
-  const t = useTranslations("integrations.requiredGate");
-  const connected = integration.status.state === "connected";
-  const note = connected
-    ? t("connected")
-    : integration.status.state === "needs_reconnect"
-      ? integration.status.reason
-      : null;
+  const stateCopy = useIntegrationStateCopy();
+  const connected = integration.access.state === "connected";
   return (
     <Section
       role="group"
@@ -275,16 +275,18 @@ function GateRow({ integration, returnPath }: GateRowProps) {
           title={integration.name}
           description={integration.description ?? undefined}
         />
-        {note && (
+        {connected ? (
           <ContentIndent font="main-content-emphasis">
-            <Text
-              as="p"
-              font="secondary-body"
-              color={connected ? "status-success-05" : "text-03"}
-            >
-              {note}
+            <Text as="p" font="secondary-body" color="status-success-05">
+              {stateCopy.memberLabel("connected")}
             </Text>
           </ContentIndent>
+        ) : (
+          stateCopy.memberReason(integration.access) !== null && (
+            <ContentIndent font="main-content-emphasis">
+              <MemberReasonText access={integration.access} />
+            </ContentIndent>
+          )
         )}
       </Section>
       {!connected && (
@@ -292,6 +294,7 @@ function GateRow({ integration, returnPath }: GateRowProps) {
           <IntegrationConnectButton
             integration={integration}
             returnPath={returnPath}
+            hideReason
           />
         </Section>
       )}
