@@ -837,6 +837,16 @@ class TestPlaygroundRefusals:
         ):
             yield telemetry, cache
 
+    @pytest.mark.parametrize("usage_type", list(UsageType))
+    def test_states_the_fact_without_the_way_to_sales(
+        self, usage_type: UsageType
+    ) -> None:
+        # The web adds the handoff that fits the user who reads it.
+        detail = usage_limits._playground_refusal_detail(
+            usage_type, UsageLimitExceededError(usage_type, 6.0, 5.0, None)
+        )
+        assert "sales" not in detail.lower()
+
     def _refuse(self, usage_type: UsageType, period: UsagePeriod) -> OnyxError:
         with (
             patch.object(
@@ -856,8 +866,7 @@ class TestPlaygroundRefusals:
         error = self._refuse(UsageType.LLM_COST, period)
         assert error.detail == (
             "Your team has used this trial week's allowance. Your messages are "
-            "not lost: chat opens again when the next trial week starts, or "
-            "talk to sales to lift it now."
+            "not lost: chat opens again when the next trial week starts."
         )
         assert error.extra is not None
         assert error.extra["policy"] == LimitPolicyName.PLAYGROUND.value
@@ -872,8 +881,7 @@ class TestPlaygroundRefusals:
         error = self._refuse(UsageType.CHUNKS_INDEXED, whole_trial)
         assert error.detail == (
             "Your team has used the playground's indexing allowance for this "
-            "trial. What is already indexed stays searchable. Talk to sales to "
-            "raise it."
+            "trial. What is already indexed stays searchable."
         )
         assert error.extra is not None
         assert "reset_at" not in error.extra
@@ -981,8 +989,7 @@ class TestMessagesPerUser:
                     call()
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
-                    "You've reached the playground's message limit for this trial. "
-                    "Talk to sales to raise it."
+                    "You've reached the playground's message limit for this trial."
                 )
                 assert exc_info.value.extra is not None
                 assert exc_info.value.extra["scope"] == LimitScope.USER.value
@@ -1074,7 +1081,7 @@ class TestDeepResearchRunsPerUser:
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
                     "You've reached the playground's deep research limit for this "
-                    "trial. Talk to sales to raise it."
+                    "trial."
                 )
             else:
                 call()
@@ -1120,7 +1127,7 @@ class TestConnectorsPerTenant:
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
                     f"Your team has reached the playground's limit of {limit} "
-                    "connectors. Remove one, or talk to sales to raise it."
+                    "connectors. Remove one to add another."
                 )
                 assert exc_info.value.extra is not None
                 assert exc_info.value.extra["scope"] == LimitScope.TENANT.value
@@ -1148,7 +1155,7 @@ class TestRefuseUsage:
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
         assert exc_info.value.detail == (
             "Your team has reached the playground's limit of 5 connectors. "
-            "Remove one, or talk to sales to raise it."
+            "Remove one to add another."
         )
         assert exc_info.value.extra is not None
         assert exc_info.value.extra["limit_type"] == UsageType.CONNECTORS.value
@@ -1282,7 +1289,7 @@ class TestStoragePerTenant:
                 assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
                 assert exc_info.value.detail == (
                     f"Your team has used the playground's {limit / 1024**3:g} GB "
-                    "of file storage. Delete files, or talk to sales to raise it."
+                    "of file storage. Delete files to add more."
                 )
             else:
                 call()
@@ -1372,8 +1379,7 @@ class TestIntegrationCaps:
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
         assert exc_info.value.detail == (
             f"Your team has reached the playground's limit of {limit} {noun}. "
-            "Your own Onyx has no such limit. Remove one, or talk to sales to "
-            "raise it."
+            "Your own Onyx has no such limit. Remove one to add another."
         )
 
     def test_locks_then_checks_the_added_one(self) -> None:

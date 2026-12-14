@@ -57,12 +57,18 @@ import {
   useUrlPathname,
 } from "@opal/navigation";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 
 interface ChatTitleProps {
   sessionId: string;
@@ -132,6 +138,8 @@ function Header() {
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
   const settings = useSettings();
+  useRefreshPlaygroundTrial();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   const { isMobile } = useScreenSize();
   const { setFolded } = useSidebarState();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
@@ -225,7 +233,8 @@ function Header() {
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        isMobile) &&
+        isMobile ||
+        hasHeaderEnd) &&
         !appPosition.isSharedChat() && (
           <RootLayout.Header>
             <div
@@ -336,6 +345,11 @@ function Header() {
                   showHeaderContent ? "flex-1" : "shrink-0"
                 )}
               >
+                {hasHeaderEnd && (
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <ChromeHeaderEnd />
+                  </FrostedDiv>
+                )}
                 {(showIncognitoStart ||
                   (incognitoEnabled &&
                     (appPosition.isChat() || appPosition.isNewSession()))) && (
@@ -643,7 +657,13 @@ export default function AppChrome({ children }: AppChromeProps) {
                 <KeptAppPage />
                 <RoutedPages>
                   <PendingRoute base="/app" loader={<AppChromeLoader />}>
-                    {children}
+                    {/* Reading a chat is the point of the read-only week; the
+                        composer locks itself there. */}
+                    <PlaygroundReadOnlyRegion
+                      exempt={appPosition.isChatSurface()}
+                    >
+                      {children}
+                    </PlaygroundReadOnlyRegion>
                   </PendingRoute>
                 </RoutedPages>
               </RootLayout.MainContent>
@@ -653,6 +673,7 @@ export default function AppChrome({ children }: AppChromeProps) {
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>
         </div>
+        <ReadOnlyExplainer />
       </RootLayout.App>
     </RootLayoutRightPanelSlotContext.Provider>
   );

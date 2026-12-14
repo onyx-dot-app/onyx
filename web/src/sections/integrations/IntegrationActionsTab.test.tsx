@@ -25,11 +25,13 @@ const URL_ACTIONS = "/api/admin/integrations/1/actions";
 const actions = [
   makeAction(),
   makeAction({
+    id: 2,
     key: "get_issue",
     display_name: "Get issue",
     description: "Read one issue",
   }),
   makeAction({
+    id: 3,
     key: "create_issue",
     display_name: "Create issue",
     description: "Create an issue",
@@ -69,6 +71,7 @@ test("groups actions with an unknown read-only state apart from write actions", 
       actions: [
         ...actions,
         makeAction({
+          id: 4,
           key: "read_wiki",
           display_name: "Read wiki",
           read_only: null,
@@ -88,6 +91,70 @@ test("groups actions with an unknown read-only state apart from write actions", 
   ).toBeInTheDocument();
   expect(screen.getByText("Write Actions")).toBeInTheDocument();
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
+});
+
+test("an app lists the tools of each product under the product's name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({
+          id: 1,
+          key: "search",
+          display_name: "search",
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 2,
+          key: "send",
+          display_name: "send",
+          read_only: false,
+          mcp_server_id: 11,
+        }),
+        makeAction({
+          id: 3,
+          key: "list",
+          display_name: "list",
+          mcp_server_id: 12,
+        }),
+      ],
+    },
+  });
+  const product = (key: string, name: string, mcpServerId: number | null) => ({
+    key,
+    name,
+    url: `https://${key}.example.com/mcp`,
+    enabled: mcpServerId !== null,
+    mcp_server_id: mcpServerId,
+    allowed: true,
+    reason: null,
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          catalog_key: "google_workspace",
+          products: [
+            product("gmail", "Gmail", 11),
+            product("drive", "Drive", 12),
+            product("calendar", "Calendar", null),
+          ],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("Gmail")).toBeInTheDocument();
+  expect(screen.getByText("Drive")).toBeInTheDocument();
+  expect(screen.getByText("2 actions")).toBeInTheDocument();
+  expect(screen.getByText("1 action")).toBeInTheDocument();
+  expect(screen.queryByText("Read-Only Actions")).not.toBeInTheDocument();
+  expect(screen.queryByText("Calendar")).not.toBeInTheDocument();
 });
 
 test("shows the default row, then read-only and write actions with their counts", async () => {
@@ -156,20 +223,20 @@ test("saves only the default row and the actions that changed", async () => {
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
       default_policy: "ask",
-      actions: { get_issue: "ask" },
+      actions: { 2: "ask" },
     })
   );
 });
 
 test("a save after a revalidation keeps the newer values of rows it did not change", async () => {
   // Another admin blocked Get issue and allowed Create issue.
-  const newerPolicy = { get_issue: "blocked", create_issue: "allow" } as const;
+  const newerPolicy = { 2: "blocked", 3: "allow" } as const;
   const newer = actions.map((action) =>
-    action.key === "get_issue" || action.key === "create_issue"
+    action.id === 2 || action.id === 3
       ? {
           ...action,
-          admin_policy: newerPolicy[action.key],
-          effective_admin_policy: newerPolicy[action.key],
+          admin_policy: newerPolicy[action.id],
+          effective_admin_policy: newerPolicy[action.id],
         }
       : action
   );
@@ -225,7 +292,7 @@ test("a save after a revalidation keeps the newer values of rows it did not chan
 test("an edit that a revalidation saved does not cover a later value", async () => {
   const withCreateIssue = (policy: "ask" | "allow") =>
     actions.map((action) =>
-      action.key === "create_issue"
+      action.id === 3
         ? { ...action, admin_policy: policy, effective_admin_policy: policy }
         : action
     );
@@ -267,6 +334,34 @@ test("an edit that a revalidation saved does not cover a later value", async () 
   expect(screen.getByRole("button", { name: copy.save })).toBeDisabled();
 });
 
+test("hides an unavailable action and leaves its setting out of a save", async () => {
+  const fetchMock = mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: actions.map((action) =>
+        action.id === 3 ? { ...action, available: false } : action
+      ),
+    },
+    [`PUT ${URL_ACTIONS}`]: { default_policy: null, actions },
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const getIssue = within(await waitFor(() => rowOf("Get issue")));
+  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  await u.click(getIssue.getByRole("button", { name: labels.ask.label }));
+  await u.click(screen.getByRole("button", { name: copy.save }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
+      actions: { 2: "ask" },
+    })
+  );
+});
+
 test("Use defaults clears the admin values of a group", async () => {
   const fetchMock = mockFetch({
     [URL_ACTIONS]: { default_policy: "allow", actions },
@@ -289,7 +384,7 @@ test("Use defaults clears the admin values of a group", async () => {
   await u.click(screen.getByRole("button", { name: copy.save }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
-      actions: { create_issue: null },
+      actions: { 3: null },
     })
   );
 });
@@ -349,6 +444,7 @@ test("asks to connect an MCP server before its actions load", async () => {
         organization_status: {
           state: "not_set_up",
           reason: null,
+          uses_organization_connection: false,
         },
       })}
       onOpenConfiguration={onOpenConfiguration}
@@ -413,6 +509,7 @@ test("locks Allow for an action that always asks, with the reason", async () => 
       actions: [
         makeAction({ read_only: false }),
         makeAction({
+          id: 5,
           key: "unspecified",
           display_name: "Other requests",
           description: "Requests that match no other action",
@@ -428,7 +525,7 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   const u = user();
   render(
     <IntegrationActionsTab
-      integration={makeDetail({ kind: "api", shape: "custom" })}
+      integration={makeDetail({ kind: "api", shape: "openapi" })}
       onOpenConfiguration={jest.fn()}
     />
   );
@@ -454,7 +551,38 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   await u.click(screen.getByRole("button", { name: copy.save }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_ACTIONS)).toEqual({
-      actions: { list_issues: "allow" },
+      actions: { 1: "allow" },
     })
+  );
+});
+
+test("shows Ask for a stored Allow on an action that always asks", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: "allow",
+      actions: [
+        makeAction({
+          id: 5,
+          key: "unspecified",
+          display_name: "Other requests",
+          read_only: false,
+          default_policy: "ask",
+          admin_policy: "allow",
+          effective_admin_policy: "ask",
+          always_asks: true,
+        }),
+      ],
+    },
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({ kind: "api", shape: "openapi" })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  const other = within(await waitFor(() => rowOf("Other requests")));
+  expect(other.getByRole("button", { name: labels.ask.label })).toHaveAttribute(
+    "aria-pressed",
+    "true"
   );
 });

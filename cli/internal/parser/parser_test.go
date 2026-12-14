@@ -353,7 +353,7 @@ func TestCustomToolStart(t *testing.T) {
 func TestCustomToolStartUsesDisplayName(t *testing.T) {
 	line := makePacket(map[string]interface{}{
 		"type":         "custom_tool_start",
-		"tool_name":    "mcp__3__my__srv__create_issue",
+		"tool_name":    "mcp__my__srv__create_issue",
 		"display_name": "create_issue",
 	}, 0, 0)
 	event := ParseStreamLine(line)
@@ -371,7 +371,7 @@ func TestToolApprovalRequest(t *testing.T) {
 		"type":         "tool_approval_request",
 		"approval_id":  "a1",
 		"tool_call_id": "call-1",
-		"tool_name":    "mcp__3__linear__create_issue",
+		"tool_name":    "mcp__linear__create_issue",
 		"display_name": "Create issue",
 		"arguments":    map[string]interface{}{"title": "Bug", "priority": 2, "id": json.Number("9007199254740993")},
 		"agent_name":   "researcher",
@@ -381,7 +381,7 @@ func TestToolApprovalRequest(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected ToolApprovalRequestEvent, got %T", event)
 	}
-	if e.ApprovalID != "a1" || e.ToolCallID != "call-1" || e.ToolName != "mcp__3__linear__create_issue" || e.DisplayName != "Create issue" || e.AgentName != "researcher" {
+	if e.ApprovalID != "a1" || e.ToolCallID != "call-1" || e.ToolName != "mcp__linear__create_issue" || e.DisplayName != "Create issue" || e.AgentName != "researcher" {
 		t.Errorf("unexpected identity fields: %+v", e)
 	}
 	if e.Arguments["title"] != "Bug" || e.Arguments["priority"] != json.Number("2") || e.Arguments["id"] != json.Number("9007199254740993") {

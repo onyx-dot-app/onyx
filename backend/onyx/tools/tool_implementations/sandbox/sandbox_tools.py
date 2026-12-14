@@ -159,9 +159,7 @@ _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
 # published file, by either artifact tool family, so one chat grant covers
 # both. A turn that runs without asking builds the tools without it
 # (chat/execution.py).
-ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id="onyx:artifacts.delete"
-)
+ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(builtin_action="onyx:artifacts.delete")
 
 _EXEC_RESULT = CodeModeResultSpec(
     kind=CodeModeResultKind.DETAILS, model=ExecCommandOutput

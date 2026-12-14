@@ -1,0 +1,10 @@
+"use client";
+
+import { usePlaygroundTrial } from "@/lib/playground-trial/hooks";
+import TrialCountdown from "@/sections/playground-trial/TrialCountdown";
+
+/** The trial's days left, once the end date is known. */
+export default function PlaygroundTrialCountdown() {
+  const trial = usePlaygroundTrial();
+  return trial && <TrialCountdown trial={trial} />;
+}

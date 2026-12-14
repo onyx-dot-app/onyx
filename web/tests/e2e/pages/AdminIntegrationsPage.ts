@@ -44,7 +44,9 @@ export class AdminIntegrationsPage {
         .getByLabel("admin-page-title")
         .getByText("Integrations", { exact: true })
     ).toBeVisible();
-    await expect(this.page.getByRole("table")).toBeVisible();
+    await expect(
+      this.page.getByRole("table", { name: "Integrations", exact: true })
+    ).toBeVisible();
   }
 
   /** Opens the add form from a row of the Add menu. */
@@ -159,28 +161,15 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** Opens the add form of a catalog app from its card in the Customize
-   * catalog, where a manager adds one. */
-  async openPreset(app: string): Promise<void> {
-    await this.page.goto("/app/customize/integrations");
-    await this.page
-      .getByRole("searchbox", { name: "Search integrations" })
-      .fill(app);
-    await this.page
-      .getByRole("region", { name: "From Onyx", exact: true })
-      .getByRole("button", { name: `Set up ${app}`, exact: true })
-      .first()
+  /** Opens the setup page of a catalog entry from the Needs setup control
+   * of its row. */
+  async openCatalogSetup(name: string): Promise<void> {
+    await (
+      await this.find(name)
+    )
+      .getByRole("button", { name: "Needs setup", exact: true })
       .click();
-    await expect(this.page).toHaveURL(/\/integrations\/new\?preset=/);
-    await expect(
-      this.addForm.getByRole("button", { name: "Add", exact: true })
-    ).toBeVisible();
-  }
-
-  /** Fills the organization settings of a catalog app by field label. */
-  async fillPresetCredentials(fields: Record<string, string>): Promise<void> {
-    for (const [label, value] of Object.entries(fields))
-      await this.addForm.getByLabel(label, { exact: true }).fill(value);
+    await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?catalog=/);
   }
 
   /** Opens the Advanced section of step 2 when it is closed. */
@@ -241,14 +230,6 @@ export class AdminIntegrationsPage {
       .fill(clientSecret);
   }
 
-  async chooseOwner(owner: "For me" | "For the organization"): Promise<void> {
-    await this.openAdvanced();
-    await this.addForm
-      .getByRole("combobox", { name: "Owner", exact: true })
-      .click();
-    await this.page.getByRole("option", { name: owner, exact: true }).click();
-  }
-
   /** Adds a custom REST API from an uploaded spec, with no sign-in, and
    * returns its integration id. */
   async addOpenApiApp(schema: string, name: string): Promise<number> {
@@ -297,6 +278,11 @@ export class AdminIntegrationsPage {
     await expect(await this.find(name)).toBeVisible();
   }
 
+  /** The rows with the name: integrations and catalog entries. */
+  async expectRowCount(name: string, count: number): Promise<void> {
+    await expect(await this.find(name)).toHaveCount(count);
+  }
+
   async expectIntegrationAbsent(name: string | RegExp): Promise<void> {
     await expect(
       this.page.getByRole("row").filter({ hasText: name })
@@ -315,31 +301,61 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** The row's install setting: a button that opens the choices. */
-  installSetting(name: string): Locator {
+  /** A row that needs setup shows what the setup needs and only the Needs
+   * setup control, which opens the setup, in its State cell. */
+  async expectNeedsSetup(name: string, reason: string): Promise<void> {
+    const row = await this.find(name);
+    await expect(row.getByText("Needs setup", { exact: true })).toHaveCount(1);
+    await expect(row.getByText(reason, { exact: true })).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: "Needs setup", exact: true })
+    ).toBeVisible();
+  }
+
+  /** The row's access: a button that opens Off, Available and Required. */
+  accessSetting(name: string): Locator {
     return this.page.getByRole("button", {
-      name: `Install setting of ${name}`,
+      name: `Access of ${name}`,
       exact: true,
     });
   }
 
-  /** Sets the company install setting from the list, for example
-   * "Required" or "Available to install". */
-  async setInstallSetting(name: string, label: string): Promise<void> {
+  /** Gives an integration to one user from the access section of its
+   * Overview tab, and saves. */
+  async giveToUser(name: string, email: string): Promise<void> {
+    await this.openIntegration(name);
+    await this.page.getByPlaceholder("Add users", { exact: true }).fill(email);
+    await this.page.getByRole("option", { name: email }).click();
+    const response = this.page.waitForResponse(
+      (candidate) =>
+        /\/api\/admin\/integrations\/\d+\/availability$/.test(
+          new URL(candidate.url()).pathname
+        ) && candidate.request().method() === "PUT"
+    );
+    await this.page.getByRole("button", { name: "Save", exact: true }).click();
+    expect((await response).ok()).toBeTruthy();
+    await expect(this.page.getByText(email, { exact: true })).toBeVisible();
+  }
+
+  /** Sets the access of an integration for everyone from the list. */
+  async setAccess(
+    name: string,
+    access: "Off" | "Available" | "Required"
+  ): Promise<void> {
     await this.find(name);
-    const select = this.installSetting(name);
+    const select = this.accessSetting(name);
     await expect(select).toBeEnabled();
     const response = this.page.waitForResponse(
       (candidate) =>
-        /\/api\/admin\/integrations\/\d+\/installation-policy$/.test(
+        /\/api\/admin\/integrations\/\d+\/availability$/.test(
           new URL(candidate.url()).pathname
         ) && candidate.request().method() === "PUT"
     );
     await select.click();
     await this.page
-      .getByRole("option", { name: new RegExp(`^${label}`) })
+      .getByRole("option", { name: new RegExp(`^${access}`) })
       .click();
     expect((await response).ok()).toBeTruthy();
-    await expect(select).toHaveText(new RegExp(`^${label}`));
+    await expect(select).toHaveText(access);
   }
 }
