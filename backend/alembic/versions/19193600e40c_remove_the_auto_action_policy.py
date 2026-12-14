@@ -1,7 +1,7 @@
 """remove the auto action policy
 
 Revision ID: 19193600e40c
-Revises: a7c3e91d5b24
+Revises: a7c4e2f9b1d3
 Create Date: 2026-12-11 11:08:40.428319
 
 Auto is no longer a saved action policy. It is an approval mode of a chat,
@@ -10,9 +10,9 @@ a chat in the Auto mode still sends the action to the model and a chat in the
 Manual mode asks.
 
 The upgrade changes Auto to Ask in the admin and user policy rows, in the
-default policy of each action, and in the action settings of each agent link
-and each scheduled task link. The code no longer reads an Auto value, and it
-blocks each action of a link whose settings do not parse.
+default policy of each action, and in the default and action rows of each
+agent link and each scheduled task link. The links' action_settings JSON is
+unused since 5d1e8c3a9f72, so it stays as it is.
 
 These tables hold few rows per schema, and admin and user changes write them.
 The upgrade runs in with_bounded_lock_wait, which keeps each lock wait short
@@ -27,11 +27,15 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "19193600e40c"
-down_revision = "a7c3e91d5b24"
+down_revision = "a7c4e2f9b1d3"
 branch_labels = None
 depends_on = None
 
-_LINK_TABLES = ("persona__integration", "scheduled_task__integration")
+# Each link table and its action rows (5d1e8c3a9f72).
+_LINK_TABLES = (
+    ("persona__integration", "persona__integration_action"),
+    ("scheduled_task__integration", "scheduled_task__integration_action"),
+)
 
 
 def upgrade() -> None:
@@ -43,23 +47,12 @@ def upgrade() -> None:
             "UPDATE integration_action SET default_policy = 'ask' "
             "WHERE default_policy = 'auto'"
         )
-        for table in _LINK_TABLES:
+        for link, actions in _LINK_TABLES:
             op.execute(
-                f"UPDATE {table} "
-                "SET action_settings = jsonb_set(action_settings, '{default}', "
-                "'\"ask\"') "
-                "WHERE action_settings->>'default' = 'auto'"
+                f"UPDATE {link} SET default_policy = 'ask' "
+                "WHERE default_policy = 'auto'"
             )
-            op.execute(
-                f"UPDATE {table} "
-                "SET action_settings = jsonb_set(action_settings, '{actions}', "
-                "(SELECT jsonb_object_agg(key, CASE WHEN value = '\"auto\"'::jsonb "
-                "THEN '\"ask\"'::jsonb ELSE value END) "
-                "FROM jsonb_each(action_settings->'actions'))) "
-                "WHERE jsonb_typeof(action_settings->'actions') = 'object' "
-                "AND EXISTS (SELECT 1 FROM jsonb_each_text("
-                "action_settings->'actions') WHERE value = 'auto')"
-            )
+            op.execute(f"UPDATE {actions} SET policy = 'ask' WHERE policy = 'auto'")
 
     with_bounded_lock_wait(op.get_bind(), auto_to_ask, "Changing Auto policies to Ask")
 

@@ -72,7 +72,7 @@ def _invoke_generator(
     with (
         patch.object(cloud_tasks.cloud_beat_task_generator, "app", mock_app),
         patch.object(cloud_tasks, "get_all_tenant_ids", return_value=list(tenant_ids)),
-        patch.object(cloud_tasks, "get_gated_tenants", return_value=set()),
+        patch.object(cloud_tasks, "get_paused_tenants", return_value=set()),
         patch(
             "onyx.server.runtime.onyx_runtime.OnyxRuntime.get_tenant_work_gating_enabled",
             return_value=enabled,

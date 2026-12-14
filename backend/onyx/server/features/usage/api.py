@@ -79,6 +79,7 @@ from onyx.server.features.usage.models import (
     UsageExportUser,
     UserUsageResponse,
 )
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.query_and_chat.token_limit import (
     BudgetUnit,
     fetch_member_allowance,
@@ -252,7 +253,14 @@ def _group_cost_budget_candidate(
     return most_permissive
 
 
-router = APIRouter(prefix="/admin/cost-overrides", tags=PUBLIC_API_TAGS)
+# Cost overrides belong to the AI Providers page, locked on the playground.
+router = APIRouter(
+    prefix="/admin/cost-overrides",
+    tags=PUBLIC_API_TAGS,
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.LLM_PROVIDERS))
+    ],
+)
 
 user_usage_router = APIRouter(prefix="/user/usage", tags=PUBLIC_API_TAGS)
 
@@ -453,7 +461,13 @@ def get_system_usage(
     )
 
 
-@admin_usage_router.post("/reset")
+# Clearing usage would also clear what the playground's limits count.
+@admin_usage_router.post(
+    "/reset",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.SPENDING_LIMITS))
+    ],
+)
 def reset_usage(
     payload: ResetUsageRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),

@@ -100,6 +100,7 @@ from onyx.utils.variable_functionality import (
 )
 from shared_configs.configs import (
     DISALLOWED_SLACK_BOT_TENANT_LIST,
+    IS_PLAYGROUND,
     MODEL_SERVER_HOST,
     MODEL_SERVER_PORT,
     POSTGRES_DEFAULT_SCHEMA,
@@ -1228,11 +1229,23 @@ def _extract_channel_from_request(req: SocketModeRequest) -> str | None:
     return None
 
 
-def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) -> bool:
-    """Check if the current tenant is gated (suspended or license expired).
+_GATED_NOTICE = (
+    "Your organization's subscription has expired. Please contact your Onyx "
+    "administrator to restore access."
+)
+_READ_ONLY_NOTICE = (
+    "Your organization's Onyx playground trial has ended, so the bot is paused. "
+    "Please contact your Onyx administrator."
+)
 
-    Multi-tenant: checks the gated tenants Redis set (populated by control plane).
-    Self-hosted: checks the cached license metadata for expiry.
+
+def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) -> bool:
+    """Check if the current tenant is gated (suspended or license expired), or
+    a playground tenant in the read-only week after its trial.
+
+    Multi-tenant: checks the gated and read-only tenant Redis sets (populated
+    by the control plane). Self-hosted: checks the cached license metadata for
+    expiry.
 
     Returns True if blocked.
     """
@@ -1256,7 +1269,19 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
             if metadata.status == ApplicationStatus.GATED_ACCESS:
                 is_gated = True
 
-    if not is_gated:
+    notice: str | None = _GATED_NOTICE if is_gated else None
+    if (
+        notice is None
+        and IS_PLAYGROUND
+        and fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.product_gating",
+            "is_tenant_read_only",
+            False,
+        )(get_current_tenant_id())
+    ):
+        notice = _READ_ONLY_NOTICE
+
+    if notice is None:
         return False
 
     # Only notify once per user action:
@@ -1270,20 +1295,50 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
         or event.get("subtype") == "bot_message"
     )
     is_duplicate_mention = event.get("type") == "app_mention"
-    if not is_bot_event and not is_duplicate_mention:
+    # A read-only workspace's bot answers only a request meant for it: a slash
+    # command, a mention or a direct message, not every message in its
+    # channels.
+    addressed = (
+        req.type == "slash_commands"
+        or event.get("type") == "app_mention"
+        or event.get("channel_type") == "im"
+    )
+    should_notify = (
+        not is_bot_event and addressed and _slack_bot_enabled(client)
+        if notice == _READ_ONLY_NOTICE
+        else not is_bot_event and not is_duplicate_mention
+    )
+    if should_notify:
         channel = _extract_channel_from_request(req)
         thread_ts = event.get("thread_ts") or event.get("ts")
+        # A slash command is answered privately, as the bot answers it.
+        command_user = (
+            req.payload.get("user_id") if req.type == "slash_commands" else None
+        )
         if channel:
             respond_in_thread_or_channel(
                 client=client.web_client,
                 channel=channel,
                 thread_ts=thread_ts,
-                text=(
-                    "Your organization's subscription has expired. Please contact your Onyx administrator to restore access."
-                ),
+                text=notice,
+                receiver_ids=[command_user] if command_user else None,
             )
-    logger.info("Blocked Slack request for gated tenant %s", get_current_tenant_id())
+    logger.info(
+        "Blocked Slack request for %s tenant %s",
+        "gated" if notice == _GATED_NOTICE else "read-only",
+        get_current_tenant_id(),
+    )
     return True
+
+
+def _slack_bot_enabled(client: TenantSocketModeClient) -> bool:
+    """Whether the bot behind this socket still exists and is enabled. A
+    disabled bot's socket can still deliver events, and the bot stays silent."""
+    with get_session_with_current_tenant() as db_session:
+        slack_bot = fetch_slack_bot_or_none(
+            db_session=db_session, slack_bot_id=client.slack_bot_id
+        )
+    return slack_bot is not None and slack_bot.enabled
 
 
 def create_process_slack_event() -> Callable[

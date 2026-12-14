@@ -9,13 +9,14 @@ import { refreshSkillLists } from "@/lib/skills/cache";
 import { updateIntegration } from "@/lib/integrations/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
+import { withChatAccess } from "@/lib/integrations/chat";
 import type {
   RequestedServer,
   AdminIntegration,
   AdminIntegrationDetail,
   AgentCatalogIntegration,
   IntegrationActionsResponse,
-  IntegrationPreset,
+  CatalogIntegrationView,
   MemberActionPolicies,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -48,24 +49,20 @@ export function useRefreshIntegrationLists(
     await Promise.all([
       mutate(SWR_KEYS.adminIntegrations),
       mutate(SWR_KEYS.adminRequestedIntegrations),
-      mutate(SWR_KEYS.integrations),
       mutate(SWR_KEYS.playgroundCaps),
-      withSkills && refreshSkillLists(mutate),
+      withSkills ? refreshSkillLists(mutate) : mutate(SWR_KEYS.integrations),
     ]);
   }, [mutate, withSkills]);
 }
 
-/** Refreshes each cache that holds one integration, after a change to it:
- * the admin list, its admin detail and the member list. */
+/** Refreshes each cache that a change to one integration can change: the
+ * lists of `useRefreshIntegrationLists` and its admin detail. */
 export function useRefreshIntegration(id: number): () => Promise<void> {
   const { mutate } = useSWRConfig();
+  const refreshLists = useRefreshIntegrationLists();
   return useCallback(async () => {
-    await Promise.all([
-      mutate(SWR_KEYS.adminIntegrations),
-      mutate(SWR_KEYS.adminIntegration(id)),
-      mutate(SWR_KEYS.integrations),
-    ]);
-  }, [mutate, id]);
+    await Promise.all([refreshLists(), mutate(SWR_KEYS.adminIntegration(id))]);
+  }, [refreshLists, mutate, id]);
 }
 
 /** Saves the description of an integration and reports the result. A failed
@@ -179,9 +176,11 @@ export function useMemberActionPolicies(id: number | null) {
   );
 }
 
-export function useIntegrationPresets(enabled: boolean) {
-  return useSWR<IntegrationPreset[], Error>(
-    enabled ? SWR_KEYS.adminIntegrationPresets : null,
+/** The entries of the Onyx integration catalog. A caller who can add
+ * integrations can set up each entry, as many times as needed. */
+export function useIntegrationCatalog(enabled = true) {
+  return useSWR<CatalogIntegrationView[], Error>(
+    enabled ? SWR_KEYS.integrationCatalog : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
@@ -235,6 +234,7 @@ export function useAgentChatIntegrations(
     const wanted = new Set(integrationIds ?? []);
     return (data ?? [])
       .filter((integration) => wanted.has(integration.id))
+      .map(withChatAccess)
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [data, integrationIds]);
 

@@ -124,10 +124,23 @@ class ToolApprovals(Protocol):
         `tool_call` otherwise."""
         ...
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def request_input(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        request: BaseModel,
+    ) -> PendingToolInput | ToolResult:
+        """Open a request that a call makes while it runs (`InputRequests`),
+        or give a result for a run that cannot wait. The request's kind is
+        `InputKind.FORM`."""
+        raise NotImplementedError
+
+    def withdraw_input(self, request: PendingToolInput) -> None:
         """A call that a tool made for the model stopped waiting for this
-        request while its run goes on, for example because its program ended.
-        Ends the request."""
+        request, an approval or a form, while its run goes on, for example
+        because its program ended. Ends the request; an answer already saved
+        stays."""
         ...
 
 

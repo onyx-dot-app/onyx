@@ -6,14 +6,13 @@ import {
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   PacketType,
 } from "@/app/app/services/streamingModels";
-import { SvgGitHub } from "@opal/logos";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
 import { useCodeHighlighter } from "@/lib/codeHighlight/hooks";
 
 const mockIntegration: {
-  current: { preset_id: string | null; name: string } | null;
+  current: { name: string } | null;
 } = {
   current: null,
 };
@@ -65,12 +64,16 @@ function packets(
 function withData(
   responseType: string,
   data: Record<string, unknown>,
-  toolName = "mcp__4__reports__get_meta_data"
+  integrationKind: "mcp" | "api" = "mcp"
 ): CustomToolPacket[] {
-  return packets(null, toolName, "get_meta_data", responseType).map((packet) =>
-    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
-      ? ({ ...packet, obj: { ...packet.obj, data } } as CustomToolPacket)
-      : packet
+  return packets(null, "get_meta_data", "get_meta_data", responseType).map(
+    (packet) =>
+      packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+        ? ({
+            ...packet,
+            obj: { ...packet.obj, data, integration_kind: integrationKind },
+          } as CustomToolPacket)
+        : packet
   );
 }
 
@@ -143,7 +146,7 @@ describe("CustomToolRenderer", () => {
         placement,
         obj: {
           type: PacketType.CUSTOM_TOOL_START,
-          tool_name: "mcp__4__reports__lookup",
+          tool_name: "mcp__reports__lookup",
           display_name: "lookup",
         },
       },
@@ -151,7 +154,8 @@ describe("CustomToolRenderer", () => {
         placement,
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
-          tool_name: "mcp__4__reports__lookup",
+          tool_name: "mcp__reports__lookup",
+          integration_kind: "mcp",
           response_type: "json",
           data: { structured_content: value },
         },
@@ -177,6 +181,7 @@ describe("CustomToolRenderer", () => {
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
           tool_name: "chart",
+          integration_kind: "mcp",
           response_type: "json",
           data: { tool_result: "Q2 sales" },
           file_ids: ["img-1", "pdf-1", "svg-1"],
@@ -221,6 +226,7 @@ describe("CustomToolRenderer", () => {
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
           tool_name: "chart",
+          integration_kind: "mcp",
           response_type: "json",
           data: { tool_result: "Here is the chart." },
           file_ids: ["img-1"],
@@ -264,6 +270,7 @@ describe("CustomToolRenderer", () => {
         obj: {
           type: PacketType.CUSTOM_TOOL_DELTA,
           tool_name: "report",
+          integration_kind: "mcp",
           response_type: "json",
           data: { tool_result: "Here is the report." },
           file_ids: ["pdf-1"],
@@ -288,13 +295,8 @@ describe("CustomToolRenderer", () => {
     mockIntegration.current = null;
   });
 
-  test("a call of a preset integration shows the integration's logo", () => {
-    mockIntegration.current = { preset_id: "GITHUB", name: "GitHub" };
-    expect(stepIcon()).toBe(SvgGitHub);
-  });
-
   test("a call of an integration names it in the title, with no code span", () => {
-    mockIntegration.current = { preset_id: null, name: "Acme *Tracker*" };
+    mockIntegration.current = { name: "Acme *Tracker*" };
     renderStatus(null);
     expect(
       screen.getByText("Executed get_meta_data in Acme *Tracker*")
@@ -302,7 +304,7 @@ describe("CustomToolRenderer", () => {
   });
 
   test("an integration with a blank name keeps the tool's code span", () => {
-    mockIntegration.current = { preset_id: null, name: "  " };
+    mockIntegration.current = { name: "  " };
     renderStatus(null);
     expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
   });
@@ -316,14 +318,13 @@ describe("CustomToolRenderer", () => {
   });
 
   test("an API tool's response keeps a field named like the envelope", () => {
-    renderPackets(
-      withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
-    );
+    // The integration kind decides, not the tool name.
+    renderPackets(withData("json", { tool_result: "kept" }, "api"));
     expect(screen.getByText("tool_result:")).toBeInTheDocument();
   });
 
   test("a title drops the bidi controls of its names", () => {
-    mockIntegration.current = { preset_id: null, name: "Acme\u202e" };
+    mockIntegration.current = { name: "Acme\u202e" };
     renderStatus(null, "get", "get\u202e_meta");
     expect(screen.getByText("Executed get_meta in Acme")).toBeInTheDocument();
   });
@@ -382,11 +383,12 @@ describe("CustomToolRenderer", () => {
   });
 
   function connectPackets(labels: string[] | null): CustomToolPacket[] {
-    const [start, , end] = packets(null, "app__9__connect", "GitHub");
+    const [start, , end] = packets(null, "mcp__App9__connect", "GitHub");
     const question = {
       placement,
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "connect-1",
         tool_call_id: "call-1",
         questions: [
@@ -426,9 +428,95 @@ describe("CustomToolRenderer", () => {
     expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
   });
 
-  test("a call with no integration, or a custom one, keeps the tool icon", () => {
+  function formPackets(
+    outcome: "answered" | "declined",
+    answers: { question_id: string; value: string }[] | null
+  ): CustomToolPacket[] {
+    const [start, delta, end] = withData("json", { tool_result: "Booked" });
+    return [
+      start,
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_QUESTION_REQUEST,
+          agent_name: null,
+          question_request_id: "form-1",
+          tool_call_id: "call-1",
+          elicitation: { server_name: "Calendar", message: "Book it" },
+          questions: [
+            {
+              id: "start",
+              header: "Start",
+              question: "Meeting start",
+              options: [],
+              multi_select: false,
+              input: { type: "string", format: "date-time" },
+            },
+          ],
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_QUESTION_RESOLVED,
+          question_request_id: "form-1",
+          outcome,
+          answered_via: answers ? "card" : null,
+          answers: answers?.map((answer) => ({
+            ...answer,
+            option_labels: [],
+            user_note: null,
+          })),
+        },
+      },
+      delta,
+      end,
+    ] as unknown as CustomToolPacket[];
+  }
+
+  // Jest runs in America/Los_Angeles, eight hours behind UTC in December.
+  test("an MCP call shows its answered form with local times", () => {
+    renderPackets(
+      formPackets("answered", [
+        { question_id: "start", value: "2026-12-10T22:30:45Z" },
+      ])
+    );
+
+    expect(screen.getByText("Answered 1 question")).toBeInTheDocument();
+    expect(screen.getByText("Meeting start")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-10 14:30")).toBeInTheDocument();
+  });
+
+  test("an MCP call shows its declined form", () => {
+    renderPackets(formPackets("declined", null));
+
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getByText("Meeting start")).toBeInTheDocument();
+  });
+
+  test("an MCP call shows how each of its forms ended", () => {
+    const answered = formPackets("answered", [
+      { question_id: "start", value: "2026-12-10T22:30:45Z" },
+    ]);
+    const declined = formPackets("declined", null).map((packet) =>
+      "question_request_id" in packet.obj
+        ? { ...packet, obj: { ...packet.obj, question_request_id: "form-2" } }
+        : packet
+    );
+    renderPackets([
+      ...answered.slice(0, 3),
+      ...declined.slice(1, 3),
+      ...answered.slice(3),
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText("Answered 1 question")).toBeInTheDocument();
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getAllByText("Meeting start")).toHaveLength(2);
+  });
+
+  test("a call shows the tool icon, with or without an integration", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
-    mockIntegration.current = { preset_id: null, name: "Reports API" };
+    mockIntegration.current = { name: "Reports API" };
     expect(stepIcon()).toBe(STEP_ICONS.tool);
   });
 
@@ -505,9 +593,9 @@ describe("CustomToolRenderer", () => {
   });
 
   test.each([
-    ["mcp__3__my__srv__create_issue", "create_issue"],
+    ["mcp__my__srv__create_issue", "create_issue"],
     [
-      "mcp__3__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
+      "mcp__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
       "Create issue",
     ],
   ])("labels the call %s with its display name", (toolName, displayName) => {

@@ -10,7 +10,7 @@ import type {
   TaskActionView,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
-import type { PolicyValue } from "@/lib/integrations/types";
+import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 import { INHERIT_ALL, taskActionPolicy } from "@/lib/scheduledTasks/utils";
 import PolicyToggle from "@/sections/actions/PolicyToggle";
@@ -22,7 +22,7 @@ const LOOSE_VALUES: readonly PolicyValue[] = ["allow"];
 
 /** A locked action can only be as strict as its integration setting or
  * stricter. */
-function canUse(action: TaskActionView, value: PolicyValue): boolean {
+function canUse(action: TaskActionView, value: EffectivePolicy): boolean {
   return (
     !action.locked || stricterPolicy(action.integration_policy, value) === value
   );
@@ -59,11 +59,13 @@ export default function TaskAppActionsModal({
     if (!alreadyPrevented) requestClose();
   }
 
-  // An admin Blocked is final, so those actions have no choice to show.
-  const runnable = integration.actions.filter(
+  // An unavailable action is hidden; its setting stays. An admin Blocked is
+  // final, so those actions have no choice to show.
+  const listed = integration.actions.filter((action) => action.available);
+  const runnable = listed.filter(
     (action) => action.integration_policy !== "blocked"
   );
-  const adminBlocked = integration.actions.length - runnable.length;
+  const adminBlocked = listed.length - runnable.length;
   const currents = new Set(
     runnable.map((action) => taskActionPolicy(settings, action))
   );
@@ -92,7 +94,7 @@ export default function TaskAppActionsModal({
             // A locked Allow that equals the integration setting runs as
             // it, so it inherits.
             .map((action) => [
-              action.key,
+              action.id,
               action.locked &&
               LOOSE_VALUES.includes(value) &&
               value === action.integration_policy
@@ -183,7 +185,7 @@ export default function TaskAppActionsModal({
                       >
                         {group.actions.map((action) => (
                           <ActionRow
-                            key={action.key}
+                            key={action.id}
                             action={action}
                             value={taskActionPolicy(settings, action)}
                             onChange={(value) => choose([action], value)}
@@ -223,7 +225,7 @@ export default function TaskAppActionsModal({
 
 interface ActionRowProps {
   action: TaskActionView;
-  value: PolicyValue;
+  value: EffectivePolicy;
   onChange: (value: PolicyValue) => void;
 }
 
