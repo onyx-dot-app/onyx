@@ -24,7 +24,7 @@ func devtoolDocsRepo(t *testing.T, bunBody, mintBody string) (root, bunCalls, mi
 	bunCalls = devtoolFakeTool(t, bin, "bun", bunBody)
 	mintCalls = devtoolFakeTool(t, bin, "mint", mintBody)
 	pythonCalls = devtoolFakeTool(t, filepath.Join(root, ".venv", "bin"), "python",
-		"while read -r _; do :; done\n"+`printf '%s' '{"paths": {"/chat": {"post": {"tags": ["public"]}}, "/admin": {"get": {}}}}' > "$6"`+"\n")
+		"while read -r _; do :; done\n"+`printf '%s' '{"openapi": "3.1.0", "info": {"version": "1"}, "paths": {"/chat": {"post": {"tags": ["public"]}}, "/admin": {"get": {}}}}' > "$6"`+"\n")
 	return root, bunCalls, mintCalls, pythonCalls
 }
 

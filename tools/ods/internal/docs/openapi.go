@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-const schemaRefPrefix = "#/components/schemas/"
-
 // internalNames are the parameters and properties that the server fills in,
 // so API callers never send them.
 var internalNames = []string{"tenant_id", "db_session"}
@@ -17,8 +15,8 @@ var internalNames = []string{"tenant_id", "db_session"}
 // PublicOpenAPI builds the public docs spec from an OpenAPI spec. It keeps the
 // operations tagged "public", with Bearer token security, and the schemas they
 // reference directly or through other schemas, in the order of the input. It
-// drops the internal parameters of those operations and the internal
-// properties of those schemas.
+// drops the internal parameters and properties, and the schemas that only
+// they reference.
 func PublicOpenAPI(spec []byte) ([]byte, error) {
 	decoded, err := decodeJSON(spec)
 	if err != nil {
@@ -27,6 +25,15 @@ func PublicOpenAPI(spec []byte) ([]byte, error) {
 	input, ok := decoded.(object)
 	if !ok {
 		return nil, fmt.Errorf("the OpenAPI spec is not an object")
+	}
+	openAPIVersion, ok := input.get("openapi")
+	if !ok {
+		return nil, fmt.Errorf("the OpenAPI spec has no openapi version")
+	}
+	info, _ := input.get("info")
+	version, ok := asObject(info).get("version")
+	if !ok {
+		return nil, fmt.Errorf("the OpenAPI spec has no info.version")
 	}
 
 	inputPaths, _ := input.get("paths")
@@ -41,23 +48,14 @@ func PublicOpenAPI(spec []byte) ([]byte, error) {
 			if !slices.Contains(list, any("public")) {
 				continue
 			}
-			refs = appendSchemaRefs(refs, operation)
 			if _, ok := operation.get("security"); ok {
 				operation = operation.with("security", []any{object{{"BearerAuth", []any{}}}})
 			}
-			value, _ := operation.get("parameters")
-			if parameters, ok := value.([]any); ok {
-				parameters = slices.DeleteFunc(slices.Clone(parameters), func(p any) bool {
-					name, _ := asObject(p).get("name")
-					s, _ := name.(string)
-					return slices.Contains(internalNames, s)
-				})
-				if len(parameters) > 0 {
-					operation = operation.with("parameters", parameters)
-				} else {
-					operation = operation.without("parameters")
-				}
-			}
+			operation = withoutListItems(asObject(withoutInternalProperties(operation)), "parameters", func(p any) bool {
+				name, _ := asObject(p).get("name")
+				return isInternal(name)
+			})
+			refs = appendSchemaRefs(refs, operation)
 			operations = append(operations, member{method.Key, operation})
 		}
 		if len(operations) > 0 {
@@ -68,33 +66,24 @@ func PublicOpenAPI(spec []byte) ([]byte, error) {
 	components, _ := input.get("components")
 	value, _ := asObject(components).get("schemas")
 	inputSchemas := asObject(value)
-	referenced := map[string]bool{}
+	reached := map[string]any{}
 	for len(refs) > 0 {
 		name := refs[len(refs)-1]
 		refs = refs[:len(refs)-1]
-		if referenced[name] {
+		if _, ok := reached[name]; ok {
 			continue
 		}
-		referenced[name] = true
 		schema, _ := inputSchemas.get(name)
-		refs = appendSchemaRefs(refs, schema)
+		reached[name] = withoutInternalProperties(schema)
+		refs = appendSchemaRefs(refs, reached[name])
 	}
 	schemas := object{}
-	for _, schema := range inputSchemas {
-		if referenced[schema.Key] {
-			schemas = append(schemas, member{schema.Key, withoutInternalProperties(schema.Value)})
+	for _, m := range inputSchemas {
+		if schema, ok := reached[m.Key]; ok {
+			schemas = append(schemas, member{m.Key, schema})
 		}
 	}
 
-	openAPIVersion, ok := input.get("openapi")
-	if !ok {
-		openAPIVersion = "3.1.0"
-	}
-	info, _ := input.get("info")
-	version, ok := asObject(info).get("version")
-	if !ok {
-		version = "1.0.0"
-	}
 	public := object{
 		{"openapi", openAPIVersion},
 		{"info", object{
@@ -124,9 +113,24 @@ func PublicOpenAPI(spec []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func asObject(value any) object {
-	o, _ := value.(object)
-	return o
+func isInternal(name any) bool {
+	s, _ := name.(string)
+	return slices.Contains(internalNames, s)
+}
+
+// withoutListItems drops the items of the list at key that drop matches, and
+// drops key when no item is left.
+func withoutListItems(o object, key string, drop func(any) bool) object {
+	value, _ := o.get(key)
+	list, ok := value.([]any)
+	if !ok {
+		return o
+	}
+	kept := slices.DeleteFunc(slices.Clone(list), drop)
+	if len(kept) == 0 {
+		return o.without(key)
+	}
+	return o.with(key, kept)
 }
 
 // appendSchemaRefs appends the name of each components schema that value
@@ -139,8 +143,9 @@ func appendSchemaRefs(refs []string, value any) []string {
 		}
 	case object:
 		for _, m := range v {
-			if ref, ok := m.Value.(string); ok && m.Key == "$ref" && strings.HasPrefix(ref, schemaRefPrefix) {
-				refs = append(refs, ref[strings.LastIndex(ref, "/")+1:])
+			ref, _ := m.Value.(string)
+			if name, ok := strings.CutPrefix(ref, "#/components/schemas/"); ok && m.Key == "$ref" {
+				refs = append(refs, name)
 			}
 			refs = appendSchemaRefs(refs, m.Value)
 		}
@@ -148,46 +153,26 @@ func appendSchemaRefs(refs []string, value any) []string {
 	return refs
 }
 
-// withoutInternalProperties drops the internal properties of a schema and of
-// the schemas it composes or holds as items or additional properties. Property
-// schemas keep their own properties.
+// withoutInternalProperties drops the internal properties, and their required
+// entries, from every schema in value.
 func withoutInternalProperties(value any) any {
-	schema, ok := value.(object)
-	if !ok {
-		return value
-	}
-	if properties, ok := schema.get("properties"); ok {
-		if properties, ok := properties.(object); ok {
-			schema = schema.with("properties", properties.without(internalNames...))
-			if value, ok := schema.get("required"); ok {
-				if required, ok := value.([]any); ok {
-					kept := slices.DeleteFunc(slices.Clone(required), func(name any) bool {
-						s, _ := name.(string)
-						return slices.Contains(internalNames, s)
-					})
-					if len(kept) > 0 {
-						schema = schema.with("required", kept)
-					} else {
-						schema = schema.without("required")
-					}
-				}
-			}
+	switch v := value.(type) {
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = withoutInternalProperties(item)
 		}
-	}
-	for _, key := range []string{"allOf", "oneOf", "anyOf"} {
-		value, _ := schema.get(key)
-		if list, ok := value.([]any); ok {
-			cleaned := make([]any, len(list))
-			for i, item := range list {
-				cleaned[i] = withoutInternalProperties(item)
-			}
-			schema = schema.with(key, cleaned)
+		return out
+	case object:
+		out := make(object, len(v))
+		for i, m := range v {
+			out[i] = member{m.Key, withoutInternalProperties(m.Value)}
 		}
-	}
-	for _, key := range []string{"items", "additionalProperties"} {
-		if value, ok := schema.get(key); ok {
-			schema = schema.with(key, withoutInternalProperties(value))
+		value, _ := out.get("properties")
+		if properties, ok := value.(object); ok {
+			out = withoutListItems(out.with("properties", properties.without(internalNames...)), "required", isInternal)
 		}
+		return out
 	}
-	return schema
+	return value
 }

@@ -59,17 +59,9 @@ func TestPublicOpenAPI_keepsPublicOperationsWithBearerSecurity(t *testing.T) {
 	}
 }
 
-func TestPublicOpenAPI_defaultsTheVersions(t *testing.T) {
-	if got, want := publicOpenAPIPart(t, `{}`, "openapi"), `"3.1.0"`; got != want {
-		t.Fatalf("expected openapi %s, got %s", want, got)
-	}
-	if got, want := publicOpenAPIPart(t, `{}`, "info", "version"), `"1.0.0"`; got != want {
-		t.Fatalf("expected info version %s, got %s", want, got)
-	}
-}
-
 func TestPublicOpenAPI_keepsReferencedSchemasInInputOrder(t *testing.T) {
 	spec := `{
+		"openapi": "3.1.0", "info": {"version": "1"},
 		"paths": {
 			"/chat": {"post": {"tags": ["public"],
 				"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Request"}}}},
@@ -96,7 +88,7 @@ func TestPublicOpenAPI_keepsReferencedSchemasInInputOrder(t *testing.T) {
 }
 
 func TestPublicOpenAPI_removesInternalParameters(t *testing.T) {
-	spec := `{"paths": {
+	spec := `{"openapi": "3.1.0", "info": {"version": "1"}, "paths": {
 		"/chat": {"post": {
 			"parameters": [{"name": "tenant_id", "in": "query"}, {"name": "limit", "in": "query"}, {"name": "db_session"}],
 			"tags": ["public"]
@@ -112,9 +104,13 @@ func TestPublicOpenAPI_removesInternalParameters(t *testing.T) {
 	}
 }
 
-func TestPublicOpenAPI_removesInternalPropertiesFromSchemas(t *testing.T) {
+func TestPublicOpenAPI_removesInternalPropertiesAtAnyDepth(t *testing.T) {
 	spec := `{
-		"paths": {"/chat": {"post": {"tags": ["public"], "x": {"$ref": "#/components/schemas/Request"}}}},
+		"openapi": "3.1.0", "info": {"version": "1"},
+		"paths": {"/chat": {"post": {"tags": ["public"],
+			"requestBody": {"content": {"application/json": {"schema": {"properties": {"tenant_id": {}, "q": {}}, "required": ["tenant_id"]}}}},
+			"x": {"$ref": "#/components/schemas/Request"}
+		}}},
 		"components": {"schemas": {"Request": {
 			"properties": {"tenant_id": {"type": "string"}, "query": {"type": "string"}},
 			"required": ["tenant_id", "query"],
@@ -122,7 +118,7 @@ func TestPublicOpenAPI_removesInternalPropertiesFromSchemas(t *testing.T) {
 			"allOf": [{"properties": {"db_session": {}}, "required": ["db_session"], "type": "object"}],
 			"items": {"properties": {"tenant_id": {}, "kept": {}}},
 			"additionalProperties": {"oneOf": [{"properties": {"db_session": {}}}]},
-			"anyOf": [{"properties": {"nested": {"properties": {"tenant_id": {}}}}}]
+			"anyOf": [{"properties": {"nested": {"properties": {"tenant_id": {}, "deeper": {"items": {"properties": {"db_session": {}}}}}}}}]
 		}}}
 	}`
 
@@ -133,14 +129,44 @@ func TestPublicOpenAPI_removesInternalPropertiesFromSchemas(t *testing.T) {
 		`"allOf":[{"properties":{},"type":"object"}],` +
 		`"items":{"properties":{"kept":{}}},` +
 		`"additionalProperties":{"oneOf":[{"properties":{}}]},` +
-		`"anyOf":[{"properties":{"nested":{"properties":{"tenant_id":{}}}}}]}`
+		`"anyOf":[{"properties":{"nested":{"properties":{"deeper":{"items":{"properties":{}}}}}}}]}`
+	if got != want {
+		t.Fatalf("expected\n%s\ngot\n%s", want, got)
+	}
+	got = publicOpenAPIPart(t, spec, "paths", "/chat", "post", "requestBody")
+	want = `{"content":{"application/json":{"schema":{"properties":{"q":{}}}}}}`
 	if got != want {
 		t.Fatalf("expected\n%s\ngot\n%s", want, got)
 	}
 }
 
+func TestPublicOpenAPI_dropsSchemasOnlyInternalNamesReference(t *testing.T) {
+	spec := `{
+		"openapi": "3.1.0", "info": {"version": "1"},
+		"paths": {"/chat": {"post": {"tags": ["public"],
+			"parameters": [{"name": "tenant_id", "schema": {"$ref": "#/components/schemas/Tenant"}}],
+			"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Request"}}}}
+		}}},
+		"components": {"schemas": {
+			"Tenant": {"type": "string"},
+			"Session": {"type": "object"},
+			"Request": {"properties": {"db_session": {"$ref": "#/components/schemas/Session"}, "q": {}}}
+		}}
+	}`
+
+	got := publicOpenAPIPart(t, spec, "components", "schemas")
+	if want := `{"Request":{"properties":{"q":{}}}}`; got != want {
+		t.Fatalf("expected\n%s\ngot\n%s", want, got)
+	}
+}
+
 func TestPublicOpenAPI_errors(t *testing.T) {
-	for _, spec := range []string{`{"paths": `, `[]`} {
+	for _, spec := range []string{
+		`{"paths": `,
+		`[]`,
+		`{"info": {"version": "1"}}`,
+		`{"openapi": "3.1.0", "info": {}}`,
+	} {
 		if _, err := PublicOpenAPI([]byte(spec)); err == nil {
 			t.Fatalf("expected an error for %s", spec)
 		}
