@@ -30,11 +30,17 @@ function sharedChatAgent(name: string, id: number): Agent {
   };
 }
 
+const CHAT_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function getSharedChat(
   chatId: string
 ): Promise<BackendChatSession | null> {
+  // The id comes from the URL's query and goes into a backend path: anything
+  // but a chat id names no chat.
+  if (!CHAT_ID_PATTERN.test(chatId)) return null;
   const response = await fetchSS(
-    `/chat/get-chat-session/${chatId}?is_shared=True`
+    `/chat/get-chat-session/${encodeURIComponent(chatId)}?is_shared=True`
   );
   if (!response.ok) return null;
   const chatSession: BackendChatSession = await response.json();
