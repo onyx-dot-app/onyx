@@ -266,6 +266,7 @@ from onyx.server.query_and_chat.models import (
     RenameChatSessionResponse,
     SendMessageRequest,
     SetPreferredResponseRequest,
+    SharedChatStatus,
     StopChatResponse,
     StopSubagentsRequest,
     StopSubagentsResponse,
@@ -1761,6 +1762,34 @@ _RESUME_MAX_CHUNKS_PER_READ = 32
 # How long a reader waits for the final flush of a writer that released its
 # chat; past it, the writer counts as dead.
 _WRITER_FINAL_FLUSH_GRACE_S = 10.0
+
+
+@router.get("/chat-session/{session_id}/shared-status")
+def get_shared_chat_status(
+    session_id: UUID,
+    user: User = Depends(
+        require_permission(Permission.READ_CHAT, allow_anonymous=True)
+    ),
+) -> SharedChatStatus:
+    """The status of a public shared chat, for any reader: 404 for a chat
+    that is not shared. It starts no work, unlike the owner's status."""
+    with get_session_with_current_tenant() as db_session:
+        try:
+            chat_session = get_chat_session_by_id(
+                chat_session_id=session_id,
+                user_id=user.id,
+                db_session=db_session,
+                is_shared=True,
+            )
+        except ValueError as error:
+            raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND) from error
+        time_updated = chat_session.time_updated
+    cache = get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
+    return SharedChatStatus(
+        is_processing=get_processing_stream(session_id, cache) is not None
+        or is_chat_session_processing(session_id, cache),
+        time_updated=time_updated,
+    )
 
 
 @router.get("/chat-session/{session_id}/status", tags=PUBLIC_API_TAGS)

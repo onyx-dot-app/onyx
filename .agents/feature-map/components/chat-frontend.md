@@ -590,8 +590,13 @@
   and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
   only: the server keeps no list of the chats shared with a user). Its rows
   (`sections/sidebar/SharedChatButton.tsx`) read as a chat's own row: the
-  time, a mark while unread (set by the reader, cleared on open) and a menu to
-  copy the link, mark and export. They are not drop targets. The app chrome's header
+  time, a mark while unread and a menu to copy the link, mark and export. Each
+  row polls `GET /chat/chat-session/{id}/shared-status` (any reader of a public
+  shared chat; running or not, and the last update time): its title shimmers
+  while the owner's answer runs, and a chat that is not open becomes unread
+  when it gets a message or its answer ends (`observe` in
+  `lib/chat/sharedChat.ts`). Opening the chat clears the mark. The rows are not
+  drop targets. The app chrome's header
   shows `Shared / {chat title}`, with the share date and owner at its end on a
   wide screen: the page portals `TitleCrumbs`
   (`layouts/chromes/TitleCrumbs.tsx`, also the chat title's renderer) into the

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import useSWR from "swr";
+import type { SharedChatStatus } from "@onyx-ai/shared/api";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Button,
@@ -11,7 +13,7 @@ import {
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { useNowMinute } from "@opal/hooks";
-import { SvgCheck, SvgMail, SvgMoreHorizontal, SvgShare } from "@opal/icons";
+import { SvgCheck, SvgLink, SvgMail, SvgMoreHorizontal } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useKeptPageShown } from "@opal/navigation";
 import { timeAgo } from "@opal/time";
@@ -22,9 +24,13 @@ import {
   sharedChatLink,
   useOpenedSharedChats,
 } from "@/lib/chat/sharedChat";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { noProp } from "@/lib/utils";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
+
+const STATUS_POLL_MS = 3000;
 
 interface SharedChatButtonProps {
   chat: OpenedSharedChat;
@@ -33,17 +39,29 @@ interface SharedChatButtonProps {
 /**
  * A shared chat's row in the sidebar. It reads as a chat's own row (`ChatButton`):
  * the time at rest, the options on hover or right-click, and a mark while
- * unread. A reader shares, marks and exports the chat; only its owner renames,
+ * unread. A reader copies the chat's link, marks it and exports it; only its owner renames,
  * moves or deletes it.
  */
 export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   const t = useTranslations("sidebar");
+  const tChrome = useTranslations("chat.appChrome");
   const locale = useLocale();
   // Re-renders each minute, so the row's time stays current.
   const nowMinute = useNowMinute();
   const appPosition = useAppPosition();
   const shown = useKeptPageShown();
   const setUnread = useOpenedSharedChats((state) => state.setUnread);
+  const observe = useOpenedSharedChats((state) => state.observe);
+  const open = appPosition.sharedChat() === chat.id;
+  // The owner's side of the chat is not pushed to a reader: the row asks.
+  const { data: status } = useSWR<SharedChatStatus>(
+    SWR_KEYS.sharedChatStatus(chat.id),
+    errorHandlingFetcher,
+    { refreshInterval: STATUS_POLL_MS, shouldRetryOnError: false }
+  );
+  useEffect(() => {
+    if (status) observe(chat.id, status, open);
+  }, [status, open, chat.id, observe]);
   const { exportMenuItem } = useChatExportMenu(
     { id: chat.id, name: chat.title },
     true
@@ -57,9 +75,9 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   const menuItems: DropdownMenuItem[] = [
     {
       kind: "action",
-      id: "share",
-      icon: SvgShare,
-      title: t("chatButton.share.label"),
+      id: "copy-link",
+      icon: SvgLink,
+      title: tChrome("sharedChat.copyLink.label"),
       onSelect: () => void copyText(sharedChatLink(chat.id)),
     },
     {
@@ -137,7 +155,8 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
       >
         <SidebarTab
           {...appPosition.linkToSharedChat(chat.id)}
-          selected={appPosition.sharedChat() === chat.id}
+          selected={open}
+          loading={chat.running}
           rightChildren={
             <>
               <div

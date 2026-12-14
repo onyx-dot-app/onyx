@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import { create } from "zustand";
+import type { SharedChatStatus } from "@onyx-ai/shared/api";
 import { routeWithQuery } from "@/lib/routes";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
@@ -24,16 +25,25 @@ export interface OpenedSharedChat {
   title: string;
   /** When the chat last changed, as its row's time. */
   timeUpdated: string;
-  /** The viewer marked it to come back to. Opening it clears the mark. */
+  /** It changed while the viewer was elsewhere, or the viewer marked it to
+   *  come back to. Opening it clears the mark. */
   unread: boolean;
+  /** Its owner's answer runs now. */
+  running: boolean;
 }
 
 interface OpenedSharedChatsState {
   /** In the order the viewer first opened them. */
   chats: OpenedSharedChat[];
   /** Lists a chat the viewer opened, or updates its row. It is read now. */
-  remember: (chat: Omit<OpenedSharedChat, "unread">) => void;
+  remember: (chat: Omit<OpenedSharedChat, "unread" | "running">) => void;
   setUnread: (id: string, unread: boolean) => void;
+  /**
+   * Takes a read of the chat's status. A chat that is not `open` (shown now)
+   * becomes unread when it got a message or its answer ended since the last
+   * read; the open chat shows those itself.
+   */
+  observe: (id: string, status: SharedChatStatus, open: boolean) => void;
 }
 
 /**
@@ -45,19 +55,44 @@ export const useOpenedSharedChats = create<OpenedSharedChatsState>((set) => ({
   chats: [],
   remember: (chat) =>
     set((state) => {
-      const opened = { ...chat, unread: false };
       const known = state.chats.find((other) => other.id === chat.id);
-      if (!known) return { chats: [...state.chats, opened] };
-      if (
-        known.title === opened.title &&
-        known.timeUpdated === opened.timeUpdated &&
-        !known.unread
-      )
-        return state;
+      if (!known)
+        return {
+          chats: [...state.chats, { ...chat, unread: false, running: false }],
+        };
+      // The status reads keep the row's time once they start
+      const opened = { ...known, title: chat.title, unread: false };
+      if (known.title === opened.title && !known.unread) return state;
       return {
         chats: state.chats.map((other) =>
           other.id === chat.id ? opened : other
         ),
+      };
+    }),
+  observe: (id, status, open) =>
+    set((state) => {
+      const known = state.chats.find((chat) => chat.id === id);
+      if (!known) return state;
+      const changed =
+        Date.parse(status.time_updated) > Date.parse(known.timeUpdated) ||
+        (known.running && !status.is_processing);
+      const next = {
+        ...known,
+        running: status.is_processing,
+        timeUpdated:
+          Date.parse(status.time_updated) > Date.parse(known.timeUpdated)
+            ? status.time_updated
+            : known.timeUpdated,
+        unread: known.unread || (changed && !open),
+      };
+      if (
+        next.running === known.running &&
+        next.timeUpdated === known.timeUpdated &&
+        next.unread === known.unread
+      )
+        return state;
+      return {
+        chats: state.chats.map((chat) => (chat.id === id ? next : chat)),
       };
     }),
   setUnread: (id, unread) =>

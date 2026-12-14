@@ -116,6 +116,8 @@ export const SWR_KEYS = {
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,
   sharedChatSession: (sessionId: string) =>
     `/api/chat/get-chat-session/${encodeURIComponent(sessionId)}?is_shared=True`,
+  sharedChatStatus: (sessionId: string) =>
+    `/api/chat/chat-session/${encodeURIComponent(sessionId)}/shared-status`,
   chatSessionStatus: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/status`,
   chatSessionAgents: (sessionId: string) =>
