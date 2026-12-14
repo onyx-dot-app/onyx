@@ -6,7 +6,11 @@ import { Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useMemberActionPolicies } from "@/lib/integrations/hooks";
 import { saveMemberActionPolicies } from "@/lib/integrations/svc";
-import type { MemberAction, EffectivePolicy } from "@/lib/integrations/types";
+import type {
+  MemberAction,
+  EffectivePolicy,
+  PolicyValue,
+} from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 import PolicyToggle from "@/sections/actions/PolicyToggle";
 import { PanelSection } from "@/sections/customize/CustomizePanel";
@@ -43,11 +47,10 @@ export default function AlwaysAllowList({
   const loaded = data;
   const canSave = data.users_can_save_always_allow;
 
-  // Allow and Auto in place of a stricter admin value need the admin's
-  // permission. A saved value stays selectable after the admin stops new
+  // Allow in place of a stricter admin value needs the admin's permission. A saved value stays selectable after the admin stops new
   // grants, so the user can still move off it and back.
   function canPick(action: MemberAction, value: EffectivePolicy): boolean {
-    if (value !== "allow" && value !== "auto") return true;
+    if (value !== "allow") return true;
     return (
       !action.always_asks &&
       (canSave ||
@@ -56,15 +59,15 @@ export default function AlwaysAllowList({
     );
   }
 
-  function lockedValues(actions: MemberAction[]): EffectivePolicy[] {
-    return (["allow", "auto"] as const).filter(
+  function lockedValues(actions: MemberAction[]): PolicyValue[] {
+    return (["allow"] as const).filter(
       (value) => !actions.some((action) => canPick(action, value))
     );
   }
 
   // A choice shows at once, over the choices still saving, and goes back if
   // its save fails; the other rows stay usable while it saves.
-  async function save(choices: Record<number, EffectivePolicy>) {
+  async function save(choices: Record<number, PolicyValue>) {
     try {
       await mutate(saveMemberActionPolicies(integrationId, choices), {
         optimisticData: (_committed, shown = loaded) => ({
@@ -101,7 +104,7 @@ export default function AlwaysAllowList({
         ] as const)
       : ([{ id: "other", actions: runnable }] as const);
 
-  function setAll(value: EffectivePolicy) {
+  function setAll(value: PolicyValue) {
     void save(
       Object.fromEntries(
         runnable
@@ -192,7 +195,7 @@ export default function AlwaysAllowList({
 interface ActionRowProps {
   action: MemberAction;
   disabledValues: EffectivePolicy[];
-  onChange: (value: EffectivePolicy) => void;
+  onChange: (value: PolicyValue) => void;
 }
 
 function ActionRow({ action, disabledValues, onChange }: ActionRowProps) {

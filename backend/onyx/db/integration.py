@@ -411,9 +411,8 @@ def lock_integration__no_commit(integration_id: int, db_session: Session) -> Non
 
 _DEFAULT_POLICY_CAUTION: dict[IntegrationActionPolicyValue, int] = {
     IntegrationActionPolicyValue.ALLOW: 0,
-    IntegrationActionPolicyValue.AUTO: 1,
-    IntegrationActionPolicyValue.ASK: 2,
-    IntegrationActionPolicyValue.BLOCKED: 3,
+    IntegrationActionPolicyValue.ASK: 1,
+    IntegrationActionPolicyValue.BLOCKED: 2,
 }
 
 

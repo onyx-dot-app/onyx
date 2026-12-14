@@ -10,7 +10,7 @@ import type {
   TaskActionView,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
-import type { EffectivePolicy } from "@/lib/integrations/types";
+import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 import { INHERIT_ALL, taskActionPolicy } from "@/lib/scheduledTasks/utils";
 import PolicyToggle from "@/sections/actions/PolicyToggle";
@@ -18,7 +18,7 @@ import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { UnsavedChangesModalContent } from "@/sections/modals/UnsavedChangesModal";
 
-const LOOSE_VALUES: readonly EffectivePolicy[] = ["allow", "auto"];
+const LOOSE_VALUES: readonly PolicyValue[] = ["allow"];
 
 /** A locked action can only be as strict as its integration setting or
  * stricter. */
@@ -28,7 +28,7 @@ function canUse(action: TaskActionView, value: EffectivePolicy): boolean {
   );
 }
 
-function lockedValues(action: TaskActionView): EffectivePolicy[] {
+function lockedValues(action: TaskActionView): PolicyValue[] {
   return LOOSE_VALUES.filter((value) => !canUse(action, value));
 }
 
@@ -83,7 +83,7 @@ export default function TaskAppActionsModal({
       : ([{ id: "other", actions: runnable }] as const);
   const customized = !isEqual(settings, INHERIT_ALL);
 
-  function choose(actions: readonly TaskActionView[], value: EffectivePolicy) {
+  function choose(actions: readonly TaskActionView[], value: PolicyValue) {
     setSettings((current) => ({
       ...current,
       actions: {
@@ -91,9 +91,8 @@ export default function TaskAppActionsModal({
         ...Object.fromEntries(
           actions
             .filter((action) => canUse(action, value))
-            // A locked Allow or Auto that equals the integration setting
-            // runs as it, so it inherits. A stricter value, such as Auto
-            // under an integration Allow, stays.
+            // A locked Allow that equals the integration setting runs as
+            // it, so it inherits.
             .map((action) => [
               action.id,
               action.locked &&
@@ -227,14 +226,14 @@ export default function TaskAppActionsModal({
 interface ActionRowProps {
   action: TaskActionView;
   value: EffectivePolicy;
-  onChange: (value: EffectivePolicy) => void;
+  onChange: (value: PolicyValue) => void;
 }
 
 function ActionRow({ action, value, onChange }: ActionRowProps) {
   const t = useTranslations("actionPolicies");
   const locked = lockedValues(action);
   const tooltip = locked.includes("allow")
-    ? t(locked.includes("auto") ? "lockedAuto" : "lockedAllow")
+    ? t("lockedAllow")
     : action.description && action.description !== action.display_name
       ? action.description
       : undefined;

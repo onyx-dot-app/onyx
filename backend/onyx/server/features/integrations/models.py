@@ -19,6 +19,7 @@ from onyx.integrations.models import (
     CatalogSetupStep,
     EffectivePolicy,
     IntegrationStateReason,
+    SavedPolicy,
 )
 from onyx.oauth.models import SafeOAuthReturnPath
 from onyx.server.features.mcp.models import HeaderTemplate
@@ -535,9 +536,9 @@ class IntegrationActionsResponse(BaseModel):
 
 
 class IntegrationActionsUpdate(BaseModel):
-    default_policy: EffectivePolicy | None = None
+    default_policy: SavedPolicy | None = None
     # By action id.
-    actions: dict[int, EffectivePolicy | None] = {}
+    actions: dict[int, SavedPolicy | None] = {}
 
 
 # A linked server URL is a plain URL; this caps what one row stores.
@@ -559,7 +560,7 @@ class ActionGrantsResponse(BaseModel):
 
 class ActionGrantsUpdate(BaseModel):
     # By action id.
-    actions: dict[int, EffectivePolicy | None]
+    actions: dict[int, SavedPolicy | None]
 
 
 class AgentIntegrationOption(BaseModel):

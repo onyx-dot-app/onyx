@@ -13,6 +13,7 @@ import type {
   IntegrationUpdate,
   MemberActionPolicies,
   EffectivePolicy,
+  PolicyValue,
   OpenApiConfigView,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -256,7 +257,7 @@ const policySaves = new Map<number, Promise<MemberActionPolicies | null>>();
  * choices in the order the user made them. */
 export function saveMemberActionPolicies(
   id: number,
-  actions: Record<number, EffectivePolicy | null>
+  actions: Record<number, PolicyValue | null>
 ): Promise<MemberActionPolicies> {
   const save = (policySaves.get(id) ?? Promise.resolve(null))
     .catch(() => null)

@@ -12426,7 +12426,7 @@ export interface components {
         ActionGrantsUpdate: {
             /** Actions */
             actions: {
-                [key: string]: components["schemas"]["EffectivePolicy"] | null;
+                [key: string]: ("allow" | "ask" | "blocked") | null;
             };
         };
         /**
@@ -18785,13 +18785,13 @@ export interface components {
         };
         /** IntegrationActionsUpdate */
         IntegrationActionsUpdate: {
-            default_policy?: components["schemas"]["EffectivePolicy"] | null;
+            default_policy?: ("allow" | "ask" | "blocked") | null;
             /**
              * Actions
              * @default {}
              */
             actions: {
-                [key: string]: components["schemas"]["EffectivePolicy"] | null;
+                [key: string]: ("allow" | "ask" | "blocked") | null;
             };
         };
         /**
@@ -19531,7 +19531,7 @@ export interface components {
          * @description The setting of one action on an agent or a task link.
          * @enum {string}
          */
-        LinkValue: "inherit" | "allow" | "auto" | "ask" | "blocked";
+        LinkValue: "inherit" | "allow" | "ask" | "blocked";
         /** LitellmFinalModelResponse */
         LitellmFinalModelResponse: {
             /** Provider Name */

@@ -3290,13 +3290,13 @@ def set_action_grants__no_commit(
         )
     }
     # A value equal to the admin value is not saved, so it follows the admin.
-    # Ask and Auto are always saved: they are the user's only way to make an
-    # agent's Allow stricter again. None clears the choice.
+    # Ask is always saved: it is the user's only way to make an agent's Allow
+    # ask again. None clears the choice.
     values = {
         action_id: (
             None
             if value == views[action_id].effective_admin_policy
-            and not value.needs_approval
+            and value is not EffectivePolicy.ASK
             else value
         )
         for action_id, value in grants.items()
@@ -3310,20 +3310,18 @@ def set_action_grants__no_commit(
                 OnyxErrorCode.INVALID_INPUT,
                 f"Your admin blocks {view.display_name}. You cannot change it.",
             )
-        # Auto in place of the admin's Ask is less strict, as Allow is.
-        if view.effective_admin_policy.stricter(value) is value:
+        if value is not EffectivePolicy.ALLOW:
             continue
-        label = "Always allow" if value is EffectivePolicy.ALLOW else "Auto"
         if not integration.users_can_save_always_allow:
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                f"Your admin does not let users save {label} for {integration.name}.",
+                f"Your admin does not let users save Always allow for {integration.name}.",
             )
         if view.always_asks:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 f"Onyx asks for approval for each {view.display_name} request. "
-                f"You cannot save {label} for it.",
+                "You cannot save Always allow for it.",
             )
     set_policy_rows__no_commit(
         integration_id=integration.id,

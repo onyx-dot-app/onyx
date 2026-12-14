@@ -89,7 +89,7 @@ export type {
 };
 /** An integration server is remote, so it never uses the local STDIO transport. */
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
-export type LinkValue = "inherit" | EffectivePolicy;
+export type LinkValue = "inherit" | PolicyValue;
 /** Why a member state, an admin state or a product is not fully usable. The
  * server computes it; the client only shows copy for it. */
 export const INTEGRATION_STATE_REASONS = [
@@ -165,3 +165,8 @@ export interface IntegrationOAuthCallbackResult {
   integration_id: number;
   return_path: string | null;
 }
+
+/** A policy that a person saves: Allow, Ask or Blocked, from the least
+ *  strict to the most strict. Auto is a chat's approval mode, never saved;
+ *  the chat's mode decides what Ask does. */
+export type PolicyValue = Exclude<EffectivePolicy, "auto">;

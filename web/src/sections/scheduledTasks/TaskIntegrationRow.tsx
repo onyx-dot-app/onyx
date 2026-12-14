@@ -11,10 +11,8 @@ import {
   useIntegrationViewProblem,
   useReturnPath,
 } from "@/lib/scheduledTasks/hooks";
-import type {
-  MemberIntegration,
-  EffectivePolicy,
-} from "@/lib/integrations/types";
+import { savedPolicy } from "@/lib/integrations/utils";
+import type { MemberIntegration, PolicyValue } from "@/lib/integrations/types";
 import type {
   TaskActionSettings,
   TaskIntegrationView,
@@ -103,14 +101,14 @@ export default function TaskIntegrationRow({
 }: TaskIntegrationRowProps) {
   const t = useTranslations("actionPolicies");
   const returnPath = useReturnPath();
-  const counts: Record<EffectivePolicy, number> = {
+  const counts: Record<PolicyValue, number> = {
     allow: 0,
-    auto: 0,
     ask: 0,
     blocked: 0,
   };
   for (const action of integration.actions)
-    if (action.available) counts[taskActionPolicy(settings, action)]++;
+    if (action.available)
+      counts[savedPolicy(taskActionPolicy(settings, action))]++;
   const signInProblem = integration.status.state !== "connected";
   const problem = useIntegrationViewProblem()(integration);
 

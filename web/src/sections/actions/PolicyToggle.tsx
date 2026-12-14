@@ -3,18 +3,14 @@
 import { useTranslations } from "next-intl";
 import { Button, Card } from "@opal/components";
 import { Section } from "@opal/layouts";
-import {
-  SvgCheckCircle,
-  SvgHelpCircle,
-  SvgSlash,
-  SvgSparkle,
-} from "@opal/icons";
+import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
-import type { EffectivePolicy } from "@/lib/integrations/types";
+import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
 import { cn } from "@opal/utils";
 
 interface PolicyToggleProps {
-  /** `null` presses no button, for a value that is not set. */
+  /** `null` presses no button, for a value that is not set. A run's Auto
+   *  presses none: it is never a value that a person picks. */
   value: EffectivePolicy | null;
   disabled?: boolean;
   /** Values that stay unavailable while the other values can change. */
@@ -22,11 +18,11 @@ interface PolicyToggleProps {
   label?: string;
   /** Each choice shows its name beside its icon, not only in a tooltip. */
   showLabels?: boolean;
-  onChange: (value: EffectivePolicy) => void;
+  onChange: (value: PolicyValue) => void;
 }
 
 export interface PolicyOption {
-  value: EffectivePolicy;
+  value: PolicyValue;
   label: string;
   /** What the choice does, in words for a user who does not know the term. */
   description: string;
@@ -41,12 +37,6 @@ export function usePolicyOptions(): PolicyOption[] {
       label: t("always.label"),
       description: t("always.description"),
       icon: SvgCheckCircle,
-    },
-    {
-      value: "auto",
-      label: t("auto.label"),
-      description: t("auto.description"),
-      icon: SvgSparkle,
     },
     {
       value: "ask",

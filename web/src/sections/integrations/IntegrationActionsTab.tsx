@@ -28,22 +28,31 @@ import type {
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
   EffectivePolicy,
+  PolicyValue,
 } from "@/lib/integrations/types";
+import { savedPolicy } from "@/lib/integrations/utils";
 import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface Draft {
-  defaultPolicy: EffectivePolicy | null;
+  defaultPolicy: PolicyValue | null;
   /** By action id. */
-  actions: Record<number, EffectivePolicy | null>;
+  actions: Record<number, PolicyValue | null>;
+}
+
+function savedOrNull(value: EffectivePolicy | null): PolicyValue | null {
+  return value === null ? null : savedPolicy(value);
 }
 
 const withoutPeriod = (text: string) => text.replace(/\.$/, "");
 
 function savedDraft(data: IntegrationActionsResponse): Draft {
   return {
-    defaultPolicy: data.default_policy,
+    defaultPolicy: savedOrNull(data.default_policy),
     actions: Object.fromEntries(
-      data.actions.map((action) => [action.id, action.admin_policy])
+      data.actions.map((action) => [
+        action.id,
+        savedOrNull(action.admin_policy),
+      ])
     ),
   };
 }
@@ -157,9 +166,7 @@ export default function IntegrationActionsTab({
     action: IntegrationActionView,
     value: EffectivePolicy
   ): EffectivePolicy {
-    return action.always_asks && (value === "allow" || value === "auto")
-      ? "ask"
-      : value;
+    return action.always_asks && value === "allow" ? "ask" : value;
   }
 
   function fallback(action: IntegrationActionView): EffectivePolicy {
@@ -214,7 +221,7 @@ export default function IntegrationActionsTab({
           ? action.description
           : "",
       defaultPolicy: fallback(action),
-      disabledPolicies: action.always_asks ? ["allow", "auto"] : undefined,
+      disabledPolicies: action.always_asks ? ["allow"] : undefined,
       note: action.always_asks
         ? t("alwaysAsks")
         : (current.actions[action.id] ?? null) === null

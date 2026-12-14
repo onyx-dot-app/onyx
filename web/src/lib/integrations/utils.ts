@@ -2,6 +2,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type {
   AdminIntegration,
   EffectivePolicy,
+  PolicyValue,
 } from "@/lib/integrations/types";
 
 export type IntegrationDetailTab = "overview" | "configuration" | "actions";
@@ -36,6 +37,13 @@ const POLICY_ORDER: readonly EffectivePolicy[] = [
   "ask",
   "blocked",
 ];
+
+/** A policy from the API as a value that a person saves. The API never
+ *  sends a saved Auto (it is a chat's approval mode); Auto reads as Ask, as
+ *  the migration that removed it does. */
+export function savedPolicy(value: EffectivePolicy): PolicyValue {
+  return value === "auto" ? "ask" : value;
+}
 
 /** The stricter of two policy values, in the backend order. */
 export function stricterPolicy(

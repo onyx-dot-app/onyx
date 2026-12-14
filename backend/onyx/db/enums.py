@@ -1171,7 +1171,6 @@ class IntegrationLegacyFormat(str, PyEnum):
 
 class IntegrationActionPolicyValue(str, PyEnum):
     ALLOW = "allow"
-    AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
 
@@ -1181,7 +1180,6 @@ class LinkValue(str, PyEnum):
 
     INHERIT = "inherit"
     ALLOW = "allow"
-    AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
 

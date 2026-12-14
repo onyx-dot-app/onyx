@@ -163,6 +163,17 @@ test("a restored form draft drops settings that name an action by key", () => {
   ]);
 });
 
+test("a restored form draft reads a saved Auto as Ask", () => {
+  const saved = {
+    ...draft(),
+    default: "auto",
+    actions: { 5: "auto", 6: "allow" },
+  };
+  expect(
+    restoreIntegrationDrafts([saved as unknown as AgentIntegrationDraft])
+  ).toEqual([draft({ default: "ask", actions: { 5: "ask", 6: "allow" } })]);
+});
+
 // ── Argument overrides ───────────────────────────────────────────────────────
 
 test("argument overrides round-trip through the draft", () => {

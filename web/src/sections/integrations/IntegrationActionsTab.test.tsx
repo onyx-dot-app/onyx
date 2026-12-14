@@ -664,16 +664,16 @@ test("each choice explains itself, and a phone shows the choices as icons", asyn
         onOpenConfiguration={jest.fn()}
       />
     );
-    const auto = await waitFor(() =>
+    const ask = await waitFor(() =>
       within(rowOf("List issues")).getByRole("button", {
-        name: labels.auto.label,
+        name: labels.ask.label,
       })
     );
     // The name is in the tooltip only, so the action name keeps the row.
-    await waitFor(() => expect(auto).not.toHaveTextContent(labels.auto.label));
-    await u.hover(auto);
+    await waitFor(() => expect(ask).not.toHaveTextContent(labels.ask.label));
+    await u.hover(ask);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      labels.auto.description
+      labels.ask.description
     );
   } finally {
     window.innerWidth = width;
