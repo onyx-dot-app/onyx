@@ -56,6 +56,10 @@ import { DeepResearchPlanRenderer } from "@/lib/timeline/chat/renderers/deeprese
 import { ResearchAgentRenderer } from "@/lib/timeline/chat/renderers/deepresearch/ResearchAgentRenderer";
 import { WebSearchToolRenderer } from "@/lib/timeline/chat/renderers/search/WebSearchToolRenderer";
 import { InternalSearchToolRenderer } from "@/lib/timeline/chat/renderers/search/InternalSearchToolRenderer";
+import {
+  isQuestionPacket,
+  QuestionToolRenderer,
+} from "@/lib/timeline/chat/renderers/question/QuestionToolRenderer";
 
 interface GroupedPackets {
   packets: Packet[];
@@ -231,6 +235,11 @@ export function findRenderer(
   }
   if (packets.some(isCodeModePacket)) {
     return CodeModeRenderer;
+  }
+  // A tool that asks the user from its own call keeps its renderer; this is
+  // the agent's own question call.
+  if (packets.some(isQuestionPacket)) {
+    return QuestionToolRenderer;
   }
   // SECTION_END and ERROR match here, so this check must stay last.
   if (packets.some(isReasoningPacket)) {

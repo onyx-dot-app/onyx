@@ -36,6 +36,11 @@ and queues, migrations). This file holds what they cannot check.
 Run `uv run alembic ...` from `backend/`. Add `-n schema_private` for the multi-tenant chain.
 `uv run alembic revision -m "<description>"` creates the file; write the migration by hand.
 
+While you write a migration, use a test for that one migration to check its upgrade, downgrade
+and data changes. Delete that test before the PR merges. The suite in
+`tests/integration/tests/migrations/` checks the migrations as a whole, so it stays fast as the
+number of revisions increases.
+
 - A deploy runs all pending revisions in one transaction. Run DDL that locks an existing table in
   `with_bounded_lock_wait` from `onyx/db/engine/migration_lock_wait.py`. The change inside it must
   not commit, because a retry rolls back to its savepoint.
@@ -45,8 +50,6 @@ Run `uv run alembic ...` from `backend/`. Add `-n schema_private` for the multi-
   and its writers in the allow marker.
 - Add a CHECK constraint only when a race or another writer can break the rule that application
   code keeps. Name that case in a comment.
-- Test a backfill with seeded rows and one upgrade to `head`, as
-  `tests/integration/tests/migrations/test_plugin_backfill_single_run_upgrade.py` does.
 - Use a concurrent index build when blocked writes would affect users on a large table. Commit
   the deploy transaction first and use a separate AUTOCOMMIT connection, as in `9d8f310ac672`.
   The commit makes the earlier revisions permanent, so the revision must be safe to retry. A
@@ -67,11 +70,12 @@ Run pytest from the repo root with `uv run`:
 - External dependency unit (`backend/tests/external_dependency_unit`, with
   `--env-file .vscode/.env`): real Postgres, Redis, S3, OpenSearch and LLMs; call the function
   directly; mock only what is flaky or must be observed.
-- Integration (`backend/tests/integration`, with `--env-file .vscode/.env`): a real deployment, no
-  mocks. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and the Manager
-  classes in `common_utils/` instead of raw `requests`.
+- Integration (`backend/tests/integration`, with `--env-file .vscode/.env`): a real deployment; do
+  not mock Onyx code. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and
+  the Manager classes in `common_utils/` instead of raw `requests`. They use the mock LLM server;
+  see `backend/tests/integration/README.md`.
 - Playwright: see `web/AGENTS.md`.
-- A real LLM call in a test uses `gpt-6-luna` (OpenAI) or `claude-haiku-4-5` (Anthropic).
+- A real LLM call in a test takes its model from `backend/tests/common/models.py`: `CI_OPENAI_MODEL` or `CI_ANTHROPIC_MODEL`.
 
 More detail: `backend/tests/README.md`.
 

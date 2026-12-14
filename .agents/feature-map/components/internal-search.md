@@ -164,7 +164,7 @@ between calls. It reads the turn's planning state from
 new decisions as `SearchPlanningResult` in the result metadata. A
 `retrieval_only` call reads an empty `SearchContext` instead, so it searches
 the query as written. After each step,
-`chat/agent.py:ChatFeature._after_step` and the research agent fold them with
+`chat/agent.py:ChatFeature._after_step` folds them with
 `tools/tool_implementations/search/search_tool.py:update_search_context`, in
 model-call order. Each completed search adds a `SearchCycle`, also one with no
 hits; an error or an empty source selection adds none. The next call's scope
@@ -174,8 +174,7 @@ ran. In chat only, after a step that called `internal_search` (also one that
 failed), `ChatFeature._tool_context` sets `skip_search_query_expansion`. A repeat
 search then makes no rephrase or keyword-expansion LLM call and uses the
 model's own queries. The one exception: when the call advances to a source not
-yet searched, it reuses the turn's `SearchContext.cached_expansion`. The
-research agent never sets the flag, so each of its searches expands. Selection
+yet searched, it reuses the turn's `SearchContext.cached_expansion`. Selection
 and expansion run whatever the flag's value. A change to this flag changes the
 LLM cost of every multi-search chat turn.
 
@@ -242,7 +241,7 @@ calls the index directly for admin document inspection.
    (no access, over a limit or the cap, a failed write, or no response from
    the VM), so the guidance tells the model to try again or search again.
    A chat without a sandbox names no files.
-   Other results, deep research and the search API show
+   Other results and the search API show
    `combined_content`. The saved result
    (`chat/response.py:_saved_message`) drops `search_docs` and the planning
    metadata. The `ToolCall` row keeps the selected documents, so replay and

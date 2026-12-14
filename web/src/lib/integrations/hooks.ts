@@ -1,18 +1,22 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
+import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
+import { updateIntegration } from "@/lib/integrations/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
+import { withChatAccess } from "@/lib/integrations/chat";
 import type {
   RequestedServer,
   AdminIntegration,
   AdminIntegrationDetail,
   AgentCatalogIntegration,
   IntegrationActionsResponse,
-  IntegrationPreset,
+  CatalogIntegrationView,
   MemberActionPolicies,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -45,11 +49,69 @@ export function useRefreshIntegrationLists(
     await Promise.all([
       mutate(SWR_KEYS.adminIntegrations),
       mutate(SWR_KEYS.adminRequestedIntegrations),
-      mutate(SWR_KEYS.integrations),
       mutate(SWR_KEYS.playgroundCaps),
-      withSkills && refreshSkillLists(mutate),
+      withSkills ? refreshSkillLists(mutate) : mutate(SWR_KEYS.integrations),
     ]);
   }, [mutate, withSkills]);
+}
+
+/** Refreshes each cache that a change to one integration can change: the
+ * lists of `useRefreshIntegrationLists` and its admin detail. */
+export function useRefreshIntegration(id: number): () => Promise<void> {
+  const { mutate } = useSWRConfig();
+  const refreshLists = useRefreshIntegrationLists();
+  return useCallback(async () => {
+    await Promise.all([refreshLists(), mutate(SWR_KEYS.adminIntegration(id))]);
+  }, [refreshLists, mutate, id]);
+}
+
+/** Saves the description of an integration and reports the result. A failed
+ * save throws again, so the editor can stay open with its draft. */
+export function useSaveIntegrationDescription(
+  id: number
+): (description: string | null) => Promise<void> {
+  const t = useTranslations("admin.integrations.detail.overview");
+  const { mutate } = useSWRConfig();
+  const refreshIntegration = useRefreshIntegration(id);
+
+  return async function saveDescription(description) {
+    let saved: AdminIntegrationDetail;
+    try {
+      saved = await updateIntegration(id, { description });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("saveFailed"));
+      throw error;
+    }
+    // A refresh that fails keeps the old cached value, and the next edit
+    // would start from it. So the caches get the saved value first.
+    function withSaved<T extends { id: number; description: string | null }>(
+      item: T
+    ): T {
+      return item.id === id
+        ? { ...item, description: saved.description }
+        : item;
+    }
+    const keep = { revalidate: false };
+    await Promise.all([
+      mutate<AdminIntegration[]>(
+        SWR_KEYS.adminIntegrations,
+        (list) => list?.map(withSaved),
+        keep
+      ),
+      mutate<AdminIntegrationDetail>(
+        SWR_KEYS.adminIntegration(id),
+        (detail) => detail && withSaved(detail),
+        keep
+      ),
+      mutate<MemberIntegration[]>(
+        SWR_KEYS.integrations,
+        (list) => list?.map(withSaved),
+        keep
+      ),
+    ]);
+    toast.success(t("descriptionSaved"));
+    await refreshIntegration();
+  };
 }
 
 /** The integrations that the user can attach to an agent. */
@@ -114,9 +176,11 @@ export function useMemberActionPolicies(id: number | null) {
   );
 }
 
-export function useIntegrationPresets(enabled: boolean) {
-  return useSWR<IntegrationPreset[], Error>(
-    enabled ? SWR_KEYS.adminIntegrationPresets : null,
+/** The entries of the Onyx integration catalog. A caller who can add
+ * integrations can set up each entry, as many times as needed. */
+export function useIntegrationCatalog(enabled = true) {
+  return useSWR<CatalogIntegrationView[], Error>(
+    enabled ? SWR_KEYS.integrationCatalog : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
@@ -170,6 +234,7 @@ export function useAgentChatIntegrations(
     const wanted = new Set(integrationIds ?? []);
     return (data ?? [])
       .filter((integration) => wanted.has(integration.id))
+      .map(withChatAccess)
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [data, integrationIds]);
 

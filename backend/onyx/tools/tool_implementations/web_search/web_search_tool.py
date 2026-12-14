@@ -58,10 +58,6 @@ class WebSearchTool(Tool):
     merge_list_argument = "queries"
 
     NAME = WEB_SEARCH_TOOL_NAME
-    SUMMARY = (
-        "Search the web for information. Returns a list of search results with "
-        "titles, metadata, and snippets."
-    )
     DESCRIPTION = WEB_SEARCH_DESCRIPTION
     DESCRIPTION_NO_SITE_FILTER = (
         f"{WEB_SEARCH_DESCRIPTION}\n{WEB_SEARCH_SITE_DISABLED_GUIDANCE}"
@@ -111,10 +107,6 @@ class WebSearchTool(Tool):
         if self.supports_site_filter:
             return self.DESCRIPTION
         return self.DESCRIPTION_NO_SITE_FILTER
-
-    @property
-    def summary(self) -> str:
-        return self.SUMMARY
 
     @property
     def display_name(self) -> str:

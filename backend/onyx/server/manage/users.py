@@ -20,9 +20,12 @@ from onyx.auth.invited_users import (
     write_invited_users,
 )
 from onyx.auth.permissions import (
+    RESOURCE_GRANTING_PERMISSIONS,
     get_effective_permissions,
     has_global_permission,
+    has_permission,
     require_permission,
+    token_allows,
 )
 from onyx.auth.scoped_permissions import get_scoped_groups
 from onyx.auth.session_tokens import (
@@ -62,7 +65,7 @@ from onyx.configs.constants import (
 from onyx.db.api_key import is_api_key_email_address
 from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
-from onyx.db.enums import AccountType, Permission
+from onyx.db.enums import AccountType, Permission, PermissionAuthority
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.memory import list_memory_files, list_memory_line_sources
 from onyx.db.models import User
@@ -944,20 +947,50 @@ def get_valid_domains(
 
 @router.get("/users", tags=PUBLIC_API_TAGS)
 def list_all_users_basic_info(
+    request: Request,
     include_api_keys: bool = False,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
+    manageable_for: Permission | None = None,
 ) -> list[MinimalUserSnapshot]:
+    """``manageable_for``: only the users the caller can give a resource to
+    with that permission. A scoped manager gets itself and the members of the
+    groups it manages, and a user or a token without the permission gets
+    none."""
     if (
-        get_security_settings().user_directory_admin_only
-        and Permission.READ_USERS not in get_effective_permissions(user)
+        manageable_for is not None
+        and manageable_for not in RESOURCE_GRANTING_PERMISSIONS
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "manageable_for must be a permission that gives resources.",
+        )
+    authority = None
+    if manageable_for is not None:
+        authority = (
+            has_permission(user, manageable_for)
+            if token_allows(request, manageable_for)
+            else PermissionAuthority.NONE
+        )
+    if authority is PermissionAuthority.NONE:
+        return []
+    if (
+        authority is None
+        and get_security_settings().user_directory_admin_only
+        and not (
+            Permission.READ_USERS in get_effective_permissions(user)
+            and token_allows(request, Permission.READ_USERS)
+        )
     ):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "You do not have the required permissions for this action.",
         )
 
-    users = get_all_users(db_session)
+    users = get_all_users(
+        db_session,
+        grantable_by=user if authority is PermissionAuthority.SCOPED else None,
+    )
     return [
         MinimalUserSnapshot(id=u.id, email=u.email)
         for u in users

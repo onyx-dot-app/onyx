@@ -141,6 +141,7 @@ it checks the license, and no license means no limit. On cloud,
 |---|---|---|---|
 | Self-hosted | `license_enforcement_middleware` | `GATED_ACCESS`, or used seats above seats | `LICENSE_ENFORCEMENT_ALLOWED_PREFIXES` |
 | Cloud | `tenant_id_middleware` | tenant in the `gated_tenants` Redis set, which the control plane writes | `MULTI_TENANT_GATING_ALLOWED_PREFIXES` |
+| Playground, read-only week | `tenant_id_middleware` | tenant in the `read_only_tenants` Redis set, for any method but `GET`, `HEAD`, `OPTIONS` | `READ_ONLY_ALLOWED_WRITES` |
 
 The web client blocks pages separately, through
 `web/src/components/GatedContentWrapper.tsx:ALLOWED_GATED_PATHS`.

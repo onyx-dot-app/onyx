@@ -1,4 +1,5 @@
-"""Scripted OpenAI-compatible chat-completions server for integration tests."""
+"""Scripted OpenAI-compatible chat-completions and image server for integration
+tests."""
 
 import json
 import os
@@ -29,6 +30,8 @@ _COMPLETION_ID = "chatcmpl-mock"
 _FRAGMENTS = 3
 _GATE_TIMEOUT_S = 60
 _GATE_HEARTBEAT_INTERVAL_S = 0.25
+# An 8x8 blue PNG.
+_IMAGE_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGNkYPjPgA0wYRUdtBIAy0MBD1YkjLoAAAAASUVORK5CYII="
 
 
 @dataclass
@@ -330,6 +333,18 @@ def create_app() -> FastAPI:
                 _sse(reply, body, gate), media_type="text/event-stream"
             )
         return JSONResponse(_completion(reply, body))
+
+    @app.post("/scripts/{script_id}/v1/images/generations")
+    async def image_generations(
+        script_id: str,  # noqa: ARG001
+        request: Request,
+    ) -> Response:
+        """Every script returns the same image. Image calls are not scripted."""
+        body: dict[str, Any] = await request.json()
+        image = {"b64_json": _IMAGE_B64, "revised_prompt": body.get("prompt", "")}
+        return JSONResponse(
+            {"created": int(time.time()), "data": [image] * body.get("n", 1)}
+        )
 
     return app
 

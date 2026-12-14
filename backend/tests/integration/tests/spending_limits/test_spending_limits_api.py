@@ -13,9 +13,11 @@ from sqlalchemy import select
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ModelConfiguration, UserUsage
 from onyx.llm.override_models import LLMOverride
-from tests.common.models import CI_OPENAI_MODEL
+from tests.integration.common_utils.constants import API_SERVER_URL
+from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import MOCK_LLM_MODEL_NAME
 from tests.integration.common_utils.managers.spending_limits import (
     SpendingLimitsManager,
 )
@@ -31,7 +33,7 @@ pytestmark = pytest.mark.skipif(
 # Drain thread flushes usage on a ~2s interval; give it generous headroom.
 _USAGE_TIMEOUT_SECONDS = 45
 _TINY_COST_CENTS = 0.001
-_SECOND_MODEL = "gpt-5-mini"
+_SECOND_MODEL = "mock-model-second"
 
 
 @pytest.fixture
@@ -128,7 +130,17 @@ def test_group_member_model_limit_blocks_only_that_model(
     provider = LLMProviderManager.create(
         user_performing_action=admin_user, model_names=[_SECOND_MODEL]
     )
-    limited_model = _model_configuration_id(provider.id, CI_OPENAI_MODEL)
+    limited_model = _model_configuration_id(provider.id, MOCK_LLM_MODEL_NAME)
+    # The mock model has no catalog price, so an admin price gives it a cost.
+    client.post(
+        f"{API_SERVER_URL}/admin/cost-overrides",
+        json={
+            "model_configuration_id": limited_model,
+            "input_cost_per_mtok": 1.0,
+            "output_cost_per_mtok": 1.0,
+        },
+        headers=admin_user.headers,
+    ).raise_for_status()
     member = UserManager.create(name=f"spending_limit_member_{uuid4().hex[:8]}")
     group = UserGroupManager.create(
         user_performing_action=admin_user, user_ids=[member.id]

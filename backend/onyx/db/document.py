@@ -89,6 +89,11 @@ def check_docs_exist(db_session: Session) -> bool:
     return result.scalar() or False
 
 
+def count_documents(db_session: Session) -> int:
+    """How many documents the workspace has indexed."""
+    return db_session.scalar(select(func.count(DbDocument.id))) or 0
+
+
 def count_documents_by_needs_sync(session: Session) -> int:
     """Get the count of all documents where:
     1. last_modified is newer than last_synced
@@ -2040,14 +2045,15 @@ def delete_documents_complete(
     delete_files_best_effort(file_ids_to_delete)
 
 
-def delete_all_documents_for_connector_credential_pair(
+def delete_all_documents_for_connector_credential_pair__no_commit(
     db_session: Session,
     connector_id: int,
     credential_id: int,
     timeout: int = ONE_HOUR_IN_SECONDS,
-) -> None:
-    """Delete all documents for a given connector credential pair.
-    This will delete all documents and their associated data (chunks, feedback, tags, etc.)
+) -> list[str]:
+    """Delete all documents for a given connector credential pair, with their
+    associated data (chunks, feedback, tags, etc.). Returns the ids of their
+    attached files; the caller deletes those after its commit.
 
     NOTE: a bit inefficient, but it's not a big deal since this is done rarely - only during
     an index swap. If we wanted to make this more efficient, we could use a single delete
@@ -2055,6 +2061,7 @@ def delete_all_documents_for_connector_credential_pair(
     """
     batch_size = 1000
     start_time = time.monotonic()
+    file_ids: list[str] = []
 
     while True:
         stmt = (
@@ -2065,13 +2072,18 @@ def delete_all_documents_for_connector_credential_pair(
             )
             .limit(batch_size)
         )
-        document_ids = db_session.scalars(stmt).all()
+        document_ids = list(db_session.scalars(stmt).all())
 
         if not document_ids:
-            break
+            return file_ids
 
-        delete_documents_complete(
-            db_session=db_session, document_ids=list(document_ids)
+        file_ids.extend(
+            get_file_ids_for_document_ids(
+                db_session=db_session, document_ids=document_ids
+            )
+        )
+        delete_documents_complete__no_commit(
+            db_session=db_session, document_ids=document_ids
         )
 
         if time.monotonic() - start_time > timeout:

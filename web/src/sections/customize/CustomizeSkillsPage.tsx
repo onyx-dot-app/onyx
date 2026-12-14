@@ -82,8 +82,11 @@ export default function CustomizeSkillsPage() {
       if (!hrefs.has(key)) hrefs.set(key, skillChatHref(name));
     };
     for (const skill of chatSkills.entries.skills) {
-      if (skill.builtInSkillId)
+      const own = skill.name.slice(skill.name.lastIndexOf(":") + 1);
+      if (skill.builtInSkillId) {
         add(`builtin:${skill.builtInSkillId}`, skill.name);
+        add(`builtin:${skill.builtInSkillId}:${own}`, skill.name);
+      }
       if (skill.pluginId) {
         add(`plugin:${skill.pluginId}`, skill.name);
         add(`plugin:${skill.pluginId}:${skill.path}`, skill.name);
@@ -155,7 +158,9 @@ export default function CustomizeSkillsPage() {
             state={state}
             name={name}
             chatHref={chatHrefs.get(
-              `plugin:${item.plugin.id}:${item.entry.path}`
+              item.plugin.source === "builtin"
+                ? `builtin:${item.plugin.name}:${item.entry.name}`
+                : `plugin:${item.plugin.id}:${item.entry.path}`
             )}
           />
         ),
@@ -186,9 +191,11 @@ export default function CustomizeSkillsPage() {
   const sections = groupBySection(
     search(items),
     (item) =>
-      item.type === "pluginSkill"
+      // A built-in plugin's skill is from Onyx, not from a plugin the user
+      // installed.
+      item.type === "pluginSkill" && item.plugin.source === "custom"
         ? { category: "plugins" }
-        : skillSection(item.skill),
+        : skillSection(item.type === "skill" ? item.skill : item.plugin),
     locale
   ).map((section) => ({
     ...section,

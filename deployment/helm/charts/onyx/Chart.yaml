@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.15.1
+version: 0.15.2
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,13 +20,13 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: changed
-      description: inferenceCapability.numThreads and indexCapability.numThreads
-        set OMP_NUM_THREADS on the model server. Torch reads OMP_NUM_THREADS in
-        every model server image, so the thread count applies to each Onyx
-        version that the chart deploys. The chart sets it only on a model
-        server without resources.limits.cpu. Keep numThreads at or below the
-        physical cores of the node.
+    - kind: fixed
+      description: Every Celery worker starts with --without-gossip. With
+        gossip on, each worker reads the heartbeats of every other worker. A
+        worker whose task threads keep the CPU busy, such as docconversion
+        parsing PDFs, could not read them as fast as they arrived, stopped
+        updating its liveness file and was restarted. The flag works with
+        every Onyx version that the chart deploys.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

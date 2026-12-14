@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import Cookies from "js-cookie";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { GoogleOAuthSetup } from "@/views/admin/connectors/AddConnectorPage/form/google/GoogleOAuthSetup";
@@ -60,11 +60,12 @@ async function signIn(
     picker,
     new File([APP_JSON], "app.json", { type: "application/json" })
   );
-  await user.click(
-    await screen.findByRole("button", {
-      name: `Authenticate with ${source === ValidSources.Gmail ? "Gmail" : "Google Drive"}`,
-    })
-  );
+  const authButton = screen.getByRole("button", {
+    name: `Authenticate with ${source === ValidSources.Gmail ? "Gmail" : "Google Drive"}`,
+  });
+  await waitFor(() => expect(authButton).toBeEnabled());
+  await user.click(authButton);
+  await waitFor(() => expect(mockLoad).toHaveBeenCalledWith(AUTH_URL));
 }
 
 test("keeps the page to go back to across the Google sign-in", async () => {
@@ -72,7 +73,7 @@ test("keeps the page to go back to across the Google sign-in", async () => {
 
   await signIn();
 
-  expect(mockLoad).toHaveBeenCalledWith(AUTH_URL);
+  await waitFor(() => expect(mockLoad).toHaveBeenCalledWith(AUTH_URL));
   expect(Cookies.get("connector_return_to_google-drive")).toBe("/app");
 });
 
@@ -82,7 +83,7 @@ test("a sign-in with no page to go back to clears an old one", async () => {
 
   await signIn();
 
-  expect(mockLoad).toHaveBeenCalledWith(AUTH_URL);
+  await waitFor(() => expect(mockLoad).toHaveBeenCalledWith(AUTH_URL));
   expect(Cookies.get("connector_return_to_google-drive")).toBeUndefined();
 });
 
@@ -92,6 +93,6 @@ test("a Gmail sign-in leaves the Google Drive sign-in's page alone", async () =>
 
   await signIn(ValidSources.Gmail);
 
-  expect(mockLoad).toHaveBeenCalledWith(AUTH_URL);
+  await waitFor(() => expect(mockLoad).toHaveBeenCalledWith(AUTH_URL));
   expect(Cookies.get("connector_return_to_google-drive")).toBe("/app");
 });

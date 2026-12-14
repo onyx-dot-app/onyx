@@ -104,11 +104,10 @@ def test_configured_naming_model_names_chat_without_session_model(
     utility_model: ModelConfiguration,
     naming_llm: MagicMock,
 ) -> None:
-    first_message = _chat_message("Explain usage metering", MessageType.USER)
-    first_message.token_count = 2000
+    # Too long to read, so the name comes from the reply.
+    first_message = _chat_message("A" * 3001, MessageType.USER)
     latest_message = _chat_message("Charge for tokens used", MessageType.ASSISTANT)
     latest_message.token_count = 2000
-    oversized_message = _chat_message("A" * 3001, MessageType.USER)
     additional_headers = {"x-request-id": "naming-request"}
     session_llm = MagicMock(side_effect=ValueError("Session model is unavailable"))
 
@@ -138,7 +137,7 @@ def test_configured_naming_model_names_chat_without_session_model(
         ) as generate,
     ):
         title = generate_chat_session_name_or_fallback(
-            chat_history=[first_message, latest_message, oversized_message],
+            chat_history=[first_message, latest_message],
             additional_headers=additional_headers,
             user=MagicMock(),
             chat_session_id=uuid4(),
@@ -167,6 +166,39 @@ def test_configured_naming_model_names_chat_without_session_model(
         ],
         llm=naming_llm,
     )
+
+
+def test_chat_is_named_from_the_questions_not_the_replies(
+    naming_llm: MagicMock,
+) -> None:
+    with (
+        patch("onyx.chat.session_naming.check_token_rate_limits"),
+        patch(
+            "onyx.chat.session_naming.get_default_utility_llm", return_value=naming_llm
+        ),
+        patch("onyx.chat.session_naming.get_llm_token_counter", return_value=len),
+        patch("onyx.chat.session_naming.ensure_trace"),
+        patch(
+            "onyx.chat.session_naming.generate_chat_session_name",
+            return_value="GitLab PR search",
+        ) as generate,
+    ):
+        generate_chat_session_name_or_fallback(
+            chat_history=[
+                _chat_message("can you search in gitlab PRs?", MessageType.USER),
+                _chat_message("Ano, mohu vyhledávat.", MessageType.ASSISTANT),
+                _chat_message("find the open ones", MessageType.USER),
+            ],
+            additional_headers=None,
+            user=MagicMock(),
+            chat_session_id=uuid4(),
+            get_chat_llm=MagicMock(),
+        )
+
+    assert [message.text for message in generate.call_args.kwargs["chat_history"]] == [
+        "can you search in gitlab PRs?",
+        "find the open ones",
+    ]
 
 
 def test_unset_utilities_check_session_provider_cost_once(

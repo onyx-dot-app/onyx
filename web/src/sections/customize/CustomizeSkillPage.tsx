@@ -107,7 +107,7 @@ export default function CustomizeSkillPage({
   const state =
     listed &&
     skillInstallState({ ...listed, enabled: enablement.enabledOf(listed) });
-  const requiredBadge = useRequiredBadge(state);
+  const requiredBadge = useRequiredBadge(state === "required");
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
     !isPlugin &&

@@ -120,7 +120,7 @@ Node.js. Put it on its own HTTPS domain, such as `https://chat-proxy.example.com
 Leave out `api-key`. Give the widget your user's token through `tokenProvider`:
 
 ```html
-<script type="module" src="https://cdn.onyx.app/widget/1.1/dist/onyx-widget.js"></script>
+<script type="module" src="https://cdn.onyx.app/widget/1.3/dist/onyx-widget.js"></script>
 <onyx-chat-widget id="onyx" backend-url="https://chat-proxy.example.com" agent-name="Assistant">
 </onyx-chat-widget>
 <script>

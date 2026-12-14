@@ -31,7 +31,7 @@
   Project images stay beside project text in the fixed preamble. A project that is too
   large is searched instead ([[projects]]).
 - **Long chats** keep working. When a request reaches about 85% of the model's
-  usable input, older history is summarized before the model call. Research child agents
+  usable input, older history is summarized before the model call. Subagents
   do the same. The user does not see the summary.
 - **Admins** can override the built-in system prompt on the default assistant.
   A null `system_prompt` inherits the built-in prompt. An empty string is an explicit
@@ -201,18 +201,15 @@ system message stays the same for every user. Two callers use
 `calculate_reserved_tokens` for the token estimate with
 `all_guidance_family`, the tool family whose names it uses. A new parameter must reach both, or the
 reservation undercounts. A change to the base prompt reaches normal chat turns
-and the Slack bot. It does not reach deep research or its research agents, which
-write their own system messages in `deep_research/agent.py` and
-`deep_research/research_agent.py` with no company context and no agent prompt,
-or an agent that replaces the base prompt.
+and the Slack bot. It does not reach
+an agent that replaces the base prompt.
 
 **Tool definitions.** Action preferences keep the full tool definitions and order.
 The selected Action appears in a request-only trailing reminder, outside the cached
 prefix. When project files replace retrieval, preparation omits an enabled,
 configured, allowed Search preference and its reminder. Chat's final step uses `NONE` and
 keeps the same tool definitions and system prompt; the cache effect depends on the
-provider ([[llm-providers#none-tool-choice-keeps-tools]]). Research agents change
-their system prompt on the final step, so their prefix changes there.
+provider ([[llm-providers#none-tool-choice-keeps-tools]]).
 
 **Custom agent prompt.** `chat/prompt_utils.py:combine_chat_instructions` labels
 project and agent instructions when both exist, and tells the model to follow
@@ -383,10 +380,9 @@ request again with those markers, and the rest of the run does the same.
    missing tool, or search for an unindexed file, makes the model guess or
    search the web.
 8. `history-builder-callers` **`chat/prompt_utils.py:prepare_prompt` has
-   several callers.** `ChatFeature`, `DeepResearchFeature` and `ResearchFeature`
-   call it with their own arguments, such as no custom agent
-   prompt. Only `ChatFeature` passes `available_tool_names`, so a deep research
-   file notice names no tool. Check all callers after you change the signature or order.
+   two callers.** `ChatFeature` and the prompt visualizer
+   (`backend/scripts/prompt_visualizer/preview.py`) call it. Check both after
+   you change the signature or order.
 9. `replace-base-drops-user-block` **Replacing the base prompt drops the
    per-user block.** With `replace_base_system_prompt`, or with an empty default
    prompt, `build_chat_prompt` builds no user-information message, so memories
@@ -515,7 +511,7 @@ request again with those markers, and the rest of the run does the same.
   inside `build_system_prompt`, as that function does, so both callers get it
   and the reservation stays right. A workspace value is the same for every
   user, so it belongs in the system prompt; a per-user value goes in the
-  user-information message. The text does not reach deep research or an agent
+  user-information message. The text does not reach an agent
   that replaces the base prompt. Run an eval ([[#prompt-change-needs-eval]]).
   The `Settings` field itself is [[chat-preferences#new-workspace-option]].
 - `per-cycle-instruction` **A new per-step instruction.** Copy `OPEN_URL_REMINDER`: its text is in

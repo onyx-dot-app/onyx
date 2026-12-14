@@ -6,9 +6,6 @@
 
 import { type Page, type Locator, expect } from "@playwright/test";
 
-/** URL pattern that matches the users data fetch. */
-const USERS_API = /\/api\/manage\/users\/(accepted\/all|invited)/;
-
 export class UsersAdminPage {
   readonly page: Page;
 
@@ -61,11 +58,6 @@ export class UsersAdminPage {
     // Wait for the table to finish loading (pagination summary only appears
     // after the async data fetch completes).
     await expect(this.paginationSummary).toBeVisible({ timeout: 15000 });
-  }
-
-  /** Wait for the users API response that follows a table-refreshing action. */
-  private async waitForTableRefresh(): Promise<void> {
-    await this.page.waitForResponse(USERS_API);
   }
 
   async search(term: string) {

@@ -1,8 +1,7 @@
 # Codex's skills instructions, adapted to chat: SKILL.md comes from the read
 # tool, and a skill's other files reach the sandbox only through the load
 # tool. The steps address the agent that reads the catalog, which can be a
-# Deep Research research agent, and name the skill tools as that agent calls
-# them.
+# subagent, and name the skill tools as that agent calls them.
 SKILLS_CATALOG_PROMPT = """<skills_instructions>
 ## Skills
 A skill is a set of instructions provided through a `SKILL.md` source. Below \
@@ -80,8 +79,7 @@ MENTIONED_SKILL_PROMPT = """<skill>
 MENTIONED_INTEGRATION_PROMPT = """<integration>
 <name>{name}</name>
 The user picked this integration for the message above. Use its tools for \
-this request. Their names, or their code mode namespaces, start with \
-{prefixes}.
+this request. Their names start with {prefixes}.{namespace}
 </integration>"""
 
 # Saved with the message, so it names no tool: the model that reads it can

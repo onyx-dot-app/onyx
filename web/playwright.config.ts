@@ -30,6 +30,9 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL || "http://localhost:3000",
     trace: "retain-on-failure",
+    // Elements in a transition move and resize under the cursor, so actions
+    // and screenshots wait on them or miss them.
+    reducedMotion: "reduce",
   },
   projects: [
     {

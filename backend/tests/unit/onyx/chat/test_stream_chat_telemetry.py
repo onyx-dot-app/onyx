@@ -247,5 +247,4 @@ def test_deep_research_reports_its_own_mode(
     telemetry_sink.assert_called_once()
     data = telemetry_sink.call_args.args[1]
     assert (data["mode"], data["outcome"]) == ("deep_research", "success")
-    # Its orchestration is not a chat loop, so it reports no cycle count.
     assert data["llm_cycles"] is None

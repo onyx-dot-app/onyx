@@ -30,7 +30,7 @@ from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_PROMPT,
 )
 from onyx.tracing.flows import LLMFlow
-from tests.common.models import CI_OPENAI_MODEL
+from tests.common.models import CI_ANTHROPIC_MODEL, CI_OPENAI_MODEL
 from tests.unit.onyx.agents.fakes import run_agent
 from tests.utils.secret_names import TestSecret
 
@@ -128,7 +128,7 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
         model = SummaryRecordingLLM(
             api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
             model_provider="anthropic",
-            model_name="claude-haiku-4-5",
+            model_name=CI_ANTHROPIC_MODEL,
             max_input_tokens=max_input_tokens,
             temperature=0,
         )

@@ -37,22 +37,16 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IncognitoRecordMode,
+    IntegrationKind,
     record_mode_persists_content,
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-    actions_requiring_approval,
-)
-from onyx.external_apps.presentation.decode import decode_payload
-from onyx.integrations.kinds.api import chat_tool_name
-from onyx.integrations.models import EffectivePolicy
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, EffectivePolicy
 from onyx.integrations.policy import (
+    always_asks,
     chat_session_integrations,
     resolve_chat_action_policies,
 )
@@ -80,6 +74,12 @@ from onyx.sandbox_proxy.logging_utils import (
     sandbox_log_label,
     short_log_id,
 )
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+    GatedTarget,
+    MatchedAction,
+    actions_requiring_approval,
+)
 from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
 from onyx.sandbox_proxy.models import (
     DestinationPolicyConfig,
@@ -101,7 +101,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     parse_signed_identity_header,
 )
 from onyx.skills.hook_runtime import preset_action_keys
-from onyx.tools.tool_name import connect_tool_name
+from onyx.tools.tool_name import model_tool_name
 from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
 from onyx.tracing.framework.traces import TraceContentMode
 from onyx.utils.logger import setup_logger
@@ -149,25 +149,45 @@ def resolve_gate_policies(
     )
     if integration is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration no longer exists")
-    action_keys = {action.action_type for action in recognized_actions.actions}
+    action_ids = {
+        action.action_type: action.action_id for action in recognized_actions.actions
+    }
     resolved = resolve_chat_action_policies(
         db_session,
         integration=integration,
-        action_keys=action_keys,
+        action_ids=set(action_ids.values()),
         user_id=user_id,
         chat_session_id=chat_session_id,
     )
     held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
         integration.id
     )
-    overridden = set(held.settings.argument_overrides if held is not None else {})
+    overridden_ids = held.settings.argument_overrides if held is not None else {}
+    overridden = {
+        key for key, action_id in action_ids.items() if action_id in overridden_ids
+    }
     user = fetch_user_by_id(db_session, user_id)
     if user is not None:
-        overridden |= preset_action_keys(user, integration.id, action_keys, db_session)
-    return {
-        key: EffectivePolicy.BLOCKED if key in overridden else policy
-        for key, policy in resolved.items()
-    }
+        overridden |= preset_action_keys(
+            user,
+            integration.id,
+            recognized_actions.target.mcp_server_id,
+            action_ids,
+            db_session,
+        )
+    policies: dict[str, EffectivePolicy] = {}
+    for key, action_id in action_ids.items():
+        policy = EffectivePolicy.BLOCKED if key in overridden else resolved[action_id]
+        # The request names the action by its key; an action that always
+        # asks asks also before its stored row exists.
+        if (
+            action_id is None
+            and always_asks(integration.kind, key)
+            and policy is not EffectivePolicy.BLOCKED
+        ):
+            policy = EffectivePolicy.ASK
+        policies[key] = policy
+    return policies
 
 
 class ParkedApprovals:
@@ -301,7 +321,7 @@ class GateAddon:
             conn_id or "-",
             flow.request.host,
             flow.request.port,
-            short_log_id(tag),
+            short_log_id(tag.partition(".")[0] if tag else None),
             str(auth_header is not None).lower(),
         )
         if conn_id is None:
@@ -438,6 +458,7 @@ class GateAddon:
                 integration_resolver=self._integration_resolver,
                 upstream_addresses=upstream_addresses,
                 sandbox=self._conn_signed_sandboxes.get(flow.client_conn.id),
+                host_header=flow.request.host_header,
             )
             is None
         ):
@@ -714,6 +735,11 @@ class GateAddon:
                 )
             return None
 
+        if "upgrade" in flow.request.headers:
+            # Frames after an upgrade would carry the credential unchecked.
+            logger.info("egress_block_upgrade host=%s", flow.request.host)
+            flow.response = http_403(SandboxProxyError.POLICY_DENIED)
+            return None
         action_label = (
             matched_actions.governing_action.action_type
             if isinstance(matched_actions, AllMatchedActions)
@@ -808,7 +834,7 @@ class GateAddon:
         self, flow: http.HTTPFlow, sandbox: ResolvedSandbox, tag: str | None
     ) -> AllMatchedActions | McpProtocolRequest | None:
         try:
-            session, command = parse_session_tag(tag) if tag else (None, None)
+            session, command, _ = parse_session_tag(tag) if tag else (None, None, "")
         except ValueError:
             session, command = None, None
         # Only a chat's tag names a command; the chat's agent picks the
@@ -1571,7 +1597,7 @@ class GateAddon:
             )
             return None
         try:
-            tagged_id, command_id = parse_session_tag(tag)
+            tagged_id, command_id, secret = parse_session_tag(tag)
         except ValueError:
             logger.warning(
                 "session_malformed tenant=%s sandbox=%s host=%s",
@@ -1580,8 +1606,15 @@ class GateAddon:
                 flow.request.host,
             )
             return None
-        exact = self._identity.resolve_chat_session(
-            tagged_id, sandbox.user_id, sandbox.tenant_id
+        # A chat ID alone is no proof: a process can learn another chat's ID.
+        exact = (
+            self._identity.resolve_chat_session(
+                tagged_id, sandbox.user_id, sandbox.tenant_id
+            )
+            if approval_cache.command_is_registered(
+                command_id, tagged_id, secret, self._cache_factory(sandbox.tenant_id)
+            )
+            else None
         )
         if exact is None:
             # Stale, foreign, or tampered tag. Fail closed — do not guess.
@@ -1618,15 +1651,14 @@ class GateAddon:
         return cached or direct
 
 
-def parse_session_tag(tag: str) -> tuple[UUID, UUID]:
-    """The chat session of a tag, and the chat VM command that it names. A
-    chat command sends `<chat session>.<command hex>`
-    (`daemon_harness.py:command_proxy_user`). Raises ValueError for a
-    malformed tag, including a tag with no command."""
-    session, separator, command = tag.partition(".")
-    if not separator:
-        raise ValueError("session tag names no command")
-    return UUID(session), UUID(command)
+def parse_session_tag(tag: str) -> tuple[UUID, UUID, str]:
+    """The chat session, command and secret of a tag
+    `<chat session>.<command hex>.<secret>` (`daemon_harness.py:command_proxy_user`).
+    Raises ValueError for a malformed tag."""
+    session, command, secret = tag.split(".")
+    if not secret:
+        raise ValueError("session tag has no secret")
+    return UUID(session), UUID(command), secret
 
 
 # The CLI reads a stream line of at most 1 MiB, and the card is one line.
@@ -1647,10 +1679,9 @@ def _approval_payload(
     }
     raw_bytes = len(flow.request.raw_content or b"")
     # The size check runs on the event loop: a body far over the budget is
-    # not decoded or encoded. Its JSON is at least about half as long as the
-    # raw body.
+    # not encoded. Its JSON is at least about half as long as the raw body.
     body = (
-        decode_payload(matched_actions.actions[0].action_type, matched_actions.payload)
+        matched_actions.payload
         if matched_actions.payload and raw_bytes <= 2 * _CARD_BODY_MAX_BYTES
         else None
     )
@@ -1698,22 +1729,27 @@ def _chat_tool_hint(matched_actions: AllMatchedActions) -> str:
     """Which chat tools send the refused proxied request with an approval
     card."""
     target = matched_actions.target
-    shape = target.api_shape
-    if shape is None:
+    if target.kind is IntegrationKind.MCP:
         return f"Use the tool of {target.app_name} for this action."
-    tools = [
-        name
+    asked = [
+        action.action_type
         for action in matched_actions.actions
         if action.policy is ActionPolicy.ASK
-        and (name := chat_tool_name(shape, target.integration_id, action.action_type))
-        is not None
+    ]
+    # The names that ApiKindHandler.build_chat_tools gives. A best effort: a
+    # turn where two tools share a name gives each a hash (model_tool_names).
+    # An API app has no chat tool for the other-request action.
+    tools = [
+        model_tool_name(target.app_name, key)
+        for key in asked
+        if key != OTHER_REQUEST_ACTION_KEY
     ]
     if not tools:
         return f"{target.app_name} has no tool for this request."
     # Chat offers only the connect tool while the user has no sign-in.
     connect = (
         f" If {target.app_name} is not connected, call "
-        f"{connect_tool_name(target.integration_id)} instead."
+        f"{model_tool_name(target.app_name, 'connect')} instead."
     )
     if len(tools) == 1:
         return f"For {target.app_name}, call: {tools[0]}.{connect}"

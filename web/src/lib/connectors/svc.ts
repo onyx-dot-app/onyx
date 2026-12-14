@@ -3,7 +3,11 @@ import { mutate } from "swr";
 import { toast } from "@opal/layouts";
 import { createConnector, runConnector } from "@/lib/connector";
 import { createCredential, linkCredential } from "@/lib/credentials/svc";
-import { parseErrorDetail, type ErrorResponseBody } from "@/lib/fetcher";
+import {
+  FetchError,
+  parseErrorDetail,
+  type ErrorResponseBody,
+} from "@/lib/fetcher";
 import type { FileUploadResponse } from "@/lib/fileConnector";
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import type { FileConfig, GoogleSitesConfig } from "@/lib/connectors/types";
@@ -90,6 +94,15 @@ export function triggerPermissionSync(
 /** A created connector's pair, `null` on a failed create. */
 export type CreatedConnector = { ccPairId: number | null } | null;
 
+/** A refused request, thrown for the caller to show. */
+function requestError(
+  action: string,
+  response: Response,
+  body: ErrorResponseBody
+): FetchError {
+  return new FetchError(`${action} - ${body.detail}`, response.status, body);
+}
+
 /**
  * The id of the cc-pair a pairing or create call made: the backend answers
  * with a `StatusResponse` whose `data` is that id. `null` when it is missing.
@@ -104,6 +117,9 @@ export async function readCreatedCCPairId(
   return typeof body.data === "number" ? body.data : null;
 }
 
+/** Uploads the files and creates a File connector for them. A refused upload,
+ * create or link throws a `FetchError` for the caller to show; a later
+ * failure is shown here and returns `null`. */
 export const submitFiles = async (
   selectedFiles: File[],
   name: string,
@@ -127,15 +143,14 @@ export const submitFiles = async (
   const responseJson: Partial<FileUploadResponse> & ErrorResponseBody =
     await response.json();
   if (!response.ok) {
-    toast.error(`Unable to upload files - ${responseJson.detail}`);
-    return null;
+    throw requestError("Unable to upload files", response, responseJson);
   }
 
   const filePaths = responseJson.file_paths as string[];
   const fileNames = responseJson.file_names as string[];
   const zipMetadataFileId = responseJson.zip_metadata_file_id as string | null;
 
-  const [connectorErrorMsg, connector] = await createConnector<FileConfig>({
+  const connector = await createConnector<FileConfig>({
     name: "FileConnector-" + Date.now(),
     source: ValidSources.File,
     input_type: "load_state",
@@ -150,10 +165,6 @@ export const submitFiles = async (
     access_type: access_type,
     groups: groups,
   });
-  if (connectorErrorMsg || !connector) {
-    toast.error(`Unable to create connector - ${connectorErrorMsg}`);
-    return null;
-  }
 
   // Since there is no "real" credential associated with a file connector
   // we create a dummy one here so that we can associate the CC Pair with a
@@ -186,12 +197,11 @@ export const submitFiles = async (
     manageAccess
   );
   if (!credentialResponse.ok) {
-    const credentialResponseJson: ErrorResponseBody =
-      await credentialResponse.json();
-    toast.error(
-      `Unable to link connector to credential - ${credentialResponseJson.detail}`
+    throw requestError(
+      "Unable to link connector to credential",
+      credentialResponse,
+      await credentialResponse.json()
     );
-    return null;
   }
   const ccPairId = await readCreatedCCPairId(credentialResponse);
 
@@ -205,6 +215,9 @@ export const submitFiles = async (
   return { ccPairId };
 };
 
+/** Uploads the site's zip and creates a Google Sites connector. A refused
+ * upload, create or link throws a `FetchError` for the caller to show; a later
+ * failure is shown here and returns `null`. */
 export const submitGoogleSite = async (
   selectedFiles: File[],
   base_url: string,
@@ -236,8 +249,7 @@ export const submitGoogleSite = async (
     const responseJson: Partial<FileUploadResponse> & ErrorResponseBody =
       await response.json();
     if (!response.ok) {
-      toast.error(`Unable to upload files - ${responseJson.detail}`);
-      return null;
+      throw requestError("Unable to upload files", response, responseJson);
     }
 
     const filePaths = responseJson.file_paths;
@@ -256,24 +268,19 @@ export const submitGoogleSite = async (
       return null;
     }
 
-    const [connectorErrorMsg, connector] =
-      await createConnector<GoogleSitesConfig>({
-        name: name ? name : `GoogleSitesConnector-${base_url}`,
-        source: ValidSources.GoogleSites,
-        input_type: "load_state",
-        connector_specific_config: {
-          base_url: base_url,
-          zip_path: filePath,
-        },
-        access_type: access_type,
-        refresh_freq: refreshFreq,
-        prune_freq: pruneFreq,
-        indexing_start: indexingStart,
-      });
-    if (connectorErrorMsg || !connector) {
-      toast.error(`Unable to create connector - ${connectorErrorMsg}`);
-      return null;
-    }
+    const connector = await createConnector<GoogleSitesConfig>({
+      name: name ? name : `GoogleSitesConnector-${base_url}`,
+      source: ValidSources.GoogleSites,
+      input_type: "load_state",
+      connector_specific_config: {
+        base_url: base_url,
+        zip_path: filePath,
+      },
+      access_type: access_type,
+      refresh_freq: refreshFreq,
+      prune_freq: pruneFreq,
+      indexing_start: indexingStart,
+    });
 
     const credentialResponse = await linkCredential(
       connector.id,
@@ -287,12 +294,11 @@ export const submitGoogleSite = async (
       manageAccess
     );
     if (!credentialResponse.ok) {
-      const credentialResponseJson: ErrorResponseBody =
-        await credentialResponse.json();
-      toast.error(
-        `Unable to link connector to credential - ${credentialResponseJson.detail}`
+      throw requestError(
+        "Unable to link connector to credential",
+        credentialResponse,
+        await credentialResponse.json()
       );
-      return null;
     }
     const ccPairId = await readCreatedCCPairId(credentialResponse);
 
@@ -309,6 +315,7 @@ export const submitGoogleSite = async (
     const response = await uploadCreateAndTriggerConnector();
     return response;
   } catch (e) {
+    if (e instanceof FetchError) throw e;
     return null;
   }
 };

@@ -27,7 +27,9 @@
 
 .interactive-foldable-inner {
   @apply flex items-center gap-1;
-  overflow: hidden;
+  /* Not a scroll container, so focus or scrollIntoView cannot scroll the
+     content while the width animates. */
+  overflow: clip;
   min-width: 0;
 }
 

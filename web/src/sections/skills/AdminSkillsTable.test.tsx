@@ -5,10 +5,11 @@ import AdminSkillsTable, {
 } from "@/sections/skills/AdminSkillsTable";
 import {
   ORGANIZATION_LIBRARY,
+  builtinFixture,
   customFixture,
   githubMarketplace,
 } from "@/lib/skills/__fixtures__/picker";
-import type { CustomSkill } from "@/lib/skills/types";
+import type { Skill } from "@/lib/skills/types";
 
 let mockIsMobile = false;
 jest.mock("@/hooks/useScreenSize", () => ({
@@ -66,7 +67,7 @@ const viewed = customFixture({
   published_version_number: null,
 });
 
-function renderTable(skills: CustomSkill[]) {
+function renderTable(skills: Skill[]) {
   const onShare = jest.fn();
   const onOpen = jest.fn();
   render(
@@ -263,7 +264,7 @@ test("a picked source that empties is dropped, and does not come back with its i
     marketplace: githubMarketplace(),
   });
   const upload = customFixture({ id: "upload", name: "upload-skill" });
-  function Table({ skills }: { skills: CustomSkill[] }) {
+  function Table({ skills }: { skills: Skill[] }) {
     return (
       <FilteredTable
         skills={skills}
@@ -379,4 +380,30 @@ test("the search matches each word anywhere in a row's search text", async () =>
   expect(
     screen.queryByRole("row", { name: "Open sql-helper" })
   ).not.toBeInTheDocument();
+});
+
+test("a built-in plugin's row has no Share and cannot be selected or uninstalled", async () => {
+  const user = setupUser();
+  renderTable([
+    builtinFixture({
+      name: "deep-research",
+      kind: "plugin",
+      can_delete: false,
+    }),
+  ]);
+
+  expect(screen.getByText("Required")).toBeInTheDocument();
+  expect(
+    screen.getByRole("checkbox", { name: "Select deep-research" })
+  ).toHaveAttribute("aria-disabled", "true");
+  await user.click(
+    screen.getByRole("button", { name: "More for deep-research" })
+  );
+  expect(
+    screen.queryByRole("menuitem", { name: "Share" })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Uninstall" })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
 });

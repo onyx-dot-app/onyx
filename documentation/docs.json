@@ -30,7 +30,7 @@
               "overview/core_features/web_search",
               "overview/core_features/image_generation",
               "overview/core_features/voice_mode",
-              "overview/core_features/scheduled_tasks"
+              "overview/core_features/automations"
             ]
           },
           {
@@ -931,11 +931,15 @@
     },
     {
       "source": "/overview/core_features/workflows",
-      "destination": "/overview/core_features/scheduled_tasks"
+      "destination": "/overview/core_features/automations"
+    },
+    {
+      "source": "/overview/core_features/scheduled_tasks",
+      "destination": "/overview/core_features/automations"
     },
     {
       "source": "/overview/core_features/craft_scheduled_tasks",
-      "destination": "/overview/core_features/scheduled_tasks"
+      "destination": "/overview/core_features/automations"
     },
     {
       "source": "/overview/onyx_anywhere/web_interface",

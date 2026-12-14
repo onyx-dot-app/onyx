@@ -8,23 +8,26 @@ import { Content, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import { SvgCheckSquare, SvgLoader, SvgSquare } from "@opal/icons";
 import CometEdge from "@/refresh-components/CometEdge";
-import { RunStep } from "@/lib/timeline/components/RunStep";
-import { STEP_ICONS } from "@/lib/timeline/icons";
+import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type {
   ToolQuestion,
-  ToolQuestionAnswer,
+  ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
+import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
-import {
-  connectTarget,
-  type ToolQuestionCall,
-  type ToolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
+import { connectTarget, localDateTime } from "@/lib/chat/toolQuestions";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 
 interface ToolQuestionCardProps {
-  question: ToolQuestionCall;
+  request: ToolQuestionRequest;
+}
+
+interface ToolRequestCardProps extends ToolQuestionCardProps {
+  /** Who asks, when not the chat's own agent: the answer's model of a
+   * multi-model turn. A background subagent's request names its agent. */
+  requester?: string;
 }
 
 interface Choice {
@@ -34,16 +37,73 @@ interface Choice {
 
 const NO_CHOICE: Choice = { optionLabels: [], note: "" };
 
+// The message of an MCP server's form shows its links as text and no
+// images.
+const FORM_MESSAGE = {
+  a: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  img: () => null,
+};
+
+/** The choice that the card fills first: a question's default options, or
+ * the default text of its field. */
+function defaultChoice(question: ToolQuestion): Choice {
+  const defaults = question.defaults ?? [];
+  if (!question.input) return { optionLabels: defaults, note: "" };
+  const note = defaults[0] ?? "";
+  return {
+    optionLabels: [],
+    note: question.input.format === "date-time" ? localDateTime(note) : note,
+  };
+}
+
+/** The native input type of a form field. */
+function inputType(question: ToolQuestion): string {
+  const input = question.input;
+  if (!input || input.type !== "string") return "number";
+  if (input.format === "email") return "email";
+  if (input.format === "uri") return "url";
+  if (input.format === "date") return "date";
+  if (input.format === "date-time") return "datetime-local";
+  return "text";
+}
+
+/** Whether a field's local date-time names a time that the time zone skips,
+ * such as 02:30 on the night that the clocks go forward: its timestamp would
+ * name another time. */
+function skipsLocalTime(question: ToolQuestion, note: string): boolean {
+  return (
+    question.input?.format === "date-time" &&
+    note !== "" &&
+    localDateTime(note) !== note.slice(0, 16)
+  );
+}
+
 /** The card's answer to one question: its chosen options, a note, or both. */
 function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
   const note = choice.note.trim();
+  const fallback = question.defaults?.[0];
   return {
     question_id: question.id,
     // A saved question can repeat a label; each label counts once.
     option_labels: [
       ...new Set(question.options.map((option) => option.label)),
     ].filter((label) => choice.optionLabels.includes(label)),
-    user_note: note || null,
+    // A field's text goes to the server as typed, a local time as a UTC
+    // timestamp; a note goes to the agent. The control holds only minutes,
+    // so an unchanged default goes back as the server sent it.
+    ...(question.input
+      ? {
+          user_note: null,
+          value:
+            note && question.input.format === "date-time"
+              ? fallback && note === localDateTime(fallback)
+                ? fallback
+                : new Date(note).toISOString()
+              : note
+                ? choice.note
+                : null,
+        }
+      : { user_note: note || null }),
   };
 }
 
@@ -53,13 +113,17 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
  * "Other" answer. A single-select question takes one option or the "Other"
  * answer; a multi-select question takes any of its options and the "Other"
  * answer together. Back and Next move between the pages and keep the choices;
- * the last page submits once every question has an answer. Once they end, a
- * record shows the answers.
+ * the last page submits once every question has an answer. The question
+ * call's step shows the answers.
  * A message that the user types in the chat also answers them; it shows as
- * the user's message after the record.
+ * the user's message after that step.
+ * The form of an MCP server names the server and shows its Markdown message
+ * above the questions. Its questions have no "Other" answer: a field
+ * question takes typed text, a question that is not required can stay
+ * empty, and Decline declines the form. Choosing the chosen option of a
+ * single-select question that is not required again clears it.
  */
-function ToolQuestionCard({ question }: ToolQuestionCardProps) {
-  const { request, status } = question;
+function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const t = useTranslations("chat.messages.toolQuestion");
   const tCommon = useTranslations("common");
   const format = useFormatter();
@@ -70,13 +134,16 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   } = useNudgedCard(request.question_request_id);
   const sendAnswers = useToolQuestionAnswers(request.question_request_id);
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(
-    () => new Map()
+    () =>
+      new Map(request.questions.map((item) => [item.id, defaultChoice(item)]))
   );
+  const form = request.elicitation ?? null;
   const [page, setPage] = useState(0);
   // Takes the focus after Back or Next, so screen readers read the new page.
   const pageRef = useRef<HTMLDivElement>(null);
   const pageTurned = useRef(false);
   const hintId = useId();
+  const descriptionId = useId();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,16 +154,21 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const isLastPage = page === total - 1;
   const unanswered = request.questions.flatMap((item, index) => {
     const { optionLabels, note } = choiceOf(item);
-    return optionLabels.length > 0 || note.trim() !== "" ? [] : [index + 1];
+    return skipsLocalTime(item, note) ||
+      (!item.optional && optionLabels.length === 0 && note.trim() === "")
+      ? [index + 1]
+      : [];
   });
   const complete = unanswered.length === 0;
 
-  async function submit() {
+  async function submit(decline = false) {
     setSubmitting(true);
     setError(null);
     try {
       await sendAnswers(
-        request.questions.map((item) => answerOf(item, choiceOf(item)))
+        decline
+          ? "decline"
+          : request.questions.map((item) => answerOf(item, choiceOf(item)))
       );
     } catch (cause) {
       console.error("Failed to submit answers:", cause);
@@ -106,9 +178,9 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
     }
   }
 
-  const headline = t("header", { count: total });
   const item = request.questions[page];
   const choice = item ? choiceOf(item) : NO_CHOICE;
+  const skippedTime = item ? skipsLocalTime(item, choice.note) : false;
   const footerHint =
     total > 1 && isLastPage && !complete
       ? t("page.unanswered", {
@@ -135,60 +207,109 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
       className={cn(shaking && "motion-safe:animate-shake")}
       onAnimationEnd={onAnimationEnd}
     >
-      {status.kind !== "pending" ? (
-        <QuestionRecord questions={request.questions} status={status} />
-      ) : (
-        <CometEdge active tone="info" speedSeconds={3.6}>
-          <div className="rounded-08 overflow-hidden bg-background-neutral-00 p-4">
-            <Section gap={4} alignItems="stretch" height="auto">
+      <CometEdge active tone="info" speedSeconds={3.6}>
+        <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00 p-4">
+          <Section gap={4} alignItems="stretch" height="auto">
+            {form && (
+              <Section gap={1} alignItems="stretch" height="auto">
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("elicitation.header", {
+                    server: stripBidiControls(form.server_name),
+                  })}
+                </Text>
+                <div data-testid="tool-question-form-message">
+                  <MinimalMarkdown
+                    content={form.message}
+                    components={FORM_MESSAGE}
+                  />
+                </div>
+              </Section>
+            )}
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              gap={4}
+              height="auto"
+            >
               <Section
                 flexDirection="row"
-                justifyContent="between"
-                gap={4}
+                justifyContent="start"
+                gap={2}
+                width="fit"
                 height="auto"
               >
-                <Section
-                  flexDirection="row"
-                  justifyContent="start"
-                  gap={2}
-                  width="fit"
-                  height="auto"
-                >
-                  <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                  <Text
-                    as="p"
-                    font="main-ui-muted"
-                    color="text-04"
-                    role="status"
-                  >
-                    {headline}
-                  </Text>
-                </Section>
-                {total > 1 && (
-                  <Text
-                    as="p"
-                    font="secondary-body"
-                    color="text-03"
-                    aria-live="polite"
-                  >
-                    {t("page.progress", { current: page + 1, total })}
-                  </Text>
-                )}
-              </Section>
-              {item && (
+                <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
                 <div
-                  ref={pageRef}
-                  role="group"
-                  aria-label={item.header}
+                  data-request-title=""
                   tabIndex={-1}
-                  className="outline-none"
+                  className="min-w-0 outline-none"
                 >
-                  <Section gap={3} alignItems="stretch" height="auto">
-                    <Content
-                      font="main-ui-action"
-                      title={item.question}
-                      description={item.header}
+                  <Text
+                    as="p"
+                    font="main-ui-action"
+                    color="text-05"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {item?.question}
+                  </Text>
+                  {/* A form field shows its description only when it says
+                      more than its title. */}
+                  {form && item?.description && (
+                    <Text
+                      as="p"
+                      id={descriptionId}
+                      font="secondary-body"
+                      color="text-03"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {item.description}
+                    </Text>
+                  )}
+                </div>
+              </Section>
+              {total > 1 && (
+                <Text
+                  as="p"
+                  font="secondary-body"
+                  color="text-03"
+                  aria-live="polite"
+                >
+                  {t("page.progress", { current: page + 1, total })}
+                </Text>
+              )}
+            </Section>
+            {item && (
+              <div
+                ref={pageRef}
+                role="group"
+                aria-label={item.header}
+                tabIndex={-1}
+                className="outline-none"
+              >
+                <Section gap={3} alignItems="stretch" height="auto">
+                  {item.input ? (
+                    <InputTypeIn
+                      key={`${item.id}-input`}
+                      type={inputType(item)}
+                      variant={skippedTime ? "error" : "primary"}
+                      value={choice.note}
+                      aria-label={item.question}
+                      aria-describedby={
+                        form && item.description ? descriptionId : undefined
+                      }
+                      aria-required={!item.optional}
+                      aria-invalid={skippedTime}
+                      maxLength={item.input.max_length ?? undefined}
+                      min={item.input.minimum ?? undefined}
+                      max={item.input.maximum ?? undefined}
+                      onChange={(event) =>
+                        setChoice(item, {
+                          optionLabels: [],
+                          note: event.target.value,
+                        })
+                      }
                     />
+                  ) : (
                     <QuestionOptions
                       key={item.id}
                       question={item}
@@ -197,7 +318,14 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                         setChoice(
                           item,
                           !item.multi_select
-                            ? { optionLabels: [optionLabel], note: "" }
+                            ? {
+                                optionLabels:
+                                  item.optional &&
+                                  choice.optionLabels.includes(optionLabel)
+                                    ? []
+                                    : [optionLabel],
+                                note: "",
+                              }
                             : {
                                 ...choice,
                                 optionLabels: choice.optionLabels.includes(
@@ -211,6 +339,18 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                         )
                       }
                     />
+                  )}
+                  {skippedTime && (
+                    <Text
+                      as="p"
+                      role="alert"
+                      font="secondary-body"
+                      color="status-error-05"
+                    >
+                      {t("elicitation.skippedTime")}
+                    </Text>
+                  )}
+                  {!form && (
                     <InputTypeIn
                       key={`${item.id}-note`}
                       value={choice.note}
@@ -227,73 +367,83 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                         })
                       }
                     />
-                  </Section>
-                </div>
-              )}
-              {error && (
-                <Text
-                  as="p"
-                  role="alert"
-                  font="secondary-body"
-                  color="status-error-05"
-                >
-                  {error}
-                </Text>
-              )}
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                gap={4}
-                wrap
-                height="auto"
-              >
-                <Text id={hintId} font="secondary-body" color="text-03">
-                  {footerHint ?? ""}
-                </Text>
-                <Section
-                  flexDirection="row"
-                  justifyContent="end"
-                  gap={2}
-                  width="fit"
-                  height="auto"
-                >
-                  {total > 1 && (
-                    <Button
-                      prominence="secondary"
-                      size="sm"
-                      disabled={page === 0}
-                      onClick={() => turnTo(page - 1)}
-                    >
-                      {tCommon("backButton.label")}
-                    </Button>
-                  )}
-                  {isLastPage ? (
-                    <Button
-                      key="submit"
-                      prominence="primary"
-                      size="sm"
-                      disabled={!complete || submitting}
-                      aria-describedby={footerHint ? hintId : undefined}
-                      onClick={() => void submit()}
-                    >
-                      {t("submit")}
-                    </Button>
-                  ) : (
-                    <Button
-                      key="next"
-                      prominence="primary"
-                      size="sm"
-                      onClick={() => turnTo(page + 1)}
-                    >
-                      {t("page.next")}
-                    </Button>
                   )}
                 </Section>
+              </div>
+            )}
+            {error && (
+              <Text
+                as="p"
+                role="alert"
+                font="secondary-body"
+                color="status-error-05"
+              >
+                {error}
+              </Text>
+            )}
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              gap={4}
+              wrap
+              height="auto"
+            >
+              <Text id={hintId} font="secondary-body" color="text-03">
+                {footerHint ?? ""}
+              </Text>
+              <Section
+                flexDirection="row"
+                justifyContent="end"
+                gap={2}
+                width="fit"
+                height="auto"
+              >
+                {form && (
+                  <Button
+                    prominence="secondary"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => void submit(true)}
+                  >
+                    {t("elicitation.decline")}
+                  </Button>
+                )}
+                {total > 1 && (
+                  <Button
+                    prominence="secondary"
+                    size="sm"
+                    disabled={page === 0}
+                    onClick={() => turnTo(page - 1)}
+                  >
+                    {tCommon("backButton.label")}
+                  </Button>
+                )}
+                {isLastPage ? (
+                  <Button
+                    key="submit"
+                    prominence="primary"
+                    size="sm"
+                    disabled={!complete || submitting}
+                    aria-describedby={footerHint ? hintId : undefined}
+                    onClick={() => void submit()}
+                  >
+                    {t("submit")}
+                  </Button>
+                ) : (
+                  <Button
+                    key="next"
+                    prominence="primary"
+                    size="sm"
+                    onClick={() => turnTo(page + 1)}
+                  >
+                    {t("page.next")}
+                  </Button>
+                )}
               </Section>
             </Section>
-          </div>
-        </CometEdge>
-      )}
+          </Section>
+        </div>
+      </CometEdge>
     </div>
   );
 }
@@ -349,7 +499,9 @@ function QuestionOptions({
               : index - 1;
     const option = options[next];
     if (!option) return;
-    onSelect(option.label);
+    // A key that lands on the chosen option keeps it; only a click on it
+    // clears an optional choice.
+    if (!selected.includes(option.label)) onSelect(option.label);
     refs.current[next]?.focus();
   }
   return (
@@ -410,106 +562,37 @@ function QuestionOptions({
   );
 }
 
-interface QuestionRecordProps {
-  questions: ToolQuestion[];
-  status: Exclude<ToolQuestionStatus, { kind: "pending" }>;
-}
-
-/**
- * How the questions ended, as a timeline step: its title counts the answered
- * questions, or else names the outcome, and its body pairs each question with
- * its answer. Questions that nobody answered show as a stopped step.
- */
-function QuestionRecord({ questions, status }: QuestionRecordProps) {
-  const t = useTranslations("chat.messages.toolQuestion");
-  const format = useFormatter();
-  const answers =
-    status.kind === "answered" && status.answers ? status.answers : null;
-  const lines = questions.map((item) => {
-    const answer = answers?.find((entry) => entry.question_id === item.id);
-    const option = answer?.option_labels.length
-      ? format.list(answer.option_labels)
-      : null;
-    const note = answer?.user_note ?? null;
-    return {
-      id: item.id,
-      question: item.question,
-      answer:
-        option && note
-          ? t("record.optionAndNote", { option, note })
-          : (option ?? note),
-    };
-  });
-  const title = answers
-    ? t("record.answeredCount", {
-        count: lines.filter((line) => line.answer).length,
-      })
-    : status.kind === "answered"
-      ? t("record.answeredInChat")
-      : t(`record.${status.kind}`);
-  return (
-    <>
-      <div role="status" className="sr-only">
-        <Text as="p" font="main-ui-muted" color="text-04">
-          {title}
-        </Text>
-      </div>
-      <RunStep
-        status={status.kind === "answered" ? "done" : "stopped"}
-        icon={STEP_ICONS.request}
-        title={title}
-        body={
-          <Section gap={3} alignItems="stretch" height="auto">
-            {lines.map((line) => (
-              <Section
-                key={line.id}
-                gap={0.5}
-                alignItems="stretch"
-                height="auto"
-              >
-                <Text
-                  as="p"
-                  font="secondary-body"
-                  color="text-03"
-                  wordWrap="wrap-anywhere"
-                >
-                  {line.question}
-                </Text>
-                {line.answer && (
-                  <Text
-                    as="p"
-                    font="main-ui-body"
-                    color="text-05"
-                    wordWrap="wrap-anywhere"
-                  >
-                    {line.answer}
-                  </Text>
-                )}
-              </Section>
-            ))}
-          </Section>
-        }
-      />
-    </>
-  );
-}
-
 /** A question call's card: the connect card for a connect request, else the
- * agent's questions. */
-function ToolRequestCard({ question }: ToolQuestionCardProps) {
-  const target = connectTarget(question.request);
-  return target ? (
-    <ToolConnectCard question={question} target={target} />
-  ) : (
-    <ToolQuestionCard question={question} />
+ * agent's questions. A background subagent's card names the subagent. */
+function ToolRequestCard({ request, requester }: ToolRequestCardProps) {
+  const t = useTranslations("chat.messages.toolQuestion");
+  const target = connectTarget(request);
+  const agent = request.agent_name;
+  if (target)
+    return (
+      <ToolConnectCard
+        request={request}
+        target={target}
+        requester={agent ?? requester}
+      />
+    );
+  if (!agent) return <ToolQuestionCard request={request} />;
+  return (
+    <Section gap={0.5} alignItems="stretch" height="auto">
+      <Content
+        font="secondary-body"
+        titleColor="text-03"
+        title={t("agentRequest", { agent: stripBidiControls(agent) })}
+      />
+      <ToolQuestionCard request={request} />
+    </Section>
   );
 }
 
-// Callers rebuild question calls on every streamed packet; the request object
-// and status stay the same until something changes.
+// Callers rebuild requests on every streamed packet; the request object stays
+// the same until something changes.
 export default memo(
   ToolRequestCard,
   (prev, next) =>
-    prev.question.request === next.question.request &&
-    prev.question.status === next.question.status
+    prev.request === next.request && prev.requester === next.requester
 );

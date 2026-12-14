@@ -1,13 +1,11 @@
 import datetime
-import hashlib
-import struct
 from collections.abc import Callable, Sequence
 from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
 from fastapi_users.password import PasswordHelper
 from pydantic import BaseModel
-from sqlalchemy import Select, case, delete, func, literal, select, text, update
+from sqlalchemy import Select, case, delete, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,11 +48,15 @@ from onyx.db.models import (
     User__UserGroup,
     UserGroup,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
+from onyx.db.permissions import (
+    lock_group_membership,
+    recompute_user_permissions__no_commit,
+)
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
     get_user_sandbox_blob_prefixes,
 )
+from onyx.db.scoped_permissions import managed_group_member_ids_subquery
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -69,7 +71,6 @@ from onyx.server.features.sandbox.snapshot_manager import (
 from onyx.server.models import UserGroupInfo
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
-from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -77,10 +78,6 @@ DEFAULT_ADMIN_GROUP_NAME = "Admin"
 DEFAULT_BASIC_GROUP_NAME = "Basic"
 
 _MAX_LISTED_STRANDED_EMAILS = 3
-
-# tenant-hashed so tenants don't block each other and the id can't collide with
-# the other advisory locks in the codebase
-_MEMBERSHIP_LOCK_NAMESPACE = "onyx_membership_lock"
 
 
 def is_limited_user(user: User) -> bool:
@@ -179,27 +176,6 @@ def another_admin_survives(
         .limit(1)
     )
     return db_session.scalar(stmt) is not None
-
-
-def _membership_lock_id(tenant_id: str) -> int:
-    digest = hashlib.sha256(
-        f"{_MEMBERSHIP_LOCK_NAMESPACE}:{tenant_id}".encode()
-    ).digest()
-    return struct.unpack("q", digest[:8])[0]
-
-
-def lock_group_membership(db_session: Session) -> None:
-    """One lock for every membership write, admin access included, released on the
-    caller's commit. Take it before reading state the write depends on: a stale read
-    misses a concurrent add, and two removals each see the other survive. Splitting it
-    per class would only buy a lock order to get wrong."""
-    # Bounded wait: a wedged holder should fail fast, not hang the request.
-    db_session.execute(text("SET LOCAL lock_timeout = '10s'"))
-    db_session.execute(
-        text("SELECT pg_advisory_xact_lock(:lock_id)"),
-        {"lock_id": _membership_lock_id(get_current_tenant_id())},
-    )
-    db_session.execute(text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def assert_admin_access_survives_removal(
@@ -311,6 +287,7 @@ def set_user_admin_access(
 
     Replaces the removed ``PATCH /manage/set-user-role``. Editing groups directly is
     EE-only, which strands Community on whichever user registered first."""
+    lock_group_membership(db_session)
     if target.account_type in (
         AccountType.BOT,
         AccountType.EXT_PERM_USER,
@@ -354,9 +331,13 @@ def get_all_users(
     email_filter_string: str | None = None,
     include_external: bool = False,
     include_api_key_users: bool = True,
+    grantable_by: User | None = None,
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
-    is assumed to be relatively small (<< 1 million)"""
+    is assumed to be relatively small (<< 1 million)
+
+    ``grantable_by``: only that scoped manager and the members of the groups
+    it manages."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
     # token columns, while still populating the collection so that
@@ -388,6 +369,16 @@ def get_all_users(
         stmt = stmt.where(
             User.email.ilike(  # ty: ignore[unresolved-attribute]
                 f"%{email_filter_string}%"
+            )
+        )
+
+    if grantable_by is not None:
+        stmt = stmt.where(
+            or_(
+                User.id == grantable_by.id,  # ty: ignore[invalid-argument-type]
+                User.id.in_(  # ty: ignore[unresolved-attribute]
+                    managed_group_member_ids_subquery(grantable_by)
+                ),
             )
         )
 
@@ -882,6 +873,10 @@ def assign_user_to_default_groups__no_commit(
             Callers determine this from their own context (e.g. user_count,
             admin email list, explicit choice). Defaults to False (Basic).
     """
+    # Before any flush of the user row: a reactivated or promoted user is an
+    # existing row, which a recompute that holds the lock may need to update.
+    with db_session.no_autoflush:
+        lock_group_membership(db_session)
     if user.account_type in (
         AccountType.BOT,
         AccountType.EXT_PERM_USER,
@@ -1236,6 +1231,7 @@ def set_user_groups__no_commit(
 ) -> None:
     """Replace all group memberships for a user with the given group_ids.
     Does NOT commit."""
+    lock_group_membership(db_session)
     if group_ids:
         existing_ids = set(
             db_session.scalars(

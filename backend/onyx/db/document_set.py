@@ -3,7 +3,7 @@ from typing import cast
 from uuid import UUID
 
 from sqlalchemy import Select, and_, delete, func, or_, select
-from sqlalchemy.orm import Session, aliased, selectinload
+from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
@@ -14,7 +14,9 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, Permission
 from onyx.db.federated import create_federated_connector_document_set_mapping__no_commit
 from onyx.db.models import (
+    Connector,
     ConnectorCredentialPair,
+    Credential,
     Document,
     DocumentByConnectorCredentialPair,
     DocumentSet__ConnectorCredentialPair,
@@ -39,6 +41,34 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_versioned_implementation
 
 logger = setup_logger()
+
+# Loader options under a DocumentSet. Each pair comes with its connector (and
+# credential) in one statement, so a pair deleted between two statements cannot
+# leave a pair without its connector.
+_DOCUMENT_SET_MEMBER_LOADS = (
+    selectinload(DocumentSetDBModel.users),
+    selectinload(DocumentSetDBModel.groups),
+    selectinload(DocumentSetDBModel.federated_connectors).joinedload(
+        FederatedConnector__DocumentSet.federated_connector, innerjoin=True
+    ),
+)
+# For DocumentSet.from_model.
+DOCUMENT_SET_SNAPSHOT_LOADS = (
+    selectinload(DocumentSetDBModel.connector_credential_pairs).options(
+        joinedload(ConnectorCredentialPair.connector, innerjoin=True),
+        joinedload(ConnectorCredentialPair.credential, innerjoin=True).joinedload(
+            Credential.user
+        ),
+    ),
+    *_DOCUMENT_SET_MEMBER_LOADS,
+)
+# For DocumentSetSummary.from_model, which reads only each connector's source.
+DOCUMENT_SET_SUMMARY_LOADS = (
+    selectinload(DocumentSetDBModel.connector_credential_pairs)
+    .joinedload(ConnectorCredentialPair.connector, innerjoin=True)
+    .load_only(Connector.id, Connector.source),
+    *_DOCUMENT_SET_MEMBER_LOADS,
+)
 
 
 def _add_user_filters(stmt: Select, user: User, get_editable: bool = True) -> Select:
@@ -681,20 +711,7 @@ def fetch_all_document_sets_for_user(
     user: User,
     get_editable: bool = True,
 ) -> Sequence[DocumentSetDBModel]:
-    stmt = (
-        select(DocumentSetDBModel)
-        .distinct()
-        .options(
-            selectinload(DocumentSetDBModel.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSetDBModel.users),
-            selectinload(DocumentSetDBModel.groups),
-            selectinload(DocumentSetDBModel.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        )
-    )
+    stmt = select(DocumentSetDBModel).distinct().options(*DOCUMENT_SET_SUMMARY_LOADS)
     stmt = _add_user_filters(stmt, user, get_editable=get_editable)
     return db_session.scalars(stmt).unique().all()
 

@@ -1,18 +1,13 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { Text } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { useFormatter, useTranslations } from "next-intl";
 import { richNodes } from "@opal/utils";
-import {
-  integrationInstallState,
-  integrationSignInProblem,
-} from "@/lib/customize/integrations";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { integrationHref } from "@/lib/customize/paths";
 import {
   useMemberActionPolicies,
   useMemberIntegrations,
+  useSaveIntegrationDescription,
 } from "@/lib/integrations/hooks";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
@@ -21,11 +16,10 @@ import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
   AccessMode,
-  IntegrationActions,
   IntegrationStatus,
-  useIntegrationStateReason,
 } from "@/sections/customize/IntegrationAccessControls";
 import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
+import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
@@ -49,7 +43,7 @@ export default function CustomizeIntegrationPage({
   // or with its error and Retry when they failed to load; the tab reads the
   // same cached list.
   const actions = useMemberActionPolicies(
-    integration && integration.access.state !== "no_access"
+    integration && integration.access.reason !== "no_access"
       ? integration.id
       : null
   );
@@ -57,9 +51,7 @@ export default function CustomizeIntegrationPage({
     (actions.data?.actions.length ?? 0) > 0 ||
     (actions.error !== undefined && !actions.data);
 
-  const requiredBadge = useRequiredBadge(
-    integration && integrationInstallState(integration)
-  );
+  const requiredBadge = useRequiredBadge(integration?.access.required ?? false);
 
   const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
   const pageHref = integrationHref(integrationId);
@@ -75,16 +67,26 @@ export default function CustomizeIntegrationPage({
         !integration &&
         detailCopy("notFoundMessage", { kind: "integration" })
       }
-      status={
-        integration && <IntegrationPanelStatus integration={integration} />
+      status={integration && <IntegrationStatus integration={integration} />}
+      actions={
+        integration && (
+          <IntegrationConnectButton
+            integration={integration}
+            returnPath={pageHref}
+            prominence="primary"
+            allowDisconnect
+            hideReason
+          />
+        )
       }
-      actions={integration && <IntegrationActions integration={integration} />}
       tabs={
         integration
           ? [
               {
                 value: "overview" as const,
                 label: tabCopy("overview"),
+                // An open description draft stays across a tab change.
+                keepMounted: true,
                 content: <IntegrationOverview integration={integration} />,
               },
               ...(showActions
@@ -120,26 +122,39 @@ interface IntegrationPanelProps {
  * the plugins that use it. */
 function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
+  const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
-  // The server hides the owner of an integration the user has no access to.
-  const owner = integration.access.is_owner
-    ? t("overview.you")
-    : integration.access.shared_with_everyone
-      ? t("overview.organization")
-      : integration.access.owner_email;
+  const saveDescription = useSaveIntegrationDescription(integration.id);
+  const format = useFormatter();
 
   return (
     <>
       <DetailOverview
-        description={{ text: describe(integration) ?? null }}
+        description={{
+          text: describe(integration) ?? null,
+          edit: integration.access.can_manage
+            ? {
+                value: integration.description,
+                placeholder: overviewCopy("descriptionPlaceholder"),
+                onSave: saveDescription,
+              }
+            : undefined,
+        }}
         facts={[
           { label: t("overview.type"), value: labels.shape(integration) },
           {
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
           },
-          owner !== null && { label: t("overview.owner"), value: owner },
+          // A catalog integration has a server for each product: the
+          // Overview names the products that are on, not one server.
+          integration.products.length > 0 && {
+            label: t("overview.products"),
+            value: format.list(
+              integration.products.map((product) => product.name)
+            ),
+          },
           !!integration.server_url && {
             label: t("overview.url"),
             value: integration.server_url,
@@ -150,29 +165,5 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
       />
       <UsedByPlugins integrationId={integration.id} panel="customize" />
     </>
-  );
-}
-
-function IntegrationPanelStatus({ integration }: IntegrationPanelProps) {
-  const stateReason = useIntegrationStateReason();
-  const reason = stateReason(integration);
-  // Install on a sign-in that works needs no line; a broken one says why.
-  const showState =
-    integrationInstallState(integration) !== "install" ||
-    integrationSignInProblem(integration) !== null;
-  if (!showState && !reason) return null;
-  return (
-    <Section gap={0.5} alignItems="start" height="auto">
-      {showState && (
-        <Text as="p" font="main-ui-body" color="text-03">
-          {richNodes(<IntegrationStatus integration={integration} />)}
-        </Text>
-      )}
-      {reason && (
-        <Text as="p" font="secondary-body" color="text-03">
-          {reason}
-        </Text>
-      )}
-    </Section>
   );
 }

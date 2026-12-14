@@ -101,9 +101,11 @@ from onyx.db.access import (
 )
 from onyx.db.action_approval import get_chat_action_approval_for_user
 from onyx.db.approval_request import (
+    approval_scope,
     approvals_version,
     close_pending_approval_requests__no_commit,
     get_approval_request_for_user,
+    has_pending_approval_requests,
     record_approval_decision__no_commit,
 )
 from onyx.db.chat import (
@@ -113,6 +115,7 @@ from onyx.db.chat import (
     delete_all_chat_sessions_for_user,
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
+    foreground_tree_response_ids,
     get_chat_artifact_file,
     get_chat_message,
     get_chat_message_page_ids,
@@ -123,13 +126,14 @@ from onyx.db.chat import (
     get_incognito_session_ids_for_user,
     get_owned_chat_session,
     get_selected_branch,
+    response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
     set_preferred_response,
     translate_db_message_to_chat_message_detail,
     update_chat_session,
 )
-from onyx.db.chat_checkpoint import parked_response_ids, parked_tree_approval_ids
+from onyx.db.chat_checkpoint import parked_response_ids
 from onyx.db.chat_inputs import (
     active_agent_response_ids,
     chat_message_content,
@@ -171,7 +175,7 @@ from onyx.db.incognito import (
     mark_incognito_user_files_deleting,
 )
 from onyx.db.integration_access import load_user_integration_states
-from onyx.db.integration_policy import list_chat_task_links
+from onyx.db.integration_policy import list_chat_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -186,6 +190,7 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
+from onyx.db.scheduled_task import resume_needs_integration_run__no_commit
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -200,8 +205,9 @@ from onyx.file_store.serving import (
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.access import turn_on_after_connect__no_commit
+from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
-from onyx.integrations.policy import integration_action_always_asks
+from onyx.integrations.policy import action_always_asks
 from onyx.integrations.service import check_chat_can_use
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
@@ -289,6 +295,7 @@ from onyx.server.usage_limits import (
 )
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -1061,6 +1068,8 @@ def handle_send_chat_message(
                 _reject_while_user_input_waits(
                     db_session, chat_message_req.chat_session_id
                 )
+
+    chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
 
     tenant_id = get_current_tenant_id()
     mt_cloud_telemetry(
@@ -1899,7 +1908,7 @@ def get_chat_session_agents(
         for agent in load_session_agent_metadata(
             selected.id, branch=branch, include_root=False
         )
-        # `spawn_agent` children; Deep Research workers run in the foreground
+        # `spawn_agent` children, not the research agents of saved deep research
         if isinstance(agent.restoration_config, ChatConfiguration)
     ]
     with get_session_with_current_tenant() as db_session:
@@ -2332,7 +2341,7 @@ def update_chat_tool_options(
     if chat_session is None or chat_session.deleted:
         raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
     stored = set_chat_session_tool_options__no_commit(
-        db_session, session_id, body, user
+        db_session, session_id, resolve_action_names(body), user
     )
     if db_session.dirty:
         db_session.commit()
@@ -2392,8 +2401,8 @@ def _chat_choice(
     # takes a chat approval as a single one.
     if choice == ApprovalChoice.APPROVE_SESSION and (
         approval.reason is not None
-        or integration_action_always_asks(
-            db_session, approval.integration_id, approval.action_id
+        or action_always_asks(
+            db_session, approval.integration_action_id, approval.builtin_action
         )
     ):
         return ApprovalChoice.APPROVE_ONCE
@@ -2446,8 +2455,7 @@ def decide_approval(
             *choice.outcome(
                 blocked=action_now_blocked(
                     db_session,
-                    integration_id=approval.integration_id,
-                    action_id=approval.action_id,
+                    scope=approval_scope(approval),
                     user_id=user.id,
                     chat_session_id=approval.chat_session_id,
                 )
@@ -2518,10 +2526,17 @@ def answer_questions(
     `answers` answer this request's questions from its card: each question
     once, with its option labels, a note, or both. A question takes one option
     label at most, or several when its `multi_select` is true. A `message` is text
-    that the user typed in the chat instead: it answers every question of the
-    response that waits, and the agent reads it as the user typed it. A
-    message is a conflict (APPROVAL_PENDING) while an approval request of the
-    response, or of a foreground run that it waits for, waits.
+    that the user typed in the chat instead: it answers every waiting question
+    of the turn's root response, or of the background agent that the request
+    belongs to, and of its foreground agents. The agent reads it as the user
+    typed it, and `answered_question_request_ids` names the questions that
+    it answered; the other questions still wait. A message is a conflict
+    (APPROVAL_PENDING) while an approval request of those responses waits.
+
+    The questions of an MCP server's form (`elicitation` on the request)
+    take values that the form allows: a field question takes its text as
+    its `value`, and a question that is not required can stay empty. `decline`
+    declines the form.
 
     The answer is saved. Once nothing of its response waits, the response
     continues under a new stream ID; `continuation` names that stream when
@@ -2550,41 +2565,72 @@ def answer_questions(
         )
 
         asked_at = question.created_at
+        # A background agent and its invoker do not wait for each other, so
+        # the message answers the questions of the nearest run that is a
+        # turn's root or a background agent, and of its foreground agents.
+        turn_response_ids = foreground_tree_response_ids(
+            db_session,
+            [
+                next(
+                    row.message_id
+                    for row in response_invocation_chain(db_session, response_id)
+                    if row.delivers_result or row.spawned_by_message_id is None
+                )
+            ],
+        )
 
-        def answered_by_message() -> bool:
+        def answered_by_message() -> list[UUID]:
             # Only a message saved after this question was asked can be a
             # repeat; the same text for a later question answers it.
-            return any(
-                row.answered_via == QuestionAnsweredVia.MESSAGE
+            return [
+                row.id
+                for row in get_response_question_requests(db_session, turn_response_ids)
+                if row.answered_via == QuestionAnsweredVia.MESSAGE
                 and row.message == message
                 and row.resolved_at is not None
                 and row.resolved_at >= asked_at
-                for row in get_response_question_requests(db_session, [response_id])
-            )
+            ]
 
-        # A message answers every question of the response that waits; a
-        # retry of it answers none asked since.
-        answered = (
-            []
-            if answered_by_message()
-            else resolve_question_requests__no_commit(
+        # A message answers every question of those responses that waits; a
+        # retry of it answers none asked since, and returns the questions
+        # that it answered. Either includes the question that it was posted
+        # to, so a message to a question that ended answers nothing: the
+        # request's session rolls back the answers.
+        answered = answered_by_message()
+        if not answered:
+            answered = resolve_question_requests__no_commit(
                 db_session,
                 QuestionOutcome.ANSWERED,
-                chat_message_ids=[response_id],
+                chat_message_ids=turn_response_ids,
                 answered_via=QuestionAnsweredVia.MESSAGE,
                 message=message,
             )
-        )
-        # The request's session rolls back the answers.
-        if answered and parked_tree_approval_ids(db_session, [response_id]):
+            if question_request_id in answered and has_pending_approval_requests(
+                db_session, turn_response_ids
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.APPROVAL_PENDING,
+                    "Approve or reject the pending requests before you answer "
+                    "with a message",
+                )
+            # A message that a concurrent request saved is a repeat.
+            answered = answered or answered_by_message()
+        conflict = question_request_id not in answered
+    elif body.decline:
+        if saved.elicitation is None:
             raise OnyxError(
-                OnyxErrorCode.APPROVAL_PENDING,
-                "Approve or reject the pending requests before you answer "
-                "with a message",
+                OnyxErrorCode.INVALID_INPUT, "Only an MCP server's form can be declined"
             )
-        # A repeat, also of a message that a concurrent request saved,
-        # returns it.
-        conflict = not answered and not answered_by_message()
+        answered = resolve_question_requests__no_commit(
+            db_session,
+            QuestionOutcome.DECLINED,
+            question_request_ids=[question_request_id],
+            answered_via=QuestionAnsweredVia.CARD,
+        )
+        if not answered:
+            db_session.refresh(question)
+            saved = SavedToolQuestion.model_validate(question)
+        conflict = not answered and saved.outcome != QuestionOutcome.DECLINED
     else:
         answers = [
             answer.model_copy(
@@ -2603,16 +2649,20 @@ def answer_questions(
             )
             for answer in card_answers(saved.questions, body.answers or [])
         ]
+        if saved.elicitation is not None:
+            try:
+                elicitation_content(saved.elicitation, answers)
+            except ValueError as error:
+                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
         target = connect_target(saved.questions)
         if target is not None and saved.outcome is None and connected(answers):
             # The card says that the user connected. The run continues only
             # when it then gets the integration's tools, which the chat of a
             # task run gets only while its task links the integration and the
             # owner has access to it.
-            task_links = list_chat_task_links(db_session, chat_session.id)
+            task_links = list_chat_task_link_settings(db_session, chat_session.id)
             if task_links is not None and (
-                target.integration_id
-                not in {link.integration_id for link in task_links}
+                target.integration_id not in task_links
                 or not load_user_integration_states(
                     [user.id], db_session, [target.integration_id]
                 )
@@ -2634,7 +2684,13 @@ def answer_questions(
             QuestionOutcome.ANSWERED,
             question_request_ids=[question_request_id],
             answered_via=QuestionAnsweredVia.CARD,
-            answers=[answer.model_dump(mode="json") for answer in answers],
+            answers=[
+                # A field's value is saved only for an MCP server's form.
+                answer.model_dump(
+                    mode="json", exclude={"value"} if answer.value is None else None
+                )
+                for answer in answers
+            ],
         )
         if not answered:
             # A repeat, also of answers that a concurrent request saved,
@@ -2650,8 +2706,13 @@ def answer_questions(
             OnyxErrorCode.CONFLICT,
             "This question was already answered or is no longer waiting",
         )
+    if answered:
+        resume_needs_integration_run__no_commit(db_session, question.chat_session_id)
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
+        answered_question_request_ids=(
+            answered if body.message is not None else [question_request_id]
+        ),
         continuation=_continue_response(
             db_session,
             request,

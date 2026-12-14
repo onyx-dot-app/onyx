@@ -2,6 +2,7 @@ import time
 from collections.abc import Sequence
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -22,7 +23,7 @@ from onyx.db.document import (
     PortedScope,
     clear_content_hash_for_cc_pair_since__no_commit,
     clear_content_hash_for_failed_documents__no_commit,
-    delete_all_documents_for_connector_credential_pair,
+    delete_all_documents_for_connector_credential_pair__no_commit,
     filter_existing_document_ids,
     mark_secondary_pending_documents_needs_sync__no_commit,
     sample_ported_document_ids,
@@ -68,10 +69,27 @@ from onyx.document_index.opensearch.port_copy import (
     find_documents_with_no_chunks,
 )
 from onyx.document_index.opensearch.pre_swap_warmup import pre_swap_warmup_finished
+from onyx.file_store.staging import delete_files_best_effort
 from onyx.key_value_store.factory import get_kv_store
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+
+def lock_index_swap(db_session: Session) -> None:
+    """Holds the tenant's index swap lock until ``db_session`` commits or rolls
+    back. A swap and a cancel of the FUTURE settings take it before they read
+    the FUTURE status. An advisory lock, not a row lock: an indexing batch takes
+    a share lock on the FUTURE row while it holds document rows that an INSTANT
+    swap deletes."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"index_swap:{get_current_tenant_id()}")
+            )
+        )
+    )
 
 
 def _perform_index_swap(
@@ -90,7 +108,22 @@ def _perform_index_swap(
 
     Returns the old search settings if the swap was successful, otherwise None.
     """
+    # Startup and the indexing beat can both get here, and an admin can cancel
+    # the FUTURE row meanwhile. Nothing below may commit before the flip, so a
+    # caller that waited reads the committed flip and does nothing.
+    lock_index_swap(db_session)
+    if (
+        db_session.scalar(
+            select(SearchSettings.status).where(
+                SearchSettings.id == new_search_settings.id
+            )
+        )
+        != IndexModelStatus.FUTURE
+    ):
+        return None
+
     current_search_settings = get_current_search_settings(db_session)
+    deleted_file_ids: list[str] = []
     if len(all_cc_pairs) > 0:
         kv_store = get_kv_store()
         kv_store.store(KV_REINDEX_KEY, False)
@@ -105,16 +138,19 @@ def _perform_index_swap(
                 cc_pair=cc_pair,
                 search_settings_id=new_search_settings.id,
                 db_session=db_session,
+                commit=False,
             )
 
         if cleanup_documents:
             # clean up all DocumentByConnectorCredentialPair / Document rows, since we're
             # doing an instant swap and no documents will exist in the new index.
             for cc_pair in all_cc_pairs:
-                delete_all_documents_for_connector_credential_pair(
-                    db_session=db_session,
-                    connector_id=cc_pair.connector_id,
-                    credential_id=cc_pair.credential_id,
+                deleted_file_ids.extend(
+                    delete_all_documents_for_connector_credential_pair__no_commit(
+                        db_session=db_session,
+                        connector_id=cc_pair.connector_id,
+                        credential_id=cc_pair.credential_id,
+                    )
                 )
 
     # Record the index being promoted-from so the INSTANT post-swap port keeps
@@ -151,6 +187,7 @@ def _perform_index_swap(
             db_session, new_search_settings, clear_for_cc_pairs, skip_locked=True
         )
     db_session.commit()
+    delete_files_best_effort(deleted_file_ids)
     if clear_for_cc_pairs is not None:
         # Once more after the commit, for the rows that were skipped: they are
         # free now, and nothing can stamp into the old index anymore.

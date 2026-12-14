@@ -30,6 +30,8 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
 - Call `window.open("about:blank")` in the event handler, then set its `location` after the
   `await`. Popup blockers and the desktop app block a `window.open` after an `await`.
 - Fetch with `useSWR` in the component that needs the data, with a loader while pending.
+- Type a backend request or response with the generated types in `@onyx-ai/shared/api`
+  (`web/lib/shared/README.md`). Do not write a type for a backend model by hand.
 - Props interfaces live in the component file. Shared types go in a co-located `types.ts`.
   Rename an `interfaces.ts` when you touch it.
 - Feature hooks go in `web/src/lib/<feature>/hooks.ts`. UI hooks with no app knowledge go in Opal.

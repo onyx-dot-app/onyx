@@ -33,6 +33,8 @@ from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
+from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.addons.gate import parse_session_tag
 from onyx.server.features.sandbox import fair_use
 from onyx.server.features.sandbox.container.docker_runtime import DockerRuntime
 from onyx.server.features.sandbox.container.harness_sandbox import (
@@ -488,7 +490,7 @@ def test_egress_is_locked_down(
 
 
 def test_a_command_reaches_the_egress_proxy_with_its_session(
-    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef, tenant_cache: CacheBackend
 ) -> None:
     ref = new_ref()
     result = _run(
@@ -502,9 +504,9 @@ def test_a_command_reaches_the_egress_proxy_with_its_session(
     scheme, _, credentials = result.head.strip().partition(" ")
     assert scheme == "Basic"
     user = base64.b64decode(credentials).decode().partition(":")[0]
-    session, _, command = user.partition(".")
-    assert session == str(ref.session_id)
-    assert len(command) == 32
+    session, command, secret = parse_session_tag(user)
+    assert session == ref.session_id
+    assert approval_cache.command_is_registered(command, session, secret, tenant_cache)
 
 
 def test_idle_stop_saves_and_the_next_call_restores(

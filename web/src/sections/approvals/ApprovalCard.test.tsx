@@ -8,7 +8,10 @@ import messages from "@/i18n/messages/en.json";
 
 const copy = messages.common.approvalCard;
 
-function renderCard(props: Partial<ApprovalCardProps> = {}) {
+// The props of a card with the approval decisions.
+type DecisionCardProps = Extract<ApprovalCardProps, { onDecide: unknown }>;
+
+function renderCard(props: Partial<DecisionCardProps> = {}) {
   const onDecide = jest.fn(async () => {});
   const view = render(
     <ApprovalCard
@@ -18,7 +21,6 @@ function renderCard(props: Partial<ApprovalCardProps> = {}) {
       appName="Slack"
       body={<PayloadView payload={{ channel: "#general" }} />}
       expiresAt="2099-01-01T00:00:00Z"
-      status="pending"
       onDecide={onDecide}
       {...props}
     />
@@ -59,6 +61,31 @@ describe("pending", () => {
     ).toBeTruthy();
   });
 
+  it("puts Reject first and the broader approval last, as the primary decision", () => {
+    const { unmount } = renderCard({ sessionScope: "chat" });
+    const decisions = () =>
+      screen
+        .getAllByRole("button")
+        .filter((button) => !button.hasAttribute("aria-expanded"))
+        .map((button) => [
+          button.textContent,
+          button.getAttribute("data-interactive-prominence"),
+        ]);
+    expect(decisions()).toEqual([
+      [copy.reject.button, "secondary"],
+      [copy.approveOnce.button, "secondary"],
+      [copy.approveChat.button, "primary"],
+    ]);
+    unmount();
+
+    // With no broader approval, approving once is the primary decision.
+    renderCard({ canApproveForSession: false });
+    expect(decisions()).toEqual([
+      [copy.reject.button, "secondary"],
+      [copy.approveOnce.button, "primary"],
+    ]);
+  });
+
   it("takes the header label with its deadline from one message", () => {
     // A translator may reorder the headline and deadline.
     const reordered = {
@@ -77,7 +104,6 @@ describe("pending", () => {
           actions={[{ id: "send", name: "Send message" }]}
           body={null}
           expiresAt="2099-01-01T00:00:00Z"
-          status="pending"
           onDecide={async () => {}}
         />
       </NextIntlClientProvider>
@@ -108,6 +134,27 @@ describe("pending", () => {
       ["approve_session"],
       ["reject"],
     ]);
+  });
+
+  it("names who asks in its one title line", () => {
+    const { rerender, onDecide } = renderCard();
+    expect(
+      screen.getByText("Onyx wants to run Send message in Slack")
+    ).toBeVisible();
+
+    rerender(
+      <ApprovalCard
+        actions={[{ id: "send", name: "Send message" }]}
+        appName="Slack"
+        requester="Researcher"
+        body={null}
+        onDecide={onDecide}
+      />
+    );
+    expect(
+      screen.getByText("Researcher wants to run Send message in Slack")
+    ).toBeVisible();
+    expect(screen.queryByText(/Onyx/)).not.toBeInTheDocument();
   });
 
   it("names a single action alone when there is no app", () => {
@@ -141,7 +188,6 @@ describe("pending", () => {
       <ApprovalCard
         actions={[{ id: "send", name: "Send message" }]}
         body={null}
-        status="pending"
         canApproveForSession={false}
         onDecide={onDecide}
       />
@@ -160,7 +206,9 @@ describe("pending", () => {
     expect(screen.getByText(description)).not.toHaveClass("truncate");
     const trigger = screen.getByRole("button", { name: header });
     // The step above says it waits, so the visible header is the headline.
-    const headline = within(trigger).getByText("Send message in Slack");
+    const headline = within(trigger).getByText(
+      "Onyx wants to run Send message in Slack"
+    );
     expect(headline).not.toHaveClass("truncate");
     expect(headline.parentElement).not.toHaveClass("truncate");
     unmount();
@@ -250,60 +298,41 @@ describe("pending", () => {
     ).toBeEnabled();
   });
 
-  it("announces the wait, then the decided record, in one live region", () => {
-    const { rerender, onDecide } = renderCard();
-    const region = screen.getByRole("status");
-    expect(region).toHaveTextContent(
+  it("announces the wait in a live region", () => {
+    renderCard();
+    expect(screen.getByRole("status")).toHaveTextContent(
       "Approval requested: Send message in Slack"
     );
-
-    rerender(
+  });
+  it("shows a request's own buttons and announcement in place of the decisions", () => {
+    render(
       <ApprovalCard
-        actions={[{ id: "send", name: "Send message" }]}
-        appName="Slack"
+        actions={[{ id: "1", name: "Slack" }]}
+        title="Onyx wants to connect Slack"
+        announcement="Onyx wants to connect Slack"
+        collapsible={false}
         body={null}
-        status="approved"
-        onDecide={onDecide}
+        decisions={<button type="button">Not now</button>}
       />
     );
-
-    expect(screen.getByRole("status")).toBe(region);
-    expect(region).toHaveTextContent("Approved: Send message in Slack");
-  });
-});
-
-describe("decided", () => {
-  it.each([
-    ["chat", "Approved for this chat: Send message in Slack"],
-    ["session", "Approved for this session: Send message in Slack"],
-  ] as const)("records an approval for the %s", (sessionScope, text) => {
-    renderCard({ status: "approvedForSession", sessionScope });
-    expect(screen.getByRole("status")).toHaveTextContent(text);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Onyx wants to connect Slack"
+    );
+    expect(screen.getByRole("button", { name: "Not now" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: copy.reject.ariaLabel })
+    ).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["approved", "Approved: Send message in Slack"],
-    ["rejected", "Not approved: Send message in Slack"],
-    ["expired", "Timed out: Send message in Slack"],
-    ["disabled", "Disabled: Send message in Slack"],
-    ["closed", "No longer waiting: Send message in Slack"],
-  ] as const)(
-    "leaves a %s request as a closed step that opens onto its details",
-    async (status, text) => {
-      const user = setupUser();
-      renderCard({ status });
-
-      expect(screen.getByRole("status")).toHaveTextContent(text);
-      expect(
-        screen.queryByRole("button", { name: copy.reject.ariaLabel })
-      ).not.toBeInTheDocument();
-      const toggle = screen.getByRole("button", { name: `Expand ${text}` });
-      expect(toggle).toHaveAttribute("aria-expanded", "false");
-
-      await user.click(toggle);
-
-      expect(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(screen.getByText("#general")).toBeVisible();
-    }
-  );
+  it("shows no decisions when a request's own buttons are empty", () => {
+    render(
+      <ApprovalCard
+        actions={[{ id: "1", name: "Slack" }]}
+        collapsible={false}
+        body={null}
+        decisions={null}
+      />
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 });

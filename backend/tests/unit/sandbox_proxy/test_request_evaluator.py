@@ -1,8 +1,5 @@
-"""Unit tests for the proxy's request attribution: URL patterns of an app,
-the cached match targets, and the pick between integrations that match.
-
-CUSTOM apps author globs; built-in providers author regexes.
-"""
+"""Unit tests for the proxy's request attribution: the cached match targets
+and the pick between integrations that match."""
 
 from __future__ import annotations
 
@@ -13,12 +10,11 @@ import pytest
 from mitmproxy import http
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import ApiAppType, ExternalAppType, IntegrationKind
-from onyx.db.models import ApiApp, ExternalApp, Integration
+from onyx.db.enums import ApiAppType, IntegrationKind
+from onyx.db.models import ApiApp, Integration
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import url_matches_patterns
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.models import RequestMatch
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.request_evaluator import _matches, _pick, _request_payload
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,
@@ -31,41 +27,6 @@ from onyx.sandbox_proxy.usable_integrations import (
 )
 
 
-def _regexes(
-    patterns: list[str], app_type: ExternalAppType = ExternalAppType.CUSTOM
-) -> list[str]:
-    return ExternalApp(
-        name=app_type.value, app_type=app_type, upstream_url_patterns=patterns
-    ).upstream_url_regexes
-
-
-def test_custom_glob_matches_deep_path() -> None:
-    # `/api/*` must cover deep paths (the Discord 401 regression).
-    regexes = _regexes(["https://discord.com/api/*"])
-    assert url_matches_patterns("https://discord.com/api/v10/users/@me", regexes)
-    # The dot is literal, so a look-alike host must not match.
-    assert not url_matches_patterns("https://discordxcom/api/x", regexes)
-
-
-def test_builtin_regex_used_as_is() -> None:
-    regexes = _regexes(["https://slack\\.com/api/.*"], ExternalAppType.SLACK)
-    assert url_matches_patterns("https://slack.com/api/chat.postMessage", regexes)
-
-
-def test_no_pattern_matches_returns_false() -> None:
-    regexes = _regexes(["https://slack.com/api/*"])
-    assert not url_matches_patterns("https://example.com/", regexes)
-
-
-def test_empty_patterns_never_match() -> None:
-    assert not url_matches_patterns("https://slack.com/api/x", [])
-
-
-def test_malformed_builtin_regex_is_skipped_not_fatal() -> None:
-    regexes = ["(", "https://slack\\.com/api/.*"]
-    assert url_matches_patterns("https://slack.com/api/x", regexes)
-
-
 def _mcp_target(integration_id: int, url: str) -> IntegrationMatchTarget:
     return IntegrationMatchTarget(
         integration_id=integration_id,
@@ -74,14 +35,12 @@ def _mcp_target(integration_id: int, url: str) -> IntegrationMatchTarget:
     )
 
 
-def test_a_target_may_match_only_its_host_or_its_app_urls() -> None:
+def test_a_target_may_match_only_its_host() -> None:
     mcp = _mcp_target(1, "https://mcp.example.com/linear/mcp")
-    app = IntegrationMatchTarget(
-        integration_id=2,
-        kind=IntegrationKind.API,
-        app_type=ExternalAppType.CUSTOM,
-        url_regexes=tuple(_regexes(["https://api.example.com/*"])),
+    app = openapi_match_target(
+        2, json.dumps({"servers": [{"url": "https://api.example.com/v1"}]})
     )
+    assert app is not None
     broken = IntegrationMatchTarget(
         integration_id=3, kind=IntegrationKind.API, load_error="bad spec"
     )
@@ -230,7 +189,6 @@ def test_a_malformed_url_gives_a_load_error_and_keeps_the_valid_targets() -> Non
                 )
             ],
         ),
-        patch(f"{module}.list_external_apps", return_value=[]),
     ):
         targets = {t.integration_id: t for t in load_match_targets(MagicMock())}
 

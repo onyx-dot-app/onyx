@@ -67,7 +67,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
 from onyx.db.permissions import (
-    recompute_permissions_for_group__no_commit,
+    lock_group_membership,
     recompute_user_permissions__no_commit,
 )
 from onyx.db.users import assign_user_to_default_groups__no_commit, user_is_admin
@@ -1297,6 +1297,10 @@ def create_group(
     """Create a new group from a SCIM provisioning request."""
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     if group_resource.displayName in _RESERVED_GROUP_NAMES:
         return _scim_error_response(
@@ -1373,6 +1377,10 @@ def replace_group(
     """Replace a group entirely (RFC 7644 §3.5.1)."""
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1396,19 +1404,17 @@ def replace_group(
     if err:
         return _scim_error_response(400, err)
 
-    # Capture old member IDs before replacing so we can recompute their
-    # permissions after they are removed from the group.
     old_member_ids = {uid for uid, _ in dal.get_group_members(group.id)}
 
     previous_name = group.name
 
     dal.update_group(group, name=group_resource.displayName)
-    dal.replace_group_members(group.id, member_uuids)
+    removed_ids = dal.replace_group_members(group.id, member_uuids)
     dal.sync_group_external_id(group.id, group_resource.externalId)
 
-    recompute_permissions_for_group__no_commit(group.id, db_session)
-    removed_ids = list(old_member_ids - set(member_uuids))
-    recompute_user_permissions__no_commit(removed_ids, db_session)
+    recompute_user_permissions__no_commit(
+        list(set(removed_ids) | set(member_uuids)), db_session
+    )
 
     dal.commit()
 
@@ -1442,6 +1448,10 @@ def patch_group(
     """
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1527,6 +1537,10 @@ def delete_group(
     """Delete a group (RFC 7644 §3.6)."""
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1536,16 +1550,13 @@ def delete_group(
     if group.name in _RESERVED_GROUP_NAMES:
         return _scim_error_response(409, f"'{group.name}' is a reserved group name.")
 
-    # Capture member IDs before deletion so we can recompute their permissions.
-    affected_user_ids = [uid for uid, _ in dal.get_group_members(group.id)]
-
     mapping = dal.get_group_mapping_by_group_id(group.id)
     if mapping:
         dal.delete_group_mapping(mapping.id)
 
     deleted_group_id = group.id
     group_name = group.name
-    dal.delete_group_with_members(group)
+    affected_user_ids = dal.delete_group_with_members(group)
 
     # Recompute permissions for users who lost this group membership.
     recompute_user_permissions__no_commit(affected_user_ids, db_session)

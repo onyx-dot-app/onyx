@@ -6,3 +6,11 @@ openapi: "DELETE /manage/admin/connector/{connector_id}"
 <Info>
   **Required permission:** Manage Connectors & Document Sets (`manage:connectors`), or Admin (`admin`).
 </Info>
+
+This endpoint deletes only a connector that has no connector-credential pairs. If the connector has pairs,
+Onyx returns `409 Conflict` and does not change the connector.
+
+To delete a connector that has pairs,
+send `POST /manage/admin/deletion-attempt` with the `connector_id` and `credential_id` of each pair.
+The deletion runs in the background. It removes the documents that only this pair indexes,
+and keeps the documents that another pair also indexes. When the last pair is gone, Onyx deletes the connector.

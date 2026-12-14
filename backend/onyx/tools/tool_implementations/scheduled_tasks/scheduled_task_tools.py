@@ -19,7 +19,11 @@ from onyx.agents.tools import ToolInvocation
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.db.approval_request import approved_call_request
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ScheduledTaskRunStatus, ScheduledTaskStatus
+from onyx.db.enums import (
+    ScheduledTaskErrorClass,
+    ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+)
 from onyx.db.models import User
 from onyx.db.scheduled_task import get_scheduled_task
 from onyx.db.users import fetch_user_by_id
@@ -77,10 +81,10 @@ logger = setup_logger()
 # approves each one (ALWAYS_ASK_BUILTIN_ACTIONS), so only a turn with a person
 # to ask gets these tools (chat/execution.py).
 SCHEDULED_TASK_CREATE_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id=SCHEDULED_TASK_CREATE_ACTION
+    builtin_action=SCHEDULED_TASK_CREATE_ACTION
 )
 SCHEDULED_TASK_RESUME_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id=SCHEDULED_TASK_RESUME_ACTION
+    builtin_action=SCHEDULED_TASK_RESUME_ACTION
 )
 
 RecordedStatus = Literal["in_progress", "completed", "failed", "no_update"]
@@ -161,7 +165,7 @@ def task_view(
         next_run_time=task.next_run_at,
         last_run_time=None if run is None else run.started_at,
         updated_at=task.updated_at,
-        url=f"{WEB_DOMAIN}/app/scheduled-tasks/{task.id}",
+        url=f"{WEB_DOMAIN}/app/automations/{task.id}",
         run_details=None
         if run is None
         else TaskRunDetails(
@@ -173,10 +177,17 @@ def task_view(
             ),
             latest_result=TaskLatestResult(
                 run_id=run.id,
-                content_text=run.summary or run.error_detail or "",
+                content_text=run.summary
+                or (
+                    f"Connect {run.error_detail} in the run chat to finish this run."
+                    if run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
+                    else run.error_detail
+                )
+                or "",
                 is_failure_message=run.status == ScheduledTaskRunStatus.FAILED,
                 requires_user_action=run.status
-                == ScheduledTaskRunStatus.AWAITING_APPROVAL,
+                == ScheduledTaskRunStatus.AWAITING_APPROVAL
+                or run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION,
                 completed_at=run.finished_at,
             )
             if run.status.has_results()
@@ -308,7 +319,7 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         except (ToolCallException, ValueError):
             return None
         return ToolApprovalDetails(
-            display_name="Create scheduled task",
+            display_name="Create automation",
             payload=operations.create_approval(self._user_id, task).model_dump(
                 mode="json"
             ),
@@ -320,7 +331,7 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
                 db_session,
                 self._response_id,
                 invocation.call_id,
-                SCHEDULED_TASK_CREATE_ACTION,
+                SCHEDULED_TASK_CREATE_APPROVAL,
             )
             if approved is None:
                 # The call asked for no approval because its arguments give
@@ -451,7 +462,7 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
         if approval is None:
             return None
         return ToolApprovalDetails(
-            display_name="Resume scheduled task",
+            display_name="Resume automation",
             payload=approval.model_dump(mode="json"),
         )
 
@@ -472,7 +483,7 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
                     db_session,
                     self._response_id,
                     invocation.call_id,
-                    SCHEDULED_TASK_RESUME_ACTION,
+                    SCHEDULED_TASK_RESUME_APPROVAL,
                 )
                 card = (
                     None

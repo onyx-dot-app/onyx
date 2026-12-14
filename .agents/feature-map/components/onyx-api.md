@@ -74,6 +74,19 @@ documentation/scripts/generate.sh
   -> documentation/developers/api_reference/openapi.json  generated, not committed
 ```
 
+**The web and mobile API types.**
+
+```
+web/tools/openapi-types/generate.sh       allowlisted environment, MULTI_TENANT=true;
+                                         a duplicate operation id is an error
+  -> backend/scripts/onyx_openapi_schema.py
+  -> openapi-typescript
+  -> web/lib/shared/src/api/openapi.ts     committed; @onyx-ai/shared/api
+```
+
+The `api-types-check` job in `.github/workflows/pr-python-checks.yml` fails when the committed
+file differs from the backend.
+
 Each reference page in `documentation/developers/api_reference/` names its
 operation as `METHOD /path`. The `docs-check` workflow
 (`.github/workflows/docs-check.yml`) regenerates the spec and runs Mintlify
@@ -132,7 +145,11 @@ Postgres.
    be stable before you tag them.
 4. `operation-id-is-handler-name` **Operation ids are handler names.** Renaming a
    tagged route's handler changes its id in the schema and in any generated
-   client.
+   client. Each id must be unique. A route whose handler name another route
+   also uses keeps its current id: the FastAPI default, or the name that the
+   first call gave it. The EE app calls the function again after it adds its
+   routes, so the Community `delete_user` keeps its name and the SCIM
+   `delete_user` gets the default id.
 5. `transform-needs-tagged-output` **Run the docs transform on the tagged
    output.** The default output of `backend/scripts/onyx_openapi_schema.py` has no
    tags, so the transform keeps nothing.

@@ -22,6 +22,7 @@ from onyx.llm.multi_llm import LitellmLLM
 from onyx.tools.interface import Tool
 from onyx.tools.models import CodeModeExposure, ToolContext
 from onyx.tools.ordering import ToolRank
+from tests.common.models import CI_ANTHROPIC_MODEL
 from tests.unit.onyx.agents.fakes import run_agent
 from tests.utils.secret_names import TestSecret
 
@@ -77,7 +78,7 @@ def test_followup_reuses_cached_tool_evidence_after_agent_reconstruction(
     model = LitellmLLM(
         api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
         model_provider="anthropic",
-        model_name="claude-haiku-4-5",
+        model_name=CI_ANTHROPIC_MODEL,
         max_input_tokens=200_000,
         temperature=0,
     )
@@ -193,7 +194,7 @@ def test_followup_reuses_cached_tool_evidence_after_agent_reconstruction(
     small_model = LitellmLLM(
         api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
         model_provider="anthropic",
-        model_name="claude-haiku-4-5",
+        model_name=CI_ANTHROPIC_MODEL,
         max_input_tokens=6000,
         temperature=0,
     )

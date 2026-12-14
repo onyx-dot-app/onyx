@@ -47,8 +47,10 @@ def _embedded_address(address: IPAddress) -> IPAddress:
 
 
 def parse_destination_policy(
-    api_url: str, internal_cidrs: Iterable[str] = ()
+    api_url: str, internal_cidrs: Iterable[str] = (), onyx_urls: Iterable[str] = ()
 ) -> DestinationPolicyConfig:
+    """`onyx_urls`: public Onyx URLs, blocked on every port so a sandbox
+    browser cannot sign in to Onyx as the user."""
     networks: tuple[IPNetwork, ...] = tuple(
         ipaddress.ip_network(cidr.strip(), strict=True) for cidr in internal_cidrs
     )
@@ -61,8 +63,30 @@ def parse_destination_policy(
             else (443 if parsed.scheme == "https" else 80)
         )
     return DestinationPolicyConfig(
-        api_host=parsed.hostname, api_port=api_port, internal_networks=networks
+        api_host=parsed.hostname,
+        api_port=api_port,
+        internal_networks=networks,
+        onyx_hosts=frozenset(filter(None, map(_hostname, onyx_urls))),
     )
+
+
+def _hostname(value: str) -> str | None:
+    """The host of a URL, Host header or bare host, as a client sends it: a
+    canonical IP address or an ASCII (IDNA) name."""
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        pass
+    try:
+        host = urlsplit(value if "//" in value else f"//{value}").hostname
+        if not host:
+            return None
+        try:
+            return str(ipaddress.ip_address(host))
+        except ValueError:
+            return host.rstrip(".").encode("idna").decode()
+    except ValueError:
+        return None
 
 
 def is_internal(config: DestinationPolicyConfig, address: IPAddress) -> bool:
@@ -110,6 +134,7 @@ def resolve_destination(
     integration_resolver: IntegrationResolver | None = None,
     upstream_addresses: tuple[str, ...] = (),
     sandbox: ResolvedSandbox | None = None,
+    host_header: str | None = None,
 ) -> tuple[str, ...] | None:
     """Validate existing upstream addresses, or resolve DNS once for a new connection.
 
@@ -120,6 +145,9 @@ def resolve_destination(
     """
     host = host.strip().lower()
     if not host or not 1 <= port <= 65535:
+        return None
+    # A shared ingress or CDN routes by the Host header, not the target.
+    if {_hostname(host), _hostname(host_header or "")} & config.onyx_hosts:
         return None
     addresses: list[IPAddress]
     if upstream_addresses:

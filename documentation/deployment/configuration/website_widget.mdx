@@ -21,7 +21,7 @@ For Onyx Cloud users, the widget is served from Onyx's CDN. Add the following to
 
 ```html
 <!-- Load the widget -->
-<script type="module" src="https://cdn.onyx.app/widget/1.1/dist/onyx-widget.js"></script>
+<script type="module" src="https://cdn.onyx.app/widget/1.3/dist/onyx-widget.js"></script>
 
 <!-- Configure and display -->
 <onyx-chat-widget
@@ -286,6 +286,28 @@ For the full list of token checks and server log messages, see [JWT Header Auth]
 | The browser blocks the request                | The host page origin is not in `CORS_ALLOWED_ORIGIN`.                                        |
 | The widget shows `No Onyx credential available` | The element has no `api-key` attribute and no `tokenProvider` function.                     |
 | `no email claim found` in the API server log  | The token has no `email`, `preferred_username`, or `upn` claim. Add the claim in your IdP.   |
+
+### Extra request headers
+
+Assign a `headersProvider` function to send more headers with each request.
+An Onyx tool can read a header with a `{{header.<Name>}}` template,
+for example a visitor ID for a product-analytics tool.
+
+```html
+<script type="module">
+  const widget = document.querySelector("onyx-chat-widget");
+  widget.headersProvider = () => ({ "X-Visitor-Id": getVisitorId() });
+</script>
+```
+
+The widget calls `headersProvider` before every request. Return an object, or a promise that resolves to one.
+The widget does not send a header whose value is empty or not a string.
+`headersProvider` cannot replace the `Authorization` or `Content-Type` header.
+
+<Warning>
+  Any visitor can change a header that the page sets. Do not use one to control what a visitor can see.
+  To lock a value to the signed-in visitor, set the header in the [widget proxy](#widget-proxy) instead.
+</Warning>
 
 ## API Key Security
 

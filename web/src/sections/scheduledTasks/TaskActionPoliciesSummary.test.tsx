@@ -12,7 +12,6 @@ function integration(
     id,
     name,
     kind: "mcp",
-    app_type: null,
     status: { state, reason: null },
     actions: [],
     enabled,
@@ -51,7 +50,7 @@ it("shows an explicit empty state when no integrations are enabled", () => {
     <TaskActionPoliciesSummary url="/api/scheduled-tasks/task/action-policies" />
   );
   expect(
-    screen.getByText("No integrations turned on for this task.")
+    screen.getByText("No integrations turned on for this automation.")
   ).toBeInTheDocument();
   expect(screen.queryByText("Slack")).not.toBeInTheDocument();
 });

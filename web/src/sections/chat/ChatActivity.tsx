@@ -24,21 +24,21 @@ import { formatDurationSeconds } from "@opal/time";
 import {
   useChatSessionStore,
   useCurrentChatState,
-  useCurrentMessageTree,
   useRightPanelShown,
 } from "@/app/app/stores/useChatSessionStore";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { useKeptPageShown } from "@opal/navigation";
 import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
-import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  useChatSubagents,
+  usePublishedFiles,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import {
   SubagentLinksContext,
   useSubagentNavigation,
 } from "@/lib/chat/subagents";
-import {
-  readWaitingToolRequests,
-  useToolRequestUi,
-} from "@/lib/chat/toolApprovals";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
@@ -217,22 +217,7 @@ export default function ChatActivity({
   const t = useTranslations("chat.activity");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const tree = useCurrentMessageTree();
-  // Requests that this client already decided or answered leave at once, as
-  // their cards do, before the server's resolution arrives
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
-  const waiting = useMemo(
-    () =>
-      (tree ? readWaitingToolRequests(tree) : []).filter((item) =>
-        item.kind === "approval"
-          ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
-            "pending"
-          : (localAnswers.get(item.request.question_request_id)?.kind ??
-              "pending") === "pending"
-      ),
-    [tree, localStatuses, localAnswers]
-  );
+  const waiting = useWaitingToolRequests();
   const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
   const publishedFiles = usePublishedFiles("current");
   const files = showFiles ? publishedFiles : NO_FILES;

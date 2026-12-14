@@ -46,6 +46,8 @@ export function isToolPacket(
     PacketType.CODE_MODE_DELTA,
     PacketType.IMAGE_GENERATION_TOOL_START,
     PacketType.IMAGE_GENERATION_TOOL_DELTA,
+    PacketType.TOOL_QUESTION_REQUEST,
+    PacketType.TOOL_QUESTION_RESOLVED,
   ];
   if (includeSectionEnd) {
     toolPacketTypes.push(PacketType.SECTION_END);

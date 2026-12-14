@@ -12,7 +12,7 @@ from onyx.auth.permissions import (
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.models import Plugin, Skill, User
+from onyx.db.models import Plugin, User
 from onyx.db.plugin import (
     ORGANIZATION_LIBRARY_ID,
     check_sharing_allowed,
@@ -74,11 +74,12 @@ from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.serving import build_content_disposition
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
-    integrations_for_needs,
-    need_views,
+    can_set_up_integrations,
+    member_need_views,
     needs_of_versions,
     turn_on_needed_integrations__no_commit,
 )
+from onyx.integrations.service import list_member_integrations
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.skill.models import (
     GitHubImportedSkill,
@@ -120,6 +121,7 @@ from onyx.server.features.skill.response_helpers import (
     skills_list_response_for_user,
 )
 from onyx.server.settings.store import load_settings
+from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -140,6 +142,7 @@ from onyx.skills.bundle import (
     update_custom_bundle_files,
 )
 from onyx.skills.content import (
+    read_builtin_skill_instructions,
     read_skill_bundle_blob,
     read_version_bundle,
     read_version_contents,
@@ -364,8 +367,8 @@ def list_chat_skills_for_current_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
-    """The skills that the user's chat agents get, for the `@` picker. Built-ins
-    are in it when the deployment has chat VMs."""
+    """The skills that the user's chat agents get, for the `/` picker. The
+    built-ins that need the sandbox are in it when the deployment has chat VMs."""
     return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
 
 
@@ -527,8 +530,15 @@ def read_plugin_skill_for_current_user(
     db_session: Session = Depends(get_session),
 ) -> PluginSkillInstructions:
     """The SKILL.md instructions of one skill in the plugin version the user
-    runs."""
+    runs, or of one skill of a built-in plugin."""
     skill = fetch_skill(plugin_id, user=user, db_session=db_session)
+    if isinstance(skill, BuiltInSkillDefinition) and skill.is_plugin:
+        # Only a path the plugin lists is read from disk.
+        if all(entry.path != path for entry in skill.skills):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "This skill could not be read.")
+        return PluginSkillInstructions(
+            instructions_markdown=read_builtin_skill_instructions(skill, path)
+        )
     if not isinstance(skill, Plugin):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     version_id = get_version_user_runs(skill.id, user.id, db_session)
@@ -720,7 +730,11 @@ def inspect_plugin_upload(
             )
             for skill in plugin_bundle.skills
         ],
-        needs=need_views(plugin_bundle.needs, integrations_for_needs(user, db_session)),
+        needs=member_need_views(
+            plugin_bundle.needs,
+            list_member_integrations(user, db_session, each_integration=True),
+            can_set_up_integrations(user),
+        ),
         hooks=plugin_bundle.hooks,
         warnings=plugin_bundle.warnings,
         target=target,
@@ -1402,7 +1416,7 @@ def transfer_current_user_skill_ownership(
     visible = fetch_skill(plugin_id, user=user, db_session=db_session)
     if visible is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-    if isinstance(visible, Skill):
+    if isinstance(visible, BuiltInSkillDefinition):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Skill '{visible.name}' is a built-in and cannot change ownership.",

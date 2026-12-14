@@ -26,8 +26,8 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     operation_parameters,
     parse_openapi_document,
     path_items,
-    resolve_ref,
 )
+from onyx.utils.json_pointer import resolve_ref
 
 _PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]*")
 _QUERY_NAME = re.compile(r"[^\s&?=#]+")
