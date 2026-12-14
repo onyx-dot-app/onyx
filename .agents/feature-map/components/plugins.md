@@ -277,8 +277,8 @@ Group or user restriction needs EE.
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
   marketplace filter groups its options by owner
   (`lib/customize/sources.ts:marketplaceFilterGroups`): From your
-  organization (Organization library, Users' uploads, each GitHub
-  marketplace) and From Onyx (Onyx). Every built-in is in the Onyx
+  organization (Organization library, Made by members, each GitHub
+  marketplace) and From Onyx (Onyx library). Every built-in is in the Onyx
   marketplace, which is code with no row
   (`skills/built_in.py:ONYX_MARKETPLACE_ID`, `MarketplaceKind.ONYX`, on
   `SkillResponse.marketplace`). A built-in row only opens, and shows no version.

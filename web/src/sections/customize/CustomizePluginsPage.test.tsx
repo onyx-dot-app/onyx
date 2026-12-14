@@ -527,7 +527,7 @@ describe("admin page", () => {
       screen.getByRole("combobox", { name: "Filter by marketplace" })
     );
     await user.click(
-      screen.getByRole("option", { name: "Organization library" })
+      screen.getByRole("option", { name: /^Organization library/ })
     );
     await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
     await user.click(screen.getByRole("option", { name: "Sales" }));

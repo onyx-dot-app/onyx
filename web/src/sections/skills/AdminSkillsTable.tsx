@@ -114,6 +114,7 @@ export default function AdminSkillsTable({
           ? {
               value: "library",
               title: filterCopy("library"),
+              description: filterCopy("libraryDescription"),
               owner: "organization",
               rank: 0,
             }
@@ -121,12 +122,14 @@ export default function AdminSkillsTable({
             ? {
                 value: "builtin",
                 title: filterCopy("builtin"),
+                description: filterCopy("builtinDescription"),
                 owner: "onyx",
                 rank: 3,
               }
             : {
                 value: "upload",
                 title: filterCopy("upload"),
+                description: filterCopy("uploadDescription"),
                 owner: "organization",
                 rank: 1,
               };

@@ -29,6 +29,8 @@ const OWNERS: readonly MarketplaceOwner[] = ["organization", "onyx"];
 export interface MarketplaceFilterOption {
   value: string;
   title: string;
+  /** Shown below the title in the filter list. */
+  description?: string;
   owner: MarketplaceOwner;
 }
 
@@ -60,7 +62,7 @@ export function marketplaceFilterGroups(
   return OWNERS.flatMap((owner) => {
     const owned = options
       .filter((option) => option.owner === owner)
-      .map(({ value, title }) => ({ value, title }));
+      .map(({ value, title, description }) => ({ value, title, description }));
     if (owned.length === 0) return [];
     const { title, all } = copy[owner];
     return [

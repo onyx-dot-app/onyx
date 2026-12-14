@@ -17594,10 +17594,13 @@
     "adminSource": {
       "all": "كل الأسواق",
       "library": "مكتبة المؤسسة",
-      "upload": "ما رفعه المستخدمون",
+      "upload": "من إنشاء الأعضاء",
       "label": "التصفية حسب السوق",
-      "organizationAll": "الكل من مؤسستك",
-      "builtin": "Onyx"
+      "organizationAll": "الكل",
+      "builtin": "مكتبة Onyx",
+      "libraryDescription": "المهارات والإضافات المنشورة للمؤسسة.",
+      "uploadDescription": "المهارات والإضافات الخاصة التي أنشأها الأعضاء أو رفعوها.",
+      "builtinDescription": "المهارات والإضافات التي توفّرها Onyx."
     },
     "builtinNames": {
       "pptx": "العروض التقديمية"

@@ -17594,10 +17594,13 @@
     "adminSource": {
       "all": "所有市场",
       "library": "组织库",
-      "upload": "用户上传",
+      "upload": "成员创建",
       "label": "按市场筛选",
-      "organizationAll": "来自你的组织的全部",
-      "builtin": "Onyx"
+      "organizationAll": "全部",
+      "builtin": "Onyx 库",
+      "libraryDescription": "已发布到组织的技能和插件。",
+      "uploadDescription": "成员创建或上传的私有技能和插件。",
+      "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
       "pptx": "演示文稿"

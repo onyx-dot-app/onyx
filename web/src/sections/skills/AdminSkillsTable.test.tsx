@@ -207,7 +207,7 @@ test("the group filter offers the groups of the chosen source", async () => {
   await user.click(
     screen.getByRole("combobox", { name: "Filter by marketplace" })
   );
-  await user.click(screen.getByRole("option", { name: "Users' uploads" }));
+  await user.click(screen.getByRole("option", { name: /^Made by members/ }));
   expect(
     screen.queryByRole("row", { name: "Open library-skill" })
   ).not.toBeInTheDocument();
@@ -282,8 +282,8 @@ test("the marketplace filter lists the library, the uploads, then each marketpla
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
     "All marketplaces",
-    "Organization library",
-    "Users' uploads",
+    "Organization librarySkills and plugins published to the organization.",
+    "Made by membersPrivate skills and plugins that members made or uploaded.",
     "acme/plugins",
     "acme/plugins (personal)",
   ]);
@@ -318,15 +318,13 @@ test("the marketplace filter groups the organization's marketplaces and Onyx's b
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
     "All marketplaces",
-    "All from your organization",
-    "Organization library",
-    "Users' uploads",
-    "Onyx",
+    "All",
+    "Organization librarySkills and plugins published to the organization.",
+    "Made by membersPrivate skills and plugins that members made or uploaded.",
+    "Onyx librarySkills and plugins that Onyx provides.",
   ]);
 
-  await user.click(
-    screen.getByRole("option", { name: "All from your organization" })
-  );
+  await user.click(screen.getByRole("option", { name: "All" }));
   expect(
     screen.getByRole("row", { name: "Open library-skill" })
   ).toBeInTheDocument();
@@ -338,7 +336,7 @@ test("the marketplace filter groups the organization's marketplaces and Onyx's b
   ).not.toBeInTheDocument();
 
   await user.click(filter());
-  await user.click(screen.getByRole("option", { name: "Onyx" }));
+  await user.click(screen.getByRole("option", { name: /^Onyx library/ }));
   expect(
     screen.getByRole("row", { name: "Open deep-research" })
   ).toBeInTheDocument();

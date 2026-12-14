@@ -345,7 +345,7 @@ describe("admin SkillsPage", () => {
     expect(source).toHaveValue("All marketplaces");
     await user.click(source);
     await user.click(
-      screen.getByRole("option", { name: "Organization library" })
+      screen.getByRole("option", { name: /^Organization library/ })
     );
     // The filter keeps its name after a pick.
     expect(
@@ -388,7 +388,7 @@ describe("admin SkillsPage", () => {
       screen.getByRole("combobox", { name: "Filter by marketplace" })
     );
     await user.click(
-      screen.getByRole("option", { name: "Organization library" })
+      screen.getByRole("option", { name: /^Organization library/ })
     );
     await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
     await user.click(screen.getByRole("option", { name: "Sales" }));

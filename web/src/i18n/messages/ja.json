@@ -17594,10 +17594,13 @@
     "adminSource": {
       "all": "すべてのマーケットプレイス",
       "library": "組織ライブラリ",
-      "upload": "ユーザーのアップロード",
+      "upload": "メンバーが作成",
       "label": "マーケットプレイスで絞り込む",
-      "organizationAll": "組織からのすべて",
-      "builtin": "Onyx"
+      "organizationAll": "すべて",
+      "builtin": "Onyx ライブラリ",
+      "libraryDescription": "組織に公開されたスキルとプラグイン。",
+      "uploadDescription": "メンバーが作成またはアップロードした非公開のスキルとプラグイン。",
+      "builtinDescription": "Onyx が提供するスキルとプラグイン。"
     },
     "builtinNames": {
       "pptx": "プレゼンテーション"

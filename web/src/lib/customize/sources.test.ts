@@ -17,12 +17,12 @@ const library: MarketplaceFilterOption = {
 };
 const upload: MarketplaceFilterOption = {
   value: "upload",
-  title: "Users' uploads",
+  title: "Made by members",
   owner: "organization",
 };
 const builtIn: MarketplaceFilterOption = {
   value: "builtin",
-  title: "Onyx",
+  title: "Onyx library",
   owner: "onyx",
 };
 

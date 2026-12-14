@@ -17594,10 +17594,13 @@
     "adminSource": {
       "all": "모든 마켓플레이스",
       "library": "조직 라이브러리",
-      "upload": "사용자 업로드",
+      "upload": "구성원이 만든 항목",
       "label": "마켓플레이스로 필터링",
-      "organizationAll": "조직에서 제공하는 모든 항목",
-      "builtin": "Onyx"
+      "organizationAll": "전체",
+      "builtin": "Onyx 라이브러리",
+      "libraryDescription": "조직에 게시된 스킬과 플러그인입니다.",
+      "uploadDescription": "구성원이 만들거나 업로드한 비공개 스킬과 플러그인입니다.",
+      "builtinDescription": "Onyx에서 제공하는 스킬과 플러그인입니다."
     },
     "builtinNames": {
       "pptx": "프레젠테이션"

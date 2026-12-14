@@ -17594,10 +17594,13 @@
     "adminSource": {
       "all": "All marketplaces",
       "library": "Organization library",
-      "upload": "Users' uploads",
+      "upload": "Made by members",
       "label": "Filter by marketplace",
-      "organizationAll": "All from your organization",
-      "builtin": "Onyx"
+      "organizationAll": "All",
+      "builtin": "Onyx library",
+      "libraryDescription": "Skills and plugins published to the organization.",
+      "uploadDescription": "Private skills and plugins that members made or uploaded.",
+      "builtinDescription": "Skills and plugins that Onyx provides."
     },
     "builtinNames": {
       "pptx": "Presentations"
