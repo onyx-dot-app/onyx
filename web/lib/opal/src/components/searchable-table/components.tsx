@@ -30,8 +30,9 @@ export type SearchableTableProps<TData> = DataTableProps<TData> & {
 
 /**
  * A `Table` with its own header bar, set off by a divider: a `Toolbar` with
- * a quiet search field, the filters, and the summary and the actions at the
- * end; then the table and its footer. The caller filters `items` by
+ * a search field, the filters, and the summary and the actions at the end;
+ * then the table and its footer. The search field has the border of the
+ * filter selects, so the bar reads as one row of inputs. The caller filters `items` by
  * `search.value` (or passes `query` to filter data columns).
  */
 export function SearchableTable<TData>({
@@ -51,7 +52,6 @@ export function SearchableTable<TData>({
           search={
             <InputTypeIn
               ref={searchRef}
-              variant="internal"
               icon="search"
               readOnly={readOnly}
               value={value}

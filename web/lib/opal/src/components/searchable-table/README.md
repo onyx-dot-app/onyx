@@ -3,9 +3,10 @@
 **Import:** `import { SearchableTable } from "@opal/components";`
 
 A [`Table`](../table/README.md) with its own header bar, set off by a divider.
-The bar is a [`Toolbar`](../../layouts/toolbar/README.md): a quiet search field,
-the filters in the same row, and the summary, such as the count of the selected
-rows, with the actions at the end. The search field and the filters do not move
+The bar is a [`Toolbar`](../../layouts/toolbar/README.md): a search field, the
+filters in the same row, and the summary, such as the count of the selected
+rows, with the actions at the end. The search field has the same border and
+height as the filter selects, so the bar reads as one row of inputs. The search field and the filters do not move
 when the summary or the actions show.
 
 The table does not filter `items` by the search itself. Filter `items` in the

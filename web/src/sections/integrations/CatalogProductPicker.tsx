@@ -76,7 +76,7 @@ export default function CatalogProductPicker({
             />
           </Collapsible.Header>
           <Collapsible.Content paddingTop={4}>
-            <CardGrid>
+            <CardGrid columnGap={6}>
               {entry.products.map((product) => {
                 const allowed = productAllowed(product, ownClient);
                 return (
