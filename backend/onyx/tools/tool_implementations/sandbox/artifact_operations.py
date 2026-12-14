@@ -133,7 +133,7 @@ from onyx.server.features.sandbox.models import (
     session_workspace,
 )
 from onyx.server.settings.store import load_settings
-from onyx.tools.models import ToolApprovalDetails, ToolCallException
+from onyx.tools.models import ToolApprovalDetails, ToolApprovalScope, ToolCallException
 from onyx.tools.tool_implementations.sandbox import file_copies
 from onyx.tools.tool_implementations.sandbox.artifact_text import (
     artifact_lines,
@@ -1893,7 +1893,7 @@ def library_approval_details(
     return ToolApprovalDetails(
         display_name=" ".join(titles),
         payload=payload,
-        action_id=LIBRARY_WIDEN_ACTION if readers else LIBRARY_PUBLISH_ACTION,
+        builtin_action=LIBRARY_WIDEN_ACTION if readers else LIBRARY_PUBLISH_ACTION,
     )
 
 
@@ -1907,7 +1907,7 @@ def _approved_readers(
             db_session,
             chat_session_id,
             invocation.call_id,
-            LIBRARY_WIDEN_ACTION,
+            ToolApprovalScope(builtin_action=LIBRARY_WIDEN_ACTION),
             invocation.approval_id,
         )
     readers = card.get(APPROVED_READERS_KEY) if isinstance(card, dict) else None

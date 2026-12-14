@@ -62,7 +62,7 @@ from onyx.db.enums import (
     ScheduledTaskRunStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.integration_policy import list_session_granted_actions
+from onyx.db.integration_policy import get_session_granted_builtin_actions
 from onyx.db.library import (
     INDEX_PENDING,
     LibraryItemRef,
@@ -100,7 +100,7 @@ from onyx.integrations.models import (
     LIBRARY_WIDEN_ACTION,
     ApprovalMode,
 )
-from onyx.integrations.policy import integration_action_always_asks
+from onyx.integrations.policy import action_always_asks
 from onyx.library import commit
 from onyx.library.models import (
     ArtifactAtPath,
@@ -5268,7 +5268,7 @@ def test_an_agent_renames_then_deletes_a_folder_after_approval_in_both_families(
         "Delete the folder Q4 and the 3 files in it. This cannot be undone.",
         {"Delete": ["the folder Q4 and the 3 files in it"]},
     )
-    assert request.action_id == "onyx:artifacts.delete"
+    assert request.builtin_action == "onyx:artifacts.delete"
     db_session.expire_all()
     assert db_session.get_one(LibraryFolder, folder_id).name == "Q4"
 
@@ -6397,14 +6397,14 @@ def test_a_move_or_a_new_file_into_a_shared_folder_asks_to_widen(
     turn = _turn(shared.owner, _chat(db_session, shared.owner, "Today"), family)
     card = tool(turn).approval_details(arguments(shared))
     assert card is not None and card.payload is not None
-    assert (card.action_id, card.display_name) == (
+    assert (card.builtin_action, card.display_name) == (
         LIBRARY_WIDEN_ACTION,
         f"{line}. {_audience()}.",
     )
     assert card.payload["_approved_readers"] == sorted(
         [library_db.ORG_PRINCIPAL, f"USER:{shared.reader.id}"]
     )
-    assert integration_action_always_asks(db_session, None, LIBRARY_WIDEN_ACTION)
+    assert action_always_asks(db_session, None, LIBRARY_WIDEN_ACTION)
 
 
 def test_a_publish_to_a_path_whose_row_has_no_versions_asks_to_widen(
@@ -6423,7 +6423,7 @@ def test_a_publish_to_a_path_whose_row_has_no_versions_asks_to_widen(
     card = LibraryCreateLibraryFileTool(_turn(shared.owner, chat)).approval_details(
         {"file": "new.md", "folder_id": str(shared.team)}
     )
-    assert card is not None and card.action_id == LIBRARY_WIDEN_ACTION
+    assert card is not None and card.builtin_action == LIBRARY_WIDEN_ACTION
 
 
 def test_a_narrowing_move_a_new_folder_and_a_private_publish_do_not_ask(
@@ -6484,7 +6484,7 @@ def test_a_new_version_of_a_shared_file_asks_with_the_publish_action(
         ),
     ]:
         assert card is not None
-        assert (card.action_id, card.display_name) == (
+        assert (card.builtin_action, card.display_name) == (
             LIBRARY_PUBLISH_ACTION,
             "Save a new version of plan.md. Others can read it.",
         )
@@ -6565,7 +6565,7 @@ def test_a_program_runs_an_approved_widening_move(
     )
     assert _stops(chat.send(llm, code_mode=True)) == [packets.AWAITING_USER]
     [request] = _requests(db_session, chat.chat_session_id)
-    assert request.action_id == LIBRARY_WIDEN_ACTION
+    assert request.builtin_action == LIBRARY_WIDEN_ACTION
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     assert "True" in last_tool_text(llm, "code"), last_tool_text(llm, "code")
     assert _folder_of(db_session, shared.private_file) == shared.team
@@ -6600,7 +6600,7 @@ def test_an_approved_delete_covers_no_shared_write_in_a_later_call(
     )
     assert stops == [packets.AWAITING_USER]
     request = _requests(db_session, chat.chat_session_id)[-1]
-    assert (request.action_id, request.display_name) == (
+    assert (request.builtin_action, request.display_name) == (
         LIBRARY_WIDEN_ACTION,
         f"Move a.md into Team. {_audience()}. Delete b.md. This cannot be undone.",
     )
@@ -6608,8 +6608,8 @@ def test_an_approved_delete_covers_no_shared_write_in_a_later_call(
     assert '"ok":true' in last_tool_text(llm, "mixed")
     assert _deleted(db_session, spare)
     assert _folder_of(db_session, shared.private_file) == shared.team
-    granted = list_session_granted_actions(db_session, chat.chat_session_id, [None])
-    assert LIBRARY_WIDEN_ACTION not in granted.get(None, set())
+    granted = get_session_granted_builtin_actions(db_session, chat.chat_session_id)
+    assert LIBRARY_WIDEN_ACTION not in granted
 
     update_plan: dict[str, JsonValue] = {
         "operation": "update",
@@ -6622,7 +6622,7 @@ def test_an_approved_delete_covers_no_shared_write_in_a_later_call(
     )
     assert stops == [packets.AWAITING_USER]
     request = _requests(db_session, chat.chat_session_id)[-1]
-    assert (request.decision, request.action_id, request.display_name) == (
+    assert (request.decision, request.builtin_action, request.display_name) == (
         None,
         LIBRARY_PUBLISH_ACTION,
         "Save a new version of plan.md. Others can read it. Delete c.md. This "
@@ -6685,7 +6685,7 @@ def test_an_unattended_run_refuses_a_widening_move_and_a_delete_and_parks_on_a_s
         )
         assert stops == [packets.AWAITING_USER]
         [request] = _requests(db_session, chat.chat_session_id)
-        assert request.action_id == LIBRARY_PUBLISH_ACTION
+        assert request.builtin_action == LIBRARY_PUBLISH_ACTION
     finally:
         db_session.rollback()
         db_session.execute(
