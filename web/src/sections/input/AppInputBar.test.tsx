@@ -76,7 +76,11 @@ const storedMcpTool = memberTool({
 jest.mock("@/lib/hooks", () => ({
   useLlmManager: () => ({ isLoadingProviders: true }),
 }));
-let mockUser: { id: string; preferences: object } | null = null;
+let mockUser: {
+  id: string;
+  preferences: object;
+  is_anonymous_user?: boolean;
+} | null = null;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
@@ -192,7 +196,7 @@ jest.mock("@/lib/tools/components", () => ({
     onPickIntegration: (integration: MemberIntegration) => void;
   }) => {
     mockOnPickIntegration = onPickIntegration;
-    return null;
+    return <span data-testid="tools-popover" />;
   },
 }));
 
@@ -2053,3 +2057,19 @@ describe("the playground's read-only week", () => {
     );
   });
 });
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  "Manage Actions shows only for a signed-in user (anonymous %s)",
+  (anonymous, shown) => {
+    mockUser = {
+      id: "test-user",
+      preferences: {},
+      is_anonymous_user: anonymous,
+    };
+    render(<Composer />);
+    expect(screen.queryByTestId("tools-popover") !== null).toBe(shown);
+  }
+);

@@ -74,6 +74,7 @@ from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.serving import build_content_disposition
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
+    can_add_own_integrations,
     can_set_up_integrations,
     member_need_views,
     needs_of_versions,
@@ -734,6 +735,7 @@ def inspect_plugin_upload(
             plugin_bundle.needs,
             list_member_integrations(user, db_session, each_integration=True),
             can_set_up_integrations(user),
+            can_add_own_integrations(user),
         ),
         hooks=plugin_bundle.hooks,
         warnings=plugin_bundle.warnings,

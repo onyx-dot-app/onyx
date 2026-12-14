@@ -45,13 +45,15 @@ import MoreMenu from "@/sections/customize/MoreMenu";
 import MarketplaceDefaultAccessModal from "@/sections/marketplaces/MarketplaceDefaultAccessModal";
 import { SYNC_STATE_COLOR } from "@/sections/marketplaces/MarketplaceSyncStatus";
 import RemoveMarketplaceModal from "@/sections/marketplaces/RemoveMarketplaceModal";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 /** Sync, default access, login and remove for the marketplaces a user manages.
- * Render `modals` once. */
+ * Render `modals` once. A sync can add plugins, so it needs create:plugins. */
 export function useMarketplaceActions(
   refresh: () => Promise<void>,
   onRemoved?: () => void
 ) {
+  const canSync = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
   const marketplaceTitle = useMarketplaceTitle();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -110,7 +112,7 @@ export function useMarketplaceActions(
   ): DropdownMenuItem[] {
     const disabled = busy.has(row.id);
     const items: DropdownMenuRow[] = [];
-    if (!besideButtons)
+    if (!besideButtons && canSync)
       items.push({
         kind: "action",
         id: "sync",
@@ -197,7 +199,7 @@ export function useMarketplaceActions(
     </>
   );
 
-  return { busy, syncNow, remove, menu, modals };
+  return { busy, canSync, syncNow, remove, menu, modals };
 }
 
 interface MarketplacesTableProps {
@@ -215,9 +217,11 @@ export default function MarketplacesTable({
   const marketplaceTitle = useMarketplaceTitle();
   const locale = useLocale();
   const { marketplaces, error, isLoading, refresh } = list;
-  const { busy, syncNow, menu, modals } = useMarketplaceActions(async () => {
-    await refresh();
-  });
+  const { busy, canSync, syncNow, menu, modals } = useMarketplaceActions(
+    async () => {
+      await refresh();
+    }
+  );
   const columns: TableColumn<MarketplaceSummary>[] = [
     {
       kind: "data",
@@ -326,15 +330,17 @@ export default function MarketplacesTable({
             title={t("attention.failedTitle", { name: marketplaceTitle(row) })}
             description={row.last_error ?? undefined}
             rightChildren={
-              <Button
-                prominence="secondary"
-                size="sm"
-                icon={SvgRefreshCw}
-                disabled={busy.has(row.id)}
-                onClick={() => syncNow(row)}
-              >
-                {t("sync.now")}
-              </Button>
+              canSync && (
+                <Button
+                  prominence="secondary"
+                  size="sm"
+                  icon={SvgRefreshCw}
+                  disabled={busy.has(row.id)}
+                  onClick={() => syncNow(row)}
+                >
+                  {t("sync.now")}
+                </Button>
+              )
             }
           />
         ))}

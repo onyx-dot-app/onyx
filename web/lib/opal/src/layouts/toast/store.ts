@@ -17,6 +17,9 @@ export interface ToastAction {
   icon: IconFunctionComponent;
   /** The button's tooltip and accessible name. */
   label: string;
+  /** Show `label` as the button text, not only in the tooltip, for an
+   * action that an icon alone does not explain. */
+  showLabel?: boolean;
   onClick: () => void;
 }
 

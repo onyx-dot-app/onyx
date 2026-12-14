@@ -290,6 +290,8 @@ export const SWR_KEYS = {
     `/api/admin/integrations/${integrationId}/server-urls`,
   integrations: "/api/integrations",
   integration: (integrationId: number) => `/api/integrations/${integrationId}`,
+  integrationConfiguration: (integrationId: number) =>
+    `/api/integrations/${integrationId}/configuration`,
   agentIntegrationIds: (agentId: number) =>
     `/api/integrations/agents/${agentId}`,
   integrationActionPolicies: (integrationId: number) =>

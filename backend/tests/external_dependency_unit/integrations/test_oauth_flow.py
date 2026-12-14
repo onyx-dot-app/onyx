@@ -220,7 +220,7 @@ def test_settings_change_during_the_token_exchange_is_refused(
     user = make_test_user("oauth_changed_during_exchange")
     state = _query(start_integration_oauth(integration, user, db_session))["state"]
 
-    def post(*_: object, **__: object) -> MagicMock:
+    def post(*_: object, **__: object) -> requests.Response:
         _change_client_id(integration.id)
         return token_response({"access_token": "old-grant", "token_type": "Bearer"})
 
