@@ -3,7 +3,7 @@
 import asyncio
 
 from onyx.configs.app_configs import EMAIL_CONFIGURED, PLAYGROUND_EMAILS_ENABLED
-from onyx.server.features.lifecycle_emails.definitions import EmailDefinition
+from onyx.server.features.lifecycle_emails.models import EmailDefinition
 from onyx.server.features.lifecycle_emails.sender import send_lifecycle_email
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND

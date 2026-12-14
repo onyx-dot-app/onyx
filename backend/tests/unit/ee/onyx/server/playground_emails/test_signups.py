@@ -10,8 +10,8 @@ import pytest
 
 from ee.onyx.server.playground_emails import signups
 from ee.onyx.server.playground_emails.catalog import SIGNUP_FULL, SIGNUPS_OPEN
+from ee.onyx.server.playground_emails.models import ToldSignups
 from ee.onyx.server.playground_emails.signups import (
-    ToldSignups,
     note_refused_signup,
     tell_refused_signups,
 )
@@ -207,3 +207,36 @@ class TestTellRefusedSignups:
 
         assert told.failed == signups._MAX_FAILURES_IN_A_ROW
         assert failing.call_count == signups._MAX_FAILURES_IN_A_ROW
+
+    def test_an_address_refused_on_two_days_gets_one_email(
+        self, cache: FakeCache, sent: list[str]
+    ) -> None:
+        _refuse_on(cache, 1, "twice@acme.com")
+        _refuse_on(cache, 2, "twice@acme.com")
+
+        assert self._tell() == ToldSignups(sent=1)
+
+        assert sent == ["twice@acme.com"]
+        assert _refused(cache, 1) == set()
+        assert _refused(cache, 2) == set()
+
+    def test_a_failed_address_waits_so_the_next_one_gets_its_turn(
+        self, cache: FakeCache, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(signups, "_MAX_FAILURES_IN_A_ROW", 1)
+        attempts: list[str] = []
+
+        def send(user_email: str, _email: object) -> None:
+            attempts.append(user_email)
+            if user_email == "broken@acme.com":
+                raise ConnectionError("rejected")
+
+        monkeypatch.setattr(signups, "send_lifecycle_email", send)
+        _refuse_on(cache, 2, "broken@acme.com")
+        _refuse_on(cache, 1, "fine@acme.com")
+
+        assert self._tell().failed == 1
+        assert self._tell() == ToldSignups(sent=1)
+
+        assert attempts == ["broken@acme.com", "fine@acme.com"]
+        assert _refused(cache, 2) == {b"broken@acme.com"}

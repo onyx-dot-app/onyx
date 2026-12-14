@@ -9,7 +9,7 @@ from ee.onyx.server.playground_emails.catalog import (
     SIGNUP_FULL,
     SIGNUPS_OPEN,
 )
-from onyx.server.features.lifecycle_emails.definitions import EmailDefinition
+from onyx.server.features.lifecycle_emails.models import EmailDefinition
 
 FOOTER = "If you did not sign up for the Onyx Playground, you can ignore this email."
 

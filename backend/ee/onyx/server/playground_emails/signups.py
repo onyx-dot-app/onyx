@@ -7,9 +7,8 @@ from datetime import datetime, timedelta, timezone
 from itertools import islice
 from time import monotonic
 
-from pydantic import BaseModel
-
 from ee.onyx.server.playground_emails.catalog import SIGNUP_FULL, SIGNUPS_OPEN
+from ee.onyx.server.playground_emails.models import ToldSignups
 from ee.onyx.server.playground_emails.sending import PLAYGROUND_EMAILS_ON, send_quietly
 from ee.onyx.server.tenants.signup_cap import admitted_today, utc_day
 from onyx.cache.factory import get_shared_cache_backend
@@ -27,12 +26,8 @@ _KEY_TTL_SECONDS = (max(_DAYS_TO_TELL) + 1) * 24 * 60 * 60
 _MAX_EMAILS_PER_RUN = 200
 # A mail server that keeps failing stops the run; the addresses stay.
 _MAX_FAILURES_IN_A_ROW = 3
-
-
-class ToldSignups(BaseModel):
-    sent: int = 0
-    failed: int = 0
-    last_error: str | None = None
+# A failed address waits this long before it is tried again.
+_RETRY_AFTER_S = 60 * 60
 
 
 def _refused_key(day: str) -> str:
@@ -70,13 +65,18 @@ async def note_refused_signup(user_email: str) -> None:
         await send_quietly(user_email, SIGNUP_FULL)
 
 
-def _refused_addresses(
-    cache: CacheBackend, now: datetime
-) -> Iterator[tuple[str, bytes]]:
-    for days_back in _DAYS_TO_TELL:
-        key = _refused_key(utc_day(now - timedelta(days=days_back)))
+def _retry_after_key(member: bytes) -> str:
+    return f"playground_signups_open_retry_after:{member.decode()}"
+
+
+def _refused_addresses(cache: CacheBackend, keys: list[str]) -> Iterator[bytes]:
+    """Each refused address once, from the oldest day first."""
+    seen: set[bytes] = set()
+    for key in keys:
         for member in cache.set_members(key, limit=_MAX_EMAILS_PER_RUN):
-            yield key, member
+            if member not in seen:
+                seen.add(member)
+                yield member
 
 
 def tell_refused_signups(deadline: float) -> ToldSignups:
@@ -85,13 +85,20 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
 
     Stops once the people told fill today's room, at ``deadline`` (a
     ``time.monotonic()`` value), or after a few failures in a row. A failed
-    address stays for the next run.
+    address stays, and waits an hour before it is tried again, so the
+    addresses behind it get their turn.
     """
     cache = get_shared_cache_backend()
+    now = datetime.now(timezone.utc)
+    keys = [
+        _refused_key(utc_day(now - timedelta(days=days_back)))
+        for days_back in _DAYS_TO_TELL
+    ]
     told = ToldSignups()
     failures_in_a_row = 0
-    refused = _refused_addresses(cache, datetime.now(timezone.utc))
-    for key, member in islice(refused, _MAX_EMAILS_PER_RUN):
+    for member in islice(_refused_addresses(cache, keys), _MAX_EMAILS_PER_RUN):
+        if cache.exists(_retry_after_key(member)):
+            continue
         if (
             monotonic() > deadline
             or failures_in_a_row >= _MAX_FAILURES_IN_A_ROW
@@ -104,8 +111,10 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
             told.failed += 1
             told.last_error = repr(e)
             failures_in_a_row += 1
+            cache.set(_retry_after_key(member), "1", ex=_RETRY_AFTER_S)
             continue
         failures_in_a_row = 0
-        cache.set_remove(key, member)
+        for key in keys:
+            cache.set_remove(key, member)
         told.sent += 1
     return told

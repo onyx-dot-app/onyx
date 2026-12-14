@@ -1,6 +1,6 @@
 """The playground's emails."""
 
-from onyx.server.features.lifecycle_emails.definitions import (
+from onyx.server.features.lifecycle_emails.models import (
     Block,
     Button,
     EmailDefinition,

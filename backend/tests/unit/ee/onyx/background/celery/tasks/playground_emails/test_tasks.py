@@ -11,7 +11,7 @@ from ee.onyx.background.celery.tasks.playground_emails import tasks
 from ee.onyx.background.celery.tasks.playground_emails.tasks import (
     tell_refused_signups_task,
 )
-from ee.onyx.server.playground_emails.signups import ToldSignups
+from ee.onyx.server.playground_emails.models import ToldSignups
 from onyx.cache.interface import CacheLockAcquisitionError
 
 

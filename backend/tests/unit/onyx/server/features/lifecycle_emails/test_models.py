@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-from onyx.server.features.lifecycle_emails import definitions
-from onyx.server.features.lifecycle_emails.definitions import (
+from onyx.server.features.lifecycle_emails import models
+from onyx.server.features.lifecycle_emails.models import (
     Button,
     EmailDefinition,
     Paragraph,
@@ -18,7 +18,7 @@ DOMAIN = "https://app.example.com"
 
 @pytest.fixture(autouse=True)
 def web_domain() -> Iterator[None]:
-    with patch.object(definitions, "WEB_DOMAIN", DOMAIN):
+    with patch.object(models, "WEB_DOMAIN", DOMAIN):
         yield
 
 

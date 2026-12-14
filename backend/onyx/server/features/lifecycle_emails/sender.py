@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 
 from onyx.auth.email_utils import load_email_branding, send_email
-from onyx.server.features.lifecycle_emails.definitions import EmailDefinition
+from onyx.server.features.lifecycle_emails.models import EmailDefinition
 
 
 def send_lifecycle_email(

@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from onyx.server.features.lifecycle_emails import sender
-from onyx.server.features.lifecycle_emails.definitions import (
+from onyx.server.features.lifecycle_emails.models import (
     Button,
     EmailDefinition,
     Paragraph,
