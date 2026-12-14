@@ -19,12 +19,14 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from pypdfium2 import PdfiumError
 
 from onyx.file_processing import extract_file_text, pdf_image_utils, pdfium_text
 from onyx.file_processing.extract_file_text import pdf_to_text, read_pdf_file
 from onyx.file_processing.password_validation import is_pdf_protected
 from onyx.file_processing.pdf_image_utils import count_pdf_embedded_images
+from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.process_isolation import IsolatedProcessCrashed
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -140,6 +142,19 @@ class TestReadPdfFile:
         img_bytes, img_name = images[0]
         assert len(img_bytes) > 0
         assert img_name  # non-empty name
+
+    @pytest.mark.parametrize("mode", ["1", "RGBA"], ids=["tiff", "jpeg2000"])
+    def test_pdf_images_are_ready_for_summarization(self, mode: str) -> None:
+        # Pillow writes bilevel images as CCITT and RGBA images as JPEG 2000.
+        pdf = BytesIO()
+        Image.new(mode, (64, 64), "white").save(pdf, format="PDF")
+        pdf.seek(0)
+
+        _, _, images = read_pdf_file(pdf, extract_images=True)
+
+        [(data, name)] = images
+        assert get_image_type_from_bytes(data) == "image/png"
+        assert name.endswith(".png")
 
     def test_image_callback_streams_instead_of_collecting(self) -> None:
         """With image_callback, images are streamed via callback and not accumulated."""

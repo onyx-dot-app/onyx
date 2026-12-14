@@ -8,6 +8,7 @@ only metadata; pixel data is decoded solely for extracted images.
 from abc import ABC, abstractmethod
 from collections import Counter
 from collections.abc import Iterator
+from io import BytesIO
 from typing import IO, Any
 
 from pydantic import BaseModel
@@ -321,6 +322,16 @@ def iter_pdf_extracted_images(reader: Any, cap: int) -> Iterator[tuple[bytes, st
             break
         try:
             image_file = reader.pages[ref.page_index].images[ref.locator]
+            data, name = image_file.data, image_file.name
+            # pypdf can return formats that image summarization cannot read.
+            image = image_file.image
+            if image is not None and image.format in ("TIFF", "JPEG2000"):
+                if image.mode == "CMYK":
+                    image = image.convert("RGB")
+                buffer = BytesIO()
+                image.save(buffer, format="PNG")
+                data = buffer.getvalue()
+                name = name.rsplit(".", 1)[0] + ".png"
         except Exception:
             logger.warning(
                 "Failed to decode embedded image %s on PDF page %d; skipping it.",
@@ -328,7 +339,5 @@ def iter_pdf_extracted_images(reader: Any, cap: int) -> Iterator[tuple[bytes, st
                 ref.page_index + 1,
             )
             continue
-        # image_file.data is already encoded and image_file.name already
-        # carries the extension pypdf chose for it.
-        yield image_file.data, f"page_{ref.page_index + 1}_image_{image_file.name}"
+        yield data, f"page_{ref.page_index + 1}_image_{name}"
         yielded += 1
