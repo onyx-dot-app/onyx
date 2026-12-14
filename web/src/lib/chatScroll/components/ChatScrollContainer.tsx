@@ -163,6 +163,28 @@ function buildContentMask(): string {
   return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - var(--app-composer-height, 0px) - ${BOTTOM_FADE_HEIGHT}), transparent ${composerTop}, transparent 100%)`;
 }
 
+/** The mask is on the scroll element, so it would fade the scrollbar too.
+ *  A solid strip at each side edge keeps it clear; the strips lie in the
+ *  view's gutters (the scrollbar is at the left in a right-to-left layout). */
+const SCROLLBAR_STRIP = "1rem";
+
+function buildContentMaskStyle(): React.CSSProperties {
+  const solid = "linear-gradient(black, black)";
+  const image = `${buildContentMask()}, ${solid}, ${solid}`;
+  const size = `100% 100%, ${SCROLLBAR_STRIP} 100%, ${SCROLLBAR_STRIP} 100%`;
+  const position = "0 0, 0 0, 100% 0";
+  return {
+    maskImage: image,
+    maskSize: size,
+    maskPosition: position,
+    maskRepeat: "no-repeat",
+    WebkitMaskImage: image,
+    WebkitMaskSize: size,
+    WebkitMaskPosition: position,
+    WebkitMaskRepeat: "no-repeat",
+  };
+}
+
 const ChatScrollContainer = React.memo(
   React.forwardRef(function ChatScrollContainer(
     {
@@ -917,7 +939,7 @@ const ChatScrollContainer = React.memo(
       updateScrollState,
     ]);
 
-    const contentMask = buildContentMask();
+    const contentMaskStyle = buildContentMaskStyle();
 
     return (
       <div
@@ -956,14 +978,7 @@ const ChatScrollContainer = React.memo(
               handleScroll();
               savePosition();
             }}
-            style={
-              fadeEdges
-                ? {
-                    maskImage: contentMask,
-                    WebkitMaskImage: contentMask,
-                  }
-                : undefined
-            }
+            style={fadeEdges ? contentMaskStyle : undefined}
           >
             <div
               ref={contentWrapperRef}
