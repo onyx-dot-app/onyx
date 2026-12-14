@@ -69,8 +69,6 @@ interface AnalyticsEventProperties {
     assistant_id: number | undefined;
     /** Whether any files were attached to the query. */
     has_files: boolean;
-    /** Whether deep research mode was active. */
-    deep_research: boolean;
   };
   [AnalyticsEvent.CLICKED_SUGGESTED_QUESTION]: {
     /** 0-based place among the buttons shown. */

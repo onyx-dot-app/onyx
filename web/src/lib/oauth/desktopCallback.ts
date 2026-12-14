@@ -6,7 +6,6 @@ export const DESKTOP_HANDOFF_PATH = "/oauth/desktop-handoff";
 const CALLBACK_PATHS = new Set([
   "/mcp/oauth/callback",
   "/federated/oauth/callback",
-  "/craft/v1/apps/oauth/callback",
   "/oauth-config/callback",
 ]);
 const CALLBACK_PATTERNS = [

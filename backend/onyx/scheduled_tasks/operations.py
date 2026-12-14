@@ -20,7 +20,7 @@ from onyx.db.enums import (
 )
 from onyx.db.integration_policy import (
     delete_removed_integration__no_commit,
-    list_task_integration_links,
+    list_task_link_settings,
 )
 from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
@@ -45,7 +45,6 @@ from onyx.integrations.craft import (
     task_integration_problems,
 )
 from onyx.integrations.models import ActionSettings
-from onyx.integrations.policy import parse_action_settings
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
@@ -134,10 +133,11 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         else [],
         integrations=[
             IntegrationLinkConfiguration(
-                integration_id=link.integration_id,
-                action_settings=parse_action_settings(link.action_settings),
+                integration_id=integration_id, action_settings=settings
             )
-            for link in list_task_integration_links(db_session, task.id)
+            for integration_id, settings in list_task_link_settings(
+                db_session, task.id
+            ).items()
         ],
     )
 
@@ -201,11 +201,9 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
     task_ids = [task.id for task in tasks]
     last_runs = latest_runs_for_tasks(db_session, task_ids)
-    problems = task_integration_problems(db_session, user, task_ids)
     return [
         ScheduledTaskListItem(
             **_base_fields(task, last_runs.get(task.id)),
-            integration_problems=problems[task.id],
             unviewed_run_count=unviewed.get(task.id, 0),
         )
         for task in tasks
@@ -314,7 +312,7 @@ def run_task_now(db_session: Session, user: User, task_id: UUID) -> RunNowRespon
     )
     if has_in_flight_run_for_task(db_session=db_session, task_id=task.id):
         raise OnyxError(
-            OnyxErrorCode.CONFLICT, "A run of this task is already in progress"
+            OnyxErrorCode.CONFLICT, "A run of this automation is already in progress"
         )
     run = insert_run(
         db_session=db_session,
@@ -353,7 +351,6 @@ def _approval_lists(
             ApprovalIntegration(
                 id=view.id,
                 name=view.name,
-                app_type=view.app_type,
                 needs_sign_in=view.status.state
                 in (ConnectionState.NOT_CONNECTED, ConnectionState.NEEDS_RECONNECT),
             )
@@ -361,8 +358,7 @@ def _approval_lists(
         ]
         skills = [
             ApprovalSkill(
-                # A built-in's version is its Skill row; a custom skill is its
-                # plugin.
+                # A built-in's version is its id. A custom skill's is its plugin.
                 id=skill.version_id if skill.plugin_id is None else skill.plugin_id,
                 source="builtin" if skill.plugin_id is None else "custom",
                 name=skill.name,

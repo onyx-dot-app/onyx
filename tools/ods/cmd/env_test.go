@@ -47,7 +47,7 @@ func TestQueryContainerPorts_usesRunningContainersOnly(t *testing.T) {
 	composeFakeTool(t, bin, "docker", `case "$2" in *-relational_db-1|*-object-store-1) echo "0.0.0.0:3$3" ;; *) exit 1 ;; esac`)
 	logs := composeCaptureLog(t)
 
-	resolved := queryContainerPorts("proj")
+	resolved := queryContainerPorts("proj", 0)
 
 	wantEnv := map[string]string{
 		"POSTGRES_HOST_PORT":     "35432",
@@ -71,6 +71,20 @@ func TestQueryContainerPorts_usesRunningContainersOnly(t *testing.T) {
 		"level=warning msg=inference_model_server: container not running, skipping getting its port.\n"
 	if logs.String() != wantLogs {
 		t.Fatalf("expected logs %q, got %q", wantLogs, logs.String())
+	}
+}
+
+func TestQueryContainerPorts_usesTheRecordedSharedModelServerPort(t *testing.T) {
+	bin := composeFakeBin(t)
+	composeFakeTool(t, bin, "docker", `echo "0.0.0.0:1$3"`)
+
+	resolved := queryContainerPorts("proj", 9123)
+
+	if got := resolved.AppEnv()["MODEL_SERVER_PORT"]; got != "9123" {
+		t.Fatalf("MODEL_SERVER_PORT = %q, want the recorded shared port 9123", got)
+	}
+	if got := composeCalls(t, bin, "docker"); slices.Contains(got, "port proj-inference_model_server-1 9000") {
+		t.Fatalf("probed the stack's own model server container: %q", got)
 	}
 }
 

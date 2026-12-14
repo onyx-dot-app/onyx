@@ -11,6 +11,11 @@ export interface TimelineStepComposerProps {
   status?: TimelineEntryStatus;
   /** The step's key: its rows keep their open state in the run card. */
   stepId?: string;
+  /** A short status on the first row, such as what the step waits for. */
+  note?: string;
+  /** The first row's title while the step waits or stopped: the call's name
+   *  as its request names it. */
+  neutralTitle?: string;
 }
 
 /**
@@ -21,6 +26,8 @@ export function TimelineStepComposer({
   results,
   status = "done",
   stepId,
+  note,
+  neutralTitle,
 }: TimelineStepComposerProps) {
   return (
     <>
@@ -35,10 +42,12 @@ export function TimelineStepComposer({
             icon={result.icon as IconFunctionComponent | undefined}
             title={result.status ?? undefined}
             doneTitle={result.doneStatus ?? undefined}
+            neutralTitle={index === 0 ? neutralTitle : undefined}
             titleKey={result.statusKey}
             defaultExpanded={result.isExpanded}
             body={result.content}
             headerAccessory={result.headerAccessory}
+            note={index === 0 ? note : undefined}
           />
         )
       )}

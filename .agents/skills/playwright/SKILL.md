@@ -101,7 +101,7 @@ await loginAsWorkerUser(page, testInfo.workerIndex);
 Tests start pre-authenticated as admin — navigate and test directly:
 
 ```typescript
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 
 test.describe("Feature Name", () => {
   test("should describe expected behavior clearly", async ({ page }) => {
@@ -115,7 +115,7 @@ test.describe("Feature Name", () => {
 **User isolation** — tests that modify visible app state (creating assistants, sending chat messages, pinning items) should run as a **worker-specific user** and clean up resources in `afterAll`. Global setup provisions a pool of worker users (`worker0@example.com` through `worker7@example.com`). `loginAsWorkerUser` maps `testInfo.workerIndex` to a pool slot via modulo, so retry workers (which get incrementing indices beyond the pool size) safely reuse existing users. This ensures parallel workers never share user state, keeps usernames deterministic for screenshots, and avoids cross-contamination:
 
 ```typescript
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 
 test.beforeEach(async ({ page }, testInfo) => {
@@ -199,8 +199,10 @@ await page.getByTestId("chat-intro").waitFor({ state: "visible", timeout: 10000 
 // Wait for URL change
 await page.waitForFunction(() => window.location.href.includes("chatId="), null, { timeout: 10000 });
 
-// Wait for network response
-await page.waitForResponse(resp => resp.url().includes("/api/chat") && resp.status() === 200);
+// Wait for a network response: start the wait before the action that sends the request
+const response = page.waitForResponse(resp => resp.url().includes("/api/chat") && resp.status() === 200);
+await sendButton.click();
+await response;
 ```
 
 ## Best Practices
@@ -212,6 +214,6 @@ await page.waitForResponse(resp => resp.url().includes("/api/chat") && resp.stat
 5. **No hardcoded waits** — use the auto-retrying matchers (`web/tests/e2e/README.md`), `waitFor`, or `waitForLoadState`; never `waitForTimeout`
 6. **Parallel-safe** — no shared mutable state between tests. Prefer static, human-readable names (e.g. `"E2E-CMD Chat 1"`) and clean up resources by ID in `afterAll`. This keeps screenshots deterministic and avoids needing to mask/hide dynamic text. Only fall back to timestamps (`\`test-${Date.now()}\``) when resources cannot be reliably cleaned up or when name collisions across parallel workers would cause functional failures
 7. **Error context** — catch and re-throw with useful debug info (page text, URL, etc.)
-8. **Tag slow tests** — mark serial/slow tests with `@exclusive` in the test title
+8. **Shared state goes in `@exclusive`** — put `@exclusive` in the title of a test that changes workspace-wide state (settings, default group, default agent, default LLM or web search provider) or the state of a user that other specs share (such as the admin). The `exclusive` project runs these tests one at a time
 9. **Visual regression** — use `expectScreenshot()` for UI consistency checks
 10. **Minimal comments** — only comment to clarify non-obvious intent; never restate what the next line of code does

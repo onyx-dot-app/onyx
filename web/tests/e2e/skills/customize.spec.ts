@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { InputBar } from "@tests/e2e/chat/InputBar";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { SkillsLibraryPage } from "@tests/e2e/pages/SkillsLibraryPage";

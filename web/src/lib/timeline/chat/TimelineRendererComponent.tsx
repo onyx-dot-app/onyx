@@ -10,6 +10,8 @@ import {
   RendererOutput,
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import { findRenderer } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
+import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
+import type { TimelineEntryStatus } from "@/lib/timeline/types";
 
 /** Extended result that includes collapse state */
 export interface TimelineRendererResult extends RendererResult {
@@ -50,8 +52,18 @@ export interface TimelineRendererComponentProps {
   isHover?: boolean;
   /** Override render type (if not set, derives from defaultExpanded) */
   renderTypeOverride?: RenderType;
-  /** Children render function - receives extended result with collapse state (single or array) */
-  children: (result: TimelineRendererOutput) => JSX.Element;
+  /** The step's status, which decides its row's title and icon. Without a
+   *  render function, the results render as the step's rows with it. */
+  stepStatus?: TimelineEntryStatus;
+  /** A short status on the step's first row, such as what it waits for. */
+  stepNote?: string;
+  /** The step's title while it waits or stopped: the call's name as its
+   *  request names it. */
+  stepNeutralTitle?: string;
+  /** The step's key: its rows keep their open state in the run card. */
+  stepId?: string;
+  /** Renders the results some other way than as the step's rows. */
+  children?: (result: TimelineRendererOutput) => JSX.Element;
 }
 
 // Custom comparison function to prevent unnecessary re-renders
@@ -69,8 +81,12 @@ function arePropsEqual(
     prev.isLastStep === next.isLastStep &&
     prev.isHover === next.isHover &&
     prev.defaultExpanded === next.defaultExpanded &&
-    prev.renderTypeOverride === next.renderTypeOverride
-    // Skipping chatState (memoized upstream)
+    prev.renderTypeOverride === next.renderTypeOverride &&
+    prev.stepStatus === next.stepStatus &&
+    prev.stepNote === next.stepNote &&
+    prev.stepNeutralTitle === next.stepNeutralTitle &&
+    prev.stepId === next.stepId
+    // Skipping chatState (memoized upstream) and children (inline)
   );
 }
 
@@ -86,8 +102,23 @@ export const TimelineRendererComponent = React.memo(
     isLastStep,
     isHover = false,
     renderTypeOverride,
+    stepStatus,
+    stepNote,
+    stepNeutralTitle,
+    stepId,
     children,
   }: TimelineRendererComponentProps) {
+    const render =
+      children ??
+      ((results: TimelineRendererOutput) => (
+        <TimelineStepComposer
+          results={results}
+          status={stepStatus}
+          note={stepNote}
+          neutralTitle={stepNeutralTitle}
+          stepId={stepId}
+        />
+      ));
     const [isExpanded, setIsExpanded] = useState(defaultExpanded);
     const handleToggle = useCallback(() => setIsExpanded((prev) => !prev), []);
     const RendererFn = findRenderer({ packets });
@@ -95,7 +126,7 @@ export const TimelineRendererComponent = React.memo(
       renderTypeOverride ?? (isExpanded ? RenderType.FULL : RenderType.COMPACT);
 
     if (!RendererFn) {
-      return children([
+      return render([
         {
           icon: null,
           status: null,
@@ -135,7 +166,7 @@ export const TimelineRendererComponent = React.memo(
         isHover={isHover}
       >
         {(rendererOutput: RendererOutput) =>
-          children(rendererOutput.map((result) => enhanceResult(result)))
+          render(rendererOutput.map((result) => enhanceResult(result)))
         }
       </RendererFn>
     );

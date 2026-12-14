@@ -156,15 +156,14 @@ test.describe("Appearance Theme Settings @exclusive", () => {
 
     const saveButton = page.getByRole("button", { name: "Apply Changes" });
     await expect(saveButton).toBeEnabled();
-    await saveButton.click();
-
-    const response = await page.waitForResponse(
+    const saved = page.waitForResponse(
       (r) =>
         r.url().includes("/api/admin/enterprise-settings") &&
         r.request().method() === "PUT",
       { timeout: 10000 }
     );
-    expect(response.status()).toBe(200);
+    await saveButton.click();
+    expect((await saved).status()).toBe(200);
 
     await expect(page.getByText(/successfully/i)).toBeVisible({
       timeout: 5000,

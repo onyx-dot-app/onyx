@@ -49,6 +49,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -364,9 +365,8 @@ def test_search_returns_results(
 ) -> None:
     """Search returns results containing the seeded document content."""
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
-    phrase = "cli-search-unique-phrase-alpha"
+    phrase = f"cli-search-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(cli_binary, ["search", phrase], pat=pat_token, timeout=120)
 
@@ -384,9 +384,8 @@ def test_search_raw(
 ) -> None:
     """--raw outputs the full SearchResponse as JSON."""
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
-    phrase = "cli-search-raw-unique-phrase"
+    phrase = f"cli-search-raw-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(
         cli_binary, ["search", "--raw", phrase], pat=pat_token, timeout=120
@@ -409,9 +408,8 @@ def test_search_truncation(
 ) -> None:
     """--max-output keeps stdout valid JSON and adds truncation metadata."""
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
-    phrase = "cli-search-truncation-unique"
+    phrase = f"cli-search-truncation-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(
         cli_binary,
@@ -472,9 +470,8 @@ def test_search_source_filter(
 ) -> None:
     """--source filters results to matching source types."""
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
-    phrase = "cli-search-source-filter-unique"
+    phrase = f"cli-search-source-filter-{uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, phrase, api_key)
-    DocumentManager.wait_until_searchable([phrase], admin_user)
 
     result = run_cli(
         cli_binary,
@@ -500,16 +497,13 @@ def test_search_agent_id(
     cc_pair_in = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     cc_pair_out = CCPairManager.create_from_scratch(user_performing_action=admin_user)
 
-    shared_phrase = "cli-search-agent-scope-unique"
+    shared_phrase = f"cli-search-agent-scope-{uuid4().hex}"
     # Suffixes ("in scope" / "out of scope") must not be substrings of each
     # other so the negative assertion below stays meaningful.
     included_content = f"{shared_phrase} in scope"
     excluded_content = f"{shared_phrase} out of scope"
     DocumentManager.seed_doc_with_content(cc_pair_in, included_content, api_key)
     DocumentManager.seed_doc_with_content(cc_pair_out, excluded_content, api_key)
-    DocumentManager.wait_until_searchable(
-        [included_content, excluded_content], admin_user
-    )
 
     doc_set = DocumentSetManager.create(
         cc_pair_ids=[cc_pair_in.id],

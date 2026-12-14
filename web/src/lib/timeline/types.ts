@@ -1,5 +1,10 @@
-/** Where an entry is in its life. */
-export type TimelineEntryStatus = "streaming" | "done" | "error" | "stopped";
+/** Where an entry is in its life. "waiting": the entry waits for the user. */
+export type TimelineEntryStatus =
+  | "streaming"
+  | "waiting"
+  | "done"
+  | "error"
+  | "stopped";
 
 /**
  * One item of a timeline: a reasoning block, a tool call, or another step.

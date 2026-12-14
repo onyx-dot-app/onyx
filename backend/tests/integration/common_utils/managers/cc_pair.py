@@ -18,6 +18,7 @@ from onyx.server.documents.models import (
     DocumentSyncStatus,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
+from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.connector import ConnectorManager
 from tests.integration.common_utils.managers.credential import CredentialManager
@@ -447,6 +448,7 @@ class CCPairManager:
                     and fetched_cc_pair.last_success > after
                 ):
                     print(f"Indexing complete: cc_pair={cc_pair.id}")
+                    DocumentIndexClient().refresh()
                     return
 
                 if fail_on_repeated_error and fetched_cc_pair.in_repeated_error_state:
@@ -510,7 +512,8 @@ class CCPairManager:
             last_pruned = CCPairManager.last_pruned(cc_pair, user_performing_action)
             if last_pruned and last_pruned > after:
                 print(f"Pruning complete: cc_pair={cc_pair.id}")
-                break
+                DocumentIndexClient().refresh()
+                return
 
             elapsed = time.monotonic() - start
             if elapsed > timeout:
@@ -712,7 +715,8 @@ class CCPairManager:
 
             if len(synced_doc_ids) >= number_of_updated_docs and not missing_doc_ids:
                 print(f"all docs synced: cc_pair={cc_pair.id}")
-                break
+                DocumentIndexClient().refresh()
+                return
 
             elapsed = time.monotonic() - start
             if elapsed > timeout:
@@ -740,20 +744,15 @@ class CCPairManager:
         while True:
             cc_pairs = CCPairManager.get_indexing_statuses(user_performing_action)
             if cc_pair_id:
-                found = False
-                for cc_pair in cc_pairs:
-                    if cc_pair.cc_pair_id == cc_pair_id:
-                        found = True
-                        break
-
-                if not found:
-                    return
+                done = all(cc_pair.cc_pair_id != cc_pair_id for cc_pair in cc_pairs)
             else:
-                if all(
+                done = all(
                     cc_pair.cc_pair_status != ConnectorCredentialPairStatus.DELETING
                     for cc_pair in cc_pairs
-                ):
-                    return
+                )
+            if done:
+                DocumentIndexClient().refresh()
+                return
 
             if time.monotonic() - start > MAX_DELAY:
                 raise TimeoutError(

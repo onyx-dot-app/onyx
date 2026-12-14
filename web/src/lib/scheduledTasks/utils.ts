@@ -2,12 +2,11 @@
  * Small utilities for the Scheduled Tasks UI.
  */
 
-import type { LinkValue, PolicyValue } from "@/lib/integrations/types";
+import type { LinkValue, EffectivePolicy } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 import type {
   TaskActionSettings,
   TaskActionView,
-  TaskIntegrationProblem,
 } from "@/lib/scheduledTasks/taskTypes";
 
 export const INHERIT_ALL: TaskActionSettings = {
@@ -20,14 +19,14 @@ export function taskActionValue(
   settings: TaskActionSettings,
   action: TaskActionView
 ): LinkValue {
-  return settings.actions[action.key] ?? settings.default;
+  return settings.actions[action.id] ?? settings.default;
 }
 
 /** How a run of the task treats an action. */
 export function taskActionPolicy(
   settings: TaskActionSettings,
   action: TaskActionView
-): PolicyValue {
+): EffectivePolicy {
   const value = taskActionValue(settings, action);
   if (value === "blocked" || action.integration_policy === "blocked")
     return "blocked";
@@ -66,10 +65,4 @@ export function isRunUnviewed(run: {
   viewed_revision: number | null;
 }): boolean {
   return (run.viewed_revision ?? 0) < run.revision;
-}
-
-/** Whether a run that uses one of the integrations waits for its fix. A run
- * goes on without a deleted integration. */
-export function blocksRuns(problems: readonly TaskIntegrationProblem[]) {
-  return problems.some((problem) => problem.kind !== "removed");
 }

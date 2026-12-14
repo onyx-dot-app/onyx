@@ -6,7 +6,7 @@ from onyx.agents.runtime import Agent, Run
 from onyx.agents.tools import AgentTool
 from onyx.chat.emitter import Emitter
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
-from onyx.deep_research.tool_definitions import GENERATE_REPORT_TOOL_NAME
+from onyx.chat.renderer import GENERATE_REPORT_TOOL_NAME
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (

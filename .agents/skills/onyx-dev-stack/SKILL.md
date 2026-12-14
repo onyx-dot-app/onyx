@@ -69,14 +69,15 @@ Read `"$ODS" stack up --help` before choosing a different profile:
 - `default` adds the workers needed for ordinary indexing and background tasks.
 - `full` runs the full launch compound for integration work.
 
-Use `--local-model-server` only when changing model-server code. Other profiles use Compose inference and avoid a duplicate local model process.
+Stacks on the machine that use the same model server image share one model server. The first `up` starts it, and the `down` of the last stack that uses it stops it.
+Use `--local-model-server` only when changing model-server code. The stack then runs its own model server from the checkout and does not use the shared one.
 Repeat the profile and local-model flag with `start` or `restart`. Use `up` to change model mode or recover infrastructure.
 
 ## Multiple agents
 
 - Agents in the same worktree share one stack. Reuse a healthy stack through `up` and `status`.
 - By default, worktrees share infrastructure and one active application checkout. Running `up` elsewhere stops the prior managed app before migrations.
-- Use `ods --isolated stack up` for separate state, ports, Compose projects, databases, queues, indexes, and object storage. Repeat `--isolated` for later commands.
+- Use `ods --isolated stack up` for separate state, ports, Compose projects, databases, queues, indexes, and object storage. The model server stays shared. Repeat `--isolated` for later commands.
 - Use `ods web dev` for frontend-only diffs with a healthy managed API. Its Ctrl-C behavior leaves the reused API running.
 - Shared status reports the active checkout. Run stop, down, start, and restart there. Only up transfers ownership.
 - Legacy datasets are preserved. If several exist at first shared startup, select the intended one with `--project`; never choose by timestamps. Stop its legacy stack with `--isolated` before adoption.
@@ -158,11 +159,13 @@ Normal shutdown preserves volumes. Delete database, index, or object-store data 
 
 After shutdown, inspect status to confirm the targeted stack stopped. Check that another running worktree remains available when testing isolation.
 
-When your task is complete, run `"$ODS" --isolated stack down` for an isolated stack you started. Each isolated stack keeps about 4 GB of memory for OpenSearch and the model servers, even after `stack stop`. Do not stop a shared stack, because other worktrees use it.
+When your task is complete, run `"$ODS" --isolated stack down` for an isolated stack you started. Each isolated stack keeps about 3 GB of memory, mostly for OpenSearch, even after `stack stop`. The shared model server keeps about 1 GB until the last stack that uses it runs `down`. Do not stop a shared stack, because other worktrees use it.
 
 ## Find and stop old stacks
 
 Run `"$ODS" stack ls` from any directory. It lists every stack on the machine and prints the command that stops each one. Add `--all` for stopped stacks, `--json` for the same rows with a `next` field. Run `"$ODS" stack ls --help` for the statuses.
+
+`ls` also lists the shared model server and the stacks that use it. It stops with the `down` of the last of them. Do not stop it while stacks use it.
 
 Stop `orphaned` stacks; no worktree owns them. Run the printed command, or confirm with the user before you stop a stack that another agent may still use.
 An orphan whose `next` is `ods stack prune --volumes` has only Docker volumes left. Deleting them deletes its data, so ask the user first.

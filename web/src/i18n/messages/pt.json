@@ -8930,6 +8930,10 @@
           "ariaLabel": "Pesquisar usuários por e-mail",
           "placeholder": "Pesquisar usuários por e-mail…"
         }
+      },
+      "playgroundNote": {
+        "title": "A Onyx paga os modelos do playground",
+        "description": "Os gastos mostram quanto custaria a utilização da sua equipa com estes modelos. No seu próprio Onyx, define orçamentos por pessoa e grupo."
       }
     },
     "users": {
@@ -9102,8 +9106,7 @@
         "toasts": {
           "inviteFailed": "Falha ao convidar usuários",
           "invited": "{count, plural, one {# usuário convidado} other {# usuários convidados}}",
-          "noValidEmails": "Adicione pelo menos um endereço de e-mail válido",
-          "talkToSales": "Falar com vendas"
+          "noValidEmails": "Adicione pelo menos um endereço de e-mail válido"
         }
       },
       "modals": {
@@ -9988,7 +9991,7 @@
     },
     "integrations": {
       "title": "Integrações",
-      "description": "Conecte servidores MCP e aplicativos.",
+      "description": "Configure servidores MCP e apps.",
       "search": "Pesquisar integrações",
       "open": "Abrir {name}",
       "loadFailed": "Não foi possível carregar as integrações.",
@@ -9996,13 +9999,14 @@
         "label": "Adicionar",
         "created": "{name} foi adicionada.",
         "createFailed": "Não foi possível adicionar a integração.",
-        "preset": {
-          "credentialRequired": "Adicione este valor."
-        },
         "name": {
           "title": "Nome",
           "placeholder": "Adicione um nome",
           "required": "Adicione um nome."
+        },
+        "description": {
+          "title": "Descrição",
+          "placeholder": "Descreva o que esta integração faz e quando usá-la"
         },
         "mcp": {
           "url": {
@@ -10022,13 +10026,6 @@
             "streamableHttp": "HTTP com streaming",
             "sse": "Eventos enviados pelo servidor (SSE)"
           }
-        },
-        "owner": {
-          "title": "Proprietário",
-          "personal": "Para mim",
-          "organization": "Para a organização",
-          "personalDescription": "Somente você pode usar a integração. Você pode compartilhá-la depois.",
-          "organizationDescription": "Cada usuário da organização pode ativar a integração."
         },
         "submit": "Adicionar",
         "adding": "Adicionando…",
@@ -10052,10 +10049,22 @@
           },
           "endpoints": {
             "title": "Endpoints",
-            "description": "Coloque um endpoint por linha: o método, o caminho, parâmetros de consulta opcionais e um nome. Cada endpoint vira uma ação.",
+            "description": "Cada endpoint se torna uma ação. Adicione parâmetros de caminho como '{id}' e parâmetros de consulta opcionais como ?status&limit.",
             "placeholder": "GET /tickets?status&limit Listar tickets",
             "required": "Adicione pelo menos um endpoint.",
-            "lineError": "Linha {line} ({text}): {message}"
+            "lineError": "Linha {line} ({text}): {message}",
+            "methodLabel": "Método",
+            "pathLabel": "Caminho",
+            "nameLabel": "Nome da ação",
+            "method": "Método para o endpoint {index}",
+            "path": "Caminho para o endpoint {index}",
+            "name": "Nome para o endpoint {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "Listar tickets",
+            "add": "Adicionar endpoint",
+            "remove": "Remover endpoint {index}",
+            "editAsText": "Editar como texto",
+            "structuredView": "Visualização estruturada"
           }
         },
         "graphql": {
@@ -10078,9 +10087,7 @@
         },
         "menu": {
           "mcpServer": "Servidor MCP",
-          "customApi": "API personalizada",
-          "fromCatalog": "Do catálogo",
-          "searchCatalog": "Pesquisar apps do catálogo"
+          "customApi": "API personalizada"
         },
         "modal": {
           "mcp_server": {
@@ -10119,20 +10126,12 @@
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
           "restUnreachable": "O Onyx não consegue acessar a URL: {detail} Você ainda pode adicioná-la como uma API REST sem especificação. Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
-          "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} e {mutations, plural, one {# mutação} other {# mutações}}",
-          "preset": "App integrado. O Onyx chama a API dele."
+          "graphql": "API GraphQL, {queries, plural, one {# consulta} other {# consultas}} e {mutations, plural, one {# mutação} other {# mutações}}"
         },
         "continue": "Continuar",
         "back": "Voltar",
         "detecting": "Verificando a URL…",
         "advanced": "Avançado",
-        "setup": {
-          "title": "Configurar {name}",
-          "callbackUrl": "URL de retorno",
-          "copyCallbackUrl": "Copiar a URL de retorno",
-          "scopes": "Escopos",
-          "open": "Abrir {name}"
-        },
         "useExisting": {
           "title": "Você já tem {name}",
           "description": "Use-o para este servidor em vez de adicionar uma nova integração.",
@@ -10149,7 +10148,7 @@
       },
       "columns": {
         "name": "Nome",
-        "installation": "Instalação"
+        "state": "Estado"
       },
       "empty": {
         "title": "Nenhuma integração",
@@ -10160,16 +10159,9 @@
       "shape": {
         "mcp_server": "Servidor MCP",
         "openapi": "App REST",
-        "preset": "Aplicativo",
-        "custom": "Aplicativo de padrões de URL",
         "graphql": "App GraphQL"
       },
       "signInSummary": "{mode, select, none {Sem login} shared {{method, select, oauth2 {Conta da organização (OAuth)} api_key {Chave de API da organização} onyx_login {Login do Onyx} managed {Gerenciado pelo Onyx} other {Conta da organização}}} individual {{method, select, oauth2 {Cada usuário (OAuth)} api_key {Cada usuário (chave de API)} onyx_login {Login do Onyx} managed {Gerenciado pelo Onyx} other {Cada usuário}}} other {Desconhecido}}",
-      "status": {
-        "needsSetup": "Requer configuração",
-        "needsReconnect": "Requer reconexão",
-        "ready": "Pronta"
-      },
       "signIn": {
         "mode": {
           "title": "Modo de login",
@@ -10206,8 +10198,7 @@
           "providerMode": {
             "title": "Cliente OAuth",
             "manual": "Inserir os dados do cliente",
-            "discovery": "Registrar um cliente automaticamente",
-            "preset": "Usar o cliente do modelo"
+            "discovery": "Registrar um cliente automaticamente"
           },
           "authorizationUrl": "URL de autorização",
           "tokenUrl": "URL do token",
@@ -10244,28 +10235,24 @@
           "signIn": "Login",
           "createdBy": "Adicionada por",
           "needsSetup": "Requer configuração",
-          "needsSetupDefault": "Conclua as configurações de login na aba Configuração.",
           "delete": {
-            "label": "Desinstalar",
-            "confirmTitle": "Desinstalar {name}?",
-            "confirmDescription": "O Onyx remove a integração com suas conexões e configurações de ações e a remove de cada agente e tarefa. Não é possível desfazer.",
-            "confirm": "Desinstalar"
+            "label": "Excluir",
+            "confirmTitle": "Excluir {name}?",
+            "confirmDescription": "O Onyx remove a integração com suas conexões e configurações de ações e a remove de cada agente e automação. Não é possível desfazer.",
+            "confirm": "Excluir"
           },
-          "deleted": "{name} foi desinstalada.",
-          "deleteFailed": "Não foi possível desinstalar a integração.",
+          "deleted": "{name} excluído.",
+          "deleteFailed": "Não foi possível excluir a integração.",
           "saveFailed": "Não foi possível salvar a alteração.",
           "menu": "Mais ações",
-          "owner": "Proprietário",
-          "urlPatternApp": {
-            "title": "Este app usa padrões de URL",
-            "description": "O Onyx não adiciona mais apps com padrões de URL. Para substituir este app, adicione um app REST personalizado para cada host que seus padrões de URL alcançam. Siga as etapas de configuração da documentação antes de excluir este app."
-          },
           "linkedUrls": {
             "title": "Servidores de plugins vinculados",
             "remove": "Remover {url}",
             "removeFailed": "Não foi possível remover o vínculo."
           },
-          "menuFor": "Mais ações para {name}"
+          "menuFor": "Mais ações para {name}",
+          "descriptionPlaceholder": "Descreva o que esta integração faz e quando usá-la",
+          "descriptionSaved": "Descrição salva."
         },
         "configuration": {
           "readOnly": "Você pode ver esta integração, mas não pode alterá-la.",
@@ -10296,12 +10283,7 @@
             "disconnected": "A conta da organização foi desconectada.",
             "failed": "Não foi possível alterar a conexão da organização.",
             "newToken": "Obter novo token",
-            "disconnectBlocked": "Esta integração é obrigatória. Reduza a configuração de instalação antes de desconectar a conta da organização."
-          },
-          "preset": {
-            "title": "Configurações da conta",
-            "description": "Insira novos valores para substituir as configurações da conta e o cliente OAuth salvos. Deixe os campos vazios para mantê-los.",
-            "credentialRequired": "Preencha cada campo para substituir as configurações da conta."
+            "requiredNoDisconnect": "Você não pode desconectar a conta da organização de uma integração obrigatória. Altere o acesso dela primeiro."
           }
         },
         "actions": {
@@ -10338,17 +10320,6 @@
           }
         }
       },
-      "installation": {
-        "select": "Configuração de instalação de {name}",
-        "saved": "{name} agora é {policy}.",
-        "saveFailed": "Não foi possível salvar a configuração de instalação.",
-        "title": "Configuração de Instalação",
-        "description": "Quem recebe esta integração na organização.",
-        "notAvailable": "Privada. Só a usam o proprietário e as pessoas com quem ela é compartilhada.",
-        "required": "Os membros que entram com a própria conta precisam conectá-la antes de usar o chat.",
-        "needsSetup": "Conclua a configuração antes de dar esta integração a mais pessoas. Você pode reduzir a configuração."
-      },
-      "ownedBy": "Proprietário: {owner}",
       "groupAccess": {
         "saved": "Configurações de grupo de {name} salvas.",
         "saveFailed": "Não foi possível salvar a configuração de grupo."
@@ -10363,14 +10334,80 @@
         "retry": "Tentar novamente"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, one {Desinstalar # integração?} other {Desinstalar # integrações?}}",
-        "deleted": "{count, plural, one {# integração desinstalada} other {# integrações desinstaladas}}",
-        "deleteFailure": "{count, plural, one {Não foi possível desinstalar # integração} other {Não foi possível desinstalar # integrações}}"
+        "deleteTitle": "{count, plural, one {Excluir # integração?} other {Excluir # integrações?}}",
+        "deleted": "{count, plural, one {# integração excluída} other {# integrações excluídas}}",
+        "deleteFailure": "{count, plural, one {Não foi possível excluir # integração} other {Não foi possível excluir # integrações}}"
       },
       "select": "Selecionar {name}",
       "selectReason": {
-        "notManaged": "Você só pode excluir suas próprias integrações privadas.",
-        "onyxProvided": "A Onyx fornece este app, então você não pode excluí-lo."
+        "notManaged": "Você só pode excluir as integrações que gerencia.",
+        "onyxProvided": "A Onyx fornece este app, então você não pode excluí-lo.",
+        "catalogEntry": "Esta é uma entrada do catálogo do Onyx, não uma integração."
+      },
+      "access": {
+        "title": "Acesso",
+        "description": "Quem na organização pode conectar esta integração.",
+        "select": "Acesso de {name}",
+        "saved": "Acesso de {name} salvo.",
+        "saveFailed": "Não foi possível salvar o acesso.",
+        "off": "Os membros não podem conectá-la. Só a usam os grupos e usuários a quem ela foi dada.",
+        "available": "Os membros podem conectá-la.",
+        "required": "Cada membro deve conectá-la antes de usar o chat.",
+        "needsSetup": "Você pode dar mais acesso quando a configuração terminar.",
+        "inherit": "Igual para todos",
+        "inheritDescription": "O grupo recebe o acesso de todos.",
+        "everyone": "Todos",
+        "users": {
+          "title": "Usuários",
+          "description": "Esses usuários podem conectar a integração, seja qual for o acesso para todos.",
+          "empty": "Nenhum usuário.",
+          "remove": "Remover {name}",
+          "add": "Adicionar usuários"
+        },
+        "save": "Salvar",
+        "saving": "Salvando..."
+      },
+      "catalog": {
+        "setUp": "Configurar",
+        "setUpLabel": "Configurar {name}",
+        "title": "Configurar {name}",
+        "loadFailed": "Não foi possível carregar o catálogo do Onyx.",
+        "retry": "Tentar novamente",
+        "notFound": "O catálogo do Onyx não tem esta entrada.",
+        "cannotSetUp": "Você não pode configurar integrações do catálogo do Onyx.",
+        "products": {
+          "title": "Produtos",
+          "description": "O chat pode usar as ferramentas de cada produto que você ativar.",
+          "required": "Ative pelo menos um produto."
+        },
+        "steps": {
+          "title": "Criar o app OAuth",
+          "description": "Siga estes passos no console do fornecedor e depois insira o cliente.",
+          "open": "Abrir",
+          "redirectUri": "URI de redirecionamento",
+          "copyRedirectUri": "Copiar o URI de redirecionamento",
+          "enableCommand": "Comando para ativar as APIs",
+          "copyEnableCommand": "Copiar o comando"
+        },
+        "client": {
+          "id": "ID do cliente",
+          "secret": "Segredo do cliente",
+          "required": "Insira o ID do cliente."
+        },
+        "access": {
+          "title": "Acesso",
+          "description": "Quem na organização pode conectar esta integração."
+        },
+        "advanced": "Avançado",
+        "ownClient": {
+          "title": "Usar seu próprio app OAuth",
+          "description": "Faça login com um app OAuth da sua organização. Os produtos que precisam de mais acesso ficam disponíveis."
+        },
+        "cancel": "Cancelar",
+        "submit": "Configurar",
+        "submitting": "Configurando...",
+        "created": "{name} está configurado.",
+        "createFailed": "Não foi possível configurar {name}."
       }
     },
     "plugins": {
@@ -10843,8 +10880,7 @@
         },
         "openIntegration": {
           "label": "Abrir ações de {integration}"
-        },
-        "sharedWider": "Algumas pessoas que podem usar este agente não podem usar {integration}. Os chats delas funcionam sem ela. Compartilhe {integration} com elas para dar acesso."
+        }
       }
     },
     "filters": {
@@ -11843,11 +11879,6 @@
         "attachFilesButton": {
           "tooltip": "Anexar arquivos"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "A pesquisa profunda está desativada no modo multimodelo",
-          "incognitoTooltip": "A pesquisa profunda não está disponível no modo anônimo",
-          "label": "Pesquisa profunda"
-        },
         "incognitoNotice": {
           "text": "Este chat não aparecerá no seu histórico nem será usado para a memória."
         },
@@ -11860,7 +11891,8 @@
           "placeholder": "Como posso ajudar você hoje?",
           "queuedPlaceholder": "Pressione a seta para cima para editar as mensagens na fila",
           "searchPlaceholder": "Pesquisar nas fontes conectadas",
-          "speakingPlaceholder": "O {appName} está falando..."
+          "speakingPlaceholder": "O {appName} está falando...",
+          "readOnlyPlaceholder": "Só de leitura"
         },
         "sendButton": {
           "processingFilesTooltip": "Aguardando o processamento dos arquivos anexados",
@@ -11893,6 +11925,9 @@
         "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
         "noModels": {
           "askAdminTooltip": "O chat ainda não está pronto. Peça ao seu administrador para conectar um modelo de IA e você poderá começar."
+        },
+        "readOnly": {
+          "tooltip": "O playground é só de leitura: a avaliação terminou."
         }
       },
       "baseInputBar": {
@@ -12303,7 +12338,7 @@
       },
       "rateLimitBanner": {
         "playground": {
-          "text": "Este é um limite do playground. O seu próprio Onyx não o tem. <link>Falar com vendas</link>."
+          "text": "Este é um limite do playground. O seu próprio Onyx não o tem."
         },
         "defaultError": {
           "text": "Você atingiu seu limite de uso."
@@ -12900,19 +12935,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {Criando uma tarefa agendada} failed {Não foi possível criar a tarefa agendada} canceled {Cancelado} other {Tarefa agendada criada}}"
+            "status": "{phase, select, running {Criando uma automação} failed {Não foi possível criar a automação} canceled {Cancelado} other {Automação criada}}"
           },
           "update": {
-            "status": "{phase, select, running {Atualizando a tarefa agendada} failed {Não foi possível atualizar a tarefa agendada} canceled {Cancelado} other {Tarefa agendada atualizada}}"
+            "status": "{phase, select, running {Atualizando a automação} failed {Não foi possível atualizar a automação} canceled {Cancelado} other {Automação atualizada}}"
           },
           "delete": {
-            "status": "{phase, select, running {Excluindo a tarefa agendada} failed {Não foi possível excluir a tarefa agendada} canceled {Cancelado} other {Tarefa agendada excluída}}"
+            "status": "{phase, select, running {Excluindo a automação} failed {Não foi possível excluir a automação} canceled {Cancelado} other {Automação excluída}}"
           },
           "list": {
-            "status": "{phase, select, running {Verificando as tarefas agendadas} failed {Não foi possível verificar as tarefas agendadas} canceled {Cancelado} other {Tarefas agendadas verificadas}}"
+            "status": "{phase, select, running {Verificando as automações} failed {Não foi possível verificar as automações} canceled {Cancelado} other {Automações verificadas}}"
           },
           "runNow": {
-            "status": "{phase, select, running {Iniciando uma execução da tarefa agendada} failed {Não foi possível iniciar a tarefa agendada} canceled {Cancelado} other {Execução da tarefa agendada iniciada}}"
+            "status": "{phase, select, running {Iniciando uma execução da automação} failed {Não foi possível iniciar a automação} canceled {Cancelado} other {Execução da automação iniciada}}"
           },
           "task": {
             "nextRun": "{schedule} · Próxima execução {time} · {timeZone}",
@@ -12920,11 +12955,18 @@
             "paused": "{schedule} · Pausada",
             "open": "Abrir"
           }
+        },
+        "request": {
+          "waitingForApproval": "Aguardando sua aprovação",
+          "waitingForAnswer": "Aguardando sua resposta",
+          "waitingForOwnerApproval": "Aguardando a aprovação do proprietário",
+          "waitingForOwnerAnswer": "Aguardando a resposta do proprietário",
+          "notRun": {
+            "rejected": "Não executada: rejeitada",
+            "disabled": "Não executada: bloqueada por política",
+            "cancelled": "Não executada: cancelada"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent} quer executar {tool}",
-        "autoApprovedReason": "Modelo de aprovação automática: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12935,9 +12977,8 @@
           "label": "Continuar"
         },
         "card": {
-          "title": "Conecte {name} para continuar",
+          "title": "{requester} quer conectar {name}",
           "description": "A resposta continua quando você se conecta.",
-          "adminTitle": "{name} precisa de um administrador",
           "adminDescription": "Um administrador precisa configurá-la, ativá-la ou dar acesso a você. Depois continue aqui, ou selecione Agora não."
         },
         "notNow": {
@@ -12952,7 +12993,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {O agente tem uma pergunta} other {O agente tem # perguntas}}",
+        "agentRequest": "{agent} quer sua resposta",
         "other": {
           "placeholder": "Outra: digite sua própria resposta",
           "ariaLabel": "Outra resposta para {header}"
@@ -12967,12 +13008,20 @@
           "unanswered": "{count, plural, one {Responda à pergunta {numbers} para enviar.} other {Responda às perguntas {numbers} para enviar.}}"
         },
         "submitError": "Não foi possível enviar suas respostas. Tente novamente.",
+        "elicitation": {
+          "header": "{server} pede a sua resposta",
+          "decline": "Recusar",
+          "skippedTime": "Este horário não existe no seu fuso horário. Insira outro horário."
+        },
         "record": {
           "answeredCount": "{count, plural, one {# pergunta respondida} other {# perguntas respondidas}}",
           "answeredInChat": "Respondida no chat",
           "cancelled": "Não respondida",
-          "closed": "Não está mais aguardando",
+          "declined": "Recusado",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {Pergunta} other {# perguntas}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13986,14 @@
         "year": "Últimos 12 meses"
       },
       "noMatch": "Nenhuma fonte corresponde."
+    },
+    "requestsDock": {
+      "label": "Solicitações aguardando você",
+      "resolvedElsewhere": {
+        "toast": "Esta solicitação já foi respondida em outro lugar."
+      },
+      "announce": "Nova solicitação: {name}",
+      "questionName": "Uma pergunta"
     }
   },
   "common": {
@@ -14466,30 +14523,119 @@
     },
     "playground": {
       "caps": {
-        "connectorsTooltip": "O limite de conectores do playground foi atingido. Remova um ou fale com vendas.",
+        "connectorsTooltip": "O limite de conectores do playground foi atingido. Remova um para adicionar outro.",
         "title": "Limites do playground",
-        "connectors": "Conectores: {used} de {limit} configurados. O seu próprio Onyx não tem este limite. [Falar com vendas]({salesUrl})",
-        "connectorsReached": "A sua equipa atingiu o limite do playground de {limit} conectores. Remova um ou [fale com vendas]({salesUrl}) para o aumentar.",
+        "connectors": "Conectores: {used} de {limit} configurados. O seu próprio Onyx não tem este limite.",
+        "connectorsReached": "A sua equipa atingiu o limite do playground de {limit} conectores. Remova um para adicionar outro.",
         "sitemapPages": "No playground, o sitemap de um conector web pode listar até {limit} páginas. O seu próprio Onyx não tem este limite.",
         "connectorFileSize": "No playground, cada ficheiro carregado pode ter até {limit} MB, e cada ficheiro de um zip conta à parte. O seu próprio Onyx não tem este limite.",
         "mcpServers": "Servidores MCP: {used} de {limit} adicionados.",
         "customApis": "APIs personalizadas (OpenAPI ou GraphQL): {used} de {limit} adicionadas.",
-        "integrationsFooter": "Quando atingir um limite, remova um para adicionar outro. O seu próprio Onyx não tem estes limites. [Falar com vendas]({salesUrl})",
-        "mcpServersTooltip": "O limite de servidores MCP do playground foi atingido. Remova um ou fale com vendas.",
-        "customApisTooltip": "O limite de APIs personalizadas do playground foi atingido. Remova uma ou fale com vendas."
+        "integrationsFooter": "Quando atingir um limite, remova um para adicionar outro. O seu próprio Onyx não tem estes limites.",
+        "mcpServersTooltip": "O limite de servidores MCP do playground foi atingido. Remova um para adicionar outro.",
+        "customApisTooltip": "O limite de APIs personalizadas do playground foi atingido. Remova uma para adicionar outra."
       },
       "restricted": {
         "enterprise": {
-          "description": "Este é um recurso Enterprise. Não está disponível no playground. O seu próprio Onyx o inclui. [Falar com vendas]({salesUrl})"
+          "description": "Este é um recurso Enterprise. Não está disponível no playground. O seu próprio Onyx o inclui."
+        },
+        "ownBudgets": {
+          "description": "A Onyx define os limites do playground. No seu próprio Onyx, define aqui orçamentos para o espaço de trabalho, os grupos e as pessoas."
         },
         "ownKeys": {
-          "description": "Configuramos as nossas próprias chaves de modelo para que possa experimentar os recursos. O seu próprio Onyx funciona com as suas chaves. [Falar com vendas]({salesUrl})"
+          "description": "Configuramos as nossas próprias chaves de modelo para que possa experimentar os recursos. O seu próprio Onyx funciona com as suas chaves."
         },
         "switchedOff": {
-          "description": "Este recurso está desativado no playground. O seu próprio Onyx o inclui. [Falar com vendas]({salesUrl})"
+          "description": "Este recurso está desativado no playground. O seu próprio Onyx o inclui."
         },
         "title": "Limite do playground",
         "tooltip": "Não disponível no playground. O seu próprio Onyx o inclui."
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {# dia restante} other {# dias restantes}}",
+          "tooltip": "O teste termina em {date}"
+        },
+        "lastDay": {
+          "title": "Último dia",
+          "tooltip": "O teste termina hoje"
+        },
+        "ended": {
+          "title": "Teste encerrado",
+          "tooltip": "O teste terminou em {date}"
+        }
+      },
+      "sales": {
+        "button": {
+          "label": "Falar com vendas"
+        },
+        "panel": {
+          "title": "Falar com vendas",
+          "description": "Veja como o Onyx funcionaria para toda a sua empresa: suas fontes, seus modelos, sem limites."
+        },
+        "choose": {
+          "call": {
+            "title": "Agendar uma chamada de 30 minutos",
+            "description": "Escolha o horário que preferir."
+          },
+          "email": {
+            "title": "Perguntar por e-mail",
+            "description": "Respondemos em um dia útil."
+          }
+        },
+        "email": {
+          "emailLabel": "Seu e-mail",
+          "messageLabel": "O que você gostaria de saber?",
+          "messagePlaceholder": "Por exemplo: como o Onyx se conectaria ao nosso SharePoint e Slack",
+          "send": "Enviar",
+          "sending": "Enviando…",
+          "sendFailed": "Não foi possível enviar sua mensagem. Tente novamente."
+        },
+        "sent": {
+          "title": "Obrigado. Responderemos por e-mail.",
+          "description": "Espere uma resposta em {email} em um dia útil. Enquanto isso, você pode continuar usando o playground."
+        },
+        "back": "Voltar",
+        "call": {
+          "loadFailed": "A página de reservas não carregou.",
+          "openPage": "Abrir a página de reservas"
+        },
+        "handoff": {
+          "talkToSales": "Fale com vendas.",
+          "askAdmin": "Fale com seu administrador.",
+          "withTail": "{sentence} {tail}"
+        },
+        "booked": {
+          "title": "Sua chamada está agendada",
+          "description": "Um convite de calendário está a caminho de {email}."
+        },
+        "done": "Voltar ao Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Só de leitura",
+          "tomorrow": "Eliminado amanhã",
+          "today": "Eliminado hoje",
+          "daysLeft": "{count, plural, one {# dia} other {# dias}} até o seu espaço de trabalho ser eliminado",
+          "deletedOn": "O seu espaço de trabalho é eliminado a {date}"
+        },
+        "explainer": {
+          "title": "Só de leitura",
+          "description": "A avaliação terminou. Ainda pode ser prolongada.",
+          "stillWorks": {
+            "title": "Continua a funcionar",
+            "chats": "Abrir os seus chats",
+            "agents": "Ver os seus agentes e definições",
+            "copy": "Copiar o que precisar"
+          },
+          "paused": {
+            "title": "Em pausa",
+            "messages": "Novas mensagens e pesquisa",
+            "uploads": "Carregamentos e novas fontes",
+            "changes": "Convites e alterações"
+          },
+          "continue": "Continuar só de leitura"
+        }
       }
     },
     "placeholders": {
@@ -14613,19 +14759,10 @@
         "ariaLabel": "Rejeitar esta ação",
         "button": "Rejeitar"
       },
-      "record": {
-        "approved": "Aprovado: {headline}",
-        "closed": "Não aguarda mais: {headline}",
-        "disabled": "Desativado: {headline}",
-        "expired": "Tempo esgotado: {headline}",
-        "rejected": "Não aprovado: {headline}",
-        "approvedForChat": "Aprovado para este chat: {headline}",
-        "approvedForCommand": "Aprovado para este comando: {headline}",
-        "approvedForSession": "Aprovado para esta sessão: {headline}",
-        "autoApproved": "Aprovado automaticamente: {headline}"
-      },
       "submitError": "Não foi possível enviar sua decisão. Tente novamente.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} quer executar {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -15068,7 +15205,7 @@
             }
           },
           "scheduledTask": {
-            "title": "Agendar uma tarefa semanal",
+            "title": "Agendar uma automação semanal",
             "hint": {
               "hr": "Uma atualização de sexta-feira sobre o que a equipe fez",
               "engineering": "Uma atualização de sexta-feira sobre o que foi lançado",
@@ -15487,7 +15624,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Seu Chrome",
-        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo e de Deep Research não usam navegador.",
+        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo não usam navegador.",
         "sandboxOption": "Navegador da sandbox",
         "title": "Navegador padrão"
       },
@@ -16007,7 +16144,7 @@
         "label": "Conversas"
       },
       "scheduled": {
-        "label": "Agendadas"
+        "label": "Automações"
       }
     },
     "appSidebar": {
@@ -16765,7 +16902,9 @@
           "notUsed": "Não usado no Onyx",
           "localServers": "Servidores MCP locais ({count})",
           "remoteServers": "Servidores MCP remotos que o Onyx não pode usar ({count})",
-          "skippedHooks": "Hooks que o Onyx ignora ({count})"
+          "skippedHooks": "Hooks que o Onyx ignora ({count})",
+          "inChat": "Usar no chat",
+          "copyChatName": "Copiar {name}"
         },
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",
@@ -16774,7 +16913,10 @@
           "sourceSynced": "Parte de {plugin} · Sincronizado do GitHub",
           "editUploaded": "Parte de {plugin}. Para alterar, envie uma nova versão de {plugin}.",
           "editSynced": "Sincronizado de {repository} no GitHub. Altere lá.",
-          "installNotice": "Esta habilidade é instalada e desinstalada com todo o plugin {plugin}."
+          "installNotice": "Esta habilidade é instalada e desinstalada com todo o plugin {plugin}.",
+          "sourceBuiltIn": "Parte de {plugin} · Integrado ao Onyx",
+          "editBuiltIn": "Parte de {plugin}, que é integrado ao Onyx. Você não pode alterá-lo.",
+          "inChat": "No chat: {name}"
         },
         "actions": {
           "share": "Compartilhar",
@@ -16792,7 +16934,6 @@
         }
       },
       "connection": {
-        "askAdmin": "Pergunte ao seu administrador",
         "connected": "{name} conectada.",
         "disconnected": "{name} desconectada.",
         "failed": "Não foi possível conectar. Tente novamente.",
@@ -16801,15 +16942,14 @@
           "label": "Conectar",
           "ariaLabel": "Conectar {name}"
         },
-        "reconnect": {
-          "label": "Reconectar",
-          "ariaLabel": "Reconectar {name}"
-        },
         "disconnect": {
           "label": "Desconectar",
           "ariaLabel": "Desconectar {name}"
         },
-        "redirectRefused": "Seu navegador bloqueou a aba de login do {name}. Permita pop-ups para este site e tente novamente."
+        "menuLabel": "Mais para {name}",
+        "redirectRefused": "Seu navegador bloqueou a aba de login do {name}. Permita pop-ups para este site e tente novamente.",
+        "usedBy": "Usada por {plugins}",
+        "usedByTooltip": "Desinstale {plugins} para desconectar esta integração."
       },
       "credentials": {
         "title": "Conectar {name}",
@@ -16875,12 +17015,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "O agente não pode usar estas integrações até você conectar sua conta.",
+        "tooltip": "O agente não pode usar estas integrações até que você as conecte.",
         "title": "Conectar Integrações",
-        "description": "Faça login para usar estas integrações neste chat.",
+        "description": "Conecte estas integrações para usá-las neste chat.",
         "hint": "Você pode continuar conversando. O agente não usa uma integração até você conectá-la.",
         "trigger": {
-          "label": "{count, plural, one {# integração precisa de login} other {# integrações precisam de login}}"
+          "label": "{count, plural, one {# integração não conectada} other {# integrações não conectadas}}"
         },
         "done": {
           "label": "Concluído"
@@ -16888,39 +17028,15 @@
       }
     },
     "needs": {
-      "intro": "Um plugin nunca dá acesso a uma integração. Cada linha mostra o seu próprio estado da integração. O plugin funciona sem as integrações que não estão ativadas.",
-      "state": {
-        "on": "Ativado",
-        "turn_on": "Desativado",
-        "sign_in": "Sem login",
-        "no_access": "Sem acesso",
-        "not_added": "Não adicionado",
-        "not_supported": "Não compatível"
-      },
-      "note": {
-        "askAdmin": "Peça a um admin"
-      },
+      "intro": "{name} funciona sem os apps que não estão conectados.",
       "localServer": "Servidor local. O Onyx não executa servidores MCP locais (stdio).",
       "noUrl": "Sem URL de servidor",
-      "turnOn": {
-        "label": "Ativar",
-        "ariaLabel": "Ativar {name}",
-        "failed": "Não foi possível ativar {name}."
-      },
-      "add": {
-        "label": "Adicionar integração",
-        "ariaLabel": "Adicionar a integração {name}"
-      },
       "urlProblem": {
         "variable": "A URL usa uma variável. O Onyx não preenche variáveis.",
         "credential": "A URL contém uma credencial. O Onyx não a guarda.",
         "invalid": "A URL não é uma URL http ou https válida."
       },
-      "label": "Integrações",
-      "columns": {
-        "name": "Nome",
-        "status": "Status"
-      }
+      "label": "Integrações"
     },
     "upload": {
       "title": "Enviar Plugin",
@@ -16956,7 +17072,7 @@
         "warnings": "Avisos",
         "hooks": "Hooks · {count}"
       },
-      "integrationsNote": "Salvar ativa as integrações que você já pode usar. Um plugin nunca dá acesso a uma integração.",
+      "integrationsNote": "Salvar ativa os apps que você já pode usar.",
       "integrationsNoteOff": "O plugin fica desativado após salvar, então nenhuma integração é ativada.",
       "unusedParts": {
         "commands": "Comandos",
@@ -16980,9 +17096,8 @@
       }
     },
     "turnOn": {
-      "title": "{name} está ativado",
-      "description": "Algumas integrações de que este plugin precisa não estão disponíveis para você.",
-      "note": "O plugin funciona sem elas. Um plugin nunca dá acesso a uma integração.",
+      "title": "Conectar apps para {name}",
+      "note": "{name} funciona sem eles. Conecte-os para que {name} possa usar as ferramentas deles.",
       "done": "Concluído"
     },
     "marketplaces": {
@@ -17197,67 +17312,11 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {Conectada} not_connected {Não conectada} needs_reconnect {Requer reconexão} not_set_up {Não configurada} other {Desconhecido}}",
-    "share": {
-      "title": "Compartilhar {name}",
-      "description": "Dê a pessoas específicas acesso para usar esta integração. O compartilhamento permite apenas o uso.",
-      "sharedSignIn": "{name} usa uma conta. As pessoas com acesso usam a conta que você conectou.",
-      "loadFailed": "Não foi possível carregar as pessoas com acesso.",
-      "empty": "Somente você tem acesso.",
-      "remove": {
-        "label": "Remover {name}"
-      },
-      "cancel": {
-        "label": "Cancelar"
-      },
-      "submit": {
-        "label": "Salvar",
-        "pendingLabel": "Salvando..."
-      },
-      "saved": "O acesso de {name} foi salvo.",
-      "failed": "Não foi possível salvar o acesso."
-    },
-    "memberState": {
-      "on": {
-        "label": "Ativada"
-      },
-      "turn_on": {
-        "label": "Ativar"
-      },
-      "sign_in": {
-        "label": "Entrar"
-      },
-      "no_access": {
-        "label": "Sem acesso",
-        "reason": "Sem acesso: esta integração não foi compartilhada com você.",
-        "reasonOwner": "Sem acesso: {owner} não compartilhou com você."
-      }
-    },
-    "menu": {
-      "label": "Mais ações para {name}",
-      "share": "Compartilhar",
-      "publish": {
-        "label": "Publicar na organização",
-        "blocked": "Somente um usuário com a permissão Gerenciar ações em toda a organização pode publicar uma integração.",
-        "confirmTitle": "Publicar {name} na organização?",
-        "confirmMessage": "Depois, cada usuário da organização poderá ativá-la. Os administradores definem a configuração de instalação. As pessoas com quem você compartilhou mantêm o acesso.",
-        "done": "{name} agora está disponível para a organização.",
-        "failed": "Não foi possível publicar a integração."
-      },
-      "toggle": {
-        "off": "Desinstalar",
-        "failed": "Não foi possível alterar a integração.",
-        "onLabel": "Instalar {name}",
-        "offLabel": "Desinstalar {name}"
-      },
-      "disconnect": "Desconectar"
-    },
     "requiredGate": {
       "title": "Conecte suas ferramentas de trabalho",
       "description": "Seu administrador exige estas integrações. Conecte cada uma para continuar.",
       "adminDescription": "Você precisa conectar estas integrações antes de usar o Onyx. Para alterar quais são obrigatórias, abra o painel de administração.",
       "adminPanel": "Abrir painel de administração",
-      "connected": "Conectada",
       "progress": "{connected} de {total} conectadas",
       "continue": "Continuar",
       "signOut": "Sair",
@@ -17273,6 +17332,12 @@
         "tooltip": "Cada membro faz login com a própria conta e tem apenas as próprias permissões"
       },
       "none": "Não precisa de login"
+    },
+    "state": {
+      "member": "{state, select, not_available {Não disponível} not_connected {Não conectado} connected {Conectado} other {Desconhecido}}",
+      "admin": "{state, select, needs_setup {Requer configuração} off {Desativado} available {Disponível} required {Obrigatório} other {Desconhecido}}",
+      "memberReason": "{reason, select, not_set_up {Peça ao seu admin para configurar isto.} no_access {Peça acesso ao seu admin.} organization_not_connected {Peça ao seu admin para corrigir isto.} sign_in_expired {Seu login expirou.} sign_in_revoked {Seu login foi revogado.} sign_in_settings_changed {As configurações de login mudaram.} needs_more_access {Conecte de novo para dar mais acesso.} onyx_login_unavailable {Esta integração usa o seu login único. Saia do Onyx e entre de novo com SSO para usá-la.} not_supported {O Onyx não pode usar este servidor.} product_off {Um produto que este plugin usa está desativado.} other {}}",
+      "adminReason": "{reason, select, not_set_up {Conclua a configuração.} missing_client {Adicione o ID e o segredo do cliente OAuth.} missing_header_template {Adicione o modelo de cabeçalho.} organization_not_connected {Conecte a conta da organização.} needs_own_client {Precisa do seu próprio app OAuth.} tools_not_loaded {As ferramentas carregam após o primeiro login.} other {}}"
     }
   },
   "customize": {
@@ -17334,40 +17399,17 @@
         "description": "Tente outra pesquisa.",
         "clear": "Limpar pesquisa"
       },
-      "row": {
-        "status": {
-          "notSetUp": "Aguardando um administrador",
-          "off": "Não instalada",
-          "forYou": "Instalada para você",
-          "forOrganization": "Instalada pelo seu administrador",
-          "signIn": "<warning>{problem, select, expired {Login expirado} other {Sem login}}</warning> · {fix, select, install {Instale para entrar} signIn {Entre para usar} onyxAgain {Entre no Onyx novamente} onyxSso {Entre no Onyx com login único} other {Aguardando um administrador}}",
-          "why": "{problem, select, expired {Por que o login expirou} other {Por que você não entrou}}"
-        }
-      },
       "adminSettings": "Gerenciar as integrações da sua organização",
       "showAll": "Mostrar todas ({count})",
       "showLess": "Mostrar menos",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "App",
-        "custom": "App"
+        "graphql": "GraphQL"
       },
       "description": "Conexões com servidores MCP e APIs que permitem ao assistente usar suas outras ferramentas.",
       "search": "Pesquisar integrações",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "Pesquise mensagens e publique em canais do Slack.",
-        "GOOGLE_CALENDAR": "Encontre, crie e atualize eventos no Google Agenda.",
-        "GOOGLE_DRIVE": "Pesquise e leia arquivos no Google Drive.",
-        "GMAIL": "Pesquise, leia e rascunhe e-mails no Gmail.",
-        "LINEAR": "Encontre, crie e atualize issues e projetos do Linear.",
-        "GITHUB": "Trabalhe com repositórios, issues e pull requests do GitHub.",
-        "HUBSPOT": "Consulte e atualize contatos, empresas e negócios do HubSpot.",
-        "NOTION": "Pesquise, leia e edite páginas e bancos de dados do Notion.",
-        "ZENDESK": "Pesquise e atualize tickets do Zendesk."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "Não foi possível carregar seus plugins.",
@@ -17400,7 +17442,12 @@
         "title": "Problema",
         "unavailable": "{kind, select, plugin {Você não pode ativar nem desativar este plugin.} other {Você não pode ativar nem desativar esta habilidade.}}",
         "invalid": "{kind, select, plugin {A versão atual deste plugin tem erros. Ele não é executado, e você não pode ativá-lo nem desativá-lo até que o proprietário o corrija.} other {A versão atual desta habilidade tem erros. Ela não é executada, e você não pode ativá-la nem desativá-la até que o proprietário a corrija.}}"
-      }
+      },
+      "editDescription": "Editar",
+      "addDescription": "Adicionar descrição",
+      "save": "Salvar",
+      "saving": "Salvando…",
+      "cancel": "Cancelar"
     },
     "skillPage": {
       "title": "Habilidade",
@@ -17453,9 +17500,7 @@
         "type": "Tipo",
         "signIn": "Login",
         "url": "URL do servidor",
-        "owner": "Proprietário",
-        "you": "Você",
-        "organization": "Organização"
+        "products": "Produtos"
       },
       "usedBy": {
         "title": "Usado por {count, plural, one {# plugin} other {# plugins}}",
@@ -17477,7 +17522,9 @@
     "installed": {
       "title": "Instalados",
       "search": "Pesquisar instalados",
-      "skillCount": "{count, plural, one {# habilidade} other {# habilidades}}"
+      "skillCount": "{count, plural, one {# habilidade} other {# habilidades}}",
+      "connectedTitle": "Conectadas",
+      "connectedSearch": "Pesquisar conectadas"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (pessoal)} other {{name}}}",
@@ -17499,15 +17546,10 @@
       "state": {
         "installLabel": "Instalar {name}",
         "required": "Obrigatório",
-        "setUp": "Configurar",
-        "setUpLabel": "Configurar {name}",
         "menuLabel": "Mais para {name}",
         "tryInChat": "Experimentar no chat",
         "uninstall": "Desinstalar",
-        "needsSetup": "Requer configuração",
-        "alwaysOn": "Sempre ativado",
-        "signIn": "Entrar",
-        "signInLabel": "Entrar em {name}"
+        "alwaysOn": "Sempre ativado"
       },
       "discoverEmpty": "Ainda não há nada da sua organização.",
       "marketplaceFrom": "Marketplace · {repository}",
@@ -17536,7 +17578,7 @@
       "weekly": "{days} às {time}"
     },
     "list": {
-      "new": "Nova tarefa"
+      "new": "Nova automação"
     },
     "actions": {
       "runNow": "Executar uma vez",
@@ -17548,16 +17590,16 @@
       "toasts": {
         "runQueued": "Uma execução de \"{name}\" foi iniciada.",
         "runFailed": "Não foi possível iniciar a execução.",
-        "resumed": "Tarefa retomada.",
-        "paused": "Tarefa pausada.",
-        "completed": "Esta tarefa não tem mais execuções, por isso foi concluída.",
-        "statusFailed": "Não foi possível alterar o status da tarefa.",
+        "resumed": "Automação retomada.",
+        "paused": "Automação pausada.",
+        "completed": "Esta automação não tem mais execuções, por isso foi concluída.",
+        "statusFailed": "Não foi possível alterar o status da automação.",
         "deleted": "\"{name}\" excluída.",
-        "deleteFailed": "Não foi possível excluir a tarefa."
+        "deleteFailed": "Não foi possível excluir a automação."
       },
       "confirmDelete": {
         "title": "Excluir \"{name}\"?",
-        "description": "A tarefa deixa de ser executada. Os chats das execuções anteriores são mantidos.",
+        "description": "A automação deixa de ser executada. Os chats das execuções anteriores são mantidos.",
         "submit": "Excluir"
       }
     },
@@ -17570,10 +17612,11 @@
       "markAllViewed": "Marcar tudo como visto",
       "markAllViewedFailed": "Não foi possível marcar as execuções como vistas. Tente novamente.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Executar uma vez} other {Agendamento}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a tarefa foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a tarefa foi pausada.} other {Falhou: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a automação foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada.} needs_integration {Falha: uma integração exige login.} other {Falhou: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguarda uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento.} other {Ignorada.}}",
       "retiredDetail": "Não está mais disponível",
       "errorDetail": "Falhou: {detail}",
+      "needsIntegration": "Falhou: conecte {names} no chat da execução para concluir esta execução.",
       "columns": {
         "started": "Início",
         "status": "Status",
@@ -17584,19 +17627,19 @@
       "closed": {
         "queued": "Esta execução ainda não começou, então não há chat para abrir.",
         "skipped": "Esta execução foi ignorada, então não há chat para abrir.",
-        "noChat": "Esta execução não tem um chat para abrir. Ela terminou antes de seu chat começar ou é anterior à mudança das tarefas agendadas para o chat.",
+        "noChat": "Esta execução não tem um chat para abrir. Ela terminou antes de seu chat começar ou é anterior à mudança das automações para o chat.",
         "deleted": "O chat desta execução foi excluído, então não há chat para abrir.",
-        "retired": "Esta execução não está mais disponível. Execuções anteriores à mudança das tarefas agendadas para o chat não podem ser abertas."
+        "retired": "Esta execução não está mais disponível. Execuções anteriores à mudança das automações para o chat não podem ser abertas."
       },
       "empty": {
         "title": "Nenhuma execução ainda",
-        "description": "A tarefa adiciona uma execução cada vez que dispara. Use Executar uma vez para iniciar uma agora."
+        "description": "A automação adiciona uma execução cada vez que dispara. Use Executar uma vez para iniciar uma agora."
       }
     },
     "detail": {
-      "title": "Tarefa",
-      "back": "Agendadas",
-      "loadFailed": "Não foi possível carregar esta tarefa agendada.",
+      "title": "Automação",
+      "back": "Automações",
+      "loadFailed": "Não foi possível carregar esta automação.",
       "tabs": {
         "runs": "Execuções",
         "overview": "Visão geral"
@@ -17612,14 +17655,14 @@
         "never": "Nunca"
       },
       "menu": "Mais ações",
-      "notFound": "Esta tarefa agendada foi excluída ou pertence a outro usuário."
+      "notFound": "Esta automação foi excluída ou pertence a outro usuário."
     },
     "editor": {
-      "newTitle": "Nova tarefa",
+      "newTitle": "Nova automação",
       "userLoadFailed": "Não foi possível carregar sua conta. Recarregue a página para tentar novamente.",
-      "editTitle": "Editar tarefa",
+      "editTitle": "Editar automação",
       "description": "Cada execução envia o prompt para um novo chat com o agente padrão.",
-      "loadFailed": "Não foi possível carregar esta tarefa agendada.",
+      "loadFailed": "Não foi possível carregar esta automação.",
       "save": "Salvar",
       "saveAndRun": "Salvar e executar agora",
       "errors": {
@@ -17628,10 +17671,10 @@
         "tooLong": "Use no máximo {max, number} caracteres."
       },
       "toasts": {
-        "created": "Tarefa agendada criada.",
-        "createdAndRun": "Tarefa agendada criada. A primeira execução foi iniciada.",
-        "updated": "Tarefa agendada atualizada.",
-        "saveFailed": "Não foi possível salvar a tarefa agendada."
+        "created": "Automação criada.",
+        "createdAndRun": "Automação criada. A primeira execução foi iniciada.",
+        "updated": "Automação atualizada.",
+        "saveFailed": "Não foi possível salvar a automação."
       },
       "fields": {
         "name": {
@@ -17646,9 +17689,9 @@
         "schedule": {
           "label": "Agendamento",
           "timeZone": "Fuso horário: {timeZone}",
-          "timeZoneChange": "Esta tarefa é executada em {taskTimeZone}. Ao salvar, ela muda para o seu fuso horário, {timeZone}.",
+          "timeZoneChange": "Esta automação é executada em {taskTimeZone}. Ao salvar, ela muda para o seu fuso horário, {timeZone}.",
           "readOnly": "O editor não pode mostrar este agendamento. Ao salvar, ele é mantido.",
-          "completed": "Esta tarefa foi concluída. O agendamento não tem mais execuções.",
+          "completed": "Esta automação foi concluída. O agendamento não tem mais execuções.",
           "nextRuns": "Próximas execuções em {timeZone}: {runs}"
         }
       }
@@ -17657,24 +17700,24 @@
       "title": "Execução agendada de {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda você abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
-      "viewTask": "Ver tarefa"
+      "viewTask": "Ver automação"
     },
     "home": {
-      "title": "Agendadas",
-      "explore": "Explorar tarefas",
-      "search": "Pesquisar tarefas",
-      "empty": "tarefas",
+      "title": "Automações",
+      "explore": "Explorar automações",
+      "search": "Pesquisar automações",
+      "empty": "automações",
       "sections": {
-        "mine": "Suas tarefas",
+        "mine": "Suas automações",
         "suggested": "Sugestões"
       },
       "row": {
         "nextRun": "{schedule} · Próxima execução {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "Tarefas",
-      "noTasks": "Nenhuma tarefa agendada",
-      "loadFailed": "Não foi possível carregar suas tarefas.",
+      "sidebarTitle": "Automações",
+      "noTasks": "Nenhuma automação",
+      "loadFailed": "Não foi possível carregar suas automações.",
       "retry": "Tentar novamente"
     },
     "templates": {
@@ -17759,8 +17802,8 @@
     },
     "approval": {
       "headline": {
-        "create": "Criar tarefa agendada",
-        "resume": "Retomar tarefa agendada"
+        "create": "Criar automação",
+        "resume": "Retomar automação"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17768,7 +17811,7 @@
         "count": "{count, plural, one {# integração} other {# integrações}}",
         "countNeedsSignIn": "{count, plural, one {# integração, requer login} other {# integrações, algumas requerem login}}",
         "loadFailed": "Não foi possível carregar as integrações",
-        "removeHint": "{count, plural, one {Esta tarefa pode usar # integração.} other {Esta tarefa pode usar # integrações.}} Remova as que ela não precisa na página da tarefa."
+        "removeHint": "{count, plural, one {Esta automação pode usar # integração.} other {Esta automação pode usar # integrações.}} Remova as que ela não precisa na página da automação."
       },
       "skills": {
         "count": "{count, plural, one {# habilidade} other {# habilidades}}",
@@ -17777,14 +17820,18 @@
       "approve": {
         "create": {
           "button": "Criar",
-          "ariaLabel": "Criar esta tarefa agendada"
+          "ariaLabel": "Criar esta automação"
         },
         "resume": {
           "button": "Retomar",
-          "ariaLabel": "Retomar esta tarefa agendada"
+          "ariaLabel": "Retomar esta automação"
         }
       },
-      "openTask": "Abrir tarefa"
+      "openTask": "Abrir automação",
+      "title": {
+        "create": "{requester} quer criar uma automação",
+        "resume": "{requester} quer retomar uma automação"
+      }
     },
     "integrationProblems": {
       "kind": {
@@ -17793,26 +17840,17 @@
         "no_access": "{name} não está mais disponível para você.",
         "removed": "{name} foi excluído."
       },
-      "title": {
-        "waits": "Uma execução que usa essas integrações aguarda até que funcionem",
-        "without": "As execuções continuam sem essas integrações"
-      },
-      "fix": "Corrigir no editor",
-      "removeFromTask": "Remover da tarefa",
-      "removeLabel": "Remover {name} desta tarefa",
+      "removeFromTask": "Remover da automação",
+      "removeLabel": "Remover {name} desta automação",
       "removeFailed": "Não foi possível remover. Tente novamente."
     },
     "connectIntegrations": {
       "title": "Conectar uma integração",
-      "description": "Ative uma integração ou faça login nela. Ela é adicionada a esta tarefa, e suas edições são mantidas.",
+      "description": "Ative uma integração ou faça login nela. Ela é adicionada a esta automação, e suas edições são mantidas.",
       "loading": "Carregando integrações…",
       "empty": "Não há outras integrações disponíveis para conectar.",
       "browse": "Ver todas em Personalizar",
       "done": "Concluído",
-      "turnOn": "Ativar",
-      "turnOnLabel": "Ativar {name}",
-      "turnOnFailed": "Não foi possível ativar {name}.",
-      "askAdmin": "Peça ao seu administrador",
       "state": {
         "off": "Desativada em Personalizar",
         "signIn": "Precisa de login"
@@ -17865,7 +17903,7 @@
   "actionPolicies": {
     "appTitle": "Configurações de aprovação de {name}",
     "title": "Configurações de aprovação",
-    "taskDescription": "Escolha as integrações que esta tarefa pode usar e como cada ação é executada. As alterações se aplicam apenas a esta tarefa.",
+    "taskDescription": "Escolha as integrações que esta automação pode usar e como cada ação é executada. As alterações se aplicam apenas a esta automação.",
     "userManagement": "Permitir que usuários gerenciem configurações de aprovação",
     "userManagementDescription": "Usuários podem alterar a aprovação de ações disponíveis.",
     "loading": "Carregando configurações de aprovação…",
@@ -17874,14 +17912,14 @@
     "saving": "Salvando…",
     "cancel": "Cancelar",
     "emptyActions": "Nenhuma ação conhecida. Ações desconhecidas exigem aprovação.",
-    "agentPermissionRequired": "Esta execução parou porque uma ação precisava de aprovação. Revise as permissões e execute a tarefa novamente.",
-    "enableAppForTask": "Ativar {app} para esta tarefa",
-    "disabledForTask": "Desativado para esta tarefa",
+    "agentPermissionRequired": "Esta execução parou porque uma ação precisava de aprovação. Revise as permissões e execute a automação novamente.",
+    "enableAppForTask": "Ativar {app} para esta automação",
+    "disabledForTask": "Desativado para esta automação",
     "taskAppsTitle": "Integrações",
     "taskAccessTitle": "Acesso a Integrações",
-    "noEnabledApps": "Nenhuma integração ativada para esta tarefa.",
+    "noEnabledApps": "Nenhuma integração ativada para esta automação.",
     "actionPolicies": "Configurações de aprovação",
-    "taskModalDescription": "As alterações se aplicam ao salvar a tarefa. As restrições do espaço de trabalho sempre se aplicam.",
+    "taskModalDescription": "As alterações se aplicam ao salvar a automação. As restrições do espaço de trabalho sempre se aplicam.",
     "searchActions": "Buscar ações",
     "setPermissions": "Definir permissões",
     "applyMatching": "{count} ações editáveis correspondentes",
@@ -17893,7 +17931,7 @@
     "actionSetting": "Configuração de {action}",
     "lockedAllow": "As configurações do espaço de trabalho se aplicam a esta ação, então Permitir não tem efeito.",
     "lockedAuto": "As configurações do espaço de trabalho se aplicam a esta ação, então Automático não tem efeito.",
-    "newTaskIntegrationsDescription": "Escolha as integrações conectadas que esta tarefa pode usar. Cada ação usa sua configuração da integração até você alterá-la.",
+    "newTaskIntegrationsDescription": "Escolha as integrações conectadas que esta automação pode usar. Cada ação usa sua configuração da integração até você alterá-la.",
     "emptyIntegrations": "Você não tem integrações conectadas.",
     "notRunnable": "{name} não pode ser executado agora. Uma execução que o usa aguarda até que funcione.",
     "moreIntegrations": {

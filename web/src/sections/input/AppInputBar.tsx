@@ -64,11 +64,7 @@ import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
-import {
-  useActiveProject,
-  useHeldUploadsSettled,
-  useProjects,
-} from "@/lib/projects/hooks";
+import { useHeldUploadsSettled } from "@/lib/projects/hooks";
 import { FileCard } from "@/sections/cards/FileCard";
 import {
   cancelUpload,
@@ -86,14 +82,10 @@ import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
-import {
-  getIconForAction,
-  hasSearchToolsAvailable,
-} from "@/app/app/services/actionUtils";
+import { getIconForAction } from "@/app/app/services/actionUtils";
 import {
   SvgArrowUp,
   SvgGlobe,
-  SvgHourglass,
   SvgMicrophone,
   SvgPaperclip,
   SvgSearch,
@@ -115,6 +107,9 @@ import {
   useCurrentResponseStopped,
 } from "@/app/app/stores/useChatSessionStore";
 import { useAnswerWithMessage, useWaitingQuestionIds } from "@/lib/chat/hooks";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { withSalesTail } from "@/lib/playground-sales/utils";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
 import { customizeTabHref } from "@/lib/customize/paths";
@@ -149,9 +144,7 @@ export interface AppInputBarProps {
   activeAgent: MinimalAgent | undefined;
 
   handleFileUpload: (files: File[]) => void;
-  deepResearchEnabled: boolean;
   setPresentingDocument?: (document: MinimalOnyxDocument) => void;
-  toggleDeepResearch: () => void;
   isMultiModelActive?: boolean;
   disabled: boolean;
   /**
@@ -231,8 +224,6 @@ const AppInputBar = React.memo(function AppInputBar({
   activeAgent,
   handleFileUpload,
   llmManager,
-  deepResearchEnabled,
-  toggleDeepResearch,
   isMultiModelActive,
   setPresentingDocument,
   disabled,
@@ -320,9 +311,10 @@ const AppInputBar = React.memo(function AppInputBar({
     (): ComposedMessage => ({ message, mentions }),
     [message, mentions]
   );
-  // Built-ins need the sandbox tools, which these turns do not get.
+  // These turns get no sandbox tools, which most built-ins need. The menu
+  // also leaves out deep research there, though the server still lists it.
   const chatSkills = useChatSkills({
-    builtIns: !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
+    builtIns: !isMultiModelActive && !incognitoEnabled,
   });
   // The `/` menu offers the agent's connected integrations after the skills.
   const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
@@ -418,12 +410,16 @@ const AppInputBar = React.memo(function AppInputBar({
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
+  // In the playground's read-only week it is locked too, with that reason.
   const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  const readOnly = usePlaygroundReadOnly();
+  const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
   // state never remounts the composer; it shows only without models.
-  const lockedTooltip =
-    providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
+  const lockedTooltip = readOnly
+    ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
+    : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
       ? markdown(
           tAdminModels("sections.chat.empty", {
             url: ADMIN_ROUTES.AI_PROVIDERS.path,
@@ -431,8 +427,9 @@ const AppInputBar = React.memo(function AppInputBar({
         )
       : t("appInputBar.noModels.askAdminTooltip");
 
-  const activePlaceholder =
-    queuedMessages.length > 0 && !message
+  const activePlaceholder = readOnly
+    ? t("appInputBar.input.readOnlyPlaceholder")
+    : queuedMessages.length > 0 && !message
       ? t("appInputBar.input.queuedPlaceholder")
       : isRecording
         ? t("appInputBar.input.listeningPlaceholder")
@@ -779,8 +776,6 @@ const AppInputBar = React.memo(function AppInputBar({
   });
   const preferredToolId =
     preference?.type === "capability" ? preference.tool_id : null;
-  const { isLoading: isLoadingProjects } = useProjects();
-  const activeProject = useActiveProject();
 
   // A file isn't queryable until processing completes, so gate send on it.
   const hasPendingFiles = useMemo(
@@ -916,7 +911,6 @@ const AppInputBar = React.memo(function AppInputBar({
         { ...composed, message: composed.message.trim() },
         delivery,
         {
-          deepResearch: deepResearchEnabled && showDeepResearch,
           llmOverride: {
             model_provider: llmManager.currentLlm.name,
             model_version: llmManager.currentLlm.modelName,
@@ -1054,33 +1048,6 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
-  const showDeepResearch = useMemo(() => {
-    const deepResearchGloballyEnabled =
-      combinedSettingsData?.deep_research_enabled ?? true;
-
-    // Resolved from the chat, not the URL. `projectId` is dropped once a chat
-    // opens (`PARAMS_TO_SKIP` in `app/app/services/lib.tsx`), so a project
-    // chat carries no project context in its URL — reading the search param
-    // hid the toggle on the project page and left it showing in the one place
-    // it actually breaks.
-    // Loading counts as "unknown", and unknown withholds: an unloaded
-    // projects list makes a project chat look like a normal one.
-    const isProjectWorkflow = isLoadingProjects || activeProject !== null;
-
-    // TODO(@yuhong): Re-enable Deep Research in Projects workflow once it is fully supported.
-    // https://linear.app/onyx-app/issue/ENG-3818/re-enable-deep-research-in-projects
-    return (
-      !isProjectWorkflow &&
-      deepResearchGloballyEnabled &&
-      hasSearchToolsAvailable(activeAgent?.tools || [])
-    );
-  }, [
-    activeAgent?.tools,
-    combinedSettingsData?.deep_research_enabled,
-    activeProject,
-    isLoadingProjects,
-  ]);
-
   const chatControls = (
     <div
       {...(isSearchMode ? { inert: true } : {})}
@@ -1144,7 +1111,7 @@ const AppInputBar = React.memo(function AppInputBar({
               onPickIntegration={appendIntegrationMention}
             />
           )}
-          {onToggleTabReading ? (
+          {onToggleTabReading && (
             <SelectButton
               disabled={disabled}
               icon={SvgGlobe}
@@ -1163,26 +1130,6 @@ const AppInputBar = React.memo(function AppInputBar({
                   : t("appInputBar.tabReadingButton.readingLabel")
                 : t("appInputBar.tabReadingButton.readLabel")}
             </SelectButton>
-          ) : (
-            showDeepResearch && (
-              <SelectButton
-                disabled={disabled || isMultiModelActive || incognitoEnabled}
-                variant="select-light"
-                icon={SvgHourglass}
-                onClick={toggleDeepResearch}
-                state={deepResearchEnabled ? "selected" : "empty"}
-                foldable={!deepResearchEnabled}
-                tooltip={
-                  incognitoEnabled
-                    ? t("appInputBar.deepResearchButton.incognitoTooltip")
-                    : isMultiModelActive
-                      ? t("appInputBar.deepResearchButton.disabledTooltip")
-                      : undefined
-                }
-              >
-                {t("appInputBar.deepResearchButton.label")}
-              </SelectButton>
-            )
           )}
 
           {!isSearchMode && !controlsLoading && activeAgent && (
@@ -1471,7 +1418,7 @@ const AppInputBar = React.memo(function AppInputBar({
       <Disabled
         disabled={disabled}
         tooltip={lockedTooltip}
-        tooltipHidden={!noModels}
+        tooltipHidden={!noModels && !readOnly}
         tooltipSide="top"
         tooltipAlign="follow"
       >

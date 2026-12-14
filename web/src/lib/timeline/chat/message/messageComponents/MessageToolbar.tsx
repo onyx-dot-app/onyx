@@ -1,26 +1,16 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { StreamingCitation } from "@/app/app/services/streamingModels";
 import { FeedbackType, Message } from "@/app/app/types";
-import { OnyxDocument } from "@/lib/search/types";
 import { TooltipGroup } from "@/components/tooltip/CustomTooltip";
 import {
   useChatSessionStore,
   useCurrentMessageTree,
-  useSourcesShown,
-  useSelectedNodeForDocDisplay,
 } from "@/app/app/stores/useChatSessionStore";
-import {
-  RIGHT_PANEL_SOURCES_TAB,
-  type ChatRightPanelAction,
-} from "@/lib/chat/rightPanel";
 import { messageModelName } from "@/lib/timeline/chat/message/multiModel";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
-import { documentIcon } from "@/refresh-components/WebResultIcon";
-import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
 import { Button, CopyButton, SelectButton } from "@opal/components";
 import { SvgRefreshCw, SvgThumbsDown, SvgThumbsUp } from "@opal/icons";
 import { LlmManager } from "@/lib/hooks";
@@ -34,70 +24,6 @@ import TTSButton from "@/lib/timeline/chat/message/messageComponents/TTSButton";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import { Section } from "@opal/layouts";
-
-interface SourcesButtonProps {
-  citations: StreamingCitation[];
-  documentMap: Map<string, OnyxDocument>;
-  nodeId: number;
-  selectedMessageForDocDisplay: number | null;
-  sourcesPanelVisible: boolean;
-  updateCurrentRightPanel: (action: ChatRightPanelAction) => void;
-  updateCurrentSelectedNodeForDocDisplay: (nodeId: number | null) => void;
-}
-
-const SourcesButton = React.memo(function SourcesButton({
-  citations,
-  documentMap,
-  nodeId,
-  selectedMessageForDocDisplay,
-  sourcesPanelVisible,
-  updateCurrentRightPanel,
-  updateCurrentSelectedNodeForDocDisplay,
-}: SourcesButtonProps) {
-  const t = useTranslations("chat.messages");
-  // The first cited document's icon, else the first found document's
-  const lead =
-    citations
-      .map((citation) => documentMap.get(citation.document_id))
-      .find((document) => document !== undefined) ??
-    documentMap.values().next().value;
-  const shown = selectedMessageForDocDisplay === nodeId && sourcesPanelVisible;
-
-  const handleSourceClick = useCallback(() => {
-    // Closing keeps the answer selected, so opening it again keeps its filters
-    if (shown) {
-      updateCurrentRightPanel({ type: "hideSources" });
-    } else {
-      updateCurrentSelectedNodeForDocDisplay(nodeId);
-      updateCurrentRightPanel({
-        type: "showTab",
-        tabId: RIGHT_PANEL_SOURCES_TAB,
-      });
-    }
-  }, [
-    nodeId,
-    shown,
-    updateCurrentRightPanel,
-    updateCurrentSelectedNodeForDocDisplay,
-  ]);
-
-  if (!lead) return null;
-
-  return (
-    <SelectButton
-      size="sm"
-      labelFont="main-ui-body"
-      icon={documentIcon(lead)}
-      aria-expanded={shown}
-      aria-controls={
-        shown ? panelContentDomId(RIGHT_PANEL_SOURCES_TAB) : undefined
-      }
-      onClick={handleSourceClick}
-    >
-      {t("toolbar.sourcesTag.label")}
-    </SelectButton>
-  );
-});
 
 export interface MessageToolbarProps {
   nodeId: number;
@@ -122,9 +48,6 @@ export interface MessageToolbarProps {
   /** Provider slug for `currentModelName`, used to resolve the model icon in
    * the read-only footer chip shown when there's no `llmManager`. */
   currentModelProvider?: string;
-
-  citations: StreamingCitation[];
-  documentMap: Map<string, OnyxDocument>;
 }
 
 export default function MessageToolbar({
@@ -144,8 +67,6 @@ export default function MessageToolbar({
   llmManager,
   currentModelName,
   currentModelProvider,
-  citations,
-  documentMap,
 }: MessageToolbarProps) {
   const t = useTranslations("chat.messages");
   // The message's own model. chatState carries the globally selected model,
@@ -171,14 +92,6 @@ export default function MessageToolbar({
   );
   const incognitoEnabled =
     (useIncognitoOptional()?.incognitoEnabled ?? false) || sessionIncognito;
-  const sourcesPanelVisible = useSourcesShown();
-  const selectedMessageForDocDisplay = useSelectedNodeForDocDisplay();
-  const updateCurrentRightPanel = useChatSessionStore(
-    (state) => state.updateCurrentRightPanel
-  );
-  const updateCurrentSelectedNodeForDocDisplay = useChatSessionStore(
-    (state) => state.updateCurrentSelectedNodeForDocDisplay
-  );
 
   const { ttsEnabled } = useVoiceStatus();
 
@@ -307,20 +220,6 @@ export default function MessageToolbar({
             </>
           )}
           {ttsEnabled && <TTSButton getText={getSpokenText} />}
-
-          {nodeId && (citations.length > 0 || documentMap.size > 0) && (
-            <SourcesButton
-              citations={citations}
-              documentMap={documentMap}
-              nodeId={nodeId}
-              selectedMessageForDocDisplay={selectedMessageForDocDisplay}
-              sourcesPanelVisible={sourcesPanelVisible}
-              updateCurrentRightPanel={updateCurrentRightPanel}
-              updateCurrentSelectedNodeForDocDisplay={
-                updateCurrentSelectedNodeForDocDisplay
-              }
-            />
-          )}
 
           {/* A read-only model label where regenerate is unavailable. */}
           {readOnlyModelName && (

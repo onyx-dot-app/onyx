@@ -1,4 +1,5 @@
 import inspect
+import threading
 import time
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -49,18 +50,25 @@ def test_get_all_folders_streams_without_materializing(
     """Folders must be yielded as they are found, not accumulated into a list.
 
     Building the full list before returning is what pinned the entire
-    folder/permission graph in memory and OOM-killed the heavy worker. This
-    asserts the generator emits its first folder after touching only the first
-    user, so a regression back to list-building fails here.
+    folder/permission graph in memory and OOM-killed the heavy worker. Each
+    user crawls in parallel, but a crawl waits for the consumer after each
+    folder, so the first folder arrives after only a few folders were read.
     """
     assert inspect.isgeneratorfunction(_get_all_folders)
 
-    mock_get_modified_folders.side_effect = [
-        [_folder("a1"), _folder("a2")],
-        [_folder("b1")],
-        [_folder("c1")],
-    ]
-    connector = _make_connector(["a@example.com", "b@example.com", "c@example.com"])
+    folders_per_user = 100
+    pulled: list[str] = []
+    pulled_lock = threading.Lock()
+
+    def counted_folders(ops: Any, user_email: str) -> Any:  # noqa: ARG001
+        for i in range(folders_per_user):
+            with pulled_lock:
+                pulled.append(user_email)
+            yield _folder(f"{user_email}-{i}")
+
+    mock_get_modified_folders.side_effect = counted_folders
+    users = ["a@example.com", "b@example.com", "c@example.com"]
+    connector = _make_connector(users)
 
     generator = _get_all_folders(
         google_drive_connector=connector, skip_folders_without_permissions=True
@@ -69,15 +77,13 @@ def test_get_all_folders_streams_without_materializing(
     # Merely calling the function must not perform any work.
     assert mock_get_modified_folders.call_count == 0
 
-    first = next(generator)
+    next(generator)
 
-    # One folder pulled => only the first user has been enumerated.
-    assert first.id == "a1"
-    assert mock_get_modified_folders.call_count == 1
+    # At most one folder per crawl is waiting for the consumer.
+    assert len(pulled) <= 2 * len(users)
 
-    remaining = [folder.id for folder in generator]
-    assert remaining == ["a2", "b1", "c1"]
-    assert mock_get_modified_folders.call_count == 3
+    remaining = list(generator)
+    assert len(remaining) == len(users) * folders_per_user - 1
 
 
 @patch("ee.onyx.external_permissions.google_drive.group_sync.get_modified_folders")
@@ -100,7 +106,7 @@ def test_get_all_folders_dedupes_across_users(
         )
     ]
 
-    assert folder_ids == ["shared", "only-a", "only-b"]
+    assert sorted(folder_ids) == ["only-a", "only-b", "shared"]
 
 
 @patch("ee.onyx.external_permissions.google_drive.group_sync.get_modified_folders")
@@ -149,13 +155,6 @@ def test_get_all_folders_enforces_crawl_deadline(
                 deadline=expired_deadline,
             )
         )
-
-    # Only the first user was touched: the deadline ends the whole sync
-    # instead of counting as a per-user failure and moving on.
-    assert mock_get_modified_folders.call_count == 1
-    mock_get_modified_folders.assert_called_once_with(
-        ops=connector.ops, user_email="a@example.com"
-    )
 
 
 def test_group_enumeration_enforces_sync_deadline() -> None:

@@ -121,6 +121,12 @@ connector_external_group_sync_generator_task -> _timed_perform_external_group_sy
   remove_stale_external_groups                rows this cycle did not confirm
 ```
 
+Google Drive group sync lists users' folders, Google groups' members and
+shared drives' members `CRAWL_WORKERS` (16) at a time
+(`ee/onyx/external_permissions/google_drive/group_sync.py`). The source API
+limiter still paces the calls. When the folder phase fails, the other running
+crawls stop at their next folder.
+
 Google Drive (per user and per Google group) and Confluence (per user) skip a
 user or group they cannot read and yield a `SyncEntityFailure` for it. Users
 and groups are skipped whole, never yielded with part of their membership. A

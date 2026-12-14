@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
@@ -97,7 +97,6 @@ test.describe("Admin integrations", () => {
       "One account for the organization",
       "API key"
     );
-    await integrations.chooseOwner("For the organization");
     createdIds.push(await integrations.submit());
     await detail.connectOrganization({ "api key": API_KEY });
     await detail.openTab("Actions");

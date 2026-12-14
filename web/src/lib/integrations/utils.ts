@@ -1,5 +1,8 @@
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import type { AdminIntegration, PolicyValue } from "@/lib/integrations/types";
+import type {
+  AdminIntegration,
+  EffectivePolicy,
+} from "@/lib/integrations/types";
 
 export type IntegrationDetailTab = "overview" | "configuration" | "actions";
 
@@ -17,7 +20,7 @@ export function integrationDetailHref(
   return tab && tab !== "overview" ? `${path}?tab=${tab}` : path;
 }
 
-const POLICY_ORDER: readonly PolicyValue[] = [
+const POLICY_ORDER: readonly EffectivePolicy[] = [
   "allow",
   "auto",
   "ask",
@@ -25,7 +28,10 @@ const POLICY_ORDER: readonly PolicyValue[] = [
 ];
 
 /** The stricter of two policy values, in the backend order. */
-export function stricterPolicy(a: PolicyValue, b: PolicyValue): PolicyValue {
+export function stricterPolicy(
+  a: EffectivePolicy,
+  b: EffectivePolicy
+): EffectivePolicy {
   return POLICY_ORDER.indexOf(a) >= POLICY_ORDER.indexOf(b) ? a : b;
 }
 
@@ -41,7 +47,7 @@ export function sortIntegrations(
 ): AdminIntegration[] {
   return [...integrations].sort(
     (a, b) =>
-      Number(b.needs_setup) - Number(a.needs_setup) ||
+      Number(b.setup_reason !== null) - Number(a.setup_reason !== null) ||
       a.name.localeCompare(b.name, locale)
   );
 }

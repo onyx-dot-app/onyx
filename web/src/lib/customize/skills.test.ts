@@ -82,3 +82,34 @@ test("a built-in sorts by its shown name", () => {
     ).map((item) => item.name)
   ).toEqual(["practice", "Presentations"]);
 });
+
+test("a built-in plugin gives one row for each of its skills, always on", () => {
+  const research = builtinFixture({
+    id: "research",
+    name: "deep-research",
+    kind: "plugin",
+    plugin: {
+      manifest: null,
+      needs: [],
+      hooks: [],
+      skills: [{ path: "skills/run", name: "run", description: "Research." }],
+    },
+  });
+  const [entry] = research.plugin?.skills ?? [];
+  expect(
+    listSkills(
+      { builtins: [research], customs: [], publish_action: "publish" },
+      new Set(["research"]),
+      rawName,
+      "en"
+    )
+  ).toEqual([
+    {
+      type: "pluginSkill",
+      plugin: research,
+      entry,
+      state: "alwaysOn",
+      name: "run",
+    },
+  ]);
+});

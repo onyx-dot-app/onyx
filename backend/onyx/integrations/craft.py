@@ -1,34 +1,29 @@
 """The integrations that Craft uses for a user and for the tasks of the user."""
 
-import ipaddress
-import re
 from collections.abc import Collection, Sequence
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationKind,
 )
 from onyx.db.integration import (
-    list_external_apps_by_integration,
+    list_integration_actions,
     list_integrations_by_ids,
 )
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     list_removed_integrations,
     list_task_integration_ids,
-    list_task_integration_links,
+    list_task_link_settings,
     replace_task_integration_links__no_commit,
 )
-from onyx.db.models import ExternalApp, Integration, IntegrationAction, User
+from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.actions import integration_actions
 from onyx.integrations.connection_models import (
     ConnectionState,
     IntegrationStatus,
@@ -36,14 +31,12 @@ from onyx.integrations.connection_models import (
 from onyx.integrations.connections import integration_statuses
 from onyx.integrations.models import (
     ActionSettings,
-    ApiShape,
     ApprovalMode,
     EffectivePolicy,
     UsableIntegrationIds,
 )
 from onyx.integrations.policy import (
     always_asks,
-    parse_action_settings,
     resolve_action_policies,
 )
 from onyx.server.features.scheduled_tasks.models import (
@@ -70,15 +63,15 @@ def _interactive_policies(
     db_session: Session,
     integration: Integration,
     actions: Sequence[IntegrationAction],
-    action_keys: Collection[str],
+    action_ids: Collection[int],
     user_id: UUID | None,
     link_settings: ActionSettings | None,
-) -> dict[str, EffectivePolicy]:
+) -> dict[int | None, EffectivePolicy]:
     return resolve_action_policies(
         db_session,
         integration=integration,
         actions=actions,
-        action_keys=action_keys,
+        action_ids=action_ids,
         user_id=user_id,
         link_settings=link_settings,
         approval_mode=ApprovalMode.INTERACTIVE,
@@ -92,13 +85,12 @@ def _integration_view(
     actions: Sequence[IntegrationAction],
     status: IntegrationStatus,
     settings: ActionSettings | None,
-    app: ExternalApp | None,
 ) -> TaskIntegrationView:
     inherited = _interactive_policies(
         db_session,
         integration,
         actions,
-        [action.key for action in actions],
+        [action.id for action in actions],
         None,
         ActionSettings(),
     )
@@ -106,23 +98,20 @@ def _integration_view(
         id=integration.id,
         name=integration.name,
         kind=integration.kind,
-        app_type=app.app_type if app is not None else None,
         status=status,
         enabled=settings is not None,
-        action_settings=(
-            _known_actions(settings, {action.key for action in actions})
-            if settings is not None
-            else None
-        ),
-        runnable=_has_chat_tools(integration, app),
+        action_settings=settings,
+        runnable=_has_chat_tools(integration),
         actions=[
             TaskActionView(
+                id=action.id,
                 key=action.key,
+                available=action.available,
                 display_name=action.display_name,
                 description=action.description,
                 read_only=action.read_only,
-                integration_policy=inherited[action.key],
-                locked=inherited[action.key] is EffectivePolicy.BLOCKED
+                integration_policy=inherited[action.id],
+                locked=inherited[action.id] is EffectivePolicy.BLOCKED
                 or not integration.users_can_save_always_allow
                 or always_asks(integration.kind, action.key),
             )
@@ -131,25 +120,13 @@ def _integration_view(
     )
 
 
-def _has_chat_tools(integration: Integration, app: ExternalApp | None) -> bool:
+def _has_chat_tools(integration: Integration) -> bool:
     """An integration whose actions are chat tools
-    (``build_integration_chat_tools``): each one but a URL-pattern app, or an
-    API integration with neither an ``api_app`` nor an ``external_app``."""
-    if (
+    (``build_integration_chat_tools``): an MCP integration, or an API
+    integration with an ``api_app``."""
+    return (
         integration.kind is not IntegrationKind.API
         or integration.api_app_id is not None
-    ):
-        return True
-    return app is not None and ApiShape.of_external_app(app.app_type).has_chat_tools
-
-
-def _known_actions(settings: ActionSettings, keys: set[str]) -> ActionSettings:
-    return settings.model_copy(
-        update={
-            "actions": {
-                key: value for key, value in settings.actions.items() if key in keys
-            }
-        }
     )
 
 
@@ -161,59 +138,32 @@ def list_task_integration_views(
     to, also one that is off, not connected or that chat cannot run, so that
     a save keeps its settings.
     ``task_id`` None gives the catalog for a new task: each integration is
-    enabled and each action inherits. The stored settings leave out action
-    keys that the integration has no more, so a save does not send them
-    back."""
-    links = (
-        {
-            link.integration_id: parse_action_settings(link.action_settings)
-            for link in list_task_integration_links(db_session, task_id)
-        }
-        if task_id is not None
-        else {}
-    )
+    enabled and each action inherits."""
+    links = list_task_link_settings(db_session, task_id) if task_id is not None else {}
     states = {
         state.integration_id: state
         for state in load_user_integration_states([user.id], db_session)
     }
-    apps = list_external_apps_by_integration(list(states), db_session)
     candidates = [
         integration
         for integration in list_integrations_by_ids(list(states), db_session)
         if integration.id in links
-        or (
-            states[integration.id].turned_on
-            and _has_chat_tools(integration, apps.get(integration.id))
-        )
+        or (states[integration.id].turned_on and _has_chat_tools(integration))
     ]
     statuses = integration_statuses(candidates, user, db_session)
     views = [
         _integration_view(
             db_session,
             integration,
-            integration_actions(integration.id, db_session),
+            list_integration_actions(integration.id, db_session),
             statuses[integration.id],
             links.get(integration.id) if task_id is not None else ActionSettings(),
-            apps.get(integration.id),
         )
         for integration in candidates
         if integration.id in links
         or statuses[integration.id].state is ConnectionState.CONNECTED
     ]
     return sorted(views, key=lambda view: (view.name.lower(), view.id))
-
-
-def broken_task_integration_ids(
-    db_session: Session, user: User, task_id: UUID
-) -> set[int]:
-    """The integrations of the task that a run of ``user`` cannot use now. A
-    deleted integration is no longer part of the task, so it is not one."""
-    return {
-        problem.integration_id
-        for problem in task_integration_problems(db_session, user, [task_id])[task_id]
-        if problem.integration_id is not None
-        and problem.kind is not TaskIntegrationProblemKind.REMOVED
-    }
 
 
 def task_integration_problems(
@@ -229,12 +179,9 @@ def task_integration_problems(
         state.integration_id
         for state in load_user_integration_states([user.id], db_session, linked)
     }
-    apps = list_external_apps_by_integration(list(integrations), db_session)
     # A run uses only the integrations that chat can run.
     runnable = [
-        i
-        for i in integrations.values()
-        if i.id in accessible and _has_chat_tools(i, apps.get(i.id))
+        i for i in integrations.values() if i.id in accessible and _has_chat_tools(i)
     ]
     statuses = integration_statuses(runnable, user, db_session)
     # A delete that commits between the reads above can make a deleted
@@ -299,8 +246,8 @@ def replace_task_integrations__no_commit(
     integrations: list[IntegrationLinkConfiguration],
 ) -> None:
     """Save the integrations of a task with their action settings. The owner
-    must have access to each integration, and each action key must be an
-    action of its integration. A stored link that the owner lost access to
+    must have access to each integration, and each action must be an action
+    of its integration. A stored link that the owner lost access to
     is not in the catalog, so the editor cannot send it: it stays, and the
     run blocks it until the access comes back."""
     ids = [link.integration_id for link in integrations]
@@ -314,17 +261,7 @@ def replace_task_integrations__no_commit(
     }
     if set(ids) - accessible:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found")
-    for link in integrations:
-        keys = {
-            action.key
-            for action in integration_actions(link.integration_id, db_session)
-        }
-        if link.action_settings.actions.keys() - keys:
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Unknown integration action")
-    stored = {
-        link.integration_id: link.action_settings
-        for link in list_task_integration_links(db_session, task_id)
-    }
+    stored = list_task_link_settings(db_session, task_id)
     still_accessible = {
         state.integration_id
         for state in load_user_integration_states([user.id], db_session, stored)
@@ -337,49 +274,5 @@ def replace_task_integrations__no_commit(
     replace_task_integration_links__no_commit(
         db_session,
         task_id,
-        kept
-        | {
-            link.integration_id: link.action_settings.model_dump(mode="json")
-            for link in integrations
-        },
+        kept | {link.integration_id: link.action_settings for link in integrations},
     )
-
-
-def craft_service_urls(app: ExternalApp) -> list[str]:
-    """The origins of the URL patterns of an app that Craft can show as links."""
-    service_urls: list[str] = []
-    for pattern in app.upstream_url_patterns:
-        if app.app_type != ExternalAppType.CUSTOM:
-            pattern = pattern.removeprefix("^")
-        authority = pattern.partition("://")[2].split("/", 1)[0].rsplit("@", 1)[-1]
-        if app.app_type != ExternalAppType.CUSTOM:
-            if "?" in authority or re.search(r"(?<!\\)\.", authority):
-                continue
-            pattern = pattern.replace(r"\.", ".").replace(r"\-", "-")
-        host_port, separator, query = authority.partition("?")
-        if separator and "=" not in query:
-            continue
-        if re.search(r"[\s*+|(){}^$]", host_port):
-            continue
-        try:
-            parsed = urlsplit(pattern)
-            hostname = parsed.hostname
-            port = parsed.port
-            if parsed.scheme not in ("http", "https") or not hostname:
-                continue
-            if ":" in hostname:
-                hostname = f"[{ipaddress.IPv6Address(hostname).compressed}]"
-            elif not re.fullmatch(
-                r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*",
-                hostname,
-            ):
-                continue
-        except ValueError:
-            continue
-        origin = f"{parsed.scheme}://{hostname}"
-        if port is not None and port != {"http": 80, "https": 443}[parsed.scheme]:
-            origin += f":{port}"
-        if origin not in service_urls:
-            service_urls.append(origin)
-
-    return service_urls

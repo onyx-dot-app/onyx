@@ -72,6 +72,7 @@ spec:
               {{ printf "--loglevel=%s" . | quote }},
               {{- end }}
               "--hostname=monitoring@%n",
+              "--without-gossip",
               "-Q",
               "monitoring",
             ]

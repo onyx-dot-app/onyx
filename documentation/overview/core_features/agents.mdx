@@ -129,7 +129,7 @@ Header values have these rules:
 - Turns that Onyx continues later, such as a turn after a user approves an action, use the chat's saved values.
   In an incognito chat that keeps no conversation content, these turns have no values,
   so each call of an action with a header value fails.
-- Slack bots and scheduled tasks send no request headers, so actions with header values fail there.
+- Slack bots and automations send no request headers, so actions with header values fail there.
   Fixed values work everywhere.
 
 Commands that the Agent runs in a chat sandbox cannot call an action that has overrides.

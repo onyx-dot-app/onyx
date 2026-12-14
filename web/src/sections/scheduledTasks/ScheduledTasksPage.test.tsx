@@ -30,7 +30,6 @@ function task(
     status,
     next_run_at: null,
     last_run: null,
-    integration_problems: [],
     unviewed_run_count: 0,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
@@ -49,16 +48,16 @@ beforeEach(() => {
 it("lists the user's tasks, then the suggestions", () => {
   render(<ScheduledTasksPage />);
 
-  const mine = screen.getByRole("region", { name: "Your Tasks" });
+  const mine = screen.getByRole("region", { name: "Your Automations" });
   expect(mine).toHaveTextContent("Digest");
   expect(mine).toHaveTextContent("Recap");
   expect(mine).toHaveTextContent("Paused");
   expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent(
     "Industry news"
   );
-  expect(screen.getByRole("link", { name: "New Task" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "New Automation" })).toHaveAttribute(
     "href",
-    "/app/scheduled-tasks/new"
+    "/app/automations/new"
   );
 });
 
@@ -69,31 +68,9 @@ it("filters the tasks and the suggestions by the search", async () => {
   await user.type(screen.getByRole("searchbox"), "news");
 
   expect(
-    screen.queryByRole("region", { name: "Your Tasks" })
+    screen.queryByRole("region", { name: "Your Automations" })
   ).not.toBeInTheDocument();
   const suggested = screen.getByRole("region", { name: "Suggested" });
   expect(suggested).toHaveTextContent("Industry news");
   expect(suggested).not.toHaveTextContent("Morning briefing");
-});
-
-it("warns on a task whose integration skips its runs", () => {
-  jest.mocked(useScheduledTasks).mockReturnValue({
-    data: {
-      items: [
-        {
-          ...task("Digest", "ACTIVE"),
-          integration_problems: [
-            { integration_id: 3, name: "Jira", kind: "needs_sign_in" },
-          ],
-        },
-        task("Recap", "ACTIVE"),
-      ],
-    },
-    error: undefined,
-    isLoading: false,
-    mutate: jest.fn(),
-  } as unknown as ReturnType<typeof useScheduledTasks>);
-  render(<ScheduledTasksPage />);
-
-  expect(screen.getAllByLabelText("Jira needs sign-in.")).toHaveLength(1);
 });

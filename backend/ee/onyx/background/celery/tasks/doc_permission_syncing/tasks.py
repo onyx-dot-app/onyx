@@ -65,7 +65,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
 )
-from onyx.db.enums import CapabilityCheckTrigger
+from onyx.db.enums import CapabilityCheckTrigger, ConnectorCredentialPairStatus
 from onyx.db.hierarchy import (
     update_hierarchy_node_permissions as db_update_hierarchy_node_permissions,
 )
@@ -73,6 +73,7 @@ from onyx.db.models import ConnectorCredentialPair
 from onyx.db.permission_sync_attempt import (
     DocPermissionSyncProgress,
     PermissionSyncAttemptLostError,
+    SyncNotQueued,
     complete_doc_permission_sync_attempt,
     fail_expired_doc_permission_sync_attempts,
     fail_not_started_doc_permission_sync_attempts,
@@ -324,7 +325,7 @@ def check_for_doc_permissions_sync(self: Task, *, tenant_id: str) -> bool | None
             attempt_id = try_creating_permissions_sync_task(
                 self.app, cc_pair_id, tenant_id
             )
-            if attempt_id is None:
+            if isinstance(attempt_id, SyncNotQueued):
                 continue
 
             task_logger.info(
@@ -387,21 +388,28 @@ def try_creating_permissions_sync_task(
     app: Celery,
     cc_pair_id: int,
     tenant_id: str,
-) -> int | None:
+) -> int | SyncNotQueued:
     """Creates a NOT_STARTED attempt and dispatches the task that runs it.
-    Returns the attempt ID, or None when nothing was dispatched: the cc_pair
-    already has an open attempt, or it is paused, being deleted or pruned."""
+    Returns the attempt ID, or why nothing was dispatched."""
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
     if redis_connector.delete.fenced or redis_connector.prune.fenced:
-        return None
+        return SyncNotQueued.CONNECTOR_BUSY
 
     celery_task_id = f"{DOC_PERMISSION_SYNC_TASK_ID_PREFIX}_{cc_pair_id}_{uuid4()}"
     with get_session_with_current_tenant() as db_session:
         attempt_id = try_create_doc_permission_sync_attempt(
             cc_pair_id, celery_task_id, db_session
         )
-    if attempt_id is None:
-        return None
+        if attempt_id is None:
+            cc_pair = get_connector_credential_pair_from_id(
+                db_session=db_session, cc_pair_id=cc_pair_id
+            )
+            if (
+                cc_pair is not None
+                and cc_pair.status == ConnectorCredentialPairStatus.PAUSED
+            ):
+                return SyncNotQueued.PAUSED
+            return SyncNotQueued.ALREADY_RUNNING
 
     try:
         app.send_task(
@@ -425,7 +433,7 @@ def try_creating_permissions_sync_task(
             f"Failed to dispatch the permission sync task: {format_error_for_logging(e)}",
             full_exception_trace=traceback.format_exc(),
         )
-        return None
+        return SyncNotQueued.DISPATCH_FAILED
 
     return attempt_id
 

@@ -25,6 +25,7 @@ import {
   writesAnswer,
 } from "@/lib/chat/settleChatSession";
 import {
+  NO_LOCAL_DECISIONS,
   readWaitingToolRequests,
   useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
@@ -78,7 +79,8 @@ async function waitFor(assertion: () => void, timeoutMs = 3000) {
 
 function waitingApprovalIds(): string[] {
   return readWaitingToolRequests(
-    useChatSessionStore.getState().sessions.get("session")!.messageTree
+    useChatSessionStore.getState().sessions.get("session")!.messageTree,
+    NO_LOCAL_DECISIONS
   ).flatMap((item) =>
     item.kind === "approval" ? [item.request.approval_id] : []
   );
@@ -91,7 +93,7 @@ function approvalRequest(approvalId: string, modelIndex?: number): Packet {
       type: "tool_approval_request",
       approval_id: approvalId,
       tool_call_id: "call",
-      tool_name: "mcp__3__github__create_issue",
+      tool_name: "mcp__github__create_issue",
       display_name: "Create issue",
       arguments: {},
       agent_name: null,
@@ -1415,7 +1417,7 @@ describe("with a scripted fetch", () => {
         type: "tool_approval_request",
         approval_id: `approval-${modelIndex}`,
         tool_call_id: "call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: {},
         agent_name: null,
@@ -2145,7 +2147,7 @@ describe("with a scripted fetch", () => {
             type: "tool_approval_request",
             approval_id: "approval",
             tool_call_id: "call",
-            tool_name: "mcp__3__github__create_issue",
+            tool_name: "mcp__github__create_issue",
             display_name: "Create issue",
             arguments: {},
             agent_name: null,
@@ -2191,7 +2193,7 @@ describe("with a scripted fetch", () => {
       type: "assistant",
       packets: [approvalRequest("approval")],
     });
-    expect(readWaitingToolRequests(merged)).toHaveLength(1);
+    expect(readWaitingToolRequests(merged, NO_LOCAL_DECISIONS)).toHaveLength(1);
   });
 
   test.each(["completion", "refresh"])(
@@ -2282,7 +2284,7 @@ describe("with a scripted fetch", () => {
           type: "tool_approval_request",
           approval_id: "approval",
           tool_call_id: "call",
-          tool_name: "mcp__3__github__create_issue",
+          tool_name: "mcp__github__create_issue",
           display_name: "Create issue",
           arguments: {},
           agent_name: "researcher",
@@ -2305,7 +2307,9 @@ describe("with a scripted fetch", () => {
         (message) => message.messageId
       )
     ).toEqual(history.slice(20).map((message) => message.message_id));
-    expect(readWaitingToolRequests(session.messageTree)).toEqual([]);
+    expect(
+      readWaitingToolRequests(session.messageTree, NO_LOCAL_DECISIONS)
+    ).toEqual([]);
     expect(session.hasOlderMessages).toBe(true);
   });
 

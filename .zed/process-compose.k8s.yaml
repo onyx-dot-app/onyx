@@ -47,7 +47,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.primary worker
       --pool=threads --concurrency=4 --prefetch-multiplier=1 --loglevel=INFO
-      --hostname=primary@%n
+      --hostname=primary@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment: &celery_environment
       - LOG_LEVEL=INFO
@@ -63,7 +63,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.light worker
       --pool=threads --concurrency=64 --prefetch-multiplier=8 --loglevel=INFO
-      --hostname=light@%n
+      --hostname=light@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment: *celery_environment
     log_location: ${ONYX_ZED_ROOT}/.zed/logs/celery-light.log
@@ -75,7 +75,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.heavy worker
       --pool=threads --concurrency=4 --prefetch-multiplier=1 --loglevel=INFO
-      --hostname=heavy@%n
+      --hostname=heavy@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment: *celery_environment
     log_location: ${ONYX_ZED_ROOT}/.zed/logs/celery-heavy.log
@@ -87,7 +87,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.docfetching worker
       --pool=threads --prefetch-multiplier=1 --loglevel=INFO
-      --hostname=docfetching@%n
+      --hostname=docfetching@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment: &celery_debug_environment
       - LOG_LEVEL=DEBUG
@@ -103,7 +103,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.docconversion worker
       --pool=threads --prefetch-multiplier=1 --loglevel=INFO
-      --hostname=docconversion@%n
+      --hostname=docconversion@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment: *celery_debug_environment
     log_location: ${ONYX_ZED_ROOT}/.zed/logs/celery-docconversion.log
@@ -115,7 +115,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.docprocessing worker
       --pool=threads --prefetch-multiplier=1 --loglevel=INFO
-      --hostname=docprocessing@%n
+      --hostname=docprocessing@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment:
       - ENABLE_MULTIPASS_INDEXING=false
@@ -132,7 +132,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.user_file_processing worker
       --pool=threads --concurrency=2 --prefetch-multiplier=1 --loglevel=INFO
-      --hostname=user_file_processing@%n
+      --hostname=user_file_processing@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment: *celery_environment
     log_location: ${ONYX_ZED_ROOT}/.zed/logs/celery-user-file-processing.log
@@ -144,7 +144,7 @@ processes:
       --cluster-name onyx-dev --namespace onyx celery
       -A onyx.background.celery.versioned_apps.scheduled_tasks worker
       --pool=threads --concurrency=4 --prefetch-multiplier=1 --loglevel=INFO
-      --hostname=scheduled_tasks@%n
+      --hostname=scheduled_tasks@%n --without-gossip
     working_dir: ${ONYX_ZED_ROOT}/backend
     environment: *celery_environment
     log_location: ${ONYX_ZED_ROOT}/.zed/logs/celery-scheduled-tasks.log

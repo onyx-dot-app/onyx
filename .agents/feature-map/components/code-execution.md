@@ -22,7 +22,7 @@
   any. Every model gets the run tool `execute_code`; each tool family gets its
   own wait tool and argument shape
   (`backend/onyx/tools/tool_implementations/code_mode/shapes.py`): `wait` for
-  OpenAI and all other models, `poll` for Claude models. Deep research does not use code mode. A
+  OpenAI and all other models, `poll` for Claude models. A
   preferred Action that became a function is named as one in the reminder. One program can run
   several searches and MCP calls in parallel and print only what the answer
   needs. Each program runs in a cell. When the cell still runs after
@@ -187,8 +187,9 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         the shape's run name) when code mode applies; in
                                         both modes
                                         SearchTool._run, not the prompt, caps queries at 3
-  stubs.py:build_tool_stubs             function names `<namespace>__<name>` from
-                                        Tool.code_mode_function_name (MCP: server), as
+  stubs.py:build_tool_stubs             function names from Tool.code_mode_function_name
+                                        (its qualified_name, such as an MCP tool's model
+                                        name, else `<namespace>__<name>`), as
                                         methods of `class tools` (programs call
                                         `await tools.<name>(...)`);
                                         `listed_text` (no DEFERRED ones, in the description);
@@ -422,7 +423,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         call's sandbox/command_approvals.py:CommandApprovals
                                         shows the egress proxy's held Ask requests of the
                                         command as approval cards and keeps the call open
-                                        while one waits, [[craft-external-apps#source-ip-is-identity]]); each
+                                        while one waits, [[sandbox-egress-proxy#source-ip-is-identity]]); each
                                         ExecOutputDelta -> ToolProgress, which the tool
                                         stops at the call's character budget (the request
                                         of the shape's arguments: max_output_tokens x 4, or
@@ -1040,8 +1041,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (a background subagent's search), never
                                         the reverse.
                                         Agent-host turns copy too, so an agent
-                                        resumed on a restored VM has its files; deep
-                                        research has no sandbox. The module docstring
+                                        resumed on a restored VM has its files. The module docstring
                                         has the rules; its FileCopyPool holds the pod's
                                         threads, shared by the chats of each VM, and
                                         main.py stops it at API shutdown. The
@@ -1108,8 +1108,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         deletes them with the working directory
   Agent.on_drained (root chat agent)    SandboxTurn.end: create_chat_agent passes it to a
                                         new root chat agent and bind_run_store to a
-                                        restored root, not to subagents or deep research
-                                        (which gets no sandbox tools). end_turn after each
+                                        restored root, not to subagents. end_turn after each
                                         finish or suspension of the root run, once its work
                                         (tool threads, program calls, foreground children)
                                         drains. A background child that outlives the root
@@ -1240,9 +1239,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     that waits for a child run (`Tool.result_from_children`) must be `DIRECT`.
     `tools/tool_implementations/code_mode/code_mode_tool.py:with_code_mode`
     raises otherwise. The code mode tools are `DIRECT` too. MCP functions are
-    named from `mcp__<server id>__<server>__<tool>`
-    (`MCPTool.code_mode_function_name`), converted to a Python identifier
-    that stays unique among the turn's functions. The description lists each
+    named by the tool's model name (`mcp__<server>__<tool>`, made unique in
+    the turn by `tools/tool_name.py:model_tool_names`;
+    `CodeModeFunctionName.qualified_name`), converted to a Python identifier;
+    the namespace `mcp__<integration>` groups an integration's functions. The description lists each
     namespace of deferred functions on one line with the first line of its
     description (`CodeModeFunctionName.namespace_description`, set by the
     group's owner: a fixed line for a built-in group such as `library`, the
@@ -1329,7 +1329,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     A dump from another program version (the Monty version plus the host
     interface version, `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`) stops the program with
     `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION_MESSAGE`. An approved call runs then, unless its
-    tool is gone, its function name now names another tool, or its parameters
+    tool is gone, its function name now names another tool or another
+    integration action (`CodeModeCall.integration_action_id`), or its parameters
     changed (`UNAVAILABLE_CALL_MESSAGE`); a
     rejected call raises the rejection in the program. The program's lifetime
     counts the time it ran before it parked, not the wait. A run that ends
@@ -1593,7 +1594,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
 
 - `investigate-python-not-run` **Investigate "the model never runs Python".** Python runs only
   through the sandbox shell tool. Check that the turn has the sandbox tools: a harness sandbox
-  runtime is on, and the turn is not anonymous, incognito, multi-model, deep research or a bot
+  runtime is on, and the turn is not anonymous, incognito, multi-model or a bot
   turn (`chat/execution.py:construct_chat_tools`). The agent and per-message gates are in
   [[tools-framework#investigate-tool-not-called]].
 

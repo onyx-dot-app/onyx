@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ensureImageGenerationEnabled } from "@tests/e2e/utils/agentUtils";

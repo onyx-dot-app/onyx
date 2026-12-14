@@ -18,7 +18,8 @@ import pytest
 from mitmproxy.proxy import server_hooks
 from mitmproxy.tools.dump import DumpMaster
 
-from onyx.sandbox_proxy import server
+from onyx.cache.interface import CacheBackend
+from onyx.sandbox_proxy import approval_cache, server
 from onyx.sandbox_proxy.addons import gate
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
@@ -30,6 +31,7 @@ from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
 from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.resolvers.mcp_matching import CraftMCPTarget
 from onyx.server.security.models import SSRFProtectionLevel
+from tests.unit.fakes import FakeCache
 from tests.unit.sandbox_proxy.conftest import (
     NoMatchedRequest,
     StubResolver,
@@ -96,6 +98,7 @@ async def _proxy(
     dispatcher: CredentialInjectionDispatcher | None = None,
     connection_strategy: str = "eager",
     session_id: UUID | None = None,
+    cache_factory: Callable[[str], CacheBackend] = unused_cache,
 ) -> AsyncIterator[int]:
     monkeypatch.setattr(server, "SANDBOX_PROXY_LISTEN_HOST", address)
     monkeypatch.setattr(server, "SANDBOX_PROXY_LISTEN_PORT", 0)
@@ -111,7 +114,7 @@ async def _proxy(
                 sandbox=make_resolved_sandbox(), chat_session=session_id
             ),
             request_evaluator=evaluator or NoMatchedRequest(),
-            cache_factory=unused_cache,
+            cache_factory=cache_factory,
             proxy_instance_id="connection-test",
             credential_dispatcher=dispatcher or CredentialInjectionDispatcher([]),
             destination_policy=parse_destination_policy(f"http://{_HOST}:{api_port}"),
@@ -439,7 +442,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
     from onyx.db.models import Integration, User
     from onyx.integrations.call_credentials import CallCredentials
     from onyx.integrations.kinds import mcp_server as mcp_kind
-    from onyx.integrations.models import EffectivePolicy
+    from onyx.integrations.models import EffectivePolicy, McpEndpoint, McpServerConfig
     from onyx.sandbox_proxy import request_evaluator
     from onyx.sandbox_proxy import usable_integrations as usable
     from onyx.sandbox_proxy.resolvers import integration as integration_resolver
@@ -466,20 +469,36 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
             )
             monkeypatch.setattr(mcp_kind, "list_integration_actions", lambda *_: [])
             monkeypatch.setattr(
+                mcp_kind,
+                "load_mcp_server_config",
+                lambda *_: McpServerConfig(
+                    endpoints=(
+                        McpEndpoint(
+                            mcp_server_id=1,
+                            name="Tickets",
+                            url=server_url,
+                            transport=None,
+                        ),
+                    )
+                ),
+            )
+            monkeypatch.setattr(
                 usable, "list_mcp_server_urls", lambda *_: [(1, server_url)]
             )
             monkeypatch.setattr(usable, "list_api_apps", lambda *_: [])
-            monkeypatch.setattr(usable, "list_external_apps", lambda *_: [])
             monkeypatch.setattr(
                 integration_resolver, "get_integration_by_id", lambda *_: integration
             )
             monkeypatch.setattr(
                 integration_resolver, "fetch_user_by_id", lambda *_args: user
             )
-            session_id = uuid4()
+            session_id, command_id = uuid4(), uuid4()
             session_tag = base64.b64encode(
-                f"{session_id}.{uuid4().hex}:x".encode()
+                f"{session_id}.{command_id.hex}.secret:x".encode()
             ).decode()
+            commands = FakeCache()
+            approval_cache.register_command(command_id, session_id, "secret", commands)
+
             monkeypatch.setattr(gate, "get_session_with_tenant", MagicMock())
             monkeypatch.setattr(
                 gate,
@@ -509,6 +528,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
                 evaluator=request_evaluator.IntegrationRequestEvaluator(),
                 session_id=session_id,
                 dispatcher=CredentialInjectionDispatcher([resolver]),
+                cache_factory=lambda _tenant_id: commands,
             ) as proxy_port:
                 reader, writer = await asyncio.open_connection(address, proxy_port)
                 path = "/admin" if case == "outside_path" else "/mcp"

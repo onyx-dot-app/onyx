@@ -3,13 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Text, Button, SelectButton } from "@opal/components";
 import { SvgOpenAI } from "@opal/logos";
-import {
-  SvgPlusCircle,
-  SvgArrowUp,
-  SvgSliders,
-  SvgHourglass,
-  SvgEditBig,
-} from "@opal/icons";
+import { SvgPlusCircle, SvgArrowUp, SvgSliders, SvgEditBig } from "@opal/icons";
 import { useSettings } from "@/lib/settings/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
 
@@ -33,7 +27,6 @@ export default function SharedAppInputBar() {
           <div className="flex flex-row items-center">
             <Button disabled icon={SvgPlusCircle} prominence="tertiary" />
             <Button disabled icon={SvgSliders} prominence="tertiary" />
-            <SelectButton disabled icon={SvgHourglass} />
           </div>
 
           <div className="flex flex-row items-center gap-1">

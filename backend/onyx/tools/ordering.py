@@ -2,8 +2,7 @@
 functions and deferred namespaces of the code mode run tool's description,
 and the system prompt's tool guidance. Every model family uses this order;
 the family's tools fill the same slots. The order is fixed for a set of
-tools, so the tool definitions stay byte-identical across steps. Chat agents
-apply it; deep research agents offer their fixed tool set unchanged."""
+tools, so the tool definitions stay byte-identical across steps."""
 
 from enum import IntEnum, auto
 from typing import TYPE_CHECKING

@@ -33,13 +33,13 @@ test.each(["/app/customize", "/app/customize/skills/7"])(
   }
 );
 
-test.each(["/app/scheduled-tasks", "/app/scheduled-tasks/task-1/edit"])(
+test.each(["/app/automations", "/app/automations/task-1/edit"])(
   "recognizes %s as Scheduled Tasks",
   (pathname) => {
     mockPathname = pathname;
     const { result } = renderHook(() => useAppPosition());
     expect(result.current.isNewSession()).toBe(false);
-    expect(result.current.href()).toBe("/app/scheduled-tasks");
+    expect(result.current.href()).toBe("/app/automations");
   }
 );
 

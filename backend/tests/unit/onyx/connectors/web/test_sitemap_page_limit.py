@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from onyx.connectors.exceptions import ConnectorValidationError
+from onyx.connectors.exceptions import PlaygroundLimitValidationError
 from onyx.connectors.web.connector import WebConnector
 
 SITEMAP_URL = "https://example.com/sitemap.xml"
@@ -26,7 +26,7 @@ def _pages(count: int) -> list[str]:
 
 
 def test_a_sitemap_over_the_limit_is_refused() -> None:
-    with pytest.raises(ConnectorValidationError, match="lists 3 pages") as raised:
+    with pytest.raises(PlaygroundLimitValidationError, match="lists 3 pages") as raised:
         _connector(_pages(3), limit=2)
     assert "up to 2 pages" in str(raised.value)
 

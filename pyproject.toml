@@ -89,7 +89,7 @@ backend = [
     # import namespace). passlib 1.7.4 is unmaintained and imports the stdlib
     # `crypt` module, which was removed in Python 3.13.
     "libpass==1.9.3",
-    "playwright==1.65.2",
+    "playwright==1.66.0",
     "psutil==7.1.3",
     "psycopg2-binary==2.9.10",
     "puremagic==1.28",
@@ -390,6 +390,8 @@ extend-immutable-calls = [
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "dataclasses.dataclass".msg = "Use a Pydantic BaseModel."
+"onyx.integrations.models.LinkValue".msg = "Import LinkValue from onyx.db.enums."
+"onyx.tools.tool_implementations.api_app.openapi_parsing.resolve_ref".msg = "Use onyx.utils.json_pointer.resolve_ref."
 
 [tool.ruff.lint.isort]
 known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
@@ -481,9 +483,6 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 "backend/onyx/server/manage/users.py" = ["C901"] # 22
 "backend/onyx/server/manage/voice/websocket_api.py" = ["C901"] # 29
 "backend/onyx/server/query_and_chat/session_loading.py" = ["C901"] # 42
-"backend/onyx/skills/builtin/gmail/gmail_api.py" = ["C901"] # 23
-"backend/onyx/skills/builtin/google-drive/gdrive_api.py" = ["C901"] # 26
-"backend/onyx/skills/builtin/notion/notion_api.py" = ["C901"] # 28
 "backend/onyx/skills/ingest_from_github.py" = ["C901"] # 27
 "backend/onyx/tools/tool_constructor.py" = ["C901"] # 40
 "backend/onyx/tools/tool_implementations/search/search_tool.py" = ["C901"] # 25

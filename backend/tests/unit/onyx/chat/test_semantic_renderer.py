@@ -39,16 +39,16 @@ from onyx.chat.models import (
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
 from onyx.chat.renderer import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+    RESEARCH_AGENT_TOOL_NAME,
     MessageRenderer,
     ResponseLayout,
     ToolRenderer,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.response import response_record
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
 from onyx.db.models import StoredToolResult
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_response import (

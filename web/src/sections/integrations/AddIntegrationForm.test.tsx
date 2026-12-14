@@ -5,7 +5,6 @@ import AddIntegrationForm, {
   type AddIntegrationStart,
 } from "@/sections/integrations/AddIntegrationForm";
 import messages from "@/i18n/messages/en.json";
-import type { IntegrationPreset } from "@/lib/integrations/types";
 import type { PlaygroundCaps } from "@/lib/playground/caps";
 import {
   makeDetail,
@@ -53,19 +52,6 @@ const OAUTH_PROBE = {
     authorization_endpoint: "https://mcp.example.com/authorize",
     token_endpoint: "https://mcp.example.com/token",
   },
-};
-
-const GITHUB_PRESET: IntegrationPreset = {
-  id: "github",
-  name: "GitHub",
-  auth_methods: ["oauth2"],
-  required_org_credential_fields: [
-    { key: "org", label: "GitHub organization", secret: false },
-  ],
-  setup_steps: ["Create a GitHub OAuth app.", "Paste the Client ID."],
-  setup_url: "https://github.com/settings/developers",
-  callback_url: "https://onyx.example.com/craft/v1/apps/oauth/callback",
-  scopes: ["repo", "read:org"],
 };
 
 function failure(status: number): Response {
@@ -128,54 +114,6 @@ async function submit(user: ReturnType<typeof setupUser>): Promise<void> {
 }
 
 describe("MCP server", () => {
-  /** Detects an OAuth server and opens the owner choice in Advanced. */
-  async function openOwnerChoice(user: ReturnType<typeof setupUser>) {
-    await fillConnect(
-      user,
-      "Docs",
-      add.mcp.url.title,
-      "https://mcp.example.com/mcp"
-    );
-    await screen.findByText(add.mcp.probe.oauth);
-    await user.click(
-      screen.getByRole("button", { name: `Expand ${add.advanced}` })
-    );
-    await user.click(screen.getByRole("combobox", { name: add.owner.title }));
-  }
-
-  test("a global action manager can add for the organization from Customize", async () => {
-    mockProbe.mockResolvedValue(OAUTH_PROBE);
-    mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
-    const { user } = open({ kind: "mcp_server" }, "customize");
-    await openOwnerChoice(user);
-    expect(
-      await screen.findByRole("option", { name: add.owner.organization })
-    ).toBeInTheDocument();
-  });
-
-  test("an organization integration starts installed for everyone", async () => {
-    mockProbe.mockResolvedValue(OAUTH_PROBE);
-    const fetchMock = mockFetch({
-      "POST /api/admin/integrations": makeDetail({ id: 12 }),
-      "/api/admin/integrations": [],
-    });
-    const { user } = open({ kind: "mcp_server" });
-    await openOwnerChoice(user);
-    await user.click(
-      await screen.findByRole("option", { name: add.owner.organization })
-    );
-    await submit(user);
-
-    await waitFor(() =>
-      expect(
-        requestBody(fetchMock, "POST", "/api/admin/integrations")
-      ).toMatchObject({
-        for_organization: true,
-        installation_policy: "DEFAULT",
-      })
-    );
-  });
-
   test("checks the server on Continue and preselects the detected sign-in", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const fetchMock = mockFetch({
@@ -200,7 +138,6 @@ describe("MCP server", () => {
       expect(
         requestBody(fetchMock, "POST", "/api/admin/integrations")
       ).toMatchObject({
-        for_organization: false,
         name: "Docs",
         description: null,
         auth_mode: "individual",
@@ -525,8 +462,8 @@ describe("MCP server", () => {
     expect(mockProbe).not.toHaveBeenCalled();
   });
 
-  test("hides the owner without global manage:actions", async () => {
-    mockGlobalHolder = false;
+  test("has no owner choice: every integration is the organization's", async () => {
+    mockGlobalHolder = true;
     mockProbe.mockResolvedValue({
       kind: "public",
       transport: "STREAMABLE_HTTP",
@@ -548,7 +485,7 @@ describe("MCP server", () => {
       screen.getByRole("combobox", { name: add.mcp.transport.title })
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("combobox", { name: add.owner.title })
+      screen.queryByRole("combobox", { name: "Owner" })
     ).not.toBeInTheDocument();
   });
 
@@ -633,124 +570,6 @@ describe("MCP server", () => {
         "/app/customize/plugins/7?tab=integrations"
       )
     );
-  });
-});
-
-describe("Preset", () => {
-  test("a preset opens its sign-in with the organization fields", async () => {
-    const fetchMock = mockFetch({
-      "POST /api/admin/integrations": makeDetail({ id: 12 }),
-      "/api/admin/integrations": [],
-    });
-    const { user } = open({ kind: "preset", preset: GITHUB_PRESET });
-
-    await user.type(
-      await screen.findByRole("textbox", { name: "GitHub organization" }),
-      "onyx"
-    );
-    await submit(user);
-
-    await waitFor(() =>
-      expect(
-        requestBody(fetchMock, "POST", "/api/admin/integrations")
-      ).toMatchObject({
-        name: "GitHub",
-        auth_mode: "individual",
-        auth_method: "oauth2",
-        oauth_client: { provider_mode: "preset" },
-        config: {
-          shape: "preset",
-          preset_id: "github",
-          organization_credentials: { org: "onyx" },
-        },
-      })
-    );
-  });
-
-  test("a preset has Cancel, not Back", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    open({ kind: "preset", preset: GITHUB_PRESET });
-
-    expect(
-      await screen.findByRole("button", { name: add.cancel })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: add.back })
-    ).not.toBeInTheDocument();
-  });
-
-  test("a preset shows its setup steps, callback URL and scopes above the fields", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    open({ kind: "preset", preset: GITHUB_PRESET });
-
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Add GitHub" })
-    ).toBeInTheDocument();
-    for (const flow of [add.modal.mcp_server, add.modal.api])
-      expect(screen.queryByText(flow.description)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", {
-        name: add.setup.title.replace("{name}", "GitHub"),
-      })
-    ).toBeInTheDocument();
-    const steps = screen.getAllByRole("listitem");
-    expect(steps.map((step) => step.textContent)).toEqual(
-      GITHUB_PRESET.setup_steps
-    );
-    expect(
-      screen.getByText("https://onyx.example.com/craft/v1/apps/oauth/callback")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: add.setup.copyCallbackUrl })
-    ).toBeInTheDocument();
-    expect(screen.getByText("repo")).toBeInTheDocument();
-    expect(screen.getByText("read:org")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", {
-        name: add.setup.open.replace("{name}", "GitHub"),
-      })
-    ).toHaveAttribute("href", "https://github.com/settings/developers");
-  });
-
-  test("a preset with one method hides the method and scopes in Advanced", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    const { user } = open({ kind: "preset", preset: GITHUB_PRESET });
-    await user.click(
-      await screen.findByRole("button", { name: `Expand ${add.advanced}` })
-    );
-
-    expect(
-      await screen.findByRole("combobox", { name: add.owner.title })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("combobox", { name: copy.signIn.method.title })
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("textbox", { name: copy.signIn.oauth.scopes.title })
-    ).not.toBeInTheDocument();
-  });
-
-  test("offers only no sign-in for a preset with no sign-in method", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    const { user } = open({
-      kind: "preset",
-      preset: {
-        id: "public",
-        name: "Public data",
-        auth_methods: [null],
-        required_org_credential_fields: [],
-        setup_steps: [],
-        setup_url: null,
-        callback_url: null,
-        scopes: [],
-      },
-    });
-    await user.click(
-      await screen.findByRole("combobox", { name: copy.signIn.mode.title })
-    );
-    expect(
-      (await screen.findAllByRole("option")).map((option) => option.textContent)
-    ).toEqual([copy.signIn.mode.none]);
   });
 });
 
@@ -1143,15 +962,33 @@ describe("Custom API", () => {
       await screen.findByText(add.rest.endpoints.required)
     ).toBeInTheDocument();
     await user.type(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices?status List invoices{enter}POST /invoices Create an invoice"
+      screen.getByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices?status"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
+    );
+    await user.click(
+      screen.getByRole("button", { name: add.rest.endpoints.add })
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "Method for endpoint 2" })
+    );
+    await user.click(await screen.findByRole("option", { name: "POST" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Path for endpoint 2" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 2" }),
+      "Create an invoice"
     );
     await submit(user);
 
     await waitFor(() =>
       expect(requestBody(fetchMock, "POST", "/api/admin/integrations")).toEqual(
         {
-          for_organization: false,
           name: "Billing",
           description: null,
           auth_mode: "none",
@@ -1199,8 +1036,12 @@ describe("Custom API", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await user.type(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices List invoices"
+      screen.getByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
     );
     await submit(user);
     await waitFor(() =>
@@ -1275,8 +1116,12 @@ describe("Custom API", () => {
       "https://billing.internal/"
     );
     await user.type(
-      await screen.findByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices List invoices"
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
     );
 
     await user.click(screen.getByRole("button", { name: add.back }));
@@ -1288,8 +1133,11 @@ describe("Custom API", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(
-      await screen.findByRole("textbox", { name: add.rest.endpoints.title })
-    ).toHaveValue("GET /invoices List invoices");
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/invoices");
+    expect(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" })
+    ).toHaveValue("List invoices");
   });
 
   test("a URL whose answer is over the spec size limit warns and is a REST base URL", async () => {
@@ -1316,7 +1164,7 @@ describe("Custom API", () => {
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title })
+      screen.getByRole("textbox", { name: "Path for endpoint 1" })
     ).toBeInTheDocument();
   });
 
@@ -1679,8 +1527,6 @@ describe("Use existing", () => {
         makeMemberIntegration({
           id: 16,
           name: "GitHub",
-          shape: "preset",
-          preset_id: "GITHUB",
           server_url: null,
           access: makeAccess({ can_manage: true, ...access }),
         }),
@@ -1689,19 +1535,10 @@ describe("Use existing", () => {
     });
   }
 
-  function openPrefill(
-    name: string,
-    serverUrl: string,
-    forOrganization?: boolean
-  ) {
+  function openPrefill(name: string, serverUrl: string) {
     return open({
       kind: "prefill",
-      prefill: {
-        name,
-        serverUrl,
-        transport: "STREAMABLE_HTTP",
-        ...(forOrganization ? { forOrganization } : {}),
-      },
+      prefill: { name, serverUrl, transport: "STREAMABLE_HTTP" },
     });
   }
 
@@ -1749,18 +1586,91 @@ describe("Use existing", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("an organization request does not offer a private integration", async () => {
-    mockGitHub({
-      installation_policy: "NOT_AVAILABLE",
-      shared_with_everyone: false,
-    });
-    openPrefill("github", COPILOT_URL, true);
-    await expectNoOffer(/github/i);
-  });
-
   test("a server of an unknown brand offers nothing", async () => {
     mockGitHub();
     openPrefill("context7", "https://mcp.context7.com/mcp");
     await expectNoOffer(/context7/);
+  });
+});
+
+describe("description on creation", () => {
+  test("sends trimmed description when adding an MCP server", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "public",
+      transport: "STREAMABLE_HTTP",
+      tool_count: 2,
+    });
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({
+        id: 31,
+        name: "Docs MCP",
+        description: "Search internal engineering docs.",
+      }),
+      "/api/admin/integrations": [],
+      "/api/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" });
+
+    await user.click(
+      await screen.findByRole("textbox", { name: add.name.title })
+    );
+    await user.paste("Docs MCP");
+    await user.click(
+      screen.getByRole("textbox", { name: add.description.title })
+    );
+    await user.paste("  Search internal engineering docs.  ");
+    await user.click(screen.getByRole("textbox", { name: add.mcp.url.title }));
+    await user.paste("https://mcp.example.com/mcp");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        name: "Docs MCP",
+        description: "Search internal engineering docs.",
+      })
+    );
+  });
+
+  test("shows description on the setup step for a prefilled MCP server", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "public",
+      transport: "STREAMABLE_HTTP",
+      tool_count: 1,
+    });
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({
+        id: 33,
+        name: "Prefilled MCP",
+        description: "Connected from plugin requirements.",
+      }),
+      "/api/admin/integrations": [],
+      "/api/integrations": [],
+    });
+    const { user } = open({
+      kind: "prefill",
+      prefill: {
+        name: "Prefilled MCP",
+        serverUrl: "https://mcp.example.com/prefilled",
+        transport: "STREAMABLE_HTTP",
+      },
+    });
+
+    await user.click(
+      await screen.findByRole("textbox", { name: add.description.title })
+    );
+    await user.paste("Connected from plugin requirements.");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        name: "Prefilled MCP",
+        description: "Connected from plugin requirements.",
+      })
+    );
   });
 });

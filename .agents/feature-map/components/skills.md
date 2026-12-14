@@ -1,7 +1,8 @@
 # Skills
 
 > Agent Skills: instruction bundles that chat agents list and read (custom
-> skills, and on a deployment with chat VMs the chat built-ins). This component
+> skills and the chat built-ins, of which the ones that need the sandbox are
+> only on a deployment with chat VMs). This component
 > owns skill sharing, installation policy, the per-user write limit, the files a
 > chat VM loads, and the chat skill tools.
 
@@ -20,8 +21,9 @@
   per company marketplace, From your plugins (the skills of installed
   plugins, with the plugin's name; they open at Plugins > plugin > skill),
   and From Onyx, which shows the
-  built-ins that chat offers (`GET /api/plugins/chat-skills`, so only on a
-  deployment with chat VMs) (`lib/customize/skills.ts:listSkills` and
+  built-ins that chat offers (`GET /api/plugins/chat-skills`: deep-research
+  on every deployment, the ones that need the sandbox only on a deployment
+  with chat VMs) (`lib/customize/skills.ts:listSkills` and
   `skillSection`). Each row carries its shown name (`useSkillName`, so the
   pptx built-in is Presentations), which the catalog and the sidebar sort,
   search and render. The tab page (`sections/customize/CustomizeList.tsx`,
@@ -32,7 +34,15 @@
   Required, or Always on for a built-in. A skill that is off and cannot be
   turned on shows only to its owner, with no control (`catalogShows`). The
   skill page takes its Required badge and Install or Uninstall from the same
-  state. A search that matches skills
+  state. A built-in in the plugin layout
+  (`BuiltInSkillDefinition.is_plugin`: deep-research) is a plugin in the
+  list (`kind` "plugin", with its skills): the Plugins pages, their sidebar
+  and the admin table list it, in the catalog under From Onyx
+  (`lib/plugins/directory.ts:panelPluginSkills`), its skills are cards under
+  From Onyx here, and its plugin page is read-only, with no install button,
+  share, upload, versions or uninstall. `GET /api/plugins/{id}/skill` reads
+  only the skill paths that the built-in lists. A member's panel leaves out
+  a built-in plugin that is not available. A search that matches skills
   of plugins the user has not installed points to Plugins with the query
   (`?q=`). The Customize sidebar lists the installed skills, then the
   installed plugins (`sections/customize/CustomizeSidebarContent.tsx`), from
@@ -69,13 +79,9 @@
   `skill_files` call, streams its result text, and its step
   (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
   to what it listed or the file it read. A failed call opens to nothing.
-- **Built-in skills** are always on. A built-in that depends on an unavailable
-  service, such as image generation with no provider or the browser with
-  `ENABLE_BROWSER` off, is hidden from members; an admin who manages plugins
-  still sees it, and its page's Status shows the server's reason. The built-in skill of a preset app, such
-  as Slack or Linear, shows and loads only for a user who runs a plugin that
-  holds that app ([[#built-in-app-skill-rule]]). A custom skill written for an
-  app is an ordinary custom skill: it loads before the user connects the app.
+- **Built-in skills** are on for every user while their availability gate is
+  on (Deep research needs Deep Research in Chat Preferences). A custom skill written for an app is an
+  ordinary custom skill: it loads before the user connects the app.
 - **Authoring.** A user writes a skill in the browser editor, or uploads a
   `.zip` or a single SKILL.md. The owner shares with users or groups as
   viewer or editor, publishes to the organization, or transfers ownership.
@@ -285,12 +291,52 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx; chats browse with the browser tools, not the browser skill). In this catalog, a skill's
+  pptx).
+  A chat built-in whose provider sets `needs_sandbox=False` is in every
+  signed-in user's chat, with or without the sandbox tools: deep-research
+  (`onyx:deep-research:run`, a built-in in the plugin layout
+  `backend/onyx/skills/builtin/deep-research/skills/run/`), instructions alone, available while the
+  `deep_research_enabled` setting is not off. So every signed-in chat has a
+  catalog and the skill read tools, and the model can load deep-research
+  itself when its description matches. The `/` menu hides it in multi-model
+  and incognito chats (`sections/input/AppInputBar.tsx`); the server still
+  lists it there. A chat built-in can also ship agent definitions as
+  `agents/<name>.md` beside its skills (`skills/built_in.py:_plugin_agents`,
+  the Claude Code subagent format: Onyx honors `name`, `description`,
+  `tools`, `disallowedTools` and `maxTurns`, and ignores the other fields,
+  also `hooks`). A chat gets the definitions of the built-ins whose skills it
+  lists, as `onyx:<built-in>:<agent>`, and its agents can start them
+  ([[agent-runtime]]). The registry refuses a definition that names a tool
+  outside `tools/constants.py:AGENT_DEFINITION_TOOL_NAMES`. Deep research
+  ships `onyx:deep-research:researcher`
+  (`backend/onyx/skills/builtin/deep-research/agents/researcher.md`): search
+  and read tools only, 9 steps, and its SKILL.md starts every research agent
+  with that type. An uploaded
+  plugin's `agents` stay an unused part. The request option
+  `deep_research` is a second way to send the pick: `prepare_chat_turn` adds
+  the pick to the request's `mentions` once
+  (`skills/chat.py:with_deep_research_pick`) and clears the option, so the turn
+  is a chat turn with the skill. The option, not a typed
+  pick, is refused in an incognito chat and in a project (`BAD_REQUEST`,
+  before the question is saved) and in a multi-model send (a
+  `VALIDATION_ERROR` stream error,
+  `chat/process_message.py:handle_multi_model_stream`). No model size rule
+  applies. A regeneration with the option adds the pick to its response, as a
+  regeneration with the pick does. An anonymous user's request is refused,
+  because the user's chat lists no built-in. A question whose deep research
+  pick is left out is
+  refused (`skills/chat.py:require_deep_research_pick`:
+  `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`): a direct
+  send before it is saved, a queued or interrupting message as a failed
+  response that shows the refusal's text. Other
+  left-out picks are dropped with no error. A message sent into a running
+  response has its picks accepted against that response's skills
+  (`chat/run_store.py:receive_inputs`), and a pick it cannot use is dropped
+  with no error. In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
-  models) when the task matches. Deep Research and its
-  research agents get the same catalog and both tools.
+  models) when the task matches.
   A skill the user mentions in a message adds its SKILL.md, frontmatter
   included, right after the message, as it was read when the message was
   accepted, at the version the user ran. A SKILL.md over 8,000 bytes is cut
@@ -307,19 +353,21 @@
   folder is shared by the user's chats on the VM, one copy per skill; a new
   version replaces it. To change a file, the agent copies the skill into its
   working directory. Without the sandbox tools, chat cannot open a custom
-  skill's other files. App built-ins, company-search,
-  image-generation and craft-documentation stay out of chat.
+  skill's other files. Chat has its own tools for search, browsing and
+  images.
   A built-in is a built-in plugin in code (`BuiltInSkillDefinition.skills`):
   one skill with SKILL.md at its root, or one skill per
   `skills/<name>/SKILL.md`, as in an uploaded plugin version. Each skill of a
   built-in plugin is one chat skill, and a chat loads each skill into its own
-  folder. Built-ins have no plugin rows; their `ChatSkill.version_id` is the
-  `skill` row id, with `built_in_skill_id` set.
+  folder. Built-ins have no rows; their `ChatSkill.version_id` is the
+  built-in's id (`BuiltInSkillDefinition.id`), with `built_in_skill_id` set.
   In the chat input, `/` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
-  filtered without case by a prefix of the full name or of its last `:`
-  segment. A row with a source prefix also shows the source. In an incognito, multi-model or
-  Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
+  filtered without case by a prefix of the name read from the start of any `:`
+  segment, so `/deep` finds `onyx:deep-research:run`. A row with a source prefix also shows the source. In an incognito or multi-model
+  chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
+  The web starts deep research only by this pick. It has no Deep Research
+  button and sends no `deep_research` flag.
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
   library, the skill editor, a plugin's Skills tab or an app connection
@@ -330,8 +378,10 @@
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
   is the whole word, from the `/` through the caret to the next whitespace.
-  Only typing or deleting opens the picker or changes its query. A paste, a
-  drop and any other caret move, such as a click or an arrow key, close it,
+  Typing or deleting opens the picker or changes its query. Skills or
+  integrations that load after the user typed a `/` word match that word too,
+  while the input keeps the focus and the caret and the picker was not
+  dismissed. A paste, a drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
   `/`. A pick replaces the whole word with a mention tile that reads `/name`
   (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
@@ -370,13 +420,13 @@ When it fails:
 
 ## Scope
 
-This component owns the built-in skill rows; the plugin tables ([[#plugin-tables]]); bundle parsing and validation; built-in skill definitions;
-the rendering of built-in app skills; GitHub marketplaces and their sync; the files
+This component owns the built-in skill registry; the plugin tables ([[#plugin-tables]]); bundle parsing and validation; built-in skill definitions;
+GitHub marketplaces and their sync; the files
 that a chat VM loads for a skill; and the skills library UI.
 
 Neighbours own the rest:
 - [[craft-sandboxes]]: the chat VM and the daemon call that installs a skill.
-- [[craft-external-apps]]: app connection, action policy, and credential
+- [[sandbox-egress-proxy]]: app connection, action policy, and credential
   injection at call time. The sandbox proxy enforces policy, not the skill
   text.
 - [[file-store-and-user-files]]: stores custom bundles as blobs.
@@ -410,9 +460,12 @@ skill id is the plugin id. An uploaded plugin's version holds its skills in
 `skills/<name>/` and in the folders that plugin.json names, one
 `plugin_skill` row each, or no skill
 ([[#plugin-upload]]). `db/skill.py` passes the `Plugin` row for a custom
-skill and the `Skill` row for a built-in (`StoredSkill`). Every read and write
+skill and the registry definition for a built-in (`StoredSkill`). A built-in
+has no row: `skills/built_in.py:BuiltInSkillDefinition` gives its id (derived
+from its skill id, the same on every tenant), name and description, and
+`db/skill.py:_built_in_skills` lists the available ones. Every read and write
 of a custom skill uses the plugin rows: access, names, validity, bundles and
-content. Built-in skills have no plugin. Old custom `skill` rows and the
+content. Built-in skills have no plugin. Old `skill` rows, built-in and custom, and the
 tables `skill__user`, `skill__user_group` and `user_skill_preference` stay in
 the database for a rollback, with no model; `alembic/env.py` keeps
 autogenerate from dropping them. No code reads or writes them, except that a
@@ -423,9 +476,8 @@ preference lock, then plugin rows in id order.
 **The runtime gate.** `db/skill.py:list_runtime_skills_for_user` decides what
 a sandbox gets. It combines visibility, enablement
 and the skill names (`_user_skill_selection`), bundle validity
-(`is_valid` of the version the user runs not false), the built-in app skills
-the user gets ([[#built-in-app-skill-rule]]) and built-in availability
-(`_built_in_skill_select`). Every user gets each available built-in. These inputs stay independent. A
+(`is_valid` of the version the user runs not false) and built-in availability
+(`_built_in_skills`). Every user gets each available built-in. These inputs stay independent. A
 required skill still needs a valid bundle. No input checks an app connection.
 
 **Enablement.** `db/plugin_access.py:load_user_plugin_states` is the one rule
@@ -477,12 +529,6 @@ skill read path (`skills/content.py:read_chat_skills_md`) resolve. Chat finds a 
 name with `db/skill.py:find_chat_skill`. No runtime address is stored: names can change
 when the user's plugins change, and a re-sent pick under an old name drops.
 
-**Templates.** A built-in with a SKILL.md.template is not sent to chat. The
-skill view renders built-in app skills (`server/features/skill/response_helpers.py`):
-they fill app values, cloud-only blocks, and a list of
-actions the admin denied (`skills/rendering.py:render_external_app_skill`), for
-the app that the rule picks (`RuntimeSkill.external_app_id`). Custom skills are
-never rendered.
 **Chat.** `db/skill.py:list_chat_skills` is the one definition of the skills
 chat gets: the custom skills the sandbox loads for the user
 (`_UserSkillSelection.loaded`, the same selection as
@@ -491,7 +537,9 @@ order and a version that is not invalid), with the name, description,
 `metadata.short-description` and id of the version the user runs. With
 `with_sandbox` (a turn with the sandbox tools), it also lists
 `list_chat_built_in_skills`, the built-ins that `load_skill` copies into the
-VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
+VM; they do not depend on the user. Without it, it lists only the chat
+built-ins with `needs_sandbox=False` (deep-research), whose SKILL.md
+`skills/content.py:read_chat_skills_md` reads from the repo bundle. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
 turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
 mid-run message with picks. The `/` picker reads it through
@@ -508,8 +556,7 @@ characters go to each skill in turn. Only the 1,024-character cut adds `...`;
 a cut to fit the budget adds no ellipsis. If even the names do not fit, the
 catalog keeps each name that still fits, in order, and ends with a line that
 counts the omitted skills; if not even that line fits, there is no catalog. `tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`
-is the one builder of the catalog message for chat, Deep Research and
-research agents. A pick is structured input,
+is the one builder of the catalog message. A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
 discriminated union on `type` with two kinds: a skill (`SkillMention`,
 `{type: "skill", name}`) and an integration of the agent
@@ -522,10 +569,13 @@ picks are accepted once, by `skills/chat.py:accept_picks`, in picked order.
 An integration pick is kept when the integration is one that chat tool
 construction gives the user for the agent
 (`integrations/access.py:mentionable_integrations`, read only when a message
-picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind).
-It stores no message: `chat/models.py:mention_messages` builds its
-`<integration>` message (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`,
-the integration's name and its tool name prefixes, such as `mcp__<id>__`)
+picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind
+and, for an MCP integration, the names of its servers). It stores no message:
+`chat/models.py:mention_messages` builds its `<integration>` message
+(`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`, the integration's name
+and its tool name prefixes from `model_tool_name`: `mcp__<server>__` for each
+MCP server, else `mcp__<app>__`; an MCP integration also gets its exact code
+mode namespace `mcp__<integration>`)
 from the record each time history loads. Skill picks are accepted against a
 skill list: it resolves each skill in that list and reads the SKILL.md of all
 picks in one batched read with the user's current access
@@ -540,10 +590,16 @@ version id, path, content and the token count taken at acceptance). Two
 picks from one plugin version are two records and two messages, keyed by
 version id and path (`chat/models.py:mention_messages`).
 `prepare_chat_turn` accepts a question's picks against the turn's list,
-after the checks that can reject the question (the Deep Research and
-incognito checks), and stores the records in `chat_message.mentions` and the
+after the checks that can reject the question (the `deep_research` option's
+incognito and project checks), and stores the records in `chat_message.mentions` and the
 messages in the deferred column `chat_message.skill_messages`;
-regeneration reuses them. Only `db/chat.py:load_message_branch`, the branch
+regeneration reuses them. A regeneration whose request holds the deep
+research pick, for a question without it, accepts that one pick for its
+response (`skills/chat.py:regenerated_research_pick`): the turn's mentions
+and captured history hold it, the saved question does not, and a pick that
+cannot run is refused as for a new question. An incognito chat refuses that
+pick the same way and accepts none: it runs no research agents, and its
+regeneration reads the question back from temporary history. Only `db/chat.py:load_message_branch`, the branch
 load for model history, loads `skill_messages`. Chat loads for display,
 shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response
@@ -601,8 +657,7 @@ tool, `skills_read` or `skill` for Claude models
 (`tools/tool_implementations/skills/skill_tools.py`) when the user has a chat
 skill when the turn starts (`ChatTurnSetup.has_chat_skills`), whatever the
 agent's tool selection; restored and child agents get them with the other
-configured tools. The Deep Research orchestrator binds both in its research
-phase, and its research agents bind both. The tools hold only the user: each
+configured tools. The tools hold only the user: each
 call reads the user's current chat skills (`list_chat_skills`), and
 `skills_read` reads the SKILL.md, frontmatter included, of the version the
 user runs now, with the same access check, in parts of up to 32,000
@@ -648,11 +703,6 @@ changes several skills. The end packet
 the model can change any skill the user may edit, including one shared with
 others; a published skill keeps its published version until the author
 publishes.
-
-The library preview of a built-in app skill calls the same renderer, with
-the app from the same rule
-(`server/features/skill/response_helpers.py:skill_preview_response`). The
-`company-search` preview shows the unrendered template.
 
 ---
 
@@ -743,35 +793,11 @@ the app from the same rule
    both the incoming and normalized ZIP sizes. Raw uploads use the per-file
    read cap; ZIP uploads use the ZIP cap.
    Stored-bundle reads follow `bundle-size-limits`.
-6. `templates-built-in-only` **Only built-ins use templates.**
+6. `templates-built-in-only` **A skill holds no templates.**
    `skills/bundle.py:normalize_custom_bundle` and
-   `skills/bundle.py:update_custom_bundle_files` reject `.template` files. If
-   you convert a built-in's SKILL.md into a template, chat stops loading it:
-   the static copy skips template sources. Only built-in app skills render,
-   in the skill view.
-7. `unresolved-marker-fails` **An unresolved `{{` marker fails the render.**
-   `skills/rendering.py:render_external_app_skill` raises rather than send broken instructions.
-   Other `.template` files in a built-in app skill get only `{{APP:...}}` values and no
-   such check.
-8. `built-in-app-skill-rule` **One rule decides who gets a built-in app
-    skill.** `db/app_skill.py:built_in_app_skills` gives a user the
-    built-in skill of a preset when an integration whose `external_app` row
-    has an `app_type` in `skills/built_in.py:EXTERNAL_APP_BUILT_IN_SKILL_IDS`
-    is on for the user (`turned_on` in
-    `db/integration_access.py:load_user_integration_states`: the user has
-    access, and the user's choice under the install setting is on). No plugin takes part in the rule.
-    `external_app.enabled` is an old copy and is not read. The app of that integration renders the skill
-    (`db/skill.py:RuntimeSkill`, `external_app_id`). The runtime list, the
-    reserved chat names, `db/skill.py:skill_user_states` (on only for a user
-    who gets it, never toggled), `db/skill.py:fetch_skill` (VIEW), the Skills
-    list (`skills_list_response_for_user` drops a built-in that is not on) and
-    the preview read it. Do not add a second check, and do not
-    check the app connection. Nothing links a skill to an app: the
-    `external_app__skill` table has no model and stays only for rollback.
-    A custom skill written for an app is an ordinary plugin: it
-    keeps its owner and shares, loads, counts for the limits and reaches chat.
-    `db/external_app.py:associate_built_in_skill__no_commit` makes or reuses
-    the built-in `Skill` row and refuses a second app of one built-in type.
+   `skills/bundle.py:update_custom_bundle_files` reject `.template` files.
+   No code renders a skill; only `${CLAUDE_SKILL_DIR}` resolves
+   ([[#skill-dir-placeholder]]).
 9. `sharing-single-entry` **Every share, publish and install setting change
     goes through `db/plugin.py:apply_plugin_access_change__no_commit`.** It
     takes a set of plugin ids, a `PluginAccessChange` (user and group grants,
@@ -847,12 +873,12 @@ the app from the same rule
     `db/skill.py:create_skill_from_bundle__no_commit`, one savepoint per skill,
     so a bad bundle or a taken plugin name lands in `not_imported` and the
     other skills still import.
-10. `built-in-removal-needs-migration` **Removing a built-in needs a
-    migration that deletes its rows.** `_assemble_skills` skips every
-    built-in row without a `skills/built_in.py:_REGISTRY` check. The skill
-    listing (`server/features/skill/response_helpers.py`) hides, with a
-    warning, a `skill` row whose `built_in_skill_id` is not in `_REGISTRY`,
-    so the rows otherwise stay.
+10. `built-ins-have-no-rows` **A built-in exists while its
+    `skills/built_in.py:_REGISTRY` entry does.** Adding or removing one needs
+    no migration. Its id never changes (`_BUILT_IN_ID_NAMESPACE`): saved
+    chats hold it. The `skill` rows that
+    releases before this one seeded stay for a rollback and are not read, so
+    the id of such a row finds no skill.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
     `skills/skill_files.py:_prepare_skill_files` sets the frontmatter `name`
     of a skill's root SKILL.md to its name and replaces each
@@ -1068,7 +1094,10 @@ the app from the same rule
     mentions are records.** Change which skills chat gets only in
     `db/skill.py:list_chat_skills`; the turn, the tools and the `/` picker all
     read it, and the web client does not decide which skills chat gets (the
-    composer only limits a message to 20 picks). It gives one skill for each
+    composer only limits a message to 20 picks, and hides deep-research in
+    multi-model and incognito chats). A built-in is in a chat without the
+    sandbox tools only when its provider sets `needs_sandbox=False`
+    (`skills/built_in.py:_REGISTRY`). It gives one skill for each
     `plugin_skill` row of each version the sandbox loads; a SKILL.md read is
     keyed by version id and folder (`db/plugin.py:SkillKey`). When a loaded
     plugin needs an integration that is not on for the user, the catalog
@@ -1132,17 +1161,30 @@ the app from the same rule
     UI. `need_views` checks a saved URL again, so a version saved before a
     rule existed does not show it.
     `integrations/plugin_needs.py:need_views` matches it at read time against
-    the integrations of `integrations_for_needs`, so a private integration
-    the user cannot see is `not_added`. The match key
-    (`utils/url.py:mcp_server_match_key`) drops the fragment and the `client`
-    query parameter and keeps the other parameters, sorted, and
+    the integrations of `list_member_integrations(..., each_integration=True)`,
+    which has a no-access row for each integration that the user cannot use, so such a need is
+    `not_available`, and only a server with no integration is `not_added`. The match key
+    (`integrations/integration_catalog.py:server_identity`, which wraps
+    `utils/url.py:mcp_server_match_key` and gives a catalog product's URL and
+    former URLs one key) drops the fragment and the `client` query parameter
+    and keeps the other parameters, sorted, and
     an integration matches on its MCP `server_url` or on any URL a manager
-    linked (`integration.extra_server_urls`, any kind). `integrations_for_needs` adds the
-    server URL and linked URLs of each no-access integration for the match only, so a
+    linked (`integration.extra_server_urls`, any kind).
+    `integrations/service.py:_no_access_views` fills the server URLs and linked URLs
+    of each no-access integration for the match only (`_match_urls`), so a
     group-limited integration is `no_access`; the member list never shows that
-    URL. A need takes the member state of its match; with several
+    URL. `_match_urls` puts a product of the integration's catalog entry that has
+    no server row in `off_server_urls` at its catalog URL, so it counts as off. A need takes the member state of its match; with several
     matches, the one closest to usable (on, turn on, sign in, turned off,
-    no access; `integrations/plugin_needs.py:_STATE_RANK`). The save
+    no access; `integrations/plugin_needs.py:_STATE_RANK`); among matches
+    with the same state, one with a connected sign-in wins over one that is
+    not connected or needs a reconnect, then one that the user can see
+    (`MemberIntegration.listed`), then one that the user manages
+    (`plugin_needs._closest_to_usable`, also for a product that is off). A
+    match on an integration that the user cannot see (`listed` false: not
+    in the member list and not managed by the user, set in
+    `_no_access_views`) keeps the need's own name and no `integration_id`,
+    with the reason no_access. The save
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
     plugin with the same name that the user authored and that is not a skill:
     the user's uploads first, then the Organization library
@@ -1448,13 +1490,11 @@ the app from the same rule
 
 ## Decisions
 
-- **App lifecycle keeps skill settings.** Disconnecting an app deletes only
-  the user's connection
-  (`backend/onyx/server/features/integrations/api.py:delete_member_connection`).
+- **App lifecycle keeps skill settings.** Disconnecting an app turns it off
+  for the user and deletes only the user's connection
+  (`backend/onyx/integrations/access.py:set_member_on__no_commit`).
   Deleting an app keeps the skills of its plugins with their settings and
-  choices (`db/external_app.py:delete_external_app__no_commit`). It deletes
-  the built-in skill row of the app's preset.
-
+  choices.
 ---
 
 ## Known issues
@@ -1464,45 +1504,37 @@ the app from the same rule
   and frontmatter rules. Nothing
   inspects the instructions or bundled scripts. A harmful skill is contained
   only by the sandbox and its egress proxy ([[craft-sandboxes]],
-  [[craft-external-apps]]).
-- **App skills reflect only workspace DENY.** `skills/rendering.py` lists an
-  action as unavailable when its workspace policy (stored override or catalog
-  default) is DENY, or when cloud withholds it. Personal and task DENY choices
-  are not listed, so the agent can try an action that the proxy then blocks
-  ([[craft-external-apps]]).
-- **A new app gives its built-in skill to nobody.** Creating an external app
-  does not create an integration, so
-  [[#built-in-app-skill-rule]] finds no user for that app. Apps that existed
-  at migration `730bce2814a0` got their integration from it.
+  [[sandbox-egress-proxy]]).
 
 ---
 
 ## Dependencies
 
 - [[craft-sandboxes]]: the chat VM that `load_skill` installs skill files into.
-- [[craft-external-apps]]: the app rows behind built-in app skills, the
-  connectable-apps list and action policy views. A marketplace preview uses
-  the caller's connection of the GitHub integration, and a sync uses the
-  login user's (`integrations/github_auth.py:github_authorization_for`,
-  through `resolve_call_credentials`).
+- [[sandbox-egress-proxy]]: the connectable-apps list and action policy
+  views.
+- [[mcp-and-custom-tools]]: a GitHub marketplace preview uses the caller's
+  connection to a GitHub integration from the catalog (`catalog_entry_of` of its
+  server URLs is `github`), and
+  a sync uses the login user's: the first GitHub integration from the catalog that the user has
+  access to and a working connection for
+  (`integrations/github_auth.py:github_authorization_for`, through
+  `resolve_call_credentials`).
 - [[authorization]]: `MANAGE_PLUGINS` and the scoped-manager group check
   (`assert_within_scope`).
 - [[file-store-and-user-files]]: bundle blobs.
-- [[image-generation]]: the image skill is available only when image
-  generation is configured.
 
 ---
 
 ## Recipes
 
-- `add-built-in-skill` **Add a built-in skill.** Copy `pptx` for a static skill, or
-  `image-generation` for one that depends on a service through
-  `is_available`. List the current set with `ls backend/onyx/skills/builtin/`
-  and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks fail
-  on a duplicate id, a duplicate app type, a missing source file, or
-  frontmatter whose `name` does not match the directory. A seeded
-  built-in needs a migration that creates its row. An app built-in gets its
-  row when an admin connects the app ([[craft-external-apps]]).
+- `add-built-in-skill` **Add a built-in skill.** Copy `pptx`. List the current set with `ls backend/onyx/skills/builtin/`
+  and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks
+  fail on a duplicate id, a missing source file, frontmatter whose `name`
+  does not match the directory, or an agent definition that names an unknown
+  tool. A built-in needs no row and no migration. Chat lists it only when its id is in
+  `CHAT_BUILT_IN_SKILL_IDS`; copy `deep-research` for a skill of
+  instructions alone that needs no sandbox.
 - `add-skill-mutation-route` **Add a skill mutation route.** Copy `share_current_user_skill` in
   `server/features/skill/api.py`: check access, apply the change, then
   commit once. Chat reads the new state on its next load.
@@ -1511,9 +1543,8 @@ the app from the same rule
   `load_user_plugin_states` (setting and choice), the skill names
   (`skills/naming.py:name_custom_skills`: another skill may keep the name,
   so this one has a 6-character suffix), `plugin_version.is_valid` of the
-  version the user runs (`version_user_runs`), and built-in availability.
-  For a built-in app skill, check `db/app_skill.py:built_in_app_skills`. Then
-  check that `skills/skill_files.py:build_chat_skill_files` returns files for
+  version the user runs (`version_user_runs`).
+  Then check that `skills/skill_files.py:build_chat_skill_files` returns files for
   it: a skill past the run-time caps loads nothing ([[#runtime-skill-limit]]).
 - `test-skill-setup` **Set up skills for a test.** Use the integration manager
   `backend/tests/integration/common_utils/managers/skill.py`.
@@ -1533,12 +1564,8 @@ the app from the same rule
   organization-only user runs the published version, a share recipient the
   current one, also in a chat load), and that the editor, the preview and the
   list make no file store read for content stored in the database.
-- `backend/tests/external_dependency_unit/db/test_plugin_tables_migration.py`
-  covers the plugin backfill,
-  `backend/tests/external_dependency_unit/db/test_plugin_resync_migration.py`
-  the re-sync, and
-  `backend/tests/external_dependency_unit/db/test_plugin_constraints.py` the
-  database rules of the plugin tables.
+- `backend/tests/external_dependency_unit/db/test_plugin_constraints.py`
+  covers the database rules of the plugin tables.
 - `backend/tests/unit/onyx/skills/test_plugin_bundle.py` covers the plugin
   zip reader and `backend/tests/unit/onyx/utils/test_mcp_server_url.py` the
   URL rule. `backend/tests/external_dependency_unit/craft/test_plugin_upload.py`

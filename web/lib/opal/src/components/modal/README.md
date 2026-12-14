@@ -34,6 +34,7 @@ Radix Dialog compound, the Figma Modal. `Modal` is the Radix root (`open`, `onOp
 | `skipOverlay`            | `boolean`                                | `false`     | Omit the scrim                                                                                                        |
 | `background`             | `"default" \| "gray"`                    | `"default"` | Card background (`tint-00` or `tint-01`)                                                                              |
 | `bottomSlot`             | `ReactNode`                              | —           | Rendered below the card, inside the dialog's focus scope                                                              |
+| `placement`              | `"center" \| "end"`                      | `"center"`  | `end`: a full-height side panel against the end edge, 28rem wide (the viewport on small screens), sliding in from it; `width` and `height` do not apply |
 
 When the modal closes, focus returns to what had it when the modal opened, such as the card that opened it, unless `onCloseAutoFocus` prevents the default. This covers modals opened from code, which have no `Modal.Trigger` for Radix to return to, so a keyboard user keeps their place.
 

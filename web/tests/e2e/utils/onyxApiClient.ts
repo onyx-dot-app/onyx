@@ -12,11 +12,11 @@ import type { ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import type { AgentIntegrationLink } from "@/lib/agents/types";
 import type {
   AdminIntegrationDetail,
-  InstallationPolicy,
+  IntegrationAvailability,
   IntegrationActionsResponse,
   IntegrationCreate,
   MemberIntegration,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 
 // type-only import: loading the enum at runtime would pull app modules into the test runner
@@ -1262,11 +1262,21 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the admin policy of each named action. */
+  /** The admin view of the integration's actions. */
+  async getIntegrationActions(
+    integrationId: number
+  ): Promise<IntegrationActionsResponse> {
+    return await this.handleResponse<IntegrationActionsResponse>(
+      await this.get(`/admin/integrations/${integrationId}/actions`),
+      `Failed to read actions of integration ${integrationId}`
+    );
+  }
+
+  /** `actions` is by action id. */
   async setIntegrationActionPolicies(
     integrationId: number,
-    actions: Record<string, PolicyValue | null>,
-    defaultPolicy: PolicyValue | null = null
+    actions: Record<number, EffectivePolicy | null>,
+    defaultPolicy: EffectivePolicy | null = null
   ): Promise<void> {
     const response = await this.put(
       `/admin/integrations/${integrationId}/actions`,
@@ -1278,14 +1288,14 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the company install setting of an integration. */
-  async setIntegrationInstallationPolicy(
+  /** Sets the company access of an integration. */
+  async setIntegrationAvailability(
     integrationId: number,
-    installationPolicy: InstallationPolicy
+    state: IntegrationAvailability
   ): Promise<void> {
     const response = await this.put(
-      `/admin/integrations/${integrationId}/installation-policy`,
-      { installation_policy: installationPolicy }
+      `/admin/integrations/${integrationId}/availability`,
+      { state }
     );
     await this.handleResponse(
       response,
